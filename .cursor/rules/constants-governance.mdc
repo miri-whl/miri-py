@@ -1,0 +1,451 @@
+---
+description: Industry-standard constants governance and organization
+globs: 
+alwaysApply: true
+---
+
+# Constants Governance & Organization
+
+This document defines industry-standard governance, organization, and naming conventions for all constants in Python codebases, following PEP 8 and modern Python best practices.
+
+## Core Principles
+
+1. **Eliminate Magic Values**: All string literals, numeric values, and fixed identifiers must be defined as typed constants
+2. **Domain Organization**: Constants should be grouped by domain/feature in dedicated modules
+3. **Type Safety**: Use `Final[type]` for constants, `StrEnum` for fixed sets with proper typing
+4. **Consistency**: Follow PEP 8 naming conventions and semantic prefixes
+5. **Documentation**: All constants must have clear descriptions and proper docstrings
+
+## Directory Structure
+
+```
+src/package_name/constants/
+├── __init__.py          # Re-exports common constants
+├── cli.py              # CLI command and option constants
+├── validation.py       # Validation rules and error constants
+├── metadata.py         # Metadata field names and structures
+├── files.py           # File paths, extensions, and patterns
+├── errors.py          # Error messages and status codes
+└── config.py          # Configuration keys and defaults
+```
+
+## Naming Conventions
+
+All constants must follow `SCREAMING_SNAKE_CASE` with semantic prefixes per PEP 8:
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `CLI_COMMAND_*` | CLI command names | `CLI_COMMAND_VALIDATE` |
+| `CLI_OPTION_*` | CLI option flags | `CLI_OPTION_VERBOSE` |
+| `FIELD_*` | Data field names | `FIELD_NAME`, `FIELD_VERSION` |
+| `FILE_EXT_*` | File extensions | `FILE_EXT_JSON`, `FILE_EXT_TOML` |
+| `ERROR_*` | Error codes/messages | `ERROR_INVALID_SCHEMA` |
+| `DEFAULT_*` | Default values | `DEFAULT_TIMEOUT`, `DEFAULT_PAGE_SIZE` |
+| `MAX_*` / `MIN_*` | Limits and boundaries | `MAX_FILE_SIZE`, `MIN_PYTHON_VERSION` |
+
+## Type Annotations
+
+All constants must use appropriate `Final` type annotations from `typing`:
+
+```python
+from typing import Final
+from enum import StrEnum
+from pathlib import Path
+
+# String constants
+CLI_COMMAND_VALIDATE: Final[str] = "validate"
+FIELD_NAME: Final[str] = "name"
+ERROR_INVALID_INPUT: Final[str] = "Invalid input provided"
+
+# Numeric constants
+DEFAULT_TIMEOUT: Final[int] = 30
+MAX_RETRIES: Final[int] = 3
+DEFAULT_COVERAGE_THRESHOLD: Final[float] = 0.8
+
+# Path constants
+DEFAULT_CONFIG_FILE: Final[Path] = Path("pyproject.toml")
+SCHEMA_DIR: Final[Path] = Path("schemas")
+
+# Boolean constants
+DEFAULT_VERBOSE: Final[bool] = False
+
+# Enums for fixed sets
+class ValidationLevel(StrEnum):
+    """Validation strictness levels."""
+    BASIC = "basic"
+    STANDARD = "standard"
+    STRICT = "strict"
+
+class FileFormat(StrEnum):
+    """Supported file formats."""
+    JSON = "json"
+    YAML = "yaml"
+    TOML = "toml"
+```
+
+## Module Organization
+
+### cli.py - CLI Constants
+
+```python
+"""CLI command and option constants."""
+
+from typing import Final
+
+# Command Names
+CLI_COMMAND_INIT: Final[str] = "init"
+CLI_COMMAND_VALIDATE: Final[str] = "validate"
+CLI_COMMAND_GENERATE: Final[str] = "generate"
+CLI_COMMAND_CHECK: Final[str] = "check"
+CLI_COMMAND_BUILD: Final[str] = "build"
+CLI_COMMAND_SERVE: Final[str] = "serve"
+
+# Option Flags
+CLI_OPTION_VERBOSE: Final[str] = "--verbose"
+CLI_OPTION_QUIET: Final[str] = "--quiet"
+CLI_OPTION_HELP: Final[str] = "--help"
+CLI_OPTION_VERSION: Final[str] = "--version"
+CLI_OPTION_CONFIG: Final[str] = "--config"
+CLI_OPTION_OUTPUT: Final[str] = "--output"
+
+# Option Short Forms
+CLI_SHORT_VERBOSE: Final[str] = "-v"
+CLI_SHORT_QUIET: Final[str] = "-q"
+CLI_SHORT_HELP: Final[str] = "-h"
+
+# Default Values
+DEFAULT_CONFIG_FILE: Final[str] = "pyproject.toml"
+DEFAULT_OUTPUT_FORMAT: Final[str] = "console"
+```
+
+### validation.py - Validation Constants
+
+```python
+"""Validation rules and error constants."""
+
+from typing import Final
+from enum import StrEnum
+
+# Validation Levels
+class ValidationLevel(StrEnum):
+    """Validation strictness levels."""
+    BASIC = "basic"
+    STANDARD = "standard"
+    STRICT = "strict"
+
+# Compliance Levels
+class ComplianceLevel(StrEnum):
+    """MIRI compliance levels."""
+    NONE = "none"
+    PARTIAL = "partial"
+    FULL = "full"
+    ENHANCED = "enhanced"
+
+# Error Categories
+ERROR_CATEGORY_SCHEMA: Final[str] = "schema"
+ERROR_CATEGORY_STRUCTURE: Final[str] = "structure"
+ERROR_CATEGORY_CONTENT: Final[str] = "content"
+ERROR_CATEGORY_FORMAT: Final[str] = "format"
+
+# Validation Thresholds
+MIN_COVERAGE_THRESHOLD: Final[float] = 0.5
+RECOMMENDED_COVERAGE_THRESHOLD: Final[float] = 0.8
+EXCELLENT_COVERAGE_THRESHOLD: Final[float] = 0.95
+```
+
+### metadata.py - Metadata Constants
+
+```python
+"""MIRI metadata field names and structures."""
+
+from typing import Final
+
+# MIRI Standard Files
+MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
+MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
+MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
+MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
+MIRI_PROMPT_TEMPLATES_FILE: Final[str] = "prompt-templates.md"
+
+# Common Field Names
+FIELD_NAME: Final[str] = "name"
+FIELD_VERSION: Final[str] = "version"
+FIELD_DESCRIPTION: Final[str] = "description"
+FIELD_AUTHOR: Final[str] = "author"
+FIELD_LICENSE: Final[str] = "license"
+FIELD_HOMEPAGE: Final[str] = "homepage"
+FIELD_REPOSITORY: Final[str] = "repository"
+FIELD_KEYWORDS: Final[str] = "keywords"
+FIELD_CLASSIFIERS: Final[str] = "classifiers"
+
+# Manifest Fields
+FIELD_CAPABILITIES: Final[str] = "capabilities"
+FIELD_API_SURFACE: Final[str] = "api_surface"
+FIELD_DEPENDENCIES: Final[str] = "dependencies"
+FIELD_COMPATIBILITY: Final[str] = "compatibility"
+
+# Pattern Fields
+FIELD_PATTERNS: Final[str] = "patterns"
+FIELD_EXAMPLES: Final[str] = "examples"
+FIELD_USE_CASES: Final[str] = "use_cases"
+FIELD_INTEGRATION: Final[str] = "integration"
+```
+
+### files.py - File and Path Constants
+
+```python
+"""File paths, extensions, and patterns."""
+
+from typing import Final
+from pathlib import Path
+
+# File Extensions
+FILE_EXT_PY: Final[str] = ".py"
+FILE_EXT_JSON: Final[str] = ".json"
+FILE_EXT_YAML: Final[str] = ".yaml"
+FILE_EXT_YML: Final[str] = ".yml"
+FILE_EXT_TOML: Final[str] = ".toml"
+FILE_EXT_MD: Final[str] = ".md"
+FILE_EXT_TXT: Final[str] = ".txt"
+
+# Directory Names
+DIR_SRC: Final[str] = "src"
+DIR_TESTS: Final[str] = "tests"
+DIR_DOCS: Final[str] = "docs"
+DIR_SCHEMAS: Final[str] = "schemas"
+DIR_TEMPLATES: Final[str] = "templates"
+DIR_EXAMPLES: Final[str] = "examples"
+
+# Standard Files
+FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"
+FILE_SETUP_PY: Final[str] = "setup.py"
+FILE_REQUIREMENTS_TXT: Final[str] = "requirements.txt"
+FILE_README_MD: Final[str] = "README.md"
+FILE_LICENSE: Final[str] = "LICENSE"
+FILE_GITIGNORE: Final[str] = ".gitignore"
+
+# Path Patterns
+PATTERN_PYTHON_FILES: Final[str] = "**/*.py"
+PATTERN_JSON_FILES: Final[str] = "**/*.json"
+PATTERN_TEST_FILES: Final[str] = "**/test_*.py"
+PATTERN_INIT_FILES: Final[str] = "**/__init__.py"
+
+# Default Paths
+DEFAULT_SRC_PATH: Final[Path] = Path("src")
+DEFAULT_TESTS_PATH: Final[Path] = Path("tests")
+DEFAULT_DOCS_PATH: Final[Path] = Path("docs")
+```
+
+### errors.py - Error Messages and Codes
+
+```python
+"""Error messages, codes, and status constants."""
+
+from typing import Final
+from enum import StrEnum, IntEnum
+
+# Exit Codes
+class ExitCode(IntEnum):
+    """Standard exit codes."""
+    SUCCESS = 0
+    GENERAL_ERROR = 1
+    INVALID_USAGE = 2
+    FILE_NOT_FOUND = 3
+    PERMISSION_DENIED = 4
+    VALIDATION_FAILED = 5
+
+# Error Messages
+ERROR_FILE_NOT_FOUND: Final[str] = "File not found: {path}"
+ERROR_INVALID_JSON: Final[str] = "Invalid JSON format in file: {path}"
+ERROR_SCHEMA_VALIDATION: Final[str] = "Schema validation failed: {details}"
+ERROR_MISSING_REQUIRED_FIELD: Final[str] = "Missing required field: {field}"
+ERROR_INVALID_PYTHON_VERSION: Final[str] = "Unsupported Python version: {version}"
+ERROR_PACKAGE_NOT_FOUND: Final[str] = "Package not found: {package}"
+
+# Warning Messages
+WARNING_DEPRECATED_FEATURE: Final[str] = "Feature is deprecated: {feature}"
+WARNING_LOW_COVERAGE: Final[str] = "Test coverage below threshold: {coverage}%"
+WARNING_MISSING_OPTIONAL: Final[str] = "Optional field missing: {field}"
+
+# Success Messages
+SUCCESS_VALIDATION_PASSED: Final[str] = "Validation completed successfully"
+SUCCESS_METADATA_GENERATED: Final[str] = "Metadata generated successfully"
+SUCCESS_PROJECT_INITIALIZED: Final[str] = "Project initialized successfully"
+```
+
+## Package Exports (__init__.py)
+
+Re-export commonly used constants for convenience:
+
+```python
+"""Constants package for centralized access to all constants.
+
+Provides organized access to constants grouped by domain.
+Import specific constants from submodules for clarity, or commonly
+used constants directly from this package.
+"""
+
+# Re-export commonly used constants
+from .cli import (
+    CLI_COMMAND_VALIDATE,
+    CLI_COMMAND_GENERATE,
+    CLI_OPTION_VERBOSE,
+    CLI_OPTION_QUIET,
+)
+
+from .metadata import (
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+    FIELD_NAME,
+    FIELD_VERSION,
+)
+
+from .files import (
+    FILE_EXT_JSON,
+    FILE_EXT_TOML,
+    FILE_PYPROJECT_TOML,
+)
+
+from .errors import (
+    ExitCode,
+    ERROR_FILE_NOT_FOUND,
+    SUCCESS_VALIDATION_PASSED,
+)
+
+# Import all submodules for qualified access
+from . import cli
+from . import validation
+from . import metadata
+from . import files
+from . import errors
+from . import config
+```
+
+## Usage Patterns
+
+### Direct Imports (Preferred)
+
+```python
+from package_name.constants.cli import CLI_COMMAND_VALIDATE, CLI_OPTION_VERBOSE
+from package_name.constants.metadata import FIELD_NAME, MIRI_MANIFEST_FILE
+
+def validate_command(verbose: bool) -> None:
+    """Execute validation command."""
+    if verbose:
+        print(f"Running {CLI_COMMAND_VALIDATE} command...")
+    
+    manifest_data = {
+        FIELD_NAME: "example-package"
+    }
+    
+    with open(MIRI_MANIFEST_FILE, 'w') as f:
+        json.dump(manifest_data, f)
+```
+
+### Package Imports (Common Constants)
+
+```python
+from package_name.constants import CLI_COMMAND_VALIDATE, FIELD_NAME
+
+def process_metadata(name: str) -> dict:
+    """Process package metadata."""
+    return {
+        FIELD_NAME: name,
+        "command": CLI_COMMAND_VALIDATE
+    }
+```
+
+### Module Access
+
+```python
+from package_name.constants import cli, errors
+
+def handle_command(command: str) -> int:
+    """Handle CLI command execution."""
+    if command == cli.CLI_COMMAND_VALIDATE:
+        return errors.ExitCode.SUCCESS
+    return errors.ExitCode.INVALID_USAGE
+```
+
+## Migration Strategy
+
+To maintain backward compatibility during adoption:
+
+1. **Create constants modules** without changing existing code
+2. **Update imports incrementally** in focused commits
+3. **Preserve behavior** - no changes to external APIs or outputs
+4. **Test thoroughly** - ensure no behavioral regressions
+5. **Document changes** - track any deviations with clear rationale
+
+## Quality Enforcement
+
+### Pre-commit Checks
+- All string/numeric literals must be reviewed for constant extraction
+- Constants must be imported from appropriate modules
+- Type annotations required for all constants
+- Docstrings required for all enum classes
+
+### Linting Rules
+```python
+# pyproject.toml
+[tool.ruff]
+select = [
+    "F",    # Pyflakes
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "UP",   # pyupgrade
+    "ANN",  # flake8-annotations
+]
+
+[tool.ruff.per-file-ignores]
+"**/constants/*.py" = ["ANN401"]  # Allow Any in constants modules
+```
+
+## Anti-Patterns to Avoid
+
+1. **Magic Values**: `if status == "active"` → Use `if status == StatusEnum.ACTIVE`
+2. **Inconsistent Naming**: Mix of `TIMEOUT` and `TimeoutValue` → Use consistent `DEFAULT_TIMEOUT`
+3. **Missing Types**: `STATUS = "active"` → Use `STATUS: Final[str] = "active"`
+4. **Scattered Constants**: Constants in multiple files → Centralize in constants modules
+5. **Behavior Changes**: Changing values that affect external behavior → Maintain compatibility
+
+## Examples
+
+### Good Constants Usage
+
+```python
+from package_name.constants.cli import CLI_COMMAND_VALIDATE, CLI_OPTION_VERBOSE
+from package_name.constants.errors import ExitCode, SUCCESS_VALIDATION_PASSED
+from package_name.constants.validation import ValidationLevel
+
+@click.command(CLI_COMMAND_VALIDATE)
+@click.option(CLI_OPTION_VERBOSE, is_flag=True)
+def validate_command(verbose: bool) -> int:
+    """Validate project compliance."""
+    result = validator.validate(level=ValidationLevel.STANDARD)
+    
+    if result.is_valid:
+        if verbose:
+            click.echo(SUCCESS_VALIDATION_PASSED)
+        return ExitCode.SUCCESS
+    
+    return ExitCode.VALIDATION_FAILED
+```
+
+### Bad Constants Usage
+
+```python
+@click.command("validate")  # Magic string
+@click.option("--verbose", is_flag=True)  # Magic string
+def validate_command(verbose: bool) -> int:
+    result = validator.validate(level="standard")  # Magic string
+    
+    if result.is_valid:
+        if verbose:
+            click.echo("Validation completed successfully")  # Magic string
+        return 0  # Magic number
+    
+    return 5  # Magic number
+```
+
+This governance ensures consistent, maintainable, and type-safe constants usage throughout Python codebases while following industry best practices and PEP 8 standards.

@@ -1,0 +1,159 @@
+---
+description: MIRI-py specific patterns and project intelligence
+globs: 
+alwaysApply: true
+---
+
+# MIRI-py Project Patterns
+
+## Development Workflow Patterns
+
+### User Preferences Discovered
+- **CLI Beauty Priority**: User explicitly values Rich formatting and beautiful terminal output
+- **Poetry Over setuptools**: Strong preference for modern dependency management
+- **Memory Bank System**: User wants comprehensive project tracking and phase-based planning
+- **Modular Organization**: Prefers organized structure (make/ directory, memory-bank/ structure)
+
+### Successful Technical Patterns
+
+#### CLI Development
+- **Rich + Click Combination**: `rich-click` for enhanced help, `rich.console` for output
+- **Structured Commands**: Each command in separate file with consistent patterns
+- **Context Passing**: Shared context object for configuration (verbose, quiet, console)
+- **Error Formatting**: Structured errors with colors, suggestions, and actionable feedback
+
+#### Testing Strategy
+- **Separation**: Unit tests in `tests/unit/`, integration in `tests/integration/`
+- **Mocking Pattern**: Mock filesystem operations in unit tests to prevent FileNotFoundError
+- **CLI Testing**: Use Click's test runner for end-to-end command testing
+- **Flexible Assertions**: Accept multiple valid exit codes when behavior may vary
+
+#### Build System Organization
+- **Modular Makefile**: Break targets into `make/*.mk` files by concern
+- **Poetry Integration**: All targets use `poetry run` for consistency
+- **Dependency Groups**: Separate dev, docs, server dependencies
+- **Quality Pipeline**: format → lint → type-check → test → build
+
+### Code Architecture Patterns
+
+#### Result Pattern Usage
+```python
+@dataclass
+class ValidationResult:
+    is_compliant: bool
+    compliance_level: str
+    errors: List[str]
+    warnings: List[str]
+    suggestions: List[str]
+```
+- Use for all operations that can fail or have warnings
+- Provides structured feedback for CLI formatting
+- Enables composable operations
+
+#### CLI Command Pattern
+```python
+@rich_click.command()
+@click.pass_context
+def command_name(ctx: click.Context):
+    console = ctx.obj["CONSOLE"]
+    # Use console for all output
+    # Return structured results
+```
+- Consistent context usage across commands
+- Rich console for all output formatting
+- Proper error handling with user feedback
+
+#### Module Organization Pattern
+- **CLI Layer**: User interaction, Rich formatting, argument parsing
+- **Core Layer**: Business logic, orchestration, validation rules
+- **Parser Layer**: Code analysis, AST traversal, metadata extraction
+- **Builder Layer**: Structured output generation
+
+## Quality Standards Established
+
+### Code Quality Requirements
+- **Black Formatting**: 88 character line length, Python 3.8+ target
+- **Type Hints**: Required for all public functions and methods
+- **Docstrings**: Required for all public classes and functions
+- **Test Coverage**: Target 80%+ overall, 90%+ for core modules
+
+### Testing Requirements
+- **Unit Tests**: Mock external dependencies, focus on logic
+- **Integration Tests**: End-to-end CLI testing with real filesystem
+- **Markers**: Use pytest markers (unit, integration, slow, cli)
+- **Coverage**: Exclude __init__.py files and test files from coverage
+
+### Documentation Standards
+- **Memory Bank**: Maintain comprehensive project documentation
+- **Phase Planning**: Document all development phases with clear tasks
+- **Architecture**: Document patterns and decisions for future reference
+- **User Docs**: Focus on actionable guidance and examples
+
+## Development Environment Patterns
+
+### Poetry Configuration Success
+- **Virtual Environment**: Always use .venv in project root
+- **Dependency Groups**: Separate runtime, dev, docs, server dependencies
+- **Scripts**: Define CLI entry points in pyproject.toml
+- **Lock File**: Commit poetry.lock for reproducible builds
+
+### VS Code Integration
+- **Workspace Theme**: Use green color scheme for project identification
+- **Settings**: Workspace-specific settings in .vscode/settings.json
+- **Extensions**: Leverage Peacock extension for project color coding
+
+### Git Workflow
+- **Conventional Commits**: Use feat:, fix:, docs: prefixes
+- **Comprehensive Messages**: Include detailed descriptions of changes
+- **File Organization**: Logical grouping of related changes
+
+## User Experience Patterns
+
+### CLI Design Principles
+- **Rich Formatting**: Use panels, progress bars, colored output
+- **Helpful Errors**: Provide suggestions and next steps
+- **Consistent Interface**: Same patterns across all commands
+- **Professional Feel**: Match quality of major development tools
+
+### Feedback Integration
+- **Immediate Response**: Implement user suggestions quickly
+- **Visual Confirmation**: Show progress and completion clearly
+- **Error Recovery**: Provide clear paths to fix issues
+- **Documentation**: Update docs based on user questions
+
+## Memory Bank Maintenance
+
+### File Update Triggers
+- After implementing major features
+- When architectural decisions are made
+- After user feedback integration
+- At phase completion milestones
+
+### Documentation Priorities
+1. **activeContext.md**: Update after every significant change
+2. **progress.md**: Update when features are completed
+3. **systemPatterns.md**: Update when new patterns emerge
+4. **techContext.md**: Update when dependencies change
+
+## Project Evolution Insights
+
+### Successful Decisions
+- Rich + Click combination exceeded expectations
+- Poetry adoption eliminated dependency issues
+- Modular architecture enables clean development
+- Comprehensive testing prevents regressions
+
+### Areas for Future Improvement
+- Expand test coverage beyond current 43%
+- Implement real functionality to replace stubs
+- Add comprehensive user documentation
+- Create community adoption tools
+
+### User Engagement Patterns
+- Values beautiful, professional tools
+- Prefers modern development practices
+- Appreciates comprehensive planning and documentation
+- Responds well to immediate implementation of suggestions
+
+---
+*These patterns guide consistent development and ensure high-quality user experience.*
