@@ -4,22 +4,22 @@ Project templates for MIRI Standard initialization
 Provides templates for creating MIRI-compliant project files.
 """
 
-from typing import Dict, Any
+from typing import Any, Dict
 
 
 class ProjectTemplates:
     """Templates for MIRI Standard project initialization."""
-    
+
     def __init__(self):
         """Initialize project templates."""
         pass
-    
+
     def get_quickstart_template(self, package_name: str) -> str:
         """Get quickstart.py template.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             Quickstart template content
         """
@@ -88,13 +88,13 @@ def main():
 if __name__ == "__main__":
     main()
 '''
-    
+
     def get_examples_init_template(self, package_name: str) -> str:
         """Get examples/__init__.py template.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             Examples init template content
         """
@@ -146,13 +146,13 @@ def get_example_content(name: str) -> str:
     
     raise FileNotFoundError(f"Example '{{name}}' not found")
 '''
-    
+
     def get_discovery_apis_template(self, package_name: str) -> str:
         """Get discovery APIs template for __init__.py.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             Discovery APIs template content
         """
@@ -276,13 +276,13 @@ def _extract_description(file_path: Path) -> str:
     except Exception:
         return "No description available"
 '''
-    
+
     def get_package_init_template(self, package_name: str) -> str:
         """Get complete package __init__.py template.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             Package init template content
         """
@@ -316,13 +316,13 @@ __version__ = "0.1.0"
 
 {self.get_discovery_apis_template(package_name)}
 '''
-    
+
     def get_authentication_template(self, package_name: str) -> str:
         """Get authentication.py example template.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             Authentication template content
         """
@@ -399,17 +399,17 @@ def main():
 if __name__ == "__main__":
     main()
 '''
-    
+
     def get_api_reference_template(self, package_name: str) -> str:
         """Get API reference template.
-        
+
         Args:
             package_name: Name of the package
-            
+
         Returns:
             API reference template content
         """
-        return f'''# API Reference for {package_name.replace("_", " ").title()}
+        return f"""# API Reference for {package_name.replace("_", " ").title()}
 
 ## Overview
 
@@ -483,4 +483,4 @@ See the `examples/` directory for working code examples:
 - `quickstart.py`: Basic usage patterns
 - `authentication.py`: Authentication examples
 - `advanced.py`: Advanced usage patterns
-'''
+"""

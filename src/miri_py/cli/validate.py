@@ -6,7 +6,7 @@ Handles MIRI Standard compliance validation with Rich output.
 
 import json
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any, Dict, List
 
 from rich.console import Console
 from rich.panel import Panel
@@ -28,10 +28,10 @@ def validate_command(
     examples_only: bool = False,
     project_path: Path = Path.cwd(),
     verbose: bool = False,
-    quiet: bool = False
+    quiet: bool = False,
 ) -> int:
     """Run MIRI Standard validation.
-    
+
     Args:
         strict: Use strict validation rules
         output: Output format (text or json)
@@ -42,30 +42,40 @@ def validate_command(
         project_path: Path to project directory
         verbose: Enable verbose output
         quiet: Suppress non-error output
-        
+
     Returns:
         Exit code (0 for success, 1 for failure)
     """
     try:
         validator = MiriValidator(strict=strict)
-        
+
         if not quiet:
-            scope_text = "metadata" if metadata_only else "schemas" if schemas_only else "examples" if examples_only else "full project"
-            console.print(f"🔍 Validating MIRI compliance for: [bold]{project_path}[/bold]")
+            scope_text = (
+                "metadata"
+                if metadata_only
+                else "schemas"
+                if schemas_only
+                else "examples"
+                if examples_only
+                else "full project"
+            )
+            console.print(
+                f"🔍 Validating MIRI compliance for: [bold]{project_path}[/bold]"
+            )
             console.print(f"Scope: [bold]{scope_text}[/bold]")
             if strict:
                 console.print("[yellow]Using strict validation rules[/yellow]")
-        
+
         # Determine validation scope and run with progress
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
             console=console,
-            transient=not verbose
+            transient=not verbose,
         ) as progress:
-            
+
             task = progress.add_task("Running validation...", total=None)
-            
+
             if metadata_only:
                 result = validator.validate_metadata(project_path)
                 scope = "metadata"
@@ -78,27 +88,29 @@ def validate_command(
             else:
                 result = validator.validate_project(project_path)
                 scope = "full project"
-            
+
             progress.update(task, description="✅ Validation completed")
-        
+
         # Apply auto-fixes if requested
         if fix_auto and not result.is_compliant:
             if not quiet:
                 console.print("\n🔧 Applying automatic fixes...")
-            
+
             with Progress(
                 SpinnerColumn(),
                 TextColumn("[progress.description]{task.description}"),
                 console=console,
-                transient=not verbose
+                transient=not verbose,
             ) as progress:
-                
+
                 task = progress.add_task("Applying fixes...", total=None)
                 fixes_applied = _apply_auto_fixes(project_path, result, validator)
-                
+
                 if fixes_applied:
-                    progress.update(task, description=f"✅ Applied {fixes_applied} fixes")
-                    
+                    progress.update(
+                        task, description=f"✅ Applied {fixes_applied} fixes"
+                    )
+
                     # Re-validate after fixes
                     task2 = progress.add_task("Re-validating...", total=None)
                     if metadata_only:
@@ -109,19 +121,19 @@ def validate_command(
                         result = validator.validate_examples(project_path)
                     else:
                         result = validator.validate_project(project_path)
-                    
+
                     progress.update(task2, description="✅ Re-validation completed")
                 else:
                     progress.update(task, description="⚠ No automatic fixes available")
-        
+
         # Output results
         if output == "json":
             _output_json(result, scope)
         else:
             _output_text(result, scope, quiet)
-        
+
         return 0 if result.is_compliant else 1
-        
+
     except Exception as e:
         console.print(f"[red]❌ Validation failed: {e}[/red]")
         if verbose:
@@ -133,56 +145,79 @@ def _output_text(result: ValidationResult, scope: str, quiet: bool = False) -> N
     """Output validation results in Rich text format."""
     if quiet and result.is_compliant:
         return
-    
+
     # Overall status
     status_color = "green" if result.is_compliant else "red"
     status_icon = "✅" if result.is_compliant else "❌"
     status_text = "COMPLIANT" if result.is_compliant else "NON-COMPLIANT"
-    
-    console.print(Panel(
-        f"{status_icon} [bold {status_color}]{status_text}[/bold {status_color}]\n"
-        f"Scope: [bold]{scope}[/bold]\n"
-        f"Compliance Level: [bold]{result.compliance_level}[/bold]",
-        title="[bold]MIRI Validation Results[/bold]",
-        border_style=status_color
-    ))
-    
+
+    console.print(
+        Panel(
+            f"{status_icon} [bold {status_color}]{status_text}[/bold {status_color}]\n"
+            f"Scope: [bold]{scope}[/bold]\n"
+            f"Compliance Level: [bold]{result.compliance_level}[/bold]",
+            title="[bold]MIRI Validation Results[/bold]",
+            border_style=status_color,
+        )
+    )
+
     # Create summary table
     summary_table = Table(show_header=False, box=None, padding=(0, 1))
-    summary_table.add_row("Errors:", f"[red]{len(result.errors)}[/red]" if result.errors else "[green]0[/green]")
-    summary_table.add_row("Warnings:", f"[yellow]{len(result.warnings)}[/yellow]" if result.warnings else "[green]0[/green]")
-    summary_table.add_row("Suggestions:", f"[blue]{len(result.suggestions)}[/blue]" if result.suggestions else "[green]0[/green]")
-    
-    console.print(Panel(
-        summary_table,
-        title="[bold]Summary[/bold]",
-        border_style="blue"
-    ))
-    
+    summary_table.add_row(
+        "Errors:",
+        f"[red]{len(result.errors)}[/red]" if result.errors else "[green]0[/green]",
+    )
+    summary_table.add_row(
+        "Warnings:",
+        f"[yellow]{len(result.warnings)}[/yellow]"
+        if result.warnings
+        else "[green]0[/green]",
+    )
+    summary_table.add_row(
+        "Suggestions:",
+        f"[blue]{len(result.suggestions)}[/blue]"
+        if result.suggestions
+        else "[green]0[/green]",
+    )
+
+    console.print(
+        Panel(summary_table, title="[bold]Summary[/bold]", border_style="blue")
+    )
+
     # Errors
     if result.errors:
         console.print(f"\n[bold red]❌ Errors ({len(result.errors)}):[/bold red]")
         for i, error in enumerate(result.errors, 1):
             console.print(f"  {i}. {error}")
-    
+
     # Warnings
     if result.warnings:
-        console.print(f"\n[bold yellow]⚠ Warnings ({len(result.warnings)}):[/bold yellow]")
+        console.print(
+            f"\n[bold yellow]⚠ Warnings ({len(result.warnings)}):[/bold yellow]"
+        )
         for i, warning in enumerate(result.warnings, 1):
             console.print(f"  {i}. {warning}")
-    
+
     # Suggestions
     if result.suggestions:
-        console.print(f"\n[bold blue]💡 Suggestions ({len(result.suggestions)}):[/bold blue]")
+        console.print(
+            f"\n[bold blue]💡 Suggestions ({len(result.suggestions)}):[/bold blue]"
+        )
         for i, suggestion in enumerate(result.suggestions, 1):
             console.print(f"  {i}. {suggestion}")
-    
+
     # Final message
     if result.is_compliant:
-        console.print(f"\n[green]🎉 Project is MIRI compliant at [bold]{result.compliance_level}[/bold] level![/green]")
+        console.print(
+            f"\n[green]🎉 Project is MIRI compliant at [bold]{result.compliance_level}[/bold] level![/green]"
+        )
     else:
-        console.print(f"\n[red]❌ Project needs [bold]{len(result.errors)}[/bold] fixes to be compliant[/red]")
-        console.print("Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes")
+        console.print(
+            f"\n[red]❌ Project needs [bold]{len(result.errors)}[/bold] fixes to be compliant[/red]"
+        )
+        console.print(
+            "Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes"
+        )
 
 
 def _output_json(result: ValidationResult, scope: str) -> None:
@@ -197,21 +232,19 @@ def _output_json(result: ValidationResult, scope: str) -> None:
         "summary": {
             "error_count": len(result.errors),
             "warning_count": len(result.warnings),
-            "suggestion_count": len(result.suggestions)
-        }
+            "suggestion_count": len(result.suggestions),
+        },
     }
-    
+
     console.print_json(data=output)
 
 
 def _apply_auto_fixes(
-    project_path: Path, 
-    result: ValidationResult, 
-    validator: MiriValidator
+    project_path: Path, result: ValidationResult, validator: MiriValidator
 ) -> int:
     """Apply automatic fixes for validation issues."""
     fixes_applied = 0
-    
+
     for error in result.errors:
         if _can_auto_fix(error):
             try:
@@ -222,7 +255,7 @@ def _apply_auto_fixes(
                     console.print(f"  [red]❌[/red] Could not fix: {error}")
             except Exception as e:
                 console.print(f"  [red]❌[/red] Error fixing '{error}': {e}")
-    
+
     return fixes_applied
 
 
@@ -230,22 +263,22 @@ def _can_auto_fix(error: str) -> bool:
     """Check if an error can be automatically fixed."""
     auto_fixable_patterns = [
         "Missing examples/__init__.py",
-        "Missing docs/__init__.py", 
+        "Missing docs/__init__.py",
         "Missing templates/__init__.py",
         "Missing quickstart.py",
         "Invalid JSON in",
-        "Missing required field in pyproject.toml"
+        "Missing required field in pyproject.toml",
     ]
-    
+
     return any(pattern in error for pattern in auto_fixable_patterns)
 
 
 def _apply_fix(project_path: Path, error: str) -> bool:
     """Apply a specific fix for an error."""
     from ..core.templates import ProjectTemplates
-    
+
     templates = ProjectTemplates()
-    
+
     # Fix missing __init__.py files
     if "Missing examples/__init__.py" in error:
         package_name = _detect_package_name(project_path)
@@ -257,7 +290,7 @@ def _apply_fix(project_path: Path, error: str) -> bool:
                 content = templates.get_examples_init_template(package_name)
                 init_file.write_text(content)
                 return True
-    
+
     elif "Missing docs/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
@@ -268,7 +301,7 @@ def _apply_fix(project_path: Path, error: str) -> bool:
                 content = f'"""\nDocs module for {package_name}\n"""\n'
                 init_file.write_text(content)
                 return True
-    
+
     elif "Missing templates/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
@@ -279,7 +312,7 @@ def _apply_fix(project_path: Path, error: str) -> bool:
                 content = f'"""\nTemplates module for {package_name}\n"""\n'
                 init_file.write_text(content)
                 return True
-    
+
     elif "Missing quickstart.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
@@ -290,7 +323,7 @@ def _apply_fix(project_path: Path, error: str) -> bool:
                 content = templates.get_quickstart_template(package_name)
                 quickstart_file.write_text(content)
                 return True
-    
+
     return False
 
 
@@ -301,6 +334,7 @@ def _detect_package_name(project_path: Path) -> str:
     if pyproject_path.exists():
         try:
             import tomllib
+
             with open(pyproject_path, "rb") as f:
                 data = tomllib.load(f)
                 if "project" in data and "name" in data["project"]:
@@ -308,20 +342,23 @@ def _detect_package_name(project_path: Path) -> str:
         except ImportError:
             try:
                 import tomli
+
                 with open(pyproject_path, "rb") as f:
                     data = tomli.load(f)
                     if "project" in data and "name" in data["project"]:
                         return data["project"]["name"].replace("-", "_")
             except ImportError:
                 pass
-    
+
     # Check src/ directory
     src_dir = project_path / "src"
     if src_dir.exists():
-        package_dirs = [d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")]
+        package_dirs = [
+            d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
+        ]
         if len(package_dirs) == 1:
             return package_dirs[0].name
-    
+
     return "unknown_package"
 
 
@@ -331,10 +368,10 @@ def _find_package_directory(project_path: Path, package_name: str) -> Path:
     src_package = project_path / "src" / package_name
     if src_package.exists() and src_package.is_dir():
         return src_package
-    
+
     # Check package_name directly
     direct_package = project_path / package_name
     if direct_package.exists() and direct_package.is_dir():
         return direct_package
-    
+
     return None

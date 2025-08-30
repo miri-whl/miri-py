@@ -19,29 +19,34 @@ The MIRI Standard addresses a fundamental gap in how software packages communica
 - **Schema Validation**: JSON schema validation for all MIRI metadata files
 - **Build Integration**: Seamless integration with setuptools, Poetry, and other build tools
 
+## 🚀 Quick Start
+
+**New to MIRI-py? Get started in 30 seconds!**
+
+```bash
+git clone https://github.com/miri-whl/miri-py.git
+cd miri-py
+make setup
+make qa-dashboard
+```
+
+👉 **[Complete Quick Start Guide →](QUICKSTART.md)**
+
 ## Installation
 
+### For Users
 ```bash
 pip install miri-py
 ```
 
-### Optional Dependencies
-
+### For Development
 ```bash
-# Development tools
-pip install miri-py[dev]
-
-# Documentation generation
-pip install miri-py[docs]
-
-# Development server
-pip install miri-py[server]
-
-# All optional dependencies
-pip install miri-py[all]
+git clone https://github.com/miri-whl/miri-py.git
+cd miri-py
+make setup  # One command setup with Poetry, dependencies, and git hooks
 ```
 
-## Quick Start
+## Development Workflow
 
 ### Initialize MIRI in an Existing Project
 

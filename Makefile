@@ -23,6 +23,7 @@ UNIT_TEST_DIR := $(TEST_DIR)/unit
 INTEGRATION_TEST_DIR := $(TEST_DIR)/integration
 
 # Include make modules
+include make/setup.mk
 include make/install.mk
 include make/test.mk
 include make/lint.mk
@@ -36,33 +37,37 @@ include make/clean.mk
 # Help target
 .PHONY: help
 help: ## Show this help message
-	@echo "MIRI-Py Development Commands"
-	@echo "============================"
+	@echo "🚀 MIRI-py Development Commands"
+	@echo "==============================="
 	@echo ""
-	@echo "Installation:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/install.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "🔧 Environment Setup:"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/setup.mk | head -6 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Testing:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/test.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "📊 Quality Assurance:"
+	@grep -E '^qa-[a-zA-Z_-]+:.*?## .*$$' make/lint.mk | head -6 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Code Quality:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/lint.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "🧪 Testing:"
+	@grep -E '^test-[a-zA-Z_-]+:.*?## .*$$' make/test.mk | head -5 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Build & Release:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/build.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "🔍 Code Quality Tools:"
+	@grep -E '^(ruff-check|mypy-check|black-check|bandit-check):.*?## .*$$' make/lint.mk | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Documentation:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/docs.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "📦 Build & Release:"
+	@grep -E '^build[a-zA-Z_-]*:.*?## .*$$' make/build.mk | head -4 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Cleanup:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' make/clean.mk | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo "🧹 Cleanup:"
+	@grep -E '^clean[a-zA-Z_-]*:.*?## .*$$' make/clean.mk | head -3 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Development Workflow:"
-	@echo "  1. make install-dev    # Set up development environment"
-	@echo "  2. make test-unit      # Run unit tests"
-	@echo "  3. make lint           # Check code quality"
-	@echo "  4. make test-integration # Run integration tests"
-	@echo "  5. make build          # Build package"
+	@echo "💡 Quick Start Workflow:"
+	@echo "  1. make setup          # Complete development environment setup"
+	@echo "  2. make qa-dashboard   # Check code quality with beautiful dashboard"
+	@echo "  3. make test-unit      # Run unit tests"
+	@echo "  4. make qa-fix         # Auto-fix any formatting issues"
+	@echo "  5. make test-integration # Run integration tests"
+	@echo ""
+	@echo "📚 More Help:"
+	@echo "  make setup-help        # Detailed setup commands"
+	@echo "  make qa-help           # Quality assurance help (if available)"
 
 # Quick development targets
 .PHONY: dev

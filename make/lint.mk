@@ -1,5 +1,91 @@
 # Code quality and linting targets for miri-py
 
+# ===================================
+# Quality Assurance Dashboard
+# ===================================
+
+.PHONY: qa-dashboard
+qa-dashboard: ## 📊 Generate comprehensive quality dashboard with Rich formatting
+	@echo "================================================================================"
+	@poetry run python scripts/qa/quality_dashboard.py
+	@echo "================================================================================"
+
+.PHONY: qa-quick
+qa-quick: ## 🔍 Quick quality check (formatting, critical errors, type safety)
+	@echo "🔍 Running quick quality checks..."
+	@poetry run python scripts/qa/quality_dashboard.py --summary
+
+.PHONY: qa-fix
+qa-fix: ## 🔧 Auto-fix formatting and simple linting issues
+	@echo "🔧 Auto-fixing code quality issues..."
+	@echo "📝 Fixing code formatting..."
+	@poetry run black $(SRC_DIR) $(TEST_DIR)
+	@echo "📦 Fixing import sorting..."
+	@poetry run isort $(SRC_DIR) $(TEST_DIR) --profile black
+	@echo "🔧 Fixing simple linting issues..."
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --fix --select=F401,F841,I001 || true
+	@echo "✅ Auto-fix complete!"
+
+.PHONY: qa-src
+qa-src: ## 📊 Quality dashboard for source code only
+	@poetry run python scripts/qa/quality_dashboard.py --section src --table
+
+.PHONY: qa-tests
+qa-tests: ## 📊 Quality dashboard for test code only
+	@poetry run python scripts/qa/quality_dashboard.py --section tests --table
+
+.PHONY: qa-overall
+qa-overall: ## 📊 Quality dashboard for overall project metrics
+	@poetry run python scripts/qa/quality_dashboard.py --section overall --table
+
+# ===================================
+# Individual Quality Tools
+# ===================================
+
+.PHONY: ruff-check
+ruff-check: ## 🔧 Run Ruff linting with statistics
+	@echo "🔧 Running Ruff linting analysis..."
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --statistics
+
+.PHONY: ruff-fix
+ruff-fix: ## 🔧 Auto-fix Ruff linting issues
+	@echo "🔧 Auto-fixing Ruff issues..."
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --fix
+
+.PHONY: mypy-check
+mypy-check: ## 🎯 Run MyPy type checking
+	@echo "🎯 Running MyPy type checking..."
+	@poetry run mypy $(SRC_DIR)
+
+.PHONY: black-check
+black-check: ## 📝 Check Black code formatting
+	@echo "📝 Checking Black code formatting..."
+	@poetry run black --check --diff $(SRC_DIR) $(TEST_DIR)
+
+.PHONY: black-fix
+black-fix: ## 📝 Auto-fix Black code formatting
+	@echo "📝 Auto-fixing Black code formatting..."
+	@poetry run black $(SRC_DIR) $(TEST_DIR)
+
+.PHONY: isort-check
+isort-check: ## 📦 Check import sorting
+	@echo "📦 Checking import sorting..."
+	@poetry run isort --check-only --diff $(SRC_DIR) $(TEST_DIR) --profile black
+
+.PHONY: isort-fix
+isort-fix: ## 📦 Auto-fix import sorting
+	@echo "📦 Auto-fixing import sorting..."
+	@poetry run isort $(SRC_DIR) $(TEST_DIR) --profile black
+
+.PHONY: bandit-check
+bandit-check: ## 🔒 Run Bandit security analysis
+	@echo "🔒 Running Bandit security analysis..."
+	@poetry run bandit -r $(SRC_DIR) --severity-level medium
+
+# ===================================
+# Legacy Targets (maintained for compatibility)
+# ===================================
+
 .PHONY: lint
 lint: format-check type-check style-check ## Run all linting checks
 

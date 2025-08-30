@@ -8,14 +8,14 @@ Provides the main classes and utilities for MIRI Standard implementation:
 - SchemaLoader: JSON schema validation
 """
 
-from .validator import MiriValidator, ValidationResult
-from .generator import MetadataGenerator
 from .analyzer import CodeAnalyzer
+from .generator import MetadataGenerator
 from .schema_loader import SchemaLoader
+from .validator import MiriValidator, ValidationResult
 
 __all__ = [
     "MiriValidator",
-    "ValidationResult", 
+    "ValidationResult",
     "MetadataGenerator",
     "CodeAnalyzer",
     "SchemaLoader",

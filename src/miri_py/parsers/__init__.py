@@ -13,6 +13,6 @@ from .example_extractor import ExampleExtractor
 
 __all__ = [
     "MiriASTParser",
-    "DocstringParser", 
+    "DocstringParser",
     "ExampleExtractor",
 ]

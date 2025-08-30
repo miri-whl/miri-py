@@ -12,15 +12,16 @@ __version__ = "0.1.0"
 __author__ = "MIRI Standard Team"
 __email__ = "team@miri-standard.org"
 
+from .core.analyzer import CodeAnalyzer
+from .core.generator import MetadataGenerator
+from .core.schema_loader import SchemaLoader
+
 # Main exports
 from .core.validator import MiriValidator
-from .core.generator import MetadataGenerator
-from .core.analyzer import CodeAnalyzer
-from .core.schema_loader import SchemaLoader
 
 __all__ = [
     "MiriValidator",
-    "MetadataGenerator", 
+    "MetadataGenerator",
     "CodeAnalyzer",
     "SchemaLoader",
 ]

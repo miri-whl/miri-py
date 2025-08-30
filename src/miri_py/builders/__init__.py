@@ -8,8 +8,8 @@ Provides metadata builders for generating MIRI Standard files:
 """
 
 from .manifest_builder import ManifestBuilder
-from .patterns_builder import PatternsBuilder
 from .migration_builder import MigrationBuilder
+from .patterns_builder import PatternsBuilder
 
 __all__ = [
     "ManifestBuilder",
