@@ -14,8 +14,9 @@ ISORT := isort
 SRC_DIR := src
 TEST_DIR := tests
 DOCS_DIR := docs
-BUILD_DIR := build
-DIST_DIR := dist
+BUILD_DIR := .tmp/build
+DIST_DIR := .tmp/dist
+TMP_DIR := .tmp
 
 # Test directories
 UNIT_TEST_DIR := $(TEST_DIR)/unit

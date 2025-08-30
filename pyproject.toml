@@ -161,11 +161,13 @@ python_files = [
 ]
 
 [tool.coverage.run]
-source = ["miri_py"]
+source = ["src/miri_py"]
+data_file = ".tmp/coverage/.coverage"
 omit = [
     "*/tests/*",
     "*/test_*",
     "setup.py",
+    "src/miri_py/cli/__init__.py", # Exclude empty __init__.py files
 ]
 
 [tool.coverage.report]

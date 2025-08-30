@@ -1,7 +1,7 @@
 # Cleanup targets for miri-py
 
 .PHONY: clean
-clean: clean-build clean-test clean-docs clean-cache ## Clean all artifacts
+clean: clean-build clean-test clean-docs clean-cache clean-tmp ## Clean all artifacts
 
 .PHONY: clean-build
 clean-build: ## Clean build artifacts
@@ -13,9 +13,9 @@ clean-build: ## Clean build artifacts
 .PHONY: clean-test
 clean-test: ## Clean test artifacts
 	@echo "Cleaning test artifacts..."
-	rm -rf htmlcov/
-	rm -rf .coverage
-	rm -rf coverage.xml
+	rm -rf .tmp/htmlcov/
+	rm -rf .tmp/coverage/
+	rm -rf .tmp/.coverage*
 	rm -rf .pytest_cache/
 
 .PHONY: clean-docs
@@ -32,11 +32,16 @@ clean-cache: ## Clean Python cache files
 	find . -name "*.pyo" -delete
 	find . -name ".DS_Store" -delete
 
+.PHONY: clean-tmp
+clean-tmp: ## Clean temporary directory
+	@echo "Cleaning temporary files..."
+	rm -rf $(TMP_DIR)/
+
 .PHONY: clean-reports
 clean-reports: ## Clean linting and quality reports
 	@echo "Cleaning reports..."
-	rm -rf reports/
-	rm -rf security-report.json
+	rm -rf .tmp/reports/
+	rm -rf .tmp/security-report.json
 
 .PHONY: clean-venv
 clean-venv: ## Remove virtual environment (be careful!)

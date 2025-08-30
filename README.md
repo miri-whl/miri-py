@@ -1,5 +1,9 @@
 # miri-py
 
+<div align="center">
+  <img src="assets/img/miri-green.png" alt="MIRI Standard" width="200"/>
+</div>
+
 Python implementation tools for the [MIRI Standard](https://github.com/miri-whl/miri-standard) - CLI tools and libraries for creating agent-friendly packages.
 
 ## Overview

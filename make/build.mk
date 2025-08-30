@@ -3,17 +3,20 @@
 .PHONY: build
 build: clean-build ## Build source and wheel distributions
 	@echo "Building package..."
-	poetry build
+	mkdir -p $(DIST_DIR)
+	poetry build --output $(DIST_DIR)
 
 .PHONY: build-wheel
 build-wheel: clean-build ## Build wheel distribution only
 	@echo "Building wheel..."
-	poetry build --format wheel
+	mkdir -p $(DIST_DIR)
+	poetry build --format wheel --output $(DIST_DIR)
 
 .PHONY: build-sdist
 build-sdist: clean-build ## Build source distribution only
 	@echo "Building source distribution..."
-	poetry build --format sdist
+	mkdir -p $(DIST_DIR)
+	poetry build --format sdist --output $(DIST_DIR)
 
 .PHONY: build-check
 build-check: build ## Build and check package integrity

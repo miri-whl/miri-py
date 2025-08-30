@@ -191,6 +191,9 @@ cython_debug/
 # Ruff stuff:
 .ruff_cache/
 
+# Project build and temporary files
+.tmp/
+
 # PyPI configuration file
 .pypirc
 

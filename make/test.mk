@@ -6,12 +6,14 @@ test: test-unit test-integration ## Run all tests
 .PHONY: test-unit
 test-unit: ## Run unit tests only
 	@echo "Running unit tests..."
-	poetry run pytest $(UNIT_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:htmlcov/unit
+	mkdir -p .tmp/htmlcov
+	poetry run pytest $(UNIT_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:.tmp/htmlcov/unit
 
 .PHONY: test-integration
 test-integration: ## Run integration tests only
 	@echo "Running integration tests..."
-	poetry run pytest $(INTEGRATION_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:htmlcov/integration
+	mkdir -p .tmp/htmlcov
+	poetry run pytest $(INTEGRATION_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:.tmp/htmlcov/integration
 
 .PHONY: test-cli
 test-cli: ## Run CLI-specific tests
@@ -31,7 +33,8 @@ test-slow: ## Run slow tests only
 .PHONY: test-coverage
 test-coverage: ## Run tests with detailed coverage report
 	@echo "Running tests with coverage..."
-	poetry run pytest $(TEST_DIR) --cov=src/miri_py --cov-report=html:htmlcov --cov-report=xml --cov-report=term-missing --cov-fail-under=80
+	mkdir -p .tmp/htmlcov .tmp/coverage
+	poetry run pytest $(TEST_DIR) --cov=src/miri_py --cov-report=html:.tmp/htmlcov --cov-report=xml:.tmp/coverage/coverage.xml --cov-report=term-missing --cov-fail-under=80
 
 .PHONY: test-watch
 test-watch: ## Run tests in watch mode (requires pytest-watch)
@@ -77,9 +80,9 @@ setup-test-env: ## Set up test environment
 .PHONY: clean-test
 clean-test: ## Clean test artifacts
 	@echo "Cleaning test artifacts..."
-	rm -rf htmlcov/
-	rm -rf .coverage
-	rm -rf coverage.xml
+	rm -rf .tmp/htmlcov/
+	rm -rf .tmp/coverage/
+	rm -rf .tmp/.coverage*
 	rm -rf .pytest_cache/
 	find $(TEST_DIR) -name "*.pyc" -delete
 	find $(TEST_DIR) -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
