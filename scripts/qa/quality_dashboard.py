@@ -211,28 +211,8 @@ def create_summary_panel(all_checks: Dict[str, Dict[str, Dict]]) -> Panel:
 
 
 def print_miri_logo():
-    """Print MIRI-PY logo with image and text side by side."""
-    from pathlib import Path
-    
-    # ASCII art version of the MIRI logo (circular design with M pattern)
-    logo_image = """
-    ╭─────────────╮
-    │   ▓▓▓▓▓▓▓   │
-    │ ▓▓▓▓▓▓▓▓▓▓▓ │
-    │▓▓▓▓▓▓▓▓▓▓▓▓▓│
-    │▓▓█▓▓▓▓▓▓▓█▓▓│
-    │▓▓██▓▓▓▓▓██▓▓│
-    │▓▓▓██▓▓▓██▓▓▓│
-    │▓▓▓▓██▓██▓▓▓▓│
-    │▓▓▓▓▓███▓▓▓▓▓│
-    │▓▓▓▓▓▓▓▓▓▓▓▓▓│
-    │ ▓▓▓▓▓▓▓▓▓▓▓ │
-    │   ▓▓▓▓▓▓▓   │
-    ╰─────────────╯
-    """
-    
-    # MIRI-PY text art
-    miri_text = """
+    """Print clean MIRI-PY logo."""
+    logo = """
     ███╗   ███╗██╗██████╗ ██╗      ██████╗ ██╗   ██╗
     ████╗ ████║██║██╔══██╗██║      ██╔══██╗╚██╗ ██╔╝
     ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝ 
@@ -240,46 +220,7 @@ def print_miri_logo():
     ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║   
     ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝   
     """
-    
-    # Try to display the actual image if possible
-    image_path = Path("assets/img/miri-green.png")
-    if image_path.exists():
-        try:
-            # Try using Rich's experimental image support
-            from rich.console import Console
-            from rich.columns import Columns
-            from rich.panel import Panel
-            
-            # Create panels for logo and text
-            logo_panel = Panel(logo_image, style="green", border_style="green", title="MIRI")
-            text_panel = Panel(miri_text, style="bold green", border_style="blue", title="MIRI-PY")
-            
-            # Display side by side
-            columns = Columns([logo_panel, text_panel], equal=False, expand=False)
-            console.print(columns)
-            console.print("Python Implementation Tools - Quality Dashboard", style="bold blue", justify="center")
-            return
-        except Exception:
-            pass
-    
-    # Fallback to combined display
-    combined_logo = f"""
-    ╭─────────────╮    ███╗   ███╗██╗██████╗ ██╗      ██████╗ ██╗   ██╗
-    │   ▓▓▓▓▓▓▓   │    ████╗ ████║██║██╔══██╗██║      ██╔══██╗╚██╗ ██╔╝
-    │ ▓▓▓▓▓▓▓▓▓▓▓ │    ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝ 
-    │▓▓▓▓▓▓▓▓▓▓▓▓▓│    ██║╚██╔╝██║██║██╔══██╗██║╚════╝██╔═══╝   ╚██╔╝  
-    │▓▓█▓▓▓▓▓▓▓█▓▓│    ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║   
-    │▓▓██▓▓▓▓▓██▓▓│    ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝   
-    │▓▓▓██▓▓▓██▓▓▓│
-    │▓▓▓▓██▓██▓▓▓▓│
-    │▓▓▓▓▓███▓▓▓▓▓│
-    │▓▓▓▓▓▓▓▓▓▓▓▓▓│
-    │ ▓▓▓▓▓▓▓▓▓▓▓ │
-    │   ▓▓▓▓▓▓▓   │
-    ╰─────────────╯
-    """
-    
-    console.print(combined_logo, style="bold green")
+    console.print(logo, style="bold green")
     console.print("MIRI-PY - Python Implementation Tools - Quality Dashboard", style="bold blue", justify="center")
 
 
