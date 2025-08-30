@@ -1,0 +1,13 @@
+{
+    "workbench.colorTheme": "Monokai",
+    "workbench.colorCustomizations": {
+        "titleBar.activeBackground": "#28A745",
+        "titleBar.activeForeground": "#FFFFFF",
+        "titleBar.inactiveBackground": "#28A745AA",
+        "titleBar.inactiveForeground": "#FFFFFFAA",
+        "statusBar.background": "#28A745",
+        "statusBar.foreground": "#FFFFFF",
+        "activityBar.background": "#28A74520",
+        "sideBar.background": "#28A74510"
+    }
+}

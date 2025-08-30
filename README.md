@@ -1,1 +1,287 @@
 # miri-py
+
+Python implementation tools for the [MIRI Standard](https://github.com/miri-whl/miri-standard) - CLI tools and libraries for creating agent-friendly packages.
+
+## Overview
+
+The MIRI Standard addresses a fundamental gap in how software packages communicate with autonomous agents. `miri-py` provides the essential tooling ecosystem to help Python developers create, validate, and maintain MIRI-compliant packages.
+
+## Features
+
+- **CLI Tools**: Complete command-line interface for MIRI operations
+- **Project Initialization**: Bootstrap new or existing projects with MIRI compliance
+- **Validation Engine**: Comprehensive compliance checking and auto-fixing
+- **Metadata Generation**: Automatic generation of agent-friendly metadata from source code
+- **Schema Validation**: JSON schema validation for all MIRI metadata files
+- **Build Integration**: Seamless integration with setuptools, Poetry, and other build tools
+
+## Installation
+
+```bash
+pip install miri-py
+```
+
+### Optional Dependencies
+
+```bash
+# Development tools
+pip install miri-py[dev]
+
+# Documentation generation
+pip install miri-py[docs]
+
+# Development server
+pip install miri-py[server]
+
+# All optional dependencies
+pip install miri-py[all]
+```
+
+## Quick Start
+
+### Initialize MIRI in an Existing Project
+
+```bash
+cd your-python-project
+miri init
+```
+
+This will:
+- Add MIRI configuration to `pyproject.toml`
+- Create the required directory structure
+- Generate initial example files
+- Set up discovery APIs in your package
+
+### Validate MIRI Compliance
+
+```bash
+miri validate
+```
+
+### Generate Agent Metadata
+
+```bash
+miri generate
+```
+
+### Quick Compliance Check
+
+```bash
+miri check
+```
+
+## CLI Commands
+
+### `miri init`
+
+Initialize MIRI Standard in existing project.
+
+```bash
+miri init                    # Basic initialization
+miri init --template=advanced --force  # Advanced template, overwrite existing
+miri init --package-name=my_pkg        # Specify package name
+```
+
+### `miri validate`
+
+Validate MIRI compliance with detailed reporting.
+
+```bash
+miri validate                # Full validation
+miri validate --strict       # Strict validation rules
+miri validate --fix-auto     # Apply automatic fixes
+miri validate --output=json  # JSON output format
+```
+
+### `miri generate`
+
+Generate agent metadata from source code.
+
+```bash
+miri generate                      # Generate all metadata
+miri generate --manifest-only      # SDK manifest only
+miri generate --patterns-only      # Usage patterns only
+miri generate --from-tests         # Include test patterns
+miri generate --include-api-graph  # Generate API relationship graph
+```
+
+### `miri check`
+
+Quick compliance check for CI/CD.
+
+```bash
+miri check           # Basic check
+miri check --ci      # CI-friendly output
+miri check --summary # Summary only
+```
+
+### `miri build`
+
+Build package with MIRI metadata.
+
+```bash
+miri build                 # Build with metadata generation
+miri build --validate-first # Validate before building
+miri build --wheel-only    # Build wheel only
+```
+
+## Library Usage
+
+```python
+from miri_py import MiriValidator, MetadataGenerator
+
+# Validate project compliance
+validator = MiriValidator()
+result = validator.validate_project("path/to/project")
+
+if result.is_compliant:
+    print(f"✓ Project is MIRI compliant ({result.compliance_level})")
+else:
+    print("✗ Compliance issues found:")
+    for error in result.errors:
+        print(f"  - {error}")
+
+# Generate metadata
+generator = MetadataGenerator("path/to/project")
+generator.generate_all_metadata()
+```
+
+## Project Structure
+
+A MIRI-compliant project includes:
+
+```
+your_package/
+├── __init__.py              # Enhanced with discovery APIs
+├── core.py                  # Your main code
+├── examples/                # Required: Example code
+│   ├── __init__.py         # Example discovery
+│   ├── quickstart.py       # Required: Basic usage
+│   ├── authentication.py   # Auth patterns
+│   └── use_cases/          # Real-world scenarios
+├── docs/                   # Optional: Embedded docs
+│   ├── __init__.py
+│   └── api_reference.md
+├── templates/              # Optional: Code templates
+│   └── __init__.py
+└── agent-metadata/         # Auto-generated
+    ├── sdk-manifest.json   # API index
+    ├── usage-patterns.json # Code patterns
+    └── migration-guide.json # Version changes
+```
+
+## Configuration
+
+Add to your `pyproject.toml`:
+
+```toml
+[tool.miri]
+enabled = true
+version = "1.0"
+compliance = "full"
+
+[tool.miri.agent-metadata]
+generate = true
+validate-schemas = true
+include-api-graph = true
+
+[tool.miri.examples]
+directory = "examples"
+auto-generate-index = true
+complexity-levels = ["beginner", "intermediate", "advanced"]
+
+[tool.setuptools.package-data]
+your_package = [
+    "examples/*.py",
+    "examples/**/*.py", 
+    "docs/*.md",
+    "templates/*.py",
+    "agent-metadata/*.json"
+]
+```
+
+## What Makes a Package MIRI-Compliant?
+
+### Minimal Compliance
+- ✅ Examples directory with `quickstart.py`
+- ✅ Discovery APIs in main `__init__.py`
+- ✅ MIRI configuration in `pyproject.toml`
+
+### Partial Compliance
+- ✅ All minimal requirements
+- ✅ Additional example files
+- ✅ Documentation directory OR agent metadata
+
+### Full Compliance
+- ✅ All partial requirements
+- ✅ Complete agent metadata (auto-generated)
+- ✅ Documentation directory
+- ✅ Templates directory
+- ✅ Schema validation passing
+
+## Integration with Build Tools
+
+### setuptools
+
+```python
+# setup.py or pyproject.toml
+from miri_py.build import MiriBuildHook
+
+# Automatic metadata generation during build
+```
+
+### Poetry
+
+```bash
+poetry add miri-py
+poetry run miri init
+```
+
+### Pre-commit
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/miri-whl/miri-py
+    rev: v0.1.0
+    hooks:
+      - id: miri-validate
+```
+
+## Development
+
+```bash
+git clone https://github.com/miri-whl/miri-py
+cd miri-py
+pip install -e .[dev]
+
+# Run tests
+pytest
+
+# Run linting
+black src tests
+mypy src
+flake8 src tests
+
+# Build package
+python -m build
+```
+
+## Contributing
+
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## License
+
+MIT License - see [LICENSE](LICENSE) for details.
+
+## Links
+
+- **MIRI Standard**: https://github.com/miri-whl/miri-standard
+- **Documentation**: https://miri-py.readthedocs.io
+- **PyPI**: https://pypi.org/project/miri-py/
+- **Issues**: https://github.com/miri-whl/miri-py/issues
+
+---
+
+**Status**: 🚧 Alpha - This project is in early development as part of the MIRI Standard initiative.
