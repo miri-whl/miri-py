@@ -20,6 +20,7 @@ from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
 from .models import PackageInfo
+from .types import APIClassInfo, APIFunctionInfo, APIIndex, ExamplePattern
 
 
 class MetadataGenerator:
@@ -347,7 +348,14 @@ class MetadataGenerator:
                             data = tomli.load(f)
                     except ImportError:
                         return PackageInfo(
-                            name=name, version=version, description=description
+                            name=name,
+                            version=version,
+                            description=description,
+                            author=None,
+                            license=None,
+                            homepage=None,
+                            repository=None,
+                            python_requires=None,
                         )
 
                 if "project" in data:
@@ -359,7 +367,16 @@ class MetadataGenerator:
             except Exception as e:
                 print(f"Warning: Could not parse pyproject.toml: {e}")
 
-        return PackageInfo(name=name, version=version, description=description)
+        return PackageInfo(
+            name=name,
+            version=version,
+            description=description,
+            author=None,
+            license=None,
+            homepage=None,
+            repository=None,
+            python_requires=None,
+        )
 
     def _should_skip_file(self, file_path: Path) -> bool:
         """Check if file should be skipped during analysis."""

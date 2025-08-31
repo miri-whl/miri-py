@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ..core.types import CodeSection, ExampleMetadata, ExamplePattern
+
 
 class ExampleExtractor:
     """Extract usage patterns from example files and tests."""

@@ -5,7 +5,9 @@ Builds sdk-manifest.json files from analyzed source code.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
+
+from ..core.models import PackageInfo
 
 
 class ManifestBuilder:
@@ -17,7 +19,7 @@ class ManifestBuilder:
 
     def build_manifest(
         self,
-        package_info: Dict[str, Any],
+        package_info: Union[PackageInfo, Dict[str, Any]],
         api_index: Dict[str, Any],
         include_complexity: bool = True,
     ) -> Dict[str, Any]:
@@ -31,15 +33,21 @@ class ManifestBuilder:
         Returns:
             Complete SDK manifest
         """
+        # Convert PackageInfo to dict if needed
+        if isinstance(package_info, PackageInfo):
+            pkg_dict = package_info.dict()
+        else:
+            pkg_dict = package_info
+
         manifest = {
             "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
-            "sdk_version": package_info.get("version", "unknown"),
+            "sdk_version": pkg_dict.get("version", "unknown"),
             "generated_at": datetime.now().isoformat(),
             "miri_version": "1.0",
             "quick_reference": self._build_quick_reference(api_index),
             "api_index": api_index,
             "error_handling": self._build_error_handling(api_index),
-            "configuration": self._build_configuration(package_info),
+            "configuration": self._build_configuration(pkg_dict),
         }
 
         return manifest

@@ -45,40 +45,40 @@ except ImportError as e:
     exit(1)
 
 
-def main():
+def main() -> None:
     """Main quickstart demonstration."""
-    
+
     print("=== {package_name.replace('_', ' ').title()} Quick Start ===")
-    
+
     # 1. Basic initialization
     print("\\n1. Basic Usage:")
     try:
         # TODO: Replace with actual package usage
         print("✓ Package imported successfully")
         print("✓ Ready to use {package_name}")
-        
+
     except Exception as e:
         print(f"✗ Error during initialization: {{e}}")
         return
-    
+
     # 2. Common operations
     print("\\n2. Common Operations:")
-    
+
     # TODO: Add actual usage examples here
     operations = [
         "create",
-        "read", 
+        "read",
         "update",
         "delete"
     ]
-    
+
     for operation in operations:
         try:
             # TODO: Replace with actual operations
             print(f"✓ {{operation}}: Success")
         except Exception as e:
             print(f"✗ {{operation}}: {{e}}")
-    
+
     print("\\n=== Next Steps ===")
     print("1. Check examples/ directory for more usage patterns")
     print("2. Read the API documentation")
@@ -139,11 +139,11 @@ def get_example_content(name: str) -> str:
     example_file = EXAMPLES_DIR / f"{{name}}.py"
     if example_file.exists():
         return example_file.read_text()
-    
+
     # Try in subdirectories
     for py_file in EXAMPLES_DIR.rglob(f"{{name}}.py"):
         return py_file.read_text()
-    
+
     raise FileNotFoundError(f"Example '{{name}}' not found")
 '''
 
@@ -181,7 +181,7 @@ def get_templates_dir() -> Path:
 def get_agent_metadata() -> Dict:
     """
     Get agent-specific metadata from package.
-    
+
     Returns structured information about examples, usage patterns,
     and learning resources for autonomous agents.
     """
@@ -195,12 +195,12 @@ def get_agent_metadata() -> Dict:
                     return json.load(f)
     except Exception:
         pass
-    
+
     # Fallback to scanning examples directory
     examples_dir = get_examples_dir()
     if not examples_dir.exists():
         return {{"version": "1.0", "examples": {{}}}}
-    
+
     examples = {{}}
     for py_file in examples_dir.rglob("*.py"):
         if py_file.name != "__init__.py":
@@ -210,7 +210,7 @@ def get_agent_metadata() -> Dict:
                 "file": f"examples/{{rel_path}}",
                 "description": _extract_description(py_file)
             }}
-    
+
     return {{
         "version": "1.0",
         "examples": examples
@@ -222,13 +222,13 @@ def list_examples() -> List[str]:
     examples_dir = get_examples_dir()
     if not examples_dir.exists():
         return []
-    
+
     examples = []
     for py_file in examples_dir.rglob("*.py"):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(examples_dir)
             examples.append(str(rel_path.with_suffix('')))
-    
+
     return examples
 
 
@@ -237,7 +237,7 @@ def show_quickstart() -> str:
     quickstart = get_examples_dir() / "quickstart.py"
     if quickstart.exists():
         return quickstart.read_text()
-    
+
     return f\'\'\'
 # Quick Start Example for {package_name}
 # TODO: Add actual quickstart code here
@@ -252,11 +252,11 @@ def _extract_description(file_path: Path) -> str:
     try:
         content = file_path.read_text()
         lines = content.strip().split('\\n')
-        
+
         # Look for docstring
         in_docstring = False
         description_lines = []
-        
+
         for line in lines:
             if '"""' in line and not in_docstring:
                 in_docstring = True
@@ -271,7 +271,7 @@ def _extract_description(file_path: Path) -> str:
                 if not description_lines and line.strip():
                     continue  # Skip title
                 description_lines.append(line.strip())
-        
+
         return ' '.join(description_lines[:2])  # First two description lines
     except Exception:
         return "No description available"
@@ -291,7 +291,7 @@ def _extract_description(file_path: Path) -> str:
 
 This package includes everything autonomous agents need:
 - Working examples in {package_name}.examples
-- Documentation in {package_name}.docs  
+- Documentation in {package_name}.docs
 - Code templates in {package_name}.templates
 - Discovery helpers for runtime access
 
@@ -299,7 +299,7 @@ Quick Start:
     >>> import {package_name}
     >>> {package_name}.show_quickstart()  # Get immediate usage guide
     >>> {package_name}.list_examples()    # List all examples
-    
+
 For Autonomous Agents:
     >>> import {package_name}
     >>> metadata = {package_name}.get_agent_metadata()
@@ -345,34 +345,34 @@ import os
 # from {package_name} import YourClient, AuthError
 
 
-def api_key_auth():
+def api_key_auth() -> None:
     """Demonstrate API key authentication."""
     print("=== API Key Authentication ===")
-    
+
     # Method 1: Direct API key
     try:
         # TODO: Replace with actual authentication
         print("✓ Direct API key: Success")
     except Exception as e:
         print(f"✗ Direct API key failed: {{e}}")
-    
+
     # Method 2: Environment variable (recommended)
     try:
         api_key = os.getenv("{package_name.upper()}_API_KEY")
         if not api_key:
             print("⚠ {package_name.upper()}_API_KEY environment variable not set")
             return
-            
+
         # TODO: Replace with actual authentication
         print("✓ Environment API key: Success")
     except Exception as e:
         print(f"✗ Environment API key failed: {{e}}")
 
 
-def token_auth():
+def token_auth() -> None:
     """Demonstrate token-based authentication."""
     print("\\n=== Token Authentication ===")
-    
+
     try:
         # TODO: Replace with actual token authentication
         print("✓ Token authentication: Success")
@@ -380,14 +380,14 @@ def token_auth():
         print(f"✗ Token authentication failed: {{e}}")
 
 
-def main():
+def main() -> None:
     """Run authentication examples."""
     print("Authentication Examples for {package_name.replace('_', ' ').title()}")
     print("=" * 50)
-    
+
     api_key_auth()
     token_auth()
-    
+
     print("\\n=== Best Practices ===")
     print("1. Store credentials in environment variables")
     print("2. Never hardcode credentials in source code")

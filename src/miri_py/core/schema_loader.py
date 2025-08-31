@@ -19,7 +19,7 @@ except ImportError:
 class SchemaLoader:
     """Load and validate JSON schemas for MIRI metadata."""
 
-    def __init__(self, schemas_dir: Optional[Path] = None):
+    def __init__(self, schemas_dir: Optional[Path] = None) -> None:
         """Initialize schema loader.
 
         Args:

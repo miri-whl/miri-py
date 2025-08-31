@@ -49,12 +49,13 @@ from miri_py.constants.validation import (
 
 from .models import ValidationResult
 from .schema_loader import SchemaLoader
+from .types import DirectoryPath, ErrorList, FilePath, StringList, WarningList
 
 
 class MiriValidator:
     """Main validation engine for MIRI compliance."""
 
-    def __init__(self, strict: bool = False):
+    def __init__(self, strict: bool = False) -> None:
         """Initialize validator.
 
         Args:
