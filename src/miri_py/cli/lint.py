@@ -7,6 +7,7 @@ MIRI Standard compliance.
 
 import json
 import sys
+import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -135,6 +136,9 @@ def lint(
     # Batch validation showing top 5 performers
     miri lint packages/ --batch --top=5
     """
+    # Suppress SyntaxWarnings from third-party packages during analysis
+    warnings.filterwarnings("ignore", category=SyntaxWarning)
+
     console: Console = ctx.obj["CONSOLE"]
 
     try:
@@ -604,12 +608,12 @@ def _render_batch_console_report(
                         ]
                     )
 
-            # Format issues as bulleted list (limit to 3 most important)
+            # Format issues as bulleted list (limit to 4 most important)
             if all_issues:
-                bullet_issues = [f"• {issue}" for issue in all_issues[:3]]
+                bullet_issues = [f"• {issue}" for issue in all_issues[:4]]
                 issues_text = "\n".join(bullet_issues)
-                if len(all_issues) > 3:
-                    issues_text += f"\n• (+{len(all_issues)-3} more issues)"
+                if len(all_issues) > 4:
+                    issues_text += f"\n• (+{len(all_issues)-4} more issues)"
             else:
                 issues_text = "• No specific issues"
 
