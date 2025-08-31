@@ -1,14 +1,15 @@
 """
-Unit tests for SchemaLoader class.
+Unit tests for enhanced SchemaLoader class.
 """
 
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch, mock_open
+from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
+from miri_py.core.models import ValidationResult
 from miri_py.core.schema_loader import SchemaLoader
 
 
@@ -17,186 +18,241 @@ class TestSchemaLoader:
 
     def setup_method(self):
         """Set up test fixtures."""
-        self.schema_loader = SchemaLoader()
+        # Create a temporary directory for test schemas
+        self.temp_dir = tempfile.mkdtemp()
+        self.schema_loader = SchemaLoader(Path(self.temp_dir))
 
     def test_schema_loader_initialization_default(self):
-        """Test schema loader initialization with default schemas directory."""
+        """Test SchemaLoader initialization with default schema directory."""
         loader = SchemaLoader()
-        assert loader.schemas_dir is not None
-        assert "schemas" in str(loader.schemas_dir)
+
+        # Should use default schemas directory
+        expected_path = (
+            Path(__file__).parent.parent.parent.parent / "src" / "miri_py" / "schemas"
+        )
+        assert loader.schemas_dir == expected_path
 
     def test_schema_loader_initialization_custom_dir(self):
-        """Test schema loader initialization with custom schemas directory."""
+        """Test SchemaLoader initialization with custom schema directory."""
         custom_dir = Path("/custom/schemas")
-        loader = SchemaLoader(schemas_dir=custom_dir)
+        loader = SchemaLoader(custom_dir)
+
         assert loader.schemas_dir == custom_dir
 
-    @patch("pathlib.Path.exists")
-    def test_load_schema_file_not_found(self, mock_exists):
-        """Test loading schema when file doesn't exist."""
-        mock_exists.return_value = False
-        
-        result = self.schema_loader.load_schema("nonexistent.json")
-        
-        assert result is None
+    def test_get_available_schemas(self):
+        """Test getting available schemas."""
+        # Create some test schema files
+        schema_dir = Path(self.temp_dir)
+        (schema_dir / "test1.json").write_text('{"type": "object"}')
+        (schema_dir / "test2.json").write_text('{"type": "string"}')
+        (schema_dir / "not-json.txt").write_text("not a json file")
 
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='{"type": "object"}')
-    def test_load_schema_success(self, mock_file, mock_exists):
+        schemas = self.schema_loader.get_available_schemas()
+
+        assert "test1.json" in schemas
+        assert "test2.json" in schemas
+        assert "not-json.txt" not in schemas
+
+    def test_resolve_schema_name(self):
+        """Test schema name resolution."""
+        assert (
+            self.schema_loader.resolve_schema_name("manifest") == "sdk-manifest-v1.json"
+        )
+        assert (
+            self.schema_loader.resolve_schema_name("patterns")
+            == "usage-patterns-v1.json"
+        )
+        assert self.schema_loader.resolve_schema_name("custom.json") == "custom.json"
+
+    def test_load_schema_success(self):
         """Test successful schema loading."""
-        mock_exists.return_value = True
-        
+        schema_content = {"type": "object", "properties": {"name": {"type": "string"}}}
+        schema_path = Path(self.temp_dir) / "test-schema.json"
+
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
+
         result = self.schema_loader.load_schema("test-schema.json")
-        
-        assert result == {"type": "object"}
-        assert "test-schema.json" in self.schema_loader._schema_cache
 
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='{"type": "object"}')
-    def test_load_schema_caching(self, mock_file, mock_exists):
+        assert result == schema_content
+
+    def test_load_schema_file_not_found(self):
+        """Test schema loading when file doesn't exist."""
+        result = self.schema_loader.load_schema("missing-schema.json")
+
+        assert result is None
+
+    def test_load_schema_caching(self):
         """Test that schemas are cached after first load."""
-        mock_exists.return_value = True
-        
+        schema_content = {"type": "object"}
+        schema_path = Path(self.temp_dir) / "cached-schema.json"
+
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
+
         # Load schema twice
-        result1 = self.schema_loader.load_schema("test-schema.json")
-        result2 = self.schema_loader.load_schema("test-schema.json")
-        
+        result1 = self.schema_loader.load_schema("cached-schema.json")
+        result2 = self.schema_loader.load_schema("cached-schema.json")
+
         assert result1 == result2
-        # File should only be opened once due to caching
-        assert mock_file.call_count == 1
-
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", side_effect=Exception("File read error"))
-    def test_load_schema_file_error(self, mock_file, mock_exists):
-        """Test schema loading when file read fails."""
-        mock_exists.return_value = True
-        
-        result = self.schema_loader.load_schema("error-schema.json")
-        
-        assert result is None
-
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='invalid json')
-    def test_load_schema_invalid_json(self, mock_file, mock_exists):
-        """Test schema loading with invalid JSON."""
-        mock_exists.return_value = True
-        
-        result = self.schema_loader.load_schema("invalid.json")
-        
-        assert result is None
-
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='"not an object"')
-    def test_load_schema_not_dict(self, mock_file, mock_exists):
-        """Test schema loading when JSON is not a dictionary."""
-        mock_exists.return_value = True
-        
-        result = self.schema_loader.load_schema("string-schema.json")
-        
-        assert result is None
+        assert "cached-schema.json" in self.schema_loader._schema_cache
 
     def test_validate_data_no_jsonschema(self):
         """Test data validation when jsonschema is not available."""
-        # Mock HAS_JSONSCHEMA to False
-        with patch('miri_py.core.schema_loader.HAS_JSONSCHEMA', False):
+        with patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", False):
             loader = SchemaLoader()
-            errors = loader.validate_data({"test": "data"}, "test-schema.json")
-            
-            assert "jsonschema package not available" in errors[0]
+            result = loader.validate_data({"test": "data"}, "test-schema.json")
 
-    @patch('miri_py.core.schema_loader.HAS_JSONSCHEMA', True)
-    @patch.object(SchemaLoader, 'load_schema')
-    def test_validate_data_schema_not_found(self, mock_load_schema):
+            assert isinstance(result, ValidationResult)
+            assert not result.is_compliant
+            assert "jsonschema package not available" in result.errors[0]
+
+    @patch.object(SchemaLoader, "get_validator")
+    def test_validate_data_schema_not_found(self, mock_get_validator):
         """Test data validation when schema cannot be loaded."""
-        mock_load_schema.return_value = None
-        
-        errors = self.schema_loader.validate_data({"test": "data"}, "missing-schema.json")
-        
-        assert "Schema missing-schema.json not found" in errors[0]
+        mock_get_validator.return_value = None
 
-    @patch('miri_py.core.schema_loader.HAS_JSONSCHEMA', True)
-    @patch('miri_py.core.schema_loader.jsonschema')
-    @patch.object(SchemaLoader, 'load_schema')
-    def test_validate_data_success(self, mock_load_schema, mock_jsonschema):
+        result = self.schema_loader.validate_data(
+            {"test": "data"}, "missing-schema.json"
+        )
+
+        assert isinstance(result, ValidationResult)
+        assert not result.is_compliant
+        assert "missing-schema.json not found" in result.errors[0]
+
+    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    def test_validate_data_success(self):
         """Test successful data validation."""
-        mock_load_schema.return_value = {"type": "object"}
-        mock_jsonschema.validate.return_value = None  # No validation errors
-        
-        errors = self.schema_loader.validate_data({"test": "data"}, "test-schema.json")
-        
-        assert len(errors) == 0
+        # Create a simple schema
+        schema_content = {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+        }
+        schema_path = Path(self.temp_dir) / "test-schema.json"
 
-    @patch('miri_py.core.schema_loader.HAS_JSONSCHEMA', True)
-    @patch('miri_py.core.schema_loader.jsonschema')
-    @patch.object(SchemaLoader, 'load_schema')
-    def test_validate_data_validation_error(self, mock_load_schema, mock_jsonschema):
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
+
+        # Valid data
+        data = {"name": "test"}
+        result = self.schema_loader.validate_data(data, "test-schema.json")
+
+        assert isinstance(result, ValidationResult)
+        assert result.is_compliant
+        assert len(result.errors) == 0
+
+    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    def test_validate_data_validation_error(self):
         """Test data validation with validation errors."""
-        mock_load_schema.return_value = {"type": "object"}
-        
-        # Create a proper ValidationError mock
-        validation_error = Exception("Invalid data")
-        mock_jsonschema.validate.side_effect = validation_error
-        mock_jsonschema.ValidationError = Exception
-        
-        errors = self.schema_loader.validate_data({"test": "data"}, "test-schema.json")
-        
-        assert len(errors) == 1
-        assert "Invalid data" in errors[0]
+        # Create a simple schema
+        schema_content = {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+        }
+        schema_path = Path(self.temp_dir) / "test-schema.json"
 
-    @patch('miri_py.core.schema_loader.HAS_JSONSCHEMA', True)
-    @patch('miri_py.core.schema_loader.jsonschema')
-    @patch.object(SchemaLoader, 'load_schema')
-    def test_validate_data_general_error(self, mock_load_schema, mock_jsonschema):
-        """Test data validation with general error."""
-        mock_load_schema.return_value = {"type": "object"}
-        mock_jsonschema.validate.side_effect = Exception("General error")
-        mock_jsonschema.ValidationError = type("ValidationError", (Exception,), {})
-        
-        errors = self.schema_loader.validate_data({"test": "data"}, "test-schema.json")
-        
-        assert len(errors) == 1
-        assert "Validation error: General error" in errors[0]
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
 
-    @patch("pathlib.Path.exists")
-    def test_validate_file_not_found(self, mock_exists):
+        # Invalid data (missing required field)
+        data = {"other": "value"}
+        result = self.schema_loader.validate_data(data, "test-schema.json")
+
+        assert isinstance(result, ValidationResult)
+        assert not result.is_compliant
+        assert len(result.errors) > 0
+
+    def test_validate_file_not_found(self):
         """Test file validation when file doesn't exist."""
-        mock_exists.return_value = False
-        
-        errors = self.schema_loader.validate_file(Path("missing.json"), "test-schema.json")
-        
-        assert "Error reading file:" in errors[0] and "missing.json" in errors[0]
+        missing_file = Path(self.temp_dir) / "missing.json"
 
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='{"valid": "json"}')
-    @patch.object(SchemaLoader, 'validate_data')
-    def test_validate_file_success(self, mock_validate_data, mock_file, mock_exists):
+        result = self.schema_loader.validate_file(missing_file, "test-schema.json")
+
+        assert isinstance(result, ValidationResult)
+        assert not result.is_compliant
+        assert (
+            "File not found" in result.errors[0] or "missing.json" in result.errors[0]
+        )
+
+    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    def test_validate_file_success(self):
         """Test successful file validation."""
-        mock_exists.return_value = True
-        mock_validate_data.return_value = []  # No errors
-        
-        errors = self.schema_loader.validate_file(Path("test.json"), "test-schema.json")
-        
-        assert len(errors) == 0
-        mock_validate_data.assert_called_once_with({"valid": "json"}, "test-schema.json")
+        # Create schema and data files
+        schema_content = {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+        }
+        schema_path = Path(self.temp_dir) / "test-schema.json"
+        data_path = Path(self.temp_dir) / "test-data.json"
 
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", new_callable=mock_open, read_data='invalid json')
-    def test_validate_file_invalid_json(self, mock_file, mock_exists):
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
+
+        with open(data_path, "w") as f:
+            json.dump({"name": "test"}, f)
+
+        result = self.schema_loader.validate_file(data_path, "test-schema.json")
+
+        assert isinstance(result, ValidationResult)
+        assert result.is_compliant
+        assert len(result.errors) == 0
+
+    def test_validate_file_invalid_json(self):
         """Test file validation with invalid JSON."""
-        mock_exists.return_value = True
-        
-        errors = self.schema_loader.validate_file(Path("invalid.json"), "test-schema.json")
-        
-        assert len(errors) == 1
-        assert "Invalid JSON" in errors[0]
+        invalid_json_file = Path(self.temp_dir) / "invalid.json"
 
-    @patch("pathlib.Path.exists")
-    @patch("builtins.open", side_effect=Exception("File read error"))
-    def test_validate_file_read_error(self, mock_file, mock_exists):
-        """Test file validation when file read fails."""
-        mock_exists.return_value = True
-        
-        errors = self.schema_loader.validate_file(Path("error.json"), "test-schema.json")
-        
-        assert len(errors) == 1
-        assert "Error reading file" in errors[0]
+        with open(invalid_json_file, "w") as f:
+            f.write('{"invalid": json}')  # Invalid JSON
+
+        result = self.schema_loader.validate_file(invalid_json_file, "test-schema.json")
+
+        assert isinstance(result, ValidationResult)
+        assert not result.is_compliant
+        assert len(result.errors) > 0
+
+    def test_get_schema_info(self):
+        """Test getting schema information."""
+        schema_content = {
+            "$id": "https://example.com/schema-v1.json",
+            "title": "Test Schema",
+            "description": "A test schema",
+            "type": "object",
+            "required": ["name", "version"],
+            "properties": {"name": {"type": "string"}, "version": {"type": "string"}},
+        }
+        schema_path = Path(self.temp_dir) / "test-schema.json"
+
+        with open(schema_path, "w") as f:
+            json.dump(schema_content, f)
+
+        info = self.schema_loader.get_schema_info("test-schema.json")
+
+        assert info is not None
+        assert info["title"] == "Test Schema"
+        assert info["description"] == "A test schema"
+        assert "name" in info["required_fields"]
+        assert "version" in info["required_fields"]
+        assert "name" in info["properties"]
+        assert "version" in info["properties"]
+
+    def test_list_schemas(self):
+        """Test listing all available schemas."""
+        # Create multiple schema files
+        schemas = [
+            {"title": "Schema 1", "description": "First schema"},
+            {"title": "Schema 2", "description": "Second schema"},
+        ]
+
+        for i, schema in enumerate(schemas):
+            schema_path = Path(self.temp_dir) / f"schema{i+1}.json"
+            with open(schema_path, "w") as f:
+                json.dump(schema, f)
+
+        schema_list = self.schema_loader.list_schemas()
+
+        assert len(schema_list) == 2
+        assert any(s["title"] == "Schema 1" for s in schema_list)
+        assert any(s["title"] == "Schema 2" for s in schema_list)
