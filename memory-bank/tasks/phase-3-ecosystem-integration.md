@@ -1,9 +1,9 @@
 # Phase 3: Ecosystem Integration
 
-**Status**: 📋 PLANNED  
-**Priority**: MEDIUM  
-**Estimated Duration**: 3-4 sessions  
-**Dependencies**: Phase 2 (Core Functionality) 📋 Pending
+**Status**: 📋 PLANNED
+**Priority**: MEDIUM
+**Estimated Duration**: 3-4 sessions
+**Dependencies**: Phase 2 (Core Functionality) ✅ COMPLETE
 
 ## Overview
 Integrate miri-py into the broader Python ecosystem with comprehensive documentation, CI/CD templates, plugin architecture, and community adoption tools.
@@ -20,11 +20,11 @@ Integrate miri-py into the broader Python ecosystem with comprehensive documenta
 ### 1. Documentation System 🎯 HIGH
 **Priority**: HIGH - Essential for adoption
 
-#### 1.1 Sphinx Documentation
-- [ ] Set up Sphinx with modern theme (furo or sphinx-rtd-theme)
-- [ ] Auto-generated API documentation from docstrings
-- [ ] Integration with `make docs` target
-- [ ] Automated documentation deployment
+#### 1.1 MkDocs Documentation
+- [ ] Set up MkDocs with Material theme for modern, responsive docs
+- [ ] Auto-generated API documentation using mkdocstrings
+- [ ] Integration with `make docs` target for local development
+- [ ] Automated documentation deployment to GitHub Pages
 
 #### 1.2 User Documentation
 - [ ] Getting started guide with installation and first steps
