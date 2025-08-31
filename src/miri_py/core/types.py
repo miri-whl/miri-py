@@ -41,10 +41,12 @@ class APIFunctionInfo(TypedDict, total=False):
 class ExamplePattern(TypedDict, total=False):
     """Type definition for example pattern information."""
 
+    id: str
     name: str
     description: str
-    code: str
-    complexity: Optional[str]
+    examples: List["ExampleMetadata"]
+    complexity: str
+    category: str
     tags: List[str]
     estimated_time: Optional[str]
     prerequisites: List[str]
@@ -53,8 +55,10 @@ class ExamplePattern(TypedDict, total=False):
 class CodeSection(TypedDict, total=False):
     """Type definition for code section information."""
 
-    name: str
     code: str
+    language: str
+    title: str
+    executable: bool
     line_start: Optional[int]
     line_end: Optional[int]
 
@@ -62,10 +66,14 @@ class CodeSection(TypedDict, total=False):
 class ExampleMetadata(TypedDict, total=False):
     """Type definition for example metadata."""
 
-    name: str
+    title: str
     description: str
+    code_sections: List[CodeSection]
     complexity: str
     tags: List[str]
+    use_case: str
+    source_file: str
+    validation_status: str
     estimated_time: Optional[str]
     prerequisites: List[str]
 
