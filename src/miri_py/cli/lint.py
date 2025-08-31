@@ -532,7 +532,9 @@ def _render_batch_console_report(
             f"\n[bold green]🏆 Top {min(top, len(reports))} Performers[/bold green]"
         )
 
-        top_table = Table(show_header=True, header_style="bold magenta")
+        top_table = Table(
+            show_header=True, header_style="bold magenta", show_lines=True
+        )
         top_table.add_column("Package", style="cyan")
         top_table.add_column("Score", style="green")
         top_table.add_column("Compliance", style="yellow")
@@ -552,7 +554,9 @@ def _render_batch_console_report(
             f"\n[bold yellow]⚠️ Bottom {min(top, len(reports))} Performers[/bold yellow]"
         )
 
-        bottom_table = Table(show_header=True, header_style="bold magenta")
+        bottom_table = Table(
+            show_header=True, header_style="bold magenta", show_lines=True
+        )
         bottom_table.add_column("Package", style="cyan")
         bottom_table.add_column("Score", style="red")
         bottom_table.add_column("Issues", style="yellow")
@@ -600,13 +604,14 @@ def _render_batch_console_report(
                         ]
                     )
 
-            # Format issues for display (limit to 3 most important)
+            # Format issues as bulleted list (limit to 3 most important)
             if all_issues:
-                issues_text = "; ".join(all_issues[:3])
+                bullet_issues = [f"• {issue}" for issue in all_issues[:3]]
+                issues_text = "\n".join(bullet_issues)
                 if len(all_issues) > 3:
-                    issues_text += f" (+{len(all_issues)-3} more)"
+                    issues_text += f"\n• (+{len(all_issues)-3} more issues)"
             else:
-                issues_text = "No specific issues"
+                issues_text = "• No specific issues"
 
             bottom_table.add_row(
                 report.package_info.name,
