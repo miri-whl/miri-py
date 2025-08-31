@@ -8,7 +8,7 @@ MIRI Standard compliance.
 import json
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import rich_click as click
 from rich.console import Console
@@ -57,6 +57,27 @@ from ..linter.models.results import ComplianceLevel, LinterReport
     is_flag=True,
     help="Skip external tool integrations (faster but less comprehensive)",
 )
+@click.option(
+    "--batch",
+    is_flag=True,
+    help="Batch mode: validate multiple packages in directory",
+)
+@click.option(
+    "--pattern",
+    default="*",
+    help="Pattern for package selection in batch mode (default: '*')",
+)
+@click.option(
+    "--summary-only",
+    is_flag=True,
+    help="Show only summary statistics in batch mode",
+)
+@click.option(
+    "--top",
+    type=click.IntRange(1, 50),
+    default=10,
+    help="Number of top/bottom packages to show in batch summary (default: 10)",
+)
 @click.pass_context
 def lint(
     ctx: click.Context,
@@ -68,6 +89,10 @@ def lint(
     ci: bool,
     fail_under: Optional[int],
     no_external_tools: bool,
+    batch: bool,
+    pattern: str,
+    summary_only: bool,
+    top: int,
 ) -> None:
     """Validate package compliance with MIRI Standard and best practices.
 
@@ -97,6 +122,18 @@ def lint(
     \b
     # Generate JSON report
     miri lint package.whl --format=json --output=report.json
+
+    \b
+    # Batch validation of all packages in site-packages
+    miri lint .venv/lib/python3.13/site-packages --batch
+
+    \b
+    # Batch validation with pattern matching and summary
+    miri lint .venv/lib/python3.13/site-packages --batch --pattern="click*" --summary-only
+
+    \b
+    # Batch validation showing top 5 performers
+    miri lint packages/ --batch --top=5
     """
     console: Console = ctx.obj["CONSOLE"]
 
@@ -104,30 +141,39 @@ def lint(
         # Initialize linter
         linter = MIRILinter()
 
-        # Show progress in console mode
-        if output_format == "console" and not ci:
-            with Progress(
-                SpinnerColumn(),
-                TextColumn("[progress.description]{task.description}"),
-                console=console,
-                transient=True,
-            ) as progress:
-                task = progress.add_task("Validating package...", total=None)
-                result = linter.validate(package_path)
+        # Handle batch mode
+        if batch:
+            if not package_path.is_dir():
+                console.print("[red]✗ Batch mode requires a directory path[/red]")
+                sys.exit(1)
+
+            _handle_batch_validation(
+                console,
+                linter,
+                package_path,
+                pattern,
+                summary_only,
+                top,
+                detailed,
+                focus,
+                output_format,
+                output,
+                ci,
+                fail_under,
+            )
         else:
-            result = linter.validate(package_path)
-
-        # Generate output
-        if output_format == "console":
-            _render_console_report(console, result, detailed, focus, ci)
-        elif output_format == "json":
-            _render_json_report(console, result, output)
-
-        # Handle CI/CD mode exit codes
-        if ci or fail_under is not None:
-            exit_code = _determine_exit_code(result, fail_under)
-            if exit_code != 0:
-                sys.exit(exit_code)
+            # Single package validation
+            _handle_single_validation(
+                console,
+                linter,
+                package_path,
+                detailed,
+                focus,
+                output_format,
+                output,
+                ci,
+                fail_under,
+            )
 
     except Exception as e:
         console.print(f"[red]Error: {e}[/red]")
@@ -341,3 +387,291 @@ def _determine_exit_code(result: LinterReport, fail_under: Optional[int]) -> int
         return 1
 
     return 0
+
+
+def _handle_single_validation(
+    console: Console,
+    linter: MIRILinter,
+    package_path: Path,
+    detailed: bool,
+    focus: List[str],
+    output_format: str,
+    output: Optional[Path],
+    ci: bool,
+    fail_under: Optional[int],
+) -> None:
+    """Handle single package validation."""
+    # Show progress in console mode
+    if output_format == "console" and not ci:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            console=console,
+            transient=True,
+        ) as progress:
+            task = progress.add_task("Validating package...", total=None)
+            result = linter.validate(package_path)
+    else:
+        result = linter.validate(package_path)
+
+    # Generate output
+    if output_format == "console":
+        _render_console_report(console, result, detailed, focus, ci)
+    elif output_format == "json":
+        _render_json_report(console, result, output)
+
+    # Handle CI/CD mode exit codes
+    if ci or fail_under is not None:
+        exit_code = _determine_exit_code(result, fail_under)
+        if exit_code != 0:
+            sys.exit(exit_code)
+
+
+def _handle_batch_validation(
+    console: Console,
+    linter: MIRILinter,
+    directory_path: Path,
+    pattern: str,
+    summary_only: bool,
+    top: int,
+    detailed: bool,
+    focus: List[str],
+    output_format: str,
+    output: Optional[Path],
+    ci: bool,
+    fail_under: Optional[int],
+) -> None:
+    """Handle batch validation of multiple packages."""
+    try:
+        # Run batch validation with progress
+        if output_format == "console" and not ci:
+            console.print(f"[blue]🔍 Discovering packages in {directory_path}[/blue]")
+
+        reports = linter.validate_batch(directory_path, pattern)
+
+        if not reports:
+            console.print("[yellow]⚠️ No packages found to validate[/yellow]")
+            return
+
+        # Generate output based on format
+        if output_format == "console":
+            _render_batch_console_report(
+                console, reports, summary_only, top, detailed, focus, ci
+            )
+        elif output_format == "json":
+            _render_batch_json_report(console, reports, output)
+
+        # Handle CI/CD mode exit codes for batch
+        if ci or fail_under is not None:
+            exit_code = _determine_batch_exit_code(reports, fail_under)
+            if exit_code != 0:
+                sys.exit(exit_code)
+
+    except ValueError as e:
+        console.print(f"[red]✗ {e}[/red]")
+        sys.exit(1)
+
+
+def _render_batch_console_report(
+    console: Console,
+    reports: List[LinterReport],
+    summary_only: bool,
+    top: int,
+    detailed: bool,
+    focus: List[str],
+    ci: bool,
+) -> None:
+    """Render batch validation results to console."""
+    # Calculate summary statistics
+    stats = _calculate_batch_stats(reports)
+
+    if not ci:
+        # Title
+        console.print(
+            Panel.fit(
+                f"[bold blue]📦 Batch Validation Results ({len(reports)} packages)[/bold blue]",
+                border_style="blue",
+            )
+        )
+
+    # Summary Statistics
+    if not ci:
+        console.print("\n[bold green]📊 Summary Statistics[/bold green]")
+
+    summary_table = Table(show_header=True, header_style="bold magenta")
+    summary_table.add_column("Metric", style="cyan")
+    summary_table.add_column("Value", style="green")
+
+    summary_table.add_row("Total Packages", str(stats["total_packages"]))
+    summary_table.add_row("Average Score", f"{stats['average_score']:.1f}/100")
+    summary_table.add_row(
+        "Score Range", f"{stats['min_score']:.1f} - {stats['max_score']:.1f}"
+    )
+
+    console.print(summary_table)
+
+    # Compliance Levels
+    if not ci and not summary_only:
+        console.print("\n[bold green]🎯 Compliance Levels[/bold green]")
+
+        compliance_table = Table(show_header=True, header_style="bold magenta")
+        compliance_table.add_column("Level", style="cyan")
+        compliance_table.add_column("Count", style="green")
+        compliance_table.add_column("Percentage", style="yellow")
+
+        total = stats["total_packages"]
+        for level, count in stats["compliance_levels"].items():
+            percentage = (count / total * 100) if total > 0 else 0
+            compliance_table.add_row(level.title(), str(count), f"{percentage:.1f}%")
+
+        console.print(compliance_table)
+
+    # Top Performers
+    if not summary_only:
+        console.print(
+            f"\n[bold green]🏆 Top {min(top, len(reports))} Performers[/bold green]"
+        )
+
+        top_table = Table(show_header=True, header_style="bold magenta")
+        top_table.add_column("Package", style="cyan")
+        top_table.add_column("Score", style="green")
+        top_table.add_column("Compliance", style="yellow")
+
+        top_reports = sorted(reports, key=lambda r: r.overall_score, reverse=True)[:top]
+        for report in top_reports:
+            top_table.add_row(
+                report.package_info.name,
+                f"{report.overall_score:.1f}/100",
+                report.compliance_level.value.title(),
+            )
+
+        console.print(top_table)
+
+        # Bottom Performers
+        console.print(
+            f"\n[bold yellow]⚠️ Bottom {min(top, len(reports))} Performers[/bold yellow]"
+        )
+
+        bottom_table = Table(show_header=True, header_style="bold magenta")
+        bottom_table.add_column("Package", style="cyan")
+        bottom_table.add_column("Score", style="red")
+        bottom_table.add_column("Issues", style="yellow")
+
+        bottom_reports = sorted(reports, key=lambda r: r.overall_score)[:top]
+        for report in bottom_reports:
+            issues = []
+            if report.standard_whl_result.errors:
+                issues.append(f"{len(report.standard_whl_result.errors)} errors")
+            if report.standard_whl_result.warnings:
+                issues.append(f"{len(report.standard_whl_result.warnings)} warnings")
+
+            bottom_table.add_row(
+                report.package_info.name,
+                f"{report.overall_score:.1f}/100",
+                ", ".join(issues) if issues else "No specific issues",
+            )
+
+        console.print(bottom_table)
+
+
+def _render_batch_json_report(
+    console: Console, reports: List[LinterReport], output: Optional[Path]
+) -> None:
+    """Render batch validation results as JSON."""
+    batch_data = {
+        "summary": _calculate_batch_stats(reports),
+        "reports": [_report_to_dict(report) for report in reports],
+    }
+
+    json_output = json.dumps(batch_data, indent=2, default=str)
+
+    if output:
+        output.write_text(json_output)
+        console.print(f"[green]✓ Batch report saved to {output}[/green]")
+    else:
+        console.print(json_output)
+
+
+def _calculate_batch_stats(reports: List[LinterReport]) -> Dict[str, Any]:
+    """Calculate summary statistics for batch validation."""
+    if not reports:
+        return {}
+
+    scores = [r.overall_score for r in reports]
+    compliance_levels = [r.compliance_level for r in reports]
+
+    # Count by compliance level
+    level_counts = {}
+    for level in ComplianceLevel:
+        level_counts[level.value] = sum(1 for cl in compliance_levels if cl == level)
+
+    return {
+        "total_packages": len(reports),
+        "average_score": sum(scores) / len(scores),
+        "min_score": min(scores),
+        "max_score": max(scores),
+        "compliance_levels": level_counts,
+    }
+
+
+def _determine_batch_exit_code(
+    reports: List[LinterReport], fail_under: Optional[int]
+) -> int:
+    """Determine exit code for batch validation."""
+    if not reports:
+        return 1
+
+    # Check fail-under threshold (average score)
+    if fail_under is not None:
+        avg_score = sum(r.overall_score for r in reports) / len(reports)
+        if avg_score < fail_under:
+            return 1
+
+    # Check if any package has critical failures
+    for report in reports:
+        if not report.is_valid or report.total_errors > 0:
+            return 1
+
+    return 0
+
+
+def _report_to_dict(report: LinterReport) -> Dict[str, Any]:
+    """Convert LinterReport to dictionary for JSON serialization."""
+    return {
+        "package_info": {
+            "name": report.package_info.name,
+            "version": report.package_info.version,
+            "path": str(report.package_info.path),
+            "package_type": report.package_info.package_type,
+            "size_bytes": report.package_info.size_bytes,
+        },
+        "overall_score": report.overall_score,
+        "compliance_level": report.compliance_level.value,
+        "is_valid": report.is_valid,
+        "layers": {
+            "standard_whl": {
+                "score": report.standard_whl_result.score,
+                "is_valid": report.standard_whl_result.is_valid,
+                "errors": report.standard_whl_result.errors,
+                "warnings": report.standard_whl_result.warnings,
+            },
+            "miri_compliance": {
+                "score": report.miri_compliance_result.score,
+                "is_valid": report.miri_compliance_result.is_valid,
+                "errors": report.miri_compliance_result.errors,
+                "warnings": report.miri_compliance_result.warnings,
+            },
+            "quality_assessment": {
+                "score": report.quality_assessment_result.score,
+                "is_valid": report.quality_assessment_result.is_valid,
+                "errors": report.quality_assessment_result.errors,
+                "warnings": report.quality_assessment_result.warnings,
+            },
+            "best_practices": {
+                "score": report.best_practices_result.score,
+                "is_valid": report.best_practices_result.is_valid,
+                "errors": report.best_practices_result.errors,
+                "warnings": report.best_practices_result.warnings,
+            },
+        },
+    }
