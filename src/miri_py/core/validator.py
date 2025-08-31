@@ -13,6 +13,40 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from miri_py.constants.validation import (
+    ComplianceLevel,
+    ValidationLevel,
+    ERROR_CATEGORY_SCHEMA,
+    ERROR_CATEGORY_STRUCTURE,
+    ERROR_CATEGORY_METADATA,
+    ERROR_CATEGORY_EXAMPLES,
+    REQUIRED_DIRECTORIES,
+    REQUIRED_FILES,
+    OPTIONAL_FILES,
+)
+from miri_py.constants.metadata import (
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+    MIRI_MIGRATION_FILE,
+    MIRI_API_GRAPH_FILE,
+    FIELD_NAME,
+    FIELD_VERSION,
+    FIELD_DESCRIPTION,
+)
+from miri_py.constants.files import (
+    DIR_EXAMPLES,
+    DIR_DOCS,
+    DIR_TEMPLATES,
+    FILE_PYPROJECT_TOML,
+)
+from miri_py.constants.errors import (
+    ERROR_FILE_NOT_FOUND,
+    ERROR_DIRECTORY_NOT_FOUND,
+    WARNING_MISSING_OPTIONAL,
+    SUGGESTION_ADD_EXAMPLES,
+    SUGGESTION_ADD_TESTS,
+    SUGGESTION_IMPROVE_DOCS,
+)
 from .schema_loader import SchemaLoader
 
 
@@ -57,7 +91,7 @@ class MiriValidator:
             errors.append("No MIRI configuration found in pyproject.toml")
             return ValidationResult(
                 is_compliant=False,
-                compliance_level="none",
+                compliance_level=ComplianceLevel.NONE,
                 errors=errors,
                 warnings=warnings,
                 suggestions=["Run 'miri init' to initialize MIRI Standard"],
@@ -117,7 +151,7 @@ class MiriValidator:
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
-            compliance_level="metadata-only",
+            compliance_level="metadata-only",  # Custom level for metadata-only validation
             errors=errors,
             warnings=warnings,
             suggestions=[],
@@ -140,18 +174,18 @@ class MiriValidator:
             errors.append("Could not find package directory")
             return ValidationResult(
                 is_compliant=False,
-                compliance_level="none",
+                compliance_level=ComplianceLevel.NONE,
                 errors=errors,
                 warnings=warnings,
                 suggestions=[],
             )
 
-        metadata_dir = package_dir / "agent-metadata"
+        metadata_dir = package_dir / "agent-metadata"  # TODO: Use constant from config
         if not metadata_dir.exists():
             errors.append("No agent-metadata directory found")
             return ValidationResult(
                 is_compliant=False,
-                compliance_level="none",
+                compliance_level=ComplianceLevel.NONE,
                 errors=errors,
                 warnings=warnings,
                 suggestions=[],
@@ -176,7 +210,7 @@ class MiriValidator:
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
-            compliance_level="schema-only",
+            compliance_level="schema-only",  # Custom level for schema-only validation
             errors=errors,
             warnings=warnings,
             suggestions=[],
@@ -200,7 +234,7 @@ class MiriValidator:
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
-            compliance_level="examples-only",
+            compliance_level="examples-only",  # Custom level for examples-only validation
             errors=errors,
             warnings=warnings,
             suggestions=[],
@@ -227,14 +261,14 @@ class MiriValidator:
             errors.append("Could not find package directory")
         else:
             # Check for required directories
-            if not (package_dir / "examples").exists():
+            if not (package_dir / DIR_EXAMPLES).exists():
                 errors.append("Missing examples directory")
 
             # Check for quickstart
-            if not (package_dir / "examples" / "quickstart.py").exists():
+            if not (package_dir / DIR_EXAMPLES / "quickstart.py").exists():
                 errors.append("Missing quickstart.py example")
 
-        compliance_level = "none" if errors else "basic"
+        compliance_level = ComplianceLevel.NONE if errors else ComplianceLevel.BASIC
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
@@ -267,7 +301,7 @@ class MiriValidator:
             return errors, warnings
 
         # Required directories
-        required_dirs = ["examples"]
+        required_dirs = [DIR_EXAMPLES]
         for dir_name in required_dirs:
             dir_path = package_dir / dir_name
             if not dir_path.exists():
@@ -276,7 +310,7 @@ class MiriValidator:
                 errors.append(f"Missing {dir_name}/__init__.py")
 
         # Optional directories (warnings if missing)
-        optional_dirs = ["docs", "templates"]
+        optional_dirs = [DIR_DOCS, DIR_TEMPLATES]
         for dir_name in optional_dirs:
             dir_path = package_dir / dir_name
             if not dir_path.exists():
@@ -297,7 +331,7 @@ class MiriValidator:
         if not package_dir:
             return errors, warnings
 
-        metadata_dir = package_dir / "agent-metadata"
+        metadata_dir = package_dir / "agent-metadata"  # TODO: Use constant from config
 
         # Check if metadata directory exists
         if not metadata_dir.exists():
@@ -364,7 +398,7 @@ class MiriValidator:
         if not package_dir:
             return errors, warnings
 
-        examples_dir = package_dir / "examples"
+        examples_dir = package_dir / DIR_EXAMPLES
         if not examples_dir.exists():
             errors.append("Missing examples directory")
             return errors, warnings

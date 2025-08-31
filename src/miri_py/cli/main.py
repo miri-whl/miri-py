@@ -18,6 +18,31 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 from rich.text import Text
 
+from miri_py.constants.cli import (
+    CLI_PROG_NAME,
+    CLI_PROG_NAME_FULL,
+    CLI_VERSION,
+    CLI_HELP_OPTION_NAMES,
+    CLI_OPTION_VERBOSE,
+    CLI_OPTION_QUIET,
+    CLI_SHORT_VERBOSE,
+    CLI_SHORT_QUIET,
+    CLI_CONTEXT_VERBOSE,
+    CLI_CONTEXT_QUIET,
+    CLI_CONTEXT_CONSOLE,
+    CLI_TEMPLATE_BASIC,
+    CLI_TEMPLATE_ADVANCED,
+    CLI_TEMPLATE_SDK,
+    CLI_OUTPUT_TEXT,
+    CLI_OUTPUT_JSON,
+    CLI_COMPLIANCE_MINIMAL,
+    CLI_COMPLIANCE_PARTIAL,
+    CLI_COMPLIANCE_FULL,
+    DEFAULT_PORT,
+    DEFAULT_TEMPLATE,
+    DEFAULT_COMPLIANCE_LEVEL,
+    DEFAULT_OUTPUT_FORMAT,
+)
 from ..core.generator import MetadataGenerator
 from ..core.validator import MiriValidator
 from .generate import generate_command
@@ -36,7 +61,7 @@ console = Console()
 
 
 @click.group(
-    name="miri",
+    name=CLI_PROG_NAME,
     help="🤖 **MIRI Standard CLI** - Tools for creating agent-friendly Python packages",
     epilog="""
 **Examples:**
@@ -49,11 +74,11 @@ console = Console()
 
 **Learn more:** https://miri-standard.org
     """,
-    context_settings={"help_option_names": ["-h", "--help"]},
+    context_settings={"help_option_names": CLI_HELP_OPTION_NAMES},
 )
-@click.version_option(version="0.1.0", prog_name="miri-py")
-@click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
-@click.option("--quiet", "-q", is_flag=True, help="Suppress non-error output")
+@click.version_option(version=CLI_VERSION, prog_name=CLI_PROG_NAME_FULL)
+@click.option(CLI_OPTION_VERBOSE, CLI_SHORT_VERBOSE, is_flag=True, help="Enable verbose output")
+@click.option(CLI_OPTION_QUIET, CLI_SHORT_QUIET, is_flag=True, help="Suppress non-error output")
 @click.pass_context
 def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
     """MIRI Standard CLI for Python packages."""
@@ -61,8 +86,8 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
     ctx.ensure_object(dict)
 
     # Store global options
-    ctx.obj["verbose"] = verbose
-    ctx.obj["quiet"] = quiet
+    ctx.obj[CLI_CONTEXT_VERBOSE] = verbose
+    ctx.obj[CLI_CONTEXT_QUIET] = quiet
 
     # Configure logging based on verbosity
     if quiet:
@@ -78,8 +103,8 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 @cli.command()
 @click.option(
     "--template",
-    type=click.Choice(["basic", "advanced", "sdk"]),
-    default="basic",
+    type=click.Choice([CLI_TEMPLATE_BASIC, CLI_TEMPLATE_ADVANCED, CLI_TEMPLATE_SDK]),
+    default=DEFAULT_TEMPLATE,
     help="Project template to use",
     show_default=True,
 )
@@ -87,8 +112,8 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 @click.option("--package-name", help="Package name (auto-detected if not provided)")
 @click.option(
     "--compliance-level",
-    type=click.Choice(["minimal", "partial", "full"]),
-    default="partial",
+    type=click.Choice([CLI_COMPLIANCE_MINIMAL, CLI_COMPLIANCE_PARTIAL, CLI_COMPLIANCE_FULL]),
+    default=DEFAULT_COMPLIANCE_LEVEL,
     help="Target compliance level",
     show_default=True,
 )
@@ -115,14 +140,14 @@ def init(
             force=force,
             package_name=package_name,
             compliance_level=compliance_level,
-            verbose=ctx.obj.get("verbose", False),
+            verbose=ctx.obj.get(CLI_CONTEXT_VERBOSE, False),
         )
         sys.exit(result)
     except KeyboardInterrupt:
         console.print("\n[yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
@@ -133,8 +158,8 @@ def init(
 @click.option("--strict", is_flag=True, help="Use strict validation rules")
 @click.option(
     "--output",
-    type=click.Choice(["text", "json"]),
-    default="text",
+    type=click.Choice([CLI_OUTPUT_TEXT, CLI_OUTPUT_JSON]),
+    default=DEFAULT_OUTPUT_FORMAT,
     help="Output format",
     show_default=True,
 )
@@ -181,15 +206,15 @@ def validate(
             schemas_only=schemas_only,
             examples_only=examples_only,
             project_path=project_path,
-            verbose=ctx.obj.get("verbose", False),
-            quiet=ctx.obj.get("quiet", False),
+            verbose=ctx.obj.get(CLI_CONTEXT_VERBOSE, False),
+            quiet=ctx.obj.get(CLI_CONTEXT_QUIET, False),
         )
         sys.exit(result)
     except KeyboardInterrupt:
         console.print("\n[yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
@@ -251,15 +276,15 @@ def generate(
             include_api_graph=include_api_graph,
             analyze_complexity=analyze_complexity,
             project_path=project_path,
-            verbose=ctx.obj.get("verbose", False),
-            quiet=ctx.obj.get("quiet", False),
+            verbose=ctx.obj.get(CLI_CONTEXT_VERBOSE, False),
+            quiet=ctx.obj.get(CLI_CONTEXT_QUIET, False),
         )
         sys.exit(result)
     except KeyboardInterrupt:
         console.print("\n[yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
@@ -365,7 +390,7 @@ def check(ctx: click.Context, summary: bool, ci: bool, project_path: Path) -> No
         console.print("\n[yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
@@ -448,7 +473,7 @@ def build(
         console.print("\n[yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
@@ -457,7 +482,7 @@ def build(
 
 @cli.command()
 @click.option(
-    "--port", type=int, default=8080, help="Port to serve on", show_default=True
+    "--port", type=int, default=DEFAULT_PORT, help="Port to serve on", show_default=True
 )
 @click.option("--watch", is_flag=True, help="Auto-reload on changes")
 @click.option(
@@ -495,7 +520,7 @@ def serve(ctx: click.Context, port: int, watch: bool, project_path: Path) -> Non
         console.print("\n[yellow]Server stopped by user[/yellow]")
         sys.exit(0)
     except Exception as e:
-        if ctx.obj.get("verbose"):
+        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
             console.print_exception()
         else:
             console.print(f"[red]Error: {e}[/red]")
