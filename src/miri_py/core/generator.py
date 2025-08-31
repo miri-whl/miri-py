@@ -19,6 +19,7 @@ from ..builders.patterns_builder import PatternsBuilder
 from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
+from .models import PackageInfo
 
 
 class MetadataGenerator:
@@ -160,7 +161,7 @@ class MetadataGenerator:
 
         # Build manifest
         manifest = self.manifest_builder.build_manifest(
-            package_info=package_info,
+            package_info=package_info.dict(),
             api_index=api_index,
             include_complexity=include_complexity,
         )
@@ -321,15 +322,14 @@ class MetadataGenerator:
 
         return None
 
-    def _get_package_info(self) -> Dict[str, Any]:
+    def _get_package_info(self) -> PackageInfo:
         """Get package information from pyproject.toml."""
         pyproject_path = self.project_path / "pyproject.toml"
 
-        package_info = {
-            "name": self.package_dir.name if self.package_dir else "unknown",
-            "version": "unknown",
-            "description": "",
-        }
+        # Default package info
+        name = self.package_dir.name if self.package_dir else "unknown"
+        version = "0.1.0"  # Default semantic version
+        description = None
 
         if pyproject_path.exists():
             try:
@@ -346,26 +346,20 @@ class MetadataGenerator:
                         with open(pyproject_path, "rb") as f:
                             data = tomli.load(f)
                     except ImportError:
-                        return package_info
+                        return PackageInfo(
+                            name=name, version=version, description=description
+                        )
 
                 if "project" in data:
                     project_data = data["project"]
-                    package_info.update(
-                        {
-                            "name": project_data.get("name", package_info["name"]),
-                            "version": project_data.get(
-                                "version", package_info["version"]
-                            ),
-                            "description": project_data.get(
-                                "description", package_info["description"]
-                            ),
-                        }
-                    )
+                    name = project_data.get("name", name)
+                    version = project_data.get("version", version)
+                    description = project_data.get("description", description)
 
             except Exception as e:
                 print(f"Warning: Could not parse pyproject.toml: {e}")
 
-        return package_info
+        return PackageInfo(name=name, version=version, description=description)
 
     def _should_skip_file(self, file_path: Path) -> bool:
         """Check if file should be skipped during analysis."""
@@ -380,12 +374,16 @@ class MetadataGenerator:
         """Build API index entry for a class."""
         entry: Dict[str, Any] = {
             "type": "class",
-            "purpose": class_info.get("docstring", "").split("\n")[0]
-            if class_info.get("docstring")
-            else "",
-            "file": str(source_file.relative_to(self.package_dir))
-            if self.package_dir
-            else str(source_file),
+            "purpose": (
+                class_info.get("docstring", "").split("\n")[0]
+                if class_info.get("docstring")
+                else ""
+            ),
+            "file": (
+                str(source_file.relative_to(self.package_dir))
+                if self.package_dir
+                else str(source_file)
+            ),
             "methods": {},
         }
 
@@ -399,9 +397,11 @@ class MetadataGenerator:
                 "__call__",
             ]:
                 entry["methods"][method_name] = {
-                    "purpose": method_info.get("docstring", "").split("\n")[0]
-                    if method_info.get("docstring")
-                    else "",
+                    "purpose": (
+                        method_info.get("docstring", "").split("\n")[0]
+                        if method_info.get("docstring")
+                        else ""
+                    ),
                     "parameters": method_info.get("parameters", []),
                     "returns": method_info.get("return_type", "Any"),
                 }
@@ -414,12 +414,16 @@ class MetadataGenerator:
         """Build API index entry for a function."""
         entry: Dict[str, Any] = {
             "type": "function",
-            "purpose": func_info.get("docstring", "").split("\n")[0]
-            if func_info.get("docstring")
-            else "",
-            "file": str(source_file.relative_to(self.package_dir))
-            if self.package_dir
-            else str(source_file),
+            "purpose": (
+                func_info.get("docstring", "").split("\n")[0]
+                if func_info.get("docstring")
+                else ""
+            ),
+            "file": (
+                str(source_file.relative_to(self.package_dir))
+                if self.package_dir
+                else str(source_file)
+            ),
             "parameters": func_info.get("parameters", []),
             "returns": func_info.get("return_type", "Any"),
         }

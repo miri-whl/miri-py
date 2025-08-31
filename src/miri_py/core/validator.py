@@ -9,56 +9,46 @@ Validates Python packages for MIRI Standard compliance including:
 """
 
 import json
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from miri_py.constants.validation import (
-    ComplianceLevel,
-    ValidationLevel,
-    ERROR_CATEGORY_SCHEMA,
-    ERROR_CATEGORY_STRUCTURE,
-    ERROR_CATEGORY_METADATA,
-    ERROR_CATEGORY_EXAMPLES,
-    REQUIRED_DIRECTORIES,
-    REQUIRED_FILES,
-    OPTIONAL_FILES,
-)
-from miri_py.constants.metadata import (
-    MIRI_MANIFEST_FILE,
-    MIRI_PATTERNS_FILE,
-    MIRI_MIGRATION_FILE,
-    MIRI_API_GRAPH_FILE,
-    FIELD_NAME,
-    FIELD_VERSION,
-    FIELD_DESCRIPTION,
-)
-from miri_py.constants.files import (
-    DIR_EXAMPLES,
-    DIR_DOCS,
-    DIR_TEMPLATES,
-    FILE_PYPROJECT_TOML,
-)
 from miri_py.constants.errors import (
-    ERROR_FILE_NOT_FOUND,
     ERROR_DIRECTORY_NOT_FOUND,
-    WARNING_MISSING_OPTIONAL,
+    ERROR_FILE_NOT_FOUND,
     SUGGESTION_ADD_EXAMPLES,
     SUGGESTION_ADD_TESTS,
     SUGGESTION_IMPROVE_DOCS,
+    WARNING_MISSING_OPTIONAL,
 )
+from miri_py.constants.files import (
+    DIR_DOCS,
+    DIR_EXAMPLES,
+    DIR_TEMPLATES,
+    FILE_PYPROJECT_TOML,
+)
+from miri_py.constants.metadata import (
+    FIELD_DESCRIPTION,
+    FIELD_NAME,
+    FIELD_VERSION,
+    MIRI_API_GRAPH_FILE,
+    MIRI_MANIFEST_FILE,
+    MIRI_MIGRATION_FILE,
+    MIRI_PATTERNS_FILE,
+)
+from miri_py.constants.validation import (
+    ERROR_CATEGORY_EXAMPLES,
+    ERROR_CATEGORY_METADATA,
+    ERROR_CATEGORY_SCHEMA,
+    ERROR_CATEGORY_STRUCTURE,
+    OPTIONAL_FILES,
+    REQUIRED_DIRECTORIES,
+    REQUIRED_FILES,
+    ComplianceLevel,
+    ValidationLevel,
+)
+
+from .models import ValidationResult
 from .schema_loader import SchemaLoader
-
-
-@dataclass
-class ValidationResult:
-    """Result of MIRI compliance validation."""
-
-    is_compliant: bool
-    compliance_level: str  # minimal, partial, full
-    errors: List[str]
-    warnings: List[str]
-    suggestions: List[str]
 
 
 class MiriValidator:
