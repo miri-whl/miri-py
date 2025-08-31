@@ -5,6 +5,7 @@ Main CLI entry point for miri-py
 Provides the main command-line interface for MIRI Standard operations.
 """
 
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -426,21 +427,21 @@ def build(
             else:
                 cmd = [sys.executable, "-m", "build"]
 
-            result = subprocess.run(
+            build_result = subprocess.run(
                 cmd, cwd=project_path, capture_output=True, text=True
             )
 
-            if result.returncode == 0:
+            if build_result.returncode == 0:
                 progress.update(task, description="✅ Build completed")
                 progress.stop()
                 console.print("[green]🎉 Build completed successfully![/green]")
-                if result.stdout and not ctx.obj.get("quiet"):
-                    console.print(result.stdout)
+                if build_result.stdout and not ctx.obj.get("quiet"):
+                    console.print(build_result.stdout)
                 sys.exit(0)
             else:
                 progress.stop()
                 console.print("[red]✗ Build failed[/red]")
-                console.print(result.stderr)
+                console.print(build_result.stderr)
                 sys.exit(1)
 
     except KeyboardInterrupt:

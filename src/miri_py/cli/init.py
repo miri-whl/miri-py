@@ -122,7 +122,7 @@ def _detect_package_name(project_path: Path) -> Optional[str]:
             with open(pyproject_path, "rb") as f:
                 data = tomllib.load(f)
                 if "project" in data and "name" in data["project"]:
-                    return data["project"]["name"].replace("-", "_")
+                    return str(data["project"]["name"]).replace("-", "_")
         except ImportError:
             # Fallback for Python < 3.11
             try:
@@ -131,7 +131,7 @@ def _detect_package_name(project_path: Path) -> Optional[str]:
                 with open(pyproject_path, "rb") as f:
                     data = tomli.load(f)
                     if "project" in data and "name" in data["project"]:
-                        return data["project"]["name"].replace("-", "_")
+                        return str(data["project"]["name"]).replace("-", "_")
             except ImportError:
                 pass
 
