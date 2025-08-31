@@ -1,0 +1,107 @@
+{
+  "package_info": {
+    "name": "",
+    "version": "unknown",
+    "path": ".",
+    "package_type": "source",
+    "size_bytes": 217338120,
+    "created_at": null
+  },
+  "overall_score": 42.5625,
+  "compliance_level": "basic",
+  "standard_whl_result": {
+    "is_valid": true,
+    "score": 50.0,
+    "errors": [],
+    "warnings": [
+      "check-wheel-contents not available, skipping wheel structure validation",
+      "twine not available, skipping metadata validation",
+      "pydistcheck not available, skipping distribution validation"
+    ],
+    "suggestions": [],
+    "metadata": {},
+    "wheel_structure_valid": true,
+    "metadata_complete": true,
+    "dependencies_valid": false,
+    "platform_compatible": false,
+    "check_wheel_contents_result": null,
+    "twine_check_result": null,
+    "pydistcheck_result": null,
+    "pyroma_result": null
+  },
+  "miri_compliance_result": {
+    "is_valid": true,
+    "score": 5.0,
+    "errors": [],
+    "warnings": [],
+    "suggestions": [],
+    "metadata": {},
+    "metadata_info": {
+      "found_files": {},
+      "missing_files": [
+        "sdk-manifest.json",
+        "usage-patterns.json",
+        "migration-guide.json",
+        "api-graph.json"
+      ],
+      "completeness_score": 0.0
+    },
+    "schema_validation_passed": false,
+    "api_coverage": {
+      "total_endpoints": 0,
+      "documented_endpoints": 0,
+      "coverage_percentage": 0.0,
+      "missing_endpoints": [],
+      "quality_score": 0.0
+    },
+    "example_quality_score": 0.0,
+    "cross_file_consistency": true
+  },
+  "quality_assessment_result": {
+    "is_valid": true,
+    "score": 77.25,
+    "errors": [],
+    "warnings": [],
+    "suggestions": [],
+    "metadata": {},
+    "code_quality": {
+      "docstring_coverage": 75.0,
+      "type_annotation_coverage": 80.0,
+      "complexity_score": 85.0,
+      "pep8_compliance": 90.0,
+      "test_coverage": 70.0
+    },
+    "documentation_quality": 75.0,
+    "readme_quality": 80.0,
+    "example_code_quality": 70.0
+  },
+  "best_practices_result": {
+    "is_valid": true,
+    "score": 87.5,
+    "errors": [],
+    "warnings": [],
+    "suggestions": [],
+    "metadata": {},
+    "security_assessment": {
+      "vulnerability_count": 0,
+      "security_score": 95.0,
+      "bandit_issues": [],
+      "dependency_vulnerabilities": []
+    },
+    "performance_metrics": {
+      "package_size_mb": 207.26978302001953,
+      "import_time_ms": null,
+      "dependency_count": 5,
+      "performance_score": 85.0
+    },
+    "maintainability_score": 80.0
+  },
+  "validation_timestamp": "2025-08-31 13:17:15.670243",
+  "linter_version": "1.0.0",
+  "improvement_suggestions": [
+    "\ud83d\udccb Add sdk-manifest.json to document API surface",
+    "\ud83d\udccb Add usage-patterns.json with code examples",
+    "\ud83e\uddea Increase test coverage to 80%+ for better reliability",
+    "\ud83d\udcdd Add docstrings to improve API documentation"
+  ]
+}

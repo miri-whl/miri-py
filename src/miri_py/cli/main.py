@@ -19,34 +19,36 @@ from rich.table import Table
 from rich.text import Text
 
 from miri_py.constants.cli import (
-    CLI_PROG_NAME,
-    CLI_PROG_NAME_FULL,
-    CLI_VERSION,
-    CLI_HELP_OPTION_NAMES,
-    CLI_OPTION_VERBOSE,
-    CLI_OPTION_QUIET,
-    CLI_SHORT_VERBOSE,
-    CLI_SHORT_QUIET,
-    CLI_CONTEXT_VERBOSE,
-    CLI_CONTEXT_QUIET,
-    CLI_CONTEXT_CONSOLE,
-    CLI_TEMPLATE_BASIC,
-    CLI_TEMPLATE_ADVANCED,
-    CLI_TEMPLATE_SDK,
-    CLI_OUTPUT_TEXT,
-    CLI_OUTPUT_JSON,
+    CLI_COMPLIANCE_FULL,
     CLI_COMPLIANCE_MINIMAL,
     CLI_COMPLIANCE_PARTIAL,
-    CLI_COMPLIANCE_FULL,
-    DEFAULT_PORT,
-    DEFAULT_TEMPLATE,
+    CLI_CONTEXT_CONSOLE,
+    CLI_CONTEXT_QUIET,
+    CLI_CONTEXT_VERBOSE,
+    CLI_HELP_OPTION_NAMES,
+    CLI_OPTION_QUIET,
+    CLI_OPTION_VERBOSE,
+    CLI_OUTPUT_JSON,
+    CLI_OUTPUT_TEXT,
+    CLI_PROG_NAME,
+    CLI_PROG_NAME_FULL,
+    CLI_SHORT_QUIET,
+    CLI_SHORT_VERBOSE,
+    CLI_TEMPLATE_ADVANCED,
+    CLI_TEMPLATE_BASIC,
+    CLI_TEMPLATE_SDK,
+    CLI_VERSION,
     DEFAULT_COMPLIANCE_LEVEL,
     DEFAULT_OUTPUT_FORMAT,
+    DEFAULT_PORT,
+    DEFAULT_TEMPLATE,
 )
+
 from ..core.generator import MetadataGenerator
 from ..core.validator import MiriValidator
 from .generate import generate_command
 from .init import init_command
+from .lint import lint
 from .validate import validate_command
 
 # Configure rich-click
@@ -65,9 +67,10 @@ console = Console()
     help="🤖 **MIRI Standard CLI** - Tools for creating agent-friendly Python packages",
     epilog="""
 **Examples:**
-  
+
   `miri init`                    Initialize MIRI in existing project
-  `miri validate`                Validate MIRI compliance  
+  `miri validate`                Validate MIRI compliance
+  `miri lint package.whl`        Comprehensive package validation
   `miri generate`                Generate agent metadata
   `miri check`                   Quick compliance check
   `miri build`                   Build with MIRI metadata
@@ -77,8 +80,12 @@ console = Console()
     context_settings={"help_option_names": CLI_HELP_OPTION_NAMES},
 )
 @click.version_option(version=CLI_VERSION, prog_name=CLI_PROG_NAME_FULL)
-@click.option(CLI_OPTION_VERBOSE, CLI_SHORT_VERBOSE, is_flag=True, help="Enable verbose output")
-@click.option(CLI_OPTION_QUIET, CLI_SHORT_QUIET, is_flag=True, help="Suppress non-error output")
+@click.option(
+    CLI_OPTION_VERBOSE, CLI_SHORT_VERBOSE, is_flag=True, help="Enable verbose output"
+)
+@click.option(
+    CLI_OPTION_QUIET, CLI_SHORT_QUIET, is_flag=True, help="Suppress non-error output"
+)
 @click.pass_context
 def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
     """MIRI Standard CLI for Python packages."""
@@ -99,6 +106,13 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 
         logging.getLogger().setLevel(logging.DEBUG)
 
+    # Store console instance for commands
+    ctx.obj[CLI_CONTEXT_CONSOLE] = console
+
+
+# Add the lint command to the CLI group
+cli.add_command(lint)
+
 
 @cli.command()
 @click.option(
@@ -112,7 +126,9 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 @click.option("--package-name", help="Package name (auto-detected if not provided)")
 @click.option(
     "--compliance-level",
-    type=click.Choice([CLI_COMPLIANCE_MINIMAL, CLI_COMPLIANCE_PARTIAL, CLI_COMPLIANCE_FULL]),
+    type=click.Choice(
+        [CLI_COMPLIANCE_MINIMAL, CLI_COMPLIANCE_PARTIAL, CLI_COMPLIANCE_FULL]
+    ),
     default=DEFAULT_COMPLIANCE_LEVEL,
     help="Target compliance level",
     show_default=True,
@@ -338,15 +354,19 @@ def check(ctx: click.Context, summary: bool, ci: bool, project_path: Path) -> No
             )
             table.add_row(
                 "Errors:",
-                f"[red]{len(result.errors)}[/red]"
-                if result.errors
-                else "[green]0[/green]",
+                (
+                    f"[red]{len(result.errors)}[/red]"
+                    if result.errors
+                    else "[green]0[/green]"
+                ),
             )
             table.add_row(
                 "Warnings:",
-                f"[yellow]{len(result.warnings)}[/yellow]"
-                if result.warnings
-                else "[green]0[/green]",
+                (
+                    f"[yellow]{len(result.warnings)}[/yellow]"
+                    if result.warnings
+                    else "[green]0[/green]"
+                ),
             )
             console.print(table)
             sys.exit(0 if result.is_compliant else 1)

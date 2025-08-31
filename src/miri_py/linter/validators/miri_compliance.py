@@ -1,0 +1,414 @@
+"""MIRI Standard compliance validation layer.
+
+This validator checks packages for compliance with the MIRI Standard,
+including metadata files, schema validation, and content quality.
+"""
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, List
+
+from ...core.schema_loader import SchemaLoader
+from ...parsers.ast_parser import MiriASTParser
+from ..models.results import (
+    APICoverageResult,
+    MIRIComplianceResult,
+    MIRIMetadataInfo,
+    PackageInfo,
+)
+from .base import BaseValidator
+
+logger = logging.getLogger(__name__)
+
+
+class MIRIComplianceValidator(BaseValidator):
+    """Layer 2: MIRI Standard compliance validation.
+
+    Validates packages against the MIRI Standard requirements including:
+    - MIRI metadata file presence and validation
+    - Schema compliance for all MIRI files
+    - API surface documentation coverage
+    - Code example quality and correctness
+    - Cross-file consistency
+    """
+
+    def __init__(self, config) -> None:
+        """Initialize the MIRI compliance validator.
+
+        Args:
+            config: Validation configuration
+        """
+        super().__init__(config)
+
+        # Initialize dependencies
+        self.schema_loader = SchemaLoader()
+        self.ast_parser = MiriASTParser()
+
+        # MIRI Standard files
+        self.miri_files = {
+            "sdk-manifest.json": "SDK manifest with API surface documentation",
+            "usage-patterns.json": "Usage patterns and code examples",
+            "migration-guide.json": "Version migration guide",
+            "api-graph.json": "API dependency graph",
+        }
+
+        self.logger.info("MIRI compliance validator initialized")
+
+    def validate(
+        self, package_path: Path, package_info: PackageInfo
+    ) -> MIRIComplianceResult:
+        """Validate MIRI Standard compliance.
+
+        Args:
+            package_path: Path to package file or directory
+            package_info: Package information
+
+        Returns:
+            MIRI compliance validation results
+        """
+        self.logger.info(f"Validating MIRI compliance for {package_info.name}")
+
+        # Initialize result
+        result = MIRIComplianceResult(
+            is_valid=True,
+            score=0.0,
+            metadata_info=MIRIMetadataInfo(),
+            schema_validation_passed=False,
+            api_coverage=APICoverageResult(),
+            example_quality_score=0.0,
+            cross_file_consistency=False,
+        )
+
+        try:
+            # 1. Detect MIRI metadata files
+            self.logger.info("Detecting MIRI metadata files")
+            result.metadata_info = self._detect_miri_metadata(package_path)
+
+            # 2. Validate schemas for found files
+            self.logger.info("Validating MIRI schemas")
+            result.schema_validation_passed = self._validate_schemas(
+                package_path, result.metadata_info
+            )
+
+            # 3. Analyze API coverage
+            self.logger.info("Analyzing API coverage")
+            result.api_coverage = self._analyze_api_coverage(
+                package_path, result.metadata_info
+            )
+
+            # 4. Assess example quality
+            self.logger.info("Assessing example quality")
+            result.example_quality_score = self._assess_example_quality(
+                package_path, result.metadata_info
+            )
+
+            # 5. Check cross-file consistency
+            self.logger.info("Checking cross-file consistency")
+            result.cross_file_consistency = self._check_cross_file_consistency(
+                result.metadata_info
+            )
+
+            # Calculate overall score
+            result.score = self._calculate_miri_compliance_score(result)
+
+        except Exception as e:
+            self.logger.error(f"MIRI compliance validation failed: {e}")
+            result.add_error(f"MIRI compliance validation failed: {e}")
+
+        self.logger.info(
+            f"MIRI compliance validation complete. Score: {result.score:.1f}/100"
+        )
+
+        return result
+
+    def _detect_miri_metadata(self, package_path: Path) -> MIRIMetadataInfo:
+        """Detect MIRI metadata files in the package.
+
+        Args:
+            package_path: Path to package
+
+        Returns:
+            MIRI metadata information
+        """
+        found_files = {}
+        missing_files = []
+
+        for filename, description in self.miri_files.items():
+            file_path = self._find_metadata_file(package_path, filename)
+
+            if file_path:
+                found_files[filename] = {
+                    "path": str(file_path),
+                    "description": description,
+                    "size": file_path.stat().st_size,
+                    "exists": True,
+                }
+            else:
+                missing_files.append(filename)
+
+        completeness_score = len(found_files) / len(self.miri_files)
+
+        return MIRIMetadataInfo(
+            found_files=found_files,
+            missing_files=missing_files,
+            completeness_score=completeness_score,
+        )
+
+    def _find_metadata_file(self, package_path: Path, filename: str) -> Path | None:
+        """Find a MIRI metadata file in the package.
+
+        Args:
+            package_path: Path to package
+            filename: Name of metadata file to find
+
+        Returns:
+            Path to metadata file if found, None otherwise
+        """
+        # For wheel files, we'd need to extract and search
+        if self._is_wheel_file(package_path):
+            # TODO: Extract wheel and search for metadata files
+            return None
+
+        # For source directories, search recursively
+        if self._is_source_directory(package_path):
+            # Look in common locations
+            search_paths = [
+                package_path / filename,
+                package_path / "docs" / filename,
+                package_path / "metadata" / filename,
+                package_path / ".miri" / filename,
+            ]
+
+            for search_path in search_paths:
+                if search_path.exists():
+                    return search_path
+
+            # Recursive search as fallback
+            matches = list(package_path.rglob(filename))
+            if matches:
+                return matches[0]
+
+        return None
+
+    def _validate_schemas(
+        self, package_path: Path, metadata_info: MIRIMetadataInfo
+    ) -> bool:
+        """Validate MIRI metadata files against their schemas.
+
+        Args:
+            package_path: Path to package
+            metadata_info: MIRI metadata information
+
+        Returns:
+            True if all schemas validate successfully
+        """
+        if not metadata_info.found_files:
+            return False
+
+        all_valid = True
+
+        for filename, file_info in metadata_info.found_files.items():
+            try:
+                file_path = Path(file_info["path"])
+
+                # Load and validate against schema
+                with open(file_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+
+                # Get appropriate schema
+                schema_name = filename.replace(".json", "-v1.json")
+                schema = self.schema_loader.load_schema(schema_name)
+
+                # Validate
+                is_valid = self.schema_loader.validate_data(data, schema)
+
+                if not is_valid:
+                    all_valid = False
+                    self.logger.warning(f"Schema validation failed for {filename}")
+
+            except Exception as e:
+                all_valid = False
+                self.logger.warning(f"Failed to validate schema for {filename}: {e}")
+
+        return all_valid
+
+    def _analyze_api_coverage(
+        self, package_path: Path, metadata_info: MIRIMetadataInfo
+    ) -> APICoverageResult:
+        """Analyze API documentation coverage.
+
+        Args:
+            package_path: Path to package
+            metadata_info: MIRI metadata information
+
+        Returns:
+            API coverage analysis results
+        """
+        # Default result
+        result = APICoverageResult(
+            total_endpoints=0,
+            documented_endpoints=0,
+            coverage_percentage=0.0,
+            missing_endpoints=[],
+            quality_score=0.0,
+        )
+
+        try:
+            # Extract actual API from source code
+            if self._is_source_directory(package_path):
+                actual_api = self.ast_parser.analyze_directory(package_path)
+
+                # Count total endpoints
+                total_functions = len(actual_api.get("functions", []))
+                total_classes = len(actual_api.get("classes", []))
+                result.total_endpoints = total_functions + total_classes
+
+                # Get documented API from manifest
+                manifest_file = metadata_info.found_files.get("sdk-manifest.json")
+                if manifest_file:
+                    manifest_path = Path(manifest_file["path"])
+                    with open(manifest_path, "r", encoding="utf-8") as f:
+                        manifest_data = json.load(f)
+
+                    api_surface = manifest_data.get("api_surface", {})
+                    documented_functions = len(api_surface.get("functions", []))
+                    documented_classes = len(api_surface.get("classes", []))
+                    result.documented_endpoints = (
+                        documented_functions + documented_classes
+                    )
+
+                # Calculate coverage percentage
+                if result.total_endpoints > 0:
+                    result.coverage_percentage = (
+                        result.documented_endpoints / result.total_endpoints
+                    ) * 100
+
+                # Calculate quality score (placeholder)
+                result.quality_score = min(result.coverage_percentage, 100.0)
+
+        except Exception as e:
+            self.logger.warning(f"API coverage analysis failed: {e}")
+
+        return result
+
+    def _assess_example_quality(
+        self, package_path: Path, metadata_info: MIRIMetadataInfo
+    ) -> float:
+        """Assess the quality of code examples in MIRI metadata.
+
+        Args:
+            package_path: Path to package
+            metadata_info: MIRI metadata information
+
+        Returns:
+            Example quality score (0-100)
+        """
+        # Placeholder implementation
+        # In a full implementation, this would:
+        # 1. Extract code examples from usage-patterns.json
+        # 2. Validate syntax
+        # 3. Check if examples can be executed
+        # 4. Verify examples use the documented API
+
+        patterns_file = metadata_info.found_files.get("usage-patterns.json")
+        if not patterns_file:
+            return 0.0
+
+        try:
+            patterns_path = Path(patterns_file["path"])
+            with open(patterns_path, "r", encoding="utf-8") as f:
+                patterns_data = json.load(f)
+
+            patterns = patterns_data.get("patterns", [])
+            if not patterns:
+                return 0.0
+
+            # Basic quality assessment
+            total_examples = 0
+            valid_examples = 0
+
+            for pattern in patterns:
+                examples = pattern.get("examples", [])
+                for example in examples:
+                    total_examples += 1
+                    # Basic checks
+                    if example.get("code") and example.get("description"):
+                        valid_examples += 1
+
+            if total_examples == 0:
+                return 0.0
+
+            return (valid_examples / total_examples) * 100.0
+
+        except Exception as e:
+            self.logger.warning(f"Example quality assessment failed: {e}")
+            return 0.0
+
+    def _check_cross_file_consistency(self, metadata_info: MIRIMetadataInfo) -> bool:
+        """Check consistency between MIRI metadata files.
+
+        Args:
+            metadata_info: MIRI metadata information
+
+        Returns:
+            True if files are consistent
+        """
+        # Placeholder implementation
+        # In a full implementation, this would check:
+        # 1. Version consistency across files
+        # 2. API references are consistent
+        # 3. Migration guide matches manifest versions
+        # 4. API graph matches manifest API surface
+
+        if len(metadata_info.found_files) < 2:
+            return True  # Can't check consistency with fewer than 2 files
+
+        # For now, just check if files exist and are valid JSON
+        try:
+            for filename, file_info in metadata_info.found_files.items():
+                file_path = Path(file_info["path"])
+                with open(file_path, "r", encoding="utf-8") as f:
+                    json.load(f)  # Just validate JSON structure
+
+            return True
+
+        except Exception as e:
+            self.logger.warning(f"Cross-file consistency check failed: {e}")
+            return False
+
+    def _calculate_miri_compliance_score(self, result: MIRIComplianceResult) -> float:
+        """Calculate overall MIRI compliance score.
+
+        Args:
+            result: MIRI compliance validation result
+
+        Returns:
+            Overall score (0-100)
+        """
+        # Weighted scoring
+        weights = {
+            "metadata_completeness": 0.30,  # 30% - Having MIRI files
+            "schema_validation": 0.25,  # 25% - Valid schemas
+            "api_coverage": 0.25,  # 25% - API documentation coverage
+            "example_quality": 0.15,  # 15% - Example quality
+            "consistency": 0.05,  # 5% - Cross-file consistency
+        }
+
+        # Component scores
+        metadata_score = result.metadata_info.completeness_score * 100
+        schema_score = 100.0 if result.schema_validation_passed else 0.0
+        api_score = result.api_coverage.coverage_percentage
+        example_score = result.example_quality_score
+        consistency_score = 100.0 if result.cross_file_consistency else 0.0
+
+        # Calculate weighted score
+        total_score = (
+            metadata_score * weights["metadata_completeness"]
+            + schema_score * weights["schema_validation"]
+            + api_score * weights["api_coverage"]
+            + example_score * weights["example_quality"]
+            + consistency_score * weights["consistency"]
+        )
+
+        return min(100.0, max(0.0, total_score))

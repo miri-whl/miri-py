@@ -1,0 +1,411 @@
+"""Data models for MIRI linter validation results.
+
+This module defines comprehensive Pydantic models for all validation results,
+providing type safety and structured data for the linter system.
+"""
+
+from datetime import datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+class ComplianceLevel(StrEnum):
+    """MIRI compliance levels with percentage ranges."""
+
+    NONE = "none"  # 0-25%
+    BASIC = "basic"  # 25-50%
+    STANDARD = "standard"  # 50-75%
+    ENHANCED = "enhanced"  # 75-90%
+    EXEMPLARY = "exemplary"  # 90-100%
+
+    @classmethod
+    def from_percentage(cls, percentage: float) -> "ComplianceLevel":
+        """Determine compliance level from percentage score.
+
+        Args:
+            percentage: Score from 0-100
+
+        Returns:
+            Appropriate compliance level
+        """
+        if percentage >= 90:
+            return cls.EXEMPLARY
+        elif percentage >= 75:
+            return cls.ENHANCED
+        elif percentage >= 50:
+            return cls.STANDARD
+        elif percentage >= 25:
+            return cls.BASIC
+        else:
+            return cls.NONE
+
+
+class ValidationResult(BaseModel):
+    """Base validation result model."""
+
+    is_valid: bool = Field(..., description="Whether validation passed")
+    score: float = Field(..., ge=0, le=100, description="Validation score (0-100)")
+    errors: List[str] = Field(default_factory=list, description="Validation errors")
+    warnings: List[str] = Field(default_factory=list, description="Validation warnings")
+    suggestions: List[str] = Field(
+        default_factory=list, description="Improvement suggestions"
+    )
+    metadata: Dict[str, Any] = Field(
+        default_factory=dict, description="Additional metadata"
+    )
+
+    @property
+    def has_issues(self) -> bool:
+        """Check if there are any errors or warnings."""
+        return bool(self.errors or self.warnings)
+
+    def add_error(self, message: str) -> None:
+        """Add an error message and mark as invalid."""
+        self.errors.append(message)
+        self.is_valid = False
+
+    def add_warning(self, message: str) -> None:
+        """Add a warning message."""
+        self.warnings.append(message)
+
+    def add_suggestion(self, message: str) -> None:
+        """Add an improvement suggestion."""
+        self.suggestions.append(message)
+
+
+class PackageInfo(BaseModel):
+    """Information about the package being validated."""
+
+    name: str = Field(..., description="Package name")
+    version: str = Field(..., description="Package version")
+    path: Path = Field(..., description="Path to package file or directory")
+    package_type: str = Field(..., description="Package type (wheel, source, etc.)")
+    size_bytes: int = Field(..., ge=0, description="Package size in bytes")
+    created_at: Optional[datetime] = Field(None, description="Package creation time")
+
+    class Config:
+        """Pydantic configuration."""
+
+        arbitrary_types_allowed = True
+
+
+class StandardWHLResult(ValidationResult):
+    """Results from standard WHL validation (Layer 1)."""
+
+    wheel_structure_valid: bool = Field(
+        ..., description="Wheel file structure is valid"
+    )
+    metadata_complete: bool = Field(..., description="Required metadata is complete")
+    dependencies_valid: bool = Field(
+        ..., description="Dependencies are properly specified"
+    )
+    platform_compatible: bool = Field(..., description="Platform tags are appropriate")
+
+    # External tool results
+    check_wheel_contents_result: Optional[Dict[str, Any]] = Field(
+        None, description="check-wheel-contents output"
+    )
+    twine_check_result: Optional[Dict[str, Any]] = Field(
+        None, description="twine check output"
+    )
+    pydistcheck_result: Optional[Dict[str, Any]] = Field(
+        None, description="pydistcheck output"
+    )
+    pyroma_result: Optional[Dict[str, Any]] = Field(None, description="pyroma output")
+
+    @property
+    def external_tools_passed(self) -> int:
+        """Count of external tools that passed validation."""
+        tools = [
+            self.check_wheel_contents_result,
+            self.twine_check_result,
+            self.pydistcheck_result,
+            self.pyroma_result,
+        ]
+        return sum(1 for tool in tools if tool and tool.get("passed", False))
+
+
+class MIRIMetadataInfo(BaseModel):
+    """Information about MIRI metadata files."""
+
+    found_files: Dict[str, Dict[str, Any]] = Field(
+        default_factory=dict, description="Found MIRI files"
+    )
+    missing_files: List[str] = Field(
+        default_factory=list, description="Missing MIRI files"
+    )
+    completeness_score: float = Field(
+        0.0, ge=0, le=1, description="Completeness ratio (0-1)"
+    )
+
+    @property
+    def has_manifest(self) -> bool:
+        """Check if sdk-manifest.json is present."""
+        return "sdk-manifest.json" in self.found_files
+
+    @property
+    def has_patterns(self) -> bool:
+        """Check if usage-patterns.json is present."""
+        return "usage-patterns.json" in self.found_files
+
+
+class APICoverageResult(BaseModel):
+    """Results from API coverage analysis."""
+
+    total_endpoints: int = Field(0, ge=0, description="Total API endpoints found")
+    documented_endpoints: int = Field(0, ge=0, description="Documented API endpoints")
+    coverage_percentage: float = Field(
+        0.0, ge=0, le=100, description="Documentation coverage percentage"
+    )
+    missing_endpoints: List[str] = Field(
+        default_factory=list, description="Undocumented endpoints"
+    )
+    quality_score: float = Field(
+        0.0, ge=0, le=100, description="Documentation quality score"
+    )
+
+
+class MIRIComplianceResult(ValidationResult):
+    """Results from MIRI Standard compliance validation (Layer 2)."""
+
+    metadata_info: MIRIMetadataInfo = Field(..., description="MIRI metadata analysis")
+    schema_validation_passed: bool = Field(
+        False, description="All schemas validate successfully"
+    )
+    api_coverage: APICoverageResult = Field(
+        ..., description="API documentation coverage"
+    )
+    example_quality_score: float = Field(
+        0.0, ge=0, le=100, description="Code example quality score"
+    )
+    cross_file_consistency: bool = Field(False, description="MIRI files are consistent")
+
+    @property
+    def compliance_level(self) -> ComplianceLevel:
+        """Determine MIRI compliance level."""
+        return ComplianceLevel.from_percentage(self.score)
+
+
+class CodeQualityMetrics(BaseModel):
+    """Code quality assessment metrics."""
+
+    docstring_coverage: float = Field(
+        0.0, ge=0, le=100, description="Docstring coverage percentage"
+    )
+    type_annotation_coverage: float = Field(
+        0.0, ge=0, le=100, description="Type annotation coverage"
+    )
+    complexity_score: float = Field(
+        0.0, ge=0, le=100, description="Code complexity score (lower is better)"
+    )
+    pep8_compliance: float = Field(
+        0.0, ge=0, le=100, description="PEP 8 compliance percentage"
+    )
+    test_coverage: float = Field(
+        0.0, ge=0, le=100, description="Test coverage percentage"
+    )
+
+
+class QualityAssessmentResult(ValidationResult):
+    """Results from SDK quality assessment (Layer 3)."""
+
+    code_quality: CodeQualityMetrics = Field(..., description="Code quality metrics")
+    documentation_quality: float = Field(
+        0.0, ge=0, le=100, description="Documentation quality score"
+    )
+    readme_quality: float = Field(0.0, ge=0, le=100, description="README quality score")
+    example_code_quality: float = Field(
+        0.0, ge=0, le=100, description="Example code quality score"
+    )
+
+    @property
+    def overall_quality_score(self) -> float:
+        """Calculate overall quality score."""
+        return (
+            self.code_quality.docstring_coverage * 0.2
+            + self.code_quality.type_annotation_coverage * 0.15
+            + self.code_quality.pep8_compliance * 0.15
+            + self.code_quality.test_coverage * 0.2
+            + self.documentation_quality * 0.15
+            + self.readme_quality * 0.1
+            + self.example_code_quality * 0.05
+        )
+
+
+class SecurityAssessment(BaseModel):
+    """Security assessment results."""
+
+    vulnerability_count: int = Field(
+        0, ge=0, description="Number of vulnerabilities found"
+    )
+    security_score: float = Field(
+        100.0, ge=0, le=100, description="Security score (higher is better)"
+    )
+    bandit_issues: List[str] = Field(
+        default_factory=list, description="Bandit security issues"
+    )
+    dependency_vulnerabilities: List[str] = Field(
+        default_factory=list, description="Dependency vulnerabilities"
+    )
+
+
+class PerformanceMetrics(BaseModel):
+    """Performance assessment metrics."""
+
+    package_size_mb: float = Field(0.0, ge=0, description="Package size in MB")
+    import_time_ms: Optional[float] = Field(
+        None, ge=0, description="Import time in milliseconds"
+    )
+    dependency_count: int = Field(0, ge=0, description="Number of dependencies")
+    performance_score: float = Field(
+        100.0, ge=0, le=100, description="Performance score"
+    )
+
+
+class BestPracticesResult(ValidationResult):
+    """Results from best practices validation (Layer 4)."""
+
+    security_assessment: SecurityAssessment = Field(
+        ..., description="Security analysis results"
+    )
+    performance_metrics: PerformanceMetrics = Field(
+        ..., description="Performance analysis results"
+    )
+    maintainability_score: float = Field(
+        0.0, ge=0, le=100, description="Maintainability score"
+    )
+
+    @property
+    def overall_best_practices_score(self) -> float:
+        """Calculate overall best practices score."""
+        return (
+            self.security_assessment.security_score * 0.4
+            + self.performance_metrics.performance_score * 0.3
+            + self.maintainability_score * 0.3
+        )
+
+
+class LinterReport(BaseModel):
+    """Complete MIRI linter validation report."""
+
+    package_info: PackageInfo = Field(..., description="Package information")
+    overall_score: float = Field(
+        ..., ge=0, le=100, description="Overall validation score"
+    )
+    compliance_level: ComplianceLevel = Field(..., description="MIRI compliance level")
+
+    # Layer results
+    standard_whl_result: StandardWHLResult = Field(
+        ..., description="Standard WHL validation results"
+    )
+    miri_compliance_result: MIRIComplianceResult = Field(
+        ..., description="MIRI compliance results"
+    )
+    quality_assessment_result: QualityAssessmentResult = Field(
+        ..., description="Quality assessment results"
+    )
+    best_practices_result: BestPracticesResult = Field(
+        ..., description="Best practices results"
+    )
+
+    # Report metadata
+    validation_timestamp: datetime = Field(
+        default_factory=datetime.now, description="Validation timestamp"
+    )
+    linter_version: str = Field("1.0.0", description="MIRI linter version")
+    improvement_suggestions: List[str] = Field(
+        default_factory=list, description="Prioritized improvement suggestions"
+    )
+
+    class Config:
+        """Pydantic configuration."""
+
+        arbitrary_types_allowed = True
+
+    @property
+    def is_valid(self) -> bool:
+        """Check if overall validation passed."""
+        return (
+            self.standard_whl_result.is_valid
+            and self.miri_compliance_result.is_valid
+            and self.quality_assessment_result.is_valid
+            and self.best_practices_result.is_valid
+        )
+
+    @property
+    def total_errors(self) -> int:
+        """Count total errors across all layers."""
+        return (
+            len(self.standard_whl_result.errors)
+            + len(self.miri_compliance_result.errors)
+            + len(self.quality_assessment_result.errors)
+            + len(self.best_practices_result.errors)
+        )
+
+    @property
+    def total_warnings(self) -> int:
+        """Count total warnings across all layers."""
+        return (
+            len(self.standard_whl_result.warnings)
+            + len(self.miri_compliance_result.warnings)
+            + len(self.quality_assessment_result.warnings)
+            + len(self.best_practices_result.warnings)
+        )
+
+    def calculate_overall_score(self) -> float:
+        """Calculate weighted overall score from all layers.
+
+        Weights:
+        - Standard WHL: 25% (foundation requirement)
+        - MIRI Compliance: 40% (primary focus)
+        - Quality Assessment: 25% (important for usability)
+        - Best Practices: 10% (nice to have)
+
+        Returns:
+            Weighted overall score (0-100)
+        """
+        return (
+            self.standard_whl_result.score * 0.25
+            + self.miri_compliance_result.score * 0.40
+            + self.quality_assessment_result.score * 0.25
+            + self.best_practices_result.score * 0.10
+        )
+
+    def generate_improvement_suggestions(self) -> List[str]:
+        """Generate prioritized improvement suggestions.
+
+        Returns:
+            List of actionable improvement suggestions
+        """
+        suggestions = []
+
+        # High priority: Standard WHL issues
+        if not self.standard_whl_result.is_valid:
+            suggestions.extend(
+                [f"🔴 CRITICAL: {error}" for error in self.standard_whl_result.errors]
+            )
+
+        # High priority: MIRI compliance gaps
+        if self.miri_compliance_result.score < 75:
+            if not self.miri_compliance_result.metadata_info.has_manifest:
+                suggestions.append("📋 Add sdk-manifest.json to document API surface")
+            if not self.miri_compliance_result.metadata_info.has_patterns:
+                suggestions.append("📋 Add usage-patterns.json with code examples")
+
+        # Medium priority: Quality improvements
+        if self.quality_assessment_result.code_quality.test_coverage < 80:
+            suggestions.append(
+                "🧪 Increase test coverage to 80%+ for better reliability"
+            )
+
+        if self.quality_assessment_result.code_quality.docstring_coverage < 90:
+            suggestions.append("📝 Add docstrings to improve API documentation")
+
+        # Low priority: Best practices
+        if self.best_practices_result.security_assessment.vulnerability_count > 0:
+            suggestions.append("🔒 Address security vulnerabilities")
+
+        return suggestions[:10]  # Limit to top 10 suggestions

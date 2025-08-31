@@ -6,6 +6,7 @@ from typing import Final, List
 CLI_COMMAND_INIT: Final[str] = "init"
 CLI_COMMAND_VALIDATE: Final[str] = "validate"
 CLI_COMMAND_GENERATE: Final[str] = "generate"
+CLI_COMMAND_LINT: Final[str] = "lint"
 CLI_COMMAND_CHECK: Final[str] = "check"
 CLI_COMMAND_BUILD: Final[str] = "build"
 CLI_COMMAND_SERVE: Final[str] = "serve"
