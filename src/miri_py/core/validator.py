@@ -343,13 +343,25 @@ class MiriValidator:
                     with open(file_path) as f:
                         data = json.load(f)
 
-                    # Validate against schema
+                    # Validate against schema using enhanced SchemaLoader
                     schema_name = filename.replace(".json", "-v1.json")
-                    schema_errors = self.schema_loader.validate_data(data, schema_name)
-                    if schema_errors:
-                        errors.extend(
-                            [f"{filename}: {error}" for error in schema_errors]
-                        )
+                    validation_result = self.schema_loader.validate_data(
+                        data, schema_name
+                    )
+
+                    if not validation_result.is_compliant:
+                        # Add schema validation errors with context
+                        for error in validation_result.errors:
+                            errors.append(f"{filename}: {error}")
+
+                        # Add schema validation warnings
+                        for warning in validation_result.warnings:
+                            warnings.append(f"{filename}: {warning}")
+
+                    # Add suggestions for improvement
+                    if validation_result.suggestions:
+                        for suggestion in validation_result.suggestions:
+                            warnings.append(f"{filename} suggestion: {suggestion}")
 
                 except json.JSONDecodeError as e:
                     errors.append(f"Invalid JSON in {filename}: {e}")
@@ -365,13 +377,25 @@ class MiriValidator:
                     with open(file_path) as f:
                         data = json.load(f)
 
-                    # Validate against schema
+                    # Validate against schema using enhanced SchemaLoader
                     schema_name = filename.replace(".json", "-v1.json")
-                    schema_errors = self.schema_loader.validate_data(data, schema_name)
-                    if schema_errors:
-                        warnings.extend(
-                            [f"{filename}: {error}" for error in schema_errors]
-                        )
+                    validation_result = self.schema_loader.validate_data(
+                        data, schema_name
+                    )
+
+                    if not validation_result.is_compliant:
+                        # For optional files, treat schema errors as warnings
+                        for error in validation_result.errors:
+                            warnings.append(f"{filename}: {error}")
+
+                        # Add schema validation warnings
+                        for warning in validation_result.warnings:
+                            warnings.append(f"{filename}: {warning}")
+
+                    # Add suggestions for improvement
+                    if validation_result.suggestions:
+                        for suggestion in validation_result.suggestions:
+                            warnings.append(f"{filename} suggestion: {suggestion}")
 
                 except json.JSONDecodeError as e:
                     warnings.append(f"Invalid JSON in {filename}: {e}")
@@ -561,6 +585,221 @@ class MiriValidator:
             return "partial"
         else:
             return "minimal"
+
+    def validate_file_against_schema(
+        self, file_path: Path, schema_name: str
+    ) -> ValidationResult:
+        """Validate a specific file against a MIRI schema.
+
+        Args:
+            file_path: Path to the file to validate
+            schema_name: Name of the schema to validate against (e.g., 'manifest', 'patterns')
+
+        Returns:
+            ValidationResult with detailed validation information
+        """
+        if not file_path.exists():
+            return ValidationResult(
+                is_compliant=False,
+                compliance_level="none",
+                errors=[f"File not found: {file_path}"],
+                warnings=[],
+                suggestions=[f"Create the file: {file_path}"],
+            )
+
+        return self.schema_loader.validate_file(file_path, schema_name)
+
+    def generate_validation_report(
+        self, project_path: Path, output_format: str = "console"
+    ) -> str:
+        """Generate a detailed validation report.
+
+        Args:
+            project_path: Path to project directory
+            output_format: Format for the report ('console', 'json', 'markdown')
+
+        Returns:
+            Formatted validation report
+        """
+        result = self.validate_project(project_path)
+
+        if output_format == "json":
+            return result.json(indent=2)
+        elif output_format == "markdown":
+            return self._generate_markdown_report(result, project_path)
+        else:  # console
+            return self._generate_console_report(result, project_path)
+
+    def suggest_auto_fixes(self, project_path: Path) -> List[Dict[str, Any]]:
+        """Suggest automatic fixes for common validation issues.
+
+        Args:
+            project_path: Path to project directory
+
+        Returns:
+            List of auto-fix suggestions with actions
+        """
+        result = self.validate_project(project_path)
+        auto_fixes = []
+
+        # Suggest creating missing metadata directory
+        package_dir = self._find_package_directory(project_path)
+        if package_dir:
+            metadata_dir = package_dir / "agent-metadata"
+            if not metadata_dir.exists():
+                auto_fixes.append(
+                    {
+                        "type": "create_directory",
+                        "path": str(metadata_dir),
+                        "description": "Create agent-metadata directory",
+                        "command": f"mkdir -p {metadata_dir}",
+                    }
+                )
+
+        # Suggest creating missing pyproject.toml MIRI section
+        pyproject_path = project_path / "pyproject.toml"
+        if pyproject_path.exists() and not self._has_miri_config(project_path):
+            auto_fixes.append(
+                {
+                    "type": "add_config",
+                    "path": str(pyproject_path),
+                    "description": "Add MIRI configuration to pyproject.toml",
+                    "content": """
+[tool.miri]
+enabled = true
+validation_level = "standard"
+""",
+                }
+            )
+
+        # Suggest creating missing metadata files
+        if package_dir:
+            metadata_dir = package_dir / "agent-metadata"
+            required_files = {
+                "sdk-manifest.json": "manifest",
+                "usage-patterns.json": "patterns",
+            }
+
+            for filename, schema_alias in required_files.items():
+                file_path = metadata_dir / filename
+                if not file_path.exists():
+                    # Get schema info to generate template
+                    schema_info = self.schema_loader.get_schema_info(schema_alias)
+                    auto_fixes.append(
+                        {
+                            "type": "create_file",
+                            "path": str(file_path),
+                            "description": f"Create {filename} template",
+                            "template": self._generate_file_template(
+                                filename, schema_info
+                            ),
+                        }
+                    )
+
+        return auto_fixes
+
+    def _generate_console_report(
+        self, result: ValidationResult, project_path: Path
+    ) -> str:
+        """Generate a console-formatted validation report."""
+        lines = []
+        lines.append(f"MIRI Validation Report for {project_path.name}")
+        lines.append("=" * 50)
+        lines.append(f"Compliance: {'✅ PASS' if result.is_compliant else '❌ FAIL'}")
+        lines.append(f"Level: {result.compliance_level.upper()}")
+        lines.append("")
+
+        if result.errors:
+            lines.append("🔴 ERRORS:")
+            for error in result.errors:
+                lines.append(f"  • {error}")
+            lines.append("")
+
+        if result.warnings:
+            lines.append("🟡 WARNINGS:")
+            for warning in result.warnings:
+                lines.append(f"  • {warning}")
+            lines.append("")
+
+        if result.suggestions:
+            lines.append("💡 SUGGESTIONS:")
+            for suggestion in result.suggestions:
+                lines.append(f"  • {suggestion}")
+            lines.append("")
+
+        # Add auto-fix suggestions
+        auto_fixes = self.suggest_auto_fixes(project_path)
+        if auto_fixes:
+            lines.append("🔧 AUTO-FIX SUGGESTIONS:")
+            for fix in auto_fixes:
+                lines.append(f"  • {fix['description']}")
+                if fix["type"] == "create_directory":
+                    lines.append(f"    Command: {fix['command']}")
+            lines.append("")
+
+        return "\n".join(lines)
+
+    def _generate_markdown_report(
+        self, result: ValidationResult, project_path: Path
+    ) -> str:
+        """Generate a markdown-formatted validation report."""
+        lines = []
+        lines.append(f"# MIRI Validation Report: {project_path.name}")
+        lines.append("")
+        lines.append(
+            f"**Status:** {'✅ COMPLIANT' if result.is_compliant else '❌ NON-COMPLIANT'}"
+        )
+        lines.append(f"**Compliance Level:** {result.compliance_level.upper()}")
+        lines.append("")
+
+        if result.errors:
+            lines.append("## 🔴 Errors")
+            lines.append("")
+            for error in result.errors:
+                lines.append(f"- {error}")
+            lines.append("")
+
+        if result.warnings:
+            lines.append("## 🟡 Warnings")
+            lines.append("")
+            for warning in result.warnings:
+                lines.append(f"- {warning}")
+            lines.append("")
+
+        if result.suggestions:
+            lines.append("## 💡 Suggestions")
+            lines.append("")
+            for suggestion in result.suggestions:
+                lines.append(f"- {suggestion}")
+            lines.append("")
+
+        return "\n".join(lines)
+
+    def _generate_file_template(
+        self, filename: str, schema_info: Optional[Dict[str, Any]]
+    ) -> str:
+        """Generate a basic template for a metadata file."""
+        if not schema_info:
+            return "{}"
+
+        template = {}
+
+        # Add required fields with placeholder values
+        for field in schema_info.get("required_fields", []):
+            if field == "sdk_version":
+                template[field] = "1.0.0"
+            elif field == "generated_at":
+                template[field] = "2023-01-01T00:00:00Z"
+            elif field == "miri_version":
+                template[field] = "1.0"
+            elif field in ["quick_reference", "api_index"]:
+                template[field] = {}
+            elif field == "patterns":
+                template[field] = []
+            else:
+                template[field] = f"TODO: Add {field}"
+
+        return json.dumps(template, indent=2)
 
     def _generate_suggestions(
         self, errors: List[str], warnings: List[str]
