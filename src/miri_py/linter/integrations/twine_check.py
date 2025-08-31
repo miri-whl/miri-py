@@ -14,18 +14,42 @@ logger = logging.getLogger(__name__)
 
 
 class TwineCheckIntegration:
-    """Integration with twine check for metadata validation."""
+    """Integration with twine check for package metadata validation.
+
+    twine check validates package metadata to ensure it will render correctly
+    on PyPI and follows Python packaging standards. It checks for issues like
+    invalid reStructuredText in descriptions, missing required fields, and
+    other metadata problems that could prevent successful PyPI uploads.
+
+    The tool is part of twine and must be installed separately:
+        pip install twine
+
+    Attributes:
+        tool_name (str): Name of the external tool
+        _available (Optional[bool]): Cached availability status
+    """
 
     def __init__(self) -> None:
-        """Initialize the twine check integration."""
+        """Initialize the twine check integration.
+
+        Sets up the integration but does not check tool availability until needed.
+        Tool availability is cached after first check for performance.
+        """
         self.tool_name = "twine"
         self._available = None
 
     def is_available(self) -> bool:
-        """Check if twine is available.
+        """Check if twine tool is available in PATH.
+
+        Performs a one-time check for tool availability and caches the result
+        for subsequent calls to avoid repeated system calls.
 
         Returns:
-            True if tool is available
+            bool: True if twine is available in PATH, False otherwise
+
+        Note:
+            The availability check is cached. If twine is installed after
+            the first check, create a new instance to re-check availability.
         """
         if self._available is None:
             self._available = shutil.which(self.tool_name) is not None
@@ -35,13 +59,34 @@ class TwineCheckIntegration:
         return self._available
 
     def validate(self, wheel_path: Path) -> Dict[str, Any]:
-        """Validate package metadata using twine check.
+        """Validate package metadata using twine check command.
+
+        Runs 'twine check' to validate that package metadata will render
+        correctly on PyPI and follows Python packaging standards.
 
         Args:
-            wheel_path: Path to wheel file
+            wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Validation results dictionary
+            Dict[str, Any]: Validation results containing:
+                - passed (bool): Whether validation passed
+                - error (str): Error message if tool unavailable
+                - issues (List[str]): List of validation issues found
+                - stdout (str): Raw stdout from twine check
+                - stderr (str): Raw stderr from twine check
+                - returncode (int): Exit code from twine check
+
+        Raises:
+            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
+            OSError: If there are issues running the external tool
+
+        Example:
+            >>> integration = TwineCheckIntegration()
+            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
+            >>> if result["passed"]:
+            ...     print("Metadata validation passed!")
+            >>> else:
+            ...     print(f"Metadata issues: {result['issues']}")
         """
         if not self.is_available():
             return {
@@ -103,9 +148,16 @@ class TwineCheckIntegration:
             }
 
     def install_instructions(self) -> str:
-        """Get installation instructions for the tool.
+        """Get installation instructions for the twine tool.
+
+        Provides the command needed to install twine for package validation.
 
         Returns:
-            Installation instructions
+            str: Installation command for twine
+
+        Example:
+            >>> integration = TwineCheckIntegration()
+            >>> if not integration.is_available():
+            ...     print(f"Install with: {integration.install_instructions()}")
         """
         return "pip install twine"

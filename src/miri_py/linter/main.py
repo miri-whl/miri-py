@@ -148,11 +148,23 @@ class MIRILinter:
     def validate_wheel(self, wheel_path: Path) -> LinterReport:
         """Validate a wheel file (.whl).
 
+        Performs comprehensive validation of a built wheel file including
+        structure validation, metadata compliance, and quality assessment.
+
         Args:
-            wheel_path: Path to wheel file
+            wheel_path: Path to wheel file (.whl extension)
 
         Returns:
-            Linter report for wheel file
+            LinterReport: Complete validation report with scores and recommendations
+
+        Raises:
+            FileNotFoundError: If wheel file doesn't exist
+            ValueError: If file is not a valid wheel format
+
+        Example:
+            >>> linter = MIRILinter()
+            >>> report = linter.validate_wheel(Path("package-1.0.0-py3-none-any.whl"))
+            >>> print(f"Wheel score: {report.overall_score}/100")
         """
         if not wheel_path.suffix == ".whl":
             raise ValueError(f"File is not a wheel: {wheel_path}")

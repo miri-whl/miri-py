@@ -14,18 +14,42 @@ logger = logging.getLogger(__name__)
 
 
 class CheckWheelContentsIntegration:
-    """Integration with check-wheel-contents tool for wheel validation."""
+    """Integration with check-wheel-contents tool for wheel validation.
+
+    check-wheel-contents is a tool that validates the contents of Python wheels
+    to ensure they follow best practices and contain expected files. It checks
+    for common issues like missing files, incorrect permissions, and packaging
+    problems.
+
+    The tool must be installed separately:
+        pip install check-wheel-contents
+
+    Attributes:
+        tool_name (str): Name of the external tool
+        _available (Optional[bool]): Cached availability status
+    """
 
     def __init__(self) -> None:
-        """Initialize the check-wheel-contents integration."""
+        """Initialize the check-wheel-contents integration.
+
+        Sets up the integration but does not check tool availability until needed.
+        Tool availability is cached after first check for performance.
+        """
         self.tool_name = "check-wheel-contents"
         self._available = None
 
     def is_available(self) -> bool:
-        """Check if check-wheel-contents is available.
+        """Check if check-wheel-contents tool is available in PATH.
+
+        Performs a one-time check for tool availability and caches the result
+        for subsequent calls to avoid repeated system calls.
 
         Returns:
-            True if tool is available
+            bool: True if check-wheel-contents is available in PATH, False otherwise
+
+        Note:
+            The availability check is cached. If the tool is installed after
+            the first check, create a new instance to re-check availability.
         """
         if self._available is None:
             self._available = shutil.which(self.tool_name) is not None
@@ -35,13 +59,31 @@ class CheckWheelContentsIntegration:
         return self._available
 
     def validate(self, wheel_path: Path) -> Dict[str, Any]:
-        """Validate wheel contents using check-wheel-contents.
+        """Validate wheel contents using check-wheel-contents tool.
+
+        Runs the check-wheel-contents tool to validate that the wheel file
+        follows Python packaging best practices and contains expected files.
 
         Args:
-            wheel_path: Path to wheel file
+            wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Validation results dictionary
+            Dict[str, Any]: Validation results containing:
+                - passed (bool): Whether validation passed
+                - error (str): Error message if tool unavailable
+                - issues (List[str]): List of validation issues found
+
+        Raises:
+            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
+            OSError: If there are issues running the external tool
+
+        Example:
+            >>> integration = CheckWheelContentsIntegration()
+            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
+            >>> if result["passed"]:
+            ...     print("Wheel validation passed!")
+            >>> else:
+            ...     print(f"Issues found: {result['issues']}")
         """
         if not self.is_available():
             return {

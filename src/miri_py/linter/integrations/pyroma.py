@@ -14,18 +14,41 @@ logger = logging.getLogger(__name__)
 
 
 class PyromaIntegration:
-    """Integration with pyroma for metadata quality assessment."""
+    """Integration with pyroma for Python package metadata quality assessment.
+
+    pyroma rates Python packages based on their metadata quality and provides
+    suggestions for improvement. It checks for completeness of package metadata,
+    proper classifiers, documentation links, and other quality indicators.
+
+    The tool must be installed separately:
+        pip install pyroma
+
+    Attributes:
+        tool_name (str): Name of the external tool
+        _available (Optional[bool]): Cached availability status
+    """
 
     def __init__(self) -> None:
-        """Initialize the pyroma integration."""
+        """Initialize the pyroma integration.
+
+        Sets up the integration but does not check tool availability until needed.
+        Tool availability is cached after first check for performance.
+        """
         self.tool_name = "pyroma"
         self._available = None
 
     def is_available(self) -> bool:
-        """Check if pyroma is available.
+        """Check if pyroma tool is available in PATH.
+
+        Performs a one-time check for tool availability and caches the result
+        for subsequent calls to avoid repeated system calls.
 
         Returns:
-            True if tool is available
+            bool: True if pyroma is available in PATH, False otherwise
+
+        Note:
+            The availability check is cached. If pyroma is installed after
+            the first check, create a new instance to re-check availability.
         """
         if self._available is None:
             self._available = shutil.which(self.tool_name) is not None
@@ -35,13 +58,35 @@ class PyromaIntegration:
         return self._available
 
     def validate(self, wheel_path: Path) -> Dict[str, Any]:
-        """Validate metadata quality using pyroma.
+        """Validate package metadata quality using pyroma tool.
 
-                Args:
-                    wheel_path: Path to wheel file
+        Runs pyroma to assess the quality of package metadata and provide
+        a rating with suggestions for improvement.
+
+        Args:
+            wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-                    Validation results dictionary
+            Dict[str, Any]: Validation results containing:
+                - passed (bool): Whether validation passed
+                - error (str): Error message if tool unavailable
+                - issues (List[str]): List of validation issues found
+                - score (Optional[int]): Pyroma quality score (0-10)
+                - stdout (str): Raw stdout from pyroma
+                - stderr (str): Raw stderr from pyroma
+                - returncode (int): Exit code from pyroma
+
+        Raises:
+            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
+            OSError: If there are issues running the external tool
+
+        Example:
+            >>> integration = PyromaIntegration()
+            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
+            >>> if result["passed"]:
+            ...     print(f"Metadata quality score: {result['score']}/10")
+            >>> else:
+            ...     print(f"Quality issues: {result['issues']}")
         """
         if not self.is_available():
             return {

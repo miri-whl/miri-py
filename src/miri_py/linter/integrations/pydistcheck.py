@@ -14,18 +14,42 @@ logger = logging.getLogger(__name__)
 
 
 class PyDistCheckIntegration:
-    """Integration with pydistcheck for distribution analysis."""
+    """Integration with pydistcheck for Python distribution analysis.
+
+    pydistcheck inspects Python package distributions for common issues
+    and provides detailed analysis of package contents, structure, and
+    metadata. It can detect problems like missing files, incorrect
+    permissions, and packaging inconsistencies.
+
+    The tool must be installed separately:
+        pip install pydistcheck
+
+    Attributes:
+        tool_name (str): Name of the external tool
+        _available (Optional[bool]): Cached availability status
+    """
 
     def __init__(self) -> None:
-        """Initialize the pydistcheck integration."""
+        """Initialize the pydistcheck integration.
+
+        Sets up the integration but does not check tool availability until needed.
+        Tool availability is cached after first check for performance.
+        """
         self.tool_name = "pydistcheck"
         self._available = None
 
     def is_available(self) -> bool:
-        """Check if pydistcheck is available.
+        """Check if pydistcheck tool is available in PATH.
+
+        Performs a one-time check for tool availability and caches the result
+        for subsequent calls to avoid repeated system calls.
 
         Returns:
-            True if tool is available
+            bool: True if pydistcheck is available in PATH, False otherwise
+
+        Note:
+            The availability check is cached. If pydistcheck is installed after
+            the first check, create a new instance to re-check availability.
         """
         if self._available is None:
             self._available = shutil.which(self.tool_name) is not None
@@ -35,13 +59,34 @@ class PyDistCheckIntegration:
         return self._available
 
     def validate(self, wheel_path: Path) -> Dict[str, Any]:
-        """Validate distribution using pydistcheck.
+        """Validate Python distribution using pydistcheck tool.
+
+        Runs pydistcheck to analyze the wheel file for common distribution
+        issues, structural problems, and packaging inconsistencies.
 
         Args:
-            wheel_path: Path to wheel file
+            wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Validation results dictionary
+            Dict[str, Any]: Validation results containing:
+                - passed (bool): Whether validation passed
+                - error (str): Error message if tool unavailable
+                - issues (List[str]): List of validation issues found
+                - stdout (str): Raw stdout from pydistcheck
+                - stderr (str): Raw stderr from pydistcheck
+                - returncode (int): Exit code from pydistcheck
+
+        Raises:
+            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
+            OSError: If there are issues running the external tool
+
+        Example:
+            >>> integration = PyDistCheckIntegration()
+            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
+            >>> if result["passed"]:
+            ...     print("Distribution validation passed!")
+            >>> else:
+            ...     print(f"Distribution issues: {result['issues']}")
         """
         if not self.is_available():
             return {
@@ -109,9 +154,16 @@ class PyDistCheckIntegration:
             }
 
     def install_instructions(self) -> str:
-        """Get installation instructions for the tool.
+        """Get installation instructions for the pydistcheck tool.
+
+        Provides the command needed to install pydistcheck for distribution analysis.
 
         Returns:
-            Installation instructions
+            str: Installation command for pydistcheck
+
+        Example:
+            >>> integration = PyDistCheckIntegration()
+            >>> if not integration.is_available():
+            ...     print(f"Install with: {integration.install_instructions()}")
         """
         return "pip install pydistcheck"
