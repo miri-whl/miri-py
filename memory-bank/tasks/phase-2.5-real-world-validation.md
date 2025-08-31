@@ -81,27 +81,67 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
 - [ ] **CLI Interface**: Use miri-py command-line interface (not direct imports)
 - [ ] **Version Management**: Track and test against specific miri-py versions
 
-### 2. Self-Compliance Validation 🎯 HIGH
+### 2. MIRI Linter Development 🎯 HIGH
+**Priority**: HIGH - Essential validation tool for Phase 2.5
+
+#### 2.1 MIRI Linter System Design
+- [ ] **Multi-Layer Validation Architecture**: Design comprehensive linting system
+  - Standard WHL compliance (using existing tools)
+  - MIRI Standard compliance (custom validation)
+  - SDK quality assessment (comprehensive metrics)
+  - Best practices validation (industry standards)
+- [ ] **CLI Interface Design**: User-friendly command-line interface
+- [ ] **Reporting System**: Rich, actionable validation reports
+- [ ] **Integration Strategy**: CI/CD and build pipeline integration
+
+#### 2.2 Standard WHL Validation Layer
+- [ ] **Existing Tools Integration**: Integrate industry-standard validation tools
+  - `check-wheel-contents` for file structure validation
+  - `twine check` for metadata verification
+  - `pydistcheck` for portability analysis
+  - `pyroma` for metadata quality scoring
+- [ ] **Unified Interface**: Single interface for all standard validations
+- [ ] **Scoring System**: Comprehensive compliance scoring
+
+#### 2.3 MIRI Compliance Validation Layer
+- [ ] **MIRI Metadata Detection**: Automatically detect MIRI metadata files
+- [ ] **Schema Validation**: Validate all MIRI files against schemas
+- [ ] **Content Quality Assessment**: Evaluate quality of MIRI metadata
+  - API surface coverage analysis
+  - Example quality and runnability
+  - Documentation completeness
+  - Usage pattern accuracy
+- [ ] **Compliance Scoring**: Calculate MIRI compliance percentage
+- [ ] **Compliance Levels**: Determine compliance level (None/Basic/Standard/Enhanced/Exemplary)
+
+#### 2.4 SDK Quality Assessment Layer
+- [ ] **Documentation Quality Metrics**: Comprehensive documentation analysis
+- [ ] **Code Quality Integration**: PEP 8, complexity, maintainability
+- [ ] **Type Annotation Coverage**: Type safety assessment
+- [ ] **Test Coverage Analysis**: Testing completeness evaluation
+- [ ] **Security Assessment**: Basic security scanning integration
+
+### 3. Self-Compliance Validation 🎯 HIGH
 **Priority**: HIGH - Eat our own dog food
 
-#### 2.1 MIRI-py Self-Analysis
-- [ ] **Source Code Analysis**: Run miri-py on its own source code
-- [ ] **Compliance Report**: Generate MIRI metadata for miri-py itself
+#### 3.1 MIRI-py Self-Analysis with Linter
+- [ ] **Self-Linting**: Run MIRI linter on miri-py itself
+- [ ] **Compliance Report**: Generate comprehensive validation report
 - [ ] **Gap Analysis**: Identify areas where miri-py doesn't meet its own standards
-- [ ] **Self-Enhancement**: Improve miri-py to be fully MIRI-compliant
-- [ ] **Validation Loop**: Continuous validation that miri-py remains compliant
+- [ ] **Self-Enhancement**: Improve miri-py to achieve exemplary compliance
+- [ ] **Continuous Validation**: Automated self-validation in CI/CD
 
-#### 2.2 Build Pipeline Integration
+#### 3.2 Build Pipeline Integration
 - [ ] **Standard Build**: Document integration with setuptools/poetry
 - [ ] **WHL Generation**: Standard Python packaging → WHL file
-- [ ] **MIRI Enhancement**: Standard WHL → MIRI-enhanced WHL process
+- [ ] **MIRI Linting**: Validate WHL with MIRI linter
 - [ ] **Quality Comparison**: Compare standard vs MIRI-enhanced miri-py package
 - [ ] **Documentation**: Complete build pipeline documentation for users
 
-### 3. FastAPI Service Creation 🎯 MEDIUM
+### 4. FastAPI Service Creation 🎯 MEDIUM
 **Priority**: MEDIUM - Simple services for testing
 
-#### 3.1 Simple FastAPI Services (Keep It Simple!)
+#### 4.1 Simple FastAPI Services (Keep It Simple!)
 - [ ] **User Management API**: Basic CRUD operations
   - Simple user model (id, name, email)
   - Basic CRUD endpoints
@@ -113,24 +153,24 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Search and filtering
   - Comprehensive OpenAPI documentation
 
-#### 3.2 API Documentation & Standards
+#### 4.2 API Documentation & Standards
 - [ ] **OpenAPI Specifications**: Auto-generated comprehensive specs
 - [ ] **Rich Docstrings**: Examples in all endpoint docstrings
 - [ ] **Type Annotations**: Complete type hints for parameters and responses
 - [ ] **Error Handling**: Structured error responses with examples
 - [ ] **Example Generation**: Realistic example data for all endpoints
 
-#### 3.3 Docker Infrastructure
+#### 4.3 Docker Infrastructure
 - [ ] **Docker Compose Setup**: Complete isolated environment
 - [ ] **Service Containers**: FastAPI services with proper health checks
 - [ ] **Database Integration**: PostgreSQL for data persistence (if needed)
 - [ ] **Network Configuration**: Proper service communication
 - [ ] **Volume Management**: Persistent data and logs
 
-### 4. SDK Generation Pipeline 🎯 HIGH
+### 5. SDK Generation Pipeline 🎯 HIGH
 **Priority**: HIGH - Core validation mechanism
 
-#### 4.1 Standard SDK Generation
+#### 5.1 Standard SDK Generation
 - [ ] **OpenAPI to SDK**: Generate Python clients from FastAPI OpenAPI specs
   - Use industry-standard tools (openapi-generator)
   - Clean, well-structured Python client code
@@ -142,7 +182,7 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Basic documentation and examples
   - Publish to test PyPI or local repository
 
-#### 4.2 MIRI Enhancement Pipeline
+#### 5.2 MIRI Enhancement Pipeline
 - [ ] **MIRI Analysis**: Apply miri-py to standard SDK
   - Use official miri-py CLI: `miri analyze --input sdk/ --output metadata/`
   - Generate complete MIRI metadata files
@@ -159,10 +199,24 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Rich type hints and validation
   - Compare size and structure with standard WHL
 
-### 5. SDK Testing Framework 🎯 HIGH
+#### 5.3 MIRI Linter Integration
+- [ ] **Standard WHL Validation**: Use MIRI linter to validate standard SDK
+  - Run comprehensive validation report
+  - Identify compliance gaps and quality issues
+  - Generate baseline quality metrics
+- [ ] **MIRI WHL Validation**: Use MIRI linter to validate enhanced SDK
+  - Verify MIRI compliance improvements
+  - Validate metadata quality and completeness
+  - Generate enhanced quality metrics
+- [ ] **Comparative Analysis**: Compare linting results
+  - Side-by-side quality comparison
+  - Quantify improvements from MIRI enhancement
+  - Document quality gains and areas for improvement
+
+### 6. SDK Testing Framework 🎯 HIGH
 **Priority**: HIGH - Quality validation
 
-#### 5.1 Integration Testing
+#### 6.1 Integration Testing
 - [ ] **Standard SDK Testing**: Validate basic generated SDK functionality
   - Test all API endpoints through standard SDK
   - Validate request/response handling
@@ -179,7 +233,7 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Document quality improvements
   - Generate comparison reports
 
-#### 5.2 Quality Metrics Collection
+#### 6.2 Quality Metrics Collection
 - [ ] **Documentation Quality Comparison**
   - Documentation coverage: Standard vs MIRI SDK
   - Example code quantity and quality
@@ -196,10 +250,10 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Debugging and troubleshooting ease
   - Overall developer satisfaction scores
 
-### 6. Quality Comparison & Reporting 🎯 MEDIUM
+### 7. Quality Comparison & Reporting 🎯 MEDIUM
 **Priority**: MEDIUM - Results analysis and documentation
 
-#### 6.1 Automated Quality Analysis
+#### 7.1 Automated Quality Analysis
 - [ ] **Comparative Analysis**: Systematic comparison framework
   - Side-by-side SDK comparison (standard vs MIRI)
   - Documentation quality metrics
@@ -210,8 +264,12 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Example code quantity and quality
   - Type annotation completeness
   - Package size and dependency analysis
+- [ ] **MIRI Linter Integration**: Use linter for comprehensive analysis
+  - Automated quality scoring comparison
+  - Compliance level improvements
+  - Detailed improvement recommendations
 
-#### 6.2 Build Pipeline Documentation
+#### 7.2 Build Pipeline Documentation
 - [ ] **Industry Integration Guide**: How to integrate miri-py in build pipelines
   - setuptools integration examples
   - poetry integration examples
@@ -223,7 +281,7 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
   - Gap analysis and improvement process
   - Best practices for MIRI-compliant packages
 
-#### 6.3 User Documentation Foundation
+#### 7.3 User Documentation Foundation
 - [ ] **Process Documentation**: Complete workflow documentation for Phase 3
   - Step-by-step enhancement process
   - Real-world integration examples
