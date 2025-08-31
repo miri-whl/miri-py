@@ -46,6 +46,9 @@ help: ## Show this help message
 	@echo "📊 Quality Assurance:"
 	@grep -E '^qa-[a-zA-Z_-]+:.*?## .*$$' make/lint.mk | head -6 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""
+	@echo "🧪 MIRI Linter:"
+	@grep -E '^miri-lint-[a-zA-Z_-]+:.*?## .*$$' make/lint.mk | head -4 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@echo ""
 	@echo "🧪 Testing:"
 	@grep -E '^test-[a-zA-Z_-]+:.*?## .*$$' make/test.mk | head -5 | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo ""

@@ -39,6 +39,60 @@ qa-overall: ## 📊 Quality dashboard for overall project metrics
 	@poetry run python scripts/qa/quality_dashboard.py --section overall --table
 
 # ===================================
+# MIRI Linter Tools
+# ===================================
+
+.PHONY: miri-lint-deps
+miri-lint-deps: ## 🧪 Run MIRI linter on project dependencies
+	@echo "🧪 Running MIRI linter on project dependencies..."
+	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --summary-only
+
+.PHONY: miri-lint-deps-full
+miri-lint-deps-full: ## 🧪 Run MIRI linter on project dependencies (full report)
+	@echo "🧪 Running MIRI linter on project dependencies (full report)..."
+	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --top=10
+
+.PHONY: miri-lint-deps-pattern
+miri-lint-deps-pattern: ## 🧪 Run MIRI linter on specific dependency pattern (usage: make miri-lint-deps-pattern PATTERN=click*)
+	@echo "🧪 Running MIRI linter on dependencies matching pattern: $(PATTERN)"
+	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --pattern="$(PATTERN)" --top=3
+
+.PHONY: miri-lint-project
+miri-lint-project: ## 🧪 Run MIRI linter on current project
+	@echo "🧪 Running MIRI linter on current project..."
+	@poetry run miri lint . --detailed
+
+.PHONY: miri-lint-report
+miri-lint-report: ## 🧪 Generate comprehensive MIRI linter report for dependencies
+	@echo "🧪 Generating comprehensive MIRI linter report..."
+	@mkdir -p reports
+	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --format=json --output=reports/miri-dependencies-report.json
+	@echo "📊 Report saved to reports/miri-dependencies-report.json"
+	@poetry run miri lint . --format=json --output=reports/miri-project-report.json
+	@echo "📊 Project report saved to reports/miri-project-report.json"
+
+.PHONY: miri-lint-help
+miri-lint-help: ## 🧪 Show MIRI linter help and examples
+	@echo "🧪 MIRI Linter Usage Examples:"
+	@echo ""
+	@echo "📦 Dependency Analysis:"
+	@echo "  make miri-lint-deps              # Quick summary of all dependencies"
+	@echo "  make miri-lint-deps-full         # Full report with top/bottom performers"
+	@echo "  make miri-lint-deps-pattern PATTERN=click*  # Analyze specific packages"
+	@echo ""
+	@echo "🏠 Project Analysis:"
+	@echo "  make miri-lint-project           # Detailed analysis of current project"
+	@echo ""
+	@echo "📊 Reports:"
+	@echo "  make miri-lint-report            # Generate JSON reports for CI/CD"
+	@echo ""
+	@echo "🔧 Direct CLI Usage:"
+	@echo "  poetry run miri lint --help      # Full CLI help"
+	@echo "  poetry run miri lint .venv/lib/python3.13/site-packages --batch"
+	@echo "  poetry run miri lint package.whl --detailed"
+	@echo ""
+
+# ===================================
 # Individual Quality Tools
 # ===================================
 

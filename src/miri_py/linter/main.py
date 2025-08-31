@@ -231,14 +231,14 @@ class MIRILinter:
                 if item.is_dir() and item.name != "__pycache__":
                     # Check if it matches the pattern
                     if self._matches_pattern(item.name, include_pattern):
-                        # Skip common non-package directories
+                        # Skip common non-package directories and metadata directories
                         if item.name not in [
                             ".git",
                             ".vscode",
                             ".idea",
                             "node_modules",
                             "__pycache__",
-                        ]:
+                        ] and not item.name.endswith((".dist-info", ".egg-info")):
                             packages.append(item)
 
             # Sort packages for consistent ordering

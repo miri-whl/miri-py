@@ -559,16 +559,59 @@ def _render_batch_console_report(
 
         bottom_reports = sorted(reports, key=lambda r: r.overall_score)[:top]
         for report in bottom_reports:
-            issues = []
+            # Get the most significant issues across all layers
+            all_issues = []
+
+            # Collect errors first (highest priority)
             if report.standard_whl_result.errors:
-                issues.append(f"{len(report.standard_whl_result.errors)} errors")
-            if report.standard_whl_result.warnings:
-                issues.append(f"{len(report.standard_whl_result.warnings)} warnings")
+                all_issues.extend(
+                    [f"STD: {err}" for err in report.standard_whl_result.errors[:2]]
+                )
+            if report.miri_compliance_result.errors:
+                all_issues.extend(
+                    [f"MIRI: {err}" for err in report.miri_compliance_result.errors[:2]]
+                )
+            if report.quality_assessment_result.errors:
+                all_issues.extend(
+                    [
+                        f"QUAL: {err}"
+                        for err in report.quality_assessment_result.errors[:2]
+                    ]
+                )
+            if report.best_practices_result.errors:
+                all_issues.extend(
+                    [f"PRAC: {err}" for err in report.best_practices_result.errors[:2]]
+                )
+
+            # Then warnings if no errors or space remaining
+            if len(all_issues) < 3:
+                if report.standard_whl_result.warnings:
+                    all_issues.extend(
+                        [
+                            f"STD: {warn}"
+                            for warn in report.standard_whl_result.warnings[:2]
+                        ]
+                    )
+                if report.miri_compliance_result.warnings and len(all_issues) < 3:
+                    all_issues.extend(
+                        [
+                            f"MIRI: {warn}"
+                            for warn in report.miri_compliance_result.warnings[:1]
+                        ]
+                    )
+
+            # Format issues for display (limit to 3 most important)
+            if all_issues:
+                issues_text = "; ".join(all_issues[:3])
+                if len(all_issues) > 3:
+                    issues_text += f" (+{len(all_issues)-3} more)"
+            else:
+                issues_text = "No specific issues"
 
             bottom_table.add_row(
                 report.package_info.name,
                 f"{report.overall_score:.1f}/100",
-                ", ".join(issues) if issues else "No specific issues",
+                issues_text,
             )
 
         console.print(bottom_table)
