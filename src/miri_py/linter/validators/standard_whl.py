@@ -72,6 +72,8 @@ class StandardWHLValidator(BaseValidator):
 
         if self._is_wheel_file(package_path):
             self._validate_wheel_file(package_path, package_info, result)
+        elif package_info.package_type == "installed_package":
+            self._validate_installed_package(package_path, package_info, result)
         elif self._is_source_directory(package_path):
             self._validate_source_directory(package_path, package_info, result)
         else:
@@ -273,6 +275,103 @@ class StandardWHLValidator(BaseValidator):
         # Assume dependencies and platform are valid for source
         result.dependencies_valid = True
         result.platform_compatible = True
+
+    def _validate_installed_package(
+        self, package_path: Path, package_info: PackageInfo, result: StandardWHLResult
+    ) -> None:
+        """Validate an installed package without building wheels.
+
+        Args:
+            package_path: Path to installed package directory
+            package_info: Package information
+            result: Result object to update
+        """
+        self.logger.info("Validating installed package (no wheel building)")
+
+        # For installed packages, we can't use external wheel validation tools
+        # but we can check the package structure and metadata
+
+        # 1. Check package structure
+        python_files = self._find_python_files(package_path)
+        if python_files:
+            result.wheel_structure_valid = True
+        else:
+            result.add_warning("No Python files found in installed package")
+
+        # 2. Check for metadata from dist-info/egg-info
+        metadata_found = self._validate_installed_package_metadata(
+            package_path, package_info
+        )
+        if metadata_found:
+            result.metadata_complete = True
+        else:
+            result.add_warning("Package metadata not found or incomplete")
+
+        # 3. For installed packages, assume dependencies and platform are valid
+        # (they were resolved during installation)
+        result.dependencies_valid = True
+        result.platform_compatible = True
+
+        # 4. Add informational note about validation limitations
+        result.add_warning(
+            "Limited validation for installed package - external tools cannot be used"
+        )
+
+    def _validate_installed_package_metadata(
+        self, package_path: Path, package_info: PackageInfo
+    ) -> bool:
+        """Validate metadata for an installed package.
+
+        Args:
+            package_path: Path to installed package
+            package_info: Package information
+
+        Returns:
+            True if metadata is found and valid
+        """
+        try:
+            # Look for .dist-info or .egg-info in parent directory
+            if package_path.parent.exists():
+                for item in package_path.parent.iterdir():
+                    if item.is_dir() and (
+                        item.name.endswith(".dist-info")
+                        or item.name.endswith(".egg-info")
+                    ):
+                        # Check if this metadata belongs to our package
+                        dist_name = item.name
+                        if item.name.endswith(".dist-info"):
+                            dist_name = dist_name[:-10]  # Remove .dist-info
+                        elif item.name.endswith(".egg-info"):
+                            dist_name = dist_name[:-9]  # Remove .egg-info
+
+                        # Parse name from dist-info
+                        parts = dist_name.split("-")
+                        if len(parts) >= 1:
+                            candidate_name = parts[0]
+
+                            # Check if name matches (accounting for normalization)
+                            normalized_package = package_info.name.replace(
+                                "-", "_"
+                            ).lower()
+                            normalized_candidate = candidate_name.replace(
+                                "-", "_"
+                            ).lower()
+
+                            if normalized_package == normalized_candidate:
+                                # Found matching metadata directory
+                                metadata_file = item / "METADATA"
+                                if metadata_file.exists():
+                                    return True
+                                # For egg-info, check PKG-INFO
+                                pkg_info_file = item / "PKG-INFO"
+                                if pkg_info_file.exists():
+                                    return True
+
+            return False
+
+        except Exception as e:
+            self.logger.warning(f"Error validating installed package metadata: {e}")
+            return False
 
     def _validate_wheel_structure_basic(self, wheel_path: Path) -> bool:
         """Basic wheel structure validation (fallback).
