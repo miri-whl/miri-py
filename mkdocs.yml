@@ -1,0 +1,121 @@
+site_name: MIRI-py Developer Documentation
+site_description: Internal developer documentation for the MIRI Standard Python implementation
+site_url: https://miri-py.readthedocs.io/
+
+nav:
+  - Home: index.md
+  - Project Overview:
+    - Architecture: project/architecture.md
+    - Directory Structure: project/directory-structure.md
+    - Development Phases: project/development-phases.md
+    - Memory Bank System: project/memory-bank.md
+  - Development:
+    - Getting Started: development/getting-started.md
+    - Code Standards: development/code-standards.md
+    - Testing Strategy: development/testing-strategy.md
+    - Build System: development/build-system.md
+    - Quality Assurance: development/quality-assurance.md
+  - Core Components:
+    - CLI System: components/cli-system.md
+    - Core Engine: components/core-engine.md
+    - Parsers: components/parsers.md
+    - Builders: components/builders.md
+    - Validators: components/validators.md
+    - Constants System: components/constants-system.md
+  - Validation Frameworks:
+    - Overview: validation/overview.md
+    - Real-World Validation: validation/real-world-validation.md
+    - Agent Quality Testing: validation/agent-quality-testing.md
+    - Independent Framework Design: validation/independent-framework-design.md
+  - MIRI Standard:
+    - Specification: miri/specification.md
+    - Schema Documentation: miri/schemas.md
+    - Compliance Guidelines: miri/compliance.md
+    - Self-Validation: miri/self-validation.md
+  - API Reference:
+    - CLI Commands: api/cli-commands.md
+    - Core Classes: api/core-classes.md
+    - Parser Classes: api/parser-classes.md
+    - Builder Classes: api/builder-classes.md
+  - Guides:
+    - Contributing: guides/contributing.md
+    - Release Process: guides/release-process.md
+    - Troubleshooting: guides/troubleshooting.md
+    - Performance Optimization: guides/performance.md
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: green
+      accent: green
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: green
+      accent: green
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.instant
+    - navigation.instant.prefetch
+    - navigation.tracking
+    - navigation.expand
+    - navigation.path
+    - search.highlight
+    - search.share
+    - search.suggest
+    - content.code.copy
+    - content.code.select
+    - content.tabs.link
+    - toc.follow
+    - toc.integrate
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            merge_init_into_class: true
+            show_signature_annotations: true
+            separate_signature: true
+            show_root_members_full_path: false
+            group_by_category: true
+            show_category_heading: true
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - attr_list
+  - def_list
+  - tables
+  - footnotes
+  - md_in_html
+  - toc:
+      permalink: true
+      toc_depth: 3
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/miri-py/miri-py

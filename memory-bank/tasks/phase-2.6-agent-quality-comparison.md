@@ -2,46 +2,91 @@
 
 **Status**: 📋 PLANNED
 **Priority**: HIGH
-**Estimated Duration**: 2-3 sessions
+**Estimated Duration**: 3-4 weeks
 **Dependencies**: Phase 2.5 (Real-World Validation) 📋 PLANNED
 
 ## Overview
-Create a comprehensive testing framework to evaluate the quality of AI agent-generated code when using normal packages versus MIRI-enhanced packages. This system will test multiple AI models (Claude, Gemini, Grok, etc.) to quantify the impact of MIRI Standard metadata on code generation quality.
+Create a **completely independent AI agent testing framework** to evaluate the quality of AI-generated code when using standard packages versus MIRI-enhanced packages. This framework will eventually become a standalone project (`miri-agent-benchmarks`) that uses the validation outputs from Phase 2.5, testing multiple AI models to quantify the impact of MIRI Standard metadata on code generation quality.
+
+## Key Innovation: Multi-Model AI Benchmarking
+
+This phase creates the first comprehensive benchmarking system for **AI agent code quality with enhanced documentation**:
+1. **Multi-Model Testing**: Claude, GPT, Gemini, Grok, and local models (Ollama)
+2. **Controlled Comparisons**: Same tasks with standard vs MIRI-enhanced SDKs
+3. **Quality Metrics**: Objective measurement of code quality improvements
+4. **Statistical Analysis**: Rigorous statistical validation of improvements
+5. **Reproducible Benchmarks**: Standardized testing scenarios and metrics
 
 ## Goals
-- Quantify the impact of MIRI metadata on AI agent code generation quality
-- Create automated testing framework for multiple AI models and configurations
-- Establish benchmarks for code quality metrics across different scenarios
-- Demonstrate the value proposition of MIRI Standard for AI-assisted development
+- **Independent Framework**: Create standalone AI benchmarking project (future separate repo)
+- **Multi-Model Support**: Test all major AI models and configurations
+- **Quantifiable Impact**: Measure MIRI metadata impact on AI code generation quality
+- **Statistical Validation**: Rigorous statistical analysis of quality improvements
+- **Reproducible Benchmarks**: Standardized scenarios for consistent testing
+- **Community Resource**: Open benchmarking framework for AI code generation research
 
 ## Architecture Overview
 
+### Independent AI Testing Framework Structure
 ```
-Test Scenarios → AI Agent Testing → Quality Analysis → Comparative Reports
-     ↓               ↓                    ↓                ↓
-Normal WHL      Agent Code Gen      Quality Metrics   Improvement
-MIRI WHL        (Multiple Models)   Collection        Analysis
+miri-py/
+└── validation-frameworks/
+    ├── real-world-validation/          # Phase 2.5 outputs
+    │   └── sdk-generation/outputs/
+    │       ├── standard-sdks/          # Input for Phase 2.6
+    │       └── miri-enhanced-sdks/     # Input for Phase 2.6
+    └── agent-code-quality/             # Future: separate repo
+        ├── .git/                       # Independent git repo
+        ├── agents/                     # AI model integrations
+        ├── benchmarks/                 # Test scenarios
+        ├── test-packages/              # SDK inputs from Phase 2.5
+        ├── analysis/                   # Quality analysis tools
+        ├── results/                    # Benchmark results
+        ├── dashboard/                  # Web interface
+        ├── docker-compose.yml          # Isolated testing environment
+        ├── Makefile                    # Independent build system
+        ├── requirements.txt            # Dependencies (AI APIs, analysis tools)
+        └── README.md                   # Standalone documentation
+```
+
+### AI Agent Testing Flow
+```
+Test Scenario → AI Model → Generated Code → Quality Analysis → Statistical Report
+     ↓             ↓           ↓               ↓                    ↓
+Standard SDK   Claude/GPT   Python Code   Metrics Collection   Improvement
+MIRI SDK       Gemini/Grok  Generated     Quality Scoring      Analysis
+               Local Models  Solutions     Error Analysis       Significance
+```
+
+### Quality Comparison Pipeline
+```
+Multiple AI Models × Multiple Test Scenarios × Standard vs MIRI SDKs
+                                    ↓
+                        Quality Metrics Collection
+                                    ↓
+                        Statistical Analysis Engine
+                                    ↓
+                    Comparative Reports & Dashboards
 ```
 
 ## Tasks
 
-### 1. Testing Framework Architecture 🎯 HIGH
-**Priority**: HIGH - Foundation for all comparisons
+### 1. Independent Framework Setup 🎯 HIGH
+**Priority**: HIGH - Foundation for all AI testing
 
-#### 1.1 Test Scenario Design
-- [ ] **API Integration Tasks**: Common patterns for using the SDKs
-  - User authentication and session management
-  - CRUD operations with error handling
-  - Batch processing and pagination
-  - Real-time data streaming
-  - Complex business logic implementation
+#### 1.1 Project Structure Creation
+- [ ] **Independent Directory Structure**: Create `validation-frameworks/agent-code-quality/`
+- [ ] **Standalone Project Config**: `pyproject.toml`, `requirements.txt`, AI API dependencies
+- [ ] **Git Repository Setup**: Initialize as separate git repo (future extraction)
+- [ ] **Build System**: Independent `Makefile` with benchmarking pipeline targets
+- [ ] **Documentation**: Standalone `README.md` with setup and usage instructions
 
-- [ ] **Code Generation Challenges**: Varying complexity levels
-  - Simple function calls and basic usage
-  - Error handling and edge cases
-  - Performance optimization scenarios
-  - Integration with existing codebases
-  - Documentation and example generation
+#### 1.2 AI Model Integration Strategy
+- [ ] **API Client Architecture**: Unified interface for all AI models
+- [ ] **Configuration Management**: Model-specific settings and parameters
+- [ ] **Rate Limiting**: Respect API limits and costs
+- [ ] **Error Handling**: Robust handling of API failures and timeouts
+- [ ] **Cost Tracking**: Monitor and report API usage costs
 
 #### 1.2 Agent Configuration System
 - [ ] **Model Integration**: Support for multiple AI providers

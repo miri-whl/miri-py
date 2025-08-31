@@ -13,7 +13,7 @@ homepage = "https://miri-standard.org"
 repository = "https://github.com/miri-whl/miri-py"
 documentation = "https://miri-py.readthedocs.io"
 keywords = [
-    "miri", "miri-standard", "autonomous-agents", "ai-agents", 
+    "miri", "miri-standard", "autonomous-agents", "ai-agents",
     "package-metadata", "cli-tools", "code-generation", "validation"
 ]
 classifiers = [
@@ -49,7 +49,7 @@ rich = "^13.0.0"
 rich-click = "^1.6.0"
 jsonschema = "^4.0.0"
 pydantic = "^1.8.0"
-pathspec = "^0.9.0"
+pathspec = "^0.11.1"
 jinja2 = "^3.0.0"
 # Python version specific dependencies
 toml = {version = "^0.10.0", python = "<3.11"}
@@ -70,11 +70,10 @@ bandit = "^1.7.0"
 radon = "^5.1.0"
 
 [tool.poetry.group.docs.dependencies]
-sphinx = "^5.0.0"
-sphinx-rtd-theme = "^1.0.0"
-myst-parser = "^0.18.0"
-sphinx-click = "^4.0.0"
-sphinx-autobuild = "^2021.3.14"
+mkdocs = "^1.6.0"
+mkdocs-material = "^9.6.0"
+mkdocstrings = {extras = ["python"], version = "^0.24.0"}
+pymdown-extensions = "^10.4.0"
 
 [tool.poetry.group.server.dependencies]
 fastapi = "^0.95.0"
