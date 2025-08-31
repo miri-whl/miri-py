@@ -41,9 +41,9 @@ class TestManifestBuilder:
             api_index=api_index
         )
         
-        assert "package_info" in result
-        assert result["package_info"]["name"] == "test-package"
-        assert "api_surface" in result
+        assert "api_index" in result
+        assert "quick_reference" in result
+        assert "error_handling" in result
 
     def test_infer_package_name_from_api(self):
         """Test inferring package name from API index."""
@@ -83,9 +83,12 @@ class TestPatternsBuilder:
         """Test basic patterns building."""
         patterns = [
             {
+                "id": "basic_usage",
                 "name": "basic_usage",
                 "description": "Basic usage pattern",
-                "code": "import package\npackage.function()"
+                "code": "import package\npackage.function()",
+                "category": "getting-started",
+                "complexity": "beginner"
             }
         ]
         
@@ -116,45 +119,41 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_basic(self):
         """Test basic migration guide building."""
-        package_info = {
-            "name": "test-package",
-            "version": "2.0.0"
+        changes = {
+            "breaking_changes": [],
+            "new_features": [],
+            "deprecations": []
         }
         
         result = self.builder.build_migration_guide(
-            package_info=package_info,
-            breaking_changes=[],
-            migration_steps=[]
+            from_version="1.0.0",
+            to_version="2.0.0",
+            changes=changes
         )
         
-        assert "package_info" in result
-        assert result["package_info"]["name"] == "test-package"
-        assert "migration_guide" in result
+        assert "from_version" in result
+        assert result["from_version"] == "1.0.0"
+        assert "to_version" in result
+        assert result["to_version"] == "2.0.0"
 
     def test_build_migration_guide_with_changes(self):
         """Test migration guide with breaking changes."""
-        package_info = {"name": "test-package", "version": "2.0.0"}
-        breaking_changes = [
-            {
-                "type": "removed_function",
-                "name": "old_function",
-                "description": "Function was removed"
-            }
-        ]
-        migration_steps = [
-            {
-                "step": 1,
-                "description": "Replace old_function with new_function",
-                "before": "old_function()",
-                "after": "new_function()"
-            }
-        ]
+        changes = {
+            "breaking_changes": [
+                {
+                    "type": "removed_function",
+                    "name": "old_function",
+                    "description": "Function was removed"
+                }
+            ],
+            "new_features": [],
+            "deprecations": []
+        }
         
         result = self.builder.build_migration_guide(
-            package_info=package_info,
-            breaking_changes=breaking_changes,
-            migration_steps=migration_steps
+            from_version="1.0.0",
+            to_version="2.0.0",
+            changes=changes
         )
         
-        assert len(result["migration_guide"]["breaking_changes"]) == 1
-        assert len(result["migration_guide"]["migration_steps"]) == 1
+        assert len(result["breaking_changes"]) == 1

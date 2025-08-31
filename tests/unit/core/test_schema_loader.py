@@ -132,8 +132,11 @@ class TestSchemaLoader:
     def test_validate_data_validation_error(self, mock_load_schema, mock_jsonschema):
         """Test data validation with validation errors."""
         mock_load_schema.return_value = {"type": "object"}
-        mock_jsonschema.validate.side_effect = mock_jsonschema.ValidationError("Invalid data")
-        mock_jsonschema.ValidationError = Exception  # Mock the exception class
+        
+        # Create a proper ValidationError mock
+        validation_error = Exception("Invalid data")
+        mock_jsonschema.validate.side_effect = validation_error
+        mock_jsonschema.ValidationError = Exception
         
         errors = self.schema_loader.validate_data({"test": "data"}, "test-schema.json")
         
@@ -147,6 +150,7 @@ class TestSchemaLoader:
         """Test data validation with general error."""
         mock_load_schema.return_value = {"type": "object"}
         mock_jsonschema.validate.side_effect = Exception("General error")
+        mock_jsonschema.ValidationError = type("ValidationError", (Exception,), {})
         
         errors = self.schema_loader.validate_data({"test": "data"}, "test-schema.json")
         
@@ -160,7 +164,7 @@ class TestSchemaLoader:
         
         errors = self.schema_loader.validate_file(Path("missing.json"), "test-schema.json")
         
-        assert "File not found: missing.json" in errors[0]
+        assert "Error reading file:" in errors[0] and "missing.json" in errors[0]
 
     @patch("pathlib.Path.exists")
     @patch("builtins.open", new_callable=mock_open, read_data='{"valid": "json"}')

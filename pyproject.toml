@@ -198,3 +198,32 @@ exclude = [
     ".mypy_cache",
     ".pytest_cache"
 ]
+# MIRI Standard configuration
+[tool.miri]
+enabled = true
+version = "1.0"
+compliance = "partial"
+
+[tool.miri.agent-metadata]
+generate = true
+output-dir = "agent-metadata"
+validate-schemas = true
+include-api-graph = false
+
+[tool.miri.examples]
+directory = "examples"
+auto-generate-index = true
+complexity-levels = ["beginner", "intermediate", "advanced"]
+extract-from-tests = false
+include-use-cases = true
+
+[tool.miri.discovery]
+enable-runtime-apis = true
+include-usage-patterns = true
+include-migration-guides = false
+api-complexity-analysis = true
+
+[tool.miri.validation]
+required-files = ["sdk-manifest.json", "usage-patterns.json"]
+optional-files = ["migration-guide.json", "api-graph.json"]
+strict-validation = false
