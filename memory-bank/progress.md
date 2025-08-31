@@ -10,7 +10,7 @@
 - ✅ **Command Structure**: All 6 core commands implemented and working
   - `miri init` - Project initialization (placeholder logic)
   - `miri validate` - Compliance validation with rich output
-  - `miri generate` - Metadata generation (placeholder logic)  
+  - `miri generate` - Metadata generation (placeholder logic)
   - `miri check` - Quick compliance checking with formatted results
   - `miri build` - Build integration (placeholder logic)
   - `miri serve` - Development server (placeholder logic)
@@ -26,7 +26,7 @@
 #### Testing Framework
 - ✅ **Test Structure**: Separate unit and integration test directories
 - ✅ **Unit Tests**: 9 unit tests, all passing
-- ✅ **Integration Tests**: 17 integration tests, all passing  
+- ✅ **Integration Tests**: 17 integration tests, all passing
 - ✅ **Coverage**: 43% test coverage with focus on core validation
 - ✅ **CLI Testing**: Click test runner integration working
 - ✅ **Mocking**: Proper filesystem mocking in unit tests
@@ -62,20 +62,24 @@
 - 📋 **Schema Updates**: Mechanism to keep schemas current
 - 📋 **Custom Schemas**: Support for project-specific schema extensions
 
-#### Metadata Generation (📋 HIGH PRIORITY)
+#### Metadata Generation (🚧 HIGH PRIORITY - PARTIALLY COMPLETE)
 - 📋 **AST Parser**: Implement `ast_parser.py` for code analysis
   - Function signature extraction
-  - Class hierarchy analysis  
+  - Class hierarchy analysis
   - Import dependency mapping
   - Decorator and annotation processing
 - 📋 **Docstring Parser**: Implement `docstring_parser.py`
   - Multiple format support (Google, NumPy, Sphinx)
   - Parameter and return type extraction
   - Example code identification
-- 📋 **Example Extractor**: Implement `example_extractor.py`
-  - Code example discovery and validation
-  - Test case analysis
-  - Usage pattern identification
+- ✅ **Example Extractor**: Implement `example_extractor.py` ✅ **COMPLETE**
+  - ✅ Code example discovery and validation
+  - ✅ Test case analysis
+  - ✅ Usage pattern identification
+  - ✅ Comprehensive extraction from multiple sources (docstrings, tests, docs, comments)
+  - ✅ Syntax validation and complexity analysis
+  - ✅ Structured metadata generation with ExampleMetadata type
+  - ✅ Extensive test coverage (31 tests, all passing)
 
 #### Metadata Builders (📋 MEDIUM PRIORITY)
 - 📋 **Manifest Builder**: Generate `sdk-manifest.json`
@@ -129,45 +133,50 @@
 | CLI Interface | ✅ Complete | 100% | Rich formatting, all commands working |
 | Development Environment | ✅ Complete | 100% | Poetry, testing, linting all working |
 | Basic Validation | ✅ Working | 80% | Core logic done, needs schema integration |
-| Metadata Generation | 📋 Stub | 10% | Placeholder implementations only |
+| Example Extraction | ✅ Complete | 95% | Comprehensive extraction, validation, metadata generation |
+| Metadata Generation | 🚧 Partial | 35% | ExampleExtractor complete, AST/Docstring parsers pending |
 | Project Templates | 📋 Stub | 5% | Basic structure, no real templates |
 | Documentation | 📋 Basic | 20% | README only, needs comprehensive docs |
 
 ### Test Coverage Breakdown
 ```
-Name                                    Stmts   Miss  Cover
------------------------------------------------------------
-src/miri_py/__init__.py                     1      0   100%
-src/miri_py/builders/__init__.py            0      0   100%
-src/miri_py/builders/manifest_builder.py    8      8     0%
-src/miri_py/builders/migration_builder.py   8      8     0%
-src/miri_py/builders/patterns_builder.py    8      8     0%
-src/miri_py/cli/__init__.py                 0      0   100%
-src/miri_py/cli/generate.py                18     18     0%
-src/miri_py/cli/init.py                    18     18     0%
-src/miri_py/cli/main.py                    89     45    49%
-src/miri_py/cli/validate.py                18     18     0%
-src/miri_py/core/__init__.py                0      0   100%
-src/miri_py/core/analyzer.py                8      8     0%
-src/miri_py/core/generator.py               8      8     0%
-src/miri_py/core/schema_loader.py           8      8     0%
-src/miri_py/core/templates.py               8      8     0%
-src/miri_py/core/validator.py              45     16    64%
-src/miri_py/parsers/__init__.py             0      0   100%
-src/miri_py/parsers/ast_parser.py           8      8     0%
-src/miri_py/parsers/docstring_parser.py     8      8     0%
-src/miri_py/parsers/example_extractor.py    8      8     0%
------------------------------------------------------------
-TOTAL                                     270    189    30%
+Name                                        Stmts   Miss  Cover
+---------------------------------------------------------------
+src/miri_py/__init__.py                         8      0   100%
+src/miri_py/builders/manifest_builder.py       52      1    98%
+src/miri_py/builders/migration_builder.py      33      2    94%
+src/miri_py/builders/patterns_builder.py       54      9    83%
+src/miri_py/cli/generate.py                   146     48    67%
+src/miri_py/cli/init.py                       150     28    81%
+src/miri_py/cli/main.py                       225    102    55%
+src/miri_py/cli/validate.py                   182    115    37%
+src/miri_py/constants/* (all modules)          338      0   100%
+src/miri_py/core/analyzer.py                    9      3    67%
+src/miri_py/core/generator.py                 229     59    74%
+src/miri_py/core/models.py                    158     35    78%
+src/miri_py/core/schema_loader.py             121     26    79%
+src/miri_py/core/templates.py                  14      2    86%
+src/miri_py/core/types.py                     109      0   100%
+src/miri_py/core/validator.py                 389    211    46%
+src/miri_py/parsers/ast_parser.py             332     64    81%
+src/miri_py/parsers/docstring_parser.py       336     80    76%
+src/miri_py/parsers/example_extractor.py      344     67    81%
+---------------------------------------------------------------
+TOTAL                                        3245    855    74%
 ```
 
 **Coverage Focus Areas**:
-- ✅ **CLI Main**: 49% coverage (core commands tested)
-- ✅ **Validator**: 64% coverage (main logic tested)
-- 📋 **All Other Modules**: 0% coverage (stub implementations)
+- ✅ **Constants**: 100% coverage (all constants modules fully tested)
+- ✅ **Example Extractor**: 81% coverage (comprehensive functionality tested)
+- ✅ **AST Parser**: 81% coverage (core parsing logic tested)
+- ✅ **Docstring Parser**: 76% coverage (docstring extraction tested)
+- ✅ **Builders**: 83-98% coverage (metadata generation tested)
+- 🚧 **CLI Commands**: 37-81% coverage (needs more integration testing)
+- 🚧 **Core Validator**: 46% coverage (needs real validation logic)
 
 ### Quality Metrics
-- ✅ **All Tests Passing**: 26/26 tests green
+- ✅ **All Tests Passing**: 198/198 tests green (significant increase from 26)
+- ✅ **Test Coverage**: 74% overall (up from 30%)
 - ✅ **No Linting Errors**: Black, isort, mypy, flake8 all pass
 - ✅ **Security Scan**: Bandit reports no issues
 - ✅ **Build Success**: `poetry build` creates valid distributions
