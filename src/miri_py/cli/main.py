@@ -113,6 +113,11 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 # Add the lint command to the CLI group
 cli.add_command(lint)
 
+# Add the validate-rules command to the CLI group
+from .validate_rules import validate_rules
+
+cli.add_command(validate_rules)
+
 
 @cli.command()
 @click.option(

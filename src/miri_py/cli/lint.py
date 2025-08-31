@@ -570,43 +570,75 @@ def _render_batch_console_report(
             # Get the most significant issues across all layers
             all_issues = []
 
-            # Collect errors first (highest priority)
-            if report.standard_whl_result.errors:
+            # Collect errors first (highest priority) - up to 4 total
+            if report.standard_whl_result.errors and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
                 all_issues.extend(
-                    [f"STD: {err}" for err in report.standard_whl_result.errors[:2]]
+                    [
+                        f"STD: {err}"
+                        for err in report.standard_whl_result.errors[:remaining]
+                    ]
                 )
-            if report.miri_compliance_result.errors:
+            if report.miri_compliance_result.errors and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
                 all_issues.extend(
-                    [f"MIRI: {err}" for err in report.miri_compliance_result.errors[:2]]
+                    [
+                        f"MIRI: {err}"
+                        for err in report.miri_compliance_result.errors[:remaining]
+                    ]
                 )
-            if report.quality_assessment_result.errors:
+            if report.quality_assessment_result.errors and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
                 all_issues.extend(
                     [
                         f"QUAL: {err}"
-                        for err in report.quality_assessment_result.errors[:2]
+                        for err in report.quality_assessment_result.errors[:remaining]
                     ]
                 )
-            if report.best_practices_result.errors:
+            if report.best_practices_result.errors and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
                 all_issues.extend(
-                    [f"PRAC: {err}" for err in report.best_practices_result.errors[:2]]
+                    [
+                        f"PRAC: {err}"
+                        for err in report.best_practices_result.errors[:remaining]
+                    ]
                 )
 
-            # Then warnings if no errors or space remaining
-            if len(all_issues) < 3:
-                if report.standard_whl_result.warnings:
-                    all_issues.extend(
-                        [
-                            f"STD: {warn}"
-                            for warn in report.standard_whl_result.warnings[:2]
+            # Then warnings if space remaining
+            if report.standard_whl_result.warnings and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
+                all_issues.extend(
+                    [
+                        f"STD: {warn}"
+                        for warn in report.standard_whl_result.warnings[:remaining]
+                    ]
+                )
+            if report.miri_compliance_result.warnings and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
+                all_issues.extend(
+                    [
+                        f"MIRI: {warn}"
+                        for warn in report.miri_compliance_result.warnings[:remaining]
+                    ]
+                )
+            if report.quality_assessment_result.warnings and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
+                all_issues.extend(
+                    [
+                        f"QUAL: {warn}"
+                        for warn in report.quality_assessment_result.warnings[
+                            :remaining
                         ]
-                    )
-                if report.miri_compliance_result.warnings and len(all_issues) < 3:
-                    all_issues.extend(
-                        [
-                            f"MIRI: {warn}"
-                            for warn in report.miri_compliance_result.warnings[:1]
-                        ]
-                    )
+                    ]
+                )
+            if report.best_practices_result.warnings and len(all_issues) < 4:
+                remaining = 4 - len(all_issues)
+                all_issues.extend(
+                    [
+                        f"PRAC: {warn}"
+                        for warn in report.best_practices_result.warnings[:remaining]
+                    ]
+                )
 
             # Format issues as bulleted list (limit to 4 most important)
             if all_issues:

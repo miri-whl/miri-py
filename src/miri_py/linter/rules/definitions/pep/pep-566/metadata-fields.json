@@ -1,0 +1,153 @@
+{
+  "name": "PEP 566 Metadata Rules",
+  "description": "Validation rules for Python package metadata compliance with PEP 566",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "rules": [
+    {
+      "code": "PEP566-001",
+      "name": "Missing Required Metadata Field",
+      "category": "metadata",
+      "severity": "critical",
+      "pep_reference": "PEP 566",
+      "pep_section": "Required Fields",
+      "pep_url": "https://peps.python.org/pep-0566/#fields",
+      "short_message": "Required metadata field '{field}' is missing",
+      "long_message": "Package metadata is missing the required field '{field}'. This field is mandatory according to PEP 566 and must be present for proper package distribution.",
+      "fix_message": "Add the '{field}' field to your package metadata in pyproject.toml or setup.py",
+      "documentation_url": "https://peps.python.org/pep-0566/#required-fields",
+      "validator_class": "miri_py.linter.validators.metadata.RequiredFieldValidator",
+      "validator_config": {
+        "required_fields": ["Name", "Version", "Metadata-Version"]
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["pep566", "required", "metadata"]
+    },
+    {
+      "code": "PEP566-002",
+      "name": "Invalid Email Format",
+      "category": "metadata",
+      "severity": "error",
+      "pep_reference": "PEP 566",
+      "pep_section": "Author-email and Maintainer-email",
+      "pep_url": "https://peps.python.org/pep-0566/#author-email",
+      "standard_reference": "RFC 5322",
+      "short_message": "Invalid email format in '{field}': {email}",
+      "long_message": "The email address '{email}' in field '{field}' does not conform to RFC 5322 email format standards. This can cause issues with package indexing and contact information.",
+      "fix_message": "Ensure the email address follows the format 'user@domain.com'",
+      "documentation_url": "https://tools.ietf.org/html/rfc5322",
+      "validator_class": "miri_py.linter.validators.metadata.EmailValidator",
+      "validator_config": {
+        "email_fields": ["Author-email", "Maintainer-email"]
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["email", "format", "rfc5322"]
+    },
+    {
+      "code": "PEP566-003",
+      "name": "Invalid URL Format",
+      "category": "metadata",
+      "severity": "warning",
+      "short_message": "Invalid or inaccessible URL in '{field}': {url}",
+      "long_message": "The URL '{url}' in field '{field}' is either malformed or returns an HTTP error when accessed. This affects package discoverability and user experience.",
+      "fix_message": "Ensure the URL is valid and accessible, or remove it if no longer relevant",
+      "documentation_url": "https://peps.python.org/pep-0566/#project-url-multiple-use",
+      "validator_class": "miri_py.linter.validators.metadata.URLValidator",
+      "validator_config": {
+        "url_fields": ["Home-page", "Download-URL"],
+        "check_accessibility": true,
+        "timeout": 10
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["url", "accessibility", "http"]
+    },
+    {
+      "code": "PEP566-004",
+      "name": "Invalid PyPI Classifier",
+      "category": "metadata",
+      "severity": "error",
+      "short_message": "Invalid PyPI classifier: {classifier}",
+      "long_message": "The classifier '{classifier}' is not recognized by PyPI. Only official classifiers from the PyPI classifier list are allowed for proper package categorization.",
+      "fix_message": "Use only classifiers from the official PyPI classifier list: https://pypi.org/classifiers/",
+      "documentation_url": "https://pypi.org/classifiers/",
+      "validator_class": "miri_py.linter.validators.metadata.ClassifierValidator",
+      "validator_config": {
+        "fetch_official_list": true,
+        "cache_duration": 86400
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["classifier", "pypi", "categorization"]
+    },
+    {
+      "code": "PEP566-005",
+      "name": "Invalid Version Format",
+      "category": "metadata",
+      "severity": "error",
+      "pep_reference": "PEP 440",
+      "pep_section": "Version Identification and Dependency Specification",
+      "pep_url": "https://peps.python.org/pep-0440/#version-scheme",
+      "short_message": "Version '{version}' does not comply with PEP 440",
+      "long_message": "The version string '{version}' does not follow PEP 440 version identification and dependency specification standards. This can cause issues with dependency resolution.",
+      "fix_message": "Use PEP 440 compliant version format (e.g., '1.0.0', '2.1.0a1', '1.0.0.dev1')",
+      "documentation_url": "https://peps.python.org/pep-0440/",
+      "validator_class": "miri_py.linter.validators.metadata.VersionValidator",
+      "validator_config": {
+        "strict_mode": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["version", "pep440", "semver"]
+    },
+    {
+      "code": "PEP566-006",
+      "name": "Missing License Information",
+      "category": "metadata",
+      "severity": "critical",
+      "short_message": "No license information found",
+      "long_message": "Package does not specify license information in metadata or include a LICENSE file. This creates legal uncertainty for users and may prevent distribution.",
+      "fix_message": "Add a 'License' field to metadata or include a LICENSE file in the package root",
+      "documentation_url": "https://peps.python.org/pep-0566/#license",
+      "validator_class": "miri_py.linter.validators.metadata.LicenseValidator",
+      "validator_config": {
+        "check_spdx_identifiers": true,
+        "check_license_file": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["license", "legal", "spdx"]
+    },
+    {
+      "code": "PEP566-007",
+      "name": "Description Too Short",
+      "category": "metadata",
+      "severity": "warning",
+      "short_message": "Package description is too short ({length} characters)",
+      "long_message": "The package description is only {length} characters long. A good description should be at least 50 characters to help users understand the package purpose.",
+      "fix_message": "Expand the description to better explain what your package does and its key features",
+      "validator_class": "miri_py.linter.validators.metadata.DescriptionValidator",
+      "validator_config": {
+        "min_length": 50,
+        "max_length": 4000,
+        "check_quality": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["description", "quality", "documentation"]
+    },
+    {
+      "code": "PEP566-008",
+      "name": "Invalid Dependency Specification",
+      "category": "metadata",
+      "severity": "error",
+      "short_message": "Invalid dependency specification: {dependency}",
+      "long_message": "The dependency specification '{dependency}' does not follow PEP 508 dependency specification format. This can cause installation failures.",
+      "fix_message": "Use PEP 508 format: 'package_name[extras] (>=version) ; environment_marker'",
+      "documentation_url": "https://peps.python.org/pep-0508/",
+      "validator_class": "miri_py.linter.validators.metadata.DependencyValidator",
+      "validator_config": {
+        "check_version_constraints": true,
+        "check_environment_markers": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["dependency", "pep508", "requirements"]
+    }
+  ]
+}

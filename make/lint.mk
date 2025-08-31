@@ -57,6 +57,16 @@ miri-lint-deps-pattern: ## 🧪 Run MIRI linter on specific dependency pattern (
 	@echo "🧪 Running MIRI linter on dependencies matching pattern: $(PATTERN)"
 	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --pattern="$(PATTERN)" --top=3
 
+.PHONY: miri-lint-package
+miri-lint-package: ## 🧪 Analyze a specific package (usage: make miri-lint-package PACKAGE=package_name)
+	@if [ -z "$(PACKAGE)" ]; then \
+		echo "❌ Error: Please specify PACKAGE=package_name"; \
+		echo "Example: make miri-lint-package PACKAGE=pydantic"; \
+		exit 1; \
+	fi
+	@echo "🔍 Analyzing package: $(PACKAGE)"
+	@poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --detailed
+
 .PHONY: miri-lint-project
 miri-lint-project: ## 🧪 Run MIRI linter on current project
 	@echo "🧪 Running MIRI linter on current project..."
@@ -79,6 +89,7 @@ miri-lint-help: ## 🧪 Show MIRI linter help and examples
 	@echo "  make miri-lint-deps              # Quick summary of all dependencies"
 	@echo "  make miri-lint-deps-full         # Full report with top/bottom performers"
 	@echo "  make miri-lint-deps-pattern PATTERN=click*  # Analyze specific packages"
+	@echo "  make miri-lint-package PACKAGE=pydantic     # Analyze single package"
 	@echo ""
 	@echo "🏠 Project Analysis:"
 	@echo "  make miri-lint-project           # Detailed analysis of current project"
@@ -91,6 +102,11 @@ miri-lint-help: ## 🧪 Show MIRI linter help and examples
 	@echo "  poetry run miri lint .venv/lib/python3.13/site-packages --batch"
 	@echo "  poetry run miri lint package.whl --detailed"
 	@echo ""
+
+.PHONY: miri-validate-rules
+miri-validate-rules: ## 📋 Validate rule definition JSON files against schema
+	@echo "🔍 Validating MIRI linter rule definitions..."
+	@poetry run miri validate-rules --verbose
 
 # ===================================
 # Individual Quality Tools

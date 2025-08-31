@@ -1,0 +1,51 @@
+{
+  "name": "PEP 566 Email Format Rules",
+  "description": "Email format validation rules for PEP 566 metadata fields",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "pep_reference": "PEP 566",
+  "pep_url": "https://peps.python.org/pep-0566/",
+  "rules": [
+    {
+      "code": "PEP566-010",
+      "name": "Invalid Email Format",
+      "category": "metadata",
+      "severity": "error",
+      "pep_reference": "PEP 566",
+      "pep_section": "Author-email and Maintainer-email",
+      "pep_url": "https://peps.python.org/pep-0566/#author-email",
+      "standard_reference": "RFC 5322",
+      "short_message": "Invalid email format in '{field}': {email}",
+      "long_message": "The email address '{email}' in field '{field}' does not conform to RFC 5322 email format standards. This can cause issues with package indexing and contact information.",
+      "fix_message": "Ensure the email address follows the format 'user@domain.com'",
+      "documentation_url": "https://tools.ietf.org/html/rfc5322",
+      "validator_class": "miri_py.linter.validators.metadata.EmailValidator",
+      "validator_config": {
+        "email_fields": ["Author-email", "Maintainer-email"],
+        "strict_rfc_compliance": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["pep566", "email", "format", "rfc5322"]
+    },
+    {
+      "code": "PEP566-011",
+      "name": "Missing Author Information",
+      "category": "metadata",
+      "severity": "warning",
+      "pep_reference": "PEP 566",
+      "pep_section": "Author and Author-email",
+      "pep_url": "https://peps.python.org/pep-0566/#author",
+      "short_message": "Package is missing author information",
+      "long_message": "The package does not specify author information (Author or Author-email fields). While not required, this information helps users contact the package maintainer.",
+      "fix_message": "Add Author and/or Author-email fields to package metadata",
+      "validator_class": "miri_py.linter.validators.metadata.AuthorValidator",
+      "validator_config": {
+        "require_either": true,
+        "prefer_email": true
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["pep566", "author", "contact", "optional"]
+    }
+  ]
+}

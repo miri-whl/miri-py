@@ -1,0 +1,122 @@
+{
+  "name": "Security Validation Rules",
+  "description": "Security-focused validation rules for Python packages",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "rules": [
+    {
+      "code": "SEC-001",
+      "name": "Known Security Vulnerability",
+      "category": "security",
+      "severity": "critical",
+      "short_message": "Package has known security vulnerability: {vulnerability_id}",
+      "long_message": "The package or its dependencies contain known security vulnerability {vulnerability_id}. This poses a security risk to applications using this package.",
+      "fix_message": "Update to a patched version or find an alternative package without vulnerabilities",
+      "documentation_url": "https://github.com/pypa/advisory-database",
+      "validator_class": "miri_py.linter.validators.security.VulnerabilityValidator",
+      "validator_config": {
+        "use_pip_audit": true,
+        "use_safety": true,
+        "severity_threshold": "medium"
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["vulnerability", "cve", "security"]
+    },
+    {
+      "code": "SEC-002",
+      "name": "Hardcoded Secrets",
+      "category": "security",
+      "severity": "critical",
+      "short_message": "Hardcoded secret detected in {file}",
+      "long_message": "Found what appears to be a hardcoded secret (API key, password, token) in {file}. This is a serious security risk as secrets should never be committed to code.",
+      "fix_message": "Remove hardcoded secrets and use environment variables or secure configuration management",
+      "documentation_url": "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password",
+      "validator_class": "miri_py.linter.validators.security.SecretsValidator",
+      "validator_config": {
+        "patterns": [
+          "api[_-]?key",
+          "password",
+          "secret",
+          "token",
+          "auth[_-]?token"
+        ],
+        "entropy_threshold": 4.5
+      },
+      "applies_to": ["source", "wheel"],
+      "tags": ["secrets", "credentials", "hardcoded"]
+    },
+    {
+      "code": "SEC-003",
+      "name": "Unsafe File Operations",
+      "category": "security",
+      "severity": "error",
+      "short_message": "Unsafe file operation in {file}:{line}",
+      "long_message": "Code contains unsafe file operations that could lead to path traversal or arbitrary file access vulnerabilities.",
+      "fix_message": "Validate file paths and use safe file operations with proper bounds checking",
+      "documentation_url": "https://owasp.org/www-community/attacks/Path_Traversal",
+      "validator_class": "miri_py.linter.validators.security.FileOperationValidator",
+      "validator_config": {
+        "check_path_traversal": true,
+        "check_temp_files": true
+      },
+      "applies_to": ["source"],
+      "tags": ["file-operations", "path-traversal", "bandit"]
+    },
+    {
+      "code": "SEC-004",
+      "name": "SQL Injection Risk",
+      "category": "security",
+      "severity": "error",
+      "short_message": "Potential SQL injection in {file}:{line}",
+      "long_message": "Code contains potential SQL injection vulnerability due to string formatting or concatenation in SQL queries.",
+      "fix_message": "Use parameterized queries or ORM methods to prevent SQL injection",
+      "documentation_url": "https://owasp.org/www-community/attacks/SQL_Injection",
+      "validator_class": "miri_py.linter.validators.security.SQLInjectionValidator",
+      "validator_config": {
+        "check_string_format": true,
+        "check_concatenation": true
+      },
+      "applies_to": ["source"],
+      "tags": ["sql-injection", "database", "bandit"]
+    },
+    {
+      "code": "SEC-005",
+      "name": "Insecure Dependencies",
+      "category": "security",
+      "severity": "warning",
+      "short_message": "Dependency {package} is deprecated or unmaintained",
+      "long_message": "The dependency {package} is deprecated, unmaintained, or has known security issues. Consider finding an actively maintained alternative.",
+      "fix_message": "Replace with an actively maintained alternative or update to a secure version",
+      "validator_class": "miri_py.linter.validators.security.DependencySecurityValidator",
+      "validator_config": {
+        "check_maintenance_status": true,
+        "check_deprecation": true,
+        "max_age_months": 24
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["dependencies", "maintenance", "deprecation"]
+    },
+    {
+      "code": "SEC-006",
+      "name": "Weak Cryptography",
+      "category": "security",
+      "severity": "error",
+      "short_message": "Weak cryptographic algorithm detected: {algorithm}",
+      "long_message": "Code uses weak or deprecated cryptographic algorithm {algorithm}. This may not provide adequate security protection.",
+      "fix_message": "Use modern, secure cryptographic algorithms (AES-256, RSA-2048+, SHA-256+)",
+      "documentation_url": "https://owasp.org/www-project-cryptographic-storage-cheat-sheet/",
+      "validator_class": "miri_py.linter.validators.security.CryptographyValidator",
+      "validator_config": {
+        "weak_algorithms": ["md5", "sha1", "des", "rc4"],
+        "minimum_key_sizes": {
+          "rsa": 2048,
+          "dsa": 2048,
+          "ec": 256
+        }
+      },
+      "applies_to": ["source"],
+      "tags": ["cryptography", "algorithms", "weak-crypto"]
+    }
+  ]
+}

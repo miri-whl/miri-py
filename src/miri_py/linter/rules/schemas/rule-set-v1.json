@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://miri-py.org/schemas/rule-set-v1.json",
+  "title": "MIRI Linter Rule Set Schema",
+  "description": "JSON Schema for MIRI Linter rule definition files",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["name", "description", "version", "author", "license", "rules"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Human-readable name of the rule set",
+      "minLength": 1,
+      "maxLength": 100,
+      "examples": ["PEP 566 Required Fields", "Security Vulnerability Rules"]
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed description of what this rule set validates",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version of this rule set",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.-]+)?(\\+[a-zA-Z0-9.-]+)?$",
+      "examples": ["1.0.0", "2.1.0-beta.1"]
+    },
+    "author": {
+      "type": "string",
+      "description": "Author or team responsible for this rule set",
+      "minLength": 1,
+      "maxLength": 100,
+      "examples": ["MIRI Linter Team", "Python Packaging Authority"]
+    },
+    "license": {
+      "type": "string",
+      "description": "License under which this rule set is distributed",
+      "minLength": 1,
+      "maxLength": 50,
+      "examples": ["MIT", "Apache-2.0", "BSD-3-Clause"]
+    },
+    "pep_reference": {
+      "type": "string",
+      "description": "Primary PEP this rule set implements (if applicable)",
+      "pattern": "^PEP \\d+$",
+      "examples": ["PEP 566", "PEP 427"]
+    },
+    "pep_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "URL to the PEP document",
+      "examples": ["https://peps.python.org/pep-0566/"]
+    },
+    "standard_reference": {
+      "type": "string",
+      "description": "Non-PEP standard this rule set implements (if applicable)",
+      "examples": ["RFC 5322", "SPDX License List"]
+    },
+    "tags": {
+      "type": "array",
+      "description": "Tags for categorizing this rule set",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50
+      },
+      "uniqueItems": true,
+      "examples": [["metadata", "pep566"], ["security", "vulnerabilities"]]
+    },
+    "rules": {
+      "type": "array",
+      "description": "Array of validation rules in this set",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "description": "Individual validation rule definition",
+      "required": [
+        "code",
+        "name",
+        "category",
+        "severity",
+        "short_message",
+        "long_message",
+        "fix_message",
+        "validator_class",
+        "applies_to",
+        "tags"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique identifier for this rule",
+          "pattern": "^[A-Z0-9]+-\\d{3}$",
+          "examples": ["PEP566-001", "SEC-010", "QUAL-005"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable name of the rule",
+          "minLength": 1,
+          "maxLength": 100,
+          "examples": ["Missing Required Metadata Field", "Hardcoded API Key"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Category this rule belongs to",
+          "enum": [
+            "metadata",
+            "wheel",
+            "pyproject",
+            "file_structure",
+            "security",
+            "quality",
+            "miri_metadata",
+            "miri_api",
+            "miri_patterns",
+            "dependencies",
+            "licensing",
+            "documentation"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "description": "Severity level of violations for this rule",
+          "enum": ["critical", "error", "warning", "info"]
+        },
+        "pep_reference": {
+          "type": "string",
+          "description": "PEP this rule validates against",
+          "pattern": "^PEP \\d+$",
+          "examples": ["PEP 566", "PEP 427"]
+        },
+        "pep_section": {
+          "type": "string",
+          "description": "Specific section within the PEP",
+          "minLength": 1,
+          "maxLength": 200,
+          "examples": ["Required Fields", "File Name Convention"]
+        },
+        "pep_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Direct URL to the relevant PEP section",
+          "examples": ["https://peps.python.org/pep-0566/#fields"]
+        },
+        "standard_reference": {
+          "type": "string",
+          "description": "Non-PEP standard this rule validates against",
+          "examples": ["RFC 5322", "SPDX License List", "OWASP Top 10"]
+        },
+        "short_message": {
+          "type": "string",
+          "description": "Brief message describing the violation",
+          "minLength": 1,
+          "maxLength": 200,
+          "examples": ["Required metadata field '{field}' is missing"]
+        },
+        "long_message": {
+          "type": "string",
+          "description": "Detailed explanation of the violation and its impact",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "fix_message": {
+          "type": "string",
+          "description": "Guidance on how to fix the violation",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "documentation_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL to additional documentation about this rule",
+          "examples": ["https://peps.python.org/pep-0566/#required-fields"]
+        },
+        "validator_class": {
+          "type": "string",
+          "description": "Python class that implements this validation",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.]*[a-zA-Z0-9_]$",
+          "examples": ["miri_py.linter.validators.metadata.RequiredFieldValidator"]
+        },
+        "validator_config": {
+          "type": "object",
+          "description": "Configuration parameters for the validator",
+          "additionalProperties": true
+        },
+        "applies_to": {
+          "type": "array",
+          "description": "Package types this rule applies to",
+          "items": {
+            "type": "string",
+            "enum": ["wheel", "source", "installed"]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "tags": {
+          "type": "array",
+          "description": "Tags for categorizing and filtering this rule",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "examples": [["pep566", "required", "metadata"]]
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this rule is enabled by default",
+          "default": true
+        },
+        "configurable": {
+          "type": "boolean",
+          "description": "Whether this rule can be configured by users",
+          "default": false
+        },
+        "auto_fixable": {
+          "type": "boolean",
+          "description": "Whether violations of this rule can be automatically fixed",
+          "default": false
+        },
+        "performance_impact": {
+          "type": "string",
+          "description": "Performance impact of running this rule",
+          "enum": ["low", "medium", "high"],
+          "default": "low"
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "External tools or libraries required for this rule",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "examples": [["pip-audit", "safety"]]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "pep_reference": {
+                "type": "string"
+              }
+            },
+            "required": ["pep_reference"]
+          },
+          "then": {
+            "required": ["pep_url"]
+          }
+        }
+      ]
+    }
+  }
+}

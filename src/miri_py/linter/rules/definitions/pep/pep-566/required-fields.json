@@ -1,0 +1,52 @@
+{
+  "name": "PEP 566 Required Fields",
+  "description": "Validation rules for required metadata fields according to PEP 566",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "pep_reference": "PEP 566",
+  "pep_url": "https://peps.python.org/pep-0566/",
+  "rules": [
+    {
+      "code": "PEP566-001",
+      "name": "Missing Required Metadata Field",
+      "category": "metadata",
+      "severity": "critical",
+      "pep_reference": "PEP 566",
+      "pep_section": "Required Fields",
+      "pep_url": "https://peps.python.org/pep-0566/#fields",
+      "short_message": "Required metadata field '{field}' is missing",
+      "long_message": "Package metadata is missing the required field '{field}'. This field is mandatory according to PEP 566 and must be present for proper package distribution.",
+      "fix_message": "Add the '{field}' field to your package metadata in pyproject.toml or setup.py",
+      "documentation_url": "https://peps.python.org/pep-0566/#required-fields",
+      "validator_class": "miri_py.linter.validators.metadata.RequiredFieldValidator",
+      "validator_config": {
+        "required_fields": ["Name", "Version", "Metadata-Version"]
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["pep566", "required", "metadata"],
+      "enabled": true,
+      "configurable": true,
+      "auto_fixable": false
+    },
+    {
+      "code": "PEP566-002",
+      "name": "Invalid Metadata Version",
+      "category": "metadata",
+      "severity": "error",
+      "pep_reference": "PEP 566",
+      "pep_section": "Metadata-Version",
+      "pep_url": "https://peps.python.org/pep-0566/#metadata-version",
+      "short_message": "Metadata-Version '{version}' is not supported",
+      "long_message": "The Metadata-Version field contains '{version}' which is not a recognized metadata version. PEP 566 defines version 2.1 as the current standard.",
+      "fix_message": "Use 'Metadata-Version: 2.1' for current packages",
+      "validator_class": "miri_py.linter.validators.metadata.MetadataVersionValidator",
+      "validator_config": {
+        "supported_versions": ["1.0", "1.1", "1.2", "2.0", "2.1"],
+        "recommended_version": "2.1"
+      },
+      "applies_to": ["wheel", "source", "installed"],
+      "tags": ["pep566", "metadata-version", "compatibility"]
+    }
+  ]
+}
