@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 class DocstringParser:
     """Parse and extract information from Python docstrings."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize docstring parser."""
         pass
 
@@ -29,14 +29,14 @@ class DocstringParser:
 
         lines = docstring.strip().split("\n")
 
-        parsed = {
+        parsed: Dict[str, Any] = {
             "summary": "",
             "description": "",
-            "parameters": [],
-            "returns": None,
-            "raises": [],
-            "examples": [],
-            "notes": [],
+            "parameters": "",  # Will be parsed later
+            "returns": "",
+            "raises": "",  # Will be parsed later
+            "examples": "",
+            "notes": "",
         }
 
         # Extract summary (first line)
@@ -45,7 +45,7 @@ class DocstringParser:
 
         # Parse sections
         current_section = "description"
-        current_content = []
+        current_content: List[str] = []
 
         for line in lines[1:]:
             line = line.strip()
@@ -94,12 +94,16 @@ class DocstringParser:
             parsed[current_section] = self._join_content(current_content)
 
         # Parse parameters if in parameters section
-        if isinstance(parsed["parameters"], str):
+        if isinstance(parsed["parameters"], str) and parsed["parameters"]:
             parsed["parameters"] = self._parse_parameters(parsed["parameters"])
+        else:
+            parsed["parameters"] = []
 
         # Parse raises if in raises section
-        if isinstance(parsed["raises"], str):
+        if isinstance(parsed["raises"], str) and parsed["raises"]:
             parsed["raises"] = self._parse_raises(parsed["raises"])
+        else:
+            parsed["raises"] = []
 
         return parsed
 

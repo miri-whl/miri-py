@@ -6,13 +6,13 @@ Parses Python source code using AST to extract API signatures and metadata.
 
 import ast
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 
 class MiriASTParser:
     """Parse Python source code for MIRI metadata extraction."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize AST parser."""
         pass
 
@@ -31,7 +31,7 @@ class MiriASTParser:
 
             tree = ast.parse(content)
 
-            analysis = {
+            analysis: Dict[str, Any] = {
                 "classes": {},
                 "functions": {},
                 "imports": [],
@@ -59,7 +59,7 @@ class MiriASTParser:
 
     def _analyze_class(self, node: ast.ClassDef) -> Dict[str, Any]:
         """Analyze a class AST node."""
-        class_info = {
+        class_info: Dict[str, Any] = {
             "name": node.name,
             "docstring": ast.get_docstring(node),
             "methods": {},
@@ -77,7 +77,7 @@ class MiriASTParser:
 
     def _analyze_function(self, node: ast.FunctionDef) -> Dict[str, Any]:
         """Analyze a function AST node."""
-        func_info = {
+        func_info: Dict[str, Any] = {
             "name": node.name,
             "docstring": ast.get_docstring(node),
             "parameters": [],
@@ -101,7 +101,9 @@ class MiriASTParser:
 
         return func_info
 
-    def _analyze_import(self, node: ast.Import | ast.ImportFrom) -> Dict[str, Any]:
+    def _analyze_import(
+        self, node: Union[ast.Import, ast.ImportFrom]
+    ) -> Dict[str, Any]:
         """Analyze an import statement."""
         if isinstance(node, ast.Import):
             return {"type": "import", "names": [alias.name for alias in node.names]}

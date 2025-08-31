@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 class ExampleExtractor:
     """Extract usage patterns from example files and tests."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize example extractor."""
         pass
 
@@ -123,9 +123,11 @@ class ExampleExtractor:
 
         return patterns
 
-    def _extract_metadata_from_docstring(self, docstring: str) -> Dict[str, Any]:
+    def _extract_metadata_from_docstring(
+        self, docstring: Optional[str]
+    ) -> Dict[str, Any]:
         """Extract metadata from file docstring."""
-        metadata = {}
+        metadata: Dict[str, Any] = {}
 
         if not docstring:
             return metadata
@@ -192,9 +194,9 @@ class ExampleExtractor:
         # In a full version, this would identify logical code blocks
         return [{"name": "main", "code": content}]
 
-    def _extract_steps(self, content: str, docstring: str) -> List[str]:
+    def _extract_steps(self, content: str, docstring: Optional[str]) -> List[str]:
         """Extract step-by-step explanation from code and docstring."""
-        steps = []
+        steps: List[str] = []
 
         # Look for numbered comments in code
         step_pattern = r"#\s*(\d+)\.?\s*(.+)"

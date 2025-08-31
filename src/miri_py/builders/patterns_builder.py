@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 class PatternsBuilder:
     """Build usage patterns from extracted code patterns."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize patterns builder."""
         pass
 

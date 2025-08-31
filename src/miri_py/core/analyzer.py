@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 class CodeAnalyzer:
     """Analyze Python source code for MIRI metadata extraction."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize code analyzer."""
         pass
 

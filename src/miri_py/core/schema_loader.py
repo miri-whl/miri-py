@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 try:
-    import jsonschema
+    import jsonschema  # type: ignore
 
     HAS_JSONSCHEMA = True
 except ImportError:
@@ -31,7 +31,7 @@ class SchemaLoader:
             # Default to bundled schemas
             self.schemas_dir = Path(__file__).parent.parent / "schemas"
 
-        self._schema_cache = {}
+        self._schema_cache: Dict[str, Dict[str, Any]] = {}
 
     def load_schema(self, schema_name: str) -> Optional[Dict[str, Any]]:
         """Load a JSON schema by name.
@@ -51,10 +51,15 @@ class SchemaLoader:
 
         try:
             with open(schema_path) as f:
-                schema = json.load(f)
+                schema_data = json.load(f)
 
-            self._schema_cache[schema_name] = schema
-            return schema
+            # Ensure we have a dictionary
+            if not isinstance(schema_data, dict):
+                print(f"Schema {schema_name} is not a valid JSON object")
+                return None
+
+            self._schema_cache[schema_name] = schema_data
+            return schema_data
 
         except Exception as e:
             print(f"Error loading schema {schema_name}: {e}")

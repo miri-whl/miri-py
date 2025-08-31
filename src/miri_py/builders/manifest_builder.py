@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 class ManifestBuilder:
     """Build SDK manifest from analyzed source code."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize manifest builder."""
         pass
 
@@ -46,7 +46,7 @@ class ManifestBuilder:
 
     def _build_quick_reference(self, api_index: Dict[str, Any]) -> Dict[str, Any]:
         """Build quick reference section."""
-        quick_ref = {
+        quick_ref: Dict[str, Any] = {
             "primary_classes": [],
             "key_methods": [],
             "common_imports": [],
@@ -133,7 +133,7 @@ class ManifestBuilder:
 
     def _build_configuration(self, package_info: Dict[str, Any]) -> Dict[str, Any]:
         """Build configuration section."""
-        config = {"environment_variables": {}, "config_files": {}}
+        config: Dict[str, Any] = {"environment_variables": {}, "config_files": {}}
 
         # Infer common environment variables from package name
         package_name = package_info.get("name", "package")
@@ -160,7 +160,7 @@ class ManifestBuilder:
             if file_path:
                 # Extract first directory component
                 parts = file_path.split("/")
-                if parts:
-                    return parts[0]
+                if parts and parts[0]:
+                    return str(parts[0])
 
         return None

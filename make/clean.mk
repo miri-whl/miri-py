@@ -9,6 +9,8 @@ clean-build: ## Clean build artifacts
 	rm -rf $(BUILD_DIR)/
 	rm -rf $(DIST_DIR)/
 	rm -rf *.egg-info/
+	find . -name "*.pyc" -delete
+	find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
 .PHONY: clean-test
 clean-test: ## Clean test artifacts
@@ -17,6 +19,8 @@ clean-test: ## Clean test artifacts
 	rm -rf .tmp/coverage/
 	rm -rf .tmp/.coverage*
 	rm -rf .pytest_cache/
+	find $(TEST_DIR) -name "*.pyc" -delete
+	find $(TEST_DIR) -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
 .PHONY: clean-docs
 clean-docs: ## Clean documentation artifacts

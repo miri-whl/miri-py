@@ -10,7 +10,7 @@ from typing import Any, Dict
 class ProjectTemplates:
     """Templates for MIRI Standard project initialization."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize project templates."""
         pass
 

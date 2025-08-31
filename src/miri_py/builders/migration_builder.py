@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 class MigrationBuilder:
     """Build migration guides for version changes."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize migration builder."""
         pass
 

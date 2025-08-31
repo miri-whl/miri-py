@@ -97,18 +97,28 @@ def check_mypy_typing(target_dir: str) -> Dict[str, any]:
     """Check MyPy type checking."""
     result = run_cmd(f"poetry run mypy {target_dir}")
     
-    # Count errors from output
+    # Count errors and collect error details
     error_count = 0
+    error_lines = []
     if result.stdout:
         lines = result.stdout.strip().split('\n')
         for line in lines:
             if 'error:' in line.lower():
                 error_count += 1
+                # Clean up the error line for display
+                clean_line = line.strip()
+                if len(clean_line) > 80:
+                    clean_line = clean_line[:77] + "..."
+                error_lines.append(clean_line)
+    
+    # Store top 10 errors for detailed display
+    top_errors = error_lines[:10] if error_lines else []
     
     return {
         "status": "✅ PASS" if error_count == 0 else "❌ FAIL",
         "issues": error_count,
-        "details": f"{error_count} type errors found" if error_count > 0 else "No type errors"
+        "details": f"{error_count} type errors found" if error_count > 0 else "No type errors",
+        "error_list": top_errors
     }
 
 
@@ -184,13 +194,18 @@ def create_summary_panel(all_checks: Dict[str, Dict[str, Dict]]) -> Panel:
     total_issues = 0
     total_checks = 0
     passed_checks = 0
+    mypy_errors = []
     
     for section_checks in all_checks.values():
-        for check_result in section_checks.values():
+        for check_name, check_result in section_checks.items():
             total_checks += 1
             total_issues += check_result["issues"]
             if check_result["issues"] == 0:
                 passed_checks += 1
+            
+            # Collect MyPy errors for detailed display
+            if check_name == "MyPy Typing" and "error_list" in check_result:
+                mypy_errors = check_result["error_list"]
     
     pass_rate = (passed_checks / total_checks * 100) if total_checks > 0 else 0
     
@@ -206,6 +221,13 @@ def create_summary_panel(all_checks: Dict[str, Dict[str, Dict]]) -> Panel:
         summary_text.append("\n🎉 All quality checks passed!", style="bold green")
     else:
         summary_text.append(f"\n⚠️  {total_issues} issues need attention", style="bold yellow")
+    
+    # Add top MyPy errors if present
+    if mypy_errors:
+        summary_text.append(f"\n\n🔍 Top {len(mypy_errors)} MyPy Type Errors:\n", style="bold red")
+        for i, error in enumerate(mypy_errors, 1):
+            summary_text.append(f"{i:2d}. ", style="dim")
+            summary_text.append(f"{error}\n", style="red")
     
     return Panel(summary_text, title="Quality Dashboard Summary", border_style="blue")
 

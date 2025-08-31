@@ -77,12 +77,4 @@ setup-test-env: ## Set up test environment
 	touch $(UNIT_TEST_DIR)/__init__.py
 	touch $(INTEGRATION_TEST_DIR)/__init__.py
 
-.PHONY: clean-test
-clean-test: ## Clean test artifacts
-	@echo "Cleaning test artifacts..."
-	rm -rf .tmp/htmlcov/
-	rm -rf .tmp/coverage/
-	rm -rf .tmp/.coverage*
-	rm -rf .pytest_cache/
-	find $(TEST_DIR) -name "*.pyc" -delete
-	find $(TEST_DIR) -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+# Note: clean-test target is defined in make/clean.mk

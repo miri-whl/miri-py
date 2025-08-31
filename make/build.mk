@@ -84,12 +84,4 @@ verify-install: ## Verify package installation and CLI
 	miri --help
 	$(PYTHON) -c "import miri_py; print('✓ Package imports successfully')"
 
-# Clean build artifacts
-.PHONY: clean-build
-clean-build: ## Clean build artifacts
-	@echo "Cleaning build artifacts..."
-	rm -rf $(BUILD_DIR)/
-	rm -rf $(DIST_DIR)/
-	rm -rf *.egg-info/
-	find . -name "*.pyc" -delete
-	find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+# Note: clean-build target is defined in make/clean.mk
