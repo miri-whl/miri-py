@@ -132,6 +132,8 @@ class MetadataGenerator:
 
         # Analyze source files
         api_index = {}
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
         source_files = list(self.package_dir.rglob("*.py"))
 
         for source_file in source_files:
@@ -189,6 +191,8 @@ class MetadataGenerator:
         patterns = []
 
         # Extract from examples
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
         examples_dir = self.package_dir / "examples"
         if examples_dir.exists():
             example_patterns = self.example_extractor.extract_from_directory(
@@ -226,12 +230,14 @@ class MetadataGenerator:
 
         print("Generating examples index...")
 
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
         examples_dir = self.package_dir / "examples"
         if not examples_dir.exists():
             print("No examples directory found")
             return
 
-        examples_index = {
+        examples_index: Dict[str, Any] = {
             "version": "1.0",
             "generated_at": datetime.now().isoformat(),
             "examples": {},
@@ -320,7 +326,7 @@ class MetadataGenerator:
         pyproject_path = self.project_path / "pyproject.toml"
 
         package_info = {
-            "name": self.package_dir.name,
+            "name": self.package_dir.name if self.package_dir else "unknown",
             "version": "unknown",
             "description": "",
         }
@@ -372,12 +378,14 @@ class MetadataGenerator:
         self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool
     ) -> Dict[str, Any]:
         """Build API index entry for a class."""
-        entry = {
+        entry: Dict[str, Any] = {
             "type": "class",
             "purpose": class_info.get("docstring", "").split("\n")[0]
             if class_info.get("docstring")
             else "",
-            "file": str(source_file.relative_to(self.package_dir)),
+            "file": str(source_file.relative_to(self.package_dir))
+            if self.package_dir
+            else str(source_file),
             "methods": {},
         }
 
@@ -404,12 +412,14 @@ class MetadataGenerator:
         self, func_info: Dict[str, Any], source_file: Path, include_complexity: bool
     ) -> Dict[str, Any]:
         """Build API index entry for a function."""
-        entry = {
+        entry: Dict[str, Any] = {
             "type": "function",
             "purpose": func_info.get("docstring", "").split("\n")[0]
             if func_info.get("docstring")
             else "",
-            "file": str(source_file.relative_to(self.package_dir)),
+            "file": str(source_file.relative_to(self.package_dir))
+            if self.package_dir
+            else str(source_file),
             "parameters": func_info.get("parameters", []),
             "returns": func_info.get("return_type", "Any"),
         }
@@ -452,7 +462,7 @@ class MetadataGenerator:
                 return {}
 
             # Parse metadata from docstring
-            metadata = {}
+            metadata: Dict[str, Any] = {}
             lines = docstring.split("\n")
 
             for line in lines:

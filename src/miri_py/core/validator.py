@@ -11,7 +11,7 @@ Validates Python packages for MIRI Standard compliance including:
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .schema_loader import SchemaLoader
 
@@ -48,8 +48,8 @@ class MiriValidator:
         Returns:
             ValidationResult with compliance status and issues
         """
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
         suggestions = []
 
         # Check if project has MIRI configuration
@@ -132,8 +132,8 @@ class MiriValidator:
         Returns:
             ValidationResult for schema validation
         """
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
@@ -191,8 +191,8 @@ class MiriValidator:
         Returns:
             ValidationResult for examples validation
         """
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         examples_errors, examples_warnings = self._validate_examples(project_path)
         errors.extend(examples_errors)
@@ -215,8 +215,8 @@ class MiriValidator:
         Returns:
             ValidationResult with basic compliance status
         """
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         # Quick checks
         if not self._has_miri_config(project_path):
@@ -256,10 +256,10 @@ class MiriValidator:
         except Exception:
             return False
 
-    def _validate_structure(self, project_path: Path) -> tuple[List[str], List[str]]:
+    def _validate_structure(self, project_path: Path) -> Tuple[List[str], List[str]]:
         """Validate directory structure."""
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
@@ -288,10 +288,10 @@ class MiriValidator:
 
     def _validate_metadata_files(
         self, project_path: Path
-    ) -> tuple[List[str], List[str]]:
+    ) -> Tuple[List[str], List[str]]:
         """Validate agent metadata files."""
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
@@ -355,10 +355,10 @@ class MiriValidator:
 
         return errors, warnings
 
-    def _validate_examples(self, project_path: Path) -> tuple[List[str], List[str]]:
+    def _validate_examples(self, project_path: Path) -> Tuple[List[str], List[str]]:
         """Validate example files."""
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
@@ -416,10 +416,10 @@ class MiriValidator:
 
     def _validate_pyproject_config(
         self, project_path: Path
-    ) -> tuple[List[str], List[str]]:
+    ) -> Tuple[List[str], List[str]]:
         """Validate pyproject.toml MIRI configuration."""
-        errors = []
-        warnings = []
+        errors: List[str] = []
+        warnings: List[str] = []
 
         pyproject_path = project_path / "pyproject.toml"
         if not pyproject_path.exists():

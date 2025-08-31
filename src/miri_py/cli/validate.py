@@ -6,7 +6,7 @@ Handles MIRI Standard compliance validation with Rich output.
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -338,7 +338,7 @@ def _detect_package_name(project_path: Path) -> str:
             with open(pyproject_path, "rb") as f:
                 data = tomllib.load(f)
                 if "project" in data and "name" in data["project"]:
-                    return data["project"]["name"].replace("-", "_")
+                    return str(data["project"]["name"]).replace("-", "_")
         except ImportError:
             try:
                 import tomli
@@ -346,7 +346,7 @@ def _detect_package_name(project_path: Path) -> str:
                 with open(pyproject_path, "rb") as f:
                     data = tomli.load(f)
                     if "project" in data and "name" in data["project"]:
-                        return data["project"]["name"].replace("-", "_")
+                        return str(data["project"]["name"]).replace("-", "_")
             except ImportError:
                 pass
 
@@ -362,7 +362,7 @@ def _detect_package_name(project_path: Path) -> str:
     return "unknown_package"
 
 
-def _find_package_directory(project_path: Path, package_name: str) -> Path:
+def _find_package_directory(project_path: Path, package_name: str) -> Optional[Path]:
     """Find the main package directory."""
     # Check src/package_name
     src_package = project_path / "src" / package_name
