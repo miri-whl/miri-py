@@ -1,7 +1,7 @@
 """File paths, extensions, and patterns."""
 
-from typing import Final, List
 from pathlib import Path
+from typing import Final, List
 
 # File Extensions
 FILE_EXT_PY: Final[str] = ".py"

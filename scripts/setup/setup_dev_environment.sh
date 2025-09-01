@@ -41,10 +41,10 @@ print_miri_logo() {
     cat << 'EOF'
     ███╗   ███╗██╗██████╗ ██╗      ██████╗ ██╗   ██╗
     ████╗ ████║██║██╔══██╗██║      ██╔══██╗╚██╗ ██╔╝
-    ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝ 
-    ██║╚██╔╝██║██║██╔══██╗██║╚════╝██╔═══╝   ╚██╔╝  
-    ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║   
-    ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝   
+    ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝
+    ██║╚██╔╝██║██║██╔══██╗██║╚════╝██╔═══╝   ╚██╔╝
+    ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║
+    ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝
 EOF
     echo -e "${NC}"
     echo -e "${PURPLE}MIRI-PY - Python Implementation Tools - Development Setup${NC}"
@@ -178,7 +178,7 @@ check_dependencies() {
     if command -v poetry &> /dev/null; then
         local poetry_version=$(poetry --version 2>&1 | awk '{print $3}')
         print_success "Poetry $poetry_version found"
-        
+
         # Check Poetry configuration
         print_info "Checking Poetry configuration..."
         if poetry config virtualenvs.in-project true &> /dev/null; then
@@ -274,7 +274,7 @@ setup_venv() {
     # Verify virtual environment
     local venv_python=$(.venv/bin/python --version 2>&1)
     print_success "Virtual environment Python: $venv_python"
-    
+
     # Verify MIRI CLI is working
     print_info "Testing MIRI CLI..."
     if poetry run miri --version &> /dev/null; then
@@ -343,10 +343,10 @@ EOF
 # Create .tmp directory structure
 setup_tmp_directory() {
     print_header "Setting Up Build Directory Structure"
-    
+
     print_info "Creating .tmp directory structure..."
     mkdir -p .tmp/{htmlcov,build,dist,logs,coverage}
-    
+
     print_success ".tmp directory structure created"
 }
 

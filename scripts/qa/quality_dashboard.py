@@ -32,11 +32,7 @@ def run_cmd(cmd: str, capture_output: bool = True) -> subprocess.CompletedProces
     """Run a shell command and return the result."""
     try:
         result = subprocess.run(
-            cmd,
-            shell=True,
-            capture_output=capture_output,
-            text=True,
-            cwd=Path.cwd()
+            cmd, shell=True, capture_output=capture_output, text=True, cwd=Path.cwd()
         )
         return result
     except Exception as e:
@@ -50,7 +46,7 @@ def check_poetry_config() -> Dict[str, any]:
     return {
         "status": "✅ PASS" if result.returncode == 0 else "❌ FAIL",
         "issues": 0 if result.returncode == 0 else 1,
-        "details": result.stderr if result.returncode != 0 else "Configuration valid"
+        "details": result.stderr if result.returncode != 0 else "Configuration valid",
     }
 
 
@@ -60,7 +56,11 @@ def check_black_formatting(target_dir: str) -> Dict[str, any]:
     return {
         "status": "✅ PASS" if result.returncode == 0 else "❌ FAIL",
         "issues": 0 if result.returncode == 0 else 1,
-        "details": "All files properly formatted" if result.returncode == 0 else "Formatting issues found"
+        "details": (
+            "All files properly formatted"
+            if result.returncode == 0
+            else "Formatting issues found"
+        ),
     }
 
 
@@ -68,9 +68,13 @@ def check_isort_imports(target_dir: str) -> Dict[str, any]:
     """Check import sorting with isort."""
     result = run_cmd(f"poetry run isort --check-only --quiet {target_dir}")
     return {
-        "status": "✅ PASS" if result.returncode == 0 else "❌ FAIL", 
+        "status": "✅ PASS" if result.returncode == 0 else "❌ FAIL",
         "issues": 0 if result.returncode == 0 else 1,
-        "details": "All imports properly sorted" if result.returncode == 0 else "Import sorting issues found"
+        "details": (
+            "All imports properly sorted"
+            if result.returncode == 0
+            else "Import sorting issues found"
+        ),
     }
 
 
@@ -78,114 +82,128 @@ def check_ruff_linting(target_dir: str) -> Dict[str, any]:
     """Check Ruff linting."""
     # Get statistics
     stats_result = run_cmd(f"poetry run ruff check {target_dir} --statistics")
-    
+
     # Count issues
     issues_count = 0
     if stats_result.stdout:
-        for line in stats_result.stdout.strip().split('\n'):
+        for line in stats_result.stdout.strip().split("\n"):
             if line and line[0].isdigit():
                 issues_count += int(line.split()[0])
-    
+
     return {
         "status": "✅ PASS" if issues_count == 0 else "❌ FAIL",
         "issues": issues_count,
-        "details": f"{issues_count} linting issues found" if issues_count > 0 else "No linting issues"
+        "details": (
+            f"{issues_count} linting issues found"
+            if issues_count > 0
+            else "No linting issues"
+        ),
     }
 
 
 def check_mypy_typing(target_dir: str) -> Dict[str, any]:
     """Check MyPy type checking."""
     result = run_cmd(f"poetry run mypy {target_dir}")
-    
+
     # Count errors and collect error details
     error_count = 0
     error_lines = []
     if result.stdout:
-        lines = result.stdout.strip().split('\n')
+        lines = result.stdout.strip().split("\n")
         for line in lines:
-            if 'error:' in line.lower():
+            if "error:" in line.lower():
                 error_count += 1
                 # Clean up the error line for display
                 clean_line = line.strip()
                 if len(clean_line) > 80:
                     clean_line = clean_line[:77] + "..."
                 error_lines.append(clean_line)
-    
+
     # Store top 10 errors for detailed display
     top_errors = error_lines[:10] if error_lines else []
-    
+
     return {
         "status": "✅ PASS" if error_count == 0 else "❌ FAIL",
         "issues": error_count,
-        "details": f"{error_count} type errors found" if error_count > 0 else "No type errors",
-        "error_list": top_errors
+        "details": (
+            f"{error_count} type errors found" if error_count > 0 else "No type errors"
+        ),
+        "error_list": top_errors,
     }
 
 
 def check_bandit_security(target_dir: str) -> Dict[str, any]:
     """Check Bandit security analysis."""
-    result = run_cmd(f"poetry run bandit -r {target_dir} --severity-level medium --quiet")
-    
+    result = run_cmd(
+        f"poetry run bandit -r {target_dir} --severity-level medium --quiet"
+    )
+
     # Count issues from output
     issue_count = 0
     if result.stdout:
-        lines = result.stdout.strip().split('\n')
+        lines = result.stdout.strip().split("\n")
         for line in lines:
-            if 'Issue:' in line:
+            if "Issue:" in line:
                 issue_count += 1
-    
+
     return {
         "status": "✅ PASS" if issue_count == 0 else "❌ FAIL",
         "issues": issue_count,
-        "details": f"{issue_count} security issues found" if issue_count > 0 else "No security issues"
+        "details": (
+            f"{issue_count} security issues found"
+            if issue_count > 0
+            else "No security issues"
+        ),
     }
 
 
 def check_test_coverage() -> Dict[str, any]:
     """Check test coverage."""
-    result = run_cmd("poetry run pytest --cov=src/miri_py --cov-report=term-missing --quiet")
-    
+    result = run_cmd(
+        "poetry run pytest --cov=src/miri_py --cov-report=term-missing --quiet"
+    )
+
     # Extract coverage percentage
     coverage_pct = 0
     if result.stdout:
-        lines = result.stdout.strip().split('\n')
+        lines = result.stdout.strip().split("\n")
         for line in lines:
-            if 'TOTAL' in line and '%' in line:
+            if "TOTAL" in line and "%" in line:
                 # Extract percentage from line like "TOTAL    100    50    50%"
                 parts = line.split()
                 for part in parts:
-                    if '%' in part:
-                        coverage_pct = int(part.replace('%', ''))
+                    if "%" in part:
+                        coverage_pct = int(part.replace("%", ""))
                         break
-    
+
     target_coverage = 80
     return {
         "status": "✅ PASS" if coverage_pct >= target_coverage else "❌ FAIL",
         "issues": 0 if coverage_pct >= target_coverage else 1,
-        "details": f"Coverage: {coverage_pct}% (target: {target_coverage}%)"
+        "details": f"Coverage: {coverage_pct}% (target: {target_coverage}%)",
     }
 
 
 def create_quality_table(section_name: str, checks: Dict[str, Dict]) -> Table:
     """Create a quality table for a specific section."""
     table = Table(title=f"{section_name} Quality Report", box=box.ROUNDED)
-    
+
     table.add_column("Check", style="cyan", no_wrap=True)
     table.add_column("Status", justify="center")
     table.add_column("Issues", justify="center")
     table.add_column("Details", style="dim")
-    
+
     for check_name, result in checks.items():
         status_style = "green" if "✅" in result["status"] else "red"
         issues_style = "green" if result["issues"] == 0 else "red"
-        
+
         table.add_row(
             check_name,
             f"[{status_style}]{result['status']}[/{status_style}]",
             f"[{issues_style}]{result['issues']}[/{issues_style}]",
-            result["details"]
+            result["details"],
         )
-    
+
     return table
 
 
@@ -195,40 +213,52 @@ def create_summary_panel(all_checks: Dict[str, Dict[str, Dict]]) -> Panel:
     total_checks = 0
     passed_checks = 0
     mypy_errors = []
-    
+
     for section_checks in all_checks.values():
         for check_name, check_result in section_checks.items():
             total_checks += 1
             total_issues += check_result["issues"]
             if check_result["issues"] == 0:
                 passed_checks += 1
-            
+
             # Collect MyPy errors for detailed display
             if check_name == "MyPy Typing" and "error_list" in check_result:
                 mypy_errors = check_result["error_list"]
-    
+
     pass_rate = (passed_checks / total_checks * 100) if total_checks > 0 else 0
-    
+
     summary_text = Text()
     summary_text.append("📊 Quality Summary\n\n", style="bold blue")
     summary_text.append(f"Total Checks: {total_checks}\n")
     summary_text.append(f"Passed: {passed_checks}\n", style="green")
-    summary_text.append(f"Failed: {total_checks - passed_checks}\n", style="red" if total_checks - passed_checks > 0 else "green")
-    summary_text.append(f"Pass Rate: {pass_rate:.1f}%\n", style="green" if pass_rate >= 90 else "yellow" if pass_rate >= 70 else "red")
-    summary_text.append(f"Total Issues: {total_issues}\n", style="red" if total_issues > 0 else "green")
-    
+    summary_text.append(
+        f"Failed: {total_checks - passed_checks}\n",
+        style="red" if total_checks - passed_checks > 0 else "green",
+    )
+    summary_text.append(
+        f"Pass Rate: {pass_rate:.1f}%\n",
+        style="green" if pass_rate >= 90 else "yellow" if pass_rate >= 70 else "red",
+    )
+    summary_text.append(
+        f"Total Issues: {total_issues}\n", style="red" if total_issues > 0 else "green"
+    )
+
     if total_issues == 0:
         summary_text.append("\n🎉 All quality checks passed!", style="bold green")
     else:
-        summary_text.append(f"\n⚠️  {total_issues} issues need attention", style="bold yellow")
-    
+        summary_text.append(
+            f"\n⚠️  {total_issues} issues need attention", style="bold yellow"
+        )
+
     # Add top MyPy errors if present
     if mypy_errors:
-        summary_text.append(f"\n\n🔍 Top {len(mypy_errors)} MyPy Type Errors:\n", style="bold red")
+        summary_text.append(
+            f"\n\n🔍 Top {len(mypy_errors)} MyPy Type Errors:\n", style="bold red"
+        )
         for i, error in enumerate(mypy_errors, 1):
             summary_text.append(f"{i:2d}. ", style="dim")
             summary_text.append(f"{error}\n", style="red")
-    
+
     return Panel(summary_text, title="Quality Dashboard Summary", border_style="blue")
 
 
@@ -237,34 +267,39 @@ def print_miri_logo():
     logo = """
     ███╗   ███╗██╗██████╗ ██╗      ██████╗ ██╗   ██╗
     ████╗ ████║██║██╔══██╗██║      ██╔══██╗╚██╗ ██╔╝
-    ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝ 
-    ██║╚██╔╝██║██║██╔══██╗██║╚════╝██╔═══╝   ╚██╔╝  
-    ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║   
-    ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝   
+    ██╔████╔██║██║██████╔╝██║█████╗██████╔╝ ╚████╔╝
+    ██║╚██╔╝██║██║██╔══██╗██║╚════╝██╔═══╝   ╚██╔╝
+    ██║ ╚═╝ ██║██║██║  ██║██║      ██║        ██║
+    ╚═╝     ╚═╝╚═╝╚═╝  ╚═╝╚═╝      ╚═╝        ╚═╝
     """
     console.print(logo, style="bold green")
-    console.print("MIRI-PY - Python Implementation Tools - Quality Dashboard", style="bold blue", justify="center")
+    console.print(
+        "MIRI-PY - Python Implementation Tools - Quality Dashboard",
+        style="bold blue",
+        justify="center",
+    )
 
 
 def main():
     """Main function to run the quality dashboard."""
     parser = argparse.ArgumentParser(description="MIRI-py Quality Dashboard")
-    parser.add_argument("--section", choices=["overall", "src", "tests"], 
-                       help="Show specific section only")
-    parser.add_argument("--table", action="store_true", 
-                       help="Show table format")
-    parser.add_argument("--summary", action="store_true", 
-                       help="Show summary only")
-    
+    parser.add_argument(
+        "--section",
+        choices=["overall", "src", "tests"],
+        help="Show specific section only",
+    )
+    parser.add_argument("--table", action="store_true", help="Show table format")
+    parser.add_argument("--summary", action="store_true", help="Show summary only")
+
     args = parser.parse_args()
-    
+
     if not args.summary:
         print_miri_logo()
         console.print()
-    
+
     # Run all quality checks
     all_checks = {}
-    
+
     # Overall project checks
     if not args.section or args.section == "overall":
         overall_checks = {
@@ -272,7 +307,7 @@ def main():
             "Test Coverage": check_test_coverage(),
         }
         all_checks["Overall"] = overall_checks
-    
+
     # Source code checks
     if not args.section or args.section == "src":
         src_checks = {
@@ -283,7 +318,7 @@ def main():
             "Bandit Security": check_bandit_security("src/miri_py"),
         }
         all_checks["Source Code (src/miri_py)"] = src_checks
-    
+
     # Test code checks
     if not args.section or args.section == "tests":
         test_checks = {
@@ -292,7 +327,7 @@ def main():
             "Ruff Linting": check_ruff_linting("tests"),
         }
         all_checks["Test Code (tests/)"] = test_checks
-    
+
     # Display results
     if args.summary:
         summary_panel = create_summary_panel(all_checks)
@@ -308,11 +343,11 @@ def main():
             table = create_quality_table(section_name, checks)
             console.print(table)
             console.print()
-        
+
         # Show summary
         summary_panel = create_summary_panel(all_checks)
         console.print(summary_panel)
-        
+
         # Show recommendations
         console.print()
         console.print("🔧 [bold]Quick Fixes:[/bold]")

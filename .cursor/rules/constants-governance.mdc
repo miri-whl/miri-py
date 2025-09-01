@@ -1,6 +1,6 @@
 ---
 description: Industry-standard constants governance and organization
-globs: 
+globs:
 alwaysApply: true
 ---
 
@@ -333,11 +333,11 @@ def validate_command(verbose: bool) -> None:
     """Execute validation command."""
     if verbose:
         print(f"Running {CLI_COMMAND_VALIDATE} command...")
-    
+
     manifest_data = {
         FIELD_NAME: "example-package"
     }
-    
+
     with open(MIRI_MANIFEST_FILE, 'w') as f:
         json.dump(manifest_data, f)
 ```
@@ -423,12 +423,12 @@ from package_name.constants.validation import ValidationLevel
 def validate_command(verbose: bool) -> int:
     """Validate project compliance."""
     result = validator.validate(level=ValidationLevel.STANDARD)
-    
+
     if result.is_valid:
         if verbose:
             click.echo(SUCCESS_VALIDATION_PASSED)
         return ExitCode.SUCCESS
-    
+
     return ExitCode.VALIDATION_FAILED
 ```
 
@@ -439,12 +439,12 @@ def validate_command(verbose: bool) -> int:
 @click.option("--verbose", is_flag=True)  # Magic string
 def validate_command(verbose: bool) -> int:
     result = validator.validate(level="standard")  # Magic string
-    
+
     if result.is_valid:
         if verbose:
             click.echo("Validation completed successfully")  # Magic string
         return 0  # Magic number
-    
+
     return 5  # Magic number
 ```
 

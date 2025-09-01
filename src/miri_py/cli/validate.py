@@ -53,11 +53,11 @@ def validate_command(
             scope_text = (
                 "metadata"
                 if metadata_only
-                else "schemas"
-                if schemas_only
-                else "examples"
-                if examples_only
-                else "full project"
+                else (
+                    "schemas"
+                    if schemas_only
+                    else "examples" if examples_only else "full project"
+                )
             )
             console.print(
                 f"🔍 Validating MIRI compliance for: [bold]{project_path}[/bold]"
@@ -169,15 +169,19 @@ def _output_text(result: ValidationResult, scope: str, quiet: bool = False) -> N
     )
     summary_table.add_row(
         "Warnings:",
-        f"[yellow]{len(result.warnings)}[/yellow]"
-        if result.warnings
-        else "[green]0[/green]",
+        (
+            f"[yellow]{len(result.warnings)}[/yellow]"
+            if result.warnings
+            else "[green]0[/green]"
+        ),
     )
     summary_table.add_row(
         "Suggestions:",
-        f"[blue]{len(result.suggestions)}[/blue]"
-        if result.suggestions
-        else "[green]0[/green]",
+        (
+            f"[blue]{len(result.suggestions)}[/blue]"
+            if result.suggestions
+            else "[green]0[/green]"
+        ),
     )
 
     console.print(

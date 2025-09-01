@@ -1,6 +1,6 @@
 ---
 description: Python best practices with Pydantic integration and modern standards
-globs: 
+globs:
 alwaysApply: true
 ---
 
@@ -32,22 +32,22 @@ def process_file(
     max_size: Optional[int] = None
 ) -> Dict[str, Any]:
     """Process a file and return structured data.
-    
+
     Args:
         file_path: Path to the file to process
         encoding: File encoding to use
         max_size: Maximum file size in bytes, None for no limit
-        
+
     Returns:
         Dictionary containing processed file data
-        
+
     Raises:
         FileNotFoundError: If file doesn't exist
         ValueError: If file is too large or invalid format
     """
     if max_size and file_path.stat().st_size > max_size:
         raise ValueError(f"File too large: {file_path}")
-    
+
     return {"path": str(file_path), "size": file_path.stat().st_size}
 ```
 
@@ -66,7 +66,7 @@ class ProjectInfo:
     version: str
     description: Optional[str] = None
     authors: List[str] = field(default_factory=list)
-    
+
 class ValidationConfig(BaseModel):
     """Validation configuration using Pydantic."""
     strict_mode: bool = Field(default=False, description="Enable strict validation")
@@ -116,23 +116,23 @@ class PackageInfo(BaseModel):
     authors: List[str] = Field(default_factory=list, description="Package authors")
     keywords: List[str] = Field(default_factory=list, max_items=10, description="Keywords")
     created_at: datetime = Field(default_factory=datetime.now, description="Creation timestamp")
-    
+
     @validator('name')
     def validate_name(cls, v: str) -> str:
         """Validate package name format."""
         if not v.replace('-', '').replace('_', '').isalnum():
             raise ValueError('Package name must be alphanumeric with hyphens/underscores')
         return v.lower()
-    
+
     @root_validator
     def validate_package(cls, values: Dict[str, Any]) -> Dict[str, Any]:
         """Validate complete package information."""
         name = values.get('name')
         description = values.get('description')
-        
+
         if name and description and name.lower() in description.lower():
             raise ValueError('Description should not just repeat the package name')
-        
+
         return values
 
 class ValidationResult(BaseModel):
@@ -143,17 +143,17 @@ class ValidationResult(BaseModel):
     warnings: List[str] = Field(default_factory=list, description="Validation warnings")
     suggestions: List[str] = Field(default_factory=list, description="Improvement suggestions")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
-    
+
     @property
     def has_issues(self) -> bool:
         """Check if there are any errors or warnings."""
         return bool(self.errors or self.warnings)
-    
+
     def add_error(self, message: str) -> None:
         """Add an error message."""
         self.errors.append(message)
         self.is_valid = False
-    
+
     def add_warning(self, message: str) -> None:
         """Add a warning message."""
         self.warnings.append(message)
@@ -169,27 +169,27 @@ from pathlib import Path
 
 class AppConfig(BaseSettings):
     """Application configuration."""
-    
+
     # Basic settings
     app_name: str = Field(default="miri-py", description="Application name")
     debug: bool = Field(default=False, description="Enable debug mode")
     log_level: str = Field(default="INFO", description="Logging level")
-    
+
     # File paths
     config_file: Path = Field(default=Path("pyproject.toml"), description="Configuration file path")
     schema_dir: Path = Field(default=Path("schemas"), description="Schema directory")
     output_dir: Path = Field(default=Path("output"), description="Output directory")
-    
+
     # Validation settings
     validation_level: ValidationLevel = Field(default=ValidationLevel.STANDARD, description="Default validation level")
     max_errors: int = Field(default=10, ge=1, le=100, description="Maximum errors to report")
     timeout_seconds: int = Field(default=30, ge=1, le=300, description="Operation timeout")
-    
+
     # Optional features
     enable_caching: bool = Field(default=True, description="Enable result caching")
     cache_dir: Optional[Path] = Field(default=None, description="Cache directory")
     ignored_patterns: List[str] = Field(default_factory=list, description="Patterns to ignore")
-    
+
     @validator('log_level')
     def validate_log_level(cls, v: str) -> str:
         """Validate log level."""
@@ -197,14 +197,14 @@ class AppConfig(BaseSettings):
         if v.upper() not in valid_levels:
             raise ValueError(f'Log level must be one of: {valid_levels}')
         return v.upper()
-    
+
     @validator('cache_dir', pre=True)
     def set_cache_dir(cls, v: Optional[Path], values: Dict[str, Any]) -> Optional[Path]:
         """Set default cache directory if caching is enabled."""
         if values.get('enable_caching') and v is None:
             return Path.home() / '.cache' / values.get('app_name', 'miri-py')
         return v
-    
+
     class Config:
         env_file = ".env"
         env_prefix = "MIRI_"
@@ -224,24 +224,24 @@ def analyze_package(
     validation_level: ValidationLevel = ValidationLevel.STANDARD
 ) -> ValidationResult:
     """Analyze a Python package for MIRI compliance.
-    
+
     Performs comprehensive analysis of a Python package to determine
     compliance with MIRI Standard requirements, including metadata
     validation, code analysis, and documentation checks.
-    
+
     Args:
         package_path: Path to the package directory to analyze
         config: Application configuration settings
         validation_level: Strictness level for validation
-        
+
     Returns:
         ValidationResult containing analysis results, errors, and suggestions
-        
+
     Raises:
         FileNotFoundError: If package directory doesn't exist
         PermissionError: If unable to read package files
         ValueError: If package structure is invalid
-        
+
     Example:
         >>> config = AppConfig()
         >>> result = analyze_package(Path("./my-package"), config)
@@ -253,30 +253,30 @@ def analyze_package(
     """
     if not package_path.exists():
         raise FileNotFoundError(f"Package directory not found: {package_path}")
-    
+
     # Implementation here...
     return ValidationResult(is_valid=True, level=validation_level)
 
 class PackageAnalyzer:
     """Analyzes Python packages for MIRI Standard compliance.
-    
+
     The PackageAnalyzer provides comprehensive analysis capabilities
     for Python packages, including metadata validation, code structure
     analysis, and documentation quality assessment.
-    
+
     Attributes:
         config: Application configuration
         cache: Analysis result cache (if enabled)
-        
+
     Example:
         >>> analyzer = PackageAnalyzer(config)
         >>> result = analyzer.analyze(Path("./package"))
         >>> print(f"Compliance: {result.is_valid}")
     """
-    
+
     def __init__(self, config: AppConfig) -> None:
         """Initialize the package analyzer.
-        
+
         Args:
             config: Application configuration settings
         """
@@ -292,10 +292,10 @@ Define domain-specific exceptions with proper inheritance:
 ```python
 class MiriError(Exception):
     """Base exception for MIRI-related errors."""
-    
+
     def __init__(self, message: str, details: Optional[Dict[str, Any]] = None) -> None:
         """Initialize MIRI error.
-        
+
         Args:
             message: Error message
             details: Additional error details
@@ -306,7 +306,7 @@ class MiriError(Exception):
 
 class ValidationError(MiriError):
     """Raised when validation fails."""
-    
+
     def __init__(
         self,
         message: str,
@@ -315,7 +315,7 @@ class ValidationError(MiriError):
         details: Optional[Dict[str, Any]] = None
     ) -> None:
         """Initialize validation error.
-        
+
         Args:
             message: Error message
             field: Field that failed validation
@@ -359,10 +359,10 @@ Result = Union[Success[T], Failure[E]]
 
 def safe_parse_config(config_path: Path) -> Result[AppConfig, ConfigurationError]:
     """Safely parse configuration file.
-    
+
     Args:
         config_path: Path to configuration file
-        
+
     Returns:
         Result containing either parsed config or error
     """
@@ -406,7 +406,7 @@ from miri_py.core.models import ValidationResult, ValidationLevel
 
 class TestPackageAnalyzer:
     """Test suite for PackageAnalyzer class."""
-    
+
     @pytest.fixture
     def config(self) -> AppConfig:
         """Create test configuration."""
@@ -415,18 +415,18 @@ class TestPackageAnalyzer:
             validation_level=ValidationLevel.STANDARD,
             enable_caching=False
         )
-    
+
     @pytest.fixture
     def analyzer(self, config: AppConfig) -> PackageAnalyzer:
         """Create PackageAnalyzer instance."""
         return PackageAnalyzer(config)
-    
+
     @pytest.fixture
     def sample_package_dir(self, tmp_path: Path) -> Path:
         """Create sample package directory structure."""
         package_dir = tmp_path / "sample_package"
         package_dir.mkdir()
-        
+
         # Create package files
         (package_dir / "__init__.py").write_text("# Sample package")
         (package_dir / "pyproject.toml").write_text("""
@@ -434,39 +434,39 @@ class TestPackageAnalyzer:
         name = "sample-package"
         version = "1.0.0"
         """)
-        
+
         return package_dir
-    
+
     def test_analyze_valid_package(
         self,
         analyzer: PackageAnalyzer,
         sample_package_dir: Path
     ) -> None:
         """Test analyzing a valid package structure.
-        
+
         Args:
             analyzer: PackageAnalyzer instance
             sample_package_dir: Sample package directory
         """
         result = analyzer.analyze(sample_package_dir)
-        
+
         assert isinstance(result, ValidationResult)
         assert result.is_valid is True
         assert result.level == ValidationLevel.STANDARD
         assert len(result.errors) == 0
-    
+
     def test_analyze_missing_package(
         self,
         analyzer: PackageAnalyzer
     ) -> None:
         """Test analyzing non-existent package.
-        
+
         Args:
             analyzer: PackageAnalyzer instance
         """
         with pytest.raises(FileNotFoundError, match="Package directory not found"):
             analyzer.analyze(Path("/nonexistent/path"))
-    
+
     @patch('miri_py.core.analyzer.validate_schema')
     def test_analyze_with_mocked_validation(
         self,
@@ -475,7 +475,7 @@ class TestPackageAnalyzer:
         sample_package_dir: Path
     ) -> None:
         """Test analysis with mocked schema validation.
-        
+
         Args:
             mock_validate: Mocked validation function
             analyzer: PackageAnalyzer instance
@@ -486,9 +486,9 @@ class TestPackageAnalyzer:
             level=ValidationLevel.STANDARD,
             errors=["Schema validation failed"]
         )
-        
+
         result = analyzer.analyze(sample_package_dir)
-        
+
         assert result.is_valid is False
         assert "Schema validation failed" in result.errors
         mock_validate.assert_called_once()
@@ -496,22 +496,22 @@ class TestPackageAnalyzer:
 @pytest.mark.integration
 class TestPackageAnalyzerIntegration:
     """Integration tests for PackageAnalyzer."""
-    
+
     def test_real_package_analysis(
         self,
         caplog: "LogCaptureFixture"
     ) -> None:
         """Test analysis of real package.
-        
+
         Args:
             caplog: Pytest log capture fixture
         """
         config = AppConfig(debug=True)
         analyzer = PackageAnalyzer(config)
-        
+
         # Test with current package
         result = analyzer.analyze(Path("."))
-        
+
         assert isinstance(result, ValidationResult)
         # Additional assertions based on expected behavior
 ```

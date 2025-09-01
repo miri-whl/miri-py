@@ -1,7 +1,7 @@
 """Configuration keys and defaults."""
 
-from typing import Final, List
 from pathlib import Path
+from typing import Final, List
 
 # Configuration Keys
 CONFIG_APP_NAME: Final[str] = "app_name"

@@ -9,7 +9,7 @@ MIRI-py follows a clean, modular architecture that separates concerns and enable
 src/miri_py/
 ├── cli/           # Command-line interface layer
 ├── core/          # Core business logic
-├── parsers/       # Code analysis and extraction  
+├── parsers/       # Code analysis and extraction
 ├── builders/      # Metadata generation
 └── __init__.py    # Package exports
 ```
@@ -42,7 +42,7 @@ src/miri_py/
 @rich_click.group()
 def cli(ctx, verbose, quiet):
     """Main CLI entry point with shared configuration"""
-    
+
 # Subcommands register themselves
 cli.add_command(init_command, name="init")
 cli.add_command(validate_command, name="validate")
@@ -86,7 +86,7 @@ class MiriValidator:
 - **Pattern**: Visitor pattern for AST traversal
 - **Output**: Function signatures, class hierarchies, import dependencies
 
-#### Docstring Parser (`docstring_parser.py`)  
+#### Docstring Parser (`docstring_parser.py`)
 - **Purpose**: Extract and structure documentation
 - **Pattern**: Parser combinators for different docstring formats
 - **Output**: Structured documentation with examples and parameters
@@ -135,9 +135,9 @@ class ValidationResult:
 class ManifestBuilder:
     def __init__(self):
         self._manifest = {}
-    
+
     def add_capabilities(self, capabilities: List[str]) -> 'ManifestBuilder'
-    def add_api_surface(self, api: Dict) -> 'ManifestBuilder'  
+    def add_api_surface(self, api: Dict) -> 'ManifestBuilder'
     def build(self) -> Dict
 ```
 
@@ -166,7 +166,7 @@ class BaseCommand:
         self.validate_input(ctx)
         result = self.perform_operation(ctx)
         self.format_output(result, ctx)
-    
+
     def perform_operation(self, ctx: Context) -> Any:
         raise NotImplementedError
 ```
@@ -182,7 +182,7 @@ CLI Output ← Builders ← Metadata Generation ← Analysis Results
 
 ### Dependency Graph
 - **CLI** depends on **Core** (business logic)
-- **Core** depends on **Parsers** and **Builders** 
+- **Core** depends on **Parsers** and **Builders**
 - **Parsers** are independent (can be used separately)
 - **Builders** depend on **Parser** output formats
 

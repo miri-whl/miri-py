@@ -202,7 +202,7 @@ complexity-levels = ["beginner", "intermediate", "advanced"]
 [tool.setuptools.package-data]
 your_package = [
     "examples/*.py",
-    "examples/**/*.py", 
+    "examples/**/*.py",
     "docs/*.md",
     "templates/*.py",
     "agent-metadata/*.json"

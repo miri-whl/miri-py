@@ -5,7 +5,7 @@
 ### The Agent-Package Integration Problem
 Modern AI agents struggle to effectively consume Python packages due to lack of structured metadata. While humans can read documentation and examples, agents need machine-readable information about:
 - **Capabilities**: What the package can do
-- **Usage Patterns**: How to use it correctly  
+- **Usage Patterns**: How to use it correctly
 - **Integration Points**: Where it fits in larger systems
 - **Migration Paths**: How to upgrade or transition between versions
 
@@ -23,7 +23,7 @@ The Python ecosystem has excellent tooling for human developers but lacks agent-
 
 **Solution**: MIRI-py analyzes source code, docstrings, and examples to automatically generate:
 - `sdk-manifest.json` - Package capabilities and structure
-- `usage-patterns.json` - Common usage scenarios and examples  
+- `usage-patterns.json` - Common usage scenarios and examples
 - `migration-guide.json` - Version transition information
 - `api-graph.json` - Relationship mapping between components
 
@@ -57,7 +57,7 @@ cd my-agent-sdk
 # Project is pre-configured with MIRI metadata templates
 ```
 
-#### Existing Project Integration  
+#### Existing Project Integration
 ```bash
 # Add MIRI compliance to existing project
 cd existing-project
@@ -84,7 +84,7 @@ miri generate --update
 - **Incremental Adoption**: Can start with basic compliance and enhance over time
 - **Beautiful Tooling**: CLI provides delightful experience with Rich formatting
 
-#### For Agent Developers  
+#### For Agent Developers
 - **Reliable Metadata**: Can trust MIRI-py generated metadata for accuracy
 - **Consistent Structure**: All MIRI-compliant packages follow same patterns
 - **Rich Information**: Comprehensive data for intelligent package selection

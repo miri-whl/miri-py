@@ -41,7 +41,7 @@ python = ">=3.8,<4.0"
 [tool.poetry.group.dev.dependencies]
 # Development and testing tools
 
-[tool.poetry.group.docs.dependencies]  
+[tool.poetry.group.docs.dependencies]
 # Documentation generation
 
 [tool.poetry.group.server.dependencies]
@@ -67,7 +67,7 @@ Makefile              # Main entry point, includes all .mk files
 make/
 ├── install.mk        # Poetry installation targets
 ├── test.mk          # Testing and coverage
-├── lint.mk          # Code quality and formatting  
+├── lint.mk          # Code quality and formatting
 ├── build.mk         # Building and distribution
 ├── docs.mk          # Documentation generation
 └── clean.mk         # Cleanup operations
@@ -80,7 +80,7 @@ make install          # Install all dependencies
 make install-dev      # Install with dev dependencies
 make install-docs     # Install with docs dependencies
 
-# Testing  
+# Testing
 make test-unit        # Run unit tests only
 make test-integration # Run integration tests only
 make test-all         # Run all tests with coverage
@@ -130,7 +130,7 @@ addopts = "-ra -q --strict-markers --strict-config"
 testpaths = ["tests"]
 markers = [
     "slow: marks tests as slow",
-    "integration: marks tests as integration tests", 
+    "integration: marks tests as integration tests",
     "cli: marks tests as CLI tests",
     "unit: marks tests as unit tests"
 ]

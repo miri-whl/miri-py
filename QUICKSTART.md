@@ -9,7 +9,7 @@ Welcome to MIRI-py! This guide will get you up and running with the MIRI Standar
 ## 🚀 Quick Setup (30 seconds)
 
 ### Prerequisites
-- Python 3.8+ 
+- Python 3.8+
 - Poetry (recommended) or pip
 - Git
 

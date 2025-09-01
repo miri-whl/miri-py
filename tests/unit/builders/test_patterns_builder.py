@@ -21,9 +21,9 @@ class TestPatternsBuilder:
     def test_build_patterns_empty(self):
         """Test building patterns with empty input."""
         patterns = []
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert isinstance(result, dict)
         assert "$schema" in result
         assert "patterns" in result
@@ -37,12 +37,12 @@ class TestPatternsBuilder:
                 "description": "Basic usage pattern",
                 "category": "getting-started",
                 "code": "import package\npackage.function()",
-                "complexity": "beginner"
+                "complexity": "beginner",
             }
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert isinstance(result, dict)
         assert "$schema" in result
         assert "patterns" in result
@@ -53,24 +53,24 @@ class TestPatternsBuilder:
         patterns = [
             {
                 "id": "basic-usage",
-                "name": "Basic Usage", 
+                "name": "Basic Usage",
                 "description": "Basic usage pattern",
                 "category": "getting-started",
                 "code": "import package\npackage.function()",
-                "complexity": "beginner"
+                "complexity": "beginner",
             },
             {
                 "id": "advanced-usage",
                 "name": "Advanced Usage",
-                "description": "Advanced usage pattern", 
+                "description": "Advanced usage pattern",
                 "category": "advanced",
                 "code": "import package\npackage.advanced_function(config)",
-                "complexity": "advanced"
-            }
+                "complexity": "advanced",
+            },
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert isinstance(result, dict)
         assert len(result["patterns"]) == 2
 
@@ -83,20 +83,20 @@ class TestPatternsBuilder:
                 "description": "Basic auth pattern",
                 "category": "authentication",
                 "code": "client.authenticate(user, pass)",
-                "complexity": "beginner"
+                "complexity": "beginner",
             },
             {
-                "id": "data-basic", 
+                "id": "data-basic",
                 "name": "Basic Data Processing",
                 "description": "Basic data pattern",
                 "category": "data-processing",
                 "code": "processor.process(data)",
-                "complexity": "intermediate"
-            }
+                "complexity": "intermediate",
+            },
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert isinstance(result, dict)
         assert "categories" in result
         # Should have multiple categories
@@ -106,9 +106,9 @@ class TestPatternsBuilder:
     def test_build_patterns_schema_validation(self):
         """Test that patterns include proper schema reference."""
         patterns = []
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert "$schema" in result
         assert "usage-patterns" in result["$schema"]
         assert result["$schema"].startswith("https://miri-standard.org/schemas/")
@@ -122,12 +122,12 @@ class TestPatternsBuilder:
                 "description": "Test pattern description",
                 "category": "testing",
                 "code": "test_code()",
-                "complexity": "beginner"
+                "complexity": "beginner",
             }
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert "version" in result
         assert "generated_at" in result
         assert len(result["patterns"]) == 1
@@ -135,43 +135,29 @@ class TestPatternsBuilder:
     def test_build_categories_empty(self):
         """Test building categories with empty patterns."""
         patterns = []
-        
+
         categories = self.builder._build_categories(patterns)
-        
+
         assert isinstance(categories, dict)
 
     def test_build_categories_single_category(self):
         """Test building categories with single category."""
-        patterns = [
-            {
-                "id": "test1",
-                "category": "testing",
-                "name": "Test Pattern 1"
-            }
-        ]
-        
+        patterns = [{"id": "test1", "category": "testing", "name": "Test Pattern 1"}]
+
         categories = self.builder._build_categories(patterns)
-        
+
         assert isinstance(categories, dict)
         assert "testing" in categories
 
     def test_build_categories_multiple_categories(self):
         """Test building categories with multiple categories."""
         patterns = [
-            {
-                "id": "test1", 
-                "category": "testing",
-                "name": "Test Pattern 1"
-            },
-            {
-                "id": "auth1",
-                "category": "authentication", 
-                "name": "Auth Pattern 1"
-            }
+            {"id": "test1", "category": "testing", "name": "Test Pattern 1"},
+            {"id": "auth1", "category": "authentication", "name": "Auth Pattern 1"},
         ]
-        
+
         categories = self.builder._build_categories(patterns)
-        
+
         assert isinstance(categories, dict)
         assert len(categories) >= 2
 
@@ -182,18 +168,18 @@ class TestPatternsBuilder:
                 "id": "pattern1",
                 "category": "basic",
                 "complexity": "beginner",
-                "estimated_time": "5 minutes"
+                "estimated_time": "5 minutes",
             },
             {
-                "id": "pattern2", 
+                "id": "pattern2",
                 "category": "advanced",
                 "complexity": "advanced",
-                "estimated_time": "15 minutes"
-            }
+                "estimated_time": "15 minutes",
+            },
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert "learning_paths" in result
         learning_paths = result["learning_paths"]
         assert isinstance(learning_paths, dict)

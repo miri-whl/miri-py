@@ -8,7 +8,7 @@ This directory contains the complete memory bank system for the MIRI-py project,
 These files form the foundation of project knowledge and must be maintained:
 
 - **`projectbrief.md`** - Foundation document defining scope, goals, and success criteria
-- **`productContext.md`** - Why MIRI-py exists, problems solved, and user experience goals  
+- **`productContext.md`** - Why MIRI-py exists, problems solved, and user experience goals
 - **`systemPatterns.md`** - Architecture, design patterns, and component relationships
 - **`techContext.md`** - Technologies, development setup, and technical constraints
 - **`activeContext.md`** - Current work focus, recent changes, and next steps
@@ -22,7 +22,7 @@ Contains active development phases and task planning:
 - **`phase-3-ecosystem-integration.md`** - Future phase (Documentation, CI/CD, plugins)
 - **`task-template.md`** - Template for creating new task documents
 
-#### `archive/` Directory  
+#### `archive/` Directory
 Contains completed phases and historical context:
 - **`phase-1-foundation.md`** - Completed foundation phase with CLI, testing, Poetry setup
 
@@ -33,13 +33,13 @@ flowchart TD
     PB[projectbrief.md] --> PC[productContext.md]
     PB --> SP[systemPatterns.md]
     PB --> TC[techContext.md]
-    
+
     PC --> AC[activeContext.md]
     SP --> AC
     TC --> AC
-    
+
     AC --> P[progress.md]
-    
+
     T[tasks/] --> AC
     A[archive/] --> P
 ```
@@ -104,7 +104,7 @@ Memory bank should be updated when:
 ### Integration with .cursor/rules
 The memory bank works with `.cursor/rules/` files to provide:
 - **Core workflow rules** in `core.mdc`
-- **Memory bank system rules** in `memory-bank.mdc`  
+- **Memory bank system rules** in `memory-bank.mdc`
 - **Project-specific patterns** in `miri-py-patterns.mdc`
 
 ---

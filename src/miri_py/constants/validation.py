@@ -1,29 +1,36 @@
 """Validation rules and error constants."""
 
-from typing import Final, List
 from enum import Enum
+from typing import Final, List
+
 
 # Python < 3.11 compatibility for StrEnum
 class StrEnum(str, Enum):
     """String enumeration for Python < 3.11 compatibility."""
+
     pass
+
 
 # Validation Levels
 class ValidationLevel(StrEnum):
     """Validation strictness levels."""
+
     BASIC = "basic"
     STANDARD = "standard"
     STRICT = "strict"
 
+
 # Compliance Levels
 class ComplianceLevel(StrEnum):
     """MIRI compliance levels."""
+
     NONE = "none"
     MINIMAL = "minimal"
     BASIC = "basic"
     PARTIAL = "partial"
     FULL = "full"
     ENHANCED = "enhanced"
+
 
 # Error Categories
 ERROR_CATEGORY_SCHEMA: Final[str] = "schema"
@@ -45,4 +52,9 @@ OPTIONAL_FILES: Final[List[str]] = ["LICENSE", ".gitignore", "CHANGELOG.md"]
 
 # Metadata Validation
 REQUIRED_METADATA_FIELDS: Final[List[str]] = ["name", "version", "description"]
-OPTIONAL_METADATA_FIELDS: Final[List[str]] = ["author", "license", "homepage", "repository"]
+OPTIONAL_METADATA_FIELDS: Final[List[str]] = [
+    "author",
+    "license",
+    "homepage",
+    "repository",
+]

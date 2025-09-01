@@ -17,7 +17,7 @@ Enable Python developers to create packages that are optimized for autonomous ag
 - Agents struggle to understand package functionality and integration points
 
 ### 2. Developer Experience Gap
-- Manual metadata creation is error-prone and time-consuming  
+- Manual metadata creation is error-prone and time-consuming
 - No validation tools to ensure MIRI Standard compliance
 - Lack of tooling to bootstrap MIRI-compliant projects
 
@@ -64,7 +64,7 @@ Enable Python developers to create packages that are optimized for autonomous ag
 
 ## Key Stakeholders
 - **Python Developers**: Primary users creating agent-friendly packages
-- **AI/Agent Developers**: Consumers of MIRI-compliant packages  
+- **AI/Agent Developers**: Consumers of MIRI-compliant packages
 - **MIRI Standard Committee**: Specification maintainers
 - **Open Source Community**: Contributors and adopters
 

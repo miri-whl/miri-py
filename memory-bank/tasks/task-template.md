@@ -1,8 +1,8 @@
 # Task Template: [Task Name]
 
-**Status**: 📋 PLANNED / 🚧 IN PROGRESS / ✅ COMPLETED  
-**Priority**: HIGH / MEDIUM / LOW  
-**Estimated Duration**: X sessions  
+**Status**: 📋 PLANNED / 🚧 IN PROGRESS / ✅ COMPLETED
+**Priority**: HIGH / MEDIUM / LOW
+**Estimated Duration**: X sessions
 **Dependencies**: [List dependencies]
 
 ## Overview

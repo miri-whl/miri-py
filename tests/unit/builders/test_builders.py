@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 import pytest
 
 from miri_py.builders.manifest_builder import ManifestBuilder
-from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.builders.migration_builder import MigrationBuilder
+from miri_py.builders.patterns_builder import PatternsBuilder
 
 
 class TestManifestBuilder:
@@ -27,44 +27,37 @@ class TestManifestBuilder:
         package_info = {
             "name": "test-package",
             "version": "1.0.0",
-            "description": "Test package"
+            "description": "Test package",
         }
         api_index = {
             "TestClass": {
                 "type": "class",
-                "methods": {"__init__": {}, "test_method": {}}
+                "methods": {"__init__": {}, "test_method": {}},
             }
         }
-        
+
         result = self.builder.build_manifest(
-            package_info=package_info,
-            api_index=api_index
+            package_info=package_info, api_index=api_index
         )
-        
+
         assert "api_index" in result
         assert "quick_reference" in result
         assert "error_handling" in result
 
     def test_infer_package_name_from_api(self):
         """Test inferring package name from API index."""
-        api_index = {
-            "TestClass": {
-                "file": "test_package/module.py"
-            }
-        }
-        
+        api_index = {"TestClass": {"file": "test_package/module.py"}}
+
         result = self.builder._infer_package_name(api_index)
-        
+
         assert result == "test_package"
 
     def test_infer_package_name_no_files(self):
         """Test inferring package name when no files in API index."""
-        api_index = {
-            "TestClass": {}
-        }
-        
+        api_index = {"TestClass": {}}
+
         result = self.builder._infer_package_name(api_index)
-        
+
         assert result is None
 
 
@@ -88,12 +81,12 @@ class TestPatternsBuilder:
                 "description": "Basic usage pattern",
                 "code": "import package\npackage.function()",
                 "category": "getting-started",
-                "complexity": "beginner"
+                "complexity": "beginner",
             }
         ]
-        
+
         result = self.builder.build_patterns(patterns=patterns)
-        
+
         assert "patterns" in result
         assert len(result["patterns"]) == 1
         assert result["patterns"][0]["name"] == "basic_usage"
@@ -101,7 +94,7 @@ class TestPatternsBuilder:
     def test_build_patterns_empty(self):
         """Test building patterns with empty input."""
         result = self.builder.build_patterns(patterns=[])
-        
+
         assert "patterns" in result
         assert len(result["patterns"]) == 0
 
@@ -119,18 +112,12 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_basic(self):
         """Test basic migration guide building."""
-        changes = {
-            "breaking_changes": [],
-            "new_features": [],
-            "deprecations": []
-        }
-        
+        changes = {"breaking_changes": [], "new_features": [], "deprecations": []}
+
         result = self.builder.build_migration_guide(
-            from_version="1.0.0",
-            to_version="2.0.0",
-            changes=changes
+            from_version="1.0.0", to_version="2.0.0", changes=changes
         )
-        
+
         assert "from_version" in result
         assert result["from_version"] == "1.0.0"
         assert "to_version" in result
@@ -143,17 +130,15 @@ class TestMigrationBuilder:
                 {
                     "type": "removed_function",
                     "name": "old_function",
-                    "description": "Function was removed"
+                    "description": "Function was removed",
                 }
             ],
             "new_features": [],
-            "deprecations": []
+            "deprecations": [],
         }
-        
+
         result = self.builder.build_migration_guide(
-            from_version="1.0.0",
-            to_version="2.0.0",
-            changes=changes
+            from_version="1.0.0", to_version="2.0.0", changes=changes
         )
-        
+
         assert len(result["breaking_changes"]) == 1

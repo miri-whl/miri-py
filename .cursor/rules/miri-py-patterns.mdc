@@ -1,6 +1,6 @@
 ---
 description: MIRI-py specific patterns and project intelligence
-globs: 
+globs:
 alwaysApply: true
 ---
 
