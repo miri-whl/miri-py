@@ -312,10 +312,61 @@ class StandardWHLValidator(BaseValidator):
         result.dependencies_valid = True
         result.platform_compatible = True
 
-        # 4. Add informational note about validation limitations
+        # 4. Set integration tool results to show they're not available for installed packages
+        self._set_installed_package_integration_results(result, package_info)
+
+        # 5. Add informational note about validation limitations
         result.add_warning(
             "Limited validation for installed package - external tools cannot be used"
         )
+
+    def _set_installed_package_integration_results(
+        self, result: StandardWHLResult, package_info: PackageInfo
+    ) -> None:
+        """Set integration tool results for installed packages with helpful messages.
+
+        Args:
+            result: Result object to update
+            package_info: Package information
+        """
+        # For installed packages, focus on agent-friendly validation instead of wheel tools
+        agent_focus_msg = f"Installed package validation focuses on AI agent usability, not wheel compliance."
+
+        result.check_wheel_contents_result = {
+            "passed": None,
+            "available": False,
+            "reason": "Agent-focused validation: Checking package discoverability instead",
+            "suggestion": f"For wheel validation, use: miri lint /path/to/{package_info.name}.whl",
+            "agent_check": "Package structure analysis for AI tools",
+            "issues": [],
+        }
+
+        result.twine_check_result = {
+            "passed": None,
+            "available": False,
+            "reason": "Agent-focused validation: Checking metadata completeness instead",
+            "suggestion": f"For PyPI validation, use: miri lint /path/to/{package_info.name}.whl",
+            "agent_check": "API documentation availability for AI tools",
+            "issues": [],
+        }
+
+        result.pydistcheck_result = {
+            "passed": None,
+            "available": False,
+            "reason": "Agent-focused validation: Checking usage patterns instead",
+            "suggestion": f"For distribution validation, use: miri lint /path/to/{package_info.name}.whl",
+            "agent_check": "Code examples and usage patterns for AI tools",
+            "issues": [],
+        }
+
+        result.pyroma_result = {
+            "passed": None,
+            "available": False,
+            "reason": "Agent-focused validation: Checking MIRI compliance instead",
+            "suggestion": f"For PyPI quality, use: miri lint /path/to/{package_info.name}.whl",
+            "agent_check": "MIRI metadata files for AI agent integration",
+            "issues": [],
+        }
 
     def _validate_installed_package_metadata(
         self, package_path: Path, package_info: PackageInfo

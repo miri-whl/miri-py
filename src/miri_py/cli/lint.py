@@ -352,10 +352,135 @@ def _render_layer_panel(
             for warning in layer_result.warnings[:3]:  # Show top 3 warnings
                 content += f"\n  • {warning}"
 
+        # Show integration results for Standard WHL layer
+        if title == "Standard WHL Compliance" and hasattr(
+            layer_result, "check_wheel_contents_result"
+        ):
+            integration_content = _render_integration_results(layer_result)
+            if integration_content:
+                content += f"\n\n{integration_content}"
+
     console.print()
     console.print(
         Panel(content, title=f"[bold]{title}[/bold]", border_style=score_color)
     )
+
+
+def _render_integration_results(layer_result) -> str:
+    """Render integration tool results for Standard WHL layer.
+
+    Args:
+        layer_result: StandardWHLResult with integration tool results
+
+    Returns:
+        Formatted string with integration results
+    """
+    content_parts = []
+
+    # Integration tools to check
+    integrations = [
+        ("check-wheel-contents", layer_result.check_wheel_contents_result, "🔍"),
+        ("twine check", layer_result.twine_check_result, "📦"),
+        ("pydistcheck", layer_result.pydistcheck_result, "🔎"),
+        ("pyroma", layer_result.pyroma_result, "⭐"),
+    ]
+
+    available_tools = []
+    for tool_name, result, icon in integrations:
+        if result is not None:
+            # Check if tool is available or not
+            available = result.get("available", True)
+            passed = result.get("passed", False)
+
+            if available is False:
+                # Tool not available (e.g., for installed packages)
+                status_icon = "⚠️"
+                status_color = "yellow"
+                tool_line = f"{icon} [{status_color}]{status_icon} {tool_name} (not available)[/{status_color}]"
+
+                # Show reason and suggestion
+                reason = result.get("reason", "Tool not available")
+                suggestion = result.get("suggestion", "")
+                tool_line += f"\n    • {reason}"
+                if suggestion:
+                    tool_line += f"\n    • 💡 {suggestion}"
+
+            elif passed is None:
+                # Tool available but not run (shouldn't happen normally)
+                status_icon = "❓"
+                status_color = "dim"
+                tool_line = f"{icon} [{status_color}]{status_icon} {tool_name} (not run)[/{status_color}]"
+
+            else:
+                # Normal tool result
+                status_icon = "✅" if passed else "❌"
+                status_color = "green" if passed else "red"
+                tool_line = (
+                    f"{icon} [{status_color}]{status_icon} {tool_name}[/{status_color}]"
+                )
+
+                # Add issues if any
+                issues = result.get("issues", [])
+                if (
+                    issues and available is not False
+                ):  # Don't show "not available" issues as problems
+                    # Show first 2 issues for each tool
+                    for issue in issues[:2]:
+                        tool_line += f"\n    • {issue}"
+                    if len(issues) > 2:
+                        tool_line += f"\n    • ... and {len(issues) - 2} more issues"
+
+            available_tools.append(tool_line)
+
+    if available_tools:
+        content_parts.append("[bold]🔧 External Tool Results:[/bold]")
+        content_parts.extend(available_tools)
+
+        # Summary
+        total_tools = len(available_tools)
+        passed_tools = sum(
+            1 for _, result, _ in integrations if result and result.get("passed", False)
+        )
+
+        summary_color = (
+            "green"
+            if passed_tools == total_tools
+            else "yellow" if passed_tools > 0 else "red"
+        )
+        content_parts.append(
+            f"[{summary_color}]Summary: {passed_tools}/{total_tools} tools passed[/{summary_color}]"
+        )
+
+        # Show missing tools
+        missing_tools = []
+        tool_installs = {
+            "check-wheel-contents": "pip install check-wheel-contents",
+            "twine check": "pip install twine",
+            "pydistcheck": "pip install pydistcheck",
+            "pyroma": "pip install pyroma",
+        }
+
+        for tool_name, result, icon in integrations:
+            if result is None:
+                install_cmd = tool_installs.get(tool_name, f"pip install {tool_name}")
+                missing_tools.append(f"  {icon} {tool_name}: [dim]{install_cmd}[/dim]")
+
+        if missing_tools:
+            content_parts.append(
+                "\n[bold]📥 Missing Tools (install for more checks):[/bold]"
+            )
+            content_parts.extend(missing_tools)
+    else:
+        # No tools available at all
+        content_parts.append(
+            "[yellow]⚠️  No external validation tools available[/yellow]"
+        )
+        content_parts.append("[dim]Install tools for enhanced validation:[/dim]")
+        content_parts.append(
+            "  pip install twine pyroma pydistcheck check-wheel-contents"
+        )
+
+    return "\n".join(content_parts)
 
 
 def _render_json_report(
