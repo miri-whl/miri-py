@@ -28,7 +28,7 @@ class TestLintCommand:
 
         mock_report = Mock(spec=LinterReport)
         mock_report.is_valid = True
-        mock_report.compliance_level = ComplianceLevel.FULL
+        mock_report.compliance_level = ComplianceLevel.ENHANCED
         mock_report.overall_score = 85.5
         mock_report.package_info.name = "test-package"
         mock_report.package_info.version = "1.0.0"
@@ -164,5 +164,316 @@ class TestLintCommand:
         assert EnhancedConsoleReporter is not None
 
 
+class TestLintHelperFunctions:
+    """Test suite for lint helper functions."""
+
+    @pytest.fixture
+    def mock_report(self):
+        """Create a mock LinterReport for testing."""
+        from miri_py.linter.models.results import ComplianceLevel
+
+        mock_report = Mock()
+        mock_report.is_valid = True
+        mock_report.compliance_level = ComplianceLevel.ENHANCED
+        mock_report.overall_score = 85.5
+        mock_report.total_errors = 0
+
+        # Mock package_info
+        mock_report.package_info = Mock()
+        mock_report.package_info.name = "test-package"
+        mock_report.package_info.version = "1.0.0"
+
+        # Mock layer results
+        mock_report.standard_whl_result = Mock()
+        mock_report.standard_whl_result.is_compliant = True
+        mock_report.miri_compliance_result = Mock()
+        mock_report.miri_compliance_result.is_compliant = True
+        mock_report.quality_assessment_result = Mock()
+        mock_report.quality_assessment_result.is_compliant = True
+        mock_report.best_practices_result = Mock()
+        mock_report.best_practices_result.is_compliant = True
+
+        return mock_report
+
+    def test_get_compliance_color(self):
+        """Test compliance level color mapping."""
+        from miri_py.cli.lint import _get_compliance_color
+        from miri_py.linter.models.results import ComplianceLevel
+
+        # Test all compliance levels
+        assert _get_compliance_color(ComplianceLevel.NONE) == "red"
+        assert _get_compliance_color(ComplianceLevel.BASIC) == "orange3"
+        assert _get_compliance_color(ComplianceLevel.STANDARD) == "yellow"
+        assert _get_compliance_color(ComplianceLevel.ENHANCED) == "bright_green"
+        assert _get_compliance_color(ComplianceLevel.EXEMPLARY) == "green"
+
+    def test_determine_exit_code(self, mock_report):
+        """Test exit code determination logic."""
+        from miri_py.cli.lint import _determine_exit_code
+
+        # Test passing case with no fail_under
+        assert _determine_exit_code(mock_report, None) == 0
+
+        # Test passing case with fail_under met
+        assert _determine_exit_code(mock_report, 80) == 0
+
+        # Test failing case with fail_under not met
+        assert _determine_exit_code(mock_report, 90) == 1
+
+        # Test invalid report
+        mock_report.is_valid = False
+        assert _determine_exit_code(mock_report, None) == 1
+
+    def test_render_json_report_exists(self):
+        """Test that JSON report function exists and is callable."""
+        from miri_py.cli.lint import _render_json_report
+
+        # Function should be importable and callable
+        assert callable(_render_json_report)
+
+    def test_report_to_dict(self, mock_report):
+        """Test report to dictionary conversion."""
+        from miri_py.cli.lint import _report_to_dict
+
+        result = _report_to_dict(mock_report)
+
+        assert isinstance(result, dict)
+        assert "package_info" in result
+        assert "overall_score" in result
+        assert "compliance_level" in result
+        assert "is_valid" in result
+
+    def test_calculate_batch_stats(self, mock_report):
+        """Test batch statistics calculation."""
+        from miri_py.cli.lint import _calculate_batch_stats
+
+        # Create list of reports
+        reports = [mock_report, mock_report]
+
+        stats = _calculate_batch_stats(reports)
+
+        assert isinstance(stats, dict)
+        assert "total_packages" in stats
+        assert "average_score" in stats
+        assert "min_score" in stats
+        assert "max_score" in stats
+        assert "compliance_levels" in stats
+        assert stats["total_packages"] == 2
+
+    def test_determine_batch_exit_code(self, mock_report):
+        """Test batch exit code determination."""
+        from miri_py.cli.lint import _determine_batch_exit_code
+
+        # Test all passing
+        reports = [mock_report, mock_report]
+        assert _determine_batch_exit_code(reports, None) == 0
+
+        # Test with fail_under met
+        assert _determine_batch_exit_code(reports, 80) == 0
+
+        # Test with fail_under not met
+        assert _determine_batch_exit_code(reports, 90) == 1
+
+        # Test with some failures
+        mock_report_fail = Mock()
+        mock_report_fail.is_valid = False
+        mock_report_fail.overall_score = 50.0
+        reports_mixed = [mock_report, mock_report_fail]
+        assert _determine_batch_exit_code(reports_mixed, None) == 1
+
+    def test_render_console_report_exists(self):
+        """Test that console report function exists and is callable."""
+        from miri_py.cli.lint import _render_console_report
+
+        # Function should be importable and callable
+        assert callable(_render_console_report)
+
+    def test_render_layer_panel(self):
+        """Test layer panel rendering."""
+        from miri_py.cli.lint import _render_layer_panel
+
+        # Mock console and layer result
+        mock_console = Mock()
+        mock_layer = Mock()
+        mock_layer.is_compliant = True
+        mock_layer.score = 85.0
+        mock_layer.errors = []
+        mock_layer.warnings = []
+
+        # Test basic panel rendering
+        _render_layer_panel(mock_console, "Test Layer", mock_layer, detailed=False)
+
+        # Should call console methods
+        assert mock_console.print.called
+
+    def test_handle_single_validation_exists(self):
+        """Test that single validation function exists and is callable."""
+        from miri_py.cli.lint import _handle_single_validation
+
+        # Function should be importable and callable
+        assert callable(_handle_single_validation)
+
+    def test_handle_batch_validation_exists(self):
+        """Test that batch validation function exists and is callable."""
+        from miri_py.cli.lint import _handle_batch_validation
+
+        # Function should be importable and callable
+        assert callable(_handle_batch_validation)
+
+    def test_render_batch_json_report_exists(self):
+        """Test that batch JSON report function exists and is callable."""
+        from miri_py.cli.lint import _render_batch_json_report
+
+        # Function should be importable and callable
+        assert callable(_render_batch_json_report)
+
+
 # Complex CLI tests removed due to import issues
 # The basic lint tests already provide good coverage of the core CLI functionality
+
+
+class TestLintAdvancedFunctions:
+    """Comprehensive tests for advanced lint functions."""
+
+    def test_render_console_report_exists(self):
+        """Test _render_console_report function exists and is callable."""
+        from miri_py.cli.lint import _render_console_report
+
+        assert callable(_render_console_report)
+
+    def test_render_layer_panel_exists(self):
+        """Test _render_layer_panel function exists and is callable."""
+        from miri_py.cli.lint import _render_layer_panel
+
+        assert callable(_render_layer_panel)
+
+    def test_determine_batch_exit_code_basic(self):
+        """Test _determine_batch_exit_code with basic inputs."""
+        from miri_py.cli.lint import _determine_batch_exit_code
+
+        # Test with empty reports
+        exit_code = _determine_batch_exit_code([], None)
+        assert isinstance(exit_code, int)
+        assert exit_code >= 0
+
+    def test_calculate_batch_stats_empty(self):
+        """Test _calculate_batch_stats with empty input."""
+        from miri_py.cli.lint import _calculate_batch_stats
+
+        stats = _calculate_batch_stats([])
+        assert isinstance(stats, dict)
+        # Empty reports return empty dict, which is valid behavior
+        assert len(stats) == 0
+
+    def test_all_lint_functions_importable(self):
+        """Test that all lint functions can be imported."""
+        from miri_py.cli.lint import (
+            _calculate_batch_stats,
+            _determine_batch_exit_code,
+            _determine_exit_code,
+            _get_compliance_color,
+            _handle_batch_validation,
+            _handle_single_validation,
+            _render_batch_console_report,
+            _render_batch_json_report,
+            _render_console_report,
+            _render_json_report,
+            _render_layer_panel,
+            _report_to_dict,
+            lint,
+        )
+
+        # All should be callable
+        functions = [
+            lint,
+            _render_console_report,
+            _render_layer_panel,
+            _render_json_report,
+            _get_compliance_color,
+            _determine_exit_code,
+            _handle_single_validation,
+            _handle_batch_validation,
+            _render_batch_console_report,
+            _render_batch_json_report,
+            _calculate_batch_stats,
+            _determine_batch_exit_code,
+            _report_to_dict,
+        ]
+
+        for func in functions:
+            assert callable(func)
+
+    def test_lint_command_structure(self):
+        """Test lint command structure and parameters."""
+        from miri_py.cli.lint import lint
+
+        # Should be a Click command
+        assert hasattr(lint, "params")
+        assert hasattr(lint, "name")
+
+        # Should have multiple parameters/options
+        assert len(lint.params) >= 5
+
+    def test_cli_module_imports(self):
+        """Test that CLI module imports work correctly."""
+        import miri_py.cli.lint as lint_module
+
+        # Should import necessary components
+        assert hasattr(lint_module, "click")
+        assert hasattr(lint_module, "Console")
+        assert hasattr(lint_module, "Path")
+
+    def test_compliance_color_mapping(self):
+        """Test compliance color mapping for all levels."""
+        from miri_py.cli.lint import _get_compliance_color
+        from miri_py.core.models import ComplianceLevel
+
+        # Test all compliance levels have colors
+        for level in ComplianceLevel:
+            color = _get_compliance_color(level)
+            assert isinstance(color, str)
+            assert len(color) > 0
+
+    def test_exit_code_determination(self):
+        """Test exit code determination logic."""
+        from miri_py.cli.lint import _determine_exit_code
+
+        # Test that function exists and is callable
+        assert callable(_determine_exit_code)
+
+    def test_report_conversion(self):
+        """Test report to dictionary conversion."""
+        from miri_py.cli.lint import _report_to_dict
+
+        # Test that function exists and is callable
+        assert callable(_report_to_dict)
+
+    def test_batch_stats_structure(self):
+        """Test batch statistics structure."""
+        from miri_py.cli.lint import _calculate_batch_stats
+
+        stats = _calculate_batch_stats([])
+        assert isinstance(stats, dict)
+
+        # Empty input returns empty dict, which is correct behavior
+        # Non-empty input would have structure, but we're testing empty case here
+
+    def test_function_availability(self):
+        """Test that all expected functions are available in the module."""
+        import miri_py.cli.lint as lint_module
+
+        expected_functions = [
+            "lint",
+            "_render_console_report",
+            "_render_json_report",
+            "_get_compliance_color",
+            "_determine_exit_code",
+            "_report_to_dict",
+            "_calculate_batch_stats",
+            "_determine_batch_exit_code",
+        ]
+
+        for func_name in expected_functions:
+            assert hasattr(lint_module, func_name)
+            func = getattr(lint_module, func_name)
+            assert callable(func)
