@@ -7,13 +7,13 @@ test: test-unit test-integration ## Run all tests
 test-unit: ## Run unit tests only
 	@echo "Running unit tests..."
 	mkdir -p .tmp/htmlcov
-	poetry run pytest $(UNIT_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:.tmp/htmlcov/unit
+	poetry run pytest $(UNIT_TEST_DIR) --tb=short --cov=src/miri_py --cov-report=term --cov-report=html:.tmp/htmlcov/unit
 
 .PHONY: test-integration
 test-integration: ## Run integration tests only
 	@echo "Running integration tests..."
 	mkdir -p .tmp/htmlcov
-	poetry run pytest $(INTEGRATION_TEST_DIR) -v --tb=short --cov=src/miri_py --cov-report=term-missing --cov-report=html:.tmp/htmlcov/integration
+	poetry run pytest $(INTEGRATION_TEST_DIR) --tb=short --cov=src/miri_py --cov-report=term --cov-report=html:.tmp/htmlcov/integration
 
 .PHONY: test-cli
 test-cli: ## Run CLI-specific tests
@@ -24,6 +24,11 @@ test-cli: ## Run CLI-specific tests
 test-fast: ## Run fast tests only (exclude slow tests)
 	@echo "Running fast tests..."
 	poetry run pytest $(TEST_DIR) -v -m "not slow" --tb=short
+
+.PHONY: test-compact
+test-compact: ## Run tests with compact output and coverage summary
+	@echo "Running tests with compact output..."
+	poetry run pytest $(TEST_DIR) -q --cov=src/miri_py --cov-report=term
 
 .PHONY: test-slow
 test-slow: ## Run slow tests only
