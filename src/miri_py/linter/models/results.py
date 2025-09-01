@@ -292,6 +292,9 @@ class LinterReport(BaseModel):
     """Complete MIRI linter validation report."""
 
     package_info: PackageInfo = Field(..., description="Package information")
+    timestamp: datetime = Field(
+        default_factory=datetime.now, description="Report generation timestamp"
+    )
     overall_score: float = Field(
         ..., ge=0, le=100, description="Overall validation score"
     )
@@ -355,23 +358,155 @@ class LinterReport(BaseModel):
             + len(self.best_practices_result.warnings)
         )
 
-    def calculate_overall_score(self) -> float:
-        """Calculate weighted overall score from all layers.
+    def calculate_overall_score(self, scoring_method: Optional[str] = None) -> float:
+        """Calculate overall score using configurable scoring methodology.
 
-        Weights:
-        - Standard WHL: 25% (foundation requirement)
-        - MIRI Compliance: 40% (primary focus)
-        - Quality Assessment: 25% (important for usability)
-        - Best Practices: 10% (nice to have)
+        Args:
+            scoring_method: Name of scoring method to use (default: "package_quality_balanced")
 
         Returns:
-            Weighted overall score (0-100)
+            Calculated overall score (0-100)
         """
-        return (
+        from ..scoring import ScoringFactory, ViolationCount
+
+        # Use balanced package quality scoring by default
+        if scoring_method is None:
+            scoring_method = "package_quality_balanced"
+
+        # Create scoring method instance
+        try:
+            if scoring_method in [
+                "package_quality_strict",
+                "package_quality_balanced",
+                "package_quality_lenient",
+            ]:
+                scorer = ScoringFactory.create_preset(scoring_method)
+            else:
+                scorer = ScoringFactory.create_method(scoring_method)
+        except ValueError:
+            # Fallback to balanced preset if method not found
+            scorer = ScoringFactory.create_preset("package_quality_balanced")
+
+        # Convert violations to the new format
+        violations = self._convert_to_violation_count()
+
+        # Calculate base weighted score from layer performance
+        base_score = (
             self.standard_whl_result.score * 0.25
             + self.miri_compliance_result.score * 0.40
             + self.quality_assessment_result.score * 0.25
             + self.best_practices_result.score * 0.10
+        )
+
+        # Calculate final score using the selected method
+        return scorer.calculate_score(violations, base_score)
+
+    def _convert_to_violation_count(self) -> "ViolationCount":
+        """Convert current violation data to ViolationCount format.
+
+        Returns:
+            ViolationCount with violations categorized by severity
+        """
+        from ..scoring import ViolationCount
+
+        # Analyze violations and categorize by severity
+        critical_count = 0
+        high_count = 0
+        medium_count = 0
+        minor_count = 0
+        low_count = 0
+
+        # Categorize errors by content (this is a simplified approach)
+        all_errors = (
+            self.standard_whl_result.errors
+            + self.miri_compliance_result.errors
+            + self.quality_assessment_result.errors
+            + self.best_practices_result.errors
+        )
+
+        for error in all_errors:
+            error_lower = error.lower()
+
+            # Critical: Security vulnerabilities, missing essential files
+            if any(
+                critical in error_lower
+                for critical in [
+                    "security vulnerability",
+                    "missing readme",
+                    "missing license",
+                    "missing __init__",
+                    "corrupted",
+                    "invalid wheel",
+                ]
+            ):
+                critical_count += 1
+
+            # High: Important compliance issues
+            elif any(
+                high in error_lower
+                for high in [
+                    "invalid metadata",
+                    "missing required",
+                    "invalid format",
+                    "compliance failed",
+                    "structure invalid",
+                ]
+            ):
+                high_count += 1
+
+            # Medium: Moderate quality issues
+            elif any(
+                medium in error_lower
+                for medium in [
+                    "missing changelog",
+                    "incomplete",
+                    "deprecated",
+                    "quality",
+                    "coverage",
+                    "documentation",
+                ]
+            ):
+                medium_count += 1
+
+            # Default to minor for other errors
+            else:
+                minor_count += 1
+
+        # Categorize warnings (generally lower severity)
+        all_warnings = (
+            self.standard_whl_result.warnings
+            + self.miri_compliance_result.warnings
+            + self.quality_assessment_result.warnings
+            + self.best_practices_result.warnings
+        )
+
+        for warning in all_warnings:
+            warning_lower = warning.lower()
+
+            # Medium: Important warnings
+            if any(
+                medium in warning_lower
+                for medium in ["security", "deprecated", "compatibility"]
+            ):
+                medium_count += 1
+
+            # Minor: Standard warnings
+            elif any(
+                minor in warning_lower
+                for minor in ["missing", "incomplete", "format", "style"]
+            ):
+                minor_count += 1
+
+            # Low: Informational warnings
+            else:
+                low_count += 1
+
+        return ViolationCount(
+            low=low_count,
+            minor=minor_count,
+            medium=medium_count,
+            high=high_count,
+            critical=critical_count,
         )
 
     def generate_improvement_suggestions(self) -> List[str]:

@@ -21,7 +21,7 @@
         "severity_threshold": "medium",
         "check_dependencies": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["vulnerability", "cve", "security", "dependencies"]
     },
     {
@@ -42,7 +42,7 @@
         ],
         "check_maintenance_status": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["deprecated", "maintenance", "security", "dependencies"]
     }
   ]

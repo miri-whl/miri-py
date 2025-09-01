@@ -20,7 +20,7 @@
         "use_safety": true,
         "severity_threshold": "medium"
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["vulnerability", "cve", "security"]
     },
     {
@@ -94,7 +94,7 @@
         "check_deprecation": true,
         "max_age_months": 24
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["dependencies", "maintenance", "deprecation"]
     },
     {

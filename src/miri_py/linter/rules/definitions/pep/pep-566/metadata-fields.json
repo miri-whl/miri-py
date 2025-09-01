@@ -21,7 +21,7 @@
       "validator_config": {
         "required_fields": ["Name", "Version", "Metadata-Version"]
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["pep566", "required", "metadata"]
     },
     {
@@ -41,7 +41,7 @@
       "validator_config": {
         "email_fields": ["Author-email", "Maintainer-email"]
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["email", "format", "rfc5322"]
     },
     {
@@ -59,7 +59,7 @@
         "check_accessibility": true,
         "timeout": 10
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["url", "accessibility", "http"]
     },
     {
@@ -76,7 +76,7 @@
         "fetch_official_list": true,
         "cache_duration": 86400
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["classifier", "pypi", "categorization"]
     },
     {
@@ -95,7 +95,7 @@
       "validator_config": {
         "strict_mode": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["version", "pep440", "semver"]
     },
     {
@@ -112,7 +112,7 @@
         "check_spdx_identifiers": true,
         "check_license_file": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["license", "legal", "spdx"]
     },
     {
@@ -129,7 +129,7 @@
         "max_length": 4000,
         "check_quality": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["description", "quality", "documentation"]
     },
     {
@@ -146,7 +146,7 @@
         "check_version_constraints": true,
         "check_environment_markers": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["dependency", "pep508", "requirements"]
     }
   ]

@@ -171,10 +171,14 @@ class RuleSet(BaseModel):
     license: Optional[str] = Field(None, description="Rule set license")
     homepage: Optional[str] = Field(None, description="Rule set homepage")
 
+    # PEP-specific metadata (optional)
+    pep_reference: Optional[str] = Field(None, description="Related PEP reference")
+    pep_url: Optional[str] = Field(None, description="PEP URL")
+
     class Config:
         """Pydantic configuration."""
 
-        extra = "forbid"
+        extra = "ignore"  # Allow extra fields for flexibility
 
 
 class RuleConfig(BaseModel):

@@ -25,7 +25,7 @@
         "email_fields": ["Author-email", "Maintainer-email"],
         "strict_rfc_compliance": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["pep566", "email", "format", "rfc5322"]
     },
     {
@@ -44,7 +44,7 @@
         "require_either": true,
         "prefer_email": true
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["pep566", "author", "contact", "optional"]
     }
   ]

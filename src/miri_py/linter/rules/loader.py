@@ -138,10 +138,16 @@ class RuleLoader:
 
         for rule_file in rule_files:
             try:
-                rule = self.load_rule_from_file(rule_file)
-                rules.append(rule)
+                # Try to load as rule set first (our JSON files are rule sets)
+                rule_set = self.load_rule_set_from_file(rule_file)
+                rules.extend(rule_set.rules)
             except Exception as e:
-                self.logger.error(f"Failed to load rule from {rule_file}: {e}")
+                # If that fails, try loading as individual rule
+                try:
+                    rule = self.load_rule_from_file(rule_file)
+                    rules.append(rule)
+                except Exception as e2:
+                    self.logger.error(f"Failed to load rule from {rule_file}: {e}")
 
         self.logger.info(f"Loaded {len(rules)} rules from {directory}")
         return rules

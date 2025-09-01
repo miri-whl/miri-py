@@ -58,14 +58,19 @@ miri-lint-deps-pattern: ## 🧪 Run MIRI linter on specific dependency pattern (
 	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --pattern="$(PATTERN)" --top=3
 
 .PHONY: miri-lint-package
-miri-lint-package: ## 🧪 Analyze a specific package (usage: make miri-lint-package PACKAGE=package_name)
+miri-lint-package: ## 🧪 Analyze a specific package (usage: make miri-lint-package PACKAGE=package_name [SCORING_METHOD=method])
 	@if [ -z "$(PACKAGE)" ]; then \
 		echo "❌ Error: Please specify PACKAGE=package_name"; \
 		echo "Example: make miri-lint-package PACKAGE=pydantic"; \
+		echo "Optional: make miri-lint-package PACKAGE=pydantic SCORING_METHOD=package_quality_lenient"; \
 		exit 1; \
 	fi
 	@echo "🔍 Analyzing package: $(PACKAGE)"
-	@poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --detailed
+	@if [ -n "$(SCORING_METHOD)" ]; then \
+		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced --scoring-method $(SCORING_METHOD); \
+	else \
+		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced; \
+	fi
 
 .PHONY: miri-lint-project
 miri-lint-project: ## 🧪 Run MIRI linter on current project

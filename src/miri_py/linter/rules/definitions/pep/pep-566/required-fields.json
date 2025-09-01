@@ -23,7 +23,7 @@
       "validator_config": {
         "required_fields": ["Name", "Version", "Metadata-Version"]
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["pep566", "required", "metadata"],
       "enabled": true,
       "configurable": true,
@@ -45,7 +45,7 @@
         "supported_versions": ["1.0", "1.1", "1.2", "2.0", "2.1"],
         "recommended_version": "2.1"
       },
-      "applies_to": ["wheel", "source", "installed"],
+        "applies_to": ["wheel", "source", "installed_package"],
       "tags": ["pep566", "metadata-version", "compatibility"]
     }
   ]

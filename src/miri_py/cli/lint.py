@@ -20,12 +20,18 @@ from rich.table import Table
 from ..constants.cli import CLI_COMMAND_LINT
 from ..linter import MIRILinter
 from ..linter.models.results import ComplianceLevel, LinterReport
+from ..linter.reporting import EnhancedConsoleReporter
 
 
 @click.command(CLI_COMMAND_LINT)
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option(
     "--detailed", is_flag=True, help="Show detailed validation results for each layer"
+)
+@click.option(
+    "--enhanced",
+    is_flag=True,
+    help="Use enhanced reporting with comprehensive violation breakdown",
 )
 @click.option(
     "--focus",
@@ -47,6 +53,28 @@ from ..linter.models.results import ComplianceLevel, LinterReport
 )
 @click.option(
     "--ci", is_flag=True, help="CI/CD mode with exit codes and minimal output"
+)
+@click.option(
+    "--scoring-method",
+    type=click.Choice(
+        [
+            "package_quality_strict",
+            "package_quality_balanced",
+            "package_quality_lenient",
+            "weighted_linear",
+            "exponential_decay",
+            "tiered_penalty",
+            "risk_weighted",
+            "nist_compliance",
+            "iso27001_audit",
+            "devops_monitoring",
+            "sre_dashboard",
+            "financial_risk",
+            "safety_critical",
+        ]
+    ),
+    default="package_quality_balanced",
+    help="Scoring method to use for calculating overall scores",
 )
 @click.option(
     "--fail-under",
@@ -84,10 +112,12 @@ def lint(
     ctx: click.Context,
     package_path: Path,
     detailed: bool,
+    enhanced: bool,
     focus: List[str],
     output_format: str,
     output: Optional[Path],
     ci: bool,
+    scoring_method: str,
     fail_under: Optional[int],
     no_external_tools: bool,
     batch: bool,
@@ -163,6 +193,7 @@ def lint(
                 output_format,
                 output,
                 ci,
+                scoring_method,
                 fail_under,
             )
         else:
@@ -172,10 +203,12 @@ def lint(
                 linter,
                 package_path,
                 detailed,
+                enhanced,
                 focus,
                 output_format,
                 output,
                 ci,
+                scoring_method,
                 fail_under,
             )
 
@@ -398,10 +431,12 @@ def _handle_single_validation(
     linter: MIRILinter,
     package_path: Path,
     detailed: bool,
+    enhanced: bool,
     focus: List[str],
     output_format: str,
     output: Optional[Path],
     ci: bool,
+    scoring_method: str,
     fail_under: Optional[int],
 ) -> None:
     """Handle single package validation."""
@@ -414,13 +449,24 @@ def _handle_single_validation(
             transient=True,
         ) as progress:
             task = progress.add_task("Validating package...", total=None)
-            result = linter.validate(package_path)
+            result = linter.validate(package_path, scoring_method)
     else:
-        result = linter.validate(package_path)
+        result = linter.validate(package_path, scoring_method)
 
     # Generate output
     if output_format == "console":
-        _render_console_report(console, result, detailed, focus, ci)
+        if enhanced:
+            # Use enhanced reporting
+            enhanced_reporter = EnhancedConsoleReporter(console)
+            enhanced_reporter.render_detailed_report(
+                result,
+                show_all_violations=True,
+                show_category_breakdown=True,
+                show_pep_breakdown=True,
+            )
+        else:
+            # Use standard reporting
+            _render_console_report(console, result, detailed, focus, ci)
     elif output_format == "json":
         _render_json_report(console, result, output)
 
@@ -443,6 +489,7 @@ def _handle_batch_validation(
     output_format: str,
     output: Optional[Path],
     ci: bool,
+    scoring_method: str,
     fail_under: Optional[int],
 ) -> None:
     """Handle batch validation of multiple packages."""
@@ -451,7 +498,7 @@ def _handle_batch_validation(
         if output_format == "console" and not ci:
             console.print(f"[blue]🔍 Discovering packages in {directory_path}[/blue]")
 
-        reports = linter.validate_batch(directory_path, pattern)
+        reports = linter.validate_batch(directory_path, pattern, scoring_method)
 
         if not reports:
             console.print("[yellow]⚠️ No packages found to validate[/yellow]")
@@ -567,10 +614,35 @@ def _render_batch_console_report(
 
         bottom_reports = sorted(reports, key=lambda r: r.overall_score)[:top]
         for report in bottom_reports:
-            # Get the most significant issues across all layers
+            # Count total violations by severity
+            total_errors = (
+                len(report.standard_whl_result.errors)
+                + len(report.miri_compliance_result.errors)
+                + len(report.quality_assessment_result.errors)
+                + len(report.best_practices_result.errors)
+            )
+            total_warnings = (
+                len(report.standard_whl_result.warnings)
+                + len(report.miri_compliance_result.warnings)
+                + len(report.quality_assessment_result.warnings)
+                + len(report.best_practices_result.warnings)
+            )
+
+            # Create violation count summary
+            violation_summary = []
+            if total_errors > 0:
+                violation_summary.append(f"{total_errors} ERRORS")
+            if total_warnings > 0:
+                violation_summary.append(f"{total_warnings} WARNINGS")
+
+            summary_line = (
+                ", ".join(violation_summary) if violation_summary else "No violations"
+            )
+
+            # Get the most significant issues across all layers (up to 4)
             all_issues = []
 
-            # Collect errors first (highest priority) - up to 4 total
+            # Collect errors first (highest priority)
             if report.standard_whl_result.errors and len(all_issues) < 4:
                 remaining = 4 - len(all_issues)
                 all_issues.extend(
@@ -640,14 +712,17 @@ def _render_batch_console_report(
                     ]
                 )
 
-            # Format issues as bulleted list (limit to 4 most important)
+            # Format output with summary line first, then issues
+            output_lines = [f"[bold]{summary_line}[/bold]"]
+
             if all_issues:
                 bullet_issues = [f"• {issue}" for issue in all_issues[:4]]
-                issues_text = "\n".join(bullet_issues)
-                if len(all_issues) > 4:
-                    issues_text += f"\n• (+{len(all_issues)-4} more issues)"
-            else:
-                issues_text = "• No specific issues"
+                output_lines.extend(bullet_issues)
+                if total_errors + total_warnings > 4:
+                    remaining_count = (total_errors + total_warnings) - 4
+                    output_lines.append(f"• (+{remaining_count} more issues)")
+
+            issues_text = "\n".join(output_lines)
 
             bottom_table.add_row(
                 report.package_info.name,
