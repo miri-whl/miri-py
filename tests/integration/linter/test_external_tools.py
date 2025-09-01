@@ -144,7 +144,7 @@ class TestTwineCheckIntegration:
             ["twine", "check", str(wheel_path)],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=60,
         )
 
     @patch("subprocess.run")

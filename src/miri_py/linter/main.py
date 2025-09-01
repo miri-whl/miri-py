@@ -9,6 +9,22 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..core.models import AppConfig
+from .constants.files import DIR_SRC, PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
+from .constants.messages import (
+    ERROR_PACKAGE_NOT_FOUND,
+    INFO_PROCESSING_PACKAGE,
+    INFO_RUNNING_VALIDATION_LAYER,
+)
+from .constants.rules import BUILTIN_RULES_DIR, DEFAULT_VALIDATE_SCHEMA
+from .constants.validation import (
+    PACKAGE_TYPE_INSTALLED,
+    PACKAGE_TYPE_SOURCE,
+    PACKAGE_TYPE_WHEEL,
+    VALIDATION_LAYER_BEST_PRACTICES,
+    VALIDATION_LAYER_MIRI,
+    VALIDATION_LAYER_QUALITY,
+    VALIDATION_LAYER_STANDARD,
+)
 from .models.results import (
     BestPracticesResult,
     ComplianceLevel,
@@ -59,7 +75,9 @@ class MIRILinter:
 
         # Initialize rule-based validation system
         self.rule_registry = RuleRegistry()
-        self.rule_loader = RuleLoader(self.rule_registry, validate_schema=False)
+        self.rule_loader = RuleLoader(
+            self.rule_registry, validate_schema=DEFAULT_VALIDATE_SCHEMA
+        )
         self.rule_executor = RuleExecutor(self.rule_registry)
 
         # Load built-in rules
@@ -72,7 +90,7 @@ class MIRILinter:
     def _load_built_in_rules(self) -> None:
         """Load built-in validation rules from the rules directory."""
         try:
-            rules_dir = Path(__file__).parent / "rules" / "definitions"
+            rules_dir = Path(__file__).parent / BUILTIN_RULES_DIR
             if rules_dir.exists():
                 rules = self.rule_loader.load_rules_from_directory(rules_dir)
                 # Register each rule (skip duplicates)
@@ -113,34 +131,40 @@ class MIRILinter:
             ValueError: If package format is not supported
         """
         if not package_path.exists():
-            raise FileNotFoundError(f"Package not found: {package_path}")
+            raise FileNotFoundError(ERROR_PACKAGE_NOT_FOUND.format(path=package_path))
 
-        logger.info(f"Starting validation of {package_path}")
+        logger.info(INFO_PROCESSING_PACKAGE.format(package=package_path))
 
         # Detect package information
         package_info = self._detect_package_info(package_path)
         logger.info(f"Detected package: {package_info.name} v{package_info.version}")
 
         # Layer 1: Standard WHL Validation
-        logger.info("Running Layer 1: Standard WHL validation")
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_STANDARD)
+        )
         standard_whl_result = self.standard_whl_validator.validate(
             package_path, package_info
         )
 
         # Layer 2: MIRI Compliance Validation
-        logger.info("Running Layer 2: MIRI compliance validation")
+        logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_MIRI))
         miri_compliance_result = self.miri_compliance_validator.validate(
             package_path, package_info
         )
 
         # Layer 3: SDK Quality Assessment
-        logger.info("Running Layer 3: SDK quality assessment")
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_QUALITY)
+        )
         quality_assessment_result = self.quality_assessment_validator.validate(
             package_path, package_info
         )
 
         # Layer 4: Best Practices Validation
-        logger.info("Running Layer 4: Best practices validation")
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_BEST_PRACTICES)
+        )
         best_practices_result = self.best_practices_validator.validate(
             package_path, package_info
         )
@@ -480,7 +504,7 @@ class MIRILinter:
 
         # Check for build configuration files
         build_files = [
-            "pyproject.toml",
+            PYPROJECT_TOML_FILENAME,
             "setup.py",
             "setup.cfg",
             "Cargo.toml",  # Rust projects with Python bindings
@@ -502,7 +526,7 @@ class MIRILinter:
             return False
 
         config_files = [
-            "pyproject.toml",
+            PYPROJECT_TOML_FILENAME,
             "setup.py",
             "setup.cfg",
             "requirements.txt",
@@ -558,7 +582,7 @@ class MIRILinter:
             name=package_name,
             version=package_version,
             path=package_path,
-            package_type="installed_package",
+            package_type=PACKAGE_TYPE_INSTALLED,
             size_bytes=self._calculate_directory_size(package_path),
         )
 
@@ -591,7 +615,7 @@ class MIRILinter:
             name=name,
             version=version,
             path=wheel_path,
-            package_type="wheel",
+            package_type=PACKAGE_TYPE_WHEEL,
             size_bytes=wheel_path.stat().st_size,
         )
 
@@ -605,12 +629,12 @@ class MIRILinter:
             Package information extracted from source
         """
         # Try to find pyproject.toml first
-        pyproject_path = source_path / "pyproject.toml"
+        pyproject_path = source_path / PYPROJECT_TOML_FILENAME
         if pyproject_path.exists():
             return self._extract_from_pyproject(pyproject_path, source_path)
 
         # Fallback to setup.py
-        setup_path = source_path / "setup.py"
+        setup_path = source_path / SETUP_PY_FILENAME
         if setup_path.exists():
             return self._extract_from_setup_py(setup_path, source_path)
 
@@ -619,7 +643,7 @@ class MIRILinter:
             name=source_path.name,
             version="unknown",
             path=source_path,
-            package_type="source",
+            package_type=PACKAGE_TYPE_SOURCE,
             size_bytes=self._calculate_directory_size(source_path),
         )
 
@@ -647,7 +671,7 @@ class MIRILinter:
                     name=source_path.name,
                     version="unknown",
                     path=source_path,
-                    package_type="source",
+                    package_type=PACKAGE_TYPE_SOURCE,
                     size_bytes=self._calculate_directory_size(source_path),
                 )
 
@@ -663,7 +687,7 @@ class MIRILinter:
                 name=name,
                 version=version,
                 path=source_path,
-                package_type="source",
+                package_type=PACKAGE_TYPE_SOURCE,
                 size_bytes=self._calculate_directory_size(source_path),
             )
         except Exception as e:
@@ -672,7 +696,7 @@ class MIRILinter:
                 name=source_path.name,
                 version="unknown",
                 path=source_path,
-                package_type="source",
+                package_type=PACKAGE_TYPE_SOURCE,
                 size_bytes=self._calculate_directory_size(source_path),
             )
 
@@ -696,7 +720,7 @@ class MIRILinter:
             name=source_path.name,
             version="unknown",
             path=source_path,
-            package_type="source",
+            package_type=PACKAGE_TYPE_SOURCE,
             size_bytes=self._calculate_directory_size(source_path),
         )
 
@@ -854,7 +878,7 @@ class MIRILinter:
 
         elif rule.category == "security":
             # Security validation rules - always flag for installed packages
-            if package_info.package_type == "installed_package":
+            if package_info.package_type == PACKAGE_TYPE_INSTALLED:
                 issues.append(
                     ValidationIssue(
                         rule_code=rule.code,
@@ -870,7 +894,7 @@ class MIRILinter:
 
         elif rule.category == "wheel":
             # Wheel structure validation
-            if package_info.package_type == "wheel":
+            if package_info.package_type == PACKAGE_TYPE_WHEEL:
                 if package_info.size_bytes < 1000:
                     issues.append(
                         ValidationIssue(
@@ -884,7 +908,7 @@ class MIRILinter:
                             file_path=package_info.path,
                         )
                     )
-            elif package_info.package_type == "installed_package":
+            elif package_info.package_type == PACKAGE_TYPE_INSTALLED:
                 # Check wheel compliance for installed packages
                 issues.append(
                     ValidationIssue(

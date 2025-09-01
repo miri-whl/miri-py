@@ -10,6 +10,20 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict
 
+from ..constants.integrations import (
+    DEFAULT_TOOL_TIMEOUT,
+    RESULT_KEY_ERROR,
+    RESULT_KEY_ISSUES,
+    RESULT_KEY_OUTPUT,
+    RESULT_KEY_PASSED,
+    TOOL_CHECK_COMMAND,
+    TOOL_TWINE,
+    TWINE_CHECK_COMMAND,
+    TWINE_CHECK_ERROR_PATTERN,
+    TWINE_CHECK_SUCCESS_PATTERN,
+    TWINE_CHECK_WARNING_PATTERN,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,7 +49,7 @@ class TwineCheckIntegration:
         Sets up the integration but does not check tool availability until needed.
         Tool availability is cached after first check for performance.
         """
-        self.tool_name = "twine"
+        self.tool_name = TOOL_TWINE
         self._available = None
 
     def is_available(self) -> bool:
@@ -83,25 +97,25 @@ class TwineCheckIntegration:
         Example:
             >>> integration = TwineCheckIntegration()
             >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result["passed"]:
+            >>> if result[RESULT_KEY_PASSED]:
             ...     print("Metadata validation passed!")
             >>> else:
             ...     print(f"Metadata issues: {result['issues']}")
         """
         if not self.is_available():
             return {
-                "passed": False,
-                "error": "twine not available",
-                "issues": ["Tool not installed"],
+                RESULT_KEY_PASSED: False,
+                RESULT_KEY_ERROR: "twine not available",
+                RESULT_KEY_ISSUES: ["Tool not installed"],
             }
 
         try:
             # Run twine check
             result = subprocess.run(
-                [self.tool_name, "check", str(wheel_path)],
+                [self.tool_name, TWINE_CHECK_COMMAND, str(wheel_path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=DEFAULT_TOOL_TIMEOUT,
             )
 
             # Parse results
@@ -114,7 +128,10 @@ class TwineCheckIntegration:
                 for line in lines:
                     if line.strip() and "PASSED" not in line:
                         # Skip the "Checking..." lines and success messages
-                        if not line.startswith("Checking") and line.strip():
+                        if (
+                            not line.startswith(TWINE_CHECK_SUCCESS_PATTERN)
+                            and line.strip()
+                        ):
                             issues.append(line.strip())
 
             if result.stderr:
@@ -125,18 +142,18 @@ class TwineCheckIntegration:
                         issues.append(f"Error: {line.strip()}")
 
             return {
-                "passed": passed,
-                "issues": issues,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
+                RESULT_KEY_PASSED: passed,
+                RESULT_KEY_ISSUES: issues,
+                RESULT_KEY_OUTPUT: result.stdout,
+                RESULT_KEY_ERROR: result.stderr,
                 "returncode": result.returncode,
             }
 
         except subprocess.TimeoutExpired:
             logger.warning("twine check timed out")
             return {
-                "passed": False,
-                "error": "Tool timed out",
+                RESULT_KEY_PASSED: False,
+                RESULT_KEY_ERROR: "Tool timed out",
                 "issues": ["Validation timed out after 30 seconds"],
             }
         except Exception as e:

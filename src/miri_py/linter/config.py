@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 
+from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
+from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
 from .scoring import ScoringFactory
 
 
@@ -18,13 +20,13 @@ class LinterConfig(BaseModel):
 
     # Scoring configuration
     scoring_method: str = Field(
-        default="package_quality_balanced",
+        default=DEFAULT_SCORING_METHOD,
         description="Scoring method to use for calculating overall scores",
     )
 
     # Validation settings
     enable_external_tools: bool = Field(
-        default=True,
+        default=DEFAULT_ENABLE_EXTERNAL_TOOLS,
         description="Whether to use external validation tools when available",
     )
 
@@ -78,10 +80,10 @@ class LinterConfig(BaseModel):
         methods = ScoringFactory.get_available_methods()
 
         # Add preset descriptions
-        presets = {
-            "package_quality_strict": "Package Quality (Strict)",
-            "package_quality_balanced": "Package Quality (Balanced)",
-            "package_quality_lenient": "Package Quality (Lenient)",
+        presets = SCORING_METHOD_DISPLAY_NAMES.copy()
+
+        # Add additional presets not in constants
+        additional_presets = {
             "nist_compliance": "NIST Compliance Framework",
             "iso27001_audit": "ISO 27001 Audit",
             "devops_monitoring": "DevOps Monitoring",
@@ -89,6 +91,7 @@ class LinterConfig(BaseModel):
             "financial_risk": "Financial Risk Assessment",
             "safety_critical": "Safety-Critical Systems",
         }
+        presets.update(additional_presets)
 
         return {**methods, **presets}
 

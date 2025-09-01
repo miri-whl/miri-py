@@ -9,5 +9,8 @@
         "statusBar.foreground": "#FFFFFF",
         "activityBar.background": "#28A74520",
         "sideBar.background": "#28A74510"
-    }
+    },
+    "cSpell.words": [
+        "MIRI"
+    ]
 }
