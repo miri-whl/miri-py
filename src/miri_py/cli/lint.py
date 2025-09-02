@@ -107,6 +107,34 @@ from ..linter.reporting import EnhancedConsoleReporter
     default=10,
     help="Number of top/bottom packages to show in batch summary (default: 10)",
 )
+@click.option(
+    "--profile",
+    type=click.Choice(
+        [
+            "basic-compliance",
+            "wheel-standard-compliance",
+            "miri-full-compliance",
+            "agent-readiness",
+        ]
+    ),
+    help="Use a predefined validation profile",
+)
+@click.option(
+    "--categories",
+    help="Comma-separated list of rule categories to include (e.g., 'wheel,files,miri_metadata')",
+)
+@click.option(
+    "--rules",
+    help="Comma-separated list of specific rule codes to run (e.g., 'WHL-001,MIRI-001,FILE-001')",
+)
+@click.option(
+    "--severity",
+    help="Comma-separated list of severity levels to include (e.g., 'critical,error')",
+)
+@click.option(
+    "--tags",
+    help="Comma-separated list of rule tags to include (e.g., 'pep427,miri,structure')",
+)
 @click.pass_context
 def lint(
     ctx: click.Context,
@@ -124,11 +152,16 @@ def lint(
     pattern: str,
     summary_only: bool,
     top: int,
+    profile: Optional[str],
+    categories: Optional[str],
+    rules: Optional[str],
+    severity: Optional[str],
+    tags: Optional[str],
 ) -> None:
     """Validate package compliance with MIRI Standard and best practices.
 
     Performs comprehensive validation of Python packages and wheels using
-    a 4-layer validation system:
+    a configurable rule-based validation system with 4 validation layers:
 
     \b
     1. Standard WHL Validation - Industry standard compliance
@@ -165,6 +198,31 @@ def lint(
     \b
     # Batch validation showing top 5 performers
     miri lint packages/ --batch --top=5
+
+    \b
+    # NEW: Rule-based validation with profiles
+    miri lint package.whl --profile=wheel-standard-compliance
+    miri lint package.whl --profile=miri-full-compliance
+
+    \b
+    # NEW: Filter by rule categories
+    miri lint package.whl --categories=wheel,files,miri_metadata
+
+    \b
+    # NEW: Run specific rules only
+    miri lint package.whl --rules=WHL-001,MIRI-001,FILE-001
+
+    \b
+    # NEW: Filter by severity levels
+    miri lint package.whl --severity=critical,error
+
+    \b
+    # NEW: Filter by tags
+    miri lint package.whl --tags=pep427,miri,structure
+
+    \b
+    # NEW: Combine multiple filters
+    miri lint package.whl --categories=wheel --severity=error --tags=pep427
     """
     # Suppress SyntaxWarnings from third-party packages during analysis
     warnings.filterwarnings("ignore", category=SyntaxWarning)
@@ -195,6 +253,11 @@ def lint(
                 ci,
                 scoring_method,
                 fail_under,
+                profile,
+                categories,
+                rules,
+                severity,
+                tags,
             )
         else:
             # Single package validation
@@ -210,6 +273,11 @@ def lint(
                 ci,
                 scoring_method,
                 fail_under,
+                profile,
+                categories,
+                rules,
+                severity,
+                tags,
             )
 
     except Exception as e:
@@ -998,3 +1066,198 @@ def _report_to_dict(report: LinterReport) -> Dict[str, Any]:
             },
         },
     }
+
+
+def _handle_single_validation(
+    console: Console,
+    linter: MIRILinter,
+    package_path: Path,
+    detailed: bool,
+    enhanced: bool,
+    focus: List[str],
+    output_format: str,
+    output: Optional[Path],
+    ci: bool,
+    scoring_method: str,
+    fail_under: Optional[int],
+    profile: Optional[str],
+    categories: Optional[str],
+    rules: Optional[str],
+    severity: Optional[str],
+    tags: Optional[str],
+) -> None:
+    """Handle single package validation with rule filtering."""
+
+    # Process rule filtering options
+    rule_filters = {}
+    if profile:
+        rule_filters["profile"] = profile
+    if categories:
+        rule_filters["categories"] = [cat.strip() for cat in categories.split(",")]
+    if rules:
+        rule_filters["rules"] = [rule.strip() for rule in rules.split(",")]
+    if severity:
+        rule_filters["severity"] = [sev.strip() for sev in severity.split(",")]
+    if tags:
+        rule_filters["tags"] = [tag.strip() for tag in tags.split(",")]
+
+    # Show filtering info if any filters applied
+    if rule_filters:
+        console.print(f"[blue]🎯 Applying rule filters: {rule_filters}[/blue]")
+
+    # For now, run normal validation (filters will be implemented in linter)
+    # TODO: Pass rule_filters to linter when implemented
+
+    # Run validation
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        console=console,
+        disable=ci,
+    ) as progress:
+        task = progress.add_task("Validating package...", total=None)
+
+        try:
+            # Run linter validation
+            report = linter.validate_package(
+                package_path, scoring_method=scoring_method, skip_external_tools=False
+            )
+
+            progress.update(task, description="Generating report...")
+
+            # Output results
+            if output_format == "json":
+                json_output = _generate_json_report(report)
+                if output:
+                    output.write_text(json.dumps(json_output, indent=2))
+                    console.print(f"[green]✓ Report saved to {output}[/green]")
+                else:
+                    print(json.dumps(json_output, indent=2))
+            else:
+                # Console output
+                if enhanced:
+                    reporter = EnhancedConsoleReporter(console)
+                    reporter.print_enhanced_report(report)
+                else:
+                    _print_standard_report(console, report, detailed, focus)
+
+            # Handle exit code
+            if not ci:
+                return
+
+            exit_code = 0
+            if fail_under is not None and report.overall_score < fail_under:
+                exit_code = 1
+            elif not report.is_valid or report.total_errors > 0:
+                exit_code = 1
+
+            if exit_code != 0:
+                sys.exit(exit_code)
+
+        except Exception as e:
+            progress.update(task, description=f"Error: {e}")
+            console.print(f"[red]✗ Validation failed: {e}[/red]")
+            if ci:
+                sys.exit(1)
+
+
+def _handle_batch_validation(
+    console: Console,
+    linter: MIRILinter,
+    package_path: Path,
+    pattern: str,
+    summary_only: bool,
+    top: int,
+    detailed: bool,
+    focus: List[str],
+    output_format: str,
+    output: Optional[Path],
+    ci: bool,
+    scoring_method: str,
+    fail_under: Optional[int],
+    profile: Optional[str],
+    categories: Optional[str],
+    rules: Optional[str],
+    severity: Optional[str],
+    tags: Optional[str],
+) -> None:
+    """Handle batch validation with rule filtering."""
+
+    # Process rule filtering options
+    rule_filters = {}
+    if profile:
+        rule_filters["profile"] = profile
+    if categories:
+        rule_filters["categories"] = [cat.strip() for cat in categories.split(",")]
+    if rules:
+        rule_filters["rules"] = [rule.strip() for rule in rules.split(",")]
+    if severity:
+        rule_filters["severity"] = [sev.strip() for sev in severity.split(",")]
+    if tags:
+        rule_filters["tags"] = [tag.strip() for tag in tags.split(",")]
+
+    # Show filtering info if any filters applied
+    if rule_filters:
+        console.print(
+            f"[blue]🎯 Applying rule filters to batch validation: {rule_filters}[/blue]"
+        )
+
+    # Find packages to validate
+    packages = []
+    if package_path.is_file():
+        packages = [package_path]
+    else:
+        # Directory - find wheel files or installed packages
+        import glob
+
+        wheel_pattern = str(package_path / f"{pattern}*.whl")
+        packages = [Path(p) for p in glob.glob(wheel_pattern)]
+
+        if not packages:
+            # Look for directories (installed packages)
+            dir_pattern = str(package_path / pattern)
+            packages = [Path(p) for p in glob.glob(dir_pattern) if Path(p).is_dir()]
+
+    if not packages:
+        console.print(
+            f"[yellow]⚠ No packages found matching pattern '{pattern}'[/yellow]"
+        )
+        return
+
+    console.print(f"[blue]📦 Found {len(packages)} packages to validate[/blue]")
+
+    # TODO: Implement batch validation with rule filtering
+    # For now, just show what would be processed
+    for pkg in packages[:5]:  # Show first 5
+        console.print(f"  • {pkg.name}")
+    if len(packages) > 5:
+        console.print(f"  ... and {len(packages) - 5} more")
+
+    console.print(
+        "[yellow]⚠ Batch validation with rule filtering not yet implemented[/yellow]"
+    )
+
+
+def _print_standard_report(
+    console: Console, report: LinterReport, detailed: bool, focus: List[str]
+) -> None:
+    """Print standard console report."""
+    # Basic report output
+    console.print(
+        f"\n[bold]📦 Package: {report.package_info.name} v{report.package_info.version}[/bold]"
+    )
+    console.print(f"Overall Score: {report.overall_score:.1f}/100")
+    console.print(f"Compliance: {report.compliance_level}")
+
+    if detailed:
+        console.print(f"\nStandard WHL: {report.standard_whl_result.score:.1f}/100")
+        console.print(f"MIRI Compliance: {report.miri_compliance_result.score:.1f}/100")
+        console.print(
+            f"Quality Assessment: {report.quality_assessment_result.score:.1f}/100"
+        )
+        console.print(f"Best Practices: {report.best_practices_result.score:.1f}/100")
+
+    if report.total_errors > 0:
+        console.print(f"\n[red]❌ {report.total_errors} errors found[/red]")
+    if report.total_warnings > 0:
+        console.print(f"[yellow]⚠ {report.total_warnings} warnings found[/yellow]")

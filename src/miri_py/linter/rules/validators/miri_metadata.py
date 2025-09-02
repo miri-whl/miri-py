@@ -1,0 +1,373 @@
+"""MIRI metadata validator for rule engine.
+
+Validates MIRI Standard metadata files and compliance.
+"""
+
+import json
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, List
+
+from ..models import ValidationIssue
+
+
+class MiriMetadataValidator:
+    """Validates MIRI Standard metadata files and compliance."""
+
+    def __init__(self, config: Dict[str, Any] = None):
+        """Initialize the MIRI metadata validator.
+
+        Args:
+            config: Validator configuration
+        """
+        self.config = config or {}
+
+    def validate(
+        self,
+        package_path: Path,
+        package_info: Dict[str, Any],
+        config: Dict[str, Any] = None,
+    ) -> List[ValidationIssue]:
+        """Validate MIRI metadata in a package.
+
+        Args:
+            package_path: Path to package file or directory
+            package_info: Package information
+            config: Rule-specific configuration
+
+        Returns:
+            List of validation issues
+        """
+        issues = []
+        rule_config = {**self.config, **(config or {})}
+        check_type = rule_config.get("check_type", "unknown")
+
+        if check_type == "manifest_exists":
+            issues.extend(self._check_manifest_exists(package_path, rule_config))
+        elif check_type == "patterns_exists":
+            issues.extend(self._check_patterns_exists(package_path, rule_config))
+        elif check_type == "migration_guide_exists":
+            issues.extend(
+                self._check_migration_guide_exists(
+                    package_path, package_info, rule_config
+                )
+            )
+
+        return issues
+
+    def _check_manifest_exists(
+        self, package_path: Path, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Check if MIRI sdk-manifest.json exists."""
+        issues = []
+        required_file = config.get("required_file", "sdk-manifest.json")
+
+        if package_path.suffix == ".whl":
+            issues.extend(
+                self._check_file_in_wheel(package_path, required_file, config)
+            )
+        elif package_path.is_dir():
+            issues.extend(
+                self._check_file_in_directory(package_path, required_file, config)
+            )
+
+        return issues
+
+    def _check_patterns_exists(
+        self, package_path: Path, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Check if usage-patterns.json exists."""
+        issues = []
+        required_file = config.get("required_file", "usage-patterns.json")
+
+        if package_path.suffix == ".whl":
+            issues.extend(
+                self._check_file_in_wheel(package_path, required_file, config)
+            )
+        elif package_path.is_dir():
+            issues.extend(
+                self._check_file_in_directory(package_path, required_file, config)
+            )
+
+        return issues
+
+    def _check_migration_guide_exists(
+        self, package_path: Path, package_info: Dict[str, Any], config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Check if migration guide exists for major versions."""
+        issues = []
+
+        # Check if migration guide is required based on version
+        min_version = config.get("require_for_major_version", "2.0.0")
+        package_version = package_info.get("version", "1.0.0")
+
+        try:
+            # Parse versions (simplified - just check major version)
+            package_major = int(package_version.split(".")[0])
+            min_major = int(min_version.split(".")[0])
+
+            if package_major >= min_major:
+                required_file = config.get("required_file", "migration-guide.json")
+
+                if package_path.suffix == ".whl":
+                    issues.extend(
+                        self._check_file_in_wheel(package_path, required_file, config)
+                    )
+                elif package_path.is_dir():
+                    issues.extend(
+                        self._check_file_in_directory(
+                            package_path, required_file, config
+                        )
+                    )
+
+        except (ValueError, IndexError):
+            # If we can't parse version, skip this check
+            pass
+
+        return issues
+
+    def _check_file_in_wheel(
+        self, wheel_path: Path, filename: str, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Check if file exists in wheel archive."""
+        issues = []
+
+        try:
+            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
+                file_list = wheel_zip.namelist()
+
+                # Look for the file in the wheel
+                found = any(f.endswith(filename) or f == filename for f in file_list)
+
+                if not found:
+                    issues.append(
+                        ValidationIssue(
+                            rule_code=config.get("rule_code", "MIRI-001"),
+                            rule_name=config.get("rule_name", "MIRI File Present"),
+                            category=config.get("category", "miri_metadata"),
+                            severity=config.get("severity", "error"),
+                            message=f"Package is missing required MIRI file: {filename}",
+                            file_path=str(wheel_path),
+                            line_number=None,
+                            column_number=None,
+                            context={
+                                "required_file": filename,
+                                "found_files": file_list[:10],
+                            },
+                        )
+                    )
+                else:
+                    # Validate file content if it exists
+                    issues.extend(
+                        self._validate_miri_file_content(wheel_zip, filename, config)
+                    )
+
+        except zipfile.BadZipFile:
+            # Already handled in other validators
+            pass
+
+        return issues
+
+    def _check_file_in_directory(
+        self, dir_path: Path, filename: str, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Check if file exists in directory."""
+        issues = []
+
+        # Look for the file in the directory and subdirectories
+        found_files = list(dir_path.rglob(filename))
+
+        if not found_files:
+            issues.append(
+                ValidationIssue(
+                    rule_code=config.get("rule_code", "MIRI-001"),
+                    rule_name=config.get("rule_name", "MIRI File Present"),
+                    category=config.get("category", "miri_metadata"),
+                    severity=config.get("severity", "error"),
+                    message=f"Package is missing required MIRI file: {filename}",
+                    file_path=str(dir_path),
+                    line_number=None,
+                    column_number=None,
+                    context={"required_file": filename},
+                )
+            )
+        else:
+            # Validate file content if it exists
+            for file_path in found_files[:1]:  # Check first occurrence
+                issues.extend(
+                    self._validate_miri_file_content_from_path(file_path, config)
+                )
+
+        return issues
+
+    def _validate_miri_file_content(
+        self, wheel_zip: zipfile.ZipFile, filename: str, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate MIRI file content from wheel."""
+        issues = []
+
+        try:
+            # Find the file in the wheel
+            matching_files = [f for f in wheel_zip.namelist() if f.endswith(filename)]
+
+            if matching_files:
+                file_content = wheel_zip.read(matching_files[0]).decode("utf-8")
+                issues.extend(
+                    self._validate_json_content(filename, file_content, config)
+                )
+
+        except Exception as e:
+            issues.append(
+                ValidationIssue(
+                    rule_code=config.get("rule_code", "MIRI-001"),
+                    rule_name=config.get("rule_name", "MIRI File Present"),
+                    category=config.get("category", "miri_metadata"),
+                    severity="warning",
+                    message=f"Failed to validate {filename} content: {e}",
+                    file_path=(
+                        str(wheel_zip.filename)
+                        if hasattr(wheel_zip, "filename")
+                        else "wheel"
+                    ),
+                    line_number=None,
+                    column_number=None,
+                    context={"filename": filename},
+                )
+            )
+
+        return issues
+
+    def _validate_miri_file_content_from_path(
+        self, file_path: Path, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate MIRI file content from file path."""
+        issues = []
+
+        try:
+            content = file_path.read_text(encoding="utf-8")
+            issues.extend(self._validate_json_content(file_path.name, content, config))
+
+        except Exception as e:
+            issues.append(
+                ValidationIssue(
+                    rule_code=config.get("rule_code", "MIRI-001"),
+                    rule_name=config.get("rule_name", "MIRI File Present"),
+                    category=config.get("category", "miri_metadata"),
+                    severity="warning",
+                    message=f"Failed to validate {file_path.name} content: {e}",
+                    file_path=str(file_path),
+                    line_number=None,
+                    column_number=None,
+                    context={"filename": file_path.name},
+                )
+            )
+
+        return issues
+
+    def _validate_json_content(
+        self, filename: str, content: str, config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate JSON content of MIRI files."""
+        issues = []
+
+        try:
+            # Parse JSON to ensure it's valid
+            data = json.loads(content)
+
+            # Basic validation for MIRI files
+            if filename == "sdk-manifest.json":
+                issues.extend(self._validate_manifest_structure(data, config))
+            elif filename == "usage-patterns.json":
+                issues.extend(self._validate_patterns_structure(data, config))
+            elif filename == "migration-guide.json":
+                issues.extend(self._validate_migration_structure(data, config))
+
+        except json.JSONDecodeError as e:
+            issues.append(
+                ValidationIssue(
+                    rule_code=config.get("rule_code", "MIRI-001"),
+                    rule_name=config.get("rule_name", "MIRI File Present"),
+                    category=config.get("category", "miri_metadata"),
+                    severity="error",
+                    message=f"{filename} contains invalid JSON: {e}",
+                    file_path=filename,
+                    line_number=getattr(e, "lineno", None),
+                    column_number=getattr(e, "colno", None),
+                    context={"filename": filename},
+                )
+            )
+
+        return issues
+
+    def _validate_manifest_structure(
+        self, data: Dict[str, Any], config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate sdk-manifest.json structure."""
+        issues = []
+
+        required_fields = ["name", "version", "capabilities"]
+        for field in required_fields:
+            if field not in data:
+                issues.append(
+                    ValidationIssue(
+                        rule_code=config.get("rule_code", "MIRI-001"),
+                        rule_name=config.get("rule_name", "MIRI Manifest Present"),
+                        category=config.get("category", "miri_metadata"),
+                        severity="warning",
+                        message=f"sdk-manifest.json is missing required field: {field}",
+                        file_path="sdk-manifest.json",
+                        line_number=None,
+                        column_number=None,
+                        context={"missing_field": field},
+                    )
+                )
+
+        return issues
+
+    def _validate_patterns_structure(
+        self, data: Dict[str, Any], config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate usage-patterns.json structure."""
+        issues = []
+
+        if "patterns" not in data:
+            issues.append(
+                ValidationIssue(
+                    rule_code=config.get("rule_code", "MIRI-002"),
+                    rule_name=config.get("rule_name", "Usage Patterns Documented"),
+                    category=config.get("category", "miri_patterns"),
+                    severity="warning",
+                    message='usage-patterns.json is missing "patterns" field',
+                    file_path="usage-patterns.json",
+                    line_number=None,
+                    column_number=None,
+                    context={},
+                )
+            )
+
+        return issues
+
+    def _validate_migration_structure(
+        self, data: Dict[str, Any], config: Dict[str, Any]
+    ) -> List[ValidationIssue]:
+        """Validate migration-guide.json structure."""
+        issues = []
+
+        required_fields = ["from_version", "to_version", "breaking_changes"]
+        for field in required_fields:
+            if field not in data:
+                issues.append(
+                    ValidationIssue(
+                        rule_code=config.get("rule_code", "MIRI-004"),
+                        rule_name=config.get("rule_name", "Migration Guide Available"),
+                        category=config.get("category", "miri_metadata"),
+                        severity="warning",
+                        message=f"migration-guide.json is missing required field: {field}",
+                        file_path="migration-guide.json",
+                        line_number=None,
+                        column_number=None,
+                        context={"missing_field": field},
+                    )
+                )
+
+        return issues

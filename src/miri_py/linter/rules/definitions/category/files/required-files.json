@@ -18,7 +18,7 @@
       "pep_url": "https://peps.python.org/pep-0566/#description",
       "applies_to": ["wheel", "source", "installed_package"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-002",
@@ -33,7 +33,7 @@
       "pep_url": "https://peps.python.org/pep-0566/#license",
       "applies_to": ["wheel", "source", "installed_package"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-003",
@@ -48,7 +48,7 @@
       "pep_url": "https://keepachangelog.com/",
       "applies_to": ["wheel", "source", "installed_package"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-004",
@@ -63,7 +63,7 @@
       "pep_url": "https://peps.python.org/pep-0517/",
       "applies_to": ["source"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-005",
@@ -78,7 +78,7 @@
       "pep_url": "https://peps.python.org/pep-0621/",
       "applies_to": ["source"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-006",
@@ -93,7 +93,7 @@
       "pep_url": "https://docs.python.org/3/reference/import.html#packages",
       "applies_to": ["wheel", "source", "installed_package"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-007",
@@ -108,7 +108,7 @@
       "pep_url": "https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#documentation",
       "applies_to": ["source"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     },
     {
       "code": "FILE-008",
@@ -123,7 +123,7 @@
       "pep_url": "https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#testing",
       "applies_to": ["source"],
       "enabled": true,
-      "validator_class": "FileExistenceValidator"
+      "validator_class": "miri_py.linter.rules.validators.FileExistenceValidator"
     }
   ]
 }

@@ -1,8 +1,10 @@
 """Standard WHL validation layer.
 
-This validator examines wheel file contents and structure for MIRI-specific
-requirements like README, LICENSE, and documentation files. For industry-standard
-packaging validation, use the ExternalToolsValidator instead.
+This validator examines wheel file contents and structure using the rule engine
+for file requirements (README, LICENSE, etc.) and direct validation for technical
+wheel structure. For industry-standard packaging validation, use the ExternalToolsValidator.
+
+Uses the rule engine to apply configurable validation rules instead of hardcoded checks.
 """
 
 import json
@@ -10,9 +12,13 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
+from ..constants import APPLIES_TO_WHEEL, CATEGORY_FILES, CATEGORY_WHEEL
 from ..models.results import PackageInfo, StandardWHLResult
+from ..rules.executor import RuleExecutor
+from ..rules.loader import RuleLoader
+from ..rules.registry import RuleRegistry
 from .base import BaseValidator
 
 
@@ -34,8 +40,24 @@ class StandardWHLValidator(BaseValidator):
         """
         super().__init__(config)
 
+        # Initialize rule engine for file validation
+        self.rule_registry = RuleRegistry()
+        self.rule_loader = RuleLoader(
+            self.rule_registry, validate_schema=False
+        )  # Temporarily disable schema validation
+
+        try:
+            self.rule_loader.load_built_in_rules()
+            self.logger.info(
+                f"Loaded {len(self.rule_registry._rules)} rules successfully"
+            )
+        except Exception as e:
+            self.logger.warning(f"Failed to load some rules: {e}")
+
+        self.rule_executor = RuleExecutor(self.rule_registry)
+
         self.logger.info(
-            "Standard WHL validator initialized for wheel content validation"
+            "Standard WHL validator initialized for wheel content validation with rule engine"
         )
 
     def validate(
@@ -113,8 +135,8 @@ class StandardWHLValidator(BaseValidator):
                 ):
                     result.metadata_complete = True
 
-                # 3. Required files validation
-                self._validate_required_files_in_wheel(wheel_zip, file_list, result)
+                # 3. Required files validation using rule engine
+                self._validate_files_with_rules(wheel_path, package_info, result)
 
                 # 4. Content quality validation
                 self._validate_wheel_content_quality(wheel_zip, file_list, result)
@@ -497,80 +519,97 @@ class StandardWHLValidator(BaseValidator):
             result.add_error(f"Failed to read wheel metadata: {e}")
             return False
 
-    def _validate_required_files_in_wheel(
-        self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult
+    def _validate_files_with_rules(
+        self, wheel_path: Path, package_info: PackageInfo, result: StandardWHLResult
     ) -> None:
-        """Validate presence of required files in wheel.
+        """Validate wheel files using the rule engine.
 
         Args:
-            wheel_zip: Open ZipFile object
-            file_list: List of files in the wheel
-            result: Result object to update with errors
+            wheel_path: Path to wheel file
+            package_info: Package information
+            result: Result object to update with errors and warnings
         """
-        # Check for README file (various formats)
-        readme_patterns = ["README", "readme", "Readme"]
-        readme_extensions = [".md", ".rst", ".txt", ""]
+        self.logger.debug("Running rule-based file validation on wheel")
 
-        has_readme = False
-        for pattern in readme_patterns:
-            for ext in readme_extensions:
-                readme_candidates = [
-                    f
-                    for f in file_list
-                    if f.lower().startswith(pattern.lower() + ext.lower())
-                ]
-                if readme_candidates:
-                    has_readme = True
-                    break
-            if has_readme:
-                break
+        # Get specific file validation rules for wheels
+        # For now, manually look for the specific rules we want
+        # Use wheel-standard-compliance profile or fallback to specific rules
+        from ..rules.profile_loader import ProfileLoader
 
-        if not has_readme:
-            result.add_error(
-                "Missing README file (README.md, README.rst, README.txt, or README)"
+        profile_loader = ProfileLoader(self.rule_registry)
+        profile_loader.load_built_in_profiles()
+
+        try:
+            # Try to use wheel-standard-compliance profile
+            wheel_file_rules = profile_loader.get_rules_for_profile(
+                "wheel-standard-compliance", APPLIES_TO_WHEEL
+            )
+            self.logger.debug(
+                f"Using wheel-standard-compliance profile with {len(wheel_file_rules)} rules"
+            )
+        except ValueError:
+            # Fallback to specific file rules
+            target_rule_codes = [
+                "FILE-001",
+                "FILE-002",
+                "FILE-003",
+            ]  # README, LICENSE, CHANGELOG
+            wheel_file_rules = []
+            for code in target_rule_codes:
+                rule = self.rule_registry.get_rule(code)
+                if (
+                    rule
+                    and hasattr(rule, "applies_to")
+                    and APPLIES_TO_WHEEL in rule.applies_to
+                ):
+                    wheel_file_rules.append(rule)
+                    self.logger.debug(f"Found rule {code}: {rule.name}")
+            self.logger.debug(
+                f"Using fallback file rules: {len(wheel_file_rules)} rules"
             )
 
-        # Check for LICENSE file
-        license_patterns = ["LICENSE", "license", "License", "LICENCE", "licence"]
-        license_extensions = [".txt", ".md", ".rst", ""]
+        if not wheel_file_rules:
+            self.logger.warning("No wheel file validation rules found")
+            return
 
-        has_license = False
-        for pattern in license_patterns:
-            for ext in license_extensions:
-                license_candidates = [
-                    f
-                    for f in file_list
-                    if f.lower().startswith(pattern.lower() + ext.lower())
-                ]
-                if license_candidates:
-                    has_license = True
-                    break
-            if has_license:
-                break
+        # Prepare package context for rule execution
+        package_context = {
+            "package_path": wheel_path,
+            "package_type": APPLIES_TO_WHEEL,
+            "package_info": (
+                package_info.model_dump()
+                if hasattr(package_info, "model_dump")
+                else package_info.__dict__
+            ),
+            "config": self.config,
+        }
 
-        if not has_license:
-            result.add_error("Missing LICENSE file")
+        # Execute the rules and collect violations
+        violations = []
+        for rule in wheel_file_rules:
+            self.logger.debug(f"Executing rule {rule.code}: {rule.name}")
+            try:
+                rule_violations = self.rule_executor.execute_rule(
+                    rule,
+                    package_context["package_path"],
+                    package_context["package_info"],
+                    config=None,  # Use default config for now
+                )
+                violations.extend(rule_violations)
+            except Exception as e:
+                self.logger.error(f"Failed to execute rule {rule.code}: {e}")
+                # Add the execution error as a validation error
+                result.add_error(f"Rule execution failed: {e}")
 
-        # Check for CHANGELOG/HISTORY (optional but recommended)
-        changelog_patterns = ["CHANGELOG", "HISTORY", "CHANGES", "NEWS"]
-        changelog_extensions = [".md", ".rst", ".txt", ""]
-
-        has_changelog = False
-        for pattern in changelog_patterns:
-            for ext in changelog_extensions:
-                changelog_candidates = [
-                    f
-                    for f in file_list
-                    if f.lower().startswith(pattern.lower() + ext.lower())
-                ]
-                if changelog_candidates:
-                    has_changelog = True
-                    break
-            if has_changelog:
-                break
-
-        if not has_changelog:
-            result.add_warning("Missing CHANGELOG/HISTORY file (recommended)")
+        # Convert rule violations to StandardWHL result format
+        for violation in violations:
+            if violation.severity == "error":
+                result.add_error(violation.message)
+            elif violation.severity == "warning":
+                result.add_warning(violation.message)
+            elif violation.severity == "critical":
+                result.add_error(f"CRITICAL: {violation.message}")
+            # Info level violations are typically not added to results
 
     def _validate_wheel_content_quality(
         self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult

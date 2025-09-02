@@ -8,7 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class RuleSeverity(StrEnum):
@@ -107,11 +107,9 @@ class Rule(BaseModel):
         default_factory=list, description="Additional tags for filtering"
     )
 
-    class Config:
-        """Pydantic configuration."""
-
-        extra = "forbid"
-        use_enum_values = True
+    model_config = ConfigDict(
+        validate_assignment=True, extra="forbid", use_enum_values=True
+    )
 
 
 class ValidationIssue(BaseModel):
@@ -147,11 +145,9 @@ class ValidationIssue(BaseModel):
         False, description="Whether this issue can be auto-fixed"
     )
 
-    class Config:
-        """Pydantic configuration."""
-
-        extra = "forbid"
-        use_enum_values = True
+    model_config = ConfigDict(
+        validate_assignment=True, extra="forbid", use_enum_values=True
+    )
 
 
 class RuleSet(BaseModel):
@@ -175,10 +171,9 @@ class RuleSet(BaseModel):
     pep_reference: Optional[str] = Field(None, description="Related PEP reference")
     pep_url: Optional[str] = Field(None, description="PEP URL")
 
-    class Config:
-        """Pydantic configuration."""
-
-        extra = "ignore"  # Allow extra fields for flexibility
+    model_config = ConfigDict(
+        validate_assignment=True, extra="ignore"  # Allow extra fields for flexibility
+    )
 
 
 class RuleConfig(BaseModel):
@@ -215,8 +210,6 @@ class RuleConfig(BaseModel):
         default_factory=list, description="File patterns to exclude"
     )
 
-    class Config:
-        """Pydantic configuration."""
-
-        extra = "forbid"
-        use_enum_values = True
+    model_config = ConfigDict(
+        validate_assignment=True, extra="forbid", use_enum_values=True
+    )

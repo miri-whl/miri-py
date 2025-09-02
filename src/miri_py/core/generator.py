@@ -162,7 +162,7 @@ class MetadataGenerator:
 
         # Build manifest
         manifest = self.manifest_builder.build_manifest(
-            package_info=package_info.dict(),
+            package_info=package_info.model_dump(),
             api_index=api_index,
             include_complexity=include_complexity,
         )

@@ -192,6 +192,12 @@ class RuleExecutor:
         # Start with rule's default config
         rule_config = rule.validator_config.copy()
 
+        # Always include rule identification in config
+        rule_config["rule_code"] = rule.code
+        rule_config["rule_name"] = rule.name
+        rule_config["severity"] = rule.severity
+        rule_config["category"] = rule.category
+
         # Apply global config overrides
         if config and rule.code in config.rule_configs:
             rule_config.update(config.rule_configs[rule.code])

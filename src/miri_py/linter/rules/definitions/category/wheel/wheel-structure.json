@@ -1,0 +1,91 @@
+{
+  "name": "Wheel Structure Validation Rules",
+  "version": "1.0.0",
+  "description": "Rules for validating wheel file internal structure and content quality",
+  "category": "wheel",
+  "applies_to": ["wheel"],
+  "author": "MIRI Standards Team",
+  "created": "2024-01-15",
+  "rules": [
+    {
+      "code": "WHL-001",
+      "name": "Valid Wheel ZIP Structure",
+      "category": "wheel",
+      "severity": "critical",
+      "applies_to": ["wheel"],
+      "tags": ["structure", "format", "pep427"],
+      "pep_reference": "PEP 427",
+      "pep_section": "File Format",
+      "pep_url": "https://peps.python.org/pep-0427/#file-format",
+      "short_message": "Wheel file must be a valid ZIP archive",
+      "long_message": "The wheel file must be a valid ZIP archive that can be opened and read. Corrupted or invalid ZIP files cannot be installed.",
+      "fix_message": "Rebuild the wheel using a proper build tool like 'python -m build' or 'pip wheel'",
+      "enabled": true,
+      "configurable": false,
+      "auto_fixable": false,
+      "validator_class": "miri_py.linter.rules.validators.WheelStructureValidator",
+      "validator_config": {
+        "check_type": "zip_integrity"
+      }
+    },
+    {
+      "code": "WHL-002",
+      "name": "Wheel Metadata Directory Present",
+      "category": "wheel",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["structure", "metadata", "pep427"],
+      "pep_reference": "PEP 427",
+      "pep_section": "File Contents",
+      "pep_url": "https://peps.python.org/pep-0427/#file-contents",
+      "short_message": "Wheel must contain a .dist-info directory",
+      "long_message": "Every wheel must contain exactly one .dist-info directory containing package metadata. This directory is essential for package installation and management.",
+      "fix_message": "Ensure your build process creates the .dist-info directory. Check your pyproject.toml or setup.py configuration.",
+      "enabled": true,
+      "configurable": false,
+      "auto_fixable": false,
+      "validator_class": "miri_py.linter.rules.validators.WheelStructureValidator",
+      "validator_config": {
+        "check_type": "dist_info_directory"
+      }
+    },
+    {
+      "code": "WHL-003",
+      "name": "Wheel Contains Python Code",
+      "category": "wheel",
+      "severity": "warning",
+      "applies_to": ["wheel"],
+      "tags": ["content", "structure"],
+      "short_message": "Wheel should contain Python code files",
+      "long_message": "The wheel appears to contain no Python code files (.py). This may indicate a packaging issue or that this is a data-only package.",
+      "fix_message": "Verify that your package source code is being included in the wheel. Check your package configuration and file inclusion patterns.",
+      "enabled": true,
+      "configurable": true,
+      "auto_fixable": false,
+      "validator_class": "miri_py.linter.rules.validators.WheelStructureValidator",
+      "validator_config": {
+        "check_type": "python_code_present"
+      }
+    },
+    {
+      "code": "WHL-004",
+      "name": "Reasonable Wheel Size",
+      "category": "wheel",
+      "severity": "warning",
+      "applies_to": ["wheel"],
+      "tags": ["performance", "size"],
+      "short_message": "Wheel file size should be reasonable",
+      "long_message": "Extremely large wheel files (>100MB) may indicate inclusion of unnecessary files, lack of proper .gitignore, or missing build configuration.",
+      "fix_message": "Review wheel contents for unnecessary files. Consider using MANIFEST.in or pyproject.toml to exclude test files, documentation, or other non-runtime content.",
+      "enabled": true,
+      "configurable": true,
+      "auto_fixable": false,
+      "validator_class": "miri_py.linter.rules.validators.WheelStructureValidator",
+      "validator_config": {
+        "check_type": "file_size",
+        "max_size_mb": 100,
+        "warn_size_mb": 50
+      }
+    }
+  ]
+}

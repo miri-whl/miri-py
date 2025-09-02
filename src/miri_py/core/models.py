@@ -9,8 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Generic, List, Optional, TypeVar, Union
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-from pydantic_settings import BaseSettings
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from miri_py.constants.config import (
     DEFAULT_APP_NAME,
@@ -80,7 +80,7 @@ class PackageInfo(BaseModel):
         None, description="Package repository URL", pattern=r"^https?://.*"
     )
     keywords: List[str] = Field(
-        default_factory=list, max_items=20, description="Package keywords"
+        default_factory=list, max_length=20, description="Package keywords"
     )
     python_requires: Optional[str] = Field(None, description="Required Python version")
     created_at: datetime = Field(
@@ -118,12 +118,10 @@ class PackageInfo(BaseModel):
 
         return values
 
-    class Config:
-        """Pydantic configuration."""
-
-        validate_assignment = True
-        extra = "forbid"
-        schema_extra = {
+    model_config = ConfigDict(
+        validate_assignment=True,
+        extra="forbid",
+        json_schema_extra={
             "example": {
                 "name": "my-awesome-package",
                 "version": "1.0.0",
@@ -132,7 +130,8 @@ class PackageInfo(BaseModel):
                 "license": "MIT",
                 "keywords": ["python", "awesome", "package"],
             }
-        }
+        },
+    )
 
 
 class AppConfig(BaseSettings):
@@ -228,14 +227,13 @@ class AppConfig(BaseSettings):
 
         return values
 
-    class Config:
-        """Pydantic configuration."""
-
-        env_file = ".env"
-        env_prefix = ENV_PREFIX
-        case_sensitive = False
-        validate_assignment = True
-        extra = "forbid"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix=ENV_PREFIX,
+        case_sensitive=False,
+        validate_assignment=True,
+        extra="forbid",
+    )
 
 
 class ValidationResult(BaseModel):
@@ -323,12 +321,10 @@ class ValidationResult(BaseModel):
         """Add a suggestion message."""
         self.suggestions.append(message)
 
-    class Config:
-        """Pydantic configuration."""
-
-        validate_assignment = True
-        extra = "forbid"
-        schema_extra = {
+    model_config = ConfigDict(
+        validate_assignment=True,
+        extra="forbid",
+        json_schema_extra={
             "example": {
                 "is_compliant": True,
                 "compliance_level": "partial",
@@ -337,7 +333,8 @@ class ValidationResult(BaseModel):
                 "suggestions": ["Consider adding more examples"],
                 "metadata": {"analysis_duration": 1.23},
             }
-        }
+        },
+    )
 
 
 class CodeComplexity(BaseModel):
@@ -373,11 +370,7 @@ class CodeComplexity(BaseModel):
             )
         return v
 
-    class Config:
-        """Pydantic configuration."""
-
-        validate_assignment = True
-        extra = "forbid"
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
 
 class ExampleMetadata(BaseModel):
@@ -419,8 +412,4 @@ class ExampleMetadata(BaseModel):
             raise ValueError("Tags must be 20 characters or less")
         return v.lower().strip()
 
-    class Config:
-        """Pydantic configuration."""
-
-        validate_assignment = True
-        extra = "forbid"
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")

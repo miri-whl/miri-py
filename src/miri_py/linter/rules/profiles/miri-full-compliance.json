@@ -1,0 +1,49 @@
+{
+  "metadata": {
+    "name": "MIRI Full Compliance",
+    "version": "1.0.0",
+    "description": "Complete MIRI Standard compliance including agent readiness",
+    "author": "MIRI Standards Team",
+    "created": "2024-01-15"
+  },
+  "profile": {
+    "name": "miri-full-compliance",
+    "description": "Full MIRI Standard compliance for agent-ready packages",
+    "target_score": 95,
+    "enabled_rules": [
+      "FILE-001",
+      "FILE-002",
+      "FILE-003",
+      "WHL-001",
+      "WHL-002",
+      "WHL-003",
+      "MIRI-001",
+      "MIRI-002",
+      "MIRI-003",
+      "MIRI-004",
+      "PEP566-001",
+      "PEP566-002",
+      "PEP566-003",
+      "PEP427-001",
+      "PEP427-002"
+    ],
+    "disabled_rules": [],
+    "rule_overrides": {
+      "MIRI-004": {
+        "severity": "warning"
+      },
+      "WHL-004": {
+        "enabled": true,
+        "severity": "info"
+      }
+    },
+    "categories": [
+      "files",
+      "wheel",
+      "miri_metadata",
+      "miri_api",
+      "miri_patterns",
+      "metadata"
+    ]
+  }
+}

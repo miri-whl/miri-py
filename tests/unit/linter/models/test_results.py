@@ -513,7 +513,7 @@ class TestLinterReport:
         )
 
         # Should be able to serialize to JSON
-        json_str = report.json()
+        json_str = report.model_dump_json()
         assert isinstance(json_str, str)
 
         # Should be able to parse back

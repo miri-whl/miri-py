@@ -1,27 +1,38 @@
 {
-  "name": "Wheel Standard Compliance Profile",
-  "description": "Rules for validating .whl files against Python packaging standards",
-  "version": "1.0.0",
-  "applies_to": ["wheel"],
-  "rule_codes": [
-    "FILE-001",
-    "FILE-002",
-    "FILE-003",
-    "FILE-006",
-    "PEP427-001",
-    "PEP427-002",
-    "PEP566-001",
-    "PEP566-002",
-    "PEP566-003"
-  ],
-  "categories": [
-    "files",
-    "wheel",
-    "metadata"
-  ],
-  "tags": [
-    "standard-compliance",
-    "pep427",
-    "pep566"
-  ]
+  "metadata": {
+    "name": "Wheel Standard Compliance",
+    "version": "1.0.0",
+    "description": "Industry standard compliance rules for wheel files",
+    "author": "MIRI Standards Team",
+    "created": "2024-01-15"
+  },
+  "profile": {
+    "name": "wheel-standard-compliance",
+    "description": "PEP 427 wheel format and essential file validation",
+    "target_score": 85,
+    "enabled_rules": [
+      "FILE-001",
+      "FILE-002",
+      "WHL-001",
+      "WHL-002",
+      "WHL-003",
+      "PEP427-001",
+      "PEP427-002",
+      "PEP566-001",
+      "PEP566-002",
+      "PEP566-003"
+    ],
+    "disabled_rules": ["WHL-004"],
+    "rule_overrides": {
+      "FILE-003": {
+        "severity": "info"
+      },
+      "WHL-003": {
+        "severity": "info"
+      }
+    },
+    "applies_to": ["wheel"],
+    "categories": ["files", "wheel", "metadata"],
+    "tags": ["standard-compliance", "pep427", "pep566"]
+  }
 }

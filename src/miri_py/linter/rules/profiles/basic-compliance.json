@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "Basic Package Compliance",
+    "version": "1.0.0",
+    "description": "Essential rules for basic Python package compliance",
+    "author": "MIRI Standards Team",
+    "created": "2024-01-15"
+  },
+  "profile": {
+    "name": "basic-compliance",
+    "description": "Minimum requirements for a valid Python package",
+    "target_score": 80,
+    "enabled_rules": [
+      "FILE-001",
+      "FILE-002",
+      "WHL-001",
+      "WHL-002",
+      "PEP566-001",
+      "PEP566-002"
+    ],
+    "disabled_rules": [],
+    "rule_overrides": {
+      "FILE-003": {
+        "severity": "info"
+      }
+    }
+  }
+}

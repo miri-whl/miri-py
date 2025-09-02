@@ -9,7 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ComplianceLevel(StrEnum):
@@ -41,6 +41,25 @@ class ComplianceLevel(StrEnum):
             return cls.BASIC
         else:
             return cls.NONE
+
+
+class ValidationProfile(BaseModel):
+    """Validation profile defining rules and criteria for validation."""
+
+    name: str = Field(..., description="Profile name")
+    description: str = Field(..., description="Profile description")
+    version: str = Field(..., description="Profile version")
+    applies_to: List[str] = Field(
+        ..., description="Package types this profile applies to"
+    )
+    rule_codes: List[str] = Field(
+        default_factory=list, description="Specific rule codes to include"
+    )
+    categories: List[str] = Field(
+        default_factory=list, description="Rule categories to include"
+    )
+    tags: List[str] = Field(default_factory=list, description="Rule tags to include")
+    target_score: Optional[float] = Field(None, description="Target validation score")
 
 
 class ValidationResult(BaseModel):
@@ -86,10 +105,7 @@ class PackageInfo(BaseModel):
     size_bytes: int = Field(..., ge=0, description="Package size in bytes")
     created_at: Optional[datetime] = Field(None, description="Package creation time")
 
-    class Config:
-        """Pydantic configuration."""
-
-        arbitrary_types_allowed = True
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 class StandardWHLResult(ValidationResult):
@@ -331,10 +347,7 @@ class LinterReport(BaseModel):
         default_factory=list, description="Prioritized improvement suggestions"
     )
 
-    class Config:
-        """Pydantic configuration."""
-
-        arbitrary_types_allowed = True
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @property
     def is_valid(self) -> bool:

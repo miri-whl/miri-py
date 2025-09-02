@@ -48,15 +48,31 @@ class ProfileLoader:
             with open(profile_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-            profile = ValidationProfile(
-                name=data["name"],
-                description=data["description"],
-                version=data["version"],
-                applies_to=data["applies_to"],
-                rule_codes=data.get("rule_codes", []),
-                categories=data.get("categories", []),
-                tags=data.get("tags", []),
-            )
+            # Handle both old and new profile formats
+            if "metadata" in data and "profile" in data:
+                # New format with metadata and profile sections
+                metadata = data["metadata"]
+                profile_data = data["profile"]
+                profile = ValidationProfile(
+                    name=metadata["name"],
+                    description=metadata["description"],
+                    version=metadata["version"],
+                    applies_to=profile_data["applies_to"],
+                    rule_codes=profile_data.get("enabled_rules", []),
+                    categories=profile_data.get("categories", []),
+                    tags=profile_data.get("tags", []),
+                )
+            else:
+                # Old format - direct structure
+                profile = ValidationProfile(
+                    name=data["name"],
+                    description=data["description"],
+                    version=data["version"],
+                    applies_to=data["applies_to"],
+                    rule_codes=data.get("rule_codes", []),
+                    categories=data.get("categories", []),
+                    tags=data.get("tags", []),
+                )
 
             return profile
 
@@ -112,32 +128,101 @@ class ProfileLoader:
                 f"Profile '{profile_name}' does not apply to package type '{package_type}'"
             )
 
-        # Start with all enabled rules
-        all_rules = self.rule_registry.get_enabled_rules()
+        return self.filter_rules_by_criteria(
+            package_type=package_type,
+            rule_codes=profile.rule_codes,
+            categories=profile.categories,
+            tags=profile.tags,
+        )
 
-        # Filter by profile criteria
+    def filter_rules_by_criteria(
+        self,
+        package_type: Optional[str] = None,
+        rule_codes: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
+        tags: Optional[List[str]] = None,
+        severity_levels: Optional[List[str]] = None,
+        enabled_only: bool = True,
+    ) -> List[Rule]:
+        """Filter rules based on multiple criteria.
+
+        Args:
+            package_type: Type of package being validated
+            rule_codes: Specific rule codes to include
+            categories: Rule categories to include
+            tags: Rule tags to include (any match)
+            severity_levels: Severity levels to include
+            enabled_only: Only include enabled rules
+
+        Returns:
+            List of filtered rules
+        """
+        # Start with all rules (enabled or all)
+        if enabled_only:
+            all_rules = self.rule_registry.get_enabled_rules()
+        else:
+            all_rules = list(self.rule_registry._rules.values())
+
         filtered_rules = []
 
         for rule in all_rules:
             # Check if rule applies to package type
-            if package_type not in rule.applies_to:
+            if package_type and package_type not in rule.applies_to:
                 continue
 
-            # Check if rule is in profile's specific rule codes
-            if profile.rule_codes and rule.code not in profile.rule_codes:
+            # Check if rule is in specific rule codes
+            if rule_codes and rule.code not in rule_codes:
                 continue
 
-            # Check if rule category is in profile categories
-            if profile.categories and rule.category not in profile.categories:
+            # Check if rule category is in specified categories
+            if categories and rule.category not in categories:
                 continue
 
-            # Check if rule has any of the profile tags
-            if profile.tags and not any(tag in rule.tags for tag in profile.tags):
+            # Check if rule has any of the specified tags
+            if tags and not any(tag in rule.tags for tag in tags):
+                continue
+
+            # Check if rule severity is in specified levels
+            if severity_levels and rule.severity not in severity_levels:
                 continue
 
             filtered_rules.append(rule)
-
         return filtered_rules
+
+    def create_custom_profile(
+        self,
+        name: str,
+        description: str = "",
+        package_type: str = "wheel",
+        rule_codes: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
+        tags: Optional[List[str]] = None,
+    ) -> ValidationProfile:
+        """Create a custom validation profile.
+
+        Args:
+            name: Profile name
+            description: Profile description
+            package_type: Package type the profile applies to
+            rule_codes: Specific rule codes to include
+            categories: Rule categories to include
+            tags: Rule tags to include
+
+        Returns:
+            Custom validation profile
+        """
+        profile = ValidationProfile(
+            name=name,
+            description=description or f"Custom profile: {name}",
+            version="1.0.0",
+            applies_to=[package_type],
+            rule_codes=rule_codes or [],
+            categories=categories or [],
+            tags=tags or [],
+        )
+
+        self.profiles[name] = profile
+        return profile
 
     def get_available_profiles(self, package_type: Optional[str] = None) -> List[str]:
         """Get list of available profile names.

@@ -8,7 +8,7 @@ and other linter parameters.
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
 from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
@@ -51,8 +51,7 @@ class LinterConfig(BaseModel):
         default=None, description="Custom scoring configuration parameters"
     )
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
     def get_scoring_method(self):
         """Get configured scoring method instance.

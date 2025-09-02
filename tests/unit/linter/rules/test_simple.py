@@ -50,7 +50,7 @@ class TestRuleModelsSimple:
         )
 
         # Test dictionary conversion
-        rule_dict = rule.dict()
+        rule_dict = rule.model_dump()
         assert rule_dict["code"] == "TEST-002"
         assert rule_dict["category"] == "security"
         assert rule_dict["severity"] == "critical"

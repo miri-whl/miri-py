@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ViolationSeverity(IntEnum):
@@ -62,8 +62,7 @@ class ScoringConfig(BaseModel):
         default_factory=dict, description="Method-specific parameters"
     )
 
-    class Config:
-        extra = "allow"  # Allow additional fields for method-specific configs
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
 
 class ScoringMethod(ABC):
