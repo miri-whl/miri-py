@@ -68,6 +68,12 @@ isort = "^5.0.0"
 pre-commit = "^2.0.0"
 bandit = "^1.7.0"
 radon = "^5.1.0"
+# External validation tools for wheel analysis
+twine = "^6.1.0"
+# Note: Other tools have Python version constraints and dependency conflicts
+# pyroma = {version = "^5.0", markers = "python_version >= '3.9'"}
+# pydistcheck = {version = "^0.10.0", markers = "python_version >= '3.9'"}
+# check-wheel-contents = {version = "^0.6.3", markers = "python_version >= '3.10'"}
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"

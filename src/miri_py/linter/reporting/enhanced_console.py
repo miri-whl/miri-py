@@ -75,8 +75,30 @@ class EnhancedConsoleReporter:
         self._render_final_status(report)
 
     def _render_header(self, report: LinterReport) -> None:
-        """Render report header."""
+        """Render report header with wheel discovery information."""
         header_text = f"MIRI Package Validation Report\n📦 Package: {report.package_info.name} v{report.package_info.version}\n🕒 Validated: {report.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+
+        # Add wheel discovery information if available
+        wheel_discovery = report.standard_whl_result.wheel_discovery_result
+        wheel_source = report.standard_whl_result.wheel_source
+
+        if wheel_discovery and wheel_discovery.get("wheel_path"):
+            wheel_path = wheel_discovery.get("wheel_path")
+            if wheel_source:
+                header_text += (
+                    f"\n📁 Wheel: [dim]{wheel_path}[/dim] ([cyan]{wheel_source}[/cyan])"
+                )
+            else:
+                header_text += f"\n📁 Wheel: [dim]{wheel_path}[/dim]"
+
+        # Check for dist-info status (RED FLAG detection)
+        if wheel_discovery and wheel_discovery.get("dist_info_missing"):
+            header_text += (
+                f"\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
+            )
+        elif wheel_discovery and wheel_discovery.get("dist_info_path"):
+            dist_info_path = wheel_discovery.get("dist_info_path")
+            header_text += f"\n🗂️  Dist-Info: [dim]{dist_info_path}[/dim]"
 
         self.console.print(Panel(header_text, style="blue", padding=(1, 2)))
 
@@ -310,6 +332,15 @@ class EnhancedConsoleReporter:
                 if not show_all_violations and len(warnings) > 10:
                     content_lines.append(f"  • (+{len(warnings) - 10} more warnings)")
 
+        # Add external tool integration results for Standard WHL layer
+        if layer_name == "Standard WHL Compliance" and hasattr(
+            layer_result, "twine_check_result"
+        ):
+            integration_content = self._render_integration_results(layer_result)
+            if integration_content:
+                content_lines.append("")
+                content_lines.extend(integration_content)
+
         content = "\n".join(content_lines)
 
         self.console.print(
@@ -353,3 +384,108 @@ class EnhancedConsoleReporter:
             style = "red"
 
         self.console.print(f"\n[{style}]{status_text}[/{style}]")
+
+    def _render_integration_results(self, layer_result) -> List[str]:
+        """Render integration tool results for Standard WHL layer.
+
+        Args:
+            layer_result: StandardWHLResult with integration tool results
+
+        Returns:
+            List of formatted strings with integration results
+        """
+        content_lines = []
+
+        # Integration tools to check
+        integrations = [
+            ("check-wheel-contents", layer_result.check_wheel_contents_result, "🔍"),
+            ("twine check", layer_result.twine_check_result, "📦"),
+            ("pydistcheck", layer_result.pydistcheck_result, "🔎"),
+            ("pyroma", layer_result.pyroma_result, "⭐"),
+        ]
+
+        available_tools = []
+        for tool_name, result, icon in integrations:
+            if result is not None:
+                # Check if tool is available or not
+                available = result.get("available", True)
+                passed = result.get("passed", False)
+
+                if available is False:
+                    # Tool not available (e.g., for installed packages)
+                    status_icon = "⚠️"
+                    tool_line = f"{icon} {status_icon} {tool_name} (not available)"
+
+                    # Show reason and suggestion
+                    reason = result.get("reason", "Tool not available")
+                    suggestion = result.get("suggestion", "")
+                    tool_line += f"\n    • {reason}"
+                    if suggestion:
+                        tool_line += f"\n    • 💡 {suggestion}"
+
+                elif passed is None:
+                    # Tool available but not run (shouldn't happen normally)
+                    status_icon = "❓"
+                    tool_line = f"{icon} {status_icon} {tool_name} (not run)"
+
+                else:
+                    # Normal tool result
+                    status_icon = "✅" if passed else "❌"
+                    tool_line = f"{icon} {status_icon} {tool_name}"
+
+                    # Add issues if any
+                    issues = result.get("issues", [])
+                    if issues and available is not False:
+                        # Show first 2 issues for each tool
+                        for issue in issues[:2]:
+                            tool_line += f"\n    • {issue}"
+                        if len(issues) > 2:
+                            tool_line += (
+                                f"\n    • ... and {len(issues) - 2} more issues"
+                            )
+
+                available_tools.append(tool_line)
+
+        if available_tools:
+            content_lines.append("🔧 External Tool Results:")
+            content_lines.extend(available_tools)
+
+            # Summary
+            total_tools = len(available_tools)
+            passed_tools = sum(
+                1
+                for _, result, _ in integrations
+                if result and result.get("passed", False)
+            )
+
+            content_lines.append(f"Summary: {passed_tools}/{total_tools} tools passed")
+
+            # Show missing tools
+            missing_tools = []
+            tool_installs = {
+                "check-wheel-contents": "pip install check-wheel-contents",
+                "twine check": "pip install twine",
+                "pydistcheck": "pip install pydistcheck",
+                "pyroma": "pip install pyroma",
+            }
+
+            for tool_name, result, icon in integrations:
+                if result is None:
+                    install_cmd = tool_installs.get(
+                        tool_name, f"pip install {tool_name}"
+                    )
+                    missing_tools.append(f"  {icon} {tool_name}: {install_cmd}")
+
+            if missing_tools:
+                content_lines.append("")
+                content_lines.append("📥 Missing Tools (install for more checks):")
+                content_lines.extend(missing_tools)
+        else:
+            # No tools available at all
+            content_lines.append("⚠️  No external validation tools available")
+            content_lines.append("Install tools for enhanced validation:")
+            content_lines.append(
+                "  pip install twine pyroma pydistcheck check-wheel-contents"
+            )
+
+        return content_lines

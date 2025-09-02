@@ -5,7 +5,12 @@
 **Dependencies**: Phase 2.4 (MIRI Linter) ✅ COMPLETE
 
 ## 🎯 **Objective**
-Implement intelligent wheel discovery for installed packages and create a dual analysis system that can validate both wheel files and installed packages, giving users complete control over the analysis scope.
+Implement intelligent wheel discovery for installed packages and create a **3-tier analysis system** that can validate:
+1. **🔧 Wheel Files** - External tool validation + MIRI wheel compliance
+2. **📦 Installed Packages** - Agent readiness + MIRI compliance validation
+3. **🗂️ Installation Metadata** - .dist-info integrity + installation quality
+
+This gives users complete analysis coverage and clear RED FLAG detection for problematic installations.
 
 ## 📊 **Current State Analysis**
 - **Current Limitation**: Can only analyze wheel files OR installed packages, not both
@@ -65,17 +70,22 @@ class DualValidator:
 - [ ] Add validation and error handling for option combinations
 - [ ] Update help text and documentation
 
-### **Step 3: Dual Analysis Pipeline**
-- [ ] Refactor existing validators to support dual mode
-- [ ] Create combined result models
+### **Step 3: 3-Tier Analysis Pipeline**
+- [ ] Refactor existing validators to support 3-tier mode (wheel + package + dist-info)
+- [ ] Create TripleAnalysisResult model with separate scores for each tier
+- [ ] Add Installation Metadata Validator for .dist-info analysis
+- [ ] Add MIRI Wheel Compliance Validator for wheel MIRI files
 - [ ] Implement wheel cleanup logic with override option
 - [ ] Add progress indicators for multi-step analysis
 
-### **Step 4: Enhanced Reporting**
-- [ ] Create separate sections for wheel vs installed results
-- [ ] Add wheel discovery status reporting
-- [ ] Show analysis scope clearly to users
-- [ ] Implement comparison insights when both are available
+### **Step 4: Enhanced 3-Tier Reporting**
+- [ ] Create separate sections for wheel/package/dist-info results
+- [ ] Add wheel discovery status reporting with full file paths
+- [ ] Show analysis scope clearly (🏆 COMPLETE / ✅ AGENT READY / 🚨 RED FLAG)
+- [ ] Display wheel location and dist-info path for user inspection
+- [ ] Implement RED FLAG warnings for missing .dist-info
+- [ ] Add installation quality scoring and insights
+- [ ] Show MIRI compliance comparison between wheel and installed package
 
 ### **Step 5: Integration & Testing**
 - [ ] Update Makefile targets to use new options
@@ -100,25 +110,37 @@ class DualValidator:
 - `download`: Always download wheel from PyPI if not found locally
 - `required`: Fail if wheel cannot be found or downloaded
 
-## 🔄 **Analysis Flow Matrix**
+## 🔄 **3-Tier Analysis Flow Matrix**
 
-| Input Type | Wheel Mode | Wheel Found | Download | Analysis Performed |
-|------------|------------|-------------|----------|-------------------|
-| `.whl` file | any | ✅ Direct | N/A | **Wheel**: External tools + structure<br/>**Extracted**: MIRI validation |
-| Installed pkg | `auto` | ✅ Local | No | **Both**: Wheel tools + Installed MIRI |
-| Installed pkg | `auto` | ❌ None | No | **Installed only**: Agent-focused validation |
-| Installed pkg | `download` | ❌ None | ✅ Yes | **Both**: Downloaded wheel + Installed |
-| Installed pkg | `skip` | N/A | No | **Installed only**: Agent-focused validation |
-| Installed pkg | `required` | ❌ None | ✅ Try | **Error** if download fails |
+### **Analysis Artifacts Available**
+1. **🏆 Best Case**: `.whl` + `site-package` + `.dist-info` → **Complete Analysis**
+2. **✅ Good Case**: `site-package` + `.dist-info` → **Agent + Installation Validation**
+3. **🚨 RED FLAG**: `site-package` only (no `.dist-info`) → **Basic + Installation Warning**
+
+| Input Type | Wheel Mode | Wheel Found | Dist-Info | Analysis Performed |
+|------------|------------|-------------|-----------|-------------------|
+| `.whl` file | any | ✅ Direct | ✅ Yes | **🏆 COMPLETE**: Wheel tools + Agent readiness + Installation |
+| `.whl` file | any | ✅ Direct | ❌ None | **Wheel + Basic**: External tools + basic package structure |
+| Installed pkg | `auto` | ✅ Local | ✅ Yes | **🏆 COMPLETE**: Wheel tools + Agent readiness + Installation |
+| Installed pkg | `auto` | ✅ Local | ❌ Missing | **Wheel + 🚨 RED FLAG**: External tools + installation warning |
+| Installed pkg | `auto` | ❌ None | ✅ Yes | **✅ AGENT READY**: Agent validation + Installation metadata |
+| Installed pkg | `auto` | ❌ None | ❌ Missing | **🚨 RED FLAG**: Basic package + serious installation issues |
+| Installed pkg | `download` | ✅ Downloaded | ✅ Yes | **🏆 COMPLETE**: All validations (downloaded wheel) |
+| Installed pkg | `download` | ❌ Failed | ✅ Yes | **✅ AGENT READY**: Agent validation + download error note |
+| Installed pkg | `skip` | N/A | ✅ Yes | **✅ AGENT READY**: Agent-focused validation only |
+| Installed pkg | `skip` | N/A | ❌ Missing | **🚨 RED FLAG**: Basic package + installation issues |
+| Installed pkg | `required` | ❌ Failed | Any | **❌ ERROR**: Fail validation (wheel required but unavailable) |
 
 ## 📊 **Reporting Structure**
 
-### **Dual Analysis Report Format**
+### **🏆 Complete Analysis Report Format** (Wheel + Package + Dist-Info)
 ```
 ╭─────────────────────── MIRI Package Analysis ────────────────────────╮
 │ 📦 Package: click v8.1.8                                              │
-│ 🔍 Analysis Scope: Wheel + Installed Package                          │
+│ 🔍 Analysis Scope: 🏆 COMPLETE (Wheel + Package + Installation)       │
 │ 🎯 Wheel Source: Found in pip cache                                   │
+│ 📁 Wheel Path: ~/.cache/pip/wheels/click-8.1.8-py3-none-any.whl      │
+│ 🗂️  Dist-Info: .venv/lib/python3.13/site-packages/click-8.1.8.dist-info │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 ╭─────────────────────── 🔧 Wheel File Analysis ───────────────────────╮
@@ -130,6 +152,11 @@ class DualValidator:
 │ 🔎 ❌ pydistcheck                                                      │
 │   • Missing changelog file                                             │
 │ ⭐ ✅ pyroma (8/10)                                                    │
+│                                                                        │
+│ 📋 MIRI Wheel Compliance:                                              │
+│ ❌ Missing sdk-manifest.json in wheel                                  │
+│ ❌ Missing usage-patterns.json in wheel                                │
+│ ✅ Proper wheel metadata structure                                     │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 ╭─────────────────────── 📦 Installed Package Analysis ────────────────╮
@@ -142,18 +169,31 @@ class DualValidator:
 │ ⚠️  Limited docstring coverage                                         │
 ╰────────────────────────────────────────────────────────────────────────╯
 
+╭─────────────────────── 🗂️  Installation Metadata ────────────────────╮
+│ ✅ Score: 95.8/100                                                     │
+│                                                                        │
+│ 📋 Installation Quality:                                               │
+│ ✅ .dist-info directory present                                        │
+│ ✅ METADATA file complete                                              │
+│ ✅ RECORD file intact (347 files tracked)                             │
+│ ✅ WHEEL file valid                                                    │
+│ ✅ Installed via: pip 24.2                                            │
+╰────────────────────────────────────────────────────────────────────────╯
+
 💡 Key Insights:
-• Wheel is well-formed but installed package lacks MIRI metadata
+• Wheel is well-formed and properly installed
+• Installation metadata is excellent (no corruption detected)
+• Package lacks MIRI compliance in both wheel and installed forms
 • Consider adding sdk-manifest.json for better AI agent support
-• Package has good PyPI compliance but poor agent discoverability
 ```
 
-### **Installed-Only Report Format**
+### **✅ Agent Ready Report Format** (Package + Dist-Info, No Wheel)
 ```
 ╭─────────────────────── MIRI Package Analysis ────────────────────────╮
 │ 📦 Package: click v8.1.8                                              │
-│ 🔍 Analysis Scope: Installed Package Only                             │
+│ 🔍 Analysis Scope: ✅ AGENT READY (Package + Installation)            │
 │ ⚠️  Wheel not found (use --download-wheel for complete analysis)      │
+│ 🗂️  Dist-Info: .venv/lib/python3.13/site-packages/click-8.1.8.dist-info │
 ╰────────────────────────────────────────────────────────────────────────╯
 
 ╭─────────────────────── 📦 Installed Package Analysis ────────────────╮
@@ -165,8 +205,53 @@ class DualValidator:
 │ ⚠️  Documentation could be improved                                    │
 ╰────────────────────────────────────────────────────────────────────────╯
 
+╭─────────────────────── 🗂️  Installation Metadata ────────────────────╮
+│ ✅ Score: 95.8/100                                                     │
+│                                                                        │
+│ 📋 Installation Quality:                                               │
+│ ✅ .dist-info directory present                                        │
+│ ✅ METADATA file complete                                              │
+│ ✅ RECORD file intact (347 files tracked)                             │
+│ ✅ Installed via: pip 24.2                                            │
+╰────────────────────────────────────────────────────────────────────────╯
+
 💡 For complete analysis including wheel validation:
   miri lint .venv/lib/python3.13/site-packages/click --download-wheel
+```
+
+### **🚨 RED FLAG Report Format** (Package Only, No Dist-Info)
+```
+╭─────────────────────── MIRI Package Analysis ────────────────────────╮
+│ 📦 Package: suspicious_package v???                                   │
+│ 🔍 Analysis Scope: 🚨 RED FLAG (Package Only)                         │
+│ 🚨 CRITICAL: .dist-info directory MISSING                             │
+│ ⚠️  Wheel not found                                                    │
+╰────────────────────────────────────────────────────────────────────────╯
+
+╭─────────────────────── 🚨 Installation Issues ───────────────────────╮
+│ ❌ Score: 15.0/100                                                     │
+│                                                                        │
+│ 🚨 Critical Problems:                                                  │
+│ ❌ No .dist-info directory found                                       │
+│ ❌ Cannot determine package version                                    │
+│ ❌ Cannot verify installation integrity                                │
+│ ❌ No installation tracking (RECORD missing)                          │
+│ ⚠️  Manual installation suspected                                      │
+╰────────────────────────────────────────────────────────────────────────╯
+
+╭─────────────────────── 📦 Basic Package Analysis ────────────────────╮
+│ ⚠️  Score: 25.0/100                                                    │
+│                                                                        │
+│ 🔍 Limited Analysis Possible:                                          │
+│ ✅ Package directory exists                                            │
+│ ⚠️  Cannot validate MIRI compliance                                    │
+│ ⚠️  Cannot assess agent readiness                                      │
+│ ❌ Installation method unknown                                         │
+╰────────────────────────────────────────────────────────────────────────╯
+
+🚨 URGENT: This package appears to be improperly installed!
+• Reinstall using: pip install --force-reinstall package_name
+• Or contact package maintainer if issue persists
 ```
 
 ## 🎯 **Success Criteria**
@@ -180,6 +265,7 @@ class DualValidator:
 
 ### **User Experience Requirements**
 - [ ] Clear reporting of what analysis was performed
+- [ ] Display full wheel file paths when found for user inspection
 - [ ] Helpful suggestions when wheels aren't found
 - [ ] Fast fallback to installed-only when appropriate
 - [ ] No confusing error messages about missing tools

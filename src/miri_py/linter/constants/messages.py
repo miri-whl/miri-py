@@ -42,6 +42,14 @@ INFO_LOADING_RULES: Final[str] = "Loading rules from: {path}"
 INFO_USING_SCORING_METHOD: Final[str] = "Using scoring method: {method}"
 INFO_FOUND_VIOLATIONS: Final[str] = "Found {count} violations"
 
+# Wheel Discovery Messages
+INFO_WHEEL_DISCOVERY_START: Final[str] = "Starting wheel discovery for: {path}"
+INFO_WHEEL_FOUND_CACHE: Final[str] = "Found wheel in cache: {path}"
+INFO_WHEEL_NOT_FOUND: Final[str] = "No wheel found for package: {package}"
+INFO_WHEEL_DOWNLOAD_START: Final[str] = "Downloading wheel for {package} v{version}"
+INFO_WHEEL_DOWNLOAD_SUCCESS: Final[str] = "Successfully downloaded wheel: {path}"
+ERROR_WHEEL_DOWNLOAD_FAILED: Final[str] = "Failed to download wheel: {details}"
+
 # Validation Messages - MIRI Compliance
 MIRI_MANIFEST_MISSING: Final[str] = "MIRI manifest file is missing"
 MIRI_MANIFEST_INVALID: Final[str] = "MIRI manifest file is invalid: {details}"
@@ -62,6 +70,20 @@ BEST_PRACTICE_LICENSE_MISSING: Final[str] = "License information is missing"
 BEST_PRACTICE_AUTHOR_MISSING: Final[str] = "Author information is missing"
 BEST_PRACTICE_DESCRIPTION_MISSING: Final[str] = "Package description is missing"
 BEST_PRACTICE_KEYWORDS_MISSING: Final[str] = "Keywords are missing"
+
+# Installation Validation Messages - RED FLAGS
+INSTALLATION_DIST_INFO_MISSING: Final[str] = (
+    "🚨 RED FLAG: .dist-info directory missing - indicates improper installation"
+)
+INSTALLATION_DIST_INFO_CORRUPTED: Final[str] = (
+    "🚨 RED FLAG: .dist-info directory corrupted - metadata unreadable"
+)
+INSTALLATION_MANUAL_INSTALL_DETECTED: Final[str] = (
+    "⚠️  Manual installation detected - missing standard metadata"
+)
+INSTALLATION_RECORD_MISSING: Final[str] = (
+    "Installation RECORD file missing - cannot verify package integrity"
+)
 
 # Integration Tool Messages
 INTEGRATION_TWINE_CHECK_FAILED: Final[str] = "Twine check failed: {details}"

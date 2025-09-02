@@ -39,6 +39,7 @@ from .validators.best_practices import BestPracticesValidator
 from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
+from .validators.wheel_enhanced import EnhancedWheelValidator
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class MIRILinter:
 
         # Initialize validators
         self.standard_whl_validator = StandardWHLValidator(self.config)
+        self.enhanced_wheel_validator = EnhancedWheelValidator(logger)
         self.miri_compliance_validator = MIRIComplianceValidator(self.config)
         self.quality_assessment_validator = QualityAssessmentValidator(self.config)
         self.best_practices_validator = BestPracticesValidator(self.config)
@@ -113,22 +115,32 @@ class MIRILinter:
             logger.warning(f"Failed to load built-in rules: {e}")
 
     def validate(
-        self, package_path: Path, scoring_method: Optional[str] = None
+        self,
+        package_path: Path,
+        scoring_method: Optional[str] = None,
+        wheel_mode: str = "auto",
+        download_wheel: bool = False,
+        wheel_cache_dir: Optional[Path] = None,
     ) -> LinterReport:
-        """Validate a Python package or wheel file.
+        """Validate a Python package or wheel file with wheel discovery.
 
         Performs comprehensive validation across all four layers and generates
         a detailed report with scores, compliance levels, and improvement suggestions.
+        For installed packages, attempts to discover and validate associated wheel files.
 
         Args:
             package_path: Path to package file (.whl) or source directory
+            scoring_method: Optional scoring method override
+            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            download_wheel: Whether to download wheel if not found locally
+            wheel_cache_dir: Custom cache directory for downloaded wheels
 
         Returns:
             Complete linter report with validation results
 
         Raises:
             FileNotFoundError: If package path doesn't exist
-            ValueError: If package format is not supported
+            ValueError: If package format is not supported or wheel required but unavailable
         """
         if not package_path.exists():
             raise FileNotFoundError(ERROR_PACKAGE_NOT_FOUND.format(path=package_path))
@@ -139,13 +151,72 @@ class MIRILinter:
         package_info = self._detect_package_info(package_path)
         logger.info(f"Detected package: {package_info.name} v{package_info.version}")
 
-        # Layer 1: Standard WHL Validation
+        # Layer 1: Enhanced WHL Validation with Discovery
         logger.info(
             INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_STANDARD)
         )
-        standard_whl_result = self.standard_whl_validator.validate(
-            package_path, package_info
-        )
+
+        # Determine validation approach based on package type
+        wheel_discovery_result = None
+
+        if package_info.package_type == PACKAGE_TYPE_INSTALLED and wheel_mode != "skip":
+            # Use enhanced validator with wheel discovery for installed packages
+            download_enabled = download_wheel or wheel_mode == "download"
+            standard_whl_result, wheel_discovery_result = (
+                self.enhanced_wheel_validator.validate_with_discovery(
+                    package_path, package_info, download_enabled, wheel_cache_dir
+                )
+            )
+
+            # Handle wheel_mode requirements
+            if wheel_mode == "required" and (
+                not wheel_discovery_result or not wheel_discovery_result.wheel_path
+            ):
+                error_msg = (
+                    wheel_discovery_result.error
+                    if wheel_discovery_result
+                    else "Wheel discovery failed"
+                )
+                raise ValueError(
+                    f"Wheel required but not available for {package_info.name}. "
+                    f"Error: {error_msg}"
+                )
+        elif package_info.package_type == PACKAGE_TYPE_WHEEL:
+            # For direct wheel files, populate wheel path info and use standard validator
+            standard_whl_result = self.standard_whl_validator.validate(
+                package_path, package_info
+            )
+
+            # Create wheel discovery result for direct wheel files to show path
+            wheel_discovery_result = type(
+                "WheelDiscoveryResult",
+                (),
+                {
+                    "wheel_path": str(package_path),
+                    "source": "provided",
+                    "package_name": package_info.name,
+                    "package_version": package_info.version,
+                    "error": None,
+                    "cleanup_needed": False,
+                    "dist_info_missing": False,
+                    "dist_info_path": None,
+                },
+            )()
+
+            # Update standard result with wheel discovery info
+            standard_whl_result.wheel_source = "provided"
+            standard_whl_result.wheel_discovery_result = {
+                "wheel_path": str(package_path),
+                "source": "provided",
+                "package_name": package_info.name,
+                "package_version": package_info.version,
+                "dist_info_missing": False,
+            }
+        else:
+            # Use standard validator without discovery for other package types
+            standard_whl_result = self.standard_whl_validator.validate(
+                package_path, package_info
+            )
 
         # Layer 2: MIRI Compliance Validation
         logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_MIRI))
@@ -203,6 +274,20 @@ class MIRILinter:
         logger.info(
             f"Validation complete. Overall score: {report.overall_score:.1f}/100 ({report.compliance_level})"
         )
+
+        # Cleanup downloaded wheels if needed (only for discovered wheels, not provided ones)
+        if (
+            wheel_discovery_result
+            and hasattr(wheel_discovery_result, "cleanup_needed")
+            and wheel_discovery_result.cleanup_needed
+        ):
+            cleanup_success = self.enhanced_wheel_validator.cleanup_discovered_wheel(
+                wheel_discovery_result
+            )
+            if not cleanup_success:
+                logger.warning(
+                    f"Failed to cleanup downloaded wheel: {wheel_discovery_result.wheel_path}"
+                )
 
         return report
 

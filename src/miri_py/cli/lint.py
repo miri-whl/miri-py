@@ -250,11 +250,39 @@ def _render_console_report(
 
     # Header
     console.print()
+
+    # Build header content with wheel discovery info
+    header_content = (
+        f"[bold]MIRI Package Validation Report[/bold]\n"
+        f"📦 Package: {result.package_info.name} v{result.package_info.version}\n"
+        f"🕒 Validated: {result.validation_timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+    )
+
+    # Add wheel discovery information if available
+    wheel_discovery = result.standard_whl_result.wheel_discovery_result
+    wheel_source = result.standard_whl_result.wheel_source
+
+    if wheel_discovery and wheel_discovery.get("wheel_path"):
+        wheel_path = wheel_discovery.get("wheel_path")
+        if wheel_source:
+            header_content += (
+                f"\n📁 Wheel: [dim]{wheel_path}[/dim] ([cyan]{wheel_source}[/cyan])"
+            )
+        else:
+            header_content += f"\n📁 Wheel: [dim]{wheel_path}[/dim]"
+
+    # Check for dist-info status (RED FLAG detection)
+    if wheel_discovery and wheel_discovery.get("dist_info_missing"):
+        header_content += (
+            f"\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
+        )
+    elif wheel_discovery and wheel_discovery.get("dist_info_path"):
+        dist_info_path = wheel_discovery.get("dist_info_path")
+        header_content += f"\n🗂️  Dist-Info: [dim]{dist_info_path}[/dim]"
+
     console.print(
         Panel.fit(
-            f"[bold]MIRI Package Validation Report[/bold]\n"
-            f"📦 Package: {result.package_info.name} v{result.package_info.version}\n"
-            f"🕒 Validated: {result.validation_timestamp.strftime('%Y-%m-%d %H:%M:%S')}",
+            header_content,
             border_style="blue",
         )
     )

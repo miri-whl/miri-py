@@ -116,6 +116,14 @@ class StandardWHLResult(ValidationResult):
     )
     pyroma_result: Optional[Dict[str, Any]] = Field(None, description="pyroma output")
 
+    # Wheel discovery information
+    wheel_source: Optional[str] = Field(
+        None, description="How wheel was obtained (cache/downloaded/provided)"
+    )
+    wheel_discovery_result: Optional[Dict[str, Any]] = Field(
+        None, description="Wheel discovery result details"
+    )
+
     @property
     def external_tools_passed(self) -> int:
         """Count of external tools that passed validation."""
