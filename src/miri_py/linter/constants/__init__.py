@@ -20,6 +20,27 @@ from .messages import (
     SUCCESS_VALIDATION_COMPLETE,
 )
 
+# Rule system constants
+from .rules import (  # Package types; Categories; Severities
+    APPLIES_TO_DIST_INFO,
+    APPLIES_TO_INSTALLED,
+    APPLIES_TO_SOURCE,
+    APPLIES_TO_WHEEL,
+    CATEGORY_DOCUMENTATION,
+    CATEGORY_FILES,
+    CATEGORY_METADATA,
+    CATEGORY_MIRI_API,
+    CATEGORY_MIRI_METADATA,
+    CATEGORY_MIRI_PATTERNS,
+    CATEGORY_QUALITY,
+    CATEGORY_SECURITY,
+    CATEGORY_WHEEL,
+    SEVERITY_CRITICAL,
+    SEVERITY_ERROR,
+    SEVERITY_INFO,
+    SEVERITY_WARNING,
+)
+
 # Re-export commonly used constants
 from .scoring import (
     DEFAULT_SCORING_METHOD,

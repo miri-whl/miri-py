@@ -162,10 +162,11 @@ class MIRILinter:
         if package_info.package_type == PACKAGE_TYPE_INSTALLED and wheel_mode != "skip":
             # Use enhanced validator with wheel discovery for installed packages
             download_enabled = download_wheel or wheel_mode == "download"
-            standard_whl_result, wheel_discovery_result = (
-                self.enhanced_wheel_validator.validate_with_discovery(
-                    package_path, package_info, download_enabled, wheel_cache_dir
-                )
+            (
+                standard_whl_result,
+                wheel_discovery_result,
+            ) = self.enhanced_wheel_validator.validate_with_discovery(
+                package_path, package_info, download_enabled, wheel_cache_dir
             )
 
             # Handle wheel_mode requirements

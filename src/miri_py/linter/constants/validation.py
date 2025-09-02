@@ -3,6 +3,7 @@
 from typing import Final
 
 # Validation Layers
+VALIDATION_LAYER_EXTERNAL_TOOLS: Final[str] = "external_tools"
 VALIDATION_LAYER_STANDARD: Final[str] = "standard_whl"
 VALIDATION_LAYER_MIRI: Final[str] = "miri_compliance"
 VALIDATION_LAYER_QUALITY: Final[str] = "quality_assessment"
@@ -10,6 +11,7 @@ VALIDATION_LAYER_BEST_PRACTICES: Final[str] = "best_practices"
 
 # Validation Layer Display Names
 VALIDATION_LAYER_NAMES: Final[dict[str, str]] = {
+    VALIDATION_LAYER_EXTERNAL_TOOLS: "External Tools Validation",
     VALIDATION_LAYER_STANDARD: "Standard WHL Validation",
     VALIDATION_LAYER_MIRI: "MIRI Compliance Validation",
     VALIDATION_LAYER_QUALITY: "SDK Quality Assessment",

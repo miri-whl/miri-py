@@ -552,3 +552,64 @@ class LinterReport(BaseModel):
             suggestions.append("🔒 Address security vulnerabilities")
 
         return suggestions[:10]  # Limit to top 10 suggestions
+
+
+class ExternalToolsResult(ValidationResult):
+    """Result from external tools validation.
+
+    This contains results from industry-standard external tools that validate
+    wheel files against packaging standards and best practices.
+    """
+
+    package_name: str = Field(..., description="Name of the validated package")
+    package_version: str = Field(..., description="Version of the validated package")
+    package_type: str = Field(
+        ..., description="Type of package (wheel, source, installed)"
+    )
+    validation_layer: str = Field(..., description="Validation layer name")
+
+    # External tool results
+    check_wheel_contents_result: Optional[Dict[str, Any]] = Field(
+        None, description="check-wheel-contents validation result"
+    )
+    twine_check_result: Optional[Dict[str, Any]] = Field(
+        None, description="twine check validation result"
+    )
+    pydistcheck_result: Optional[Dict[str, Any]] = Field(
+        None, description="pydistcheck validation result"
+    )
+    pyroma_result: Optional[Dict[str, Any]] = Field(
+        None, description="pyroma validation result"
+    )
+
+    # Summary metrics
+    tools_available: int = Field(0, description="Number of available tools")
+    tools_passed: int = Field(0, description="Number of tools that passed")
+    tools_failed: int = Field(0, description="Number of tools that failed")
+
+    def update_tool_counts(self) -> None:
+        """Update tool count summaries based on results."""
+        tool_results = [
+            self.check_wheel_contents_result,
+            self.twine_check_result,
+            self.pydistcheck_result,
+            self.pyroma_result,
+        ]
+
+        self.tools_available = 0
+        self.tools_passed = 0
+        self.tools_failed = 0
+
+        for result in tool_results:
+            if result and result.get("available", True):
+                self.tools_available += 1
+                if result.get("passed", False):
+                    self.tools_passed += 1
+                else:
+                    self.tools_failed += 1
+
+    @property
+    def external_tools_passed(self) -> int:
+        """Get number of external tools that passed (for compatibility)."""
+        self.update_tool_counts()
+        return self.tools_passed

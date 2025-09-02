@@ -196,7 +196,7 @@
           "description": "Package types this rule applies to",
           "items": {
             "type": "string",
-            "enum": ["wheel", "source", "installed"]
+            "enum": ["wheel", "source", "installed", "dist_info"]
           },
           "minItems": 1,
           "uniqueItems": true

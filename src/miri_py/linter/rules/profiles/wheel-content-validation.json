@@ -1,0 +1,23 @@
+{
+  "name": "Wheel Content Validation Profile",
+  "description": "Rules for validating the internal content of .whl files",
+  "version": "1.0.0",
+  "applies_to": ["wheel"],
+  "rule_codes": [
+    "FILE-001",
+    "FILE-002",
+    "FILE-006",
+    "QUAL-001",
+    "QUAL-002",
+    "DOC-001"
+  ],
+  "categories": [
+    "files",
+    "quality",
+    "documentation"
+  ],
+  "tags": [
+    "content-validation",
+    "quality-check"
+  ]
+}

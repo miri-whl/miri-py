@@ -52,3 +52,30 @@ DEFAULT_RECURSIVE_LOAD: Final[bool] = True
 DEFAULT_CONTINUE_ON_ERROR: Final[bool] = True
 DEFAULT_MAX_VIOLATIONS_PER_RULE: Final[int] = 100
 DEFAULT_TIMEOUT_SECONDS: Final[int] = 30
+
+# Package Type Constants (applies_to field)
+APPLIES_TO_WHEEL: Final[str] = "wheel"
+APPLIES_TO_SOURCE: Final[str] = "source"
+APPLIES_TO_INSTALLED: Final[str] = "installed"
+APPLIES_TO_DIST_INFO: Final[str] = "dist_info"
+
+# Rule Category Constants
+CATEGORY_METADATA: Final[str] = "metadata"
+CATEGORY_WHEEL: Final[str] = "wheel"
+CATEGORY_PYPROJECT: Final[str] = "pyproject"
+CATEGORY_FILE_STRUCTURE: Final[str] = "file_structure"
+CATEGORY_FILES: Final[str] = "files"
+CATEGORY_SECURITY: Final[str] = "security"
+CATEGORY_QUALITY: Final[str] = "quality"
+CATEGORY_MIRI_METADATA: Final[str] = "miri_metadata"
+CATEGORY_MIRI_API: Final[str] = "miri_api"
+CATEGORY_MIRI_PATTERNS: Final[str] = "miri_patterns"
+CATEGORY_DEPENDENCIES: Final[str] = "dependencies"
+CATEGORY_LICENSING: Final[str] = "licensing"
+CATEGORY_DOCUMENTATION: Final[str] = "documentation"
+
+# Rule Severity Constants
+SEVERITY_CRITICAL: Final[str] = "critical"
+SEVERITY_ERROR: Final[str] = "error"
+SEVERITY_WARNING: Final[str] = "warning"
+SEVERITY_INFO: Final[str] = "info"

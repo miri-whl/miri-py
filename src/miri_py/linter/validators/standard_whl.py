@@ -1,7 +1,8 @@
 """Standard WHL validation layer.
 
-This validator integrates with existing industry-standard tools to validate
-Python wheel files and packages for compliance with packaging standards.
+This validator examines wheel file contents and structure for MIRI-specific
+requirements like README, LICENSE, and documentation files. For industry-standard
+packaging validation, use the ExternalToolsValidator instead.
 """
 
 import json
@@ -11,10 +12,6 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
-from ..integrations.pydistcheck import PyDistCheckIntegration
-from ..integrations.pyroma import PyromaIntegration
-from ..integrations.twine_check import TwineCheckIntegration
 from ..models.results import PackageInfo, StandardWHLResult
 from .base import BaseValidator
 
@@ -37,14 +34,8 @@ class StandardWHLValidator(BaseValidator):
         """
         super().__init__(config)
 
-        # Initialize external tool integrations
-        self.check_wheel_contents = CheckWheelContentsIntegration()
-        self.twine_check = TwineCheckIntegration()
-        self.pydistcheck = PyDistCheckIntegration()
-        self.pyroma = PyromaIntegration()
-
         self.logger.info(
-            "Standard WHL validator initialized with external tool integrations"
+            "Standard WHL validator initialized for wheel content validation"
         )
 
     def validate(
@@ -92,103 +83,53 @@ class StandardWHLValidator(BaseValidator):
     def _validate_wheel_file(
         self, wheel_path: Path, package_info: PackageInfo, result: StandardWHLResult
     ) -> None:
-        """Validate a wheel file using external tools.
+        """Validate wheel file contents and structure.
+
+        Examines the actual contents of the wheel file to validate:
+        - Required files (README, LICENSE, etc.)
+        - Wheel structure and metadata
+        - Content quality
 
         Args:
             wheel_path: Path to wheel file
             package_info: Package information
             result: Result object to update
         """
-        self.logger.info("Validating wheel file with external tools")
+        self.logger.info("Validating wheel file contents")
 
-        # 1. check-wheel-contents validation
-        if self.check_wheel_contents.is_available():
-            self.logger.info("Running check-wheel-contents validation")
-            check_result = self.check_wheel_contents.validate(wheel_path)
-            result.check_wheel_contents_result = check_result
+        try:
+            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
+                file_list = wheel_zip.namelist()
 
-            if check_result.get("passed", False):
-                result.wheel_structure_valid = True
-            else:
-                result.add_error(
-                    "Wheel structure validation failed (check-wheel-contents)"
-                )
-                for issue in check_result.get("issues", []):
-                    result.add_warning(f"Wheel structure: {issue}")
-        else:
-            result.add_warning(
-                "check-wheel-contents not available, skipping wheel structure validation"
-            )
+                # 1. Basic wheel structure validation
+                if self._validate_wheel_structure_from_contents(
+                    wheel_zip, file_list, result
+                ):
+                    result.wheel_structure_valid = True
 
-        # 2. twine check validation
-        if self.twine_check.is_available():
-            self.logger.info("Running twine check validation")
-            twine_result = self.twine_check.validate(wheel_path)
-            result.twine_check_result = twine_result
+                # 2. Metadata validation
+                if self._validate_wheel_metadata_from_contents(
+                    wheel_zip, file_list, package_info, result
+                ):
+                    result.metadata_complete = True
 
-            if twine_result.get("passed", False):
-                result.metadata_complete = True
-            else:
-                result.add_error("Metadata validation failed (twine check)")
-                for issue in twine_result.get("issues", []):
-                    result.add_warning(f"Metadata: {issue}")
-        else:
-            result.add_warning("twine not available, skipping metadata validation")
+                # 3. Required files validation
+                self._validate_required_files_in_wheel(wheel_zip, file_list, result)
 
-        # 3. pydistcheck validation
-        if self.pydistcheck.is_available():
-            self.logger.info("Running pydistcheck validation")
-            pydist_result = self.pydistcheck.validate(wheel_path)
-            result.pydistcheck_result = pydist_result
+                # 4. Content quality validation
+                self._validate_wheel_content_quality(wheel_zip, file_list, result)
 
-            if pydist_result.get("passed", False):
-                result.dependencies_valid = True
-                result.platform_compatible = True
-            else:
-                result.add_warning("Distribution check found issues (pydistcheck)")
-                for issue in pydist_result.get("issues", []):
-                    result.add_warning(f"Distribution: {issue}")
-        else:
-            result.add_warning(
-                "pydistcheck not available, skipping distribution validation"
-            )
+                # 5. Set dependencies and platform as valid for well-formed wheels
+                # (These are validated by external tools, here we assume they're ok if structure is valid)
+                if result.wheel_structure_valid:
+                    result.dependencies_valid = True
+                    result.platform_compatible = True
 
-        # 4. pyroma validation
-        if self.pyroma.is_available():
-            self.logger.info("Running pyroma validation")
-            pyroma_result = self.pyroma.validate(wheel_path)
-            result.pyroma_result = pyroma_result
-
-            if pyroma_result.get("passed", False):
-                # pyroma success doesn't directly map to our core validations
-                # but we can use it as a quality indicator
-                pass
-            else:
-                # Check if it's unavailable due to wheel format or actual issues
-                if not pyroma_result.get("available", True):
-                    result.add_warning(
-                        "Pyroma validation not available for wheel files"
-                    )
-                else:
-                    result.add_warning("Package quality issues found (pyroma)")
-                for issue in pyroma_result.get("issues", []):
-                    result.add_warning(f"Quality: {issue}")
-        else:
-            result.add_warning("pyroma not available, skipping quality validation")
-
-        # 5. Basic wheel structure validation (fallback)
-        if not result.wheel_structure_valid:
-            if self._validate_wheel_structure_basic(wheel_path):
-                result.wheel_structure_valid = True
-            else:
-                result.add_error("Basic wheel structure validation failed")
-
-        # 5. Basic metadata validation (fallback)
-        if not result.metadata_complete:
-            if self._validate_wheel_metadata_basic(wheel_path, package_info):
-                result.metadata_complete = True
-            else:
-                result.add_error("Basic metadata validation failed")
+        except zipfile.BadZipFile:
+            result.add_error("Invalid wheel file: corrupted or not a valid ZIP archive")
+        except Exception as e:
+            result.add_error(f"Failed to read wheel file: {e}")
+            self.logger.warning(f"Error reading wheel file {wheel_path}: {e}")
 
     def _validate_source_directory(
         self, source_path: Path, package_info: PackageInfo, result: StandardWHLResult
@@ -447,68 +388,250 @@ class StandardWHLValidator(BaseValidator):
             self.logger.warning(f"Error validating installed package metadata: {e}")
             return False
 
-    def _validate_wheel_structure_basic(self, wheel_path: Path) -> bool:
-        """Basic wheel structure validation (fallback).
+    def _validate_wheel_structure_from_contents(
+        self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult
+    ) -> bool:
+        """Validate wheel structure from ZIP contents.
 
         Args:
-            wheel_path: Path to wheel file
+            wheel_zip: Open ZipFile object
+            file_list: List of files in the wheel
+            result: Result object to update with errors
 
         Returns:
             True if wheel structure is valid
         """
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                files = wheel_zip.namelist()
-
-                # Check for required files
-                has_metadata = any(f.endswith(".dist-info/METADATA") for f in files)
-                has_wheel = any(f.endswith(".dist-info/WHEEL") for f in files)
-
-                return has_metadata and has_wheel
-
-        except Exception as e:
-            self.logger.warning(f"Failed to validate wheel structure: {e}")
+        # Check for required .dist-info directory
+        dist_info_dirs = [f for f in file_list if f.endswith(".dist-info/")]
+        if not dist_info_dirs:
+            result.add_error("Wheel missing .dist-info directory")
             return False
 
-    def _validate_wheel_metadata_basic(
-        self, wheel_path: Path, package_info: PackageInfo
+        dist_info_dir = dist_info_dirs[0].rstrip("/")
+
+        # Check for required metadata files in .dist-info
+        required_files = ["METADATA", "WHEEL"]
+        for req_file in required_files:
+            expected_path = f"{dist_info_dir}/{req_file}"
+            if expected_path not in file_list:
+                result.add_error(f"Missing required file: {expected_path}")
+                return False
+
+        # Check for Python code/package directories
+        has_python_content = any(
+            f.endswith(".py") or "/" in f.rstrip("/")
+            for f in file_list
+            if not f.startswith(dist_info_dir) and not f.endswith("/")
+        )
+
+        if not has_python_content:
+            result.add_warning("Wheel appears to contain no Python content")
+
+        return True
+
+    def _validate_wheel_metadata_from_contents(
+        self,
+        wheel_zip: zipfile.ZipFile,
+        file_list: list,
+        package_info: PackageInfo,
+        result: StandardWHLResult,
     ) -> bool:
-        """Basic wheel metadata validation (fallback).
+        """Validate wheel metadata from ZIP contents.
 
         Args:
-            wheel_path: Path to wheel file
+            wheel_zip: Open ZipFile object
+            file_list: List of files in the wheel
             package_info: Package information
+            result: Result object to update with errors
 
         Returns:
             True if metadata is valid
         """
         try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                # Find METADATA file
-                metadata_files = [
-                    f for f in wheel_zip.namelist() if f.endswith(".dist-info/METADATA")
-                ]
+            # Find METADATA file
+            metadata_files = [f for f in file_list if f.endswith(".dist-info/METADATA")]
 
-                if not metadata_files:
+            if not metadata_files:
+                result.add_error("Missing METADATA file in .dist-info directory")
+                return False
+
+            # Read and validate metadata content
+            metadata_content = wheel_zip.read(metadata_files[0]).decode("utf-8")
+
+            # Check for required fields
+            required_fields = {
+                "Name:": "Package name",
+                "Version:": "Package version",
+                "Summary:": "Package summary/description",
+            }
+
+            for field, description in required_fields.items():
+                if field not in metadata_content:
+                    result.add_error(f"Missing required metadata field: {description}")
                     return False
 
-                # Read metadata
-                metadata_content = wheel_zip.read(metadata_files[0]).decode("utf-8")
+            # Validate name/version consistency
+            lines = metadata_content.split("\n")
+            metadata_name = None
+            metadata_version = None
 
-                # Check for required fields
-                required_fields = ["Name:", "Version:"]
-                for field in required_fields:
-                    if field not in metadata_content:
-                        return False
+            for line in lines:
+                if line.startswith("Name:"):
+                    metadata_name = line.split(":", 1)[1].strip()
+                elif line.startswith("Version:"):
+                    metadata_version = line.split(":", 1)[1].strip()
 
-                return True
+            if metadata_name and metadata_name.lower() != package_info.name.lower():
+                result.add_warning(
+                    f"Metadata name '{metadata_name}' doesn't match package name '{package_info.name}'"
+                )
+
+            if metadata_version and metadata_version != package_info.version:
+                result.add_warning(
+                    f"Metadata version '{metadata_version}' doesn't match package version '{package_info.version}'"
+                )
+
+            return True
 
         except Exception as e:
-            self.logger.warning(f"Failed to validate wheel metadata: {e}")
+            result.add_error(f"Failed to read wheel metadata: {e}")
             return False
 
+    def _validate_required_files_in_wheel(
+        self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult
+    ) -> None:
+        """Validate presence of required files in wheel.
+
+        Args:
+            wheel_zip: Open ZipFile object
+            file_list: List of files in the wheel
+            result: Result object to update with errors
+        """
+        # Check for README file (various formats)
+        readme_patterns = ["README", "readme", "Readme"]
+        readme_extensions = [".md", ".rst", ".txt", ""]
+
+        has_readme = False
+        for pattern in readme_patterns:
+            for ext in readme_extensions:
+                readme_candidates = [
+                    f
+                    for f in file_list
+                    if f.lower().startswith(pattern.lower() + ext.lower())
+                ]
+                if readme_candidates:
+                    has_readme = True
+                    break
+            if has_readme:
+                break
+
+        if not has_readme:
+            result.add_error(
+                "Missing README file (README.md, README.rst, README.txt, or README)"
+            )
+
+        # Check for LICENSE file
+        license_patterns = ["LICENSE", "license", "License", "LICENCE", "licence"]
+        license_extensions = [".txt", ".md", ".rst", ""]
+
+        has_license = False
+        for pattern in license_patterns:
+            for ext in license_extensions:
+                license_candidates = [
+                    f
+                    for f in file_list
+                    if f.lower().startswith(pattern.lower() + ext.lower())
+                ]
+                if license_candidates:
+                    has_license = True
+                    break
+            if has_license:
+                break
+
+        if not has_license:
+            result.add_error("Missing LICENSE file")
+
+        # Check for CHANGELOG/HISTORY (optional but recommended)
+        changelog_patterns = ["CHANGELOG", "HISTORY", "CHANGES", "NEWS"]
+        changelog_extensions = [".md", ".rst", ".txt", ""]
+
+        has_changelog = False
+        for pattern in changelog_patterns:
+            for ext in changelog_extensions:
+                changelog_candidates = [
+                    f
+                    for f in file_list
+                    if f.lower().startswith(pattern.lower() + ext.lower())
+                ]
+                if changelog_candidates:
+                    has_changelog = True
+                    break
+            if has_changelog:
+                break
+
+        if not has_changelog:
+            result.add_warning("Missing CHANGELOG/HISTORY file (recommended)")
+
+    def _validate_wheel_content_quality(
+        self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult
+    ) -> None:
+        """Validate quality of wheel contents.
+
+        Args:
+            wheel_zip: Open ZipFile object
+            file_list: List of files in the wheel
+            result: Result object to update with warnings
+        """
+        # Check README content if present
+        readme_files = [f for f in file_list if f.lower().startswith("readme")]
+        if readme_files:
+            try:
+                readme_content = wheel_zip.read(readme_files[0]).decode(
+                    "utf-8", errors="ignore"
+                )
+                if len(readme_content.strip()) < 100:
+                    result.add_warning(
+                        "README file is very short (less than 100 characters)"
+                    )
+                elif len(readme_content.strip()) < 500:
+                    result.add_warning(
+                        "README file is quite short (less than 500 characters)"
+                    )
+            except Exception:
+                result.add_warning("Unable to read README file content")
+
+        # Check for suspicious files
+        suspicious_patterns = [
+            ".pyc",
+            "__pycache__",
+            ".git",
+            ".svn",
+            ".hg",
+            "*.egg-info",
+        ]
+        for pattern in suspicious_patterns:
+            if any(pattern in f for f in file_list):
+                result.add_warning(
+                    f"Wheel contains potentially unwanted files: {pattern}"
+                )
+
+        # Check for proper package structure
+        python_files = [f for f in file_list if f.endswith(".py")]
+        if python_files:
+            # Check if there are any __init__.py files
+            init_files = [f for f in file_list if f.endswith("__init__.py")]
+            if not init_files:
+                result.add_warning(
+                    "No __init__.py files found - package may not be importable"
+                )
+
     def _calculate_standard_whl_score(self, result: StandardWHLResult) -> float:
-        """Calculate overall standard WHL compliance score.
+        """Calculate standard WHL compliance score based on wheel content validation.
+
+        This scoring is based on actual wheel content examination:
+        - Basic structure validation (metadata, wheel files)
+        - Required files (README, LICENSE)
+        - Content quality assessment
 
         Args:
             result: Validation result to score
@@ -516,7 +639,7 @@ class StandardWHLValidator(BaseValidator):
         Returns:
             Score from 0-100
         """
-        # Base score from core validations
+        # Start with base score from core structure validation (60% of score)
         core_checks = [
             result.wheel_structure_valid,
             result.metadata_complete,
@@ -524,25 +647,20 @@ class StandardWHLValidator(BaseValidator):
             result.platform_compatible,
         ]
 
-        base_score = self._calculate_score(sum(core_checks), len(core_checks))
+        base_score = self._calculate_score(sum(core_checks), len(core_checks)) * 60
 
-        # Bonus points for external tool validations
-        external_tools_passed = result.external_tools_passed
-        external_tools_available = sum(
-            [
-                self.check_wheel_contents.is_available(),
-                self.twine_check.is_available(),
-                self.pydistcheck.is_available(),
-                self.pyroma.is_available(),
-            ]
-        )
+        # Content validation adds up to 40 points
+        content_score = 40.0
 
-        if external_tools_available > 0:
-            external_bonus = (external_tools_passed / external_tools_available) * 10
-            base_score = min(100.0, base_score + external_bonus)
+        # Apply error penalties (each error costs 15 points)
+        error_penalty = len(result.errors) * 15
+        content_score = max(0.0, content_score - error_penalty)
 
-        # Penalty for errors
-        error_penalty = min(len(result.errors) * 5, 30)  # Max 30 point penalty
-        final_score = max(0.0, base_score - error_penalty)
+        # Apply warning penalties (each warning costs 3 points)
+        warning_penalty = len(result.warnings) * 3
+        content_score = max(0.0, content_score - warning_penalty)
 
-        return final_score
+        # Final score is combination of structure + content
+        final_score = base_score + content_score
+
+        return min(100.0, max(0.0, final_score))

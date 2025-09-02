@@ -1,0 +1,27 @@
+{
+  "name": "Wheel Standard Compliance Profile",
+  "description": "Rules for validating .whl files against Python packaging standards",
+  "version": "1.0.0",
+  "applies_to": ["wheel"],
+  "rule_codes": [
+    "FILE-001",
+    "FILE-002",
+    "FILE-003",
+    "FILE-006",
+    "PEP427-001",
+    "PEP427-002",
+    "PEP566-001",
+    "PEP566-002",
+    "PEP566-003"
+  ],
+  "categories": [
+    "files",
+    "wheel",
+    "metadata"
+  ],
+  "tags": [
+    "standard-compliance",
+    "pep427",
+    "pep566"
+  ]
+}
