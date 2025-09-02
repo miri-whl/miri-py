@@ -413,9 +413,17 @@ def _render_integration_results(layer_result) -> str:
         ("pyroma", layer_result.pyroma_result, "⭐"),
     ]
 
-    available_tools = []
+    content_parts.append("[bold]🔧 External Tool Results:[/bold]")
+    content_parts.append("")
+
+    # Show each tool's results in separate sections
+    available_tools_count = 0
+    passed_tools_count = 0
+
     for tool_name, result, icon in integrations:
         if result is not None:
+            available_tools_count += 1
+
             # Check if tool is available or not
             available = result.get("available", True)
             passed = result.get("passed", False)
@@ -424,80 +432,83 @@ def _render_integration_results(layer_result) -> str:
                 # Tool not available (e.g., for installed packages)
                 status_icon = "⚠️"
                 status_color = "yellow"
-                tool_line = f"{icon} [{status_color}]{status_icon} {tool_name} (not available)[/{status_color}]"
+                content_parts.append(
+                    f"[bold]{icon} {tool_name}:[/bold] [{status_color}]{status_icon} Not Available[/{status_color}]"
+                )
 
                 # Show reason and suggestion
                 reason = result.get("reason", "Tool not available")
                 suggestion = result.get("suggestion", "")
-                tool_line += f"\n    • {reason}"
+                content_parts.append(f"  • {reason}")
                 if suggestion:
-                    tool_line += f"\n    • 💡 {suggestion}"
+                    content_parts.append(f"  • 💡 {suggestion}")
 
             elif passed is None:
                 # Tool available but not run (shouldn't happen normally)
                 status_icon = "❓"
                 status_color = "dim"
-                tool_line = f"{icon} [{status_color}]{status_icon} {tool_name} (not run)[/{status_color}]"
+                content_parts.append(
+                    f"[bold]{icon} {tool_name}:[/bold] [{status_color}]{status_icon} Not Run[/{status_color}]"
+                )
 
             else:
                 # Normal tool result
                 status_icon = "✅" if passed else "❌"
                 status_color = "green" if passed else "red"
-                tool_line = (
-                    f"{icon} [{status_color}]{status_icon} {tool_name}[/{status_color}]"
+                status_text = "PASSED" if passed else "FAILED"
+
+                content_parts.append(
+                    f"[bold]{icon} {tool_name}:[/bold] [{status_color}]{status_icon} {status_text}[/{status_color}]"
                 )
+
+                if passed:
+                    passed_tools_count += 1
 
                 # Add issues if any
                 issues = result.get("issues", [])
-                if (
-                    issues and available is not False
-                ):  # Don't show "not available" issues as problems
-                    # Show first 2 issues for each tool
-                    for issue in issues[:2]:
-                        tool_line += f"\n    • {issue}"
-                    if len(issues) > 2:
-                        tool_line += f"\n    • ... and {len(issues) - 2} more issues"
+                if issues and available is not False:
+                    # Show first 3 issues for each tool
+                    for issue in issues[:3]:
+                        content_parts.append(f"  • {issue}")
+                    if len(issues) > 3:
+                        content_parts.append(
+                            f"  • ... and {len(issues) - 3} more issues"
+                        )
+                elif passed and not issues:
+                    # Show success message for passed tools
+                    content_parts.append(f"  • No issues found")
 
-            available_tools.append(tool_line)
+            content_parts.append("")  # Add spacing between tools
 
-    if available_tools:
-        content_parts.append("[bold]🔧 External Tool Results:[/bold]")
-        content_parts.extend(available_tools)
+    # Show missing tools
+    missing_tools = []
+    tool_installs = {
+        "check-wheel-contents": "pip install check-wheel-contents",
+        "twine check": "pip install twine",
+        "pydistcheck": "pip install pydistcheck",
+        "pyroma": "pip install pyroma",
+    }
 
-        # Summary
-        total_tools = len(available_tools)
-        passed_tools = sum(
-            1 for _, result, _ in integrations if result and result.get("passed", False)
-        )
+    for tool_name, result, icon in integrations:
+        if result is None:
+            install_cmd = tool_installs.get(tool_name, f"pip install {tool_name}")
+            missing_tools.append(f"  {icon} {tool_name}: [dim]{install_cmd}[/dim]")
 
+    if missing_tools:
+        content_parts.append("[bold]📥 Missing Tools (install for more checks):[/bold]")
+        content_parts.extend(missing_tools)
+        content_parts.append("")
+
+    # Summary
+    if available_tools_count > 0:
         summary_color = (
             "green"
-            if passed_tools == total_tools
-            else "yellow" if passed_tools > 0 else "red"
+            if passed_tools_count == available_tools_count
+            else "yellow" if passed_tools_count > 0 else "red"
         )
         content_parts.append(
-            f"[{summary_color}]Summary: {passed_tools}/{total_tools} tools passed[/{summary_color}]"
+            f"[bold]Summary:[/bold] [{summary_color}]{passed_tools_count}/{available_tools_count} tools passed[/{summary_color}]"
         )
-
-        # Show missing tools
-        missing_tools = []
-        tool_installs = {
-            "check-wheel-contents": "pip install check-wheel-contents",
-            "twine check": "pip install twine",
-            "pydistcheck": "pip install pydistcheck",
-            "pyroma": "pip install pyroma",
-        }
-
-        for tool_name, result, icon in integrations:
-            if result is None:
-                install_cmd = tool_installs.get(tool_name, f"pip install {tool_name}")
-                missing_tools.append(f"  {icon} {tool_name}: [dim]{install_cmd}[/dim]")
-
-        if missing_tools:
-            content_parts.append(
-                "\n[bold]📥 Missing Tools (install for more checks):[/bold]"
-            )
-            content_parts.extend(missing_tools)
     else:
         # No tools available at all
         content_parts.append(

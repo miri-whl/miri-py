@@ -63,13 +63,19 @@ class PyromaIntegration:
         Runs pyroma to assess the quality of package metadata and provide
         a rating with suggestions for improvement.
 
+        Note: pyroma does not support wheel files (.whl), only source distributions
+        and directories. For wheel files, this returns a "not available" result.
+
         Args:
             wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
             Dict[str, Any]: Validation results containing:
                 - passed (bool): Whether validation passed
+                - available (bool): Whether tool can validate this file type
                 - error (str): Error message if tool unavailable
+                - reason (str): Explanation for unavailability
+                - suggestion (str): Suggestion for alternative validation
                 - issues (List[str]): List of validation issues found
                 - score (Optional[int]): Pyroma quality score (0-10)
                 - stdout (str): Raw stdout from pyroma
@@ -91,8 +97,23 @@ class PyromaIntegration:
         if not self.is_available():
             return {
                 "passed": False,
+                "available": False,
                 "error": "pyroma not available",
+                "reason": "Tool not installed",
+                "suggestion": "Install with: pip install pyroma",
                 "issues": ["Tool not installed"],
+                "score": 0,
+            }
+
+        # Check if this is a wheel file - pyroma doesn't support wheels
+        if wheel_path.suffix.lower() == ".whl":
+            return {
+                "passed": False,
+                "available": False,
+                "error": "pyroma does not support wheel files",
+                "reason": "pyroma only supports source distributions (.tar.gz) and directories",
+                "suggestion": "Use pyroma on the source package or installed package directory",
+                "issues": ["Wheel files not supported by pyroma"],
                 "score": 0,
             }
 

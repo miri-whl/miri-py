@@ -235,37 +235,37 @@ class TestPyromaIntegration:
     def test_validate_success(
         self, mock_which: Mock, mock_run: Mock, integration: PyromaIntegration
     ) -> None:
-        """Test validate with successful check."""
+        """Test validate with wheel file (should return not available)."""
         mock_which.return_value = "/usr/local/bin/pyroma"
-        mock_run.return_value = Mock(
-            returncode=0,
-            stdout="Checking test.whl\nFinal rating: 10/10\nYour package rocks!",
-            stderr="",
-        )
 
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is True
-        assert result["issues"] == []
+        # Pyroma doesn't support wheel files
+        assert result["passed"] is False
+        assert result["available"] is False
+        assert "pyroma only supports source distributions" in result["reason"]
+        assert "Wheel files not supported by pyroma" in result["issues"]
+
+        # subprocess.run should not be called for wheel files
+        mock_run.assert_not_called()
 
     @patch("subprocess.run")
     @patch("shutil.which")
     def test_validate_with_warnings(
         self, mock_which: Mock, mock_run: Mock, integration: PyromaIntegration
     ) -> None:
-        """Test validate with warnings but passing score."""
+        """Test validate with wheel file (should return not available)."""
         mock_which.return_value = "/usr/local/bin/pyroma"
-        mock_run.return_value = Mock(
-            returncode=0,
-            stdout="Checking test.whl\nThe package's long_description is not valid RST.\nFinal rating: 8/10",
-            stderr="",
-        )
 
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is True
-        # Warnings might be captured as issues depending on implementation
-        if result["issues"]:
-            assert any("long_description" in issue for issue in result["issues"])
+        # Pyroma doesn't support wheel files
+        assert result["passed"] is False
+        assert result["available"] is False
+        assert "pyroma only supports source distributions" in result["reason"]
+        assert "Wheel files not supported by pyroma" in result["issues"]
+
+        # subprocess.run should not be called for wheel files
+        mock_run.assert_not_called()

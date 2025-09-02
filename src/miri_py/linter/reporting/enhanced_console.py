@@ -404,9 +404,17 @@ class EnhancedConsoleReporter:
             ("pyroma", layer_result.pyroma_result, "⭐"),
         ]
 
-        available_tools = []
+        content_lines.append("🔧 External Tool Results:")
+        content_lines.append("")
+
+        # Show each tool's results in separate sections
+        available_tools_count = 0
+        passed_tools_count = 0
+
         for tool_name, result, icon in integrations:
             if result is not None:
+                available_tools_count += 1
+
                 # Check if tool is available or not
                 available = result.get("available", True)
                 passed = result.get("passed", False)
@@ -414,72 +422,74 @@ class EnhancedConsoleReporter:
                 if available is False:
                     # Tool not available (e.g., for installed packages)
                     status_icon = "⚠️"
-                    tool_line = f"{icon} {status_icon} {tool_name} (not available)"
+                    content_lines.append(
+                        f"{icon} {tool_name}: {status_icon} Not Available"
+                    )
 
                     # Show reason and suggestion
                     reason = result.get("reason", "Tool not available")
                     suggestion = result.get("suggestion", "")
-                    tool_line += f"\n    • {reason}"
+                    content_lines.append(f"  • {reason}")
                     if suggestion:
-                        tool_line += f"\n    • 💡 {suggestion}"
+                        content_lines.append(f"  • 💡 {suggestion}")
 
                 elif passed is None:
                     # Tool available but not run (shouldn't happen normally)
                     status_icon = "❓"
-                    tool_line = f"{icon} {status_icon} {tool_name} (not run)"
+                    content_lines.append(f"{icon} {tool_name}: {status_icon} Not Run")
 
                 else:
                     # Normal tool result
                     status_icon = "✅" if passed else "❌"
-                    tool_line = f"{icon} {status_icon} {tool_name}"
+                    status_text = "PASSED" if passed else "FAILED"
+
+                    content_lines.append(
+                        f"{icon} {tool_name}: {status_icon} {status_text}"
+                    )
+
+                    if passed:
+                        passed_tools_count += 1
 
                     # Add issues if any
                     issues = result.get("issues", [])
                     if issues and available is not False:
-                        # Show first 2 issues for each tool
-                        for issue in issues[:2]:
-                            tool_line += f"\n    • {issue}"
-                        if len(issues) > 2:
-                            tool_line += (
-                                f"\n    • ... and {len(issues) - 2} more issues"
+                        # Show first 3 issues for each tool
+                        for issue in issues[:3]:
+                            content_lines.append(f"  • {issue}")
+                        if len(issues) > 3:
+                            content_lines.append(
+                                f"  • ... and {len(issues) - 3} more issues"
                             )
+                    elif passed and not issues:
+                        # Show success message for passed tools
+                        content_lines.append(f"  • No issues found")
 
-                available_tools.append(tool_line)
+                content_lines.append("")  # Add spacing between tools
 
-        if available_tools:
-            content_lines.append("🔧 External Tool Results:")
-            content_lines.extend(available_tools)
+        # Show missing tools
+        missing_tools = []
+        tool_installs = {
+            "check-wheel-contents": "pip install check-wheel-contents",
+            "twine check": "pip install twine",
+            "pydistcheck": "pip install pydistcheck",
+            "pyroma": "pip install pyroma",
+        }
 
-            # Summary
-            total_tools = len(available_tools)
-            passed_tools = sum(
-                1
-                for _, result, _ in integrations
-                if result and result.get("passed", False)
+        for tool_name, result, icon in integrations:
+            if result is None:
+                install_cmd = tool_installs.get(tool_name, f"pip install {tool_name}")
+                missing_tools.append(f"  {icon} {tool_name}: {install_cmd}")
+
+        if missing_tools:
+            content_lines.append("📥 Missing Tools (install for more checks):")
+            content_lines.extend(missing_tools)
+            content_lines.append("")
+
+        # Summary
+        if available_tools_count > 0:
+            content_lines.append(
+                f"Summary: {passed_tools_count}/{available_tools_count} tools passed"
             )
-
-            content_lines.append(f"Summary: {passed_tools}/{total_tools} tools passed")
-
-            # Show missing tools
-            missing_tools = []
-            tool_installs = {
-                "check-wheel-contents": "pip install check-wheel-contents",
-                "twine check": "pip install twine",
-                "pydistcheck": "pip install pydistcheck",
-                "pyroma": "pip install pyroma",
-            }
-
-            for tool_name, result, icon in integrations:
-                if result is None:
-                    install_cmd = tool_installs.get(
-                        tool_name, f"pip install {tool_name}"
-                    )
-                    missing_tools.append(f"  {icon} {tool_name}: {install_cmd}")
-
-            if missing_tools:
-                content_lines.append("")
-                content_lines.append("📥 Missing Tools (install for more checks):")
-                content_lines.extend(missing_tools)
         else:
             # No tools available at all
             content_lines.append("⚠️  No external validation tools available")

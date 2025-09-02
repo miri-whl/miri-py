@@ -153,7 +153,30 @@ class StandardWHLValidator(BaseValidator):
                 "pydistcheck not available, skipping distribution validation"
             )
 
-        # 4. Basic wheel structure validation (fallback)
+        # 4. pyroma validation
+        if self.pyroma.is_available():
+            self.logger.info("Running pyroma validation")
+            pyroma_result = self.pyroma.validate(wheel_path)
+            result.pyroma_result = pyroma_result
+
+            if pyroma_result.get("passed", False):
+                # pyroma success doesn't directly map to our core validations
+                # but we can use it as a quality indicator
+                pass
+            else:
+                # Check if it's unavailable due to wheel format or actual issues
+                if not pyroma_result.get("available", True):
+                    result.add_warning(
+                        "Pyroma validation not available for wheel files"
+                    )
+                else:
+                    result.add_warning("Package quality issues found (pyroma)")
+                for issue in pyroma_result.get("issues", []):
+                    result.add_warning(f"Quality: {issue}")
+        else:
+            result.add_warning("pyroma not available, skipping quality validation")
+
+        # 5. Basic wheel structure validation (fallback)
         if not result.wheel_structure_valid:
             if self._validate_wheel_structure_basic(wheel_path):
                 result.wheel_structure_valid = True
