@@ -23,30 +23,25 @@
 
 ## 🔄 **What's Left to Do**
 
-### **Phase 2: Core Functionality - 75% COMPLETE**
-**Recent Achievements:**
+### **Phase 2: Core Functionality - ✅ COMPLETE (100%)**
+**Major Discovery & Completion:**
+- ✅ **AST Parser**: Discovered fully implemented with 62 comprehensive tests
+- ✅ **Metadata Builders**: Discovered fully functional with 34 tests + 11 new tests
+- ✅ **End-to-End Generation**: Successfully generating SDK manifests, usage patterns, examples index
 - ✅ **Pydantic V2 Migration**: Complete modernization with zero warnings
-- ✅ **Test Infrastructure**: 753 tests passing, 0 skipped (exceptional quality)
+- ✅ **Test Infrastructure**: 801 tests passing, 0 skipped (exceptional quality)
 - ✅ **Code Quality**: Zero deprecation warnings, modern Python practices
 - ✅ **Constants System**: Comprehensive governance and type safety
 - ✅ **Example Extractor**: Full implementation with thorough testing
 
-**Remaining High-Priority Tasks:**
-1. **AST Parser Enhancement** (Primary focus)
-   - Enhance existing AST parser for full metadata generation
-   - Function signature extraction with type hints
-   - Class hierarchy analysis and dependency mapping
+**What We Discovered:**
+- AST Parser was already a sophisticated implementation with full metadata extraction
+- Metadata Builders were functional but had minor bugs that we fixed
+- End-to-end metadata generation now works perfectly via `miri generate` CLI
 
-2. **Metadata Builders Implementation** (Secondary focus)
-   - Transform stub implementations to working code
-   - `ManifestBuilder` for `sdk-manifest.json` generation
-   - `PatternsBuilder` for `usage-patterns.json` generation
-
-**Deferred to Later (Lower Priority):**
-- **Schema Integration**: Basic framework exists, can be enhanced as needed
-- **Project Templates**: Basic init command works, full templates can be added later
-
-**Estimated Effort**: 1-2 weeks (reduced due to excellent foundation)
+**Deferred Components (moved to Phase 3):**
+- **Schema Integration**: PEP 621 & pyproject.toml parsing
+- **Project Templates**: Full template system for project initialization
 
 ### **Phase 2.7: Real Quality Assessment - PLANNED**
 **Major Initiative:**
@@ -58,46 +53,34 @@
 
 **Estimated Effort**: 6 weeks
 
-## 📋 **Immediate Next Steps**
+## 📋 **Next Priority Tasks**
 
-### **Option 1: Complete Phase 2 Core Functionality**
-**Priority**: HIGH for full MIRI Standard compliance
-**Benefits**:
-- Real metadata generation capabilities
-- Complete `miri generate` and `miri init` functionality
-- Full MIRI Standard schema validation
-
-**Tasks**:
-1. Integrate MIRI Standard schemas and implement real validation
-2. Enhance AST parser for comprehensive code analysis
-3. Implement working metadata builders
-4. Create project template system
-
-### **Option 2: Implement Phase 2.7 Real Quality Assessment**
-**Priority**: HIGH for meaningful quality scores
+### **Top Priority: Phase 2.7 Real Quality Assessment**
+**Status**: Ready to start
 **Benefits**:
 - Replace placeholder values with real analysis
 - Provide genuine, actionable quality insights
 - Professional-grade assessment comparable to industry tools
 
 **Tasks**:
-1. Integrate 14+ external analysis tools
+1. Integrate 14+ external analysis tools (coverage.py, flake8, mypy, bandit, safety, radon, etc.)
 2. Implement parallel execution framework
 3. Replace all placeholder values in validators
 4. Add comprehensive error handling and tool availability checking
 
-### **Option 3: Commit Current State and Plan Next Phase**
-**Priority**: MEDIUM for consolidation
-**Benefits**:
-- Preserve significant progress made in Phase 2.4
-- Clean slate for planning next major initiative
-- Opportunity to gather user feedback on current capabilities
+### **Secondary Priority: Wheel Discovery & Validation (Phase 2.4.1)**
+**Status**: Planned but can be deferred
+**Focus**: Enhanced wheel discovery and dual analysis capabilities
+
+### **Future Phase: MIRI Schema Integration (Phase 3)**
+**Status**: Deferred
+**Focus**: Full MIRI Standard schema validation and template system
 
 ## 🎯 **Recommendation**
 
-**Commit current code and proceed with Phase 2.7** for these reasons:
+**Proceed with Phase 2.7 Real Quality Assessment** for these reasons:
 
-1. **Phase 2.4 is Complete**: We have a fully functional linter with comprehensive validation
+1. **Phases 2 & 2.4 are Complete**: We have fully functional core functionality and linter
 2. **Immediate User Value**: Real quality assessment provides tangible benefits
 3. **Foundation is Solid**: Current linter architecture supports the enhancement
 4. **Clear Problem**: Placeholder values are the main limitation users will notice
