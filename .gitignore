@@ -188,6 +188,10 @@ cython_debug/
 #  you could uncomment the following to ignore the entire vscode folder
 # .vscode/
 
+# MIRI Generated Metadata (should not be tracked)
+src/miri_py/agent-metadata/
+*.agent-metadata.json
+
 # Ruff stuff:
 .ruff_cache/
 

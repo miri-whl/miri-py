@@ -206,6 +206,8 @@ select = [
 ]
 ignore = [
     "E203",    # whitespace before ':'
+    "ANN101",  # missing type annotation for self in method
+    "ANN102",  # missing type annotation for cls in classmethod
     "S101",    # use of assert detected (we use asserts in tests)
     "S603",    # subprocess call (we need these for wheel operations)
     "S607",    # subprocess with partial executable path (pip, python)
@@ -213,6 +215,7 @@ ignore = [
     "B904",    # raise without from (simpler exception handling in some cases)
     "S104",    # binding to all interfaces (FastAPI development)
     "S106",    # possible hardcoded password (FastAPI bearer token type)
+    "S112",    # try-except-continue (we use this pattern in parsers)
 ]
 exclude = [
     ".git",
