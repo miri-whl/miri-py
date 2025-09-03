@@ -2,7 +2,6 @@
 Unit tests for ManifestBuilder class.
 """
 
-import pytest
 
 from miri_py.builders.manifest_builder import ManifestBuilder
 

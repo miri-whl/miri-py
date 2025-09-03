@@ -7,7 +7,7 @@ that define specific sets of rules for different validation contexts.
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional
 
 from ..models.results import ValidationProfile
 from .models import Rule
@@ -45,7 +45,7 @@ class ProfileLoader:
             raise FileNotFoundError(f"Profile file not found: {profile_path}")
 
         try:
-            with open(profile_path, "r", encoding="utf-8") as f:
+            with open(profile_path, encoding="utf-8") as f:
                 data = json.load(f)
 
             # Handle both old and new profile formats

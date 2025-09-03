@@ -7,7 +7,7 @@ with focus on basic functionality and method registration.
 
 import pytest
 
-from miri_py.linter.scoring.base import ScoringConfig, ScoringMethod
+from miri_py.linter.scoring.base import ScoringMethod
 from miri_py.linter.scoring.factory import ScoringFactory
 
 

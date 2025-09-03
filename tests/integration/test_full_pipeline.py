@@ -5,11 +5,8 @@ Tests the complete workflow from source code analysis to metadata generation,
 ensuring all components work together correctly.
 """
 
-import json
 import tempfile
 from pathlib import Path
-
-import pytest
 
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder

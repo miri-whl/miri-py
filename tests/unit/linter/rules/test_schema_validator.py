@@ -6,8 +6,6 @@ Tests basic functionality that can be tested without complex setup.
 
 from pathlib import Path
 
-import pytest
-
 from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 
 

@@ -7,7 +7,6 @@ including metadata files, schema validation, and content quality.
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List
 
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
@@ -213,7 +212,7 @@ class MIRIComplianceValidator(BaseValidator):
                 file_path = Path(file_info["path"])
 
                 # Load and validate against schema
-                with open(file_path, "r", encoding="utf-8") as f:
+                with open(file_path, encoding="utf-8") as f:
                     data = json.load(f)
 
                 # Get appropriate schema
@@ -268,7 +267,7 @@ class MIRIComplianceValidator(BaseValidator):
                 manifest_file = metadata_info.found_files.get("sdk-manifest.json")
                 if manifest_file:
                     manifest_path = Path(manifest_file["path"])
-                    with open(manifest_path, "r", encoding="utf-8") as f:
+                    with open(manifest_path, encoding="utf-8") as f:
                         manifest_data = json.load(f)
 
                     api_surface = manifest_data.get("api_surface", {})
@@ -317,7 +316,7 @@ class MIRIComplianceValidator(BaseValidator):
 
         try:
             patterns_path = Path(patterns_file["path"])
-            with open(patterns_path, "r", encoding="utf-8") as f:
+            with open(patterns_path, encoding="utf-8") as f:
                 patterns_data = json.load(f)
 
             patterns = patterns_data.get("patterns", [])
@@ -368,7 +367,7 @@ class MIRIComplianceValidator(BaseValidator):
         try:
             for filename, file_info in metadata_info.found_files.items():
                 file_path = Path(file_info["path"])
-                with open(file_path, "r", encoding="utf-8") as f:
+                with open(file_path, encoding="utf-8") as f:
                     json.load(f)  # Just validate JSON structure
 
             return True

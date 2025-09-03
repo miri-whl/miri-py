@@ -5,7 +5,6 @@ external tools like check-wheel-contents, twine, pydistcheck, and pyroma.
 They mock subprocess calls to test the integration layer.
 """
 
-import subprocess
 from pathlib import Path
 from unittest.mock import Mock, patch
 

@@ -16,7 +16,6 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
-from rich.text import Text
 
 from miri_py.constants.cli import (
     CLI_COMPLIANCE_FULL,
@@ -441,7 +440,6 @@ def build(
     Builds your package with automatically generated MIRI metadata.
     Optionally validates compliance before building.
     """
-    import subprocess
 
     try:
         with Progress(
@@ -449,7 +447,6 @@ def build(
             TextColumn("[progress.description]{task.description}"),
             console=console,
         ) as progress:
-
             # Validate first if requested
             if validate_first:
                 task = progress.add_task("Validating MIRI compliance...", total=None)

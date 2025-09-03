@@ -5,7 +5,7 @@ Builds usage-patterns.json files from extracted code patterns.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 
 class PatternsBuilder:

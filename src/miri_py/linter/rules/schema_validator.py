@@ -52,7 +52,7 @@ class RuleSchemaValidator:
                 self.logger.error(f"Schema file not found: {self.schema_path}")
                 return
 
-            with open(self.schema_path, "r", encoding="utf-8") as f:
+            with open(self.schema_path, encoding="utf-8") as f:
                 self.schema = json.load(f)
 
             # Create validator
@@ -88,7 +88,7 @@ class RuleSchemaValidator:
 
         try:
             # Load the rule file
-            with open(rule_file_path, "r", encoding="utf-8") as f:
+            with open(rule_file_path, encoding="utf-8") as f:
                 rule_data = json.load(f)
 
             # Validate against schema

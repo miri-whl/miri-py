@@ -12,7 +12,7 @@ import ast
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from ..builders.manifest_builder import ManifestBuilder
 from ..builders.patterns_builder import PatternsBuilder
@@ -20,7 +20,6 @@ from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
 from .models import PackageInfo
-from .types import APIClassInfo, APIFunctionInfo, APIIndex, ExamplePattern
 
 
 class MetadataGenerator:

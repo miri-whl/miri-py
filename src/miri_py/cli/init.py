@@ -4,10 +4,8 @@ Init command implementation for miri-py CLI
 Handles project initialization and MIRI Standard setup using Rich for output.
 """
 
-import json
-import shutil
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -75,7 +73,6 @@ def init_command(
             TextColumn("[progress.description]{task.description}"),
             console=console,
         ) as progress:
-
             task1 = progress.add_task("Creating directory structure...", total=None)
             _create_directory_structure(project_path, final_package_name, template)
             progress.update(task1, description="✅ Directory structure created")
@@ -290,7 +287,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "{package_name.replace('_', '-')}"
+name = "{package_name.replace("_", "-")}"
 version = "0.1.0"
 description = "A MIRI-compliant Python package"
 requires-python = ">=3.8"

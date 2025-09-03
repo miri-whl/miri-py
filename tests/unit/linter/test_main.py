@@ -15,7 +15,6 @@ from miri_py.linter.models.results import (
     APICoverageResult,
     BestPracticesResult,
     CodeQualityMetrics,
-    ComplianceLevel,
     LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,

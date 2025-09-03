@@ -8,8 +8,6 @@ and global configuration state.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import pytest
-
 from miri_py.linter.config import LinterConfig, get_config, reset_config, set_config
 
 

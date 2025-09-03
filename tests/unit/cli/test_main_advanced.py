@@ -5,10 +5,8 @@ Comprehensive tests for CLI main functionality to boost coverage
 beyond the basic tests already in test_cli_main.py.
 """
 
-from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-import pytest
 from click.testing import CliRunner
 
 from miri_py.cli.main import cli

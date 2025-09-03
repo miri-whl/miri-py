@@ -4,9 +4,7 @@ Simplified tests for scoring methods to maximize coverage.
 Focuses on testable components without complex Pydantic validation issues.
 """
 
-from unittest.mock import Mock
 
-import pytest
 
 from miri_py.linter.scoring.base import ViolationCount, ViolationSeverity
 

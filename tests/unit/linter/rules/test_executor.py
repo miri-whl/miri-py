@@ -6,9 +6,7 @@ to significantly boost coverage for the linter rules module.
 """
 
 from pathlib import Path
-from unittest.mock import Mock, patch
-
-import pytest
+from unittest.mock import Mock
 
 from miri_py.linter.rules.executor import RuleExecutor
 from miri_py.linter.rules.models import (

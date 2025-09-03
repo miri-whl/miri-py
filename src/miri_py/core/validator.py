@@ -12,44 +12,17 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from miri_py.constants.errors import (
-    ERROR_DIRECTORY_NOT_FOUND,
-    ERROR_FILE_NOT_FOUND,
-    SUGGESTION_ADD_EXAMPLES,
-    SUGGESTION_ADD_TESTS,
-    SUGGESTION_IMPROVE_DOCS,
-    WARNING_MISSING_OPTIONAL,
-)
 from miri_py.constants.files import (
     DIR_DOCS,
     DIR_EXAMPLES,
     DIR_TEMPLATES,
-    FILE_PYPROJECT_TOML,
-)
-from miri_py.constants.metadata import (
-    FIELD_DESCRIPTION,
-    FIELD_NAME,
-    FIELD_VERSION,
-    MIRI_API_GRAPH_FILE,
-    MIRI_MANIFEST_FILE,
-    MIRI_MIGRATION_FILE,
-    MIRI_PATTERNS_FILE,
 )
 from miri_py.constants.validation import (
-    ERROR_CATEGORY_EXAMPLES,
-    ERROR_CATEGORY_METADATA,
-    ERROR_CATEGORY_SCHEMA,
-    ERROR_CATEGORY_STRUCTURE,
-    OPTIONAL_FILES,
-    REQUIRED_DIRECTORIES,
-    REQUIRED_FILES,
     ComplianceLevel,
-    ValidationLevel,
 )
 
 from .models import ValidationResult
 from .schema_loader import SchemaLoader
-from .types import DirectoryPath, ErrorList, FilePath, StringList, WarningList
 
 
 class MiriValidator:

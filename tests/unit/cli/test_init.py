@@ -2,10 +2,7 @@
 Unit tests for CLI init module.
 """
 
-from pathlib import Path
 from unittest.mock import Mock, patch
-
-import pytest
 
 from miri_py.cli.init import init_command
 

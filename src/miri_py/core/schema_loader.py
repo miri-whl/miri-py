@@ -7,7 +7,7 @@ error reporting, version management, and integration with Pydantic models.
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set
 
 try:
     import jsonschema  # type: ignore
@@ -20,7 +20,6 @@ except ImportError:
 from ..constants.errors import (
     ERROR_FILE_NOT_FOUND,
     ERROR_INVALID_JSON,
-    ERROR_SCHEMA_VALIDATION,
 )
 from ..constants.metadata import (
     MIRI_API_GRAPH_FILE,
@@ -29,7 +28,7 @@ from ..constants.metadata import (
     MIRI_PATTERNS_FILE,
 )
 from .models import ValidationResult
-from .types import JSONDict, StringList
+from .types import JSONDict
 
 
 class SchemaLoader:
@@ -222,7 +221,9 @@ class SchemaLoader:
             compliance_level = (
                 "full"
                 if is_compliant and len(warnings) == 0
-                else "partial" if is_compliant else "none"
+                else "partial"
+                if is_compliant
+                else "none"
             )
 
             return ValidationResult(

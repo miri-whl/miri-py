@@ -9,7 +9,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from miri_py.linter.models.results import LinterReport
 from miri_py.linter.reporting.violation_analyzer import (
     CategoryStats,
     ViolationAnalyzer,

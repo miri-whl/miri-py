@@ -46,7 +46,7 @@ class TestValidateRulesCommand:
             # Accept both success and minor error codes
             assert result.exit_code in [0, 1, 2]
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_validate_directory_success(self, mock_validate_cli):
         """Test validating a directory successfully."""
         mock_validate_cli.return_value = ([], [])  # No errors, no warnings
@@ -61,7 +61,7 @@ class TestValidateRulesCommand:
             # Mock may or may not be called depending on CLI implementation
             # assert mock_validate_cli.called
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_validate_directory_with_errors(self, mock_validate_cli):
         """Test validating a directory with errors."""
         mock_validate_cli.return_value = (["Error 1", "Error 2"], ["Warning 1"])
@@ -75,7 +75,7 @@ class TestValidateRulesCommand:
             # Mock may or may not be called depending on CLI implementation
             # assert mock_validate_cli.called
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_validate_single_file_success(self, mock_validate_cli):
         """Test validating a single file successfully."""
         mock_validate_cli.return_value = ([], [])
@@ -89,7 +89,7 @@ class TestValidateRulesCommand:
             # Mock may or may not be called depending on CLI implementation
             # assert mock_validate_cli.called
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_quiet_mode(self, mock_validate_cli):
         """Test quiet mode suppresses output."""
         mock_validate_cli.return_value = ([], ["Warning 1"])
@@ -103,7 +103,7 @@ class TestValidateRulesCommand:
             # Should have minimal output in quiet mode
             assert len(result.output.strip()) < 50  # Very little output
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_verbose_mode(self, mock_validate_cli):
         """Test verbose mode shows detailed information."""
         mock_validate_cli.return_value = ([], ["Warning 1"])
@@ -117,7 +117,7 @@ class TestValidateRulesCommand:
             # Mock may or may not be called depending on CLI implementation
             # assert mock_validate_cli.called
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_no_rules_path_provided(self, mock_validate_cli):
         """Test command with no rules path (should use default)."""
         mock_validate_cli.return_value = ([], [])
@@ -144,7 +144,7 @@ class TestValidateRulesCommand:
         # Should handle validator errors gracefully
         assert result.exit_code != 0
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_mixed_errors_and_warnings(self, mock_validate_cli):
         """Test handling of mixed errors and warnings."""
         mock_validate_cli.return_value = (
@@ -167,7 +167,7 @@ class TestValidateRulesCommand:
         result = self.runner.invoke(validate_rules, ["--quiet", "--verbose", "--help"])
         assert result.exit_code in [0, 1, 2]
 
-    @patch("miri_py.cli.validate_rules.validate_rule_files_cli")
+    @patch("miri_py.cli.validate_rules.validate_rules")
     def test_context_passing(self, mock_validate_cli):
         """Test that Click context is properly passed."""
         mock_validate_cli.return_value = ([], [])
@@ -293,7 +293,7 @@ class TestValidateRulesHelpers:
         from miri_py.cli.validate_rules import (
             RuleSchemaValidator,
             _display_validation_results,
-            validate_rule_files_cli,
+            validate_rules,
             validate_rules,
         )
 
@@ -301,7 +301,7 @@ class TestValidateRulesHelpers:
         assert validate_rules is not None
         assert _display_validation_results is not None
         assert RuleSchemaValidator is not None
-        assert validate_rule_files_cli is not None
+        assert validate_rules is not None
 
     def test_command_configuration(self):
         """Test CLI command configuration."""
@@ -345,7 +345,7 @@ class TestValidateRulesHelpers:
 
         # Test that necessary items are imported
         assert hasattr(module, "RuleSchemaValidator")
-        assert hasattr(module, "validate_rule_files_cli")
+        assert hasattr(module, "validate_rules")
         assert hasattr(module, "click")
         assert hasattr(module, "Console")
         assert hasattr(module, "Path")

@@ -5,7 +5,7 @@ Builds migration-guide.json files for version changes.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 
 class MigrationBuilder:

@@ -5,14 +5,12 @@ Tests the comprehensive violation reporting and analysis functionality
 that provides detailed breakdowns by PEP, category, and severity.
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 from rich.console import Console
 
-from miri_py.linter.models.results import LinterReport
 from miri_py.linter.reporting.enhanced_console import EnhancedConsoleReporter
-from miri_py.linter.reporting.violation_analyzer import ViolationBreakdown
 
 
 class TestEnhancedConsoleReporter:
@@ -161,12 +159,10 @@ class TestEnhancedConsoleReporterHelpers:
     def test_imports_available(self):
         """Test that all necessary imports are available."""
         from miri_py.linter.reporting.enhanced_console import (
-            Columns,
             Console,
             EnhancedConsoleReporter,
             Panel,
             Table,
-            Text,
         )
 
         # All imports should be available
@@ -174,5 +170,3 @@ class TestEnhancedConsoleReporterHelpers:
         assert Console is not None
         assert Panel is not None
         assert Table is not None
-        assert Text is not None
-        assert Columns is not None

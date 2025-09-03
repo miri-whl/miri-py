@@ -8,8 +8,6 @@ for type checking and interface validation.
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import pytest
-
 from miri_py.core.models import PackageInfo, ValidationResult
 from miri_py.core.protocols import (
     Builder,
@@ -28,7 +26,6 @@ class TestProtocolStructure:
 
     def test_validator_protocol_methods(self):
         """Test that Validator protocol has required methods."""
-        from inspect import signature
 
         # Check method signatures exist
         assert hasattr(Validator, "validate_project")
@@ -297,7 +294,6 @@ class TestProtocolImports:
 
     def test_protocols_are_protocols(self):
         """Test that imported objects are actually Protocol classes."""
-        from typing import get_origin
 
         # Check that they are protocols (this is a basic check)
         assert hasattr(Validator, "__annotations__")

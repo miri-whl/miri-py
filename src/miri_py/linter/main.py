@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..core.models import AppConfig
-from .constants.files import DIR_SRC, PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
+from .constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
 from .constants.messages import (
     ERROR_PACKAGE_NOT_FOUND,
     INFO_PROCESSING_PACKAGE,
@@ -838,7 +838,6 @@ class MIRILinter:
         Returns:
             List of validation issues found by rules
         """
-        from .rules.models import ValidationIssue
 
         # Get all enabled rules
         enabled_rules = self.rule_registry.get_enabled_rules()

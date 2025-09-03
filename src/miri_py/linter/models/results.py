@@ -388,7 +388,7 @@ class LinterReport(BaseModel):
         Returns:
             Calculated overall score (0-100)
         """
-        from ..scoring import ScoringFactory, ViolationCount
+        from ..scoring import ScoringFactory
 
         # Use balanced package quality scoring by default
         if scoring_method is None:

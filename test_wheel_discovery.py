@@ -1,67 +1,58 @@
 #!/usr/bin/env python3
-"""Test script for the wheel discovery engine."""
+"""Test script for wheel discovery engine."""
 
-import sys
 from pathlib import Path
 
-# Add src to path so we can import our modules
-sys.path.insert(0, str(Path(__file__).parent / "src"))
-
-from miri_py.linter.wheel_discovery import WheelDiscoveryEngine
+from src.miri_py.linter.discovery import DiscoveryStrategy, WheelDiscoveryEngine
 
 
 def test_wheel_discovery():
-    """Test wheel discovery with an installed package."""
+    """Test wheel discovery against known packages."""
+
     engine = WheelDiscoveryEngine()
 
-    # Test with anyio package we know exists
-    anyio_path = Path(".venv/lib/python3.13/site-packages/anyio")
+    # Test with a known package in our virtual environment
+    site_packages = Path(".venv/lib/python3.13/site-packages")
 
-    if not anyio_path.exists():
-        print("❌ anyio package not found in .venv")
-        return
+    # Find some packages to test
+    test_packages = ["click", "pydantic", "mkdocs", "rich"]
 
-    print(f"🔍 Testing wheel discovery for: {anyio_path}")
+    print("🔍 Testing Wheel Discovery Engine")
+    print("=" * 50)
 
-    # Test package info extraction
-    package_info = engine._extract_package_info(anyio_path)
-    if package_info:
-        name, version = package_info
-        print(f"✅ Extracted package info: {name} v{version}")
-    else:
-        print("❌ Failed to extract package info")
-        return
+    for package_name in test_packages:
+        package_path = site_packages / package_name
 
-    # Test wheel discovery (without download)
-    result = engine.find_wheel_for_package(anyio_path, download_if_missing=False)
+        if package_path.exists():
+            print(f"\n📦 Testing: {package_name}")
+            print(f"   Path: {package_path}")
 
-    print(f"\n📊 Discovery Result:")
-    print(f"  Package: {result.package_name} v{result.package_version}")
+            # Try discovery
+            result = engine.find_wheel_for_package(
+                package_path,
+                strategies=[DiscoveryStrategy.PIP_CACHE, DiscoveryStrategy.DIST_INFO],
+            )
 
-    # Check for dist-info RED FLAG
-    if result.dist_info_missing:
-        print(f"  🚨 RED FLAG: .dist-info directory MISSING!")
-        print(f"      This indicates improper installation or corruption")
-    else:
-        print(f"  ✅ .dist-info found: {result.dist_info_path}")
+            print(f"   Status: {result.status}")
+            if result.wheel_path:
+                print(f"   Wheel: {result.wheel_path}")
+            if result.error_message:
+                print(f"   Error: {result.error_message}")
+            if result.metadata:
+                package_info = result.metadata.get("package_info", {})
+                print(f"   Version: {package_info.get('version', 'unknown')}")
+                print(
+                    f"   Dist-info: {package_info.get('dist_info_path', 'not found')}"
+                )
 
-    if result.wheel_path:
-        print(f"  ✅ Wheel found: {result.wheel_path}")
-        print(f"  📍 Source: {result.source}")
-    else:
-        print(f"  ❌ Wheel not found: {result.error}")
+                attempts = result.metadata.get("all_attempts", [])
+                for attempt in attempts:
+                    print(f"   - {attempt['strategy']}: {attempt['status']}")
+        else:
+            print(f"\n📦 Package {package_name} not found in virtual environment")
 
-    print(f"  🧹 Cleanup needed: {result.cleanup_needed}")
-
-    # Test with a fake package to demonstrate RED FLAG detection
-    print(f"\n🔍 Testing RED FLAG detection with fake package...")
-    fake_path = Path(".venv/lib/python3.13/site-packages/nonexistent_package")
-    fake_result = engine.find_wheel_for_package(fake_path, download_if_missing=False)
-
-    if fake_result.dist_info_missing:
-        print(f"  🚨 RED FLAG correctly detected for missing package!")
-    else:
-        print(f"  ❌ RED FLAG detection failed")
+    print("\n" + "=" * 50)
+    print("🏁 Discovery test complete!")
 
 
 if __name__ == "__main__":

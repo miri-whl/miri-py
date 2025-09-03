@@ -5,8 +5,6 @@ Unit tests for CLI functions to boost coverage.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import pytest
-
 from miri_py.cli.generate import generate_command
 from miri_py.cli.init import init_command
 from miri_py.cli.validate import validate_command

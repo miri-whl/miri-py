@@ -4,15 +4,13 @@ Validate command implementation for miri-py CLI
 Handles MIRI Standard compliance validation with Rich output.
 """
 
-import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
-from rich.text import Text
 
 from ..core.validator import MiriValidator, ValidationResult
 
@@ -56,7 +54,9 @@ def validate_command(
                 else (
                     "schemas"
                     if schemas_only
-                    else "examples" if examples_only else "full project"
+                    else "examples"
+                    if examples_only
+                    else "full project"
                 )
             )
             console.print(
@@ -73,7 +73,6 @@ def validate_command(
             console=console,
             transient=not verbose,
         ) as progress:
-
             task = progress.add_task("Running validation...", total=None)
 
             if metadata_only:
@@ -102,7 +101,6 @@ def validate_command(
                 console=console,
                 transient=not verbose,
             ) as progress:
-
                 task = progress.add_task("Applying fixes...", total=None)
                 fixes_applied = _apply_auto_fixes(project_path, result, validator)
 

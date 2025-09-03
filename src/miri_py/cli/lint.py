@@ -87,6 +87,27 @@ from ..linter.reporting import EnhancedConsoleReporter
     help="Skip external tool integrations (faster but less comprehensive)",
 )
 @click.option(
+    "--wheel-mode",
+    type=click.Choice(["auto", "skip", "download", "required"]),
+    default="auto",
+    help="Wheel discovery mode for installed packages",
+)
+@click.option(
+    "--installed-only",
+    is_flag=True,
+    help="Skip wheel analysis entirely, focus on installed package",
+)
+@click.option(
+    "--download-wheel",
+    is_flag=True,
+    help="Download wheel from PyPI if not found locally",
+)
+@click.option(
+    "--wheel-cache-dir",
+    type=click.Path(path_type=Path),
+    help="Custom wheel cache directory (default: ~/.cache/miri-wheels)",
+)
+@click.option(
     "--batch",
     is_flag=True,
     help="Batch mode: validate multiple packages in directory",
@@ -148,6 +169,10 @@ def lint(
     scoring_method: str,
     fail_under: Optional[int],
     no_external_tools: bool,
+    wheel_mode: str,
+    installed_only: bool,
+    download_wheel: bool,
+    wheel_cache_dir: Optional[Path],
     batch: bool,
     pattern: str,
     summary_only: bool,
@@ -342,7 +367,7 @@ def _render_console_report(
     # Check for dist-info status (RED FLAG detection)
     if wheel_discovery and wheel_discovery.get("dist_info_missing"):
         header_content += (
-            f"\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
+            "\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
         )
     elif wheel_discovery and wheel_discovery.get("dist_info_path"):
         dist_info_path = wheel_discovery.get("dist_info_path")
@@ -432,19 +457,21 @@ def _render_layer_panel(
     score_color = (
         "green"
         if layer_result.score >= 75
-        else "yellow" if layer_result.score >= 50 else "red"
+        else "yellow"
+        if layer_result.score >= 50
+        else "red"
     )
 
     content = f"{status_icon} [{score_color}]Score: {layer_result.score:.1f}/100[/{score_color}]"
 
     if detailed:
         if layer_result.errors:
-            content += f"\n\n[red]Errors:[/red]"
+            content += "\n\n[red]Errors:[/red]"
             for error in layer_result.errors[:3]:  # Show top 3 errors
                 content += f"\n  • {error}"
 
         if layer_result.warnings:
-            content += f"\n\n[yellow]Warnings:[/yellow]"
+            content += "\n\n[yellow]Warnings:[/yellow]"
             for warning in layer_result.warnings[:3]:  # Show top 3 warnings
                 content += f"\n  • {warning}"
 
@@ -544,7 +571,7 @@ def _render_integration_results(layer_result) -> str:
                         )
                 elif passed and not issues:
                     # Show success message for passed tools
-                    content_parts.append(f"  • No issues found")
+                    content_parts.append("  • No issues found")
 
             content_parts.append("")  # Add spacing between tools
 
@@ -572,7 +599,9 @@ def _render_integration_results(layer_result) -> str:
         summary_color = (
             "green"
             if passed_tools_count == available_tools_count
-            else "yellow" if passed_tools_count > 0 else "red"
+            else "yellow"
+            if passed_tools_count > 0
+            else "red"
         )
         content_parts.append(
             f"[bold]Summary:[/bold] [{summary_color}]{passed_tools_count}/{available_tools_count} tools passed[/{summary_color}]"
@@ -681,9 +710,21 @@ def _handle_single_validation(
             transient=True,
         ) as progress:
             task = progress.add_task("Validating package...", total=None)
-            result = linter.validate(package_path, scoring_method)
+            result = linter.validate(
+                package_path,
+                scoring_method=scoring_method,
+                wheel_mode=wheel_mode if not installed_only else "skip",
+                download_wheel=download_wheel,
+                wheel_cache_dir=wheel_cache_dir,
+            )
     else:
-        result = linter.validate(package_path, scoring_method)
+        result = linter.validate(
+            package_path,
+            scoring_method=scoring_method,
+            wheel_mode=wheel_mode if not installed_only else "skip",
+            download_wheel=download_wheel,
+            wheel_cache_dir=wheel_cache_dir,
+        )
 
     # Generate output
     if output_format == "console":
@@ -1119,7 +1160,13 @@ def _handle_single_validation(
 
         try:
             # Run linter validation
-            report = linter.validate(package_path, scoring_method=scoring_method)
+            report = linter.validate(
+                package_path,
+                scoring_method=scoring_method,
+                wheel_mode=wheel_mode if not installed_only else "skip",
+                download_wheel=download_wheel,
+                wheel_cache_dir=wheel_cache_dir,
+            )
 
             progress.update(task, description="Generating report...")
 
@@ -1144,9 +1191,12 @@ def _handle_single_validation(
                 return
 
             exit_code = 0
-            if fail_under is not None and report.overall_score < fail_under:
-                exit_code = 1
-            elif not report.is_valid or report.total_errors > 0:
+            if (
+                fail_under is not None
+                and report.overall_score < fail_under
+                or not report.is_valid
+                or report.total_errors > 0
+            ):
                 exit_code = 1
 
             if exit_code != 0:

@@ -116,7 +116,7 @@ def test_batch_validation():
                 print(f"  - {pkg.name}")
 
             # Run batch validation
-            print(f"\n🚀 Running batch validation...")
+            print("\n🚀 Running batch validation...")
             reports = []
 
             for package_path in test_packages:
@@ -131,7 +131,7 @@ def test_batch_validation():
             # Summary
             if reports:
                 avg_score = sum(r.overall_score for r in reports) / len(reports)
-                print(f"\n📊 Batch Validation Summary:")
+                print("\n📊 Batch Validation Summary:")
                 print(f"  Packages Validated: {len(reports)}")
                 print(f"  Average Score: {avg_score:.1f}/100")
                 print(

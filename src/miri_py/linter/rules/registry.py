@@ -5,7 +5,6 @@ including loading, filtering, and execution coordination.
 """
 
 import logging
-from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 from .models import Rule, RuleCategory, RuleConfig, RuleSet, RuleSeverity

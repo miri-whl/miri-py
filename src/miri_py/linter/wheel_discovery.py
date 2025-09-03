@@ -3,13 +3,11 @@
 import logging
 import re
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from .constants.messages import (
-    ERROR_WHEEL_DOWNLOAD_FAILED,
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_DOWNLOAD_START,
     INFO_WHEEL_DOWNLOAD_SUCCESS,
@@ -163,7 +161,7 @@ class WheelDiscoveryEngine:
         metadata_file = dist_info_dir / "METADATA"
         if metadata_file.exists():
             try:
-                with open(metadata_file, "r", encoding="utf-8") as f:
+                with open(metadata_file, encoding="utf-8") as f:
                     for line in f:
                         line = line.strip()
                         if line.startswith("Name:"):
@@ -202,7 +200,7 @@ class WheelDiscoveryEngine:
             return False
 
         try:
-            with open(record_file, "r", encoding="utf-8") as f:
+            with open(record_file, encoding="utf-8") as f:
                 for line in f:
                     # RECORD format: path,hash,size
                     if line.strip() and "," in line:

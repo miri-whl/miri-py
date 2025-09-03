@@ -8,9 +8,7 @@ and generate_examples_index methods that were recently fixed.
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
-
-import pytest
+from unittest.mock import patch
 
 from miri_py.core.generator import MetadataGenerator
 
@@ -103,7 +101,7 @@ description = "A test package"
 
             # Read and validate manifest content
             manifest_path = output_dir / "sdk-manifest.json"
-            with open(manifest_path, "r") as f:
+            with open(manifest_path) as f:
                 manifest = json.load(f)
 
             # Check required fields
@@ -214,7 +212,7 @@ description = "A test package"
 
             # Read and validate patterns content
             patterns_path = output_dir / "usage-patterns.json"
-            with open(patterns_path, "r") as f:
+            with open(patterns_path) as f:
                 patterns = json.load(f)
 
             # Check required fields
@@ -271,7 +269,7 @@ description = "A test package"
 
             # Read and validate index content
             index_path = output_dir / "examples-index.json"
-            with open(index_path, "r") as f:
+            with open(index_path) as f:
                 index = json.load(f)
 
             # Should have basic structure even without examples
@@ -318,7 +316,7 @@ if __name__ == "__main__":
 
             # Read and validate index content
             index_path = output_dir / "examples-index.json"
-            with open(index_path, "r") as f:
+            with open(index_path) as f:
                 index = json.load(f)
 
             # Should have examples from the directory
@@ -355,7 +353,7 @@ if __name__ == "__main__":
                 "usage-patterns.json",
                 "examples-index.json",
             ]:
-                with open(output_dir / filename, "r") as f:
+                with open(output_dir / filename) as f:
                     data = json.load(f)  # Should not raise exception
                     assert isinstance(data, dict)
                     assert "$schema" in data or "version" in data  # Basic validation

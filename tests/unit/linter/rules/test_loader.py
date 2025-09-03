@@ -4,7 +4,6 @@ Simplified unit tests for RuleLoader.
 Tests basic functionality that can be tested without complex setup.
 """
 
-import pytest
 
 from miri_py.linter.rules.loader import RuleLoader
 from miri_py.linter.rules.registry import RuleRegistry

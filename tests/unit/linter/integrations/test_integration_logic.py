@@ -6,7 +6,6 @@ result parsing, and configuration validation.
 """
 
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 

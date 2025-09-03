@@ -6,8 +6,6 @@ for the Task Management SAAS system.
 
 import uvicorn
 
-from .api import app
-
 
 def main() -> None:
     """Main entry point for the Task Management SAAS application.

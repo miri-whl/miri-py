@@ -1,0 +1,197 @@
+"""Main wheel discovery engine orchestrating different strategies."""
+
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .models import (
+    DiscoveryStrategy,
+    PackageIdentifier,
+    WheelDiscoveryResult,
+    WheelDiscoveryStatus,
+)
+from .strategies import (
+    BaseDiscoveryStrategy,
+    DistInfoStrategy,
+    DownloadStrategy,
+    PipCacheStrategy,
+)
+
+
+class WheelDiscoveryEngine:
+    """Main engine for discovering wheel files for installed packages.
+
+    The engine tries multiple strategies in order until a wheel is found
+    or all strategies are exhausted.
+    """
+
+    def __init__(
+        self,
+        pip_cache_dir: Optional[Path] = None,
+        download_dir: Optional[Path] = None,
+        cleanup_downloads: bool = True,
+    ):
+        """Initialize wheel discovery engine.
+
+        Args:
+            pip_cache_dir: Custom pip cache directory
+            download_dir: Custom download directory for wheels
+            cleanup_downloads: Whether to clean up downloaded wheels after use
+        """
+        self.pip_cache_dir = pip_cache_dir
+        self.download_dir = download_dir
+        self.cleanup_downloads = cleanup_downloads
+
+        # Initialize strategies
+        self.strategies: Dict[DiscoveryStrategy, BaseDiscoveryStrategy] = {
+            DiscoveryStrategy.PIP_CACHE: PipCacheStrategy(pip_cache_dir),
+            DiscoveryStrategy.DIST_INFO: DistInfoStrategy(),
+            DiscoveryStrategy.DOWNLOAD: DownloadStrategy(download_dir),
+        }
+
+    def find_wheel_for_package(
+        self,
+        package_path: Path,
+        strategies: Optional[List[DiscoveryStrategy]] = None,
+        download_if_needed: bool = False,
+    ) -> WheelDiscoveryResult:
+        """Find wheel file for an installed package.
+
+        Args:
+            package_path: Path to installed package directory
+            strategies: Specific strategies to try (defaults to all except download)
+            download_if_needed: Whether to try downloading if not found locally
+
+        Returns:
+            Discovery result with wheel path if found
+        """
+        # Create package identifier
+        package = PackageIdentifier.from_installed_path(package_path)
+
+        # Default strategies
+        if strategies is None:
+            strategies = [DiscoveryStrategy.PIP_CACHE, DiscoveryStrategy.DIST_INFO]
+            if download_if_needed:
+                strategies.append(DiscoveryStrategy.DOWNLOAD)
+
+        # Track all attempts for debugging
+        all_attempts = []
+
+        # Try each strategy
+        for strategy in strategies:
+            if strategy not in self.strategies:
+                continue
+
+            result = self.strategies[strategy].discover_wheel(package)
+            all_attempts.append(
+                {
+                    "strategy": strategy,
+                    "status": result.status,
+                    "error": result.error_message,
+                }
+            )
+
+            # Return successful result immediately
+            if result.is_success:
+                result.metadata = result.metadata or {}
+                result.metadata["package_info"] = {
+                    "name": package.name,
+                    "version": package.version,
+                    "installed_path": str(package.installed_path),
+                    "dist_info_path": (
+                        str(package.dist_info_path) if package.dist_info_path else None
+                    ),
+                }
+                result.metadata["all_attempts"] = all_attempts
+                return result
+
+        # No strategy succeeded
+        return WheelDiscoveryResult(
+            status=WheelDiscoveryStatus.NOT_FOUND,
+            error_message="All discovery strategies failed",
+            metadata={
+                "package_info": {
+                    "name": package.name,
+                    "version": package.version,
+                    "installed_path": str(package.installed_path),
+                    "dist_info_path": (
+                        str(package.dist_info_path) if package.dist_info_path else None
+                    ),
+                },
+                "all_attempts": all_attempts,
+                "strategies_tried": [str(s) for s in strategies],
+            },
+        )
+
+    def download_wheel_for_package(
+        self, package_name: str, version: str, download_dir: Optional[Path] = None
+    ) -> WheelDiscoveryResult:
+        """Download wheel for a specific package version.
+
+        Args:
+            package_name: Name of package to download
+            version: Version to download
+            download_dir: Override download directory
+
+        Returns:
+            Discovery result with downloaded wheel path
+        """
+        # Create a minimal package identifier for download
+        package = PackageIdentifier(
+            name=package_name,
+            version=version,
+            installed_path=Path("/dev/null"),  # Not used for download
+        )
+
+        # Use custom download directory if provided
+        if download_dir:
+            download_strategy = DownloadStrategy(download_dir)
+        else:
+            download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
+
+        return download_strategy.discover_wheel(package)
+
+    def cleanup_downloaded_wheel(self, wheel_path: Path) -> bool:
+        """Clean up a downloaded wheel file.
+
+        Args:
+            wheel_path: Path to wheel file to delete
+
+        Returns:
+            True if successfully deleted, False otherwise
+        """
+        if not self.cleanup_downloads:
+            return False
+
+        try:
+            if wheel_path.exists():
+                wheel_path.unlink()
+                return True
+        except Exception:
+            pass
+
+        return False
+
+    def get_discovery_stats(self) -> Dict[str, Any]:
+        """Get statistics about wheel discovery capabilities.
+
+        Returns:
+            Dictionary with discovery statistics
+        """
+        stats = {
+            "pip_cache_available": False,
+            "download_available": True,  # pip download should always be available
+            "cache_directories": {},
+        }
+
+        # Check pip cache
+        pip_strategy = self.strategies[DiscoveryStrategy.PIP_CACHE]
+        if hasattr(pip_strategy, "cache_dir") and pip_strategy.cache_dir:
+            stats["pip_cache_available"] = pip_strategy.cache_dir.exists()
+            stats["cache_directories"]["pip"] = str(pip_strategy.cache_dir)
+
+        # Check download directory
+        download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
+        if hasattr(download_strategy, "download_dir"):
+            stats["cache_directories"]["download"] = str(download_strategy.download_dir)
+
+        return stats

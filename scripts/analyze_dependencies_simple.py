@@ -9,10 +9,8 @@ to generate a report of real-world package quality.
 import importlib.util
 import json
 import site
-import subprocess
-import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 
 def get_package_location(package_name: str) -> Path | None:
@@ -96,7 +94,7 @@ def main():
 
         # Check if it's a valid Python package directory
         if not (package_path / "__init__.py").exists():
-            print(f"   ❌ Not a valid Python package (no __init__.py)")
+            print("   ❌ Not a valid Python package (no __init__.py)")
             continue
 
         # Run MIRI linter directly
@@ -116,7 +114,7 @@ def main():
 
             print(f"   ✅ Score: {overall_score:.1f}/100 ({compliance_level})")
         else:
-            print(f"   ❌ Analysis failed")
+            print("   ❌ Analysis failed")
 
         print()
 
@@ -164,7 +162,7 @@ def main():
         print(f"\n💾 Detailed results saved to: {output_file}")
 
         # Key insights
-        print(f"\n🔍 KEY INSIGHTS:")
+        print("\n🔍 KEY INSIGHTS:")
         print(f"   • Analyzed {len(results)} packages successfully")
         print(f"   • Average MIRI score: {avg_score:.1f}/100")
 

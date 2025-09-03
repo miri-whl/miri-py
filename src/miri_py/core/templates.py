@@ -4,8 +4,6 @@ Project templates for MIRI Standard initialization
 Provides templates for creating MIRI-compliant project files.
 """
 
-from typing import Any, Dict
-
 
 class ProjectTemplates:
     """Templates for MIRI Standard project initialization."""
@@ -41,14 +39,14 @@ try:
     from {package_name} import *
 except ImportError as e:
     print(f"Error importing {package_name}: {{e}}")
-    print("Make sure the package is installed: pip install {package_name.replace('_', '-')}")
+    print("Make sure the package is installed: pip install {package_name.replace("_", "-")}")
     exit(1)
 
 
 def main() -> None:
     """Main quickstart demonstration."""
 
-    print("=== {package_name.replace('_', ' ').title()} Quick Start ===")
+    print("=== {package_name.replace("_", " ").title()} Quick Start ===")
 
     # 1. Basic initialization
     print("\\n1. Basic Usage:")
@@ -382,7 +380,7 @@ def token_auth() -> None:
 
 def main() -> None:
     """Run authentication examples."""
-    print("Authentication Examples for {package_name.replace('_', ' ').title()}")
+    print("Authentication Examples for {package_name.replace("_", " ").title()}")
     print("=" * 50)
 
     api_key_auth()

@@ -6,7 +6,7 @@ including rules, categories, severity levels, and validation issues.
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -172,7 +172,8 @@ class RuleSet(BaseModel):
     pep_url: Optional[str] = Field(None, description="PEP URL")
 
     model_config = ConfigDict(
-        validate_assignment=True, extra="ignore"  # Allow extra fields for flexibility
+        validate_assignment=True,
+        extra="ignore",  # Allow extra fields for flexibility
     )
 
 

@@ -6,10 +6,9 @@ PEP standards, severity levels, and violation types.
 """
 
 import re
-from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional
 
 from ..models.results import LinterReport
 

@@ -2,12 +2,9 @@
 Unit tests for MiriValidator class.
 """
 
-import json
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, mock_open, patch
-
-import pytest
+from unittest.mock import patch
 
 from miri_py.core.validator import MiriValidator, ValidationResult
 

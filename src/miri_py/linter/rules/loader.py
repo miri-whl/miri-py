@@ -7,7 +7,7 @@ including JSON files, directories, and built-in rule sets.
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from .models import Rule, RuleSet
 from .registry import RuleRegistry
@@ -62,7 +62,7 @@ class RuleLoader:
             raise FileNotFoundError(f"Rule file not found: {file_path}")
 
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(file_path, encoding="utf-8") as f:
                 rule_data = json.load(f)
 
             rule = Rule(**rule_data)
@@ -100,7 +100,7 @@ class RuleLoader:
                 raise ValueError(error_msg)
 
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(file_path, encoding="utf-8") as f:
                 rule_set_data = json.load(f)
 
             rule_set = RuleSet(**rule_set_data)
@@ -146,7 +146,7 @@ class RuleLoader:
                 try:
                     rule = self.load_rule_from_file(rule_file)
                     rules.append(rule)
-                except Exception as e2:
+                except Exception:
                     self.logger.error(f"Failed to load rule from {rule_file}: {e}")
 
         self.logger.info(f"Loaded {len(rules)} rules from {directory}")

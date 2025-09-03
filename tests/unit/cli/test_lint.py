@@ -426,7 +426,7 @@ class TestLintAdvancedFunctions:
     def test_compliance_color_mapping(self):
         """Test compliance color mapping for all levels."""
         from miri_py.cli.lint import _get_compliance_color
-        from miri_py.core.models import ComplianceLevel
+        from miri_py.linter.models.results import ComplianceLevel
 
         # Test all compliance levels have colors
         for level in ComplianceLevel:

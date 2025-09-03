@@ -2,8 +2,8 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List
-from unittest.mock import Mock, mock_open, patch
+from typing import Any, Dict
+from unittest.mock import Mock, patch
 
 import pytest
 

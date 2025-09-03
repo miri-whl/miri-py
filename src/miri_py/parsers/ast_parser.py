@@ -6,18 +6,10 @@ class hierarchies, function signatures, import dependencies, and code complexity
 """
 
 import ast
-import inspect
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
 from ..core.models import CodeComplexity
-from ..core.types import (
-    APIClassInfo,
-    APIFunctionInfo,
-    APIMethodInfo,
-    CodeSection,
-    JSONDict,
-)
 
 
 class MiriASTParser:
@@ -59,7 +51,7 @@ class MiriASTParser:
         self._current_module = self._get_module_name(file_path)
 
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(file_path, encoding="utf-8") as f:
                 content = f.read()
 
             tree = ast.parse(content, filename=str(file_path))
@@ -332,7 +324,6 @@ class MiriASTParser:
             "contextlib",
             "abc",
             "atexit",
-            "traceback",
             "warnings",
             "dataclasses",
         }
@@ -732,11 +723,11 @@ class MiriASTParser:
         complexity = 1  # Base complexity
 
         for child in ast.walk(node):
-            if isinstance(child, (ast.If, ast.While, ast.For, ast.AsyncFor)):
-                complexity += 1
-            elif isinstance(child, ast.ExceptHandler):
-                complexity += 1
-            elif isinstance(child, (ast.And, ast.Or)):
+            if (
+                isinstance(child, (ast.If, ast.While, ast.For, ast.AsyncFor))
+                or isinstance(child, ast.ExceptHandler)
+                or isinstance(child, (ast.And, ast.Or))
+            ):
                 complexity += 1
 
         return complexity

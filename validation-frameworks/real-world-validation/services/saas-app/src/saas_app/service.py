@@ -7,13 +7,12 @@ data layer for MIRI validation testing purposes.
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional
 
 from .models import (
     ProjectCreate,
     ProjectResponse,
-    ProjectUpdate,
     TaskCreate,
     TaskResponse,
     TaskStatus,

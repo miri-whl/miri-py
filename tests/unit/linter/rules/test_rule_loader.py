@@ -8,7 +8,7 @@ from unittest.mock import Mock, mock_open, patch
 import pytest
 
 from miri_py.linter.rules.loader import RuleLoader
-from miri_py.linter.rules.models import Rule, RuleSet
+from miri_py.linter.rules.models import RuleSet
 from miri_py.linter.rules.registry import RuleRegistry
 
 

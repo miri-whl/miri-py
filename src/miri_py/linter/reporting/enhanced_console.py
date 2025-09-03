@@ -5,16 +5,14 @@ Provides detailed, categorized reporting of all violations with proper
 organization by PEP standards, categories, and severity levels.
 """
 
-from typing import Dict, List, Optional
+from typing import List
 
-from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from rich.text import Text
 
 from ..models.results import LinterReport
-from .violation_analyzer import ViolationAnalyzer, ViolationBreakdown, ViolationCategory
+from .violation_analyzer import ViolationAnalyzer, ViolationBreakdown
 
 
 class EnhancedConsoleReporter:
@@ -94,7 +92,7 @@ class EnhancedConsoleReporter:
         # Check for dist-info status (RED FLAG detection)
         if wheel_discovery and wheel_discovery.get("dist_info_missing"):
             header_text += (
-                f"\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
+                "\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
             )
         elif wheel_discovery and wheel_discovery.get("dist_info_path"):
             dist_info_path = wheel_discovery.get("dist_info_path")
@@ -146,12 +144,12 @@ class EnhancedConsoleReporter:
         stats_table.add_row(
             "Errors",
             str(breakdown.total_errors),
-            f"{(breakdown.total_errors/total*100):.1f}%" if total > 0 else "0.0%",
+            f"{(breakdown.total_errors / total * 100):.1f}%" if total > 0 else "0.0%",
         )
         stats_table.add_row(
             "Warnings",
             str(breakdown.total_warnings),
-            f"{(breakdown.total_warnings/total*100):.1f}%" if total > 0 else "0.0%",
+            f"{(breakdown.total_warnings / total * 100):.1f}%" if total > 0 else "0.0%",
         )
 
         # Add layer breakdown
@@ -168,7 +166,7 @@ class EnhancedConsoleReporter:
                 stats_table.add_row(
                     layer_name,
                     str(len(violations)),
-                    f"{(len(violations)/total*100):.1f}%" if total > 0 else "0.0%",
+                    f"{(len(violations) / total * 100):.1f}%" if total > 0 else "0.0%",
                 )
 
         self.console.print(stats_table)
@@ -462,7 +460,7 @@ class EnhancedConsoleReporter:
                             )
                     elif passed and not issues:
                         # Show success message for passed tools
-                        content_lines.append(f"  • No issues found")
+                        content_lines.append("  • No issues found")
 
                 content_lines.append("")  # Add spacing between tools
 

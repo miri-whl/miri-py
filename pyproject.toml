@@ -61,10 +61,8 @@ pytest-cov = "^4.0.0"
 pytest-mock = "^3.0.0"
 pytest-xdist = "^3.0.0"
 pytest-watch = "^4.2.0"
-black = "^22.0.0"
+ruff = "^0.6.9"
 mypy = "^1.0.0"
-flake8 = "^5.0.0"
-isort = "^5.0.0"
 pre-commit = "^2.0.0"
 bandit = "^1.7.0"
 radon = "^5.1.0"
@@ -188,6 +186,50 @@ exclude_lines = [
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
 ]
+
+[tool.ruff]
+line-length = 88
+target-version = "py38"
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "I",    # isort
+    "ANN",  # flake8-annotations (excluding ANN101, ANN102)
+    "S",    # flake8-bandit
+    "C4",   # flake8-comprehensions
+]
+ignore = [
+    "E203",    # whitespace before ':'
+    "S101",    # use of assert detected (we use asserts in tests)
+    "S603",    # subprocess call (we need these for wheel operations)
+    "S607",    # subprocess with partial executable path (pip, python)
+    "B008",    # do not perform function call in argument defaults (FastAPI pattern)
+    "B904",    # raise without from (simpler exception handling in some cases)
+    "S104",    # binding to all interfaces (FastAPI development)
+    "S106",    # possible hardcoded password (FastAPI bearer token type)
+]
+exclude = [
+    ".git",
+    "__pycache__",
+    "build",
+    "dist",
+    ".venv",
+    "*.egg-info",
+    "tests/",
+    "test_*.py",
+    "*_test.py",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
 
 [tool.flake8]
 max-line-length = 88

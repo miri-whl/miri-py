@@ -7,7 +7,6 @@ from the StandardWHL validator which focuses on MIRI-specific wheel content.
 
 import logging
 from pathlib import Path
-from typing import Any, Dict
 
 from ...core.models import PackageInfo
 from ..constants.validation import VALIDATION_LAYER_EXTERNAL_TOOLS

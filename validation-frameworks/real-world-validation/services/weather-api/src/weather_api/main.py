@@ -6,8 +6,6 @@ application with uvicorn.
 
 import uvicorn
 
-from .api import app
-
 
 def main() -> None:
     """Main entry point for the Weather API application.

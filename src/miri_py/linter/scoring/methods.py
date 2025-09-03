@@ -8,7 +8,7 @@ from violation data, with configurable parameters.
 import math
 from typing import Any, Dict, Optional
 
-from .base import ScoringConfig, ScoringMethod, ViolationCount, ViolationSeverity
+from .base import ScoringMethod, ViolationCount, ViolationSeverity
 
 
 class WeightedLinearDeduction(ScoringMethod):

@@ -10,11 +10,8 @@ Tests comprehensive example extraction from multiple sources:
 
 import tempfile
 from pathlib import Path
-from unittest.mock import mock_open, patch
+from unittest.mock import patch
 
-import pytest
-
-from miri_py.core.types import CodeSection, ExampleMetadata
 from miri_py.parsers.example_extractor import ExampleExtractor
 
 

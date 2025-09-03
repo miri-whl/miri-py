@@ -11,11 +11,9 @@ from typing import Optional
 import rich_click as click
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 
 from miri_py.linter.rules.schema_validator import (
     RuleSchemaValidator,
-    validate_rule_files_cli,
 )
 
 
@@ -169,7 +167,7 @@ def _display_validation_results(
     total_files = len(valid_files) + len(invalid_files)
 
     # Summary statistics
-    console.print(f"\n📊 Validation Summary:")
+    console.print("\n📊 Validation Summary:")
     console.print(f"  • Total files: {total_files}")
     console.print(f"  • Valid: {len(valid_files)}", style="green")
     console.print(
@@ -178,7 +176,7 @@ def _display_validation_results(
 
     # Show invalid files with errors
     if invalid_files:
-        console.print(f"\n❌ Files with validation errors:")
+        console.print("\n❌ Files with validation errors:")
 
         for file_path, errors in invalid_files:
             console.print(f"\n  📄 {file_path}", style="red bold")
@@ -197,7 +195,7 @@ def _display_validation_results(
 
     # Show valid files in verbose mode
     if verbose and valid_files:
-        console.print(f"\n✅ Valid files:")
+        console.print("\n✅ Valid files:")
         for file_path in valid_files:
             console.print(f"  • {file_path}", style="green")
 
@@ -207,4 +205,4 @@ def _display_validation_results(
             f"\n❌ Validation failed for {len(invalid_files)} files", style="red bold"
         )
     else:
-        console.print(f"\n✅ All rule files are valid!", style="green bold")
+        console.print("\n✅ All rule files are valid!", style="green bold")

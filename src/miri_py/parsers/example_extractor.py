@@ -12,12 +12,11 @@ Provides detailed analysis, validation, and metadata generation.
 """
 
 import ast
-import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional
 
-from ..core.types import CodeSection, ExampleMetadata, ExamplePattern
+from ..core.types import ExampleMetadata, ExamplePattern
 from .docstring_parser import DocstringParser
 
 
@@ -203,7 +202,7 @@ class ExampleExtractor:
 
                 example: ExampleMetadata = {
                     "title": context.get(
-                        "title", f"Example {i+1} from {doc_path.name}"
+                        "title", f"Example {i + 1} from {doc_path.name}"
                     ),
                     "description": context.get(
                         "description", f"Code example from {doc_path.name}"
@@ -212,7 +211,7 @@ class ExampleExtractor:
                         {
                             "code": code_block,
                             "language": "python",
-                            "title": f"Example {i+1}",
+                            "title": f"Example {i + 1}",
                             "executable": self._is_executable_python(code_block),
                         }
                     ],
@@ -506,14 +505,14 @@ class ExampleExtractor:
                 continue
 
             example: ExampleMetadata = {
-                "title": f"{context_name} - Example {i+1}",
+                "title": f"{context_name} - Example {i + 1}",
                 "description": parsed.get("summary", "")
                 or f"Example from {context_name}",
                 "code_sections": [
                     {
                         "code": code,
                         "language": code_example.get("language", "python"),
-                        "title": code_example.get("title", f"Code Example {i+1}"),
+                        "title": code_example.get("title", f"Code Example {i + 1}"),
                         "executable": code_example.get("executable", False),
                     }
                 ],
@@ -806,9 +805,7 @@ class ExampleExtractor:
 
         if total_minutes < 5:
             return "< 5 minutes"
-        elif total_minutes < 15:
-            return f"{total_minutes} minutes"
-        elif total_minutes < 60:
+        elif total_minutes < 15 or total_minutes < 60:
             return f"{total_minutes} minutes"
         else:
             hours = total_minutes // 60

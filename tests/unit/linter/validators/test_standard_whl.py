@@ -4,10 +4,8 @@ Tests the main validator that uses the rule engine for file validation
 and direct validation for wheel structure.
 """
 
-import tempfile
 import zipfile
 from pathlib import Path
-from unittest.mock import Mock, patch
 
 import pytest
 

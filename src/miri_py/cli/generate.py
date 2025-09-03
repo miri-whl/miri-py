@@ -122,7 +122,6 @@ def _generate_manifest_only(
             console=console,
             transient=quiet,
         ) as progress:
-
             task = progress.add_task("Generating SDK manifest...", total=None)
             generator.generate_sdk_manifest(include_complexity=analyze_complexity)
             progress.update(task, description="✅ SDK manifest generated")
@@ -152,7 +151,6 @@ def _generate_patterns_only(
             console=console,
             transient=quiet,
         ) as progress:
-
             task = progress.add_task("Generating usage patterns...", total=None)
             generator.generate_usage_patterns(
                 from_tests=from_tests, include_complexity=analyze_complexity
@@ -179,7 +177,6 @@ def _generate_examples_index_only(generator: MetadataGenerator, quiet: bool) -> 
             console=console,
             transient=quiet,
         ) as progress:
-
             task = progress.add_task("Generating examples index...", total=None)
             generator.generate_examples_index()
             progress.update(task, description="✅ Examples index generated")
@@ -212,7 +209,6 @@ def _generate_all_metadata(
             console=console,
             transient=quiet and not verbose,
         ) as progress:
-
             # Calculate total tasks
             total_tasks = 3  # manifest, patterns, examples index
             if include_api_graph:

@@ -2,7 +2,6 @@
 Unit tests for PatternsBuilder class.
 """
 
-import pytest
 
 from miri_py.builders.patterns_builder import PatternsBuilder
 

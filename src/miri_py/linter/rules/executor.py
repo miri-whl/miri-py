@@ -7,7 +7,7 @@ into structured validation issues.
 import importlib
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional
 
 from .models import Rule, RuleConfig, ValidationIssue
 from .registry import RuleRegistry

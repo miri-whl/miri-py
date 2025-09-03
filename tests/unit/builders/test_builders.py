@@ -2,9 +2,7 @@
 Unit tests for builder modules.
 """
 
-from unittest.mock import Mock, patch
 
-import pytest
 
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.migration_builder import MigrationBuilder

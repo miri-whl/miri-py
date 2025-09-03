@@ -2,11 +2,8 @@
 Unit tests for CLI main module.
 """
 
-from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-import click
-import pytest
 from click.testing import CliRunner
 
 from miri_py.cli.main import cli, main

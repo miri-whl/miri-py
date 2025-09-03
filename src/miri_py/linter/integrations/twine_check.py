@@ -16,12 +16,9 @@ from ..constants.integrations import (
     RESULT_KEY_ISSUES,
     RESULT_KEY_OUTPUT,
     RESULT_KEY_PASSED,
-    TOOL_CHECK_COMMAND,
     TOOL_TWINE,
     TWINE_CHECK_COMMAND,
-    TWINE_CHECK_ERROR_PATTERN,
     TWINE_CHECK_SUCCESS_PATTERN,
-    TWINE_CHECK_WARNING_PATTERN,
 )
 
 logger = logging.getLogger(__name__)

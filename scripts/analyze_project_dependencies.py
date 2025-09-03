@@ -286,31 +286,31 @@ def display_results_plain(reports: List[LinterReport], stats: Dict[str, Any]):
     print("🧪 MIRI-py Project Dependencies Analysis")
     print("=" * 60)
 
-    print(f"\n📊 Summary Statistics:")
+    print("\n📊 Summary Statistics:")
     print(f"  Total Packages: {stats['total_packages']}")
     print(f"  Average Score: {stats['overall_score']['average']:.1f}/100")
     print(
         f"  Score Range: {stats['overall_score']['min']:.1f} - {stats['overall_score']['max']:.1f}"
     )
 
-    print(f"\n🎯 Compliance Levels:")
+    print("\n🎯 Compliance Levels:")
     total = stats["total_packages"]
     for level, count in stats["compliance_levels"].items():
         percentage = (count / total * 100) if total > 0 else 0
         print(f"  {level.title()}: {count} ({percentage:.1f}%)")
 
-    print(f"\n🏗️ Validation Layer Scores:")
+    print("\n🏗️ Validation Layer Scores:")
     for layer, score in stats["layer_scores"].items():
         layer_name = layer.replace("_", " ").title()
         print(f"  {layer_name}: {score:.1f}/100")
 
-    print(f"\n🏆 Top Performers:")
+    print("\n🏆 Top Performers:")
     for report in stats["top_performers"]:
         print(
             f"  {report.package_info.name}: {report.overall_score:.1f}/100 ({report.compliance_level.value})"
         )
 
-    print(f"\n⚠️ Needs Improvement:")
+    print("\n⚠️ Needs Improvement:")
     for report in stats["needs_improvement"]:
         print(f"  {report.package_info.name}: {report.overall_score:.1f}/100")
 

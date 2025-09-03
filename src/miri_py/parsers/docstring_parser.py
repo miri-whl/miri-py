@@ -13,9 +13,9 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 import ast
 import re
 from enum import Enum
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional
 
-from ..core.types import CodeSection, ExampleMetadata, JSONDict
+from ..core.types import CodeSection, ExampleMetadata
 
 
 class DocstringFormat(Enum):
@@ -630,7 +630,7 @@ class DocstringParser:
             if block.strip():
                 examples.append(
                     {
-                        "title": f"Example {i+1}",
+                        "title": f"Example {i + 1}",
                         "code": block.strip(),
                         "language": "python",
                         "executable": ">>>" in block,
@@ -725,7 +725,7 @@ class DocstringParser:
                     ast.parse(block["code"])
                 except SyntaxError as e:
                     validation["valid"] = False
-                    validation["errors"].append(f"Code block {i+1}: {e}")
+                    validation["errors"].append(f"Code block {i + 1}: {e}")
 
         # Validate doctests (simplified - just check if they parse)
         for i, test in enumerate(doctests):
@@ -743,7 +743,7 @@ class DocstringParser:
                         ast.parse("\n".join(code_lines))
                 except SyntaxError as e:
                     validation["valid"] = False
-                    validation["errors"].append(f"Doctest {i+1}: {e}")
+                    validation["errors"].append(f"Doctest {i + 1}: {e}")
 
         return validation
 
@@ -765,7 +765,7 @@ class DocstringParser:
                 CodeSection(
                     code=block["code"],
                     language=block.get("language", "python"),
-                    title=block.get("title", f"Code Block"),
+                    title=block.get("title", "Code Block"),
                     executable=block.get("executable", False),
                 )
                 for block in parsed["code_blocks"] + parsed["doctests"]

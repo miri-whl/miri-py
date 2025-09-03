@@ -4,7 +4,7 @@ This module defines the complete FastAPI application with all endpoints
 for user authentication, project management, and task operations.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -14,7 +14,6 @@ from .models import (
     ErrorResponse,
     ProjectCreate,
     ProjectResponse,
-    ProjectUpdate,
     TaskCreate,
     TaskResponse,
     TaskStatus,

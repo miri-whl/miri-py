@@ -7,12 +7,10 @@ and test code (tests/), with beautiful Rich formatting.
 """
 
 import argparse
-import json
-import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict
 
 try:
     from rich import box

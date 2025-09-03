@@ -7,9 +7,7 @@ across multiple modules in the miri_py package.
 
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
-
-import pytest
+from unittest.mock import patch
 
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder

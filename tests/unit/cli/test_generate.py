@@ -5,8 +5,6 @@ Unit tests for CLI generate module.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import pytest
-
 from miri_py.cli.generate import generate_command
 
 

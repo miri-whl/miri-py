@@ -1,7 +1,6 @@
 """Unit tests for MiriMetadataValidator."""
 
 import json
-import zipfile
 from pathlib import Path
 from typing import Any, Dict
 from unittest.mock import MagicMock, Mock, patch

@@ -5,13 +5,11 @@ Tests validation command functionality, output formatting, auto-fixing,
 and various validation scopes.
 """
 
-import json
 import warnings
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
-from click.testing import CliRunner
 
 # Suppress Rich Jupyter warnings in tests
 warnings.filterwarnings("ignore", message='install "ipywidgets" for Jupyter support')
@@ -357,7 +355,6 @@ class TestAutoFixing:
 
     def test_apply_fix_missing_field(self):
         """Test fixing missing required fields."""
-        from miri_py.cli.validate import _apply_fix
 
         # Test that the function returns a boolean for any error
         result = _apply_fix(Path("/tmp/test"), "Missing field: name")
@@ -365,7 +362,6 @@ class TestAutoFixing:
 
     def test_apply_fix_missing_init_file(self):
         """Test fixing missing __init__.py files."""
-        from miri_py.cli.validate import _apply_fix
 
         # Test that the function returns a boolean for __init__.py fixes
         result = _apply_fix(Path("/tmp/test"), "Missing examples/__init__.py")

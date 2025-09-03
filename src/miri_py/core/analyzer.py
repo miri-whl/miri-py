@@ -5,7 +5,7 @@ Analyzes Python source code to extract information for metadata generation.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 
 class CodeAnalyzer:

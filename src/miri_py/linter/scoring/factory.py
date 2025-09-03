@@ -5,7 +5,7 @@ Provides convenient access to industry-standard scoring configurations
 and allows for custom method registration.
 """
 
-from typing import Any, Dict, Optional, Type
+from typing import Dict, Optional, Type
 
 from .base import ScoringConfig, ScoringMethod
 from .methods import (

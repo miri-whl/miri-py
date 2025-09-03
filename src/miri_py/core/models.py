@@ -7,7 +7,7 @@ for data validation, serialization, and configuration management.
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Generic, List, Optional, TypeVar, Union
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,7 +25,6 @@ from miri_py.constants.config import (
     DEFAULT_TIMEOUT_SECONDS,
     DEFAULT_VALIDATION_LEVEL,
     ENV_PREFIX,
-    VALID_LOG_LEVELS,
 )
 from miri_py.constants.metadata import (
     COMPLEXITY_ADVANCED,
@@ -35,17 +34,7 @@ from miri_py.constants.metadata import (
     COMPLEXITY_MODERATE,
     COMPLEXITY_SIMPLE,
     COMPLEXITY_UNKNOWN,
-    FIELD_AUTHOR,
-    FIELD_AUTHORS,
-    FIELD_DESCRIPTION,
-    FIELD_HOMEPAGE,
-    FIELD_KEYWORDS,
-    FIELD_LICENSE,
-    FIELD_NAME,
-    FIELD_REPOSITORY,
-    FIELD_VERSION,
 )
-from miri_py.constants.validation import ComplianceLevel, ValidationLevel
 
 
 class PackageInfo(BaseModel):

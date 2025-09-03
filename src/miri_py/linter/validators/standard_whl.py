@@ -7,14 +7,13 @@ wheel structure. For industry-standard packaging validation, use the ExternalToo
 Uses the rule engine to apply configurable validation rules instead of hardcoded checks.
 """
 
-import json
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
-from ..constants import APPLIES_TO_WHEEL, CATEGORY_FILES, CATEGORY_WHEEL
+from ..constants import APPLIES_TO_WHEEL
 from ..models.results import PackageInfo, StandardWHLResult
 from ..rules.executor import RuleExecutor
 from ..rules.loader import RuleLoader
@@ -316,7 +315,7 @@ class StandardWHLValidator(BaseValidator):
             package_info: Package information
         """
         # For installed packages, focus on agent-friendly validation instead of wheel tools
-        agent_focus_msg = f"Installed package validation focuses on AI agent usability, not wheel compliance."
+        agent_focus_msg = "Installed package validation focuses on AI agent usability, not wheel compliance."
 
         result.check_wheel_contents_result = {
             "passed": None,

@@ -5,9 +5,7 @@ Unit tests for enhanced SchemaLoader class.
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, mock_open, patch
-
-import pytest
+from unittest.mock import patch
 
 from miri_py.core.models import ValidationResult
 from miri_py.core.schema_loader import SchemaLoader
