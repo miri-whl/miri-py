@@ -9,7 +9,7 @@
 
 ### ✅ **All Issues Fixed**
 1. **✅ Misleading Name**: Now properly validates wheel contents via rule engine
-2. **✅ Wrong Scoring**: Fixed scoring logic to properly reflect validation results  
+2. **✅ Wrong Scoring**: Fixed scoring logic to properly reflect validation results
 3. **✅ Mixed Responsibilities**: Clean separation of external tools and rule engine validation
 4. **✅ Wheel Content Validation**: Now examines wheel file contents directly using rule system
 5. **✅ User Experience**: Score now accurately reflects displayed errors and warnings

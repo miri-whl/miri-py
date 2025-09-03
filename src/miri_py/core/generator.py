@@ -121,6 +121,9 @@ class MetadataGenerator:
         Args:
             include_complexity: Include complexity analysis
         """
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
         manifest_path = self.output_dir / "sdk-manifest.json"
 
         if manifest_path.exists() and not self.force:
@@ -182,6 +185,9 @@ class MetadataGenerator:
             from_tests: Extract patterns from test files
             include_complexity: Include complexity analysis
         """
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
         patterns_path = self.output_dir / "usage-patterns.json"
 
         if patterns_path.exists() and not self.force:
@@ -224,6 +230,9 @@ class MetadataGenerator:
 
     def generate_examples_index(self) -> None:
         """Generate examples index for package distribution."""
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
         index_path = self.output_dir / "examples-index.json"
 
         if index_path.exists() and not self.force:
@@ -235,15 +244,21 @@ class MetadataGenerator:
         if not self.package_dir:
             raise ValueError("Package directory not found")
         examples_dir = self.package_dir / "examples"
-        if not examples_dir.exists():
-            print("No examples directory found")
-            return
 
         examples_index: Dict[str, Any] = {
+            "$schema": "https://miri-standard.org/schemas/examples-index-v1.json",
             "version": "1.0",
             "generated_at": datetime.now().isoformat(),
-            "examples": {},
+            "examples": [],
         }
+
+        if not examples_dir.exists():
+            print("No examples directory found")
+            # Still create an empty index file
+            with open(index_path, "w") as f:
+                json.dump(examples_index, f, indent=2)
+            print(f"✓ Empty examples index generated: {index_path}")
+            return
 
         # Scan example files
         for example_file in examples_dir.rglob("*.py"):
@@ -256,13 +271,16 @@ class MetadataGenerator:
             # Extract metadata from file
             metadata = self._extract_example_metadata(example_file)
 
-            examples_index["examples"][example_id] = {
-                "file": f"examples/{rel_path}",
-                "description": metadata.get("description", "No description"),
-                "complexity": metadata.get("complexity", "unknown"),
-                "tags": metadata.get("tags", []),
-                "estimated_time": metadata.get("estimated_time", "unknown"),
-            }
+            examples_index["examples"].append(
+                {
+                    "id": example_id,
+                    "file": f"examples/{rel_path}",
+                    "description": metadata.get("description", "No description"),
+                    "complexity": metadata.get("complexity", "unknown"),
+                    "tags": metadata.get("tags", []),
+                    "estimated_time": metadata.get("estimated_time", "unknown"),
+                }
+            )
 
         # Write index
         with open(index_path, "w") as f:
@@ -380,10 +398,28 @@ class MetadataGenerator:
 
     def _should_skip_file(self, file_path: Path) -> bool:
         """Check if file should be skipped during analysis."""
-        skip_patterns = ["__pycache__", ".git", "test_", "_test.py", "conftest.py"]
+        # Skip cache directories and git
+        if (
+            "__pycache__" in str(file_path)
+            or ".git" in str(file_path)
+            or ".pytest_cache" in str(file_path)
+        ):
+            return True
 
-        file_str = str(file_path)
-        return any(pattern in file_str for pattern in skip_patterns)
+        # Skip test files (but be more precise about patterns)
+        file_name = file_path.name
+        if (
+            file_name.startswith("test_")
+            or file_name.endswith("_test.py")
+            or file_name == "conftest.py"
+        ):
+            return True
+
+        # Skip if in a test directory
+        if "tests/" in str(file_path) or "/test/" in str(file_path):
+            return True
+
+        return False
 
     def _build_class_entry(
         self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool

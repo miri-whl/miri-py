@@ -35,7 +35,7 @@ class ManifestBuilder:
         """
         # Convert PackageInfo to dict if needed
         if isinstance(package_info, PackageInfo):
-            pkg_dict = package_info.dict()
+            pkg_dict = package_info.model_dump()
         else:
             pkg_dict = package_info
 
