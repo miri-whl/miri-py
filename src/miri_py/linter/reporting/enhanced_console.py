@@ -330,6 +330,15 @@ class EnhancedConsoleReporter:
                 if not show_all_violations and len(warnings) > 10:
                     content_lines.append(f"  • (+{len(warnings) - 10} more warnings)")
 
+        # Add wheel discovery information for Standard WHL layer
+        if layer_name == "Standard WHL Compliance" and hasattr(
+            layer_result, "wheel_discovery_result"
+        ):
+            wheel_discovery_content = self._render_wheel_discovery_results(layer_result)
+            if wheel_discovery_content:
+                content_lines.append("")
+                content_lines.extend(wheel_discovery_content)
+
         # Add external tool integration results for Standard WHL layer
         if layer_name == "Standard WHL Compliance" and hasattr(
             layer_result, "twine_check_result"
@@ -495,5 +504,87 @@ class EnhancedConsoleReporter:
             content_lines.append(
                 "  pip install twine pyroma pydistcheck check-wheel-contents"
             )
+
+        return content_lines
+
+    def _render_wheel_discovery_results(self, layer_result) -> List[str]:
+        """Render wheel discovery results for Standard WHL layer.
+
+        Args:
+            layer_result: StandardWHLResult with wheel discovery information
+
+        Returns:
+            List of formatted strings with wheel discovery results
+        """
+        content_lines = []
+
+        if not hasattr(layer_result, "wheel_discovery_result"):
+            return content_lines
+
+        wheel_discovery = layer_result.wheel_discovery_result
+        wheel_source = layer_result.wheel_source
+
+        if not wheel_discovery and not wheel_source:
+            return content_lines
+
+        content_lines.append("🔍 Wheel Discovery Results:")
+        content_lines.append("")
+
+        # Show wheel source information
+        if wheel_source:
+            if wheel_source == "provided":
+                content_lines.append(
+                    "📁 Wheel Source: [green]Direct wheel file provided[/green]"
+                )
+            elif wheel_source == "cache":
+                content_lines.append(
+                    "💾 Wheel Source: [green]Found in pip cache[/green]"
+                )
+            elif wheel_source == "download":
+                content_lines.append(
+                    "⬇️  Wheel Source: [green]Downloaded from PyPI[/green]"
+                )
+            else:
+                content_lines.append(f"📦 Wheel Source: {wheel_source}")
+
+        # Show discovery details
+        if wheel_discovery and isinstance(wheel_discovery, dict):
+            if "wheel_path" in wheel_discovery:
+                wheel_path = wheel_discovery["wheel_path"]
+                content_lines.append(f"📍 Wheel Path: {wheel_path}")
+
+            if (
+                "package_name" in wheel_discovery
+                and "package_version" in wheel_discovery
+            ):
+                package_name = wheel_discovery["package_name"]
+                package_version = wheel_discovery["package_version"]
+                content_lines.append(f"📋 Package: {package_name} v{package_version}")
+
+            # Show dist-info status
+            if "dist_info_missing" in wheel_discovery:
+                dist_info_missing = wheel_discovery["dist_info_missing"]
+                if dist_info_missing:
+                    content_lines.append(
+                        "🚨 [red]RED FLAG: Missing .dist-info directory[/red]"
+                    )
+                    content_lines.append(
+                        "   This severely impacts agent discoverability"
+                    )
+                else:
+                    content_lines.append("✅ [green].dist-info directory found[/green]")
+
+            # Show any errors or warnings
+            if "error" in wheel_discovery and wheel_discovery["error"]:
+                content_lines.append(f"❌ Error: {wheel_discovery['error']}")
+
+            # Show cleanup information
+            if (
+                "cleanup_needed" in wheel_discovery
+                and wheel_discovery["cleanup_needed"]
+            ):
+                content_lines.append(
+                    "🧹 Temporary wheel will be cleaned up after validation"
+                )
 
         return content_lines

@@ -298,6 +298,10 @@ def lint(
                 ci,
                 scoring_method,
                 fail_under,
+                wheel_mode,
+                installed_only,
+                download_wheel,
+                wheel_cache_dir,
                 profile,
                 categories,
                 rules,
@@ -699,6 +703,10 @@ def _handle_single_validation(
     ci: bool,
     scoring_method: str,
     fail_under: Optional[int],
+    wheel_mode: str,
+    installed_only: bool,
+    download_wheel: bool,
+    wheel_cache_dir: Optional[Path],
 ) -> None:
     """Handle single package validation."""
     # Show progress in console mode
@@ -1121,6 +1129,10 @@ def _handle_single_validation(
     ci: bool,
     scoring_method: str,
     fail_under: Optional[int],
+    wheel_mode: str,
+    installed_only: bool,
+    download_wheel: bool,
+    wheel_cache_dir: Optional[Path],
     profile: Optional[str],
     categories: Optional[str],
     rules: Optional[str],
@@ -1182,7 +1194,12 @@ def _handle_single_validation(
                 # Console output
                 if enhanced:
                     reporter = EnhancedConsoleReporter(console)
-                    reporter.print_enhanced_report(report)
+                    reporter.render_detailed_report(
+                        report,
+                        show_all_violations=True,
+                        show_category_breakdown=True,
+                        show_pep_breakdown=True,
+                    )
                 else:
                     _print_standard_report(console, report, detailed, focus)
 
