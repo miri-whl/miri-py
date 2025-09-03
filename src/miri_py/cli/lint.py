@@ -1119,9 +1119,7 @@ def _handle_single_validation(
 
         try:
             # Run linter validation
-            report = linter.validate_package(
-                package_path, scoring_method=scoring_method, skip_external_tools=False
-            )
+            report = linter.validate(package_path, scoring_method=scoring_method)
 
             progress.update(task, description="Generating report...")
 
