@@ -23,6 +23,13 @@
       "FILE-003": {
         "severity": "info"
       }
-    }
+    },
+    "applies_to": ["wheel", "installed", "source"],
+    "categories": [
+      "files",
+      "wheel",
+      "metadata"
+    ],
+    "tags": ["basic-compliance", "essential"]
   }
 }

@@ -142,11 +142,11 @@ from ..linter.reporting import EnhancedConsoleReporter
 )
 @click.option(
     "--categories",
-    help="Comma-separated list of rule categories to include (e.g., 'wheel,files,miri_metadata')",
+    help="Comma-separated list of rule categories to include (e.g., 'wheel,files')",
 )
 @click.option(
     "--rules",
-    help="Comma-separated list of specific rule codes to run (e.g., 'WHL-001,MIRI-001,FILE-001')",
+    help="Comma-separated list of specific rule codes to run (e.g., 'WHL-001')",
 )
 @click.option(
     "--severity",
@@ -634,17 +634,23 @@ def _render_json_report(
         output_path: Optional output file path
     """
     # Convert result to JSON-serializable format
-    report_data = result.dict()
+    report_data = result.model_dump()
 
-    # Convert Path objects to strings for JSON serialization
+    # Convert Path objects to strings for JSON serialization  
     report_data["package_info"]["path"] = str(report_data["package_info"]["path"])
+    
+    # Convert datetime to string for JSON serialization
+    if "timestamp" in report_data:
+        report_data["timestamp"] = str(report_data["timestamp"])
 
     if output_path:
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(report_data, f, indent=2, default=str)
         console.print(f"[green]Report saved to {output_path}[/green]")
     else:
-        console.print_json(data=report_data)
+        # For console output, convert to JSON string first to handle datetime serialization
+        json_str = json.dumps(report_data, indent=2, default=str)
+        print(json_str)
 
 
 def _get_compliance_color(level: ComplianceLevel) -> str:
@@ -1184,12 +1190,7 @@ def _handle_single_validation(
 
             # Output results
             if output_format == "json":
-                json_output = _generate_json_report(report)
-                if output:
-                    output.write_text(json.dumps(json_output, indent=2))
-                    console.print(f"[green]✓ Report saved to {output}[/green]")
-                else:
-                    print(json.dumps(json_output, indent=2))
+                _render_json_report(console, report, output)
             else:
                 # Console output
                 if enhanced:

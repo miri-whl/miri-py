@@ -37,13 +37,15 @@
         "severity": "info"
       }
     },
+    "applies_to": ["wheel", "installed", "source"],
     "categories": [
       "files",
-      "wheel",
-      "miri_metadata",
-      "miri_api",
-      "miri_patterns",
+      "wheel", 
+      "miri-metadata",
+      "miri-api",
+      "miri-patterns",
       "metadata"
-    ]
+    ],
+    "tags": ["miri-compliance", "agent-readiness", "full-validation"]
   }
 }
