@@ -1,9 +1,33 @@
 # Phase 2.5: Real-World Validation System
 
-**Status**: 📋 PLANNED
+**Status**: 🔄 IN PROGRESS
 **Priority**: HIGH
 **Estimated Duration**: 3-4 weeks
 **Dependencies**: Phase 2 (Core Functionality) ✅ COMPLETE
+
+## 🎯 IMMEDIATE FOCUS: FastAPI Services & WHL Generation
+
+**Current Goal**: Create 2 FastAPI services that generate WHL files for testing our MIRI tools
+
+### Phase 1: Service Creation (CURRENT)
+1. **Weather API Service**
+   - Simple FastAPI app: get weather by city/country
+   - Clean project structure with pyproject.toml
+   - Rich type hints and comprehensive docstrings
+   - Build process that generates a WHL file
+
+2. **SAAS App Service**
+   - FastAPI app with JWT auth + CRUD operations
+   - User/project/task management
+   - Professional project structure
+   - Build process that generates a WHL file
+
+### Phase 2: Testing Against Our Tools
+3. **WHL Generation & Testing**
+   - Test `miri lint` against both WHL files
+   - Test `miri generate` for metadata creation
+   - Compare standard Python packages vs MIRI-enhanced versions
+   - Validate our linter's effectiveness with real-world packages
 
 ## Overview
 Create a **completely independent validation framework** to test MIRI-py's effectiveness with real-world services and industry-standard build pipelines. This framework will eventually become a standalone project (`miri-real-world-validation`) that uses the official miri-py distribution, serving as both validation system and comprehensive documentation for users.
@@ -142,15 +166,17 @@ FastAPI Service → OpenAPI Spec → Generated SDK → MIRI Analysis → Enhance
 **Priority**: MEDIUM - Simple services for testing
 
 #### 4.1 Simple FastAPI Services (Keep It Simple!)
-- [ ] **User Management API**: Basic CRUD operations
-  - Simple user model (id, name, email)
-  - Basic CRUD endpoints
+- [ ] **Weather API**: Simple weather service
+  - Get current weather by city/country
+  - Simple weather model (temperature, humidity, description, etc.)
   - Rich docstrings with examples
   - Type hints for all parameters
-- [ ] **Task Management API**: Simple todo/task system
-  - Task model (id, title, completed, created_at)
-  - Basic task operations
-  - Search and filtering
+  - External weather API integration (OpenWeatherMap or similar)
+- [ ] **SAAS App API**: Small business application
+  - User authentication (JWT or similar)
+  - Basic CRUD operations (users, projects, tasks)
+  - User model (id, name, email, role)
+  - Project/task management
   - Comprehensive OpenAPI documentation
 
 #### 4.2 API Documentation & Standards
