@@ -703,5 +703,4 @@ class StandardWHLValidator(BaseValidator):
         # Final score is combination of structure + content
         final_score = base_score + content_score
 
-
         return min(100.0, max(0.0, final_score))

@@ -12,6 +12,7 @@ from miri_py.linter.models.results import (
     BestPracticesResult,
     CodeQualityMetrics,
     ComplianceLevel,
+    ExternalToolsResult,
     LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,
@@ -438,11 +439,22 @@ class TestLinterReport:
             maintainability_score=85.0,
         )
 
+        # Create external tools result
+        external_tools_result = ExternalToolsResult(
+            is_valid=True,
+            score=85.0,
+            package_name="test-package",
+            package_version="1.0.0",
+            package_type="wheel",
+            validation_layer="external_tools"
+        )
+
         report = LinterReport(
             package_info=package_info,
             overall_score=77.5,
             compliance_level=ComplianceLevel.ENHANCED,
             standard_whl_result=standard_whl_result,
+            external_tools_result=external_tools_result,
             miri_compliance_result=miri_compliance_result,
             quality_assessment_result=quality_assessment_result,
             best_practices_result=best_practices_result,
@@ -484,6 +496,14 @@ class TestLinterReport:
                 metadata_complete=True,
                 dependencies_valid=True,
                 platform_compatible=True,
+            ),
+            external_tools_result=ExternalToolsResult(
+                is_valid=True,
+                score=85.0,
+                package_name="test-package",
+                package_version="1.0.0",
+                package_type="wheel",
+                validation_layer="external_tools"
             ),
             miri_compliance_result=MIRIComplianceResult(
                 is_valid=True,
@@ -543,6 +563,14 @@ class TestLinterReport:
                 metadata_complete=True,
                 dependencies_valid=True,
                 platform_compatible=True,
+            ),
+            external_tools_result=ExternalToolsResult(
+                is_valid=True,
+                score=0.0,
+                package_name="test",
+                package_version="1.0.0",
+                package_type="wheel",
+                validation_layer="external_tools"
             ),
             miri_compliance_result=MIRIComplianceResult(
                 is_valid=True,

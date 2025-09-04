@@ -53,7 +53,7 @@ class MIRILinter:
     The MIRILinter orchestrates a 5-layer validation system:
     1. Standard WHL Validation - MIRI wheel content compliance (README, LICENSE, etc.)
     2. External Tools Validation - Industry standard tools (twine, check-wheel-contents, etc.)
-    3. MIRI Compliance Validation - MIRI Standard compliance  
+    3. MIRI Compliance Validation - MIRI Standard compliance
     4. SDK Quality Assessment - Comprehensive quality metrics
     5. Best Practices Validation - Industry best practices
 
@@ -224,8 +224,10 @@ class MIRILinter:
                 package_path, package_info
             )
 
-        # Layer 2: External Tools Validation  
-        logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_EXTERNAL_TOOLS))
+        # Layer 2: External Tools Validation
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_EXTERNAL_TOOLS)
+        )
         external_tools_result = self.external_tools_validator.validate(
             package_path, package_info
         )
@@ -527,8 +529,9 @@ class MIRILinter:
             "Best practices validation skipped due to error"
         )
 
-        # Create failed external tools result  
+        # Create failed external tools result
         from .models.results import ExternalToolsResult
+
         external_tools_result = ExternalToolsResult(
             is_valid=False,
             score=0.0,
@@ -537,7 +540,9 @@ class MIRILinter:
             package_type=package_info.package_type,
             validation_layer="external_tools",
         )
-        external_tools_result.add_error("External tools validation skipped due to error")
+        external_tools_result.add_error(
+            "External tools validation skipped due to error"
+        )
 
         return LinterReport(
             package_info=package_info,
@@ -1108,7 +1113,13 @@ class MIRILinter:
                     else:
                         standard_whl_result.warnings.append(issue.message)
 
-            elif category in ["external_tools", "twine", "check_wheel_contents", "pydistcheck", "pyroma"]:
+            elif category in [
+                "external_tools",
+                "twine",
+                "check_wheel_contents",
+                "pydistcheck",
+                "pyroma",
+            ]:
                 # Add to external tools layer
                 for issue in issues:
                     severity = (

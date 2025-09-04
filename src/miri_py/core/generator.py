@@ -47,7 +47,7 @@ class MetadataGenerator:
         if output_dir:
             self.output_dir = output_dir
         else:
-            self.output_dir = self.package_dir / "miri-metadata"
+            self.output_dir = self._determine_metadata_directory()
 
         # Initialize parsers and builders
         self.ast_parser = MiriASTParser()
@@ -347,6 +347,48 @@ class MetadataGenerator:
             return package_dirs[0]
 
         return None
+
+    def _determine_metadata_directory(self) -> Path:
+        """Determine the appropriate directory for MIRI metadata.
+        
+        For source projects: Use package/miri-metadata (backward compatibility)
+        For wheel generation: Should go in .dist-info directory (TODO: implement)
+        For installed packages: Look in .dist-info directory
+        
+        Returns:
+            Path where MIRI metadata should be written
+        """
+        # For now, maintain backward compatibility with package/miri-metadata
+        # TODO: Enhance this when wheel building integration is added
+        
+        # Check if we're in a build context (could be enhanced later)
+        build_dir = self.project_path / "build"
+        dist_dir = self.project_path / "dist"
+        
+        if build_dir.exists() or dist_dir.exists():
+            # We're likely in a build context - could use .dist-info
+            # For now, keep existing behavior but add comment for future enhancement
+            pass
+            
+        # Check if this is an installed package with .dist-info
+        if self.package_dir and self.package_dir.parent.name == "site-packages":
+            # This is an installed package - look for .dist-info directory
+            site_packages = self.package_dir.parent
+            package_name = self.package_dir.name
+            
+            # Find corresponding .dist-info directory
+            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
+            if not dist_info_dirs:
+                # Try with underscores replaced with hyphens
+                alt_name = package_name.replace("_", "-")
+                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
+                
+            if dist_info_dirs:
+                # Use the .dist-info directory for installed packages
+                return dist_info_dirs[0]
+        
+        # Default: use package/miri-metadata (source development)
+        return self.package_dir / "miri-metadata"
 
     def _get_package_info(self) -> PackageInfo:
         """Get package information from pyproject.toml."""

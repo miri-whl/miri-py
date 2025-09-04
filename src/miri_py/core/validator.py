@@ -295,7 +295,7 @@ class MiriValidator:
         if not package_dir:
             return errors, warnings
 
-        metadata_dir = package_dir / "miri-metadata"  # TODO: Use constant from config
+        metadata_dir = self._find_metadata_directory(package_dir)
 
         # Check if metadata directory exists
         if not metadata_dir.exists():
@@ -529,6 +529,38 @@ class MiriValidator:
             return package_dirs[0]
 
         return None
+
+    def _find_metadata_directory(self, package_dir: Path) -> Path:
+        """Find the appropriate MIRI metadata directory.
+        
+        For installed packages: Look in .dist-info directory
+        For source packages: Use package/miri-metadata
+        
+        Args:
+            package_dir: Path to the package directory
+            
+        Returns:
+            Path where MIRI metadata should be located
+        """
+        # Check if this is an installed package with .dist-info
+        if package_dir.parent.name == "site-packages":
+            # This is an installed package - look for .dist-info directory
+            site_packages = package_dir.parent
+            package_name = package_dir.name
+            
+            # Find corresponding .dist-info directory
+            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
+            if not dist_info_dirs:
+                # Try with underscores replaced with hyphens
+                alt_name = package_name.replace("_", "-")
+                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
+                
+            if dist_info_dirs:
+                # Use the .dist-info directory for installed packages
+                return dist_info_dirs[0]
+        
+        # Default: use package/miri-metadata (source development)
+        return package_dir / "miri-metadata"
 
     def _determine_compliance_level(
         self, project_path: Path, errors: List[str], warnings: List[str]
