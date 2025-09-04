@@ -48,7 +48,7 @@ click = "^8.0.0"
 rich = "^13.0.0"
 rich-click = "^1.6.0"
 jsonschema = "^4.0.0"
-pydantic = "^1.8.0"
+pydantic = "^2.5.0"
 pathspec = "^0.11.1"
 jinja2 = "^3.0.0"
 # Python version specific dependencies
@@ -66,8 +66,9 @@ mypy = "^1.0.0"
 pre-commit = "^2.0.0"
 bandit = "^1.7.0"
 radon = "^5.1.0"
-# External validation tools for wheel analysis
-twine = "^6.1.0"
+# External validation tools for wheel analysis  
+# Temporarily removing twine due to dependency conflicts - will add back when resolved
+# twine = "^5.0.0"
 # Note: Other tools have Python version constraints and dependency conflicts
 # pyroma = {version = "^5.0", markers = "python_version >= '3.9'"}
 # pydistcheck = {version = "^0.10.0", markers = "python_version >= '3.9'"}
@@ -80,7 +81,7 @@ mkdocstrings = {extras = ["python"], version = "^0.24.0"}
 pymdown-extensions = "^10.4.0"
 
 [tool.poetry.group.server.dependencies]
-fastapi = "^0.95.0"
+fastapi = "^0.110.0"
 uvicorn = "^0.20.0"
 watchfiles = "^0.18.0"
 

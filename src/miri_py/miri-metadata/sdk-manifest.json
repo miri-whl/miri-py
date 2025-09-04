@@ -1,7 +1,7 @@
 {
   "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
   "sdk_version": "0.1.0",
-  "generated_at": "2025-09-04T01:01:50.557617",
+  "generated_at": "2025-09-04T01:43:27.136229",
   "miri_version": "1.0",
   "quick_reference": {
     "primary_classes": [

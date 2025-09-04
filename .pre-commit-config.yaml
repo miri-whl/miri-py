@@ -4,7 +4,8 @@ repos:
     hooks:
       - id: pytest-coverage
         name: Run tests with coverage
-        entry: poetry run pytest --cov=src/miri_py --cov-fail-under=50
+        entry: poetry run pytest --cov=src/miri_py --cov-fail-under=50 --cov-report=term --no-cov-on-fail --tb=short -q
         language: system
         pass_filenames: false
         always_run: true
+        require_serial: true
