@@ -215,6 +215,7 @@ ignore = [
     "B904",    # raise without from (simpler exception handling in some cases)
     "S104",    # binding to all interfaces (FastAPI development)
     "S106",    # possible hardcoded password (FastAPI bearer token type)
+    "S110",    # try-except-pass (acceptable in robust metadata parsing)
     "S112",    # try-except-continue (we use this pattern in parsers)
 ]
 exclude = [
