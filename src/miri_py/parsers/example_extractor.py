@@ -263,7 +263,7 @@ class ExampleExtractor:
             pattern_id = self._generate_pattern_id(file_path)
 
             # Extract code sections
-            code_sections = self._extract_code_sections(content)
+            self._extract_code_sections(content)
 
             pattern = {
                 "id": pattern_id,
@@ -787,7 +787,7 @@ class ExampleExtractor:
                 "examples": group_examples,
                 "complexity": complexity,
                 "category": use_case,
-                "tags": list(set(tag for ex in group_examples for tag in ex["tags"])),
+                "tags": list({tag for ex in group_examples for tag in ex["tags"]}),
                 "prerequisites": [],
                 "estimated_time": self._estimate_time(complexity, len(group_examples)),
             }

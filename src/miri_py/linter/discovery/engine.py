@@ -29,7 +29,7 @@ class WheelDiscoveryEngine:
         pip_cache_dir: Optional[Path] = None,
         download_dir: Optional[Path] = None,
         cleanup_downloads: bool = True,
-    ):
+    ) -> None:
         """Initialize wheel discovery engine.
 
         Args:

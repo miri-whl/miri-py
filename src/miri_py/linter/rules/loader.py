@@ -131,10 +131,7 @@ class RuleLoader:
 
         rules = []
 
-        if recursive:
-            rule_files = directory.rglob(pattern)
-        else:
-            rule_files = directory.glob(pattern)
+        rule_files = directory.rglob(pattern) if recursive else directory.glob(pattern)
 
         for rule_file in rule_files:
             try:

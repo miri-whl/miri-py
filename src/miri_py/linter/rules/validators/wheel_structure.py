@@ -13,7 +13,7 @@ from ..models import ValidationIssue
 class WheelStructureValidator:
     """Validates wheel file structure and content."""
 
-    def __init__(self, config: Dict[str, Any] = None):
+    def __init__(self, config: Dict[str, Any] = None) -> None:
         """Initialize the wheel structure validator.
 
         Args:

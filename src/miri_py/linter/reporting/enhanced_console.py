@@ -5,7 +5,7 @@ Provides detailed, categorized reporting of all violations with proper
 organization by PEP standards, categories, and severity levels.
 """
 
-from typing import List
+from typing import Any, List
 
 from rich.console import Console
 from rich.panel import Panel
@@ -18,7 +18,7 @@ from .violation_analyzer import ViolationAnalyzer, ViolationBreakdown
 class EnhancedConsoleReporter:
     """Enhanced console reporter with comprehensive violation analysis."""
 
-    def __init__(self, console: Console):
+    def __init__(self, console: Console) -> None:
         """Initialize enhanced console reporter.
 
         Args:
@@ -74,7 +74,11 @@ class EnhancedConsoleReporter:
 
     def _render_header(self, report: LinterReport) -> None:
         """Render report header with wheel discovery information."""
-        header_text = f"MIRI Package Validation Report\n📦 Package: {report.package_info.name} v{report.package_info.version}\n🕒 Validated: {report.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+        header_text = (
+            f"MIRI Package Validation Report\n"
+            f"📦 Package: {report.package_info.name} v{report.package_info.version}\n"
+            f"🕒 Validated: {report.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+        )
 
         # Add wheel discovery information if available
         wheel_discovery = report.standard_whl_result.wheel_discovery_result
@@ -121,7 +125,10 @@ class EnhancedConsoleReporter:
             style = "red"
             stars = "⭐"
 
-        score_text = f"OVERALL SCORE: {score:.1f}/100 {stars}\nCompliance Level: {report.compliance_level.value.upper()}"
+        score_text = (
+            f"OVERALL SCORE: {score:.1f}/100 {stars}\n"
+            f"Compliance Level: {report.compliance_level.value.upper()}"
+        )
 
         self.console.print(Panel(score_text, style=style, padding=(1, 2)))
 
@@ -284,7 +291,7 @@ class EnhancedConsoleReporter:
     def _render_layer_panel(
         self,
         layer_name: str,
-        layer_result,
+        layer_result: Any,
         breakdown: ViolationBreakdown,
         layer_key: str,
         show_all_violations: bool,

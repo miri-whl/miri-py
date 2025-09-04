@@ -68,7 +68,7 @@ class ScoringConfig(BaseModel):
 class ScoringMethod(ABC):
     """Abstract base class for all scoring methods."""
 
-    def __init__(self, config: ScoringConfig):
+    def __init__(self, config: ScoringConfig) -> None:
         """Initialize scoring method with configuration.
 
         Args:

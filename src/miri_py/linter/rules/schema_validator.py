@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 try:
     import jsonschema
-    from jsonschema import Draft202012Validator, ValidationError
+    from jsonschema import Draft202012Validator
 
     JSONSCHEMA_AVAILABLE = True
 except ImportError:

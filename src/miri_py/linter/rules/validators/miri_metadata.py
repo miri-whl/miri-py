@@ -14,7 +14,7 @@ from ..models import ValidationIssue
 class MiriMetadataValidator:
     """Validates MIRI Standard metadata files and compliance."""
 
-    def __init__(self, config: Dict[str, Any] = None):
+    def __init__(self, config: Dict[str, Any] = None) -> None:
         """Initialize the MIRI metadata validator.
 
         Args:

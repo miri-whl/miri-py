@@ -1,0 +1,911 @@
+{
+  "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
+  "sdk_version": "0.1.0",
+  "generated_at": "2025-09-04T15:45:08.612496",
+  "miri_version": "1.0",
+  "quick_reference": {
+    "primary_classes": [
+      "TaskManagementService",
+      "UserRole",
+      "TaskStatus"
+    ],
+    "key_methods": [
+      "__init__",
+      "create_user",
+      "authenticate_user"
+    ],
+    "common_imports": [
+      "from service.py import TaskManagementService",
+      "from service.py import UserRole",
+      "from service.py import TaskStatus"
+    ],
+    "typical_workflow": [
+      "# Initialize TaskManagementService",
+      "client = TaskManagementService()",
+      "# Use the client",
+      "result = client.method()",
+      "# Process result",
+      "print(result)"
+    ]
+  },
+  "api_index": {
+    "TaskManagementService": {
+      "type": "class",
+      "purpose": "Core service providing business logic for task management system.",
+      "file": "service.py",
+      "methods": {
+        "__init__": {
+          "purpose": "Initialize the task management service with mock data.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "default": null,
+              "position": 0
+            }
+          ],
+          "returns": "None"
+        },
+        "create_user": {
+          "purpose": "Create a new user account.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "user_data",
+              "type_annotation": "UserCreate",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            }
+          ],
+          "returns": "UserResponse"
+        },
+        "authenticate_user": {
+          "purpose": "Authenticate a user and return access token.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "credentials",
+              "type_annotation": "UserLogin",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            }
+          ],
+          "returns": "Token"
+        },
+        "get_user_from_token": {
+          "purpose": "Get user information from JWT token.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "token",
+              "type_annotation": "str",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            }
+          ],
+          "returns": "Optional[UserResponse]"
+        },
+        "get_users": {
+          "purpose": "Get list of users with pagination.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "skip",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 1,
+              "default": {
+                "type": "int",
+                "value": 0,
+                "literal": true
+              }
+            },
+            {
+              "name": "limit",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 2,
+              "default": {
+                "type": "int",
+                "value": 100,
+                "literal": true
+              }
+            }
+          ],
+          "returns": "List[UserResponse]"
+        },
+        "create_project": {
+          "purpose": "Create a new project.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "project_data",
+              "type_annotation": "ProjectCreate",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "owner_id",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 2,
+              "default": null
+            }
+          ],
+          "returns": "ProjectResponse"
+        },
+        "get_projects": {
+          "purpose": "Get list of projects accessible to user.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "skip",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 2,
+              "default": {
+                "type": "int",
+                "value": 0,
+                "literal": true
+              }
+            },
+            {
+              "name": "limit",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 3,
+              "default": {
+                "type": "int",
+                "value": 100,
+                "literal": true
+              }
+            }
+          ],
+          "returns": "List[ProjectResponse]"
+        },
+        "get_project": {
+          "purpose": "Get project by ID.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "project_id",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 2,
+              "default": null
+            }
+          ],
+          "returns": "Optional[ProjectResponse]"
+        },
+        "create_task": {
+          "purpose": "Create a new task.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "task_data",
+              "type_annotation": "TaskCreate",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 2,
+              "default": null
+            }
+          ],
+          "returns": "TaskResponse"
+        },
+        "get_tasks": {
+          "purpose": "Get list of tasks with optional filtering.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "project_id",
+              "type_annotation": "Optional[int]",
+              "kind": "positional",
+              "position": 2,
+              "default": {
+                "type": "NoneType",
+                "value": null,
+                "literal": true
+              }
+            },
+            {
+              "name": "status",
+              "type_annotation": "Optional[TaskStatus]",
+              "kind": "positional",
+              "position": 3,
+              "default": {
+                "type": "NoneType",
+                "value": null,
+                "literal": true
+              }
+            },
+            {
+              "name": "assignee_id",
+              "type_annotation": "Optional[int]",
+              "kind": "positional",
+              "position": 4,
+              "default": {
+                "type": "NoneType",
+                "value": null,
+                "literal": true
+              }
+            },
+            {
+              "name": "skip",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 5,
+              "default": {
+                "type": "int",
+                "value": 0,
+                "literal": true
+              }
+            },
+            {
+              "name": "limit",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 6,
+              "default": {
+                "type": "int",
+                "value": 100,
+                "literal": true
+              }
+            }
+          ],
+          "returns": "List[TaskResponse]"
+        },
+        "get_task": {
+          "purpose": "Get task by ID.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "task_id",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 2,
+              "default": null
+            }
+          ],
+          "returns": "Optional[TaskResponse]"
+        },
+        "update_task": {
+          "purpose": "Update an existing task.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "task_id",
+              "type_annotation": "int",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "task_update",
+              "type_annotation": "TaskUpdate",
+              "kind": "positional",
+              "position": 2,
+              "default": null
+            },
+            {
+              "name": "current_user",
+              "type_annotation": "UserResponse",
+              "kind": "positional",
+              "position": 3,
+              "default": null
+            }
+          ],
+          "returns": "Optional[TaskResponse]"
+        }
+      }
+    },
+    "UserRole": {
+      "type": "class",
+      "purpose": "User roles in the system.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "TaskStatus": {
+      "type": "class",
+      "purpose": "Task status options.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "TaskPriority": {
+      "type": "class",
+      "purpose": "Task priority levels.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "UserLogin": {
+      "type": "class",
+      "purpose": "User login request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "UserCreate": {
+      "type": "class",
+      "purpose": "User registration request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "UserResponse": {
+      "type": "class",
+      "purpose": "User response model (public information).",
+      "file": "models.py",
+      "methods": {}
+    },
+    "Token": {
+      "type": "class",
+      "purpose": "Authentication token response.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "ProjectCreate": {
+      "type": "class",
+      "purpose": "Project creation request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "ProjectUpdate": {
+      "type": "class",
+      "purpose": "Project update request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "ProjectResponse": {
+      "type": "class",
+      "purpose": "Project response model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "TaskCreate": {
+      "type": "class",
+      "purpose": "Task creation request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "TaskUpdate": {
+      "type": "class",
+      "purpose": "Task update request model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "TaskResponse": {
+      "type": "class",
+      "purpose": "Task response model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "ErrorResponse": {
+      "type": "class",
+      "purpose": "Standard error response model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "get_current_user": {
+      "type": "function",
+      "purpose": "Get current authenticated user from JWT token.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "credentials",
+          "type_annotation": "HTTPAuthorizationCredentials",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "UserResponse"
+    },
+    "root": {
+      "type": "function",
+      "purpose": "Get basic API information.",
+      "file": "api.py",
+      "parameters": [],
+      "returns": "Dict[Tuple]"
+    },
+    "health_check": {
+      "type": "function",
+      "purpose": "Health check endpoint.",
+      "file": "api.py",
+      "parameters": [],
+      "returns": "Dict[Tuple]"
+    },
+    "register_user": {
+      "type": "function",
+      "purpose": "Register a new user account.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "user_data",
+          "type_annotation": "UserCreate",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        }
+      ],
+      "returns": "UserResponse"
+    },
+    "login_user": {
+      "type": "function",
+      "purpose": "Authenticate user and return access token.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "user_credentials",
+          "type_annotation": "UserLogin",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        }
+      ],
+      "returns": "Token"
+    },
+    "get_current_user_info": {
+      "type": "function",
+      "purpose": "Get current user information.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "UserResponse"
+    },
+    "list_users": {
+      "type": "function",
+      "purpose": "Get list of users.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "skip",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "int",
+            "value": 0,
+            "literal": true
+          }
+        },
+        {
+          "name": "limit",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "int",
+            "value": 100,
+            "literal": true
+          }
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 2,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "List[UserResponse]"
+    },
+    "create_project": {
+      "type": "function",
+      "purpose": "Create a new project.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "project_data",
+          "type_annotation": "ProjectCreate",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "ProjectResponse"
+    },
+    "list_projects": {
+      "type": "function",
+      "purpose": "Get list of projects.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "skip",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "int",
+            "value": 0,
+            "literal": true
+          }
+        },
+        {
+          "name": "limit",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "int",
+            "value": 100,
+            "literal": true
+          }
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 2,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "List[ProjectResponse]"
+    },
+    "get_project": {
+      "type": "function",
+      "purpose": "Get project by ID.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "project_id",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "ProjectResponse"
+    },
+    "create_task": {
+      "type": "function",
+      "purpose": "Create a new task.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "task_data",
+          "type_annotation": "TaskCreate",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "TaskResponse"
+    },
+    "list_tasks": {
+      "type": "function",
+      "purpose": "Get list of tasks with optional filtering.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "project_id",
+          "type_annotation": "Optional[int]",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "NoneType",
+            "value": null,
+            "literal": true
+          }
+        },
+        {
+          "name": "status",
+          "type_annotation": "Optional[TaskStatus]",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "NoneType",
+            "value": null,
+            "literal": true
+          }
+        },
+        {
+          "name": "assignee_id",
+          "type_annotation": "Optional[int]",
+          "kind": "positional",
+          "position": 2,
+          "default": {
+            "type": "NoneType",
+            "value": null,
+            "literal": true
+          }
+        },
+        {
+          "name": "skip",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 3,
+          "default": {
+            "type": "int",
+            "value": 0,
+            "literal": true
+          }
+        },
+        {
+          "name": "limit",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 4,
+          "default": {
+            "type": "int",
+            "value": 100,
+            "literal": true
+          }
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 5,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "List[TaskResponse]"
+    },
+    "get_task": {
+      "type": "function",
+      "purpose": "Get task by ID.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "task_id",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "TaskResponse"
+    },
+    "update_task": {
+      "type": "function",
+      "purpose": "Update an existing task.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "task_id",
+          "type_annotation": "int",
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "task_update",
+          "type_annotation": "TaskUpdate",
+          "kind": "positional",
+          "position": 1,
+          "default": null
+        },
+        {
+          "name": "current_user",
+          "type_annotation": "UserResponse",
+          "kind": "positional",
+          "position": 2,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "TaskResponse"
+    },
+    "global_exception_handler": {
+      "type": "function",
+      "purpose": "Global exception handler for unhandled errors.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "request",
+          "type_annotation": null,
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "exc",
+          "type_annotation": "Exception",
+          "kind": "positional",
+          "position": 1,
+          "default": null
+        }
+      ],
+      "returns": null
+    },
+    "main": {
+      "type": "function",
+      "purpose": "Main entry point for the Task Management SAAS application.",
+      "file": "main.py",
+      "parameters": [],
+      "returns": "None"
+    }
+  },
+  "error_handling": {
+    "ErrorResponse": {
+      "when": "When using response functionality",
+      "common_causes": [
+        "Invalid input",
+        "Network issues",
+        "Configuration error"
+      ],
+      "solutions": [
+        "Check input parameters",
+        "Verify connectivity",
+        "Review configuration"
+      ]
+    }
+  },
+  "configuration": {
+    "environment_variables": {
+      "SAAS_APP_API_KEY": "API key for authentication",
+      "SAAS_APP_BASE_URL": "Base URL for API endpoints",
+      "SAAS_APP_TIMEOUT": "Request timeout in seconds"
+    },
+    "config_files": {
+      "config.yaml": "YAML configuration file",
+      ".env": "Environment variables file"
+    }
+  }
+}

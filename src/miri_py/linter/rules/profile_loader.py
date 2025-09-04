@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class ProfileLoader:
     """Loads and manages validation profiles for rule execution."""
 
-    def __init__(self, rule_registry: RuleRegistry):
+    def __init__(self, rule_registry: RuleRegistry) -> None:
         """Initialize profile loader.
 
         Args:

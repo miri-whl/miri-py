@@ -315,7 +315,6 @@ class StandardWHLValidator(BaseValidator):
             package_info: Package information
         """
         # For installed packages, focus on agent-friendly validation instead of wheel tools
-        agent_focus_msg = "Installed package validation focuses on AI agent usability, not wheel compliance."
 
         result.check_wheel_contents_result = {
             "passed": None,

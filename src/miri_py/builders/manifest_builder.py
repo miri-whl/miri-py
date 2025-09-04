@@ -79,7 +79,7 @@ class ManifestBuilder:
             methods = class_info.get("methods", {})
             public_methods = [
                 name
-                for name in methods.keys()
+                for name in methods
                 if not name.startswith("_") or name == "__init__"
             ]
             quick_ref["key_methods"].extend(

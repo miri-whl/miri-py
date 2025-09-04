@@ -5,7 +5,7 @@ including loading, filtering, and execution coordination.
 """
 
 import logging
-from typing import Dict, List, Optional, Set
+from typing import Dict, Iterator, List, Optional, Set
 
 from .models import Rule, RuleCategory, RuleConfig, RuleSet, RuleSeverity
 
@@ -224,7 +224,7 @@ class RuleRegistry:
         for rule in self._rules.values():
             if rule.pep_reference:
                 pep_refs.add(rule.pep_reference)
-        return sorted(list(pep_refs))
+        return sorted(pep_refs)
 
     def get_rule_count_by_pep(self) -> Dict[str, int]:
         """Get rule count by PEP reference.
@@ -268,6 +268,6 @@ class RuleRegistry:
         """Check if rule code is registered."""
         return code in self._rules
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator["Rule"]:
         """Iterate over all rules."""
         return iter(self._rules.values())

@@ -2,19 +2,20 @@
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
-[project]
-name = "weather-api"
+[tool.poetry]
+name = "weather-api-service"
 version = "1.0.0"
-description = "Simple Weather API service for MIRI validation testing"
+description = "A simple FastAPI weather service for MIRI validation testing"
+authors = ["MIRI Validation Team <test@example.com>"]
 readme = "README.md"
-requires-python = ">=3.8"
-license = { text = "MIT" }
-authors = [
-    { name = "MIRI Team", email = "team@miri.io" }
-]
-keywords = ["weather", "api", "fastapi", "miri"]
+license = "MIT"
+homepage = "https://github.com/miri-standard/weather-api-service"
+repository = "https://github.com/miri-standard/weather-api-service"
+keywords = ["weather", "api", "fastapi", "miri", "validation"]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
@@ -23,66 +24,29 @@ classifiers = [
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
-    "Framework :: FastAPI",
     "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
-    "Topic :: Scientific/Engineering :: Atmospheric Science",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
-
-dependencies = [
-    "fastapi>=0.104.0",
-    "uvicorn[standard]>=0.24.0",
-    "pydantic>=2.0.0",
-    "httpx>=0.25.0",
-    "python-dotenv>=1.0.0",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=7.4.0",
-    "pytest-asyncio>=0.21.0",
-    "pytest-cov>=4.1.0",
-    "black>=23.0.0",
-    "isort>=5.12.0",
-    "mypy>=1.5.0",
-    "pre-commit>=3.4.0",
-]
-
-[project.urls]
-Homepage = "https://github.com/miri-standard/weather-api"
-Documentation = "https://github.com/miri-standard/weather-api#readme"
-Repository = "https://github.com/miri-standard/weather-api"
-Issues = "https://github.com/miri-standard/weather-api/issues"
-
-[project.scripts]
-weather-api = "weather_api.main:main"
-
-[tool.poetry]
-name = "weather-api"
-version = "1.0.0"
-description = "Simple Weather API service for MIRI validation testing"
-authors = ["MIRI Team <team@miri.io>"]
-readme = "README.md"
-packages = [{include = "weather_api", from = "src"}]
+packages = [{include = "weather_api"}]
 
 [tool.poetry.dependencies]
 python = "^3.8"
-fastapi = "^0.104.0"
+fastapi = "^0.104.1"
 uvicorn = {extras = ["standard"], version = "^0.24.0"}
-pydantic = "^2.0.0"
-httpx = "^0.25.0"
-python-dotenv = "^1.0.0"
+pydantic = "^2.5.0"
+httpx = "^0.25.2"
+python-multipart = "^0.0.6"
 
 [tool.poetry.group.dev.dependencies]
-pytest = "^7.4.0"
-pytest-asyncio = "^0.21.0"
-pytest-cov = "^4.1.0"
-black = "^23.0.0"
+pytest = "^7.4.3"
+pytest-asyncio = "^0.21.1"
+black = "^23.11.0"
 isort = "^5.12.0"
-mypy = "^1.5.0"
-pre-commit = "^3.4.0"
+mypy = "^1.7.1"
+ruff = "^0.1.6"
 
 [tool.poetry.scripts]
-weather-api = "weather_api.main:main"
+weather-api = "weather_api.main:start_server"
 
 [tool.black]
 line-length = 88
@@ -99,9 +63,15 @@ warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
+check_untyped_defs = true
+
+[tool.ruff]
+select = ["E", "W", "F", "UP", "B", "SIM", "I"]
+line-length = 88
+target-version = "py38"
 
 [tool.pytest.ini_options]
-minversion = "7.0"
-addopts = "-ra -q --strict-markers --strict-config"
+minversion = "6.0"
+addopts = "-ra -q"
 testpaths = ["tests"]
 asyncio_mode = "auto"

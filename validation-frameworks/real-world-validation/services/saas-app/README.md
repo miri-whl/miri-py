@@ -1,313 +1,214 @@
-# Task Management SAAS
+# SAAS App Service
 
-Complete Task Management SAAS application for MIRI validation testing.
-
-## Overview
-
-This FastAPI-based application provides a comprehensive business system with user authentication, project management, and task operations. It demonstrates enterprise-level API development practices and serves as a complex test case for MIRI (Machine-Readable Interface) standard compliance tools.
+A comprehensive FastAPI SAAS application for MIRI validation testing. This service demonstrates enterprise-grade patterns including JWT authentication, CRUD operations, user management, and project tracking.
 
 ## Features
 
-- 👤 **User Management**: Registration, authentication, and role-based access control
-- 🔐 **JWT Authentication**: Secure token-based authentication system
-- 📊 **Project Management**: Complete CRUD operations for projects
-- ✅ **Task Management**: Full task lifecycle with assignments and status tracking
-- 🏢 **Business Logic**: Real-world business scenarios and workflows
-- 🎯 **Role-Based Access**: Admin, Manager, and User roles with different permissions
-- 📚 **Rich Documentation**: Comprehensive OpenAPI/Swagger documentation
-- ✅ **Type Safety**: Full type hints and Pydantic validation
+### 🔐 **Authentication & Security**
+- **JWT Token Authentication**: Secure user sessions with access/refresh tokens
+- **Password Hashing**: Bcrypt encryption for secure password storage
+- **Role-Based Access**: User roles and permissions system
+- **API Key Authentication**: Alternative authentication for service integrations
 
-## Quick Start
+### 📊 **Core Functionality**
+- **User Management**: Registration, login, profile management
+- **Project Management**: Create, update, delete, and organize projects
+- **Task Management**: Full CRUD operations for tasks within projects
+- **Team Collaboration**: Multi-user project access and management
 
-### Installation
+### 🏗️ **Technical Excellence**
+- **SQLAlchemy ORM**: Database abstraction with PostgreSQL support
+- **Database Migrations**: Alembic for schema versioning
+- **Type Safety**: Comprehensive Pydantic models and FastAPI integration
+- **Async/Await**: Modern Python async patterns throughout
+- **Comprehensive Testing**: Unit and integration tests with pytest
+- **API Documentation**: Auto-generated OpenAPI documentation
 
-```bash
-# Install with pip
-pip install task-management-saas
+## API Endpoints
 
-# Or install from source
-cd task-management-saas
-pip install -e .
-```
+### Authentication
+- `POST /auth/register` - User registration
+- `POST /auth/login` - User login (returns JWT tokens)
+- `POST /auth/refresh` - Refresh access token
+- `POST /auth/logout` - User logout
 
-### Running the Service
+### User Management
+- `GET /users/me` - Get current user profile
+- `PUT /users/me` - Update user profile
+- `DELETE /users/me` - Delete user account
 
-```bash
-# Using the console script
-task-saas
-
-# Or directly with Python
-python -m saas_app.main
-
-# Or with uvicorn
-uvicorn saas_app.api:app --reload --port 8001
-```
-
-The API will be available at `http://localhost:8001`
-
-### API Documentation
-
-- **Swagger UI**: http://localhost:8001/docs
-- **ReDoc**: http://localhost:8001/redoc
-
-## API Usage Examples
-
-### 1. User Registration
-
-```bash
-curl -X POST "http://localhost:8001/auth/register" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "username": "johndoe",
-       "email": "john@example.com",
-       "password": "securepass123",
-       "full_name": "John Doe",
-       "role": "user"
-     }'
-```
-
-### 2. User Login
-
-```bash
-curl -X POST "http://localhost:8001/auth/login" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "username": "johndoe",
-       "password": "securepass123"
-     }'
-```
-
-Response:
-```json
-{
-  "access_token": "mock_jwt_token_user_3_...",
-  "token_type": "bearer",
-  "expires_in": 3600
-}
-```
-
-### 3. Create a Project
-
-```bash
-curl -X POST "http://localhost:8001/projects/" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "name": "Website Redesign",
-       "description": "Complete redesign of company website"
-     }'
-```
-
-### 4. Create a Task
-
-```bash
-curl -X POST "http://localhost:8001/tasks/" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "title": "Design new homepage",
-       "description": "Create wireframes and designs for new homepage",
-       "project_id": 1,
-       "priority": "high",
-       "due_date": "2024-02-15T23:59:59"
-     }'
-```
-
-### 5. Update Task Status
-
-```bash
-curl -X PUT "http://localhost:8001/tasks/1" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "status": "in_progress",
-       "assignee_id": 2
-     }'
-```
-
-## Python Client Example
-
-```python
-import httpx
-import asyncio
-
-async def demo_workflow():
-    base_url = "http://localhost:8001"
-
-    async with httpx.AsyncClient() as client:
-        # Register a user
-        user_data = {
-            "username": "demuser",
-            "email": "demo@example.com",
-            "password": "demopass123",
-            "full_name": "Demo User"
-        }
-        response = await client.post(f"{base_url}/auth/register", json=user_data)
-        print("User registered:", response.json())
-
-        # Login
-        login_data = {"username": "demuser", "password": "demopass123"}
-        response = await client.post(f"{base_url}/auth/login", json=login_data)
-        token = response.json()["access_token"]
-
-        # Set authorization header
-        headers = {"Authorization": f"Bearer {token}"}
-
-        # Create a project
-        project_data = {
-            "name": "Demo Project",
-            "description": "A demonstration project"
-        }
-        response = await client.post(f"{base_url}/projects/", json=project_data, headers=headers)
-        project = response.json()
-        print("Project created:", project)
-
-        # Create a task
-        task_data = {
-            "title": "Demo Task",
-            "description": "A demonstration task",
-            "project_id": project["id"],
-            "priority": "medium"
-        }
-        response = await client.post(f"{base_url}/tasks/", json=task_data, headers=headers)
-        task = response.json()
-        print("Task created:", task)
-
-        # Update task status
-        update_data = {"status": "in_progress"}
-        response = await client.put(f"{base_url}/tasks/{task['id']}", json=update_data, headers=headers)
-        updated_task = response.json()
-        print("Task updated:", updated_task)
-
-# Run the demo
-asyncio.run(demo_workflow())
-```
-
-## Demo Data
-
-The service comes with demo accounts for testing:
-
-- **Admin**: username=`admin`, password=`admin123`
-- **Manager**: username=`manager`, password=`manager123`
-
-## API Reference
-
-### Authentication Endpoints
-
-- `POST /auth/register` - Register new user
-- `POST /auth/login` - User login
-
-### User Endpoints
-
-- `GET /users/me` - Get current user info
-- `GET /users/` - List users (managers only)
-
-### Project Endpoints
-
-- `POST /projects/` - Create project
-- `GET /projects/` - List projects
+### Project Management
+- `GET /projects` - List user's projects
+- `POST /projects` - Create new project
 - `GET /projects/{id}` - Get project details
+- `PUT /projects/{id}` - Update project
+- `DELETE /projects/{id}` - Delete project
 
-### Task Endpoints
-
-- `POST /tasks/` - Create task
-- `GET /tasks/` - List tasks (with filtering)
+### Task Management
+- `GET /projects/{id}/tasks` - List project tasks
+- `POST /projects/{id}/tasks` - Create task
 - `GET /tasks/{id}` - Get task details
 - `PUT /tasks/{id}` - Update task
+- `DELETE /tasks/{id}` - Delete task
 
-## User Roles
+### Health & Monitoring
+- `GET /health` - Application health check
+- `GET /health/db` - Database connectivity check
+- `GET /metrics` - Application metrics
 
-### User
-- Create and manage own projects
-- Create and manage tasks in accessible projects
-- Update tasks they created or are assigned to
+## Installation & Setup
 
-### Manager
-- All User permissions
-- View and manage all projects
-- View and manage all tasks
-- View all users
-
-### Admin
-- All Manager permissions
-- Full system access
-- User management capabilities
-
-## Building Distribution
-
-### Create Wheel
+### Local Development
 
 ```bash
-# Using pip
-pip wheel . --no-deps
+# Install dependencies
+poetry install
 
-# Using poetry (if available)
-poetry build
+# Set up environment
+cp .env.example .env
+# Edit .env with your database configuration
+
+# Run database migrations
+poetry run alembic upgrade head
+
+# Start the server
+poetry run saas-app
+
+# Or run directly
+poetry run uvicorn saas_app.main:app --reload
 ```
 
-### Test Installation
+### Database Setup
 
 ```bash
-# Install the wheel
-pip install dist/task_management_saas-1.0.0-py3-none-any.whl
+# Install PostgreSQL (macOS)
+brew install postgresql
+brew services start postgresql
 
-# Test the service
-task-saas
+# Create database
+createdb saas_app_dev
+
+# Run migrations
+poetry run alembic upgrade head
+```
+
+### Environment Variables
+
+Create a `.env` file:
+
+```env
+# Database
+DATABASE_URL=postgresql://username:password@localhost/saas_app_dev
+
+# JWT
+SECRET_KEY=your-secret-key-here
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+
+# Environment
+ENVIRONMENT=development
+DEBUG=true
 ```
 
 ## Development
 
-### Setup
-
 ```bash
-# Clone and install in development mode
-git clone <repository-url>
-cd task-management-saas
-pip install -e ".[dev]"
-```
+# Run tests
+poetry run pytest
 
-### Running Tests
+# Run with coverage
+poetry run pytest --cov=saas_app
 
-```bash
-pytest
-```
-
-### Code Quality
-
-```bash
 # Format code
-black src/ tests/
+poetry run black .
+poetry run isort .
 
-# Sort imports
-isort src/ tests/
+# Lint code
+poetry run ruff check .
+poetry run mypy .
 
-# Type checking
-mypy src/
-
-# Run all checks
-pre-commit run --all-files
+# Database migrations
+poetry run alembic revision --autogenerate -m "Description"
+poetry run alembic upgrade head
 ```
 
-## MIRI Compliance
+## Building
 
-This package demonstrates MIRI standard compliance features:
+```bash
+# Build wheel
+poetry build
 
-- ✅ **Rich Type Hints**: Complete type annotations throughout
-- ✅ **Comprehensive Docstrings**: Detailed documentation with examples
-- ✅ **Pydantic Models**: Strong data validation and serialization
-- ✅ **OpenAPI Schema**: Auto-generated comprehensive API documentation
-- ✅ **Professional Structure**: Standard Python package layout
-- ✅ **Business Logic**: Real-world scenarios and workflows
-- ✅ **Error Handling**: Structured error responses with details
-- ✅ **Authentication**: JWT-based security implementation
-- ✅ **Role-Based Access**: Enterprise-level permission system
+# The wheel will be available in dist/
+ls dist/saas_app_service-*.whl
+```
+
+## MIRI Validation
+
+This service is designed to test MIRI-py validation capabilities with enterprise patterns:
+
+1. **Complex Authentication**: JWT tokens, password hashing, role-based access
+2. **Database Integration**: SQLAlchemy ORM with migrations
+3. **Advanced API Design**: RESTful endpoints with proper HTTP semantics
+4. **Enterprise Patterns**: Dependency injection, service layers, repository patterns
+5. **Comprehensive Testing**: Unit, integration, and API tests
+
+Use with MIRI tools:
+
+```bash
+# Build the wheel
+poetry build
+
+# Validate with MIRI
+miri lint dist/saas_app_service-*.whl
+
+# Generate MIRI metadata
+miri generate ./saas_app/
+
+# Validate MIRI compliance
+miri validate ./
+```
+
+## Architecture
+
+```
+saas_app/
+├── __init__.py           # Package initialization
+├── main.py              # FastAPI application setup
+├── config.py            # Configuration management
+├── database.py          # Database connection and session management
+├── models/              # SQLAlchemy database models
+│   ├── __init__.py
+│   ├── user.py         # User model
+│   ├── project.py      # Project model
+│   └── task.py         # Task model
+├── schemas/             # Pydantic request/response models
+│   ├── __init__.py
+│   ├── auth.py         # Authentication schemas
+│   ├── user.py         # User schemas
+│   ├── project.py      # Project schemas
+│   └── task.py         # Task schemas
+├── crud/                # Database CRUD operations
+│   ├── __init__.py
+│   ├── user.py         # User CRUD
+│   ├── project.py      # Project CRUD
+│   └── task.py         # Task CRUD
+├── api/                 # API route definitions
+│   ├── __init__.py
+│   ├── auth.py         # Authentication routes
+│   ├── users.py        # User management routes
+│   ├── projects.py     # Project management routes
+│   └── tasks.py        # Task management routes
+├── core/                # Core utilities and dependencies
+│   ├── __init__.py
+│   ├── auth.py         # JWT and authentication utilities
+│   ├── security.py     # Password hashing and security
+│   └── deps.py         # FastAPI dependencies
+└── utils/               # Utility functions
+    ├── __init__.py
+    └── helpers.py       # General helper functions
+```
 
 ## License
 
 MIT License - see LICENSE file for details.
-
-## Support
-
-For issues and questions:
-- GitHub Issues: [Create an issue](https://github.com/miri-standard/task-management-saas/issues)
-- Email: team@miri.io

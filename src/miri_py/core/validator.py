@@ -486,7 +486,7 @@ class MiriValidator:
                 if "package-data" in setuptools_config:
                     package_data = setuptools_config["package-data"]
                     # Should include examples, docs, templates
-                    for package_name, patterns in package_data.items():
+                    for _package_name, patterns in package_data.items():
                         if not any("examples" in pattern for pattern in patterns):
                             warnings.append(
                                 "Package data should include examples files"
@@ -532,13 +532,13 @@ class MiriValidator:
 
     def _find_metadata_directory(self, package_dir: Path) -> Path:
         """Find the appropriate MIRI metadata directory.
-        
+
         For installed packages: Look in .dist-info directory
         For source packages: Use package/miri-metadata
-        
+
         Args:
             package_dir: Path to the package directory
-            
+
         Returns:
             Path where MIRI metadata should be located
         """
@@ -547,18 +547,18 @@ class MiriValidator:
             # This is an installed package - look for .dist-info directory
             site_packages = package_dir.parent
             package_name = package_dir.name
-            
+
             # Find corresponding .dist-info directory
             dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
             if not dist_info_dirs:
                 # Try with underscores replaced with hyphens
                 alt_name = package_name.replace("_", "-")
                 dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
-                
+
             if dist_info_dirs:
                 # Use the .dist-info directory for installed packages
                 return dist_info_dirs[0]
-        
+
         # Default: use package/miri-metadata (source development)
         return package_dir / "miri-metadata"
 
@@ -644,7 +644,7 @@ class MiriValidator:
         Returns:
             List of auto-fix suggestions with actions
         """
-        result = self.validate_project(project_path)
+        self.validate_project(project_path)
         auto_fixes = []
 
         # Suggest creating missing metadata directory

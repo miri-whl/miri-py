@@ -365,7 +365,7 @@ class MIRIComplianceValidator(BaseValidator):
 
         # For now, just check if files exist and are valid JSON
         try:
-            for filename, file_info in metadata_info.found_files.items():
+            for _filename, file_info in metadata_info.found_files.items():
                 file_path = Path(file_info["path"])
                 with open(file_path, encoding="utf-8") as f:
                     json.load(f)  # Just validate JSON structure

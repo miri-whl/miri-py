@@ -33,7 +33,7 @@ class WheelDiscoveryResult:
 class WheelDiscoveryEngine:
     """Finds wheel files for installed packages using multiple discovery strategies."""
 
-    def __init__(self, logger: Optional[logging.Logger] = None):
+    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
         """Initialize the wheel discovery engine.
 
         Args:

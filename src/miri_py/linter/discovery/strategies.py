@@ -33,7 +33,7 @@ class BaseDiscoveryStrategy(ABC):
 class PipCacheStrategy(BaseDiscoveryStrategy):
     """Find wheels in pip cache directory."""
 
-    def __init__(self, cache_dir: Optional[Path] = None):
+    def __init__(self, cache_dir: Optional[Path] = None) -> None:
         """Initialize pip cache strategy.
 
         Args:
@@ -214,7 +214,7 @@ class DistInfoStrategy(BaseDiscoveryStrategy):
 class DownloadStrategy(BaseDiscoveryStrategy):
     """Download wheel from PyPI if not found locally."""
 
-    def __init__(self, download_dir: Optional[Path] = None):
+    def __init__(self, download_dir: Optional[Path] = None) -> None:
         """Initialize download strategy.
 
         Args:

@@ -723,7 +723,7 @@ def _handle_single_validation(
             console=console,
             transient=True,
         ) as progress:
-            task = progress.add_task("Validating package...", total=None)
+            progress.add_task("Validating package...", total=None)
             result = linter.validate(
                 package_path,
                 scoring_method=scoring_method,

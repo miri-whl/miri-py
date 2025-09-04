@@ -14,7 +14,7 @@ from ..models import ValidationIssue
 class ApiDocumentationValidator:
     """Validates API documentation quality."""
 
-    def __init__(self, config: Dict[str, Any] = None):
+    def __init__(self, config: Dict[str, Any] = None) -> None:
         """Initialize the API documentation validator.
 
         Args:

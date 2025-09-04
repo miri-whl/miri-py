@@ -1,0 +1,304 @@
+{
+  "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
+  "sdk_version": "0.1.0",
+  "generated_at": "2025-09-04T15:26:34.545823",
+  "miri_version": "1.0",
+  "quick_reference": {
+    "primary_classes": [
+      "WeatherService",
+      "WeatherServiceError",
+      "CityNotFoundError"
+    ],
+    "key_methods": [
+      "__init__",
+      "get_current_weather"
+    ],
+    "common_imports": [
+      "from service.py import WeatherService",
+      "from service.py import WeatherServiceError",
+      "from service.py import CityNotFoundError"
+    ],
+    "typical_workflow": [
+      "# Initialize WeatherService",
+      "client = WeatherService()",
+      "# Use the client",
+      "result = client.method()",
+      "# Process result",
+      "print(result)"
+    ]
+  },
+  "api_index": {
+    "WeatherServiceError": {
+      "type": "class",
+      "purpose": "Base exception for weather service errors.",
+      "file": "service.py",
+      "methods": {}
+    },
+    "CityNotFoundError": {
+      "type": "class",
+      "purpose": "Raised when the requested city cannot be found.",
+      "file": "service.py",
+      "methods": {}
+    },
+    "APIKeyError": {
+      "type": "class",
+      "purpose": "Raised when the API key is invalid or missing.",
+      "file": "service.py",
+      "methods": {}
+    },
+    "WeatherService": {
+      "type": "class",
+      "purpose": "Weather service for retrieving current weather information.",
+      "file": "service.py",
+      "methods": {
+        "__init__": {
+          "purpose": "Initialize the weather service.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "default": null,
+              "position": 0
+            },
+            {
+              "name": "api_key",
+              "type_annotation": "Optional[str]",
+              "kind": "positional",
+              "default": {
+                "type": "NoneType",
+                "value": null,
+                "literal": true
+              },
+              "position": 1
+            },
+            {
+              "name": "timeout",
+              "type_annotation": "int",
+              "kind": "positional",
+              "default": {
+                "type": "int",
+                "value": 10,
+                "literal": true
+              },
+              "position": 2
+            }
+          ],
+          "returns": "None"
+        },
+        "get_current_weather": {
+          "purpose": "Get current weather for a city.",
+          "parameters": [
+            {
+              "name": "self",
+              "type_annotation": null,
+              "kind": "positional",
+              "position": 0,
+              "default": null
+            },
+            {
+              "name": "city",
+              "type_annotation": "str",
+              "kind": "positional",
+              "position": 1,
+              "default": null
+            },
+            {
+              "name": "country",
+              "type_annotation": "Optional[str]",
+              "kind": "positional",
+              "position": 2,
+              "default": {
+                "type": "NoneType",
+                "value": null,
+                "literal": true
+              }
+            },
+            {
+              "name": "units",
+              "type_annotation": "str",
+              "kind": "positional",
+              "position": 3,
+              "default": {
+                "type": "str",
+                "value": "metric",
+                "literal": true
+              }
+            }
+          ],
+          "returns": "WeatherResponse"
+        }
+      }
+    },
+    "WeatherRequest": {
+      "type": "class",
+      "purpose": "Request model for weather queries.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "WeatherData": {
+      "type": "class",
+      "purpose": "Core weather information.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "WeatherResponse": {
+      "type": "class",
+      "purpose": "Complete weather response.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "ErrorResponse": {
+      "type": "class",
+      "purpose": "Error response model.",
+      "file": "models.py",
+      "methods": {}
+    },
+    "root": {
+      "type": "function",
+      "purpose": "Get basic API information.",
+      "file": "api.py",
+      "parameters": [],
+      "returns": "dict"
+    },
+    "health_check": {
+      "type": "function",
+      "purpose": "Health check endpoint.",
+      "file": "api.py",
+      "parameters": [],
+      "returns": "dict"
+    },
+    "get_current_weather": {
+      "type": "function",
+      "purpose": "Get current weather for a city.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "city",
+          "type_annotation": "str",
+          "kind": "positional",
+          "position": 0,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        },
+        {
+          "name": "country",
+          "type_annotation": "str",
+          "kind": "positional",
+          "position": 1,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        },
+        {
+          "name": "units",
+          "type_annotation": "str",
+          "kind": "positional",
+          "position": 2,
+          "default": {
+            "type": "Call",
+            "literal": false
+          }
+        }
+      ],
+      "returns": "WeatherResponse"
+    },
+    "global_exception_handler": {
+      "type": "function",
+      "purpose": "Global exception handler for unhandled errors.",
+      "file": "api.py",
+      "parameters": [
+        {
+          "name": "request",
+          "type_annotation": null,
+          "kind": "positional",
+          "position": 0,
+          "default": null
+        },
+        {
+          "name": "exc",
+          "type_annotation": "Exception",
+          "kind": "positional",
+          "position": 1,
+          "default": null
+        }
+      ],
+      "returns": "JSONResponse"
+    },
+    "main": {
+      "type": "function",
+      "purpose": "Main entry point for the Weather API application.",
+      "file": "main.py",
+      "parameters": [],
+      "returns": "None"
+    }
+  },
+  "error_handling": {
+    "WeatherServiceError": {
+      "when": "When using weatherservice functionality",
+      "common_causes": [
+        "Invalid input",
+        "Network issues",
+        "Configuration error"
+      ],
+      "solutions": [
+        "Check input parameters",
+        "Verify connectivity",
+        "Review configuration"
+      ]
+    },
+    "CityNotFoundError": {
+      "when": "When using citynotfound functionality",
+      "common_causes": [
+        "Invalid input",
+        "Network issues",
+        "Configuration error"
+      ],
+      "solutions": [
+        "Check input parameters",
+        "Verify connectivity",
+        "Review configuration"
+      ]
+    },
+    "APIKeyError": {
+      "when": "When using apikey functionality",
+      "common_causes": [
+        "Invalid input",
+        "Network issues",
+        "Configuration error"
+      ],
+      "solutions": [
+        "Check input parameters",
+        "Verify connectivity",
+        "Review configuration"
+      ]
+    },
+    "ErrorResponse": {
+      "when": "When using response functionality",
+      "common_causes": [
+        "Invalid input",
+        "Network issues",
+        "Configuration error"
+      ],
+      "solutions": [
+        "Check input parameters",
+        "Verify connectivity",
+        "Review configuration"
+      ]
+    }
+  },
+  "configuration": {
+    "environment_variables": {
+      "WEATHER_API_API_KEY": "API key for authentication",
+      "WEATHER_API_BASE_URL": "Base URL for API endpoints",
+      "WEATHER_API_TIMEOUT": "Request timeout in seconds"
+    },
+    "config_files": {
+      "config.yaml": "YAML configuration file",
+      ".env": "Environment variables file"
+    }
+  }
+}

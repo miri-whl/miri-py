@@ -24,7 +24,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
     3. RED FLAG detection for installation issues
     """
 
-    def __init__(self, logger: Optional[logging.Logger] = None):
+    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
         """Initialize enhanced wheel validator.
 
         Args:

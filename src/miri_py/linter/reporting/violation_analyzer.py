@@ -157,7 +157,7 @@ class ViolationBreakdown:
 class ViolationAnalyzer:
     """Analyzes linter reports to categorize and break down violations."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize violation analyzer."""
         self._category_patterns = self._build_category_patterns()
         self._pep_patterns = self._build_pep_patterns()

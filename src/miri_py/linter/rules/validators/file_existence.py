@@ -13,7 +13,7 @@ from ..models import ValidationIssue
 class FileExistenceValidator:
     """Validates the existence of required files in packages."""
 
-    def __init__(self, config: Dict[str, Any] = None):
+    def __init__(self, config: Dict[str, Any] = None) -> None:
         """Initialize the file existence validator.
 
         Args:
@@ -70,23 +70,22 @@ class FileExistenceValidator:
                 file_list = wheel_zip.namelist()
 
                 # Check for README files
-                if self._should_check_readme(config):
-                    if not self._has_readme_file(file_list):
-                        issues.append(
-                            ValidationIssue(
-                                rule_code=config.get("rule_code", "FILE-001"),
-                                rule_name=config.get(
-                                    "rule_name", "Missing README File"
-                                ),
-                                category=config.get("category", "files"),
-                                severity=config.get("severity", "error"),
-                                message="Package is missing a README file",
-                                file_path=str(wheel_path),
-                                line_number=None,
-                                column_number=None,
-                                context={},
-                            )
+                if self._should_check_readme(config) and not self._has_readme_file(
+                    file_list
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            rule_code=config.get("rule_code", "FILE-001"),
+                            rule_name=config.get("rule_name", "Missing README File"),
+                            category=config.get("category", "files"),
+                            severity=config.get("severity", "error"),
+                            message="Package is missing a README file",
+                            file_path=str(wheel_path),
+                            line_number=None,
+                            column_number=None,
+                            context={},
                         )
+                    )
 
                 # Check for LICENSE files
                 if self._should_check_license(config):

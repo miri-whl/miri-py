@@ -139,7 +139,7 @@ class PyromaIntegration:
                             try:
                                 # Extract score (e.g., "Your package scores 8/10")
                                 parts = line.split()
-                                for i, part in enumerate(parts):
+                                for _i, part in enumerate(parts):
                                     if "/" in part:
                                         score_part = part.split("/")[0]
                                         score = int(score_part)

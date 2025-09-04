@@ -1,232 +1,110 @@
-# Weather API
+# Weather API Service
 
-Simple Weather API service for MIRI validation testing.
-
-## Overview
-
-This FastAPI-based service provides current weather information for cities worldwide. It demonstrates best practices for API development and serves as a test case for MIRI (Machine-Readable Interface) standard compliance tools.
+A simple FastAPI weather service designed for MIRI validation testing. This service demonstrates a clean, well-structured Python package that follows modern development practices.
 
 ## Features
 
-- 🌤️ **Current Weather**: Get real-time weather data for any city
-- 🌍 **Global Coverage**: Support for cities worldwide with optional country specification
-- 📊 **Multiple Units**: Temperature in Celsius, Fahrenheit, or Kelvin
-- 🔄 **Dual Mode**: Live data (with API key) or mock data (for testing)
-- 📚 **Rich Documentation**: Comprehensive OpenAPI/Swagger documentation
-- ✅ **Type Safety**: Full type hints and Pydantic validation
-- 🚀 **Production Ready**: Professional error handling and logging
+- **Simple Weather API**: Get weather information by city and country
+- **FastAPI Framework**: Modern, fast (high-performance) web framework
+- **Type Safety**: Full type hints with Pydantic models
+- **Comprehensive Documentation**: Auto-generated API docs with FastAPI
+- **Testing Ready**: Pytest setup with async support
+- **Production Ready**: Uvicorn ASGI server integration
 
-## Quick Start
+## API Endpoints
 
-### Installation
+### GET /weather
+Get current weather for a location.
 
-```bash
-# Install with pip
-pip install weather-api
-
-# Or install from source
-cd weather-api
-pip install -e .
-```
-
-### Running the Service
-
-```bash
-# Using the console script
-weather-api
-
-# Or directly with Python
-python -m weather_api.main
-
-# Or with uvicorn
-uvicorn weather_api.api:app --reload
-```
-
-The API will be available at `http://localhost:8000`
-
-### API Documentation
-
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-
-## Usage Examples
-
-### Basic Weather Query
-
-```bash
-# Get weather for London, UK
-curl "http://localhost:8000/weather/current?city=London&country=GB"
-```
-
-### Different Temperature Units
-
-```bash
-# Celsius (default)
-curl "http://localhost:8000/weather/current?city=Tokyo&units=metric"
-
-# Fahrenheit
-curl "http://localhost:8000/weather/current?city=New York&units=imperial"
-
-# Kelvin
-curl "http://localhost:8000/weather/current?city=Paris&units=kelvin"
-```
-
-### Python Client Example
-
-```python
-import httpx
-import asyncio
-
-async def get_weather():
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            "http://localhost:8000/weather/current",
-            params={"city": "London", "country": "GB"}
-        )
-        weather = response.json()
-        print(f"Temperature in {weather['city']}: {weather['weather']['temperature']}°C")
-
-asyncio.run(get_weather())
-```
-
-## Configuration
-
-### Environment Variables
-
-- `OPENWEATHERMAP_API_KEY`: OpenWeatherMap API key for live data (optional)
-
-### Mock Mode vs Live Mode
-
-**Mock Mode** (default, no API key needed):
-- Returns realistic test data for London, New York, and Tokyo
-- Perfect for development and testing
-- No external dependencies
-
-**Live Mode** (requires API key):
-- Real weather data from OpenWeatherMap
-- Global city coverage
-- Set `OPENWEATHERMAP_API_KEY` environment variable
-
-## API Reference
-
-### GET /weather/current
-
-Get current weather for a city.
-
-**Parameters:**
-- `city` (required): City name (e.g., "London")
-- `country` (optional): ISO 3166-1 alpha-2 country code (e.g., "GB")
-- `units` (optional): Temperature units - "metric", "imperial", or "kelvin"
+**Query Parameters:**
+- `city` (str): City name (required)
+- `country` (str): Country code (optional, defaults to "US")
 
 **Response:**
 ```json
 {
-    "city": "London",
-    "country": "GB",
-    "coordinates": {"lat": 51.5074, "lon": -0.1278},
-    "weather": {
-        "temperature": 15.5,
-        "feels_like": 18.0,
-        "humidity": 72,
-        "pressure": 1013,
-        "description": "partly cloudy",
-        "icon": "02d"
-    },
-    "timestamp": "2024-01-15T14:30:00Z",
-    "units": "metric"
+  "city": "San Francisco",
+  "country": "US",
+  "temperature": 18.5,
+  "description": "Partly cloudy",
+  "humidity": 65,
+  "wind_speed": 12.3,
+  "timestamp": "2024-01-31T10:30:00Z"
 }
 ```
 
 ### GET /health
-
 Health check endpoint.
 
-### GET /
+**Response:**
+```json
+{
+  "status": "healthy",
+  "timestamp": "2024-01-31T10:30:00Z"
+}
+```
 
-API information and documentation links.
+## Installation
+
+```bash
+# Install dependencies
+poetry install
+
+# Run the server
+poetry run weather-api
+
+# Or run directly
+poetry run uvicorn weather_api.main:app --reload
+```
 
 ## Development
 
-### Setup
-
 ```bash
-# Clone and install in development mode
-git clone <repository-url>
-cd weather-api
-pip install -e ".[dev]"
-```
+# Run tests
+poetry run pytest
 
-### Running Tests
-
-```bash
-pytest
-```
-
-### Code Quality
-
-```bash
 # Format code
-black src/ tests/
+poetry run black .
+poetry run isort .
 
-# Sort imports
-isort src/ tests/
-
-# Type checking
-mypy src/
-
-# Run all checks
-pre-commit run --all-files
+# Lint code
+poetry run ruff check .
+poetry run mypy .
 ```
 
-## Building Distribution
-
-### Create Wheel
+## Building
 
 ```bash
-# Using pip
-pip wheel . --no-deps
-
-# Using poetry (if available)
+# Build wheel
 poetry build
+
+# The wheel will be available in dist/
+ls dist/weather_api_service-*.whl
 ```
 
-### Test Installation
+## MIRI Validation
+
+This service is designed to test MIRI-py validation capabilities:
+
+1. **Standard Package**: Built with poetry following Python packaging standards
+2. **Clean Structure**: Well-organized code with proper module structure
+3. **Type Safety**: Comprehensive type hints and Pydantic models
+4. **Documentation**: Complete docstrings and API documentation
+5. **Testing**: Proper test structure and coverage
+
+Use with MIRI tools:
 
 ```bash
-# Install the wheel
-pip install dist/weather_api-1.0.0-py3-none-any.whl
+# Build the wheel
+poetry build
 
-# Test the service
-weather-api
+# Validate with MIRI
+miri lint dist/weather_api_service-*.whl
+
+# Generate MIRI metadata
+miri generate ./weather_api/
 ```
-
-## MIRI Compliance
-
-This package is designed to demonstrate MIRI standard compliance:
-
-- ✅ **Rich Type Hints**: Complete type annotations
-- ✅ **Comprehensive Docstrings**: Detailed documentation with examples
-- ✅ **Pydantic Models**: Strong data validation
-- ✅ **OpenAPI Schema**: Auto-generated API documentation
-- ✅ **Professional Structure**: Standard Python package layout
-- ✅ **Error Handling**: Structured error responses
-- ✅ **Testing Ready**: Comprehensive test coverage support
 
 ## License
 
 MIT License - see LICENSE file for details.
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Run the test suite
-6. Submit a pull request
-
-## Support
-
-For issues and questions:
-- GitHub Issues: [Create an issue](https://github.com/miri-standard/weather-api/issues)
-- Email: team@miri.io
