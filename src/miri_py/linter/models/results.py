@@ -328,6 +328,9 @@ class LinterReport(BaseModel):
     standard_whl_result: StandardWHLResult = Field(
         ..., description="Standard WHL validation results"
     )
+    external_tools_result: "ExternalToolsResult" = Field(
+        ..., description="External tools validation results"
+    )
     miri_compliance_result: MIRIComplianceResult = Field(
         ..., description="MIRI compliance results"
     )
@@ -354,6 +357,7 @@ class LinterReport(BaseModel):
         """Check if overall validation passed."""
         return (
             self.standard_whl_result.is_valid
+            and self.external_tools_result.is_valid
             and self.miri_compliance_result.is_valid
             and self.quality_assessment_result.is_valid
             and self.best_practices_result.is_valid
@@ -364,6 +368,7 @@ class LinterReport(BaseModel):
         """Count total errors across all layers."""
         return (
             len(self.standard_whl_result.errors)
+            + len(self.external_tools_result.errors)
             + len(self.miri_compliance_result.errors)
             + len(self.quality_assessment_result.errors)
             + len(self.best_practices_result.errors)
@@ -374,6 +379,7 @@ class LinterReport(BaseModel):
         """Count total warnings across all layers."""
         return (
             len(self.standard_whl_result.warnings)
+            + len(self.external_tools_result.warnings)
             + len(self.miri_compliance_result.warnings)
             + len(self.quality_assessment_result.warnings)
             + len(self.best_practices_result.warnings)
@@ -411,11 +417,12 @@ class LinterReport(BaseModel):
         # Convert violations to the new format
         violations = self._convert_to_violation_count()
 
-        # Calculate base weighted score from layer performance
+        # Calculate base weighted score from layer performance (5 layers)
         base_score = (
-            self.standard_whl_result.score * 0.25
-            + self.miri_compliance_result.score * 0.40
-            + self.quality_assessment_result.score * 0.25
+            self.standard_whl_result.score * 0.20
+            + self.external_tools_result.score * 0.20
+            + self.miri_compliance_result.score * 0.30
+            + self.quality_assessment_result.score * 0.20
             + self.best_practices_result.score * 0.10
         )
 

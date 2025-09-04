@@ -34,9 +34,9 @@ class ExternalToolsValidator(BaseValidator):
     MIRI-specific content requirements.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, config=None) -> None:
         """Initialize external tools validator."""
-        super().__init__()
+        super().__init__(config)
         self.logger = logging.getLogger(__name__)
 
         # Initialize external tool integrations
@@ -60,6 +60,8 @@ class ExternalToolsValidator(BaseValidator):
         self.logger.info(f"Running external tools validation for {package_info.name}")
 
         result = ExternalToolsResult(
+            is_valid=True,
+            score=0.0,
             package_name=package_info.name,
             package_version=package_info.version,
             package_type=package_info.package_type,

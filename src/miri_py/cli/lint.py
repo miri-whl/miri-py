@@ -1317,6 +1317,7 @@ def _print_standard_report(
 
     if detailed:
         console.print(f"\nStandard WHL: {report.standard_whl_result.score:.1f}/100")
+        console.print(f"External Tools: {report.external_tools_result.score:.1f}/100")
         console.print(f"MIRI Compliance: {report.miri_compliance_result.score:.1f}/100")
         console.print(
             f"Quality Assessment: {report.quality_assessment_result.score:.1f}/100"

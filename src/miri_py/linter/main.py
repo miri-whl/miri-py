@@ -21,6 +21,7 @@ from .constants.validation import (
     PACKAGE_TYPE_SOURCE,
     PACKAGE_TYPE_WHEEL,
     VALIDATION_LAYER_BEST_PRACTICES,
+    VALIDATION_LAYER_EXTERNAL_TOOLS,
     VALIDATION_LAYER_MIRI,
     VALIDATION_LAYER_QUALITY,
     VALIDATION_LAYER_STANDARD,
@@ -28,6 +29,7 @@ from .constants.validation import (
 from .models.results import (
     BestPracticesResult,
     ComplianceLevel,
+    ExternalToolsResult,
     LinterReport,
     MIRIComplianceResult,
     PackageInfo,
@@ -36,6 +38,7 @@ from .models.results import (
 )
 from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
+from .validators.external_tools import ExternalToolsValidator
 from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
@@ -47,11 +50,12 @@ logger = logging.getLogger(__name__)
 class MIRILinter:
     """Comprehensive MIRI linter for Python packages and wheels.
 
-    The MIRILinter orchestrates a 4-layer validation system:
-    1. Standard WHL Validation - Industry standard compliance
-    2. MIRI Compliance Validation - MIRI Standard compliance
-    3. SDK Quality Assessment - Comprehensive quality metrics
-    4. Best Practices Validation - Industry best practices
+    The MIRILinter orchestrates a 5-layer validation system:
+    1. Standard WHL Validation - MIRI wheel content compliance (README, LICENSE, etc.)
+    2. External Tools Validation - Industry standard tools (twine, check-wheel-contents, etc.)
+    3. MIRI Compliance Validation - MIRI Standard compliance  
+    4. SDK Quality Assessment - Comprehensive quality metrics
+    5. Best Practices Validation - Industry best practices
 
     Example:
         >>> linter = MIRILinter()
@@ -70,6 +74,7 @@ class MIRILinter:
 
         # Initialize validators
         self.standard_whl_validator = StandardWHLValidator(self.config)
+        self.external_tools_validator = ExternalToolsValidator(self.config)
         self.enhanced_wheel_validator = EnhancedWheelValidator(logger)
         self.miri_compliance_validator = MIRIComplianceValidator(self.config)
         self.quality_assessment_validator = QualityAssessmentValidator(self.config)
@@ -219,13 +224,19 @@ class MIRILinter:
                 package_path, package_info
             )
 
-        # Layer 2: MIRI Compliance Validation
+        # Layer 2: External Tools Validation  
+        logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_EXTERNAL_TOOLS))
+        external_tools_result = self.external_tools_validator.validate(
+            package_path, package_info
+        )
+
+        # Layer 3: MIRI Compliance Validation
         logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_MIRI))
         miri_compliance_result = self.miri_compliance_validator.validate(
             package_path, package_info
         )
 
-        # Layer 3: SDK Quality Assessment
+        # Layer 4: SDK Quality Assessment
         logger.info(
             INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_QUALITY)
         )
@@ -233,7 +244,7 @@ class MIRILinter:
             package_path, package_info
         )
 
-        # Layer 4: Best Practices Validation
+        # Layer 5: Best Practices Validation
         logger.info(
             INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_BEST_PRACTICES)
         )
@@ -249,6 +260,7 @@ class MIRILinter:
         self._integrate_rule_issues(
             rule_issues,
             standard_whl_result,
+            external_tools_result,
             miri_compliance_result,
             quality_assessment_result,
             best_practices_result,
@@ -260,6 +272,7 @@ class MIRILinter:
             overall_score=0.0,  # Will be calculated
             compliance_level=ComplianceLevel.NONE,  # Will be determined
             standard_whl_result=standard_whl_result,
+            external_tools_result=external_tools_result,
             miri_compliance_result=miri_compliance_result,
             quality_assessment_result=quality_assessment_result,
             best_practices_result=best_practices_result,
@@ -514,9 +527,22 @@ class MIRILinter:
             "Best practices validation skipped due to error"
         )
 
+        # Create failed external tools result  
+        from .models.results import ExternalToolsResult
+        external_tools_result = ExternalToolsResult(
+            is_valid=False,
+            score=0.0,
+            package_name=package_info.name,
+            package_version=package_info.version,
+            package_type=package_info.package_type,
+            validation_layer="external_tools",
+        )
+        external_tools_result.add_error("External tools validation skipped due to error")
+
         return LinterReport(
             package_info=package_info,
             standard_whl_result=standard_result,
+            external_tools_result=external_tools_result,
             miri_compliance_result=miri_result,
             quality_assessment_result=quality_result,
             best_practices_result=best_practices_result,
@@ -1029,6 +1055,7 @@ class MIRILinter:
         self,
         rule_issues: List["ValidationIssue"],
         standard_whl_result: StandardWHLResult,
+        external_tools_result: ExternalToolsResult,
         miri_compliance_result: MIRIComplianceResult,
         quality_assessment_result: QualityAssessmentResult,
         best_practices_result: BestPracticesResult,
@@ -1038,6 +1065,7 @@ class MIRILinter:
         Args:
             rule_issues: Issues found by rule-based validation
             standard_whl_result: Standard WHL validation result to update
+            external_tools_result: External tools validation result to update
             miri_compliance_result: MIRI compliance result to update
             quality_assessment_result: Quality assessment result to update
             best_practices_result: Best practices result to update
@@ -1079,6 +1107,20 @@ class MIRILinter:
                         standard_whl_result.is_valid = False
                     else:
                         standard_whl_result.warnings.append(issue.message)
+
+            elif category in ["external_tools", "twine", "check_wheel_contents", "pydistcheck", "pyroma"]:
+                # Add to external tools layer
+                for issue in issues:
+                    severity = (
+                        issue.severity
+                        if isinstance(issue.severity, str)
+                        else issue.severity.value
+                    )
+                    if severity in ["critical", "error"]:
+                        external_tools_result.errors.append(issue.message)
+                        external_tools_result.is_valid = False
+                    else:
+                        external_tools_result.warnings.append(issue.message)
 
             elif category in ["miri-metadata", "miri-api", "miri-patterns", "miri"]:
                 # Add to MIRI compliance layer

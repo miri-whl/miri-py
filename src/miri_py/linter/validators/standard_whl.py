@@ -685,7 +685,9 @@ class StandardWHLValidator(BaseValidator):
             result.platform_compatible,
         ]
 
-        base_score = self._calculate_score(sum(core_checks), len(core_checks)) * 60
+        passed_core_checks = sum(core_checks)
+        base_percentage = self._calculate_score(passed_core_checks, len(core_checks))
+        base_score = base_percentage * 0.6  # 60% weight
 
         # Content validation adds up to 40 points
         content_score = 40.0
@@ -700,5 +702,6 @@ class StandardWHLValidator(BaseValidator):
 
         # Final score is combination of structure + content
         final_score = base_score + content_score
+
 
         return min(100.0, max(0.0, final_score))
