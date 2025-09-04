@@ -13,7 +13,7 @@ class TestGenerateCommand:
 
     def test_generate_command_basic(self):
         """Test basic generate command functionality."""
-        with patch("miri_py.core.generator.MetadataGenerator") as mock_generator_class:
+        with patch("miri_py.cli.generate.MetadataGenerator") as mock_generator_class:
             mock_generator = Mock()
             mock_generator.generate_all_metadata.return_value = None
             mock_generator_class.return_value = mock_generator
@@ -25,7 +25,7 @@ class TestGenerateCommand:
 
     def test_generate_command_with_output_dir(self):
         """Test generate command with custom output directory."""
-        with patch("miri_py.core.generator.MetadataGenerator") as mock_generator_class:
+        with patch("miri_py.cli.generate.MetadataGenerator") as mock_generator_class:
             mock_generator = Mock()
             mock_generator.generate_all_metadata.return_value = None
             mock_generator_class.return_value = mock_generator
@@ -39,7 +39,7 @@ class TestGenerateCommand:
 
     def test_generate_command_force_mode(self):
         """Test generate command with force flag."""
-        with patch("miri_py.core.generator.MetadataGenerator") as mock_generator_class:
+        with patch("miri_py.cli.generate.MetadataGenerator") as mock_generator_class:
             mock_generator = Mock()
             mock_generator.generate_all_metadata.return_value = None
             mock_generator_class.return_value = mock_generator

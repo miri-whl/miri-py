@@ -37,20 +37,20 @@ class TestMetadataGenerator:
         assert generator.force == True
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_find_package_directory_src_layout(self, mock_find):
+    def test_find_package_directory_src_layout(self, mock_find, tmp_path):
         """Test finding package directory in src layout."""
         mock_find.return_value = Path("/test/src/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         assert generator.package_dir == Path("/test/src/package")
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_should_skip_file_test_files(self, mock_find_package):
+    def test_should_skip_file_test_files(self, mock_find_package, tmp_path):
         """Test skipping test files."""
         mock_find_package.return_value = Path("/fake/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         test_files = [
             Path("test_something.py"),
@@ -63,11 +63,11 @@ class TestMetadataGenerator:
             assert generator._should_skip_file(test_file)
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_should_skip_file_regular_files(self, mock_find_package):
+    def test_should_skip_file_regular_files(self, mock_find_package, tmp_path):
         """Test not skipping regular files."""
         mock_find_package.return_value = Path("/fake/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         regular_files = [
             Path("module.py"),
@@ -80,7 +80,7 @@ class TestMetadataGenerator:
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     @patch("miri_py.core.generator.MetadataGenerator._get_package_info")
-    def test_get_package_info(self, mock_get_info, mock_find_package):
+    def test_get_package_info(self, mock_get_info, mock_find_package, tmp_path):
         """Test getting package information."""
         mock_find_package.return_value = Path("/fake/package")
         mock_get_info.return_value = {
@@ -89,18 +89,18 @@ class TestMetadataGenerator:
             "description": "Test package",
         }
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
         result = generator._get_package_info()
 
         assert result["name"] == "test-package"
         assert result["version"] == "1.0.0"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_analyze_complexity_class(self, mock_find_package):
+    def test_analyze_complexity_class(self, mock_find_package, tmp_path):
         """Test complexity analysis for classes."""
         mock_find_package.return_value = Path("/fake/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         class_info = {
             "type": "class",
@@ -111,11 +111,11 @@ class TestMetadataGenerator:
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_analyze_complexity_function(self, mock_find_package):
+    def test_analyze_complexity_function(self, mock_find_package, tmp_path):
         """Test complexity analysis for functions."""
         mock_find_package.return_value = Path("/fake/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         func_info = {
             "type": "function",
@@ -130,7 +130,7 @@ class TestMetadataGenerator:
     @patch("ast.get_docstring")
     @patch("pathlib.Path.read_text")
     def test_extract_example_metadata_success(
-        self, mock_read_text, mock_get_docstring, mock_parse, mock_find_package
+        self, mock_read_text, mock_get_docstring, mock_parse, mock_find_package, tmp_path
     ):
         """Test successful example metadata extraction."""
         mock_find_package.return_value = Path("/fake/package")
@@ -143,7 +143,7 @@ class TestMetadataGenerator:
         Estimated time: 5 minutes
         """
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
         result = generator._extract_example_metadata(Path("example.py"))
 
         assert result["complexity"] == "intermediate"
@@ -152,11 +152,11 @@ class TestMetadataGenerator:
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     @patch("pathlib.Path.read_text", side_effect=Exception("Read error"))
-    def test_extract_example_metadata_error(self, mock_read_text, mock_find_package):
+    def test_extract_example_metadata_error(self, mock_read_text, mock_find_package, tmp_path):
         """Test example metadata extraction with error."""
         mock_find_package.return_value = Path("/fake/package")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
         result = generator._extract_example_metadata(Path("error.py"))
 
         assert result == {}
@@ -175,7 +175,7 @@ class TestMetadataGenerator:
     @patch("miri_py.core.generator.MetadataGenerator.generate_usage_patterns")
     @patch("miri_py.core.generator.MetadataGenerator.generate_examples_index")
     def test_generate_all_success(
-        self, mock_examples, mock_patterns, mock_manifest, mock_find_package, mock_mkdir
+        self, mock_examples, mock_patterns, mock_manifest, mock_find_package, mock_mkdir, tmp_path
     ):
         """Test successful generate_all."""
         mock_find_package.return_value = Path("/fake/package")
@@ -183,7 +183,7 @@ class TestMetadataGenerator:
         mock_patterns.return_value = {"patterns": []}
         mock_examples.return_value = {"examples": []}
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
         result = generator.generate_all_metadata()
 
         assert isinstance(result, dict)  # Method returns dict with results
@@ -195,13 +195,13 @@ class TestMetadataGenerator:
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     @patch("miri_py.core.generator.MetadataGenerator.generate_sdk_manifest")
     def test_generate_all_with_error(
-        self, mock_manifest, mock_find_package, mock_mkdir
+        self, mock_manifest, mock_find_package, mock_mkdir, tmp_path
     ):
         """Test generate_all with error."""
         mock_find_package.return_value = Path("/fake/package")
         mock_manifest.side_effect = Exception("Generation failed")
 
-        generator = MetadataGenerator(project_path=Path("/test"))
+        generator = MetadataGenerator(project_path=Path("/test"), output_dir=tmp_path / "metadata")
 
         # The method catches exceptions and continues, returning results
         result = generator.generate_all_metadata()

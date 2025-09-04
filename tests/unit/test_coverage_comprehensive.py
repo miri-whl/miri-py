@@ -129,9 +129,9 @@ enabled = true
             assert level in ["minimal", "basic", "partial", "full"]
 
     # Generator coverage tests
-    def test_generator_get_package_info_basic(self):
+    def test_generator_get_package_info_basic(self, tmp_path):
         """Test generator _get_package_info method."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         result = generator._get_package_info()
 
@@ -140,9 +140,9 @@ enabled = true
         assert isinstance(result, PackageInfo)
         assert result.name is not None
 
-    def test_generator_should_skip_file_various(self):
+    def test_generator_should_skip_file_various(self, tmp_path):
         """Test generator _should_skip_file with various file types."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Test files that should be skipped
         assert generator._should_skip_file(Path("__pycache__/file.pyc")) is True
@@ -151,9 +151,9 @@ enabled = true
         # Test files that should not be skipped
         assert generator._should_skip_file(Path("module.py")) is False
 
-    def test_generator_analyze_complexity_various(self):
+    def test_generator_analyze_complexity_various(self, tmp_path):
         """Test generator _analyze_complexity with various inputs."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Simple function
         simple = {"parameters": [], "returns": "str"}
@@ -168,9 +168,9 @@ enabled = true
         result = generator._analyze_complexity(complex_func)
         assert result in ["beginner", "intermediate", "advanced"]
 
-    def test_generator_extract_example_metadata_basic(self):
+    def test_generator_extract_example_metadata_basic(self, tmp_path):
         """Test generator _extract_example_metadata method."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Create example file
         example_file = generator.package_dir / "example.py"
@@ -183,9 +183,9 @@ enabled = true
         assert isinstance(result, dict)
         assert "description" in result
 
-    def test_generator_generate_all_metadata_basic(self):
+    def test_generator_generate_all_metadata_basic(self, tmp_path):
         """Test generator generate_all_metadata method."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Create output directory
         generator.output_dir.mkdir(parents=True, exist_ok=True)
@@ -299,7 +299,7 @@ validation_level = "strict"
             assert isinstance(errors, list)
             assert isinstance(warnings, list)
 
-    def test_generator_comprehensive_package_info(self):
+    def test_generator_comprehensive_package_info(self, tmp_path):
         """Test generator _get_package_info with comprehensive data."""
         # Create comprehensive pyproject.toml
         comprehensive_toml = """
@@ -321,7 +321,7 @@ Repository = "https://github.com/example/package"
 """
         (self.project_path / "pyproject.toml").write_text(comprehensive_toml)
 
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
         result = generator._get_package_info()
 
         from miri_py.core.models import PackageInfo
@@ -383,9 +383,9 @@ Repository = "https://github.com/example/package"
             assert hasattr(result, "warnings")
             assert hasattr(result, "suggestions")
 
-    def test_generator_should_skip_various_files(self):
+    def test_generator_should_skip_various_files(self, tmp_path):
         """Test generator _should_skip_file with various file types."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Test files that should be skipped
         assert generator._should_skip_file(Path("__pycache__/cache.pyc")) is True
@@ -403,9 +403,9 @@ Repository = "https://github.com/example/package"
         assert generator._should_skip_file(Path("README.md")) is False
         assert generator._should_skip_file(Path("pyproject.toml")) is False
 
-    def test_generator_analyze_complexity_edge_cases(self):
+    def test_generator_analyze_complexity_edge_cases(self, tmp_path):
         """Test generator _analyze_complexity with edge cases."""
-        generator = MetadataGenerator(project_path=self.project_path)
+        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
 
         # Empty function info
         empty = {}
