@@ -12,12 +12,24 @@ The MIRI Standard addresses a fundamental gap in how software packages communica
 
 ## Features
 
+### 🤖 **MIRI Enhanced Packaging** (New!)
+- **MIRI-Enhanced Wheels**: Create distinctively marked packages with embedded agent metadata
+- **Automated Metadata Generation**: Extract API documentation, usage patterns, and examples from source code
+- **Multi-Tier Validation**: 4-layer validation covering PEP compliance, MIRI standards, SDK quality, and best practices
+- **Wheel Discovery**: Intelligent detection and analysis of packages from multiple sources
+
+### 🛠️ **Core Tooling**
 - **CLI Tools**: Complete command-line interface for MIRI operations
 - **Project Initialization**: Bootstrap new or existing projects with MIRI compliance
-- **Validation Engine**: Comprehensive compliance checking and auto-fixing
-- **Metadata Generation**: Automatic generation of agent-friendly metadata from source code
+- **Validation Engine**: Comprehensive compliance checking with 50+ validation rules
 - **Schema Validation**: JSON schema validation for all MIRI metadata files
 - **Build Integration**: Seamless integration with setuptools, Poetry, and other build tools
+
+### 📊 **Quality Assurance**
+- **PEP Standards Compliance**: Automated checking for PEP 427, 639, 621, 517/518
+- **External Tools Integration**: `twine`, `pyroma`, `pydistcheck`, `check-wheel-contents`
+- **Rule-Based Validation**: Configurable validation profiles and rule filtering
+- **Comprehensive Reporting**: Rich console output with actionable insights
 
 ## 🚀 Quick Start
 
@@ -31,6 +43,110 @@ make qa-dashboard
 ```
 
 👉 **[Complete Quick Start Guide →](QUICKSTART.md)**
+
+## 📋 **MIRI Enhanced Packaging Workflow**
+
+### 🏗️ **Creating MIRI-Enhanced Packages**
+
+```bash
+# 1. Initialize MIRI in your project
+miri init --template=advanced
+
+# 2. Generate agent metadata from source code
+miri generate --force
+
+# 3. Build MIRI-enhanced wheel with distinctive naming
+miri build --miri-suffix --validate-first
+
+# 4. Validate the enhanced package
+miri lint dist/*-miri-*.whl --enhanced
+```
+
+### 🔍 **Package Analysis & Validation**
+
+```bash
+# Comprehensive package validation
+miri lint package.whl --enhanced --no-external-tools
+
+# Validate installed packages with wheel discovery
+miri lint package_name --wheel-mode=auto
+
+# Filter by specific categories or rules
+miri lint package.whl --categories=miri-metadata,wheel --severity=error
+miri lint package.whl --profile=agent-readiness --rules=MIRI-001,MIRI-002
+
+# Download wheels for analysis if missing
+miri lint installed_package --download-wheel --wheel-cache-dir=.cache
+```
+
+### 📦 **MIRI Metadata Structure**
+
+```
+your_package/
+├── src/
+│   └── package_name/
+│       ├── __init__.py
+│       ├── miri-metadata/              # ← Agent-readable metadata
+│       │   ├── sdk-manifest.json       # API documentation
+│       │   ├── usage-patterns.json     # Code examples
+│       │   ├── examples-index.json     # Examples catalog
+│       │   └── migration-guide.json    # Version migration (optional)
+│       └── ... (your source code)
+└── dist/
+    ├── package-1.0.0-py3-none-any.whl        # Standard wheel
+    └── package-1.0.0-miri-py3-none-any.whl   # MIRI-enhanced wheel
+```
+
+### ⚡ **Generated Metadata Files**
+
+| File | Purpose | Generated From |
+|------|---------|----------------|
+| `sdk-manifest.json` | Complete API surface documentation | AST analysis, type annotations, docstrings |
+| `usage-patterns.json` | Executable code examples and patterns | Example extraction, test analysis |
+| `examples-index.json` | Catalog of available tutorials | Examples directory scanning |
+| `migration-guide.json` | Version migration information | Version comparison, breaking changes |
+
+## 🎯 **Multi-Tier Validation Framework**
+
+### 🏆 **Four-Layer Quality Assessment**
+
+| Layer | Focus | Score Weight | Validation Tools |
+|-------|-------|--------------|------------------|
+| **Standard WHL Compliance** | PEP standards, packaging quality | 25% | `twine`, `pyroma`, `pydistcheck`, `check-wheel-contents` |
+| **MIRI Standard Compliance** | Agent metadata, discoverability | 35% | MIRI rule engine, schema validation |
+| **SDK Quality Assessment** | API design, documentation | 25% | AST analysis, docstring coverage |
+| **Best Practices** | Security, performance, maintainability | 15% | Code complexity, dependency analysis |
+
+### 📊 **Compliance Levels**
+
+- **🔴 NONE** (0-25): Basic package, no MIRI compliance
+- **🟡 PARTIAL** (26-60): Some MIRI features, needs improvement
+- **🟢 FULL** (61-85): Good MIRI compliance, agent-usable
+- **⭐ ENHANCED** (86-100): Excellent MIRI compliance, exemplary
+
+### 🔧 **PEP Standards Validated**
+
+| PEP | Standard | Validation Focus | Why Important |
+|-----|----------|------------------|---------------|
+| **PEP 427** | Wheel Binary Package Format | Wheel structure, metadata | Reliable cross-platform installation |
+| **PEP 639** | Improving License Clarity | License files, SPDX identifiers | Automated license compliance |
+| **PEP 621** | Storing Project Metadata | pyproject.toml completeness | Standardized metadata access |
+| **PEP 517/518** | Build System Specification | Build configuration | Reproducible builds |
+
+### 🎛️ **Rule-Based Validation Engine**
+
+```bash
+# 50+ validation rules organized by category
+miri lint --categories=files,wheel,metadata,miri-metadata,miri-api,miri-patterns
+
+# Configurable validation profiles
+miri lint --profile=agent-readiness    # AI agent compatibility
+miri lint --profile=basic-compliance   # Essential requirements only
+miri lint --profile=miri-full-compliance  # Complete MIRI validation
+
+# Fine-grained rule control
+miri lint --rules=MIRI-001,MIRI-002,FILE-001 --severity=error,warning
+```
 
 ## Installation
 

@@ -636,9 +636,9 @@ def _render_json_report(
     # Convert result to JSON-serializable format
     report_data = result.model_dump()
 
-    # Convert Path objects to strings for JSON serialization  
+    # Convert Path objects to strings for JSON serialization
     report_data["package_info"]["path"] = str(report_data["package_info"]["path"])
-    
+
     # Convert datetime to string for JSON serialization
     if "timestamp" in report_data:
         report_data["timestamp"] = str(report_data["timestamp"])

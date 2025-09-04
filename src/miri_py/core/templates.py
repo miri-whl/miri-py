@@ -185,7 +185,7 @@ def get_agent_metadata() -> Dict:
     """
     try:
         # Try to find agent metadata
-        metadata_dir = Path(__file__).parent / "agent-metadata"
+        metadata_dir = Path(__file__).parent / "miri-metadata"
         if metadata_dir.exists():
             manifest_file = metadata_dir / "sdk-manifest.json"
             if manifest_file.exists():

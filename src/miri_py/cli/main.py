@@ -45,6 +45,7 @@ from miri_py.constants.cli import (
 
 from ..core.generator import MetadataGenerator
 from ..core.validator import MiriValidator
+from .build import build_command
 from .generate import generate_command
 from .init import init_command
 from .lint import lint
@@ -111,6 +112,9 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool) -> None:
 
 # Add the lint command to the CLI group
 cli.add_command(lint)
+
+# Add the build command to the CLI group
+cli.add_command(build_command)
 
 # Add the validate-rules command to the CLI group
 from .validate_rules import validate_rules

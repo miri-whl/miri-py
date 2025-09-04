@@ -189,7 +189,7 @@ def _create_directory_structure(
     if template in ["advanced", "sdk"]:
         directories.extend(
             [
-                package_dir / "agent-metadata",
+                package_dir / "miri-metadata",
                 package_dir / "examples" / "tutorials",
                 package_dir / "templates" / "projects",
             ]
@@ -237,7 +237,7 @@ compliance = "{compliance_level}"
 
 [tool.miri.agent-metadata]
 generate = true
-output-dir = "agent-metadata"
+output-dir = "miri-metadata"
 validate-schemas = true
 include-api-graph = false
 

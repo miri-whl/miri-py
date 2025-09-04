@@ -40,7 +40,7 @@
     "applies_to": ["wheel", "installed", "source"],
     "categories": [
       "files",
-      "wheel", 
+      "wheel",
       "miri-metadata",
       "miri-api",
       "miri-patterns",

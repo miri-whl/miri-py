@@ -27,7 +27,7 @@ class MetadataGenerator:
 
     def __init__(
         self, project_path: Path, output_dir: Optional[Path] = None, force: bool = False
-    ):
+    ) -> None:
         """Initialize metadata generator.
 
         Args:
@@ -47,7 +47,7 @@ class MetadataGenerator:
         if output_dir:
             self.output_dir = output_dir
         else:
-            self.output_dir = self.package_dir / "agent-metadata"
+            self.output_dir = self.package_dir / "miri-metadata"
 
         # Initialize parsers and builders
         self.ast_parser = MiriASTParser()
@@ -111,6 +111,14 @@ class MetadataGenerator:
             except Exception as e:
                 print(f"Failed to generate API graph: {e}")
                 results["api-graph.json"] = False
+
+        # Generate README for agents
+        try:
+            self.generate_agent_readme()
+            results["README.md"] = True
+        except Exception as e:
+            print(f"Failed to generate agent README: {e}")
+            results["README.md"] = False
 
         return results
 
@@ -415,10 +423,7 @@ class MetadataGenerator:
             return True
 
         # Skip if in a test directory
-        if "tests/" in str(file_path) or "/test/" in str(file_path):
-            return True
-
-        return False
+        return "tests/" in str(file_path) or "/test/" in str(file_path)
 
     def _build_class_entry(
         self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool
@@ -540,3 +545,402 @@ class MetadataGenerator:
         except Exception as e:
             print(f"Warning: Could not extract metadata from {example_file}: {e}")
             return {}
+
+    def generate_agent_readme(self) -> None:
+        """Generate README.md for agent integration in miri-metadata directory."""
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        readme_path = self.output_dir / "README.md"
+
+        if readme_path.exists() and not self.force:
+            print(f"Agent README already exists: {readme_path}")
+            return
+
+        print("Generating agent README...")
+
+        # Get package information
+        package_name = self.project_path.name
+
+        # Load existing metadata files to describe them
+        manifest_path = self.output_dir / "sdk-manifest.json"
+        patterns_path = self.output_dir / "usage-patterns.json"
+        examples_path = self.output_dir / "examples-index.json"
+
+        # Read package info from manifest if available
+        package_info = {"name": package_name, "version": "unknown", "description": ""}
+        if manifest_path.exists():
+            try:
+                import json
+
+                with open(manifest_path) as f:
+                    manifest_data = json.load(f)
+                    package_info = manifest_data.get("package_info", package_info)
+            except Exception:
+                pass
+
+        # Count available content
+        num_patterns = 0
+        num_examples = 0
+        num_functions = 0
+        num_classes = 0
+
+        if patterns_path.exists():
+            try:
+                import json
+
+                with open(patterns_path) as f:
+                    patterns_data = json.load(f)
+                    num_patterns = len(patterns_data.get("patterns", []))
+            except Exception:
+                pass
+
+        if examples_path.exists():
+            try:
+                import json
+
+                with open(examples_path) as f:
+                    examples_data = json.load(f)
+                    num_examples = len(examples_data.get("examples", []))
+            except Exception:
+                pass
+
+        if manifest_path.exists():
+            try:
+                import json
+
+                with open(manifest_path) as f:
+                    manifest_data = json.load(f)
+                    api_index = manifest_data.get("api_index", {})
+
+                    # Count functions and classes from the actual MIRI format
+                    for _name, item in api_index.items():
+                        if isinstance(item, dict):
+                            item_type = item.get("type", "")
+                            if item_type == "function":
+                                num_functions += 1
+                            elif item_type == "class":
+                                num_classes += 1
+
+                    # Also get package info from manifest if available
+                    if (
+                        package_info.get("version") == "unknown"
+                        and "sdk_version" in manifest_data
+                    ):
+                        package_info["version"] = manifest_data.get(
+                            "sdk_version", "unknown"
+                        )
+            except Exception:
+                pass
+
+        # Generate the README content with proper line breaks
+        package_name = package_info["name"]
+        package_version = package_info["version"]
+        package_desc = package_info.get(
+            "description", "Python package with MIRI metadata support"
+        )
+
+        readme_content = f"""# {package_name} - MIRI Agent Integration Guide
+
+## 🤖 **For AI Agents and Autonomous Systems**
+
+This directory contains **MIRI Standard** metadata for the `{package_name}` package,
+designed specifically for AI agents to understand and integrate this Python package
+autonomously.
+
+**Package Version**: {package_version}
+**Description**: {package_desc}
+
+---
+
+## 🎯 **Quick Start Prompt for Agents**
+
+```
+I need to use the Python package '{package_info['name']}' in my implementation.
+
+Please:
+1. Read the MIRI metadata files in this directory
+2. Start with sdk-manifest.json to understand the {num_functions} functions and
+   {num_classes} classes available
+3. Review the {num_patterns} usage patterns in usage-patterns.json for working
+   code examples
+4. Check the {num_examples} examples in examples-index.json for detailed tutorials
+5. Implement the functionality following the documented patterns
+
+My specific requirement: [DESCRIBE YOUR TASK HERE]
+```
+
+---
+
+## 📋 **Available Metadata Files**
+
+This directory contains the following MIRI metadata files:
+
+### 🔧 **Core API Documentation**
+- **[`sdk-manifest.json`](./sdk-manifest.json)** - Complete API reference
+  - {num_functions} documented functions with signatures and parameters
+  - {num_classes} documented classes with methods and properties
+  - Type annotations and return value descriptions
+  - Error handling and exception information
+
+### ⚡ **Usage Examples**
+- **[`usage-patterns.json`](./usage-patterns.json)** - Executable code patterns
+  - {num_patterns} working code examples you can copy and adapt
+  - Patterns organized by complexity level (beginner → advanced)
+  - Real-world usage scenarios with expected outputs
+
+### 📚 **Learning Resources**
+- **[`examples-index.json`](./examples-index.json)** - Tutorial catalog
+  - {num_examples} available examples and tutorials
+  - Examples organized by difficulty and concepts covered
+  - Step-by-step guides for complex implementations
+
+---
+
+## 🚀 **Agent Implementation Workflow**
+
+### **Step 1: Understand the Package API**
+```python
+# Load the SDK manifest to understand available functionality
+import json
+from pathlib import Path
+
+def load_package_api(package_name):
+    try:
+        package = __import__(package_name)
+        base_path = Path(package.__file__).parent
+        manifest_path = base_path / 'miri-metadata' / 'sdk-manifest.json'
+
+        if manifest_path.exists():
+            with open(manifest_path) as f:
+                return json.load(f)
+    except Exception as e:
+        print(f"Could not load MIRI metadata: {{e}}")
+    return None
+
+# Usage
+api_info = load_package_api('{package_info['name']}')
+if api_info:
+    print(f"Package has {{len(api_info['api_index']['functions'])}} functions")
+    print(f"Most used functions: {{api_info['quick_reference']['most_used']}}")
+```
+
+### **Step 2: Find Relevant Code Patterns**
+```python
+def find_pattern_for_task(task_description, patterns_file='usage-patterns.json'):
+    with open(patterns_file) as f:
+        patterns_data = json.load(f)
+
+    # Find patterns matching your task
+    relevant_patterns = []
+    for pattern in patterns_data.get('patterns', []):
+        if task_description.lower() in pattern.get('description', '').lower():
+            relevant_patterns.append(pattern)
+        elif any(tag in task_description.lower() for tag in pattern.get('tags', [])):
+            relevant_patterns.append(pattern)
+
+    return relevant_patterns
+
+# Usage
+patterns = find_pattern_for_task("basic usage")
+for pattern in patterns:
+    print(f"Pattern: {{pattern['name']}}")
+    print(f"Code: {{pattern['code']}}")
+```
+
+### **Step 3: Implement Following the Patterns**
+```python
+# Use the code from patterns as your starting point
+# The patterns contain working, tested code you can adapt
+
+import {package_info['name']}
+
+# Example implementation based on patterns
+def implement_functionality():
+    # Copy relevant pattern code here
+    # Adapt parameters for your specific use case
+    # Follow error handling shown in patterns
+    pass
+```
+
+---
+
+## 📖 **File Format Specifications**
+
+### **SDK Manifest Structure**
+The `sdk-manifest.json` follows this structure:
+```json
+{{
+  "schema_version": "1.0",
+  "package_info": {{
+    "name": "{package_info['name']}",
+    "version": "{package_info['version']}",
+    "description": "Package description"
+  }},
+  "api_index": {{
+    "functions": [/* {num_functions} documented functions */],
+    "classes": [/* {num_classes} documented classes */],
+    "constants": [/* Available constants */]
+  }},
+  "quick_reference": {{
+    "most_used": [/* Most commonly used functions */],
+    "entry_points": [/* Main entry functions */],
+    "common_patterns": [/* Typical usage patterns */]
+  }},
+  "error_handling": {{
+    "exceptions": [/* List of exceptions this package can raise */]
+  }}
+}}
+```
+
+### **Usage Patterns Structure**
+The `usage-patterns.json` contains:
+```json
+{{
+  "schema_version": "1.0",
+  "patterns": [
+    {{
+      "name": "Pattern name",
+      "description": "What this pattern does",
+      "code": "# Working Python code you can execute",
+      "complexity": "beginner|intermediate|advanced",
+      "tags": ["quickstart", "basic", "example"],
+      "expected_output": "What you should see when running this code"
+    }}
+  ]
+}}
+```
+
+### **Examples Index Structure**
+The `examples-index.json` catalogs:
+```json
+{{
+  "schema_version": "1.0",
+  "examples": [
+    {{
+      "name": "Tutorial name",
+      "path": "examples/tutorial.py",
+      "description": "What you'll learn",
+      "difficulty": "beginner|intermediate|advanced",
+      "concepts": ["list", "of", "concepts"],
+      "estimated_time": "Time to complete"
+    }}
+  ]
+}}
+```
+
+---
+
+## 🔍 **Agent Usage Examples**
+
+### **Example 1: Basic Function Call**
+```python
+# 1. Load API information
+api_info = load_package_api('{package_info['name']}')
+
+# 2. Find the function you need
+target_function = None
+for func in api_info['api_index']['functions']:
+    if 'your_keyword' in func['description'].lower():
+        target_function = func
+        break
+
+# 3. Use the function according to its signature
+if target_function:
+    print(f"Function: {{target_function['name']}}")
+    print(f"Signature: {{target_function['signature']}}")
+    # Implement based on signature and description
+```
+
+### **Example 2: Error Handling**
+```python
+# Always check error_handling section for exceptions
+import {package_info['name']}
+
+try:
+    # Your implementation here
+    result = {package_info['name']}.some_function()
+except Exception as e:
+    # Handle according to documented exceptions
+    error_info = api_info['error_handling']['exceptions']
+    for exc in error_info:
+        if exc['name'] in str(type(e)):
+            print(f"Handling {{exc['name']}}: {{exc['handling']}}")
+```
+
+---
+
+## ✅ **Success Checklist for Agents**
+
+Your implementation is successful when:
+
+- [ ] You can load and parse all MIRI metadata files
+- [ ] Your code follows patterns from `usage-patterns.json`
+- [ ] You handle exceptions listed in `sdk-manifest.json`
+- [ ] Your implementation matches function signatures in the API documentation
+- [ ] Your output matches expected results from the patterns
+- [ ] You've tested edge cases mentioned in the error handling section
+
+---
+
+## 🆘 **Troubleshooting for Agents**
+
+### **Common Issues**
+
+1. **Cannot find MIRI metadata**
+   ```python
+   # Check if package has MIRI metadata
+   import package_name
+   metadata_path = Path(package_name.__file__).parent / 'miri-metadata'
+   if not metadata_path.exists():
+       print("This package doesn't have MIRI metadata - use standard discovery")
+   ```
+
+2. **Function signature mismatch**
+   - Always check the `signature` field in `sdk-manifest.json`
+   - Verify parameter types and return types
+   - Check for optional parameters with default values
+
+3. **Unexpected exceptions**
+   - Review `error_handling.exceptions` in the manifest
+   - Implement try-catch blocks for documented exceptions
+   - Check parameter validation requirements
+
+4. **Pattern code not working**
+   - Verify you have the correct package version
+   - Check if you've imported all required modules
+   - Ensure you're using the exact pattern code first, then adapt
+
+---
+
+## 📊 **Package Statistics**
+
+- **API Surface**: {num_functions} functions, {num_classes} classes
+- **Documentation**: Complete API reference with type annotations
+- **Examples**: {num_patterns} usage patterns, {num_examples} tutorials
+- **Error Handling**: Comprehensive exception documentation
+- **Schema Version**: 1.0 (current MIRI standard)
+
+---
+
+## 🔗 **Additional Resources**
+
+- **Package Homepage**: [Add if available in package_info]
+- **MIRI Standard**: [https://github.com/miri-standard/miri-standard](https://github.com/miri-standard/miri-standard)
+- **MIRI-py Tools**: [https://github.com/miri-standard/miri-py](https://github.com/miri-standard/miri-py)
+
+---
+
+**Generated by MIRI-py**: This file was automatically generated from the package
+source code using MIRI metadata generation tools. The metadata is designed specifically
+for AI agents and autonomous systems to understand and integrate this Python package
+effectively.
+
+*Last updated: Generated with package analysis*
+"""
+
+        # Write the README file
+        with open(readme_path, "w", encoding="utf-8") as f:
+            f.write(readme_content)
+
+        print(f"✓ Agent README generated: {readme_path}")

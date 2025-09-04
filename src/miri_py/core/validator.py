@@ -144,7 +144,7 @@ class MiriValidator:
                 suggestions=[],
             )
 
-        metadata_dir = package_dir / "agent-metadata"  # TODO: Use constant from config
+        metadata_dir = package_dir / "miri-metadata"  # TODO: Use constant from config
         if not metadata_dir.exists():
             errors.append("No agent-metadata directory found")
             return ValidationResult(
@@ -295,7 +295,7 @@ class MiriValidator:
         if not package_dir:
             return errors, warnings
 
-        metadata_dir = package_dir / "agent-metadata"  # TODO: Use constant from config
+        metadata_dir = package_dir / "miri-metadata"  # TODO: Use constant from config
 
         # Check if metadata directory exists
         if not metadata_dir.exists():
@@ -550,7 +550,7 @@ class MiriValidator:
 
         # Check for partial compliance
         has_docs = (package_dir / "docs").exists()
-        has_metadata = (package_dir / "agent-metadata").exists()
+        has_metadata = (package_dir / "miri-metadata").exists()
 
         if has_docs and has_metadata:
             return "full"
@@ -618,7 +618,7 @@ class MiriValidator:
         # Suggest creating missing metadata directory
         package_dir = self._find_package_directory(project_path)
         if package_dir:
-            metadata_dir = package_dir / "agent-metadata"
+            metadata_dir = package_dir / "miri-metadata"
             if not metadata_dir.exists():
                 auto_fixes.append(
                     {
@@ -647,7 +647,7 @@ validation_level = "standard"
 
         # Suggest creating missing metadata files
         if package_dir:
-            metadata_dir = package_dir / "agent-metadata"
+            metadata_dir = package_dir / "miri-metadata"
             required_files = {
                 "sdk-manifest.json": "manifest",
                 "usage-patterns.json": "patterns",
@@ -786,7 +786,7 @@ validation_level = "standard"
         if any("Missing quickstart.py" in error for error in errors):
             suggestions.append("Create examples/quickstart.py with basic usage")
 
-        if any("Missing agent-metadata" in warning for warning in warnings):
+        if any("Missing miri-metadata" in warning for warning in warnings):
             suggestions.append("Run 'miri generate' to create agent metadata")
 
         if any("Package data" in warning for warning in warnings):

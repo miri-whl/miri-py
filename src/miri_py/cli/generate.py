@@ -276,6 +276,7 @@ def _generate_all_metadata(
                 ("sdk-manifest.json", "SDK Manifest"),
                 ("usage-patterns.json", "Usage Patterns"),
                 ("examples-index.json", "Examples Index"),
+                ("README.md", "Agent README"),
             ]
 
             if include_api_graph:
@@ -294,11 +295,13 @@ def _generate_all_metadata(
 
             if success_count == len(files_to_check):
                 console.print(
-                    f"\n[green]🎉 All {len(files_to_check)} metadata files generated successfully![/green]"
+                    f"\n[green]🎉 All {len(files_to_check)} metadata files "
+                    f"generated successfully![/green]"
                 )
             else:
                 console.print(
-                    f"\n[yellow]⚠ {success_count}/{len(files_to_check)} metadata files generated[/yellow]"
+                    f"\n[yellow]⚠ {success_count}/{len(files_to_check)} metadata "
+                    f"files generated[/yellow]"
                 )
 
             _show_next_steps()

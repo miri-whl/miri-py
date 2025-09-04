@@ -45,7 +45,7 @@ DEFAULT_QUIET: Final[bool] = False
 # Default Paths
 DEFAULT_CONFIG_FILE: Final[Path] = Path("pyproject.toml")
 DEFAULT_SCHEMA_DIR: Final[Path] = Path("schemas")
-DEFAULT_OUTPUT_DIR: Final[Path] = Path("agent-metadata")
+DEFAULT_OUTPUT_DIR: Final[Path] = Path("miri-metadata")
 DEFAULT_TEMPLATE_DIR: Final[Path] = Path("templates")
 DEFAULT_CACHE_DIR: Final[Path] = Path.home() / ".cache" / "miri-py"
 
