@@ -656,7 +656,7 @@ autonomously.
 ## 🎯 **Quick Start Prompt for Agents**
 
 ```
-I need to use the Python package '{package_info['name']}' in my implementation.
+I need to use the Python package '{package_info["name"]}' in my implementation.
 
 Please:
 1. Read the MIRI metadata files in this directory
@@ -719,7 +719,7 @@ def load_package_api(package_name):
     return None
 
 # Usage
-api_info = load_package_api('{package_info['name']}')
+api_info = load_package_api('{package_info["name"]}')
 if api_info:
     print(f"Package has {{len(api_info['api_index']['functions'])}} functions")
     print(f"Most used functions: {{api_info['quick_reference']['most_used']}}")
@@ -753,7 +753,7 @@ for pattern in patterns:
 # Use the code from patterns as your starting point
 # The patterns contain working, tested code you can adapt
 
-import {package_info['name']}
+import {package_info["name"]}
 
 # Example implementation based on patterns
 def implement_functionality():
@@ -773,8 +773,8 @@ The `sdk-manifest.json` follows this structure:
 {{
   "schema_version": "1.0",
   "package_info": {{
-    "name": "{package_info['name']}",
-    "version": "{package_info['version']}",
+    "name": "{package_info["name"]}",
+    "version": "{package_info["version"]}",
     "description": "Package description"
   }},
   "api_index": {{
@@ -836,7 +836,7 @@ The `examples-index.json` catalogs:
 ### **Example 1: Basic Function Call**
 ```python
 # 1. Load API information
-api_info = load_package_api('{package_info['name']}')
+api_info = load_package_api('{package_info["name"]}')
 
 # 2. Find the function you need
 target_function = None
@@ -855,11 +855,11 @@ if target_function:
 ### **Example 2: Error Handling**
 ```python
 # Always check error_handling section for exceptions
-import {package_info['name']}
+import {package_info["name"]}
 
 try:
     # Your implementation here
-    result = {package_info['name']}.some_function()
+    result = {package_info["name"]}.some_function()
 except Exception as e:
     # Handle according to documented exceptions
     error_info = api_info['error_handling']['exceptions']

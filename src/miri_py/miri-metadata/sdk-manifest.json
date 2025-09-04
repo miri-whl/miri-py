@@ -1,7 +1,7 @@
 {
   "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
   "sdk_version": "0.1.0",
-  "generated_at": "2025-09-03T23:09:28.911460",
+  "generated_at": "2025-09-04T01:01:50.557617",
   "miri_version": "1.0",
   "quick_reference": {
     "primary_classes": [
@@ -2672,8 +2672,8 @@
     },
     "build": {
       "type": "function",
-      "purpose": "\ud83d\udd28 Build package with MIRI metadata.",
-      "file": "cli/main.py",
+      "purpose": "\ud83c\udfd7\ufe0f Build MIRI-enhanced wheel packages.",
+      "file": "cli/build.py",
       "parameters": [
         {
           "name": "ctx",
@@ -2683,25 +2683,53 @@
           "position": 0
         },
         {
-          "name": "wheel_only",
-          "type_annotation": "bool",
+          "name": "project_path",
+          "type_annotation": "Path",
           "kind": "positional",
           "default": null,
           "position": 1
+        },
+        {
+          "name": "output_dir",
+          "type_annotation": "Optional[Path]",
+          "kind": "positional",
+          "default": null,
+          "position": 2
+        },
+        {
+          "name": "miri_suffix",
+          "type_annotation": "bool",
+          "kind": "positional",
+          "default": null,
+          "position": 3
         },
         {
           "name": "validate_first",
           "type_annotation": "bool",
           "kind": "positional",
           "default": null,
-          "position": 2
+          "position": 4
         },
         {
-          "name": "project_path",
-          "type_annotation": "Path",
+          "name": "generate_metadata",
+          "type_annotation": "bool",
           "kind": "positional",
           "default": null,
-          "position": 3
+          "position": 5
+        },
+        {
+          "name": "wheel_only",
+          "type_annotation": "bool",
+          "kind": "positional",
+          "default": null,
+          "position": 6
+        },
+        {
+          "name": "force",
+          "type_annotation": "bool",
+          "kind": "positional",
+          "default": null,
+          "position": 7
         }
       ],
       "returns": "None"

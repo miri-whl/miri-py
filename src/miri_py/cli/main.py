@@ -5,7 +5,6 @@ Main CLI entry point for miri-py
 Provides the main command-line interface for MIRI Standard operations.
 """
 
-import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -43,13 +42,13 @@ from miri_py.constants.cli import (
     DEFAULT_TEMPLATE,
 )
 
-from ..core.generator import MetadataGenerator
 from ..core.validator import MiriValidator
 from .build import build_command
 from .generate import generate_command
 from .init import init_command
 from .lint import lint
 from .validate import validate_command
+from .validate_rules import validate_rules
 
 # Configure rich-click
 rich_click.USE_RICH_MARKUP = True
@@ -117,8 +116,6 @@ cli.add_command(lint)
 cli.add_command(build_command)
 
 # Add the validate-rules command to the CLI group
-from .validate_rules import validate_rules
-
 cli.add_command(validate_rules)
 
 
@@ -341,7 +338,7 @@ def check(ctx: click.Context, summary: bool, ci: bool, project_path: Path) -> No
             console=console,
             transient=True,
         ) as progress:
-            task = progress.add_task("Checking MIRI compliance...", total=None)
+            progress.add_task("Checking MIRI compliance...", total=None)
             result = validator.quick_check(project_path)
 
         if ci:
@@ -386,7 +383,8 @@ def check(ctx: click.Context, summary: bool, ci: bool, project_path: Path) -> No
 
             console.print(
                 Panel(
-                    f"{status_icon} [bold {status_color}]{status_text}[/bold {status_color}]\n"
+                    f"{status_icon} [bold {status_color}]{status_text}[/bold "
+                    f"{status_color}]\n"
                     f"Compliance Level: [bold]{result.compliance_level}[/bold]",
                     title="[bold]MIRI Compliance Check[/bold]",
                     border_style=status_color,
@@ -413,87 +411,6 @@ def check(ctx: click.Context, summary: bool, ci: bool, project_path: Path) -> No
                     console.print(f"  {i}. [blue]💡[/blue] {suggestion}")
 
             sys.exit(0 if result.is_compliant else 1)
-
-    except KeyboardInterrupt:
-        console.print("\n[yellow]Operation cancelled by user[/yellow]")
-        sys.exit(130)
-    except Exception as e:
-        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
-            console.print_exception()
-        else:
-            console.print(f"[red]Error: {e}[/red]")
-        sys.exit(1)
-
-
-@cli.command()
-@click.option("--wheel-only", is_flag=True, help="Build wheel only")
-@click.option("--validate-first", is_flag=True, help="Validate before building")
-@click.option(
-    "--project-path",
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
-    default=Path.cwd(),
-    help="Path to project directory",
-    show_default="current directory",
-)
-@click.pass_context
-def build(
-    ctx: click.Context, wheel_only: bool, validate_first: bool, project_path: Path
-) -> None:
-    """🔨 Build package with MIRI metadata.
-
-    Builds your package with automatically generated MIRI metadata.
-    Optionally validates compliance before building.
-    """
-
-    try:
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-        ) as progress:
-            # Validate first if requested
-            if validate_first:
-                task = progress.add_task("Validating MIRI compliance...", total=None)
-                validator = MiriValidator()
-                result = validator.validate_project(project_path)
-
-                if not result.is_compliant:
-                    progress.stop()
-                    console.print("[red]✗ Validation failed. Build aborted.[/red]")
-                    for error in result.errors:
-                        console.print(f"  [red]Error:[/red] {error}")
-                    sys.exit(1)
-                progress.update(task, description="✅ Validation passed")
-
-            # Generate metadata
-            task = progress.add_task("Generating MIRI metadata...", total=None)
-            generator = MetadataGenerator(project_path)
-            generator.generate_all_metadata()
-            progress.update(task, description="✅ Metadata generated")
-
-            # Build package
-            task = progress.add_task("Building package...", total=None)
-            if wheel_only:
-                cmd = [sys.executable, "-m", "build", "--wheel"]
-            else:
-                cmd = [sys.executable, "-m", "build"]
-
-            build_result = subprocess.run(
-                cmd, cwd=project_path, capture_output=True, text=True
-            )
-
-            if build_result.returncode == 0:
-                progress.update(task, description="✅ Build completed")
-                progress.stop()
-                console.print("[green]🎉 Build completed successfully![/green]")
-                if build_result.stdout and not ctx.obj.get("quiet"):
-                    console.print(build_result.stdout)
-                sys.exit(0)
-            else:
-                progress.stop()
-                console.print("[red]✗ Build failed[/red]")
-                console.print(build_result.stderr)
-                sys.exit(1)
 
     except KeyboardInterrupt:
         console.print("\n[yellow]Operation cancelled by user[/yellow]")

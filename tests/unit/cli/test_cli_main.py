@@ -236,7 +236,8 @@ class TestCLIHelperFunctions:
 
     def test_core_imports(self):
         """Test that core modules can be imported."""
-        from miri_py.cli.main import MetadataGenerator, MiriValidator
+        from miri_py.core.generator import MetadataGenerator
+        from miri_py.core.validator import MiriValidator
 
         # Core classes should be importable
         assert MetadataGenerator is not None

@@ -1,7 +1,7 @@
 {
   "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
   "sdk_version": "1.0.0",
-  "generated_at": "2025-09-03T22:24:06.311395",
+  "generated_at": "2025-09-03T23:49:15.529939",
   "miri_version": "1.0",
   "quick_reference": {
     "primary_classes": [
@@ -401,91 +401,106 @@
           ],
           "returns": "Optional[TaskResponse]"
         }
-      }
+      },
+      "complexity": "beginner"
     },
     "UserRole": {
       "type": "class",
       "purpose": "User roles in the system.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "TaskStatus": {
       "type": "class",
       "purpose": "Task status options.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "TaskPriority": {
       "type": "class",
       "purpose": "Task priority levels.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "UserLogin": {
       "type": "class",
       "purpose": "User login request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "UserCreate": {
       "type": "class",
       "purpose": "User registration request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "UserResponse": {
       "type": "class",
       "purpose": "User response model (public information).",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "Token": {
       "type": "class",
       "purpose": "Authentication token response.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "ProjectCreate": {
       "type": "class",
       "purpose": "Project creation request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "ProjectUpdate": {
       "type": "class",
       "purpose": "Project update request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "ProjectResponse": {
       "type": "class",
       "purpose": "Project response model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "TaskCreate": {
       "type": "class",
       "purpose": "Task creation request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "TaskUpdate": {
       "type": "class",
       "purpose": "Task update request model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "TaskResponse": {
       "type": "class",
       "purpose": "Task response model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "ErrorResponse": {
       "type": "class",
       "purpose": "Standard error response model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "get_current_user": {
       "type": "function",
@@ -503,21 +518,24 @@
           }
         }
       ],
-      "returns": "UserResponse"
+      "returns": "UserResponse",
+      "complexity": "beginner"
     },
     "root": {
       "type": "function",
       "purpose": "Get basic API information.",
       "file": "api.py",
       "parameters": [],
-      "returns": "Dict[Tuple]"
+      "returns": "Dict[Tuple]",
+      "complexity": "beginner"
     },
     "health_check": {
       "type": "function",
       "purpose": "Health check endpoint.",
       "file": "api.py",
       "parameters": [],
-      "returns": "Dict[Tuple]"
+      "returns": "Dict[Tuple]",
+      "complexity": "beginner"
     },
     "register_user": {
       "type": "function",
@@ -532,7 +550,8 @@
           "default": null
         }
       ],
-      "returns": "UserResponse"
+      "returns": "UserResponse",
+      "complexity": "beginner"
     },
     "login_user": {
       "type": "function",
@@ -547,7 +566,8 @@
           "default": null
         }
       ],
-      "returns": "Token"
+      "returns": "Token",
+      "complexity": "beginner"
     },
     "get_current_user_info": {
       "type": "function",
@@ -565,7 +585,8 @@
           }
         }
       ],
-      "returns": "UserResponse"
+      "returns": "UserResponse",
+      "complexity": "beginner"
     },
     "list_users": {
       "type": "function",
@@ -605,7 +626,8 @@
           }
         }
       ],
-      "returns": "List[UserResponse]"
+      "returns": "List[UserResponse]",
+      "complexity": "intermediate"
     },
     "create_project": {
       "type": "function",
@@ -630,7 +652,8 @@
           }
         }
       ],
-      "returns": "ProjectResponse"
+      "returns": "ProjectResponse",
+      "complexity": "beginner"
     },
     "list_projects": {
       "type": "function",
@@ -670,7 +693,8 @@
           }
         }
       ],
-      "returns": "List[ProjectResponse]"
+      "returns": "List[ProjectResponse]",
+      "complexity": "intermediate"
     },
     "get_project": {
       "type": "function",
@@ -695,7 +719,8 @@
           }
         }
       ],
-      "returns": "ProjectResponse"
+      "returns": "ProjectResponse",
+      "complexity": "beginner"
     },
     "create_task": {
       "type": "function",
@@ -720,7 +745,8 @@
           }
         }
       ],
-      "returns": "TaskResponse"
+      "returns": "TaskResponse",
+      "complexity": "beginner"
     },
     "list_tasks": {
       "type": "function",
@@ -793,7 +819,8 @@
           }
         }
       ],
-      "returns": "List[TaskResponse]"
+      "returns": "List[TaskResponse]",
+      "complexity": "advanced"
     },
     "get_task": {
       "type": "function",
@@ -818,7 +845,8 @@
           }
         }
       ],
-      "returns": "TaskResponse"
+      "returns": "TaskResponse",
+      "complexity": "beginner"
     },
     "update_task": {
       "type": "function",
@@ -850,7 +878,8 @@
           }
         }
       ],
-      "returns": "TaskResponse"
+      "returns": "TaskResponse",
+      "complexity": "intermediate"
     },
     "global_exception_handler": {
       "type": "function",
@@ -872,14 +901,16 @@
           "default": null
         }
       ],
-      "returns": null
+      "returns": null,
+      "complexity": "beginner"
     },
     "main": {
       "type": "function",
       "purpose": "Main entry point for the Task Management SAAS application.",
       "file": "main.py",
       "parameters": [],
-      "returns": "None"
+      "returns": "None",
+      "complexity": "beginner"
     }
   },
   "error_handling": {

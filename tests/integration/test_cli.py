@@ -76,7 +76,7 @@ class TestCLIIntegration:
         """Test build command help."""
         result = self.runner.invoke(cli, ["build", "--help"])
         assert result.exit_code == 0
-        assert "Build package with MIRI metadata" in result.output
+        assert "Build MIRI-enhanced wheel packages" in result.output
         assert "--wheel-only" in result.output
         assert "--validate-first" in result.output
 

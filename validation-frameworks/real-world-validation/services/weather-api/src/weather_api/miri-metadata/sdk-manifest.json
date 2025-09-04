@@ -1,7 +1,7 @@
 {
   "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
   "sdk_version": "1.0.0",
-  "generated_at": "2025-09-03T22:50:04.772360",
+  "generated_at": "2025-09-03T23:33:47.898675",
   "miri_version": "1.0",
   "quick_reference": {
     "primary_classes": [
@@ -32,19 +32,22 @@
       "type": "class",
       "purpose": "Base exception for weather service errors.",
       "file": "service.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "CityNotFoundError": {
       "type": "class",
       "purpose": "Raised when the requested city cannot be found.",
       "file": "service.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "APIKeyError": {
       "type": "class",
       "purpose": "Raised when the API key is invalid or missing.",
       "file": "service.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "WeatherService": {
       "type": "class",
@@ -128,45 +131,52 @@
           ],
           "returns": "WeatherResponse"
         }
-      }
+      },
+      "complexity": "beginner"
     },
     "WeatherRequest": {
       "type": "class",
       "purpose": "Request model for weather queries.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "WeatherData": {
       "type": "class",
       "purpose": "Core weather information.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "WeatherResponse": {
       "type": "class",
       "purpose": "Complete weather response.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "ErrorResponse": {
       "type": "class",
       "purpose": "Error response model.",
       "file": "models.py",
-      "methods": {}
+      "methods": {},
+      "complexity": "beginner"
     },
     "root": {
       "type": "function",
       "purpose": "Get basic API information.",
       "file": "api.py",
       "parameters": [],
-      "returns": "dict"
+      "returns": "dict",
+      "complexity": "beginner"
     },
     "health_check": {
       "type": "function",
       "purpose": "Health check endpoint.",
       "file": "api.py",
       "parameters": [],
-      "returns": "dict"
+      "returns": "dict",
+      "complexity": "beginner"
     },
     "get_current_weather": {
       "type": "function",
@@ -204,7 +214,8 @@
           }
         }
       ],
-      "returns": "WeatherResponse"
+      "returns": "WeatherResponse",
+      "complexity": "intermediate"
     },
     "global_exception_handler": {
       "type": "function",
@@ -226,14 +237,16 @@
           "default": null
         }
       ],
-      "returns": "JSONResponse"
+      "returns": "JSONResponse",
+      "complexity": "beginner"
     },
     "main": {
       "type": "function",
       "purpose": "Main entry point for the Weather API application.",
       "file": "main.py",
       "parameters": [],
-      "returns": "None"
+      "returns": "None",
+      "complexity": "beginner"
     }
   },
   "error_handling": {

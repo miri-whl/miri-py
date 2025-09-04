@@ -123,7 +123,8 @@ def build(
                     f"🏷️  MIRI Suffix: {'Yes' if miri_suffix else 'No'}\n"
                     f"✅ Generate Metadata: {'Yes' if generate_metadata else 'No'}\n"
                     f"🔍 Validate First: {'Yes' if validate_first else 'No'}\n"
-                    f"🚀 Build Type: {'Wheel Only' if wheel_only else 'Wheel + Source'}",
+                    f"🚀 Build Type: "
+                    f"{'Wheel Only' if wheel_only else 'Wheel + Source'}",
                     title="🏗️ Build Configuration",
                     border_style="blue",
                 )
@@ -165,8 +166,8 @@ def build(
             if generate_metadata:
                 task = progress.add_task("📋 Generating MIRI metadata...", total=None)
                 try:
-                    generator = MetadataGenerator(project_path)
-                    generator.generate_all_metadata(force=force)
+                    generator = MetadataGenerator(project_path, force=force)
+                    generator.generate_all_metadata()
                     progress.update(task, description="✅ MIRI metadata generated")
                 except Exception as e:
                     progress.stop()
@@ -225,7 +226,10 @@ def build(
                             platform_tag = "-".join(name_parts[4:])
 
                             # Create MIRI-enhanced name
-                            miri_name = f"{package}-{version}-miri-{python_tag}-{abi_tag}-{platform_tag}.whl"
+                            miri_name = (
+                                f"{package}-{version}-miri-{python_tag}-"
+                                f"{abi_tag}-{platform_tag}.whl"
+                            )
                             miri_path = output_dir / miri_name
 
                             # Copy (don't move) to preserve original
