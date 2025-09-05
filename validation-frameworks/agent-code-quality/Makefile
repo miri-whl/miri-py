@@ -78,6 +78,10 @@ agent-test-cursor:
 	@echo "🎯 Testing Cursor integration..."
 	python cli/test_cursor_integration.py
 
+agent-report:
+	@echo "📊 Generating Agent Comparison Report..."
+	$(PYTHON) $(CLI_DIR)/comparison_report.py
+
 # Quick iteration
 agent-cycle: agent-clean
 	@echo "🔄 Starting fresh iteration cycle..."

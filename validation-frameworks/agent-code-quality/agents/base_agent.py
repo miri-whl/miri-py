@@ -13,14 +13,14 @@ class GenerationResult:
     """Result of AI code generation."""
     
     generated_code: str
+    success: bool
     model_name: str
     prompt_name: str
     package_name: str
-    package_type: str  # "standard" or "miri"
-    execution_time: float
+    execution_time_s: Optional[float] = None
     token_usage: Optional[Dict[str, int]] = None
     metadata: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
+    error_message: Optional[str] = None
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -53,9 +53,10 @@ class GenerationResult:
 class BaseAgent(ABC):
     """Base class for AI agent integrations."""
     
-    def __init__(self, model_config: Dict[str, Any]):
+    def __init__(self, model_config: Dict[str, Any], api_key: Optional[str] = None):
         """Initialize agent with model configuration."""
         self.model_config = model_config
+        self.api_key = api_key
         self.model_name = model_config.get("api_name", "unknown")
         self.max_tokens = model_config.get("max_tokens", 4096)
         self.temperature = model_config.get("temperature", 0.1)
