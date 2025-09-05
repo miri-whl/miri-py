@@ -14,6 +14,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 from agents.anthropic_agent import AnthropicAgent
 from agents.environment import get_env_manager
 from agents.gemini_agent import GeminiAgent
+from analysis.quality_analyzer import QualityAnalyzer
 from budget.budget_tracker import get_budget_tracker
 
 
@@ -24,6 +25,7 @@ class RealAgentTester:
         """Initialize the real agent tester."""
         self.env_manager = get_env_manager()
         self.budget_tracker = get_budget_tracker()
+        self.quality_analyzer = QualityAnalyzer()
         self.config_dir = Path(__file__).parent.parent / "config"
 
         # Load configurations
@@ -297,7 +299,41 @@ class RealAgentTester:
         with code_file.open("w") as f:
             f.write(result.generated_code)
 
-        # Save metadata
+        # Perform quality analysis
+        print("🔍 Analyzing code quality...")
+        quality_metrics = self.quality_analyzer.analyze_code(
+            result.generated_code, f"{result.package_name}_{whl_type}.py"
+        )
+
+        # Save quality analysis
+        quality_file = output_dir / "quality_analysis.json"
+        quality_data = {
+            "overall_score": quality_metrics.overall_score,
+            "pylint_score": quality_metrics.pylint_score,
+            "complexity_score": quality_metrics.complexity_score,
+            "documentation_score": quality_metrics.documentation_score,
+            "security_score": quality_metrics.security_score,
+            "style_score": quality_metrics.style_score,
+            "lines_of_code": quality_metrics.lines_of_code,
+            "cyclomatic_complexity": quality_metrics.cyclomatic_complexity,
+            "maintainability_index": quality_metrics.maintainability_index,
+            "security_issues": quality_metrics.security_issues,
+            "style_violations": quality_metrics.style_violations,
+            "docstring_coverage": quality_metrics.docstring_coverage,
+            "analysis_timestamp": time.time(),
+        }
+
+        with quality_file.open("w") as f:
+            json.dump(quality_data, f, indent=2)
+
+        print(f"📊 Quality Score: {quality_metrics.overall_score:.1f}/10")
+        print(f"   📋 Pylint: {quality_metrics.pylint_score:.1f}/10")
+        print(f"   🔧 Complexity: {quality_metrics.complexity_score:.1f}/10")
+        print(f"   📚 Documentation: {quality_metrics.documentation_score:.1f}/10")
+        print(f"   🔒 Security: {quality_metrics.security_score:.1f}/10")
+        print(f"   ✨ Style: {quality_metrics.style_score:.1f}/10")
+
+        # Save metadata (now including quality metrics)
         metadata_file = output_dir / "metadata.json"
         metadata = {
             "model": result.model_name,
@@ -309,6 +345,14 @@ class RealAgentTester:
             "token_usage": result.token_usage,
             "metadata": result.metadata,
             "generated_at": time.time(),
+            "quality_score": quality_metrics.overall_score,
+            "quality_breakdown": {
+                "pylint": quality_metrics.pylint_score,
+                "complexity": quality_metrics.complexity_score,
+                "documentation": quality_metrics.documentation_score,
+                "security": quality_metrics.security_score,
+                "style": quality_metrics.style_score,
+            },
         }
 
         with metadata_file.open("w") as f:
