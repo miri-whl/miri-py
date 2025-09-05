@@ -111,10 +111,10 @@ class VersionConsistencyValidator:
 
 ### **Phase 2.6.1.3: Changelog Content Quality Assessment**
 
-#### **Content Quality Metrics**
+#### **Content Quality Metrics with MIRI Upgrade Paths**
 ```python
 class ChangelogQualityAnalyzer:
-    """Analyze changelog content quality."""
+    """Analyze changelog content quality with MIRI-specific requirements."""
     
     def assess_entry_completeness(self, version_entry: str) -> QualityMetrics:
         """Assess quality of individual version entries."""
@@ -123,14 +123,28 @@ class ChangelogQualityAnalyzer:
             has_categorized_changes=bool,
             change_description_quality=float,  # 0-100 score
             breaking_changes_documented=bool,
-            migration_guidance_provided=bool
+            migration_guidance_provided=bool,
+            # MIRI-specific requirements
+            miri_upgrade_path_documented=bool,
+            metadata_schema_changes=bool,
+            agent_compatibility_notes=bool
         )
     
-    def check_recent_maintenance(self, changelog_content: str) -> MaintenanceMetrics:
-        """Check if changelog is actively maintained."""
-        
+    def check_miri_upgrade_documentation(self, changelog_content: str) -> MIRIUpgradeAnalysis:
+        """Validate MIRI upgrade path documentation."""
+        return MIRIUpgradeAnalysis(
+            has_version_migration_guide=bool,
+            metadata_schema_changes_documented=bool,
+            breaking_api_changes_explained=bool,
+            agent_compatibility_maintained=bool,
+            upgrade_automation_provided=bool
+        )
+    
     def validate_breaking_change_documentation(self, changelog_content: str) -> List[BreakingChangeIssue]:
-        """Ensure breaking changes are properly documented."""
+        """Ensure breaking changes are properly documented with upgrade paths."""
+        
+    def assess_migration_guide_quality(self, version_entry: str) -> MigrationQuality:
+        """Evaluate quality of migration guidance for version upgrades."""
 ```
 
 ### **Phase 2.6.1.4: Tool Integration Support**
@@ -200,6 +214,24 @@ class BumpversionIntegration:
       "category": "documentation",
       "severity": "warning",
       "description": "Breaking changes should be clearly documented"
+    },
+    "MIRI-UPGRADE-001": {
+      "name": "MIRI Version Migration Guide",
+      "category": "miri_compatibility", 
+      "severity": "error",
+      "description": "MIRI version upgrades must include migration guides"
+    },
+    "MIRI-UPGRADE-002": {
+      "name": "Agent Compatibility Notes",
+      "category": "miri_compatibility",
+      "severity": "warning", 
+      "description": "Changes affecting AI agent usage should be documented"
+    },
+    "MIRI-UPGRADE-003": {
+      "name": "Metadata Schema Changes",
+      "category": "miri_compatibility",
+      "severity": "error",
+      "description": "Changes to MIRI metadata schema must be documented"
     }
   }
 }

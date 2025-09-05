@@ -218,3 +218,11 @@ __marimo__/
 .coverage.*
 htmlcov/
 .pytest_cache/
+
+# MIRI Analysis Results (generated data, not source code)
+results/
+validation-frameworks/agent-code-quality/results/
+custom_output/
+rich-analysis.json
+
+# Note: exports/ directory is tracked for historical analysis
