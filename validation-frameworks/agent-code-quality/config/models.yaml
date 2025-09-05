@@ -1,0 +1,71 @@
+models:
+  # Cursor-supported models (via custom API keys)
+  anthropic:
+    claude-3.5-sonnet:
+      api_name: "claude-3-5-sonnet-20241022"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Claude 3.5 Sonnet - Latest and most capable"
+      
+    claude-3-opus:
+      api_name: "claude-3-opus-20240229"  
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Claude 3 Opus - Strongest reasoning"
+      
+    claude-3.5-haiku:
+      api_name: "claude-3-5-haiku-20241022"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Claude 3.5 Haiku - Fast and efficient"
+  
+  openai:
+    gpt-4:
+      api_name: "gpt-4-0125-preview"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "GPT-4 - General purpose strong model"
+      
+    gpt-4o:
+      api_name: "gpt-4o-2024-11-20"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "GPT-4o - Optimized for code generation"
+      
+    o1-mini:
+      api_name: "o1-mini"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "O1 Mini - Reasoning focused"
+  
+  google:
+    gemini-2.0-pro:
+      api_name: "gemini-2.0-flash-exp"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Gemini 2.0 Pro - Latest Google model"
+      
+    gemini-1.5-pro:
+      api_name: "gemini-1.5-pro"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Gemini 1.5 Pro - Large context window"
+  
+  xai:
+    grok-2:
+      api_name: "grok-2-1212"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Grok-2 - xAI's latest model"
+
+# Default model selections
+defaults:
+  primary_model: "claude-3.5-sonnet"
+  fast_model: "claude-3.5-haiku"
+  reasoning_model: "claude-3-opus"
+  
+# API configuration
+api_settings:
+  timeout: 60
+  retry_attempts: 3
+  rate_limit_delay: 1.0

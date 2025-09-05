@@ -1,0 +1,97 @@
+prompts:
+  prompt-1-basic-client:
+    name: "Basic Client Creation"
+    description: "Create a simple Python client for the API"
+    template: |
+      You have been given a Python package. Create a complete Python client that demonstrates how to use this API.
+      
+      Requirements:
+      1. Import the necessary modules from the package
+      2. Initialize the client properly
+      3. Make basic API calls to the main endpoints
+      4. Handle responses appropriately
+      5. Include proper error handling
+      6. Add type hints where appropriate
+      7. Include docstrings for the main functions
+      
+      Make the code production-ready and easy to understand.
+      
+      Package: {package_name}
+      Available modules: {available_modules}
+      Main classes: {main_classes}
+  
+  prompt-2-comprehensive:
+    name: "Comprehensive Integration"
+    description: "Create a complete integration example with advanced features"
+    template: |
+      Create a comprehensive Python client integration for this API package that showcases professional development practices.
+      
+      Requirements:
+      1. Complete client class with all major functionality
+      2. Comprehensive error handling for different scenarios
+      3. Full type hints and detailed documentation
+      4. Example usage patterns and best practices
+      5. Configuration management (if applicable)
+      6. Logging integration
+      7. Unit test examples
+      8. README-style documentation
+      
+      Focus on creating production-quality code that demonstrates the package's full capabilities.
+      
+      Package: {package_name}
+      API Documentation: {api_docs}
+      Usage Examples: {usage_examples}
+      Available Features: {features}
+  
+  prompt-3-error-handling:
+    name: "Robust Error Handling Focus"
+    description: "Emphasize comprehensive error handling and resilience"
+    template: |
+      Create a Python client that demonstrates excellent error handling and resilience practices for this API package.
+      
+      Requirements:
+      1. Handle different types of API errors gracefully
+      2. Implement retry logic with exponential backoff
+      3. Provide meaningful error messages to users
+      4. Include comprehensive logging for debugging
+      5. Handle network issues and timeouts
+      6. Validate inputs before making API calls
+      7. Create custom exception classes if needed
+      8. Include fallback strategies where appropriate
+      
+      Prioritize robustness and reliability over feature completeness.
+      
+      Package: {package_name}
+      Common Error Scenarios: {error_scenarios}
+      
+  prompt-4-integration-patterns:
+    name: "Integration Patterns & Best Practices"
+    description: "Demonstrate integration patterns and architectural best practices"
+    template: |
+      Create a Python client that demonstrates how to properly integrate this API package into a larger application architecture.
+      
+      Requirements:
+      1. Show proper dependency injection patterns
+      2. Implement configuration management
+      3. Demonstrate async/await usage (if supported)
+      4. Include proper resource management (context managers)
+      5. Show caching strategies where appropriate
+      6. Implement proper session management
+      7. Include monitoring and metrics collection
+      8. Demonstrate testing strategies (mocking, fixtures)
+      
+      Focus on architectural patterns that scale well in production systems.
+      
+      Package: {package_name}
+      Architecture Context: {architecture_context}
+
+# Template variables that will be populated
+template_variables:
+  package_name: "Name of the package being tested"
+  available_modules: "List of importable modules"
+  main_classes: "Primary classes in the package"
+  api_docs: "Available API documentation"
+  usage_examples: "Example code snippets"
+  features: "List of package features"
+  error_scenarios: "Common error conditions"
+  architecture_context: "Architectural considerations"
