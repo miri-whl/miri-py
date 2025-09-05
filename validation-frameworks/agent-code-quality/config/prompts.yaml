@@ -85,6 +85,98 @@ prompts:
       Package: {package_name}
       Architecture Context: {architecture_context}
 
+  prompt-5-performance-optimization:
+    name: "Performance & Scalability Focus"
+    description: "Create high-performance client with optimization techniques"
+    template: |
+      Create a high-performance Python client for this API package with a focus on optimization and scalability.
+      
+      Requirements:
+      1. Implement connection pooling and session reuse
+      2. Add batch processing capabilities where applicable
+      3. Implement efficient caching mechanisms
+      4. Use async/await for concurrent operations
+      5. Optimize memory usage and prevent leaks
+      6. Include performance monitoring and metrics
+      7. Implement rate limiting and throttling
+      8. Add pagination handling for large datasets
+      9. Use efficient data structures and algorithms
+      10. Include benchmarking and profiling hooks
+      
+      Prioritize performance, memory efficiency, and scalability.
+      
+      Package: {package_name}
+      Performance Requirements: {performance_requirements}
+
+  prompt-6-security-hardening:
+    name: "Security-First Implementation"
+    description: "Create security-hardened client with protection mechanisms"
+    template: |
+      Create a security-focused Python client for this API package with comprehensive protection mechanisms.
+      
+      Requirements:
+      1. Implement secure credential management
+      2. Add input validation and sanitization
+      3. Use secure communication protocols (TLS/SSL)
+      4. Implement request signing and authentication
+      5. Add rate limiting protection
+      6. Include data encryption for sensitive information
+      7. Implement audit logging for security events
+      8. Add protection against common attacks (injection, etc.)
+      9. Use secure coding practices throughout
+      10. Include security testing examples
+      
+      Prioritize security and data protection over convenience.
+      
+      Package: {package_name}
+      Security Context: {security_context}
+
+  prompt-7-testing-ecosystem:
+    name: "Comprehensive Testing Strategy"
+    description: "Create client with extensive testing infrastructure"
+    template: |
+      Create a Python client for this API package with a comprehensive testing ecosystem.
+      
+      Requirements:
+      1. Include unit tests with high coverage
+      2. Implement integration tests with real API calls
+      3. Add mock testing strategies and fixtures
+      4. Create property-based testing examples
+      5. Include performance benchmarks
+      6. Add contract testing for API compatibility
+      7. Implement test data factories and builders
+      8. Include CI/CD pipeline examples
+      9. Add testing utilities and helpers
+      10. Create test documentation and guidelines
+      
+      Focus on creating a robust testing foundation that ensures reliability.
+      
+      Package: {package_name}
+      Testing Requirements: {testing_requirements}
+
+  prompt-8-enterprise-ready:
+    name: "Enterprise Production Client"
+    description: "Create enterprise-grade client with all production concerns"
+    template: |
+      Create an enterprise-ready Python client for this API package suitable for large-scale production deployment.
+      
+      Requirements:
+      1. Implement comprehensive configuration management
+      2. Add structured logging with correlation IDs
+      3. Include health checks and monitoring endpoints
+      4. Implement graceful degradation patterns
+      5. Add circuit breaker and bulkhead patterns
+      6. Include distributed tracing support
+      7. Implement proper shutdown and cleanup procedures
+      8. Add comprehensive documentation and examples
+      9. Include deployment and operational guides
+      10. Implement SLA monitoring and alerting
+      
+      Prioritize enterprise concerns: observability, reliability, maintainability.
+      
+      Package: {package_name}
+      Enterprise Context: {enterprise_context}
+
 # Template variables that will be populated
 template_variables:
   package_name: "Name of the package being tested"
@@ -95,3 +187,7 @@ template_variables:
   features: "List of package features"
   error_scenarios: "Common error conditions"
   architecture_context: "Architectural considerations"
+  performance_requirements: "Performance and scalability needs"
+  security_context: "Security requirements and threat model"
+  testing_requirements: "Testing strategy and quality standards"
+  enterprise_context: "Enterprise deployment and operational requirements"

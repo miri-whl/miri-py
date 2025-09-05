@@ -14,6 +14,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 from agents.anthropic_agent import AnthropicAgent
 from agents.environment import get_env_manager
 from agents.gemini_agent import GeminiAgent
+from agents.openai_agent import OpenAIAgent
 from analysis.quality_analyzer import QualityAnalyzer
 from budget.budget_tracker import get_budget_tracker
 
@@ -75,6 +76,20 @@ class RealAgentTester:
                 agents[full_model_name] = GeminiAgent(
                     model_config=model_config,
                     api_key=self.env_manager.api_keys["google"],
+                )
+
+        # Initialize OpenAI agents
+        if (
+            "openai" in self.env_manager.api_keys
+            and self.env_manager.api_keys["openai"]
+        ):
+            for model_name, model_config in (
+                self.models_config.get("models", {}).get("openai", {}).items()
+            ):
+                full_model_name = f"openai.{model_name}"
+                agents[full_model_name] = OpenAIAgent(
+                    model_config=model_config,
+                    api_key=self.env_manager.api_keys["openai"],
                 )
 
         return agents
