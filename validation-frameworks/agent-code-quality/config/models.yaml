@@ -9,27 +9,11 @@ models:
       cost_per_1k_input: 0.015
       cost_per_1k_output: 0.075
       
-    claude-5-sonnet:
-      api_name: "claude-5-sonnet-20241218"
-      max_tokens: 4096
-      temperature: 0.1
-      description: "Claude 5 Sonnet - Newest generation model"
-      cost_per_1k_input: 0.003
-      cost_per_1k_output: 0.015
-      
     claude-4-sonnet:
       api_name: "claude-sonnet-4-20250514"
       max_tokens: 4096
       temperature: 0.1
       description: "Claude 4 Sonnet - Latest generation balanced performance"
-      cost_per_1k_input: 0.003
-      cost_per_1k_output: 0.015
-      
-    claude-3.7-sonnet:
-      api_name: "claude-3-7-sonnet-20241218"
-      max_tokens: 4096
-      temperature: 0.1
-      description: "Claude 3.7 Sonnet - Enhanced 3.5 model"
       cost_per_1k_input: 0.003
       cost_per_1k_output: 0.015
       
@@ -93,17 +77,37 @@ models:
       description: "O1 Mini - Reasoning focused"
   
   google:
+    gemini-2.5-pro:
+      api_name: "gemini-2.5-pro"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Gemini 2.5 Pro - Most advanced reasoning model"
+      cost_per_1k_input: 0.00125
+      cost_per_1k_output: 0.005
+      
+    gemini-2.5-flash:
+      api_name: "gemini-2.5-flash"
+      max_tokens: 4096
+      temperature: 0.1
+      description: "Gemini 2.5 Flash - Speed and cost optimized"
+      cost_per_1k_input: 0.000075
+      cost_per_1k_output: 0.0003
+      
     gemini-2.0-pro:
       api_name: "gemini-2.0-flash-exp"
       max_tokens: 4096
       temperature: 0.1
-      description: "Gemini 2.0 Pro - Latest Google model"
+      description: "Gemini 2.0 Pro - Experimental model"
+      cost_per_1k_input: 0.00125
+      cost_per_1k_output: 0.005
       
     gemini-1.5-pro:
       api_name: "gemini-1.5-pro"
       max_tokens: 4096
       temperature: 0.1
       description: "Gemini 1.5 Pro - Large context window"
+      cost_per_1k_input: 0.00125
+      cost_per_1k_output: 0.005
   
   xai:
     grok-2:

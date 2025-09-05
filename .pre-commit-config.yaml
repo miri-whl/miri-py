@@ -15,6 +15,22 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+      # Agent Code Quality Framework checks
+      - id: ruff-format-agent
+        name: Format agent code with ruff
+        entry: bash -c 'cd validation-frameworks/agent-code-quality && ruff format --config pyproject.toml .'
+        language: system
+        files: ^validation-frameworks/agent-code-quality/.*\.py$
+        exclude: ^validation-frameworks/agent-code-quality/results/.*$
+        pass_filenames: false
+        
+      - id: ruff-check-agent
+        name: Lint agent code with ruff
+        entry: bash -c 'cd validation-frameworks/agent-code-quality && ruff check --config pyproject.toml --fix .'
+        language: system
+        files: ^validation-frameworks/agent-code-quality/.*\.py$
+        exclude: ^validation-frameworks/agent-code-quality/results/.*$
+        pass_filenames: false
         
       # Temporarily disabled mypy until type errors are fixed (392 errors in 38 files)
       # - id: mypy

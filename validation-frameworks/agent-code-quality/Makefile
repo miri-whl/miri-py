@@ -80,7 +80,7 @@ agent-test-cursor:
 
 agent-report:
 	@echo "📊 Generating Agent Comparison Report..."
-	$(PYTHON) $(CLI_DIR)/comparison_report.py
+	poetry run python cli/comparison_report.py
 
 # Quick iteration
 agent-cycle: agent-clean

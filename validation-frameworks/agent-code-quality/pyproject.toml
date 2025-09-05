@@ -1,0 +1,124 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-code-quality"
+version = "0.1.0"
+description = "AI Agent Code Quality Comparison Framework"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "anthropic>=0.7.0",
+    "google-generativeai>=0.3.0",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.1.0",
+    "mypy>=1.0.0",
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+]
+
+[tool.ruff]
+# Same line length as main project
+line-length = 88
+target-version = "py39"
+
+# Include source code, exclude results and cache
+include = ["**/*.py"]
+exclude = [
+    "results/",
+    "test-packages/",
+    "__pycache__/",
+    ".pytest_cache/",
+    ".mypy_cache/",
+    ".ruff_cache/",
+    "*.egg-info/",
+]
+
+[tool.ruff.lint]
+# Enable important rules
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings  
+    "F",    # Pyflakes
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "I",    # isort
+    "ANN",  # flake8-annotations
+    "S",    # flake8-bandit (security)
+    "C4",   # flake8-comprehensions
+    "PIE",  # flake8-pie
+    "T20",  # flake8-print
+]
+
+# Ignore specific rules that might be too strict for this framework
+ignore = [
+    "ANN101",  # Missing type annotation for `self`
+    "ANN102",  # Missing type annotation for `cls` 
+    "ANN401",  # Dynamically typed expressions (Any) - OK for this framework
+    "S101",    # Use of assert (OK in tests)
+    "T201",    # Print statements (OK for CLI output)
+    "S603",    # subprocess calls (OK for CLI tools)
+    "S607",    # Starting a process with a partial executable path
+    "E501",    # Line too long - we'll fix gradually
+    "F401",    # Unused imports in availability checks
+    "B904",    # Exception handling patterns - we'll improve gradually
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests can use more flexible rules
+"test_*.py" = ["S101", "ANN201", "ANN001"]
+"**/test_*.py" = ["S101", "ANN201", "ANN001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agents", "budget", "cli"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+strict_equality = true
+
+# Exclude generated results and packages
+exclude = [
+    "results/",
+    "test-packages/",
+]
+
+# Allow missing imports for external packages that might not have stubs
+[[tool.mypy.overrides]]
+module = [
+    "anthropic.*",
+    "google.generativeai.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-v",
+    "--strict-markers",
+    "--strict-config",
+]
+markers = [
+    "unit: Unit tests",
+    "integration: Integration tests", 
+    "api: Tests that require API keys",
+    "slow: Slow running tests",
+]
