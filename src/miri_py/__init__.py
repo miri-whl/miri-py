@@ -8,7 +8,10 @@ The MIRI Standard enables autonomous agents to instantly understand package
 capabilities through structured metadata, examples, and documentation.
 """
 
-__version__ = "0.1.0"
+from pathlib import Path
+
+# Read version from VERSION file
+__version__ = (Path(__file__).parent.parent.parent / "VERSION").read_text().strip()
 __author__ = "MIRI Standard Team"
 __email__ = "team@miri-standard.org"
 

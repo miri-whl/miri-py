@@ -1,0 +1,432 @@
+{
+  "miri_metadata_template": {
+    "version": "0.2.0",
+    "template_type": "saas_application_enhanced",
+    "description": "Enhanced MIRI metadata template for complex SAAS applications with comprehensive auth and error handling",
+    
+    "sdk_manifest": {
+      "miri_version": "0.2.0",
+      "sdk_type": "saas_application",
+      "complexity_level": "enterprise",
+      "business_domain": "{BUSINESS_DOMAIN}",
+      "architectural_patterns": [
+        "microservices",
+        "event_driven", 
+        "api_gateway",
+        "service_mesh"
+      ],
+      
+      "api_specification": {
+        "openapi_version": "3.0.3",
+        "spec_file": "docs/api/openapi.json",
+        "endpoints_count": "{ENDPOINT_COUNT}",
+        "has_async_operations": true,
+        "has_webhooks": true,
+        "rate_limiting": {
+          "enabled": true,
+          "default_limit": "1000/hour",
+          "burst_limit": "100/minute"
+        }
+      },
+      
+      "authentication_framework": {
+        "primary_scheme": "JWT",
+        "supported_schemes": ["JWT", "OAuth2", "API_Key", "Session"],
+        "multi_factor_auth": {
+          "supported": true,
+          "methods": ["TOTP", "SMS", "Email"],
+          "required_for": ["admin_operations", "sensitive_data_access"]
+        },
+        "token_management": {
+          "access_token_lifetime": 3600,
+          "refresh_token_lifetime": 2592000,
+          "token_rotation": true,
+          "secure_storage": true
+        },
+        "authorization_model": {
+          "type": "RBAC",
+          "roles": ["admin", "user", "viewer", "api_client"],
+          "permissions": ["read", "write", "delete", "admin"],
+          "resource_based": true
+        },
+        "session_management": {
+          "type": "stateless",
+          "concurrent_sessions": "limited",
+          "session_timeout": 1800,
+          "secure_cookies": true
+        }
+      },
+      
+      "error_handling_framework": {
+        "error_response_standard": "RFC7807",
+        "global_exception_handler": true,
+        "error_categories": {
+          "validation_errors": {
+            "status_codes": [400, 422],
+            "format": "structured_field_errors",
+            "includes_field_path": true,
+            "localization_support": true
+          },
+          "authentication_errors": {
+            "status_codes": [401, 403],
+            "includes_retry_after": true,
+            "token_refresh_guidance": true,
+            "security_event_logging": true
+          },
+          "authorization_errors": {
+            "status_codes": [403, 404],
+            "permission_hints": true,
+            "resource_access_logging": true
+          },
+          "business_logic_errors": {
+            "status_codes": [409, 422, 428],
+            "domain_specific_codes": true,
+            "resolution_guidance": true,
+            "state_information": true
+          },
+          "system_errors": {
+            "status_codes": [500, 502, 503, 504],
+            "correlation_ids": true,
+            "retry_strategies": ["exponential_backoff", "circuit_breaker"],
+            "monitoring_integration": true
+          }
+        },
+        "retry_policies": {
+          "exponential_backoff": {
+            "initial_delay": 1000,
+            "max_delay": 30000,
+            "multiplier": 2.0,
+            "max_retries": 3
+          },
+          "circuit_breaker": {
+            "failure_threshold": 5,
+            "recovery_timeout": 60000,
+            "half_open_max_calls": 3
+          }
+        },
+        "error_monitoring": {
+          "structured_logging": true,
+          "metrics_collection": true,
+          "alerting_integration": true,
+          "error_aggregation": true
+        }
+      },
+      
+      "business_logic_patterns": {
+        "crud_operations": {
+          "create": {
+            "validation_layers": ["schema", "business_rules", "authorization"],
+            "conflict_handling": "detailed_error_response",
+            "audit_logging": true
+          },
+          "read": {
+            "pagination_support": true,
+            "filtering_capabilities": ["field_filters", "search", "sorting"],
+            "access_control": "row_level_security",
+            "caching_strategy": "intelligent_cache_invalidation"
+          },
+          "update": {
+            "partial_updates": true,
+            "optimistic_locking": true,
+            "change_tracking": true,
+            "validation_on_update": true
+          },
+          "delete": {
+            "soft_delete_support": true,
+            "cascade_handling": "explicit_confirmation",
+            "audit_trail": true,
+            "recovery_options": true
+          }
+        },
+        "service_layer_patterns": {
+          "transaction_management": "distributed_transactions",
+          "event_sourcing": {
+            "enabled": true,
+            "event_store": "persistent",
+            "replay_capability": true
+          },
+          "saga_pattern": {
+            "compensation_actions": true,
+            "state_persistence": true,
+            "timeout_handling": true
+          }
+        },
+        "domain_models": {
+          "aggregate_roots": true,
+          "value_objects": true,
+          "domain_events": true,
+          "invariant_enforcement": true
+        }
+      },
+      
+      "integration_patterns": {
+        "external_apis": {
+          "circuit_breaker_protection": true,
+          "timeout_configuration": true,
+          "fallback_strategies": ["cached_response", "default_values", "graceful_degradation"],
+          "api_versioning_support": true
+        },
+        "message_queues": {
+          "dead_letter_queues": true,
+          "message_deduplication": true,
+          "poison_message_handling": true,
+          "retry_mechanisms": true
+        },
+        "database_integration": {
+          "connection_pooling": true,
+          "read_replicas": true,
+          "transaction_isolation": "configurable",
+          "migration_support": true
+        },
+        "caching_layers": {
+          "multi_level_caching": true,
+          "cache_invalidation": "event_driven",
+          "cache_warming": true,
+          "cache_monitoring": true
+        }
+      },
+      
+      "monitoring_and_observability": {
+        "structured_logging": {
+          "correlation_ids": true,
+          "contextual_information": true,
+          "log_levels": ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"],
+          "sensitive_data_masking": true
+        },
+        "metrics_collection": {
+          "business_metrics": true,
+          "technical_metrics": true,
+          "custom_metrics": true,
+          "real_time_dashboards": true
+        },
+        "distributed_tracing": {
+          "request_tracing": true,
+          "service_dependency_mapping": true,
+          "performance_bottleneck_identification": true
+        },
+        "health_checks": {
+          "liveness_probes": true,
+          "readiness_probes": true,
+          "dependency_health_checks": true,
+          "graceful_shutdown": true
+        }
+      },
+      
+      "security_framework": {
+        "input_validation": {
+          "schema_validation": true,
+          "sanitization": true,
+          "injection_prevention": ["sql", "xss", "command"],
+          "file_upload_security": true
+        },
+        "data_protection": {
+          "encryption_at_rest": true,
+          "encryption_in_transit": true,
+          "key_management": "external_key_vault",
+          "pii_handling": "gdpr_compliant"
+        },
+        "security_headers": {
+          "cors_configuration": "restrictive",
+          "csp_headers": true,
+          "security_headers": ["HSTS", "X-Frame-Options", "X-Content-Type-Options"]
+        },
+        "audit_logging": {
+          "security_events": true,
+          "access_logging": true,
+          "change_auditing": true,
+          "compliance_reporting": true
+        }
+      },
+      
+      "performance_optimization": {
+        "caching_strategies": {
+          "application_cache": true,
+          "database_query_cache": true,
+          "cdn_integration": true,
+          "cache_warming": true
+        },
+        "database_optimization": {
+          "query_optimization": true,
+          "index_management": true,
+          "connection_pooling": true,
+          "read_write_splitting": true
+        },
+        "async_processing": {
+          "background_jobs": true,
+          "event_driven_processing": true,
+          "batch_processing": true,
+          "stream_processing": true
+        },
+        "resource_management": {
+          "memory_optimization": true,
+          "cpu_optimization": true,
+          "io_optimization": true,
+          "garbage_collection_tuning": true
+        }
+      },
+      
+      "deployment_and_scaling": {
+        "containerization": {
+          "docker_support": true,
+          "multi_stage_builds": true,
+          "security_scanning": true,
+          "image_optimization": true
+        },
+        "orchestration": {
+          "kubernetes_ready": true,
+          "helm_charts": true,
+          "service_mesh_compatible": true,
+          "auto_scaling": true
+        },
+        "ci_cd_integration": {
+          "automated_testing": true,
+          "security_scanning": true,
+          "performance_testing": true,
+          "deployment_automation": true
+        },
+        "environment_management": {
+          "configuration_management": "external_config",
+          "secret_management": "vault_integration",
+          "environment_isolation": true,
+          "feature_flags": true
+        }
+      },
+      
+      "agent_interaction_patterns": {
+        "api_discovery": {
+          "openapi_spec_available": true,
+          "endpoint_documentation": "comprehensive",
+          "example_requests_responses": true,
+          "sdk_generation_support": true
+        },
+        "error_handling_guidance": {
+          "error_code_documentation": true,
+          "retry_strategy_guidance": true,
+          "fallback_behavior_documentation": true,
+          "troubleshooting_guides": true
+        },
+        "authentication_guidance": {
+          "token_acquisition_flow": "documented",
+          "token_refresh_process": "automated",
+          "permission_model_explanation": true,
+          "security_best_practices": true
+        },
+        "rate_limiting_guidance": {
+          "limit_documentation": true,
+          "backoff_strategies": true,
+          "quota_monitoring": true,
+          "burst_handling": true
+        }
+      }
+    },
+    
+    "usage_patterns": {
+      "common_workflows": [
+        {
+          "name": "user_authentication_flow",
+          "description": "Complete user authentication with JWT tokens",
+          "steps": [
+            "POST /auth/login with credentials",
+            "Receive access_token and refresh_token",
+            "Use access_token in Authorization header",
+            "Refresh token when expired using refresh_token"
+          ],
+          "error_handling": [
+            "Handle 401 Unauthorized with token refresh",
+            "Handle 403 Forbidden with permission error",
+            "Handle 429 Rate Limited with exponential backoff"
+          ],
+          "example_code": "examples/authentication_flow.py"
+        },
+        {
+          "name": "crud_operations_with_validation",
+          "description": "Perform CRUD operations with proper error handling",
+          "steps": [
+            "Validate input data against schema",
+            "Check user permissions for operation",
+            "Execute business logic with transaction",
+            "Handle conflicts and validation errors"
+          ],
+          "error_handling": [
+            "Handle 400 Bad Request with field-level errors",
+            "Handle 409 Conflict with resolution guidance",
+            "Handle 422 Validation Error with detailed messages"
+          ],
+          "example_code": "examples/crud_operations.py"
+        },
+        {
+          "name": "async_processing_workflow",
+          "description": "Submit and monitor asynchronous operations",
+          "steps": [
+            "POST /jobs to submit async operation",
+            "Receive job_id and status endpoint",
+            "Poll GET /jobs/{job_id} for status",
+            "Handle completion, failure, or timeout"
+          ],
+          "error_handling": [
+            "Handle job submission failures",
+            "Handle job timeout scenarios",
+            "Handle partial completion states"
+          ],
+          "example_code": "examples/async_operations.py"
+        }
+      ],
+      
+      "integration_examples": [
+        {
+          "name": "webhook_integration",
+          "description": "Set up and handle webhook notifications",
+          "implementation": "examples/webhook_handler.py",
+          "security_considerations": ["signature_verification", "replay_protection"],
+          "error_handling": ["retry_mechanisms", "dead_letter_processing"]
+        },
+        {
+          "name": "batch_processing",
+          "description": "Process large datasets efficiently",
+          "implementation": "examples/batch_processor.py",
+          "patterns": ["pagination", "streaming", "parallel_processing"],
+          "error_handling": ["partial_failures", "resume_capability"]
+        }
+      ]
+    },
+    
+    "migration_guide": {
+      "from_version": "0.1.0",
+      "to_version": "0.2.0",
+      "breaking_changes": [
+        {
+          "change": "Enhanced error response format",
+          "impact": "Error responses now follow RFC7807 standard",
+          "migration_steps": [
+            "Update error parsing logic to handle new format",
+            "Check for 'type' and 'detail' fields in error responses",
+            "Update error handling to use structured field errors"
+          ],
+          "example_before": "{'error': 'Invalid input'}",
+          "example_after": "{'type': 'validation_error', 'detail': 'Invalid input', 'errors': [{'field': 'email', 'message': 'Invalid format'}]}"
+        },
+        {
+          "change": "Authentication token format change",
+          "impact": "JWT tokens now include additional claims",
+          "migration_steps": [
+            "Update token validation to handle new claims",
+            "Refresh existing tokens to get new format",
+            "Update permission checking logic"
+          ]
+        }
+      ],
+      "new_features": [
+        {
+          "feature": "Multi-factor authentication support",
+          "description": "Optional MFA for enhanced security",
+          "usage_example": "examples/mfa_integration.py"
+        },
+        {
+          "feature": "Enhanced rate limiting",
+          "description": "More granular rate limiting with burst support",
+          "configuration": "examples/rate_limit_config.py"
+        }
+      ]
+    }
+  }
+}

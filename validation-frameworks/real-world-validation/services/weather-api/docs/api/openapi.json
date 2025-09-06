@@ -1,0 +1,402 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Weather API",
+    "description": "\n    Simple Weather API service for MIRI validation testing.\n\n    This API provides current weather information for cities worldwide.\n    It can operate in two modes:\n    - **Live mode**: Uses OpenWeatherMap API (requires API key)\n    - **Mock mode**: Returns realistic test data (no API key needed)\n\n    ## Features\n    - Get current weather by city name\n    - Support for country specification\n    - Multiple temperature units (metric, imperial, kelvin)\n    - Comprehensive error handling\n    - Rich OpenAPI documentation\n\n    ## Authentication\n    No authentication required. API key is only needed for live weather data.\n    ",
+    "contact": {
+      "name": "MIRI Team",
+      "url": "https://github.com/miri-standard/weather-api",
+      "email": "team@miri.io"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "API Information",
+        "description": "Get basic API information.\n\nReturns:\n    Basic API information including version and documentation links.\n\nExample:\n    ```bash\n    curl http://localhost:8000/\n    ```",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Root  Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Health check endpoint.\n\nReturns:\n    Health status of the API service.\n\nExample:\n    ```bash\n    curl http://localhost:8000/health\n    ```",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Health Check Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/weather/current": {
+      "get": {
+        "summary": "Get Current Weather",
+        "description": "Get current weather information for a specified city",
+        "operationId": "get_current_weather_weather_current_get",
+        "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Name of the city",
+              "title": "City"
+            },
+            "description": "Name of the city",
+            "example": "London"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "ISO 3166-1 alpha-2 country code (optional)",
+              "title": "Country"
+            },
+            "description": "ISO 3166-1 alpha-2 country code (optional)",
+            "example": "GB"
+          },
+          {
+            "name": "units",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(metric|imperial|kelvin)$",
+              "description": "Temperature units",
+              "default": "metric",
+              "title": "Units"
+            },
+            "description": "Temperature units",
+            "example": "metric"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current weather data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "City not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Service error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error",
+            "description": "Error type code",
+            "examples": [
+              "CITY_NOT_FOUND",
+              "API_KEY_INVALID",
+              "SERVICE_UNAVAILABLE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Human-readable error message",
+            "examples": [
+              "City not found",
+              "Invalid API key",
+              "Weather service temporarily unavailable"
+            ]
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "Additional error context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "ErrorResponse",
+        "description": "Error response model.\n\nAttributes:\n    error: Error type\n    message: Human-readable error message\n    details: Additional error details\n\nExample:\n    ```python\n    error = ErrorResponse(\n        error=\"CITY_NOT_FOUND\",\n        message=\"City 'InvalidCity' not found\",\n        details={\"city\": \"InvalidCity\", \"country\": None}\n    )\n    ```"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WeatherData": {
+        "properties": {
+          "temperature": {
+            "type": "number",
+            "title": "Temperature",
+            "description": "Current temperature",
+            "examples": [
+              22.5,
+              15.3,
+              -5.0
+            ]
+          },
+          "feels_like": {
+            "type": "number",
+            "title": "Feels Like",
+            "description": "Perceived temperature",
+            "examples": [
+              25.0,
+              18.1,
+              -8.0
+            ]
+          },
+          "humidity": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Humidity",
+            "description": "Humidity percentage",
+            "examples": [
+              65,
+              80,
+              45
+            ]
+          },
+          "pressure": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Pressure",
+            "description": "Atmospheric pressure in hPa",
+            "examples": [
+              1013,
+              1020,
+              995
+            ]
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Weather condition description",
+            "examples": [
+              "clear sky",
+              "partly cloudy",
+              "light rain"
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "description": "Weather icon code",
+            "examples": [
+              "01d",
+              "02n",
+              "10d"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "temperature",
+          "feels_like",
+          "humidity",
+          "pressure",
+          "description",
+          "icon"
+        ],
+        "title": "WeatherData",
+        "description": "Core weather information.\n\nAttributes:\n    temperature: Current temperature\n    feels_like: Perceived temperature\n    humidity: Humidity percentage (0-100)\n    pressure: Atmospheric pressure in hPa\n    description: Weather condition description\n    icon: Weather icon code\n\nExample:\n    ```python\n    weather = WeatherData(\n        temperature=22.5,\n        feels_like=25.0,\n        humidity=65,\n        pressure=1013,\n        description=\"partly cloudy\",\n        icon=\"02d\"\n    )\n    ```"
+      },
+      "WeatherResponse": {
+        "properties": {
+          "city": {
+            "type": "string",
+            "title": "City",
+            "description": "City name",
+            "examples": [
+              "London",
+              "New York",
+              "Tokyo"
+            ]
+          },
+          "country": {
+            "type": "string",
+            "title": "Country",
+            "description": "Country code",
+            "examples": [
+              "GB",
+              "US",
+              "JP"
+            ]
+          },
+          "coordinates": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Coordinates",
+            "description": "Geographic coordinates",
+            "examples": [
+              {
+                "lat": 51.5074,
+                "lon": -0.1278
+              }
+            ]
+          },
+          "weather": {
+            "$ref": "#/components/schemas/WeatherData",
+            "description": "Current weather information"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "description": "Response timestamp"
+          },
+          "units": {
+            "type": "string",
+            "title": "Units",
+            "description": "Temperature units used",
+            "examples": [
+              "metric",
+              "imperial",
+              "kelvin"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "city",
+          "country",
+          "coordinates",
+          "weather",
+          "timestamp",
+          "units"
+        ],
+        "title": "WeatherResponse",
+        "description": "Complete weather response.\n\nAttributes:\n    city: City name\n    country: Country code\n    coordinates: Geographic coordinates\n    weather: Current weather data\n    timestamp: Response timestamp\n    units: Temperature units used\n\nExample:\n    ```python\n    response = WeatherResponse(\n        city=\"London\",\n        country=\"GB\",\n        coordinates={\"lat\": 51.5074, \"lon\": -0.1278},\n        weather=weather_data,\n        timestamp=datetime.now(),\n        units=\"metric\"\n    )\n    ```"
+      }
+    }
+  }
+}
