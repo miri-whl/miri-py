@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     
     # Application
     app_name: str = Field(default="SAAS App Service", description="Application name")
-    version: str = Field(default="1.0.0", description="Application version")
+    version: str = Field(default="1.1.0", description="Application version")
     environment: str = Field(default="development", description="Environment (development/production)")
     debug: bool = Field(default=False, description="Debug mode")
     

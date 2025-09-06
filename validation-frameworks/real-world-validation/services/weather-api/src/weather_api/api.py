@@ -31,7 +31,7 @@ app = FastAPI(
     ## Authentication
     No authentication required. API key is only needed for live weather data.
     """,
-    version="1.0.0",
+    version="1.1.0",
     contact={
         "name": "MIRI Team",
         "email": "team@miri.io",

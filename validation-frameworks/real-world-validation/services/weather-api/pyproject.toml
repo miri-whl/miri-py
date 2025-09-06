@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
 name = "weather-api-service"
-version = "1.0.0"
+version = "1.1.0"
 description = "A simple FastAPI weather service for MIRI validation testing"
 authors = ["MIRI Validation Team <test@example.com>"]
 readme = "README.md"
