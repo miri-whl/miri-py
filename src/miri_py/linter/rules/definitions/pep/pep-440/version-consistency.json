@@ -1,0 +1,73 @@
+{
+  "name": "PEP 440 Version Consistency Rules",
+  "description": "Validation rules for version consistency across project files as required by PEP 440",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "rules": [
+    {
+      "code": "PEP440-007",
+      "name": "Version Consistency Across Files",
+      "category": "metadata",
+      "severity": "error",
+      "short_message": "Version is inconsistent across project files",
+      "long_message": "PEP 440 requires that the version identifier be consistent across all locations where it appears in a project. This includes pyproject.toml, setup.py, __init__.py, _version.py, and changelog files. Inconsistent versions can cause packaging and distribution issues.",
+      "fix_message": "Update all version references to match the canonical version. Common locations: pyproject.toml, setup.py, __init__.py, _version.py, CHANGELOG.md, docs/conf.py",
+      "pep_reference": "PEP 440",
+      "pep_section": "Version Identification",
+      "pep_url": "https://peps.python.org/pep-0440/#version-identification",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "VersionConsistencyValidator",
+      "validation_rules": {
+        "target_files": [
+          "pyproject.toml",
+          "setup.py",
+          "__init__.py", 
+          "_version.py",
+          "CHANGELOG.md",
+          "docs/conf.py"
+        ],
+        "require_exact_match": true,
+        "ignore_build_metadata": false,
+        "check_changelog_latest": true
+      }
+    },
+    {
+      "code": "PEP440-008", 
+      "name": "Canonical Version Representation",
+      "category": "metadata",
+      "severity": "warning",
+      "short_message": "Version should use canonical representation",
+      "long_message": "PEP 440 defines a canonical representation for version numbers. While equivalent forms may be acceptable, using the canonical form improves consistency and tool compatibility. For example, '1.0' should be '1.0.0', '1.0a1' should be normalized consistently.",
+      "fix_message": "Use the canonical PEP 440 version format: normalize to three-part versions (1.0.0), use standard pre-release formats (a, b, rc), and avoid unnecessary zeros.",
+      "pep_reference": "PEP 440",
+      "pep_section": "Normalization",
+      "pep_url": "https://peps.python.org/pep-0440/#normalization",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "VersionFormatValidator"
+    },
+    {
+      "code": "PEP440-009",
+      "name": "Version Increment Validation",
+      "category": "metadata",
+      "severity": "info", 
+      "short_message": "Version increment should follow semantic versioning principles",
+      "long_message": "While PEP 440 defines version format, it's recommended to follow semantic versioning principles for version increments. Major version for breaking changes, minor for new features, patch for bug fixes. This helps users understand the nature of changes.",
+      "fix_message": "Consider semantic versioning: increment major version for breaking changes, minor for new features, patch for bug fixes. Ensure changelog documents the nature of changes.",
+      "pep_reference": "PEP 440",
+      "pep_section": "Version Scheme",
+      "pep_url": "https://peps.python.org/pep-0440/#version-scheme", 
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "VersionIncrementValidator",
+      "validation_rules": {
+        "breaking_changes_require_major": true,
+        "new_features_require_minor": true,
+        "bug_fixes_require_patch": true,
+        "check_changelog_content": true
+      }
+    }
+  ]
+}

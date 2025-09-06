@@ -38,6 +38,10 @@ from .models.results import (
 )
 from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
+from .validators.changelog_validator import (
+    ChangelogValidationResult,
+    ChangelogValidator,
+)
 from .validators.external_tools import ExternalToolsValidator
 from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
@@ -46,16 +50,20 @@ from .validators.wheel_enhanced import EnhancedWheelValidator
 
 logger = logging.getLogger(__name__)
 
+# Rebuild LinterReport model to resolve forward references after all imports
+LinterReport.model_rebuild()
+
 
 class MIRILinter:
     """Comprehensive MIRI linter for Python packages and wheels.
 
-    The MIRILinter orchestrates a 5-layer validation system:
+    The MIRILinter orchestrates a 6-layer validation system:
     1. Standard WHL Validation - MIRI wheel content compliance (README, LICENSE, etc.)
     2. External Tools Validation - Industry standard tools (twine, check-wheel-contents, etc.)
     3. MIRI Compliance Validation - MIRI Standard compliance
     4. SDK Quality Assessment - Comprehensive quality metrics
     5. Best Practices Validation - Industry best practices
+    6. Changelog & Documentation Validation - Changelog quality and version consistency
 
     Example:
         >>> linter = MIRILinter()
@@ -79,6 +87,7 @@ class MIRILinter:
         self.miri_compliance_validator = MIRIComplianceValidator(self.config)
         self.quality_assessment_validator = QualityAssessmentValidator(self.config)
         self.best_practices_validator = BestPracticesValidator(self.config)
+        self.changelog_validator = ChangelogValidator(self.config)
 
         # Initialize rule-based validation system
         self.rule_registry = RuleRegistry()
@@ -91,7 +100,7 @@ class MIRILinter:
         self._load_built_in_rules()
 
         logger.info(
-            "MIRI linter initialized with 4-layer validation system and rule engine"
+            "MIRI linter initialized with 6-layer validation system and rule engine"
         )
 
     def _load_built_in_rules(self) -> None:
@@ -254,6 +263,10 @@ class MIRILinter:
             package_path, package_info
         )
 
+        # Layer 6: Changelog & Documentation Validation
+        logger.info("Running changelog and documentation validation")
+        changelog_result = self.changelog_validator.validate(package_path, package_info)
+
         # Rule-based validation
         logger.info("Running rule-based validation")
         rule_issues = self._execute_rules(package_info)
@@ -266,6 +279,7 @@ class MIRILinter:
             miri_compliance_result,
             quality_assessment_result,
             best_practices_result,
+            changelog_result,
         )
 
         # Create comprehensive report
@@ -278,6 +292,7 @@ class MIRILinter:
             miri_compliance_result=miri_compliance_result,
             quality_assessment_result=quality_assessment_result,
             best_practices_result=best_practices_result,
+            changelog_result=changelog_result,
         )
 
         # Calculate overall score and compliance level
@@ -480,7 +495,7 @@ class MIRILinter:
         # Create minimal package info
         package_info = PackageInfo(
             name=package_path.name,
-            version="unknown",
+            version="0.0.0",
             path=package_path,
             package_type="error",
             size_bytes=0,
@@ -544,6 +559,17 @@ class MIRILinter:
             "External tools validation skipped due to error"
         )
 
+        # Create a minimal changelog result for error cases
+        from .validators.changelog_validator import ChangelogValidationResult
+
+        minimal_changelog_result = ChangelogValidationResult(
+            is_valid=False,
+            errors=[f"Validation failed: {error_message}"],
+            warnings=[],
+            suggestions=[],
+            score=0.0,
+        )
+
         return LinterReport(
             package_info=package_info,
             standard_whl_result=standard_result,
@@ -551,6 +577,7 @@ class MIRILinter:
             miri_compliance_result=miri_result,
             quality_assessment_result=quality_result,
             best_practices_result=best_practices_result,
+            changelog_result=minimal_changelog_result,
             overall_score=0.0,
             compliance_level=ComplianceLevel.NONE,
         )
@@ -1064,6 +1091,7 @@ class MIRILinter:
         miri_compliance_result: MIRIComplianceResult,
         quality_assessment_result: QualityAssessmentResult,
         best_practices_result: BestPracticesResult,
+        changelog_result: ChangelogValidationResult,
     ) -> None:
         """Integrate rule-based validation issues into layer results.
 
@@ -1074,6 +1102,7 @@ class MIRILinter:
             miri_compliance_result: MIRI compliance result to update
             quality_assessment_result: Quality assessment result to update
             best_practices_result: Best practices result to update
+            changelog_result: Changelog validation result to update
         """
         if not rule_issues:
             logger.info("No rule issues to integrate")
@@ -1180,6 +1209,26 @@ class MIRILinter:
                         best_practices_result.errors.append(issue.message)
                     else:
                         best_practices_result.warnings.append(issue.message)
+
+            elif category in [
+                "changelog",
+                "documentation",
+                "versioning",
+                "miri_compatibility",
+                "maintenance",
+            ]:
+                # Add to changelog validation layer
+                for issue in issues:
+                    severity = (
+                        issue.severity
+                        if isinstance(issue.severity, str)
+                        else issue.severity.value
+                    )
+                    if severity in ["critical", "error"]:
+                        changelog_result.errors.append(issue.message)
+                        changelog_result.is_valid = False
+                    else:
+                        changelog_result.warnings.append(issue.message)
 
         logger.info("Rule issue integration completed")
 

@@ -1,0 +1,170 @@
+{
+  "name": "MIRI Upgrade Path Validation",
+  "description": "MIRI-specific validation rules for upgrade documentation and compatibility",
+  "version": "1.0.0",
+  "author": "MIRI Linter Team",
+  "license": "MIT",
+  "standard_reference": "MIRI Standard",
+  "standard_url": "https://miri-standard.org/upgrade-guide",
+  "rules": [
+    {
+      "code": "MIRI-UPGRADE-001",
+      "name": "MIRI Version Migration Guide",
+      "category": "miri_compatibility",
+      "severity": "error", 
+      "short_message": "MIRI version upgrades must include comprehensive migration guides",
+      "long_message": "MIRI metadata schema changes require explicit upgrade guidance for AI agents and developers. Migration guides should document schema changes, API compatibility notes, and upgrade steps.",
+      "fix_message": "Add detailed MIRI upgrade documentation including metadata schema changes and migration steps",
+      "standard_reference": "MIRI Standard",
+      "standard_url": "https://miri-standard.org/upgrade-guide",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "MIRIUpgradeValidator",
+      "validation_rules": {
+        "requires_migration_guide": true,
+        "metadata_schema_changes": true,
+        "api_compatibility_notes": true,
+        "automation_scripts": false
+      },
+      "target_content": [
+        "CHANGELOG.md",
+        "UPGRADING.md", 
+        "MIGRATION.md",
+        "docs/migration/",
+        "docs/upgrading/"
+      ],
+      "required_keywords": [
+        "migration",
+        "upgrade",
+        "miri",
+        "metadata",
+        "schema"
+      ]
+    },
+    {
+      "code": "MIRI-UPGRADE-002",
+      "name": "Agent Compatibility Notes",
+      "category": "miri_compatibility",
+      "severity": "warning",
+      "short_message": "Changes affecting AI agent usage must be explicitly documented",
+      "long_message": "AI agents rely on predictable API surfaces and usage patterns; changes require documentation for proper agent adaptation and compatibility maintenance.",
+      "fix_message": "Document how changes affect AI agents and provide compatibility guidance",
+      "standard_reference": "MIRI Standard",
+      "standard_url": "https://miri-standard.org/agent-compatibility",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "MIRIUpgradeValidator",
+      "validation_rules": {
+        "api_surface_changes": true,
+        "usage_pattern_changes": true,
+        "compatibility_impact": true,
+        "agent_specific_notes": true
+      },
+      "target_content": [
+        "CHANGELOG.md",
+        "API_CHANGES.md",
+        "AGENT_COMPATIBILITY.md"
+      ],
+      "required_keywords": [
+        "agent",
+        "ai",
+        "compatibility",
+        "api",
+        "usage"
+      ]
+    },
+    {
+      "code": "MIRI-UPGRADE-003",
+      "name": "Metadata Schema Changes Documented",
+      "category": "miri_compatibility", 
+      "severity": "error",
+      "short_message": "MIRI metadata schema modifications must be clearly documented",
+      "long_message": "Schema changes break automated tooling and require explicit documentation for migration. This includes changes to sdk-manifest.json, usage-patterns.json, and api-graph.json files.",
+      "fix_message": "Detail schema modifications in changelog with migration examples and compatibility notes",
+      "standard_reference": "MIRI Standard",
+      "standard_url": "https://miri-standard.org/metadata-schema",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "MIRIUpgradeValidator",
+      "validation_rules": {
+        "schema_file_changes": true,
+        "migration_examples": true,
+        "backward_compatibility": true,
+        "validation_rule_changes": true
+      },
+      "target_files": [
+        "sdk-manifest.json",
+        "usage-patterns.json",
+        "api-graph.json"
+      ],
+      "target_content": [
+        "CHANGELOG.md",
+        "SCHEMA_CHANGES.md",
+        "docs/metadata/"
+      ],
+      "required_keywords": [
+        "schema",
+        "metadata",
+        "manifest",
+        "patterns",
+        "breaking"
+      ]
+    },
+    {
+      "code": "MIRI-UPGRADE-004",
+      "name": "Upgrade Automation Support",
+      "category": "miri_compatibility",
+      "severity": "info",
+      "short_message": "Provide automated upgrade scripts or tools for complex migrations",
+      "long_message": "Complex MIRI upgrades benefit from automated migration tools to reduce manual errors and ensure consistent upgrades across different environments.",
+      "fix_message": "Consider providing automated migration scripts for complex MIRI upgrades",
+      "standard_reference": "MIRI Standard",
+      "standard_url": "https://miri-standard.org/automation",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "MIRIUpgradeValidator",
+      "validation_rules": {
+        "migration_scripts": true,
+        "automated_validation": false,
+        "rollback_support": false
+      },
+      "target_files": [
+        "scripts/migrate.py",
+        "scripts/upgrade.py", 
+        "tools/migration/",
+        "bin/miri-migrate"
+      ]
+    },
+    {
+      "code": "MIRI-UPGRADE-005",
+      "name": "Cross-Version Compatibility Testing",
+      "category": "miri_compatibility",
+      "severity": "warning",
+      "short_message": "Test compatibility across MIRI versions to ensure smooth upgrades",
+      "long_message": "Multi-version testing ensures upgrade paths work correctly and identifies compatibility issues before they affect users in production environments.",
+      "fix_message": "Add cross-version compatibility tests to ensure reliable upgrade paths",
+      "standard_reference": "MIRI Standard",
+      "standard_url": "https://miri-standard.org/testing",
+      "applies_to": ["wheel", "source", "installed_package"],
+      "enabled": true,
+      "validator_class": "MIRIUpgradeValidator",
+      "validation_rules": {
+        "version_matrix_testing": true,
+        "backward_compatibility_tests": true,
+        "upgrade_integration_tests": true
+      },
+      "target_content": [
+        "tests/",
+        "CI configuration",
+        "TESTING.md"
+      ],
+      "required_keywords": [
+        "compatibility",
+        "version",
+        "testing",
+        "upgrade",
+        "integration"
+      ]
+    }
+  ]
+}

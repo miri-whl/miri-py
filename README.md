@@ -15,7 +15,7 @@ The MIRI Standard addresses a fundamental gap in how software packages communica
 ### 🤖 **MIRI Enhanced Packaging** (New!)
 - **MIRI-Enhanced Wheels**: Create distinctively marked packages with embedded agent metadata
 - **Automated Metadata Generation**: Extract API documentation, usage patterns, and examples from source code
-- **Multi-Tier Validation**: 4-layer validation covering PEP compliance, MIRI standards, SDK quality, and best practices
+- **Multi-Tier Validation**: 6-layer validation covering Standard WHL, External Tools, MIRI Compliance, Quality Assessment, Best Practices, and Changelog & Documentation
 - **Wheel Discovery**: Intelligent detection and analysis of packages from multiple sources
 
 ### 🛠️ **Core Tooling**
@@ -25,11 +25,15 @@ The MIRI Standard addresses a fundamental gap in how software packages communica
 - **Schema Validation**: JSON schema validation for all MIRI metadata files
 - **Build Integration**: Seamless integration with setuptools, Poetry, and other build tools
 
-### 📊 **Quality Assurance**
-- **PEP Standards Compliance**: Automated checking for PEP 427, 639, 621, 517/518
+### 📊 **Quality Assurance & Reporting**
+- **6-Layer Validation System**: Standard WHL, External Tools, MIRI Compliance, Quality Assessment, Best Practices, Changelog & Documentation
+- **Tool-Specific Attribution**: Precise identification of issues by specific tools (pylint, twine, pyroma, etc.)
+- **Reference URLs**: Direct links to standards documentation (PEP 427, Keep a Changelog, etc.)
+- **Rich Table Output**: Professional formatting with text wrapping and detailed breakdown
+- **CSV Export**: Export detailed analysis results for data analysis and integration
+- **PEP Standards Compliance**: Automated checking for PEP 427, 639, 621, 517/518, 440
 - **External Tools Integration**: `twine`, `pyroma`, `pydistcheck`, `check-wheel-contents`
 - **Rule-Based Validation**: Configurable validation profiles and rule filtering
-- **Comprehensive Reporting**: Rich console output with actionable insights
 
 ## 🚀 Quick Start
 
@@ -65,7 +69,16 @@ miri lint dist/*-miri-*.whl --enhanced
 ### 🔍 **Package Analysis & Validation**
 
 ```bash
-# Comprehensive package validation
+# Rich table validation with detailed breakdown
+miri lint package.whl --detailed
+
+# Export results to CSV for data analysis
+miri lint package.whl --export-csv ./analysis-results
+
+# Focus on specific validation layers
+miri lint package.whl --detailed --focus=miri --focus=changelog
+
+# Comprehensive enhanced validation
 miri lint package.whl --enhanced --no-external-tools
 
 # Validate installed packages with wheel discovery
@@ -78,6 +91,29 @@ miri lint package.whl --profile=agent-readiness --rules=MIRI-001,MIRI-002
 # Download wheels for analysis if missing
 miri lint installed_package --download-wheel --wheel-cache-dir=.cache
 ```
+
+### 📊 **Enhanced Reporting Features**
+
+**Rich Table Output with Tool Attribution:**
+- **Specific Tool Names**: Each error/warning shows exactly which tool found it (twine, pyroma, check-wheel-contents, etc.)
+- **Reference URLs**: Direct links to documentation for each rule and standard
+- **Text Wrapping**: Long descriptions wrap properly up to 3 lines for better readability
+- **Professional Layout**: Source → Reference → Description column order for optimal information flow
+
+**CSV Data Export:**
+```bash
+# Export comprehensive analysis to timestamped CSV files
+miri lint package.whl --export-csv ./analysis
+# Creates: summary-YYYYMMDD-HHMMSS.csv, layer-scores-*.csv, errors-*.csv, warnings-*.csv, suggestions-*.csv
+```
+
+**6-Layer Validation System:**
+1. **Standard WHL** - PEP 427 compliance and wheel structure
+2. **External Tools** - Integration with twine, pyroma, check-wheel-contents  
+3. **MIRI Compliance** - MIRI Standard validation rules
+4. **Quality Assessment** - Code quality metrics and best practices
+5. **Best Practices** - Industry standard Python packaging practices
+6. **Changelog & Documentation** - Version history and documentation standards
 
 ### 📦 **MIRI Metadata Structure**
 

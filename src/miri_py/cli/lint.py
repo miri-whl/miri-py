@@ -34,9 +34,14 @@ from ..linter.reporting import EnhancedConsoleReporter
     help="Use enhanced reporting with comprehensive violation breakdown",
 )
 @click.option(
+    "--export-csv",
+    type=click.Path(),
+    help="Export results to CSV files in specified directory",
+)
+@click.option(
     "--focus",
     multiple=True,
-    type=click.Choice(["standard", "miri", "quality", "practices"]),
+    type=click.Choice(["standard", "miri", "quality", "practices", "changelog"]),
     help="Focus on specific validation layers (can be used multiple times)",
 )
 @click.option(
@@ -162,6 +167,7 @@ def lint(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
+    export_csv: Optional[Path],
     focus: List[str],
     output_format: str,
     output: Optional[Path],
@@ -186,23 +192,36 @@ def lint(
     """Validate package compliance with MIRI Standard and best practices.
 
     Performs comprehensive validation of Python packages and wheels using
-    a configurable rule-based validation system with 4 validation layers:
+    a configurable rule-based validation system with 6 validation layers:
 
     \b
     1. Standard WHL Validation - Industry standard compliance
-    2. MIRI Compliance Validation - MIRI Standard compliance
-    3. SDK Quality Assessment - Comprehensive quality metrics
-    4. Best Practices Validation - Industry best practices
+    2. External Tools Validation - Third-party tool integration
+    3. MIRI Compliance Validation - MIRI Standard compliance
+    4. Quality Assessment - Comprehensive quality metrics
+    5. Best Practices Validation - Industry best practices
+    6. Changelog & Documentation - Version history and documentation
+
+    Features:
+    • Specific tool attribution for errors/warnings (pylint, twine, pyroma, etc.)
+    • Reference URLs for rules and standards (PEP 427, Keep a Changelog, etc.)
+    • Rich table formatting with text wrapping for long descriptions
+    • CSV export for data analysis and integration
+    • 6-layer validation system with configurable focus areas
 
     Examples:
 
     \b
-    # Basic validation
-    miri lint package.whl
+    # Basic validation with rich table output
+    miri lint package.whl --detailed
 
     \b
-    # Detailed validation with focus on MIRI compliance
-    miri lint package.whl --detailed --focus=miri
+    # Focus on specific validation layers
+    miri lint package.whl --detailed --focus=miri --focus=changelog
+
+    \b
+    # Export detailed results to CSV files
+    miri lint package.whl --export-csv ./analysis-results
 
     \b
     # CI/CD mode with minimum score requirement
@@ -292,6 +311,7 @@ def lint(
                 package_path,
                 detailed,
                 enhanced,
+                export_csv,
                 focus,
                 output_format,
                 output,
@@ -419,6 +439,12 @@ def _render_console_report(
     if not focus or "practices" in focus:
         _render_layer_panel(
             console, "Best Practices", result.best_practices_result, detailed
+        )
+
+    # Layer 6: Changelog & Documentation
+    if not focus or "changelog" in focus:
+        _render_layer_panel(
+            console, "Changelog & Documentation", result.changelog_result, detailed
         )
 
     # Improvement suggestions
@@ -703,6 +729,7 @@ def _handle_single_validation(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
+    export_csv: Optional[Path],
     focus: List[str],
     output_format: str,
     output: Optional[Path],
@@ -739,6 +766,12 @@ def _handle_single_validation(
             download_wheel=download_wheel,
             wheel_cache_dir=wheel_cache_dir,
         )
+
+    # Export to CSV if requested
+    if export_csv:
+        console.print("[dim]Exporting to CSV...[/dim]")
+        _export_to_csv(result, package_path, export_csv)
+        console.print(f"✅ Results exported to CSV files in: {export_csv}")
 
     # Generate output
     if output_format == "console":
@@ -1129,6 +1162,7 @@ def _handle_single_validation(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
+    export_csv: Optional[Path],
     focus: List[str],
     output_format: str,
     output: Optional[Path],
@@ -1187,6 +1221,12 @@ def _handle_single_validation(
             )
 
             progress.update(task, description="Generating report...")
+
+            # Export to CSV if requested
+            if export_csv:
+                progress.update(task, description="Exporting to CSV...")
+                _export_to_csv(report, package_path, export_csv)
+                console.print(f"✅ Results exported to CSV files in: {export_csv}")
 
             # Output results
             if output_format == "json":
@@ -1323,8 +1363,453 @@ def _print_standard_report(
             f"Quality Assessment: {report.quality_assessment_result.score:.1f}/100"
         )
         console.print(f"Best Practices: {report.best_practices_result.score:.1f}/100")
+        console.print(
+            f"Changelog & Documentation: {report.changelog_result.score:.1f}/100"
+        )
 
     if report.total_errors > 0:
         console.print(f"\n[red]❌ {report.total_errors} errors found[/red]")
     if report.total_warnings > 0:
         console.print(f"[yellow]⚠ {report.total_warnings} warnings found[/yellow]")
+
+    # Show detailed errors and warnings breakdown
+    _show_detailed_issues(console, report, focus)
+
+
+def _show_detailed_issues(
+    console: Console, report: LinterReport, focus: List[str]
+) -> None:
+    """Show detailed breakdown of errors, warnings, and suggestions in Rich tables."""
+
+    # Define all layers with their results
+    layers = [
+        ("Standard WHL", report.standard_whl_result, "standard"),
+        ("External Tools", report.external_tools_result, "external"),
+        ("MIRI Compliance", report.miri_compliance_result, "miri"),
+        ("Quality Assessment", report.quality_assessment_result, "quality"),
+        ("Best Practices", report.best_practices_result, "practices"),
+        ("Changelog & Documentation", report.changelog_result, "changelog"),
+    ]
+
+    # Filter layers based on focus if specified
+    if focus:
+        layers = [(name, result, key) for name, result, key in layers if key in focus]
+
+    console.print()
+
+    # Show errors in a table
+    has_errors = any(len(result.errors) > 0 for _, result, _ in layers)
+    if has_errors:
+        errors_table = Table(
+            title="🔥 [bold red]ERRORS FOUND[/bold red]",
+            show_header=True,
+            header_style="bold red",
+            border_style="red",
+            show_lines=True,
+        )
+        errors_table.add_column("#", style="dim", width=4, justify="right")
+        errors_table.add_column("Tool Type", style="dim", width=10)
+        errors_table.add_column("Source", style="red bold", width=18)
+        errors_table.add_column("Reference", style="dim blue", width=25)
+        errors_table.add_column("Error Description", style="white", no_wrap=False)
+
+        error_count = 0
+        for layer_name, layer_result, _ in layers:
+            for error in layer_result.errors:
+                error_count += 1
+
+                # Extract tool type, name and reference for external tools
+                tool_type, source, reference = _extract_source_and_reference(
+                    layer_name, error
+                )
+
+                # Clean up external tool messages for better readability
+                clean_error = (
+                    _clean_external_tool_message(error)
+                    if layer_name == "External Tools"
+                    else error
+                )
+
+                errors_table.add_row(
+                    str(error_count), tool_type, source, reference, clean_error
+                )
+
+        console.print(errors_table)
+        console.print()
+
+    # Show warnings in a table
+    has_warnings = any(len(result.warnings) > 0 for _, result, _ in layers)
+    if has_warnings:
+        warnings_table = Table(
+            title="⚠️  [bold yellow]WARNINGS FOUND[/bold yellow]",
+            show_header=True,
+            header_style="bold yellow",
+            border_style="yellow",
+            show_lines=True,
+        )
+        warnings_table.add_column("#", style="dim", width=4, justify="right")
+        warnings_table.add_column("Tool Type", style="dim", width=10)
+        warnings_table.add_column("Source", style="yellow bold", width=18)
+        warnings_table.add_column("Reference", style="dim blue", width=25)
+        warnings_table.add_column("Warning Description", style="white", no_wrap=False)
+
+        warning_count = 0
+        for layer_name, layer_result, _ in layers:
+            for warning in layer_result.warnings:
+                warning_count += 1
+
+                # Extract tool type, name and reference for external tools
+                tool_type, source, reference = _extract_source_and_reference(
+                    layer_name, warning
+                )
+
+                # Clean up external tool messages for better readability
+                clean_warning = (
+                    _clean_external_tool_message(warning)
+                    if layer_name == "External Tools"
+                    else warning
+                )
+
+                warnings_table.add_row(
+                    str(warning_count), tool_type, source, reference, clean_warning
+                )
+
+        console.print(warnings_table)
+        console.print()
+
+    # Show improvement suggestions in a table
+    if hasattr(report, "improvement_suggestions") and report.improvement_suggestions:
+        suggestions_table = Table(
+            title="💡 [bold blue]IMPROVEMENT SUGGESTIONS[/bold blue]",
+            show_header=True,
+            header_style="bold blue",
+            border_style="blue",
+            show_lines=True,
+        )
+        suggestions_table.add_column("#", style="dim", width=4, justify="right")
+        suggestions_table.add_column("Priority", style="blue bold", width=12)
+        suggestions_table.add_column("Suggestion", style="white")
+
+        for i, suggestion in enumerate(report.improvement_suggestions, 1):
+            # Determine priority based on suggestion content
+            if "CRITICAL" in suggestion or "🔴" in suggestion:
+                priority = "[red]CRITICAL[/red]"
+            elif "FILE-" in suggestion or "STRUCT-" in suggestion:
+                priority = "[yellow]HIGH[/yellow]"
+            elif "sdk-manifest" in suggestion or "usage-patterns" in suggestion:
+                priority = "[blue]MEDIUM[/blue]"
+            else:
+                priority = "[dim]LOW[/dim]"
+
+            # Clean up the suggestion text
+            clean_suggestion = (
+                suggestion.replace("🔴 CRITICAL: ", "")
+                .replace("📋 ", "")
+                .replace("💡 ", "")
+            )
+
+            suggestions_table.add_row(str(i), priority, clean_suggestion)
+
+        console.print(suggestions_table)
+        console.print()
+
+    # Summary panel
+    total_issues = report.total_errors + report.total_warnings
+    if total_issues > 0:
+        summary_color = "red" if report.total_errors > 0 else "yellow"
+        console.print(
+            Panel(
+                f"[bold]Total Issues Found: {total_issues}[/bold]\n"
+                f"• [red]{report.total_errors} errors[/red]\n"
+                f"• [yellow]{report.total_warnings} warnings[/yellow]\n\n"
+                f"[dim]Use --enhanced for more detailed violation analysis[/dim]",
+                title="📋 Summary",
+                border_style=summary_color,
+            )
+        )
+    else:
+        console.print(
+            Panel(
+                "[green]✅ No errors or warnings found![/green]\n"
+                f"Overall Score: [bold]{report.overall_score:.1f}/100[/bold]",
+                title="📋 Summary",
+                border_style="green",
+            )
+        )
+
+
+def _clean_external_tool_message(message: str) -> str:
+    """Clean up external tool messages to be more readable.
+
+    Args:
+        message: Raw message from external tool
+
+    Returns:
+        Cleaned message with key information extracted
+    """
+    import re
+
+    # Handle check-wheel-contents messages
+    if "Wheel structure:" in message:
+        # Extract specific file information and error details
+        if "W002:" in message and "duplicate files:" in message:
+            # Try to extract specific file names from the message
+            # Look for patterns like "pkg_resources/_vendor/pyparsing.py"
+            file_matches = re.findall(
+                r"([a-zA-Z_][a-zA-Z0-9_]*(?:/[a-zA-Z0-9_.-]+)*\.py)", message
+            )
+            if file_matches:
+                if len(file_matches) == 1:
+                    return f"W002: Duplicate file: {file_matches[0]}"
+                elif len(file_matches) == 2:
+                    return (
+                        f"W002: Duplicate files: {file_matches[0]} ↔ {file_matches[1]}"
+                    )
+                else:
+                    return f"W002: Duplicate files: {file_matches[0]}, {file_matches[1]} (+{len(file_matches)-2} more)"
+            else:
+                return "W002: Wheel contains duplicate files"
+
+        elif "W004:" in message:
+            # Extract the specific module path
+            module_match = re.search(
+                r"([a-zA-Z_][a-zA-Z0-9_]*(?:/[a-zA-Z0-9_.-]+)*\.py)", message
+            )
+            if module_match:
+                return f"W004: Module not importable: {module_match.group(1)}"
+            else:
+                return "W004: Module not located at importable path"
+
+        elif "W009:" in message:
+            # Extract the toplevel entries
+            entry_matches = re.findall(r"([a-zA-Z_][a-zA-Z0-9_]*(?:\.py|/))", message)
+            if entry_matches:
+                if len(entry_matches) <= 3:
+                    return (
+                        f"W009: Multiple toplevel entries: {', '.join(entry_matches)}"
+                    )
+                else:
+                    return f"W009: Multiple toplevel entries: {', '.join(entry_matches[:2])} (+{len(entry_matches)-2} more)"
+            else:
+                return "W009: Wheel contains multiple toplevel library entries"
+
+        else:
+            # Handle individual file entries that are part of multi-line messages
+            # These come after the main W00X error and contain specific file paths
+            file_match = re.search(
+                r"Wheel structure: ([a-zA-Z_][a-zA-Z0-9_]*(?:/[a-zA-Z0-9_.-]+)*\.[a-zA-Z0-9]+)",
+                message,
+            )
+            if file_match:
+                file_path = file_match.group(1)
+                # Determine the likely issue type based on file path patterns
+                if "_vendor/" in file_path:
+                    return f"Duplicate vendor file: {file_path}"
+                elif file_path.endswith(".exe"):
+                    return f"Executable file: {file_path}"
+                elif "/" not in file_path:
+                    return f"Top-level file: {file_path}"
+                else:
+                    return f"File issue: {file_path}"
+
+            # For other wheel structure issues, try to extract the error code
+            error_match = re.search(r"(W\d{3}): (.+?)(?:\n|$)", message)
+            if error_match:
+                return f"{error_match.group(1)}: {error_match.group(2)}"
+            else:
+                return "Wheel structure validation issue"
+
+    # For other messages, return as-is
+    return message
+
+
+def _extract_source_and_reference(
+    layer_name: str, message: str
+) -> tuple[str, str, str]:
+    """Extract the tool type, specific tool name and reference URL from error/warning messages.
+
+    Args:
+        layer_name: The validation layer name
+        message: The error or warning message
+
+    Returns:
+        Tuple of (tool_type, source_tool, reference_url)
+    """
+    import re
+
+    # For External Tools layer, extract specific tool names
+    if layer_name == "External Tools":
+        if "Wheel structure:" in message:
+            return "Third-party", "check-wheel-contents", "peps.python.org/pep-0427"
+        elif "Distribution quality:" in message:
+            return "Third-party", "twine check", "twine.readthedocs.io"
+        elif "Pyroma validation" in message or "Metadata quality:" in message:
+            return "Third-party", "pyroma", "github.com/regebro/pyroma"
+        else:
+            return "Third-party", "External Tool", ""
+
+    # Extract rule codes and provide references
+    rule_match = re.search(r"\[([A-Z]+[0-9]*-[0-9]+)\]", message)
+    if rule_match:
+        rule_code = rule_match.group(1)
+
+        # Map rule codes to references
+        if rule_code.startswith("FILE-") or rule_code.startswith("STRUCT-"):
+            return "MIRI", f"MIRI {rule_code}", "miri-standard.org/rules"
+        elif rule_code.startswith("PEP"):
+            pep_num = rule_code.split("-")[0].replace("PEP", "")
+            return (
+                "Standard",
+                f"PEP {pep_num}",
+                f"peps.python.org/pep-{pep_num.zfill(4)}",
+            )
+        elif rule_code.startswith("MIRI-"):
+            return "MIRI", f"MIRI {rule_code}", "miri-standard.org/upgrade"
+        elif rule_code.startswith("CHANGELOG-"):
+            return "Standard", "Keep a Changelog", "keepachangelog.com"
+        else:
+            return "MIRI", f"Rule {rule_code}", "miri-standard.org/rules"
+
+    # Layer-specific sources without rule codes
+    layer_mappings = {
+        "Changelog & Documentation": (
+            "MIRI",
+            "MIRI Changelog",
+            "miri-standard.org/changelog",
+        ),
+        "Best Practices": (
+            "MIRI",
+            "MIRI Best Practices",
+            "miri-standard.org/practices",
+        ),
+        "MIRI Compliance": ("MIRI", "MIRI Standard", "miri-standard.org"),
+        "Quality Assessment": ("MIRI", "MIRI Quality", "miri-standard.org/quality"),
+        "Standard WHL": ("Standard", "WHL Standard", "peps.python.org/pep-0427"),
+    }
+
+    return layer_mappings.get(layer_name, ("MIRI", layer_name, ""))
+
+
+def _export_to_csv(report: LinterReport, package_path: Path, export_dir: Path) -> None:
+    """Export linter results to CSV files.
+
+    Args:
+        report: The linter validation report
+        package_path: Path to the validated package
+        export_dir: Directory to export CSV files to
+    """
+    import csv
+    from datetime import datetime
+
+    # Create export directory
+    export_dir = Path(export_dir)
+    export_dir.mkdir(parents=True, exist_ok=True)
+
+    # Generate timestamp for filenames
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+
+    # 1. Export summary report
+    summary_file = export_dir / f"summary-{timestamp}.csv"
+    with open(summary_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            [
+                "Package Path",
+                "Overall Score",
+                "Total Errors",
+                "Total Warnings",
+                "Compliance Level",
+            ]
+        )
+        writer.writerow(
+            [
+                str(package_path),
+                f"{report.overall_score:.1f}",
+                report.total_errors,
+                report.total_warnings,
+                getattr(report, "compliance_level", "unknown"),
+            ]
+        )
+
+    # 2. Export layer scores
+    scores_file = export_dir / f"layer-scores-{timestamp}.csv"
+    with open(scores_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["Layer", "Score", "Errors", "Warnings"])
+
+        layers = [
+            ("Standard WHL", report.standard_whl_result),
+            ("External Tools", report.external_tools_result),
+            ("MIRI Compliance", report.miri_compliance_result),
+            ("Quality Assessment", report.quality_assessment_result),
+            ("Best Practices", report.best_practices_result),
+            ("Changelog & Documentation", report.changelog_result),
+        ]
+
+        for layer_name, layer_result in layers:
+            writer.writerow(
+                [
+                    layer_name,
+                    f"{layer_result.score:.1f}",
+                    len(layer_result.errors),
+                    len(layer_result.warnings),
+                ]
+            )
+
+    # 3. Export detailed errors
+    errors_file = export_dir / f"errors-{timestamp}.csv"
+    with open(errors_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["#", "Tool Type", "Source", "Reference", "Error Description"])
+
+        error_count = 0
+        for layer_name, layer_result in layers:
+            for error in layer_result.errors:
+                error_count += 1
+                tool_type, source, reference = _extract_source_and_reference(
+                    layer_name, error
+                )
+                writer.writerow([error_count, tool_type, source, reference, error])
+
+    # 4. Export detailed warnings
+    warnings_file = export_dir / f"warnings-{timestamp}.csv"
+    with open(warnings_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            ["#", "Tool Type", "Source", "Reference", "Warning Description"]
+        )
+
+        warning_count = 0
+        for layer_name, layer_result in layers:
+            for warning in layer_result.warnings:
+                warning_count += 1
+                tool_type, source, reference = _extract_source_and_reference(
+                    layer_name, warning
+                )
+                writer.writerow([warning_count, tool_type, source, reference, warning])
+
+    # 5. Export suggestions (if available)
+    if hasattr(report, "improvement_suggestions") and report.improvement_suggestions:
+        suggestions_file = export_dir / f"suggestions-{timestamp}.csv"
+        with open(suggestions_file, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(["#", "Priority", "Suggestion"])
+
+            for i, suggestion in enumerate(report.improvement_suggestions, 1):
+                # Determine priority
+                if "CRITICAL" in suggestion or "🔴" in suggestion:
+                    priority = "CRITICAL"
+                elif "FILE-" in suggestion or "STRUCT-" in suggestion:
+                    priority = "HIGH"
+                elif "sdk-manifest" in suggestion or "usage-patterns" in suggestion:
+                    priority = "MEDIUM"
+                else:
+                    priority = "LOW"
+
+                # Clean up suggestion text
+                clean_suggestion = (
+                    suggestion.replace("🔴 CRITICAL: ", "")
+                    .replace("📋 ", "")
+                    .replace("💡 ", "")
+                )
+                writer.writerow([i, priority, clean_suggestion])

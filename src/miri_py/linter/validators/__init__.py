@@ -2,6 +2,7 @@
 
 from .base import BaseValidator
 from .best_practices import BestPracticesValidator
+from .changelog_validator import ChangelogValidator
 from .external_tools import ExternalToolsValidator
 from .miri_compliance import MIRIComplianceValidator
 from .quality_assessment import QualityAssessmentValidator
@@ -14,4 +15,5 @@ __all__ = [
     "MIRIComplianceValidator",
     "QualityAssessmentValidator",
     "BestPracticesValidator",
+    "ChangelogValidator",
 ]

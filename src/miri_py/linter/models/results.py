@@ -7,9 +7,12 @@ providing type safety and structured data for the linter system.
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from ..validators.changelog_validator import ChangelogValidationResult
 
 
 class ComplianceLevel(StrEnum):
@@ -312,6 +315,9 @@ class BestPracticesResult(ValidationResult):
         )
 
 
+# Import the actual ChangelogValidationResult from the validator
+
+
 class LinterReport(BaseModel):
     """Complete MIRI linter validation report."""
 
@@ -340,6 +346,9 @@ class LinterReport(BaseModel):
     best_practices_result: BestPracticesResult = Field(
         ..., description="Best practices results"
     )
+    changelog_result: "ChangelogValidationResult" = Field(
+        ..., description="Changelog validation results"
+    )
 
     # Report metadata
     validation_timestamp: datetime = Field(
@@ -361,6 +370,7 @@ class LinterReport(BaseModel):
             and self.miri_compliance_result.is_valid
             and self.quality_assessment_result.is_valid
             and self.best_practices_result.is_valid
+            and self.changelog_result.is_valid
         )
 
     @property
@@ -372,6 +382,7 @@ class LinterReport(BaseModel):
             + len(self.miri_compliance_result.errors)
             + len(self.quality_assessment_result.errors)
             + len(self.best_practices_result.errors)
+            + len(self.changelog_result.errors)
         )
 
     @property
@@ -383,6 +394,7 @@ class LinterReport(BaseModel):
             + len(self.miri_compliance_result.warnings)
             + len(self.quality_assessment_result.warnings)
             + len(self.best_practices_result.warnings)
+            + len(self.changelog_result.warnings)
         )
 
     def calculate_overall_score(self, scoring_method: Optional[str] = None) -> float:
@@ -417,13 +429,14 @@ class LinterReport(BaseModel):
         # Convert violations to the new format
         violations = self._convert_to_violation_count()
 
-        # Calculate base weighted score from layer performance (5 layers)
+        # Calculate base weighted score from layer performance (6 layers)
         base_score = (
-            self.standard_whl_result.score * 0.20
-            + self.external_tools_result.score * 0.20
-            + self.miri_compliance_result.score * 0.30
+            self.standard_whl_result.score * 0.15
+            + self.external_tools_result.score * 0.15
+            + self.miri_compliance_result.score * 0.25
             + self.quality_assessment_result.score * 0.20
-            + self.best_practices_result.score * 0.10
+            + self.best_practices_result.score * 0.15
+            + self.changelog_result.score * 0.10
         )
 
         # Calculate final score using the selected method
@@ -450,6 +463,7 @@ class LinterReport(BaseModel):
             + self.miri_compliance_result.errors
             + self.quality_assessment_result.errors
             + self.best_practices_result.errors
+            + self.changelog_result.errors
         )
 
         for error in all_errors:
@@ -506,6 +520,7 @@ class LinterReport(BaseModel):
             + self.miri_compliance_result.warnings
             + self.quality_assessment_result.warnings
             + self.best_practices_result.warnings
+            + self.changelog_result.warnings
         )
 
         for warning in all_warnings:
@@ -633,3 +648,6 @@ class ExternalToolsResult(ValidationResult):
         """Get number of external tools that passed (for compatibility)."""
         self.update_tool_counts()
         return self.tools_passed
+
+
+# NOTE: LinterReport.model_rebuild() is called in main.py after all imports

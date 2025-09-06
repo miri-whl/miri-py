@@ -23,6 +23,7 @@ from miri_py.linter.models.results import (
     StandardWHLResult,
     ValidationResult,
 )
+from miri_py.linter.validators.changelog_validator import ChangelogValidationResult
 
 
 class TestComplianceLevel:
@@ -449,6 +450,16 @@ class TestLinterReport:
             validation_layer="external_tools"
         )
 
+        # Create changelog result
+        from miri_py.linter.validators.changelog_validator import ChangelogValidationResult
+        changelog_result = ChangelogValidationResult(
+            is_valid=True,
+            errors=[],
+            warnings=[],
+            suggestions=[],
+            score=85.0
+        )
+        
         report = LinterReport(
             package_info=package_info,
             overall_score=77.5,
@@ -458,6 +469,7 @@ class TestLinterReport:
             miri_compliance_result=miri_compliance_result,
             quality_assessment_result=quality_assessment_result,
             best_practices_result=best_practices_result,
+            changelog_result=changelog_result,
             improvement_suggestions=["Add more tests", "Improve documentation"],
         )
 
@@ -529,6 +541,13 @@ class TestLinterReport:
                 performance_metrics=PerformanceMetrics(score=70.0),
                 maintainability_score=75.0,
             ),
+            changelog_result=ChangelogValidationResult(
+                is_valid=True,
+                errors=[],
+                warnings=[],
+                suggestions=[],
+                score=75.0
+            ),
         )
 
         # Should be able to serialize to JSON
@@ -596,6 +615,13 @@ class TestLinterReport:
                 performance_metrics=PerformanceMetrics(score=0.0),
                 maintainability_score=0.0,
             ),
+            changelog_result=ChangelogValidationResult(
+                is_valid=True,
+                errors=[],
+                warnings=[],
+                suggestions=[],
+                score=0.0
+            ),
         )
 
         # Invalid scores should raise ValidationError
@@ -635,5 +661,12 @@ class TestLinterReport:
                     security_assessment=SecurityAssessment(score=0.0),
                     performance_metrics=PerformanceMetrics(score=0.0),
                     maintainability_score=0.0,
+                ),
+                changelog_result=ChangelogValidationResult(
+                    is_valid=True,
+                    errors=[],
+                    warnings=[],
+                    suggestions=[],
+                    score=0.0
                 ),
             )

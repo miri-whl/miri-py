@@ -470,12 +470,12 @@ description = "Test extraction"
         error_msg = "Test error message"
 
         with patch.object(linter, "_detect_package_info") as mock_detect:
-            mock_detect.return_value = Mock(
+            mock_detect.return_value = PackageInfo(
                 name="test-package",
                 version="1.0.0",
                 path=test_path,
                 package_type="unknown",
-                size_bytes=1024,
+                size_bytes=1024
             )
 
             report = linter._create_error_report(test_path, error_msg)
