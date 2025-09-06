@@ -5,7 +5,6 @@ Focuses on testable components without complex Pydantic validation issues.
 """
 
 
-
 from miri_py.linter.scoring.base import ViolationCount, ViolationSeverity
 
 

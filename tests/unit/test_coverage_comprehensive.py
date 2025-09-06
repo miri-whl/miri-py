@@ -131,7 +131,9 @@ enabled = true
     # Generator coverage tests
     def test_generator_get_package_info_basic(self, tmp_path):
         """Test generator _get_package_info method."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         result = generator._get_package_info()
 
@@ -142,7 +144,9 @@ enabled = true
 
     def test_generator_should_skip_file_various(self, tmp_path):
         """Test generator _should_skip_file with various file types."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Test files that should be skipped
         assert generator._should_skip_file(Path("__pycache__/file.pyc")) is True
@@ -153,7 +157,9 @@ enabled = true
 
     def test_generator_analyze_complexity_various(self, tmp_path):
         """Test generator _analyze_complexity with various inputs."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Simple function
         simple = {"parameters": [], "returns": "str"}
@@ -170,7 +176,9 @@ enabled = true
 
     def test_generator_extract_example_metadata_basic(self, tmp_path):
         """Test generator _extract_example_metadata method."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Create example file
         example_file = generator.package_dir / "example.py"
@@ -185,7 +193,9 @@ enabled = true
 
     def test_generator_generate_all_metadata_basic(self, tmp_path):
         """Test generator generate_all_metadata method."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Create output directory
         generator.output_dir.mkdir(parents=True, exist_ok=True)
@@ -321,7 +331,9 @@ Repository = "https://github.com/example/package"
 """
         (self.project_path / "pyproject.toml").write_text(comprehensive_toml)
 
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
         result = generator._get_package_info()
 
         from miri_py.core.models import PackageInfo
@@ -385,7 +397,9 @@ Repository = "https://github.com/example/package"
 
     def test_generator_should_skip_various_files(self, tmp_path):
         """Test generator _should_skip_file with various file types."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Test files that should be skipped
         assert generator._should_skip_file(Path("__pycache__/cache.pyc")) is True
@@ -405,7 +419,9 @@ Repository = "https://github.com/example/package"
 
     def test_generator_analyze_complexity_edge_cases(self, tmp_path):
         """Test generator _analyze_complexity with edge cases."""
-        generator = MetadataGenerator(project_path=self.project_path, output_dir=tmp_path / "metadata")
+        generator = MetadataGenerator(
+            project_path=self.project_path, output_dir=tmp_path / "metadata"
+        )
 
         # Empty function info
         empty = {}

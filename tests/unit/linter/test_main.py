@@ -475,7 +475,7 @@ description = "Test extraction"
                 version="1.0.0",
                 path=test_path,
                 package_type="unknown",
-                size_bytes=1024
+                size_bytes=1024,
             )
 
             report = linter._create_error_report(test_path, error_msg)

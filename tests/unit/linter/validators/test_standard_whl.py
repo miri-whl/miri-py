@@ -26,7 +26,7 @@ class TestStandardWHLValidatorFixed:
     def validator(self, config: AppConfig) -> StandardWHLValidator:
         """Create StandardWHLValidator instance."""
         return StandardWHLValidator(config)
-        
+
     @pytest.fixture
     def sample_package_info(self) -> PackageInfo:
         """Create sample package info for testing."""
@@ -290,27 +290,29 @@ class TestStandardWHLScoringFix:
         """Create StandardWHL validator."""
         return StandardWHLValidator({})
 
-    def test_scoring_with_errors_and_warnings(self, validator: StandardWHLValidator) -> None:
+    def test_scoring_with_errors_and_warnings(
+        self, validator: StandardWHLValidator
+    ) -> None:
         """Test that score properly reflects errors and warnings."""
         # Create a result with specific errors and warnings
         result = StandardWHLResult(
             is_valid=True,
             score=0.0,
             wheel_structure_valid=False,  # 0/4 core checks pass
-            metadata_complete=True,       # 1/4 core checks pass  
-            dependencies_valid=False,     # 2/4 core checks pass
-            platform_compatible=False,   # 3/4 core checks pass
+            metadata_complete=True,  # 1/4 core checks pass
+            dependencies_valid=False,  # 2/4 core checks pass
+            platform_compatible=False,  # 3/4 core checks pass
         )
-        
+
         # Add some errors and warnings
         result.add_error("Missing README file")
-        result.add_error("Missing LICENSE file") 
+        result.add_error("Missing LICENSE file")
         result.add_error("Invalid wheel structure")
         result.add_warning("Package size is large")
-        
+
         # Calculate score
         score = validator._calculate_standard_whl_score(result)
-        
+
         # Expected calculation:
         # core_checks = [False, True, False, False] = 1 pass out of 4
         # base_score = (1/4) * 100 * 0.6 = 25 * 0.6 = 15.0
@@ -328,10 +330,10 @@ class TestStandardWHLScoringFix:
             dependencies_valid=True,
             platform_compatible=True,
         )
-        
+
         # No errors or warnings
         score = validator._calculate_standard_whl_score(result)
-        
+
         # Expected: (4/4) * 100 * 0.6 + 40.0 = 60.0 + 40.0 = 100.0
         assert score == 100.0
 
@@ -345,13 +347,13 @@ class TestStandardWHLScoringFix:
             dependencies_valid=False,
             platform_compatible=False,
         )
-        
+
         # Add many errors
         for i in range(5):
             result.add_error(f"Error {i}")
-            
+
         score = validator._calculate_standard_whl_score(result)
-        
+
         # Expected: (0/4) * 100 * 0.6 + max(0, 40.0 - 5*15) = 0 + max(0, -35) = 0.0
         assert score == 0.0
 
@@ -365,14 +367,14 @@ class TestStandardWHLScoringFix:
             dependencies_valid=True,
             platform_compatible=True,
         )
-        
+
         # Add warnings
         result.add_warning("Minor issue 1")
         result.add_warning("Minor issue 2")
         result.add_warning("Minor issue 3")
-        
+
         score = validator._calculate_standard_whl_score(result)
-        
+
         # Expected: (4/4) * 100 * 0.6 + max(0, 40.0 - 3*3) = 60.0 + 31.0 = 91.0
         assert score == 91.0
 
@@ -387,14 +389,14 @@ class TestStandardWHLScoringFix:
             dependencies_valid=False,
             platform_compatible=False,
         )
-        
+
         # Add excessive errors
         for i in range(10):
             result.add_error(f"Major error {i}")
-            
+
         score = validator._calculate_standard_whl_score(result)
         assert score == 0.0  # Should clamp to minimum
-        
+
         # Test maximum score boundary (should never exceed 100)
         result = StandardWHLResult(
             is_valid=True,
@@ -404,16 +406,18 @@ class TestStandardWHLScoringFix:
             dependencies_valid=True,
             platform_compatible=True,
         )
-        
+
         score = validator._calculate_standard_whl_score(result)
         assert score <= 100.0  # Should not exceed maximum
 
-    def test_real_wheel_scoring_integration(self, validator: StandardWHLValidator) -> None:
+    def test_real_wheel_scoring_integration(
+        self, validator: StandardWHLValidator
+    ) -> None:
         """Integration test with real wheel file to verify end-to-end scoring."""
         wheel_path = Path("test-data/wheels/setuptools-40.0.0-py2.py3-none-any.whl")
         if not wheel_path.exists():
             pytest.skip("Test wheel file not available")
-            
+
         package_info = PackageInfo(
             name="setuptools",
             version="40.0.0",
@@ -421,16 +425,18 @@ class TestStandardWHLScoringFix:
             package_type="wheel",
             size_bytes=wheel_path.stat().st_size,
         )
-        
+
         result = validator.validate(wheel_path, package_info)
-        
+
         # Should have low score due to missing files (README, LICENSE)
         assert result.score < 50.0  # Much less than previous 100.0
         assert len(result.errors) > 0  # Should have rule engine errors
-        
+
         # Verify the score makes sense given the number of errors
-        expected_max_score = 60.0 - (len(result.errors) * 15) - (len(result.warnings) * 3)
+        expected_max_score = (
+            60.0 - (len(result.errors) * 15) - (len(result.warnings) * 3)
+        )
         expected_max_score = max(0.0, expected_max_score)
-        
+
         # Allow some variance for structure score component
         assert result.score <= expected_max_score + 20  # +20 for structure component

@@ -17,10 +17,7 @@ try:
 except ImportError:
     HAS_JSONSCHEMA = False
 
-from ..constants.errors import (
-    ERROR_FILE_NOT_FOUND,
-    ERROR_INVALID_JSON,
-)
+from ..constants.errors import ERROR_FILE_NOT_FOUND, ERROR_INVALID_JSON
 from ..constants.metadata import (
     MIRI_API_GRAPH_FILE,
     MIRI_MANIFEST_FILE,

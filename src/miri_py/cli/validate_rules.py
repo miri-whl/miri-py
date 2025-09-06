@@ -12,9 +12,7 @@ import rich_click as click
 from rich.console import Console
 from rich.panel import Panel
 
-from miri_py.linter.rules.schema_validator import (
-    RuleSchemaValidator,
-)
+from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 
 
 @click.command("validate-rules")

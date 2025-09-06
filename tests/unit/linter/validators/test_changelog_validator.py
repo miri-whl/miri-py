@@ -21,7 +21,7 @@ class TestChangelogDetector:
         """Test ChangelogDetector initialization."""
         detector = ChangelogDetector()
         assert detector is not None
-        assert hasattr(detector, 'CHANGELOG_PATTERNS')
+        assert hasattr(detector, "CHANGELOG_PATTERNS")
         assert len(detector.CHANGELOG_PATTERNS) > 0
 
     def test_find_changelog_files_empty_directory(self, tmp_path: Path) -> None:
@@ -33,16 +33,20 @@ class TestChangelogDetector:
     def test_find_changelog_files_with_changelog(self, tmp_path: Path) -> None:
         """Test finding changelog files when one exists."""
         detector = ChangelogDetector()
-        
+
         # Create a changelog file
         changelog_path = tmp_path / "CHANGELOG.md"
-        changelog_path.write_text("# Changelog\n\n## [1.0.0] - 2023-01-01\n- Initial release")
-        
+        changelog_path.write_text(
+            "# Changelog\n\n## [1.0.0] - 2023-01-01\n- Initial release"
+        )
+
         result = detector.find_changelog_files(tmp_path)
         assert len(result) >= 1
-        
+
         # Check that we found a changelog file
-        found_changelog = next((cf for cf in result if cf.path.name == "CHANGELOG.md"), None)
+        found_changelog = next(
+            (cf for cf in result if cf.path.name == "CHANGELOG.md"), None
+        )
         assert found_changelog is not None
         assert found_changelog.filename == "CHANGELOG.md"
         assert found_changelog.format_type == "md"
@@ -58,9 +62,9 @@ class TestChangelogFile:
             filename="CHANGELOG.md",
             format_type="md",
             content="# Test changelog",
-            size_bytes=100
+            size_bytes=100,
         )
-        
+
         assert changelog.path == Path("/test/CHANGELOG.md")
         assert changelog.filename == "CHANGELOG.md"
         assert changelog.format_type == "md"
@@ -78,9 +82,9 @@ class TestChangelogValidationResult:
             errors=[],
             warnings=["Minor formatting issue"],
             suggestions=["Consider using Keep a Changelog format"],
-            score=85.0
+            score=85.0,
         )
-        
+
         assert result.is_valid is True
         assert result.errors == []
         assert len(result.warnings) == 1
@@ -102,15 +106,13 @@ class TestChangelogValidator:
         """Test validation when no changelog exists."""
         config = AppConfig()
         validator = ChangelogValidator(config)
-        
+
         package_info = PackageInfo(
-            name="test-package",
-            version="1.0.0",
-            description="A test package"
+            name="test-package", version="1.0.0", description="A test package"
         )
-        
+
         result = validator.validate(tmp_path, package_info)
-        
+
         assert isinstance(result, ChangelogValidationResult)
         assert result.is_valid is False  # No changelog should make it invalid
         assert len(result.errors) > 0  # Should have errors about missing changelog
@@ -119,24 +121,24 @@ class TestChangelogValidator:
         """Test validation when changelog exists."""
         config = AppConfig()
         validator = ChangelogValidator(config)
-        
+
         # Create a changelog file
         changelog_path = tmp_path / "CHANGELOG.md"
-        changelog_path.write_text("""# Changelog
+        changelog_path.write_text(
+            """# Changelog
 
 ## [1.0.0] - 2023-01-01
 ### Added
 - Initial release
-""")
-        
-        package_info = PackageInfo(
-            name="test-package",
-            version="1.0.0",
-            description="A test package"
+"""
         )
-        
+
+        package_info = PackageInfo(
+            name="test-package", version="1.0.0", description="A test package"
+        )
+
         result = validator.validate(tmp_path, package_info)
-        
+
         assert isinstance(result, ChangelogValidationResult)
         # Should be valid or have fewer errors with a changelog present
         assert len(result.changelog_files) >= 1

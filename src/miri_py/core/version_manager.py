@@ -16,7 +16,7 @@ except ImportError:
     HAS_TOMLI = False
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import List
 
 from pydantic import BaseModel, Field
 
@@ -141,7 +141,7 @@ class VersionManager:
                     )
                 )
 
-        except Exception as e:
+        except Exception:
             # If TOML parsing fails, try regex fallback for project version only
             version_patterns = [
                 r'^\s*version\s*=\s*["\']([^"\']+)["\']',  # Project version at start of line

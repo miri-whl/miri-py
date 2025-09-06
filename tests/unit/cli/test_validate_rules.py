@@ -294,7 +294,6 @@ class TestValidateRulesHelpers:
             RuleSchemaValidator,
             _display_validation_results,
             validate_rules,
-            validate_rules,
         )
 
         # All imports should be available

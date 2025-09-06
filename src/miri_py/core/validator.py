@@ -12,14 +12,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from miri_py.constants.files import (
-    DIR_DOCS,
-    DIR_EXAMPLES,
-    DIR_TEMPLATES,
-)
-from miri_py.constants.validation import (
-    ComplianceLevel,
-)
+from miri_py.constants.files import DIR_DOCS, DIR_EXAMPLES, DIR_TEMPLATES
+from miri_py.constants.validation import ComplianceLevel
 
 from .models import ValidationResult
 from .schema_loader import SchemaLoader

@@ -447,19 +447,18 @@ class TestLinterReport:
             package_name="test-package",
             package_version="1.0.0",
             package_type="wheel",
-            validation_layer="external_tools"
+            validation_layer="external_tools",
         )
 
         # Create changelog result
-        from miri_py.linter.validators.changelog_validator import ChangelogValidationResult
-        changelog_result = ChangelogValidationResult(
-            is_valid=True,
-            errors=[],
-            warnings=[],
-            suggestions=[],
-            score=85.0
+        from miri_py.linter.validators.changelog_validator import (
+            ChangelogValidationResult,
         )
-        
+
+        changelog_result = ChangelogValidationResult(
+            is_valid=True, errors=[], warnings=[], suggestions=[], score=85.0
+        )
+
         report = LinterReport(
             package_info=package_info,
             overall_score=77.5,
@@ -515,7 +514,7 @@ class TestLinterReport:
                 package_name="test-package",
                 package_version="1.0.0",
                 package_type="wheel",
-                validation_layer="external_tools"
+                validation_layer="external_tools",
             ),
             miri_compliance_result=MIRIComplianceResult(
                 is_valid=True,
@@ -542,11 +541,7 @@ class TestLinterReport:
                 maintainability_score=75.0,
             ),
             changelog_result=ChangelogValidationResult(
-                is_valid=True,
-                errors=[],
-                warnings=[],
-                suggestions=[],
-                score=75.0
+                is_valid=True, errors=[], warnings=[], suggestions=[], score=75.0
             ),
         )
 
@@ -589,7 +584,7 @@ class TestLinterReport:
                 package_name="test",
                 package_version="1.0.0",
                 package_type="wheel",
-                validation_layer="external_tools"
+                validation_layer="external_tools",
             ),
             miri_compliance_result=MIRIComplianceResult(
                 is_valid=True,
@@ -616,11 +611,7 @@ class TestLinterReport:
                 maintainability_score=0.0,
             ),
             changelog_result=ChangelogValidationResult(
-                is_valid=True,
-                errors=[],
-                warnings=[],
-                suggestions=[],
-                score=0.0
+                is_valid=True, errors=[], warnings=[], suggestions=[], score=0.0
             ),
         )
 
@@ -663,10 +654,6 @@ class TestLinterReport:
                     maintainability_score=0.0,
                 ),
                 changelog_result=ChangelogValidationResult(
-                    is_valid=True,
-                    errors=[],
-                    warnings=[],
-                    suggestions=[],
-                    score=0.0
+                    is_valid=True, errors=[], warnings=[], suggestions=[], score=0.0
                 ),
             )
