@@ -40,6 +40,25 @@ The MIRI Standard addresses a fundamental gap in how software packages communica
 **New to MIRI-py? Get started in 30 seconds!**
 
 ```bash
+# Install miri-py
+pip install miri-py
+
+# Initialize MIRI in your project
+cd your-python-project
+miri init
+
+# Generate agent metadata
+miri generate
+
+# Validate your package
+miri lint dist/*.whl --detailed
+
+# See all available commands
+miri --help
+```
+
+**For Development:**
+```bash
 git clone https://github.com/miri-whl/miri-py.git
 cd miri-py
 make setup
@@ -204,7 +223,8 @@ make setup  # One command setup with Poetry, dependencies, and git hooks
 
 ```bash
 cd your-python-project
-miri init
+miri init                    # Basic initialization
+miri init --template=advanced # Advanced template with examples
 ```
 
 This will:
@@ -216,75 +236,110 @@ This will:
 ### Validate MIRI Compliance
 
 ```bash
-miri validate
+miri validate               # Full project validation
+miri lint dist/*.whl       # Validate built packages
+miri lint package.whl --detailed --export-csv  # Detailed analysis with CSV export
 ```
 
 ### Generate Agent Metadata
 
 ```bash
-miri generate
+miri generate              # Generate all metadata files
+miri generate --force      # Overwrite existing metadata
 ```
 
 ### Quick Compliance Check
 
 ```bash
-miri check
+miri check                 # Basic compliance check
+miri doctor                # System health diagnostics
 ```
 
-## CLI Commands
-
-### `miri init`
-
-Initialize MIRI Standard in existing project.
+### Quality Analysis
 
 ```bash
-miri init                    # Basic initialization
-miri init --template=advanced --force  # Advanced template, overwrite existing
-miri init --package-name=my_pkg        # Specify package name
+miri analyze-code          # Code quality analysis
+miri quality-report        # Comprehensive quality report
 ```
 
-### `miri validate`
+## 🎯 Unified CLI Commands
 
-Validate MIRI compliance with detailed reporting.
+The `miri` command provides a unified interface with organized subcommands:
 
 ```bash
-miri validate                # Full validation
-miri validate --strict       # Strict validation rules
-miri validate --fix-auto     # Apply automatic fixes
-miri validate --output=json  # JSON output format
+miri --help  # See all available commands organized by category
 ```
 
-### `miri generate`
-
-Generate agent metadata from source code.
-
+### 📦 **Package Management**
 ```bash
-miri generate                      # Generate all metadata
-miri generate --manifest-only      # SDK manifest only
-miri generate --patterns-only      # Usage patterns only
-miri generate --from-tests         # Include test patterns
-miri generate --include-api-graph  # Generate API relationship graph
+# Initialize MIRI in existing project
+miri init                           # Basic initialization
+miri init --template=advanced       # Advanced template with examples
+miri init --force                   # Overwrite existing files
+
+# Build MIRI-enhanced packages
+miri build                          # Build with metadata generation
+miri build --miri-suffix            # Create distinctively named wheels
+miri build --validate-first         # Validate before building
 ```
 
-### `miri check`
-
-Quick compliance check for CI/CD.
-
+### 🔍 **Validation & Analysis**
 ```bash
-miri check           # Basic check
-miri check --ci      # CI-friendly output
-miri check --summary # Summary only
+# Comprehensive package validation
+miri lint package.whl               # Full 6-layer validation
+miri lint package.whl --detailed    # Rich table output with breakdown
+miri lint package.whl --export-csv  # Export analysis to CSV files
+
+# Project validation
+miri validate                       # Validate current project
+miri validate --strict              # Strict validation rules
+miri validate --output=json         # JSON output format
+
+# Quick compliance check
+miri check                          # Basic compliance check
+miri check --ci                     # CI-friendly output
 ```
 
-### `miri build`
-
-Build package with MIRI metadata.
-
+### 🤖 **Metadata Generation**
 ```bash
-miri build                 # Build with metadata generation
-miri build --validate-first # Validate before building
-miri build --wheel-only    # Build wheel only
+# Generate agent metadata from source code
+miri generate                       # Generate all metadata files
+miri generate --force               # Overwrite existing metadata
+miri generate --manifest-only       # SDK manifest only
+miri generate --patterns-only       # Usage patterns only
 ```
+
+### 📊 **Quality & Analysis**
+```bash
+# Code quality analysis
+miri analyze-code                   # Analyze code quality and structure
+miri doctor                         # System health check and diagnostics
+miri quality-report                 # Generate comprehensive quality report
+
+# Agent comparison and benchmarking
+miri compare-agents                 # Compare different AI agents' performance
+```
+
+### 🔧 **Utilities**
+```bash
+# Version and upgrade management
+miri version                        # Show version information
+miri version --detailed             # Detailed version and system info
+miri upgrade-metadata               # Upgrade metadata to latest format
+
+# Get help
+miri --help                         # Main help with command categories
+miri COMMAND --help                 # Specific command help
+```
+
+### 🎨 **Rich CLI Experience**
+
+The unified CLI provides:
+- **Categorized Commands**: Organized by function (Package, Validation, Quality, Utilities)
+- **Rich Formatting**: Beautiful tables, progress bars, and colored output
+- **Consistent Interface**: Same patterns across all commands
+- **Professional Feel**: Matches quality of major development tools
+- **Helpful Errors**: Clear error messages with suggestions and next steps
 
 ## Library Usage
 
