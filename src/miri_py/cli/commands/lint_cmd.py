@@ -1,7 +1,7 @@
 """MIRI lint command - Enhanced package validation and compliance checking."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional, Tuple
 
 import click
 from rich.panel import Panel
@@ -9,7 +9,29 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...linter.main import MIRILinter
-from ...linter.models.results import ValidationResult
+from ...linter.models.results import LinterReport
+
+
+def _is_valid_package_path(package_path: Path) -> bool:
+    """Check if the path is a valid package for linting.
+
+    Args:
+        package_path: Path to validate
+
+    Returns:
+        True if path is valid for linting
+    """
+    if package_path.is_file():
+        # Must be a wheel file
+        return package_path.suffix == ".whl"
+
+    if package_path.is_dir():
+        # Must contain pyproject.toml or setup.py
+        return (package_path / "pyproject.toml").exists() or (
+            package_path / "setup.py"
+        ).exists()
+
+    return False
 
 
 @click.command("lint")
@@ -92,11 +114,32 @@ def lint(
     miri_ctx = ctx.obj
     console = miri_ctx.console
 
+    # Validate input path
+    if not _is_valid_package_path(package_path):
+        console.print("❌ [red]Invalid package path[/red]")
+        console.print(f"Path: {package_path}")
+        console.print("\n[yellow]Expected:[/yellow]")
+        console.print("  • A .whl file")
+        console.print("  • A directory containing pyproject.toml")
+        console.print("  • A directory containing setup.py")
+        console.print("\n[cyan]Examples:[/cyan]")
+        console.print("  miri lint ./my-package.whl")
+        console.print("  miri lint ./my-package-dir")
+        return False
+
+    # Get absolute path for clearer display
+    abs_path = package_path.resolve()
+    display_path = str(abs_path)
+
+    # Truncate very long paths for display
+    if len(display_path) > 60:
+        display_path = "..." + display_path[-57:]
+
     if not miri_ctx.quiet:
         console.print(
             Panel(
                 f"🔍 [bold cyan]MIRI Package Validation[/bold cyan]\n"
-                f"Package: [green]{package_path}[/green]\n"
+                f"Package: [green]{display_path}[/green]\n"
                 f"Profile: [yellow]{profile}[/yellow]",
                 title="Validation Started",
                 border_style="cyan",
@@ -160,15 +203,15 @@ def lint(
 
 
 def display_rich_results(
-    console, result: ValidationResult, show_suggestions: bool, verbose: bool
+    console, result: LinterReport, show_suggestions: bool, verbose: bool
 ) -> None:
-    """Display validation results using Rich formatting."""
+    """Display validation results using Rich formatting with detailed tables."""
 
     # Summary panel
     summary_text = (
-        f"Overall Score: [bold green]{result.score:.1f}/100[/bold green]\n"
+        f"Overall Score: [bold green]{result.overall_score:.1f}/100[/bold green]\n"
         f"Validation Status: {'✅ PASSED' if result.is_valid else '❌ FAILED'}\n"
-        f"Issues Found: {len(result.errors)} errors, {len(result.warnings)} warnings"
+        f"Issues Found: {result.total_errors} errors, {result.total_warnings} warnings"
     )
 
     console.print(
@@ -179,71 +222,301 @@ def display_rich_results(
         )
     )
 
-    # Basic validation info (layer results not available in base ValidationResult)
-    if hasattr(result, "layer_results") and result.layer_results:
-        table = Table(show_header=True, header_style="bold magenta")
-        table.add_column("Layer", style="cyan", no_wrap=True)
-        table.add_column("Score", style="white", justify="right")
-        table.add_column("Status", style="white")
-        table.add_column("Issues", style="dim")
+    # Collect all issues with metadata for detailed tables
+    all_errors = []
+    all_warnings = []
 
-        for layer_result in result.layer_results:
-            status = "✅ PASS" if layer_result.is_valid else "❌ FAIL"
-            issues = f"{len(layer_result.errors)}E, {len(layer_result.warnings)}W"
+    # Helper function to extract issues with metadata
+    def extract_issues(layer_result, layer_name: str) -> Tuple[List[Dict], List[Dict]]:
+        errors = []
+        warnings = []
 
-            table.add_row(
-                getattr(layer_result, "validation_layer", "Unknown"),
-                f"{layer_result.score:.1f}",
-                status,
-                issues,
+        for error in getattr(layer_result, "errors", []):
+            errors.append(
+                {
+                    "message": error,
+                    "tool_type": _get_tool_type(error, layer_name),
+                    "source": _get_source(error, layer_name),
+                    "reference": _get_reference(error, layer_name),
+                }
             )
 
-        console.print("\n")
-        console.print(table)
+        for warning in getattr(layer_result, "warnings", []):
+            warnings.append(
+                {
+                    "message": warning,
+                    "tool_type": _get_tool_type(warning, layer_name),
+                    "source": _get_source(warning, layer_name),
+                    "reference": _get_reference(warning, layer_name),
+                }
+            )
 
-    # Show errors and warnings
-    if result.errors:
-        console.print("\n[bold red]❌ Errors:[/bold red]")
-        for error in result.errors:
-            console.print(f"  • {error}")
+        return errors, warnings
 
-    if result.warnings:
-        console.print("\n[bold yellow]⚠️  Warnings:[/bold yellow]")
-        for warning in result.warnings:
-            console.print(f"  • {warning}")
+    # Extract issues from all layers
+    if hasattr(result, "standard_whl_result"):
+        errors, warnings = extract_issues(result.standard_whl_result, "Standard WHL")
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
 
-    # Show suggestions if requested
+    if hasattr(result, "external_tools_result"):
+        errors, warnings = extract_issues(
+            result.external_tools_result, "External Tools"
+        )
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
+
+    if hasattr(result, "miri_compliance_result"):
+        errors, warnings = extract_issues(
+            result.miri_compliance_result, "MIRI Compliance"
+        )
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
+
+    if hasattr(result, "quality_assessment_result"):
+        errors, warnings = extract_issues(
+            result.quality_assessment_result, "Quality Assessment"
+        )
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
+
+    if hasattr(result, "best_practices_result"):
+        errors, warnings = extract_issues(
+            result.best_practices_result, "Best Practices"
+        )
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
+
+    if hasattr(result, "changelog_result"):
+        errors, warnings = extract_issues(result.changelog_result, "Changelog")
+        all_errors.extend(errors)
+        all_warnings.extend(warnings)
+
+    # Display errors table
+    if all_errors:
+        console.print(f"\n❌ [bold red]{len(all_errors)} errors found[/bold red]")
+        console.print("\n[bold red]🔥 ERRORS FOUND[/bold red]", justify="center")
+
+        error_table = Table(
+            show_header=True, header_style="bold red", expand=True, min_width=100
+        )
+        error_table.add_column("#", style="dim", width=3, justify="right")
+        error_table.add_column("Tool", style="cyan", width=8)
+        error_table.add_column("Source", style="yellow", width=14)
+        error_table.add_column("Reference", style="blue", width=20)
+        error_table.add_column(
+            "Error Description", style="white", min_width=40, ratio=3
+        )
+
+        for i, error in enumerate(all_errors, 1):
+            error_table.add_row(
+                str(i),
+                error["tool_type"],
+                error["source"],
+                error["reference"],
+                error["message"],
+            )
+
+        console.print(error_table)
+
+    # Display warnings table
+    if all_warnings:
+        console.print(
+            f"\n⚠️  [bold yellow]{len(all_warnings)} warnings found[/bold yellow]"
+        )
+        console.print(
+            "\n[bold yellow]⚠️  WARNINGS FOUND[/bold yellow]", justify="center"
+        )
+
+        warning_table = Table(
+            show_header=True, header_style="bold yellow", expand=True, min_width=100
+        )
+        warning_table.add_column("#", style="dim", width=3, justify="right")
+        warning_table.add_column("Tool", style="cyan", width=8)
+        warning_table.add_column("Source", style="yellow", width=14)
+        warning_table.add_column("Reference", style="blue", width=20)
+        warning_table.add_column(
+            "Warning Description", style="white", min_width=40, ratio=3
+        )
+
+        for i, warning in enumerate(all_warnings, 1):
+            warning_table.add_row(
+                str(i),
+                warning["tool_type"],
+                warning["source"],
+                warning["reference"],
+                warning["message"],
+            )
+
+        console.print(warning_table)
+
+    # Display suggestions table
     if show_suggestions and result.suggestions:
-        console.print("\n[bold cyan]💡 Suggestions:[/bold cyan]")
-        for suggestion in result.suggestions:
-            console.print(f"  • {suggestion}")
+        console.print(
+            f"\n💡 [bold cyan]{len(result.suggestions)} suggestions available[/bold cyan]"
+        )
+        console.print(
+            "\n[bold cyan]💡 IMPROVEMENT SUGGESTIONS[/bold cyan]", justify="center"
+        )
 
-    # Verbose output
-    if verbose and hasattr(result, "detailed_results"):
-        console.print("\n[bold]📋 Detailed Results:[/bold]")
-        # Add detailed results display here
-        pass
+        suggestion_table = Table(show_header=True, header_style="bold cyan")
+        suggestion_table.add_column("#", style="dim", width=6, justify="right")
+        suggestion_table.add_column("Priority", style="magenta", width=14)
+        suggestion_table.add_column("Suggestion", style="white")
+
+        for i, suggestion in enumerate(result.suggestions, 1):
+            priority = _get_suggestion_priority(suggestion)
+            suggestion_table.add_row(str(i), priority, suggestion)
+
+        console.print(suggestion_table)
 
 
-def save_json_results(result: ValidationResult, output_path: Path) -> None:
+def _get_tool_type(message: str, layer_name: str) -> str:
+    """Determine tool type from message and layer."""
+    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
+        return "MIRI"
+    elif "[PEP" in message:
+        return "Standard"
+    elif any(
+        tool in message.lower()
+        for tool in [
+            "bandit",
+            "safety",
+            "mypy",
+            "flake8",
+            "black",
+            "isort",
+            "twine",
+            "check-wheel",
+            "pyroma",
+        ]
+    ):
+        return "Third-party"
+    elif layer_name == "Standard WHL":
+        return "Standard"
+    elif layer_name == "MIRI Compliance":
+        return "MIRI"
+    else:
+        return "Third-party"
+
+
+def _get_source(message: str, layer_name: str) -> str:
+    """Extract source tool/rule from message."""
+    if "[MIRI-" in message:
+        # Extract MIRI rule ID
+        import re
+
+        match = re.search(r"\[MIRI-[A-Z]+-\d+\]", message)
+        if match:
+            return match.group(0).replace("[", "").replace("]", "")
+    elif "[FILE-" in message or "[STRUCT-" in message:
+        # Extract MIRI rule ID
+        import re
+
+        match = re.search(r"\[([A-Z]+-\d+)\]", message)
+        if match:
+            return f"MIRI {match.group(1)}"
+    elif "[PEP" in message:
+        # Extract PEP reference
+        import re
+
+        match = re.search(r"\[PEP(\d+)", message)
+        if match:
+            return f"PEP {match.group(1)}"
+    elif "bandit" in message.lower():
+        return "bandit"
+    elif "safety" in message.lower():
+        return "safety"
+    elif "mypy" in message.lower():
+        return "mypy"
+    elif "check-wheel" in message.lower():
+        return "check-wheel-contents"
+    elif "twine" in message.lower():
+        return "twine check"
+    elif "pyroma" in message.lower():
+        return "pyroma"
+    elif layer_name == "Standard WHL":
+        return "WHL Standard"
+    elif layer_name == "Changelog":
+        return "MIRI Changelog"
+    else:
+        return layer_name
+
+
+def _get_reference(message: str, layer_name: str) -> str:
+    """Get reference URL for the issue."""
+    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
+        return "miri-standard.org/rules"
+    elif "[PEP" in message:
+        import re
+
+        match = re.search(r"\[PEP(\d+)", message)
+        if match:
+            return f"peps.python.org/pep-{match.group(1).zfill(4)}"
+        return "peps.python.org"
+    elif "bandit" in message.lower():
+        return "bandit.readthedocs.io"
+    elif "safety" in message.lower():
+        return "pyup.io/safety"
+    elif "mypy" in message.lower():
+        return "mypy.readthedocs.io"
+    elif "check-wheel" in message.lower():
+        return "peps.python.org/pep-0427"
+    elif "twine" in message.lower():
+        return "twine.readthedocs.io"
+    elif "pyroma" in message.lower():
+        return "github.com/regebro/pyroma"
+    elif layer_name == "Standard WHL":
+        return "peps.python.org/pep-0427"
+    elif layer_name == "Changelog":
+        return "miri-standard.org/changelog"
+    else:
+        return "miri-standard.org"
+
+
+def _get_suggestion_priority(suggestion: str) -> str:
+    """Determine priority level for suggestion."""
+    if any(
+        word in suggestion.lower()
+        for word in ["critical", "missing", "required", "error"]
+    ):
+        return "CRITICAL"
+    elif any(
+        word in suggestion.lower() for word in ["important", "recommended", "should"]
+    ):
+        return "HIGH"
+    elif any(word in suggestion.lower() for word in ["consider", "improve", "enhance"]):
+        return "MEDIUM"
+    else:
+        return "LOW"
+
+
+def save_json_results(result: LinterReport, output_path: Path) -> None:
     """Save validation results to JSON file."""
     import json
 
     # Convert result to JSON-serializable format
     result_data = {
-        "score": result.score,
+        "score": result.overall_score,
         "is_valid": result.is_valid,
-        "errors": result.errors,
-        "warnings": result.warnings,
-        "suggestions": result.suggestions,
-        "metadata": result.metadata,
+        "total_errors": result.total_errors,
+        "total_warnings": result.total_warnings,
+        "compliance_level": result.compliance_level.value,
+        "timestamp": result.timestamp.isoformat(),
+        "package_info": {
+            "name": result.package_info.name,
+            "version": result.package_info.version,
+            "path": str(result.package_info.path),
+            "package_type": result.package_info.package_type.value,
+            "size_bytes": result.package_info.size_bytes,
+        },
     }
 
     with output_path.open("w") as f:
         json.dump(result_data, f, indent=2, ensure_ascii=False)
 
 
-def save_csv_results(result: ValidationResult, output_path: Path) -> None:
+def save_csv_results(result: LinterReport, output_path: Path) -> None:
     """Save validation results to CSV file."""
     import csv
 
@@ -256,16 +529,16 @@ def save_csv_results(result: ValidationResult, output_path: Path) -> None:
         # Main result
         writer.writerow(
             [
-                f"{result.score:.1f}",
+                f"{result.overall_score:.1f}",
                 "PASS" if result.is_valid else "FAIL",
-                len(result.errors),
-                len(result.warnings),
-                len(result.suggestions),
+                result.total_errors,
+                result.total_warnings,
+                0,  # TODO: Add total suggestions property to LinterReport
             ]
         )
 
 
-def determine_success(result: ValidationResult, fail_on: str) -> bool:
+def determine_success(result: LinterReport, fail_on: str) -> bool:
     """Determine if validation should be considered successful."""
     if fail_on == "error":
         return len(result.errors) == 0

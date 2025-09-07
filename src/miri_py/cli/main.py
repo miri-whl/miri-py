@@ -224,7 +224,7 @@ except ImportError:
 # Error handling
 @miri.result_callback()
 @click.pass_context
-def handle_result(ctx: click.Context, result: Any) -> None:
+def handle_result(ctx: click.Context, result: Any, **kwargs) -> None:
     """Handle command results and provide consistent error reporting."""
     miri_ctx = ctx.obj
 

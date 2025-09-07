@@ -1,0 +1,368 @@
+"""Code style analysis using flake8, black, and isort."""
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List
+
+from .base import AnalysisResult, BaseAnalyzer
+
+
+class StyleAnalyzer(BaseAnalyzer):
+    """Analyzer for code style using flake8, black, and isort.
+
+    Replaces placeholder PEP 8 compliance values with real measurements
+    by running style checking tools on the package source code.
+    """
+
+    @property
+    def tool_name(self) -> str:
+        return "style-tools"
+
+    @property
+    def required_commands(self) -> List[str]:
+        return ["flake8"]  # Minimum requirement
+
+    def get_installation_instructions(self) -> str:
+        return "Install style tools: pip install flake8 black isort"
+
+    def analyze(self, package_path: Path) -> AnalysisResult:
+        """Analyze code style for the package.
+
+        Args:
+            package_path: Path to package directory or wheel file
+
+        Returns:
+            AnalysisResult with style metrics
+        """
+        if not self.is_available():
+            return self.create_error_result(
+                f"Style tools not available. {self.get_installation_instructions()}"
+            )
+
+        try:
+            # Handle wheel files vs source directories
+            if package_path.is_file() and package_path.suffix == ".whl":
+                return self._analyze_wheel_style(package_path)
+            else:
+                return self._analyze_source_style(package_path)
+
+        except Exception as e:
+            return self.create_error_result(f"Style analysis failed: {e}")
+
+    def _analyze_source_style(self, package_path: Path) -> AnalysisResult:
+        """Analyze style for a source directory.
+
+        Args:
+            package_path: Path to source directory
+
+        Returns:
+            AnalysisResult with style metrics
+        """
+        # Find Python files to analyze
+        python_files = self._find_python_files(package_path)
+
+        if not python_files:
+            return self.create_success_result(
+                {
+                    "pep8_compliance": 100.0,
+                    "total_files": 0,
+                    "files_with_issues": 0,
+                    "total_issues": 0,
+                    "flake8_score": 100.0,
+                    "black_compliance": 100.0,
+                    "isort_compliance": 100.0,
+                    "note": "No Python files found",
+                }
+            )
+
+        # Run style analysis tools
+        flake8_result = self._run_flake8_analysis(package_path, python_files)
+        black_result = self._run_black_analysis(package_path, python_files)
+        isort_result = self._run_isort_analysis(package_path, python_files)
+
+        # Combine results
+        total_issues = flake8_result.get("total_issues", 0)
+        total_files = len(python_files)
+        files_with_issues = flake8_result.get("files_with_issues", 0)
+
+        # Calculate overall PEP 8 compliance score
+        if total_files > 0:
+            # Base score on files without issues
+            file_compliance = ((total_files - files_with_issues) / total_files) * 100
+
+            # Adjust based on issue density
+            if total_issues > 0:
+                issue_penalty = min(
+                    total_issues / total_files * 10, 50
+                )  # Max 50% penalty
+                pep8_compliance = max(file_compliance - issue_penalty, 0)
+            else:
+                pep8_compliance = file_compliance
+        else:
+            pep8_compliance = 100.0
+
+        return self.create_success_result(
+            {
+                "pep8_compliance": round(pep8_compliance, 1),
+                "total_files": total_files,
+                "files_with_issues": files_with_issues,
+                "total_issues": total_issues,
+                "flake8_score": flake8_result.get("score", 100.0),
+                "black_compliance": black_result.get("compliance", 100.0),
+                "isort_compliance": isort_result.get("compliance", 100.0),
+                "flake8_details": flake8_result,
+                "black_details": black_result,
+                "isort_details": isort_result,
+            }
+        )
+
+    def _analyze_wheel_style(self, wheel_path: Path) -> AnalysisResult:
+        """Analyze style for a wheel file.
+
+        For wheel files, we can't analyze source code style directly.
+
+        Args:
+            wheel_path: Path to wheel file
+
+        Returns:
+            AnalysisResult with limited style metrics
+        """
+        return self.create_success_result(
+            {
+                "pep8_compliance": None,  # Cannot measure from wheel
+                "total_files": None,
+                "files_with_issues": None,
+                "total_issues": None,
+                "flake8_score": None,
+                "black_compliance": None,
+                "isort_compliance": None,
+                "wheel_analysis": True,
+                "note": "Style analysis requires source code",
+            }
+        )
+
+    def _find_python_files(self, package_path: Path) -> List[Path]:
+        """Find Python files to analyze.
+
+        Args:
+            package_path: Path to search for Python files
+
+        Returns:
+            List of Python file paths
+        """
+        python_files = []
+
+        # Find all .py files, excluding common non-source directories
+        exclude_dirs = {
+            "__pycache__",
+            ".git",
+            ".tox",
+            ".pytest_cache",
+            "build",
+            "dist",
+            ".eggs",
+            "*.egg-info",
+        }
+
+        for py_file in package_path.rglob("*.py"):
+            # Skip files in excluded directories
+            if any(excluded in py_file.parts for excluded in exclude_dirs):
+                continue
+            python_files.append(py_file)
+
+        return python_files
+
+    def _run_flake8_analysis(
+        self, package_path: Path, python_files: List[Path]
+    ) -> Dict[str, Any]:
+        """Run flake8 analysis.
+
+        Args:
+            package_path: Base package path
+            python_files: List of Python files to analyze
+
+        Returns:
+            Dictionary with flake8 results
+        """
+        try:
+            # Run flake8 with JSON output if available
+            cmd = ["flake8", "--format=json"] + [str(f) for f in python_files]
+
+            result = self.run_command(cmd, cwd=package_path, timeout=60)
+
+            if result.returncode == 0:
+                # No issues found
+                return {
+                    "score": 100.0,
+                    "total_issues": 0,
+                    "files_with_issues": 0,
+                    "issues": [],
+                }
+            else:
+                # Parse flake8 output
+                issues = []
+                files_with_issues = set()
+
+                # Try to parse JSON output
+                try:
+                    if result.stdout.strip():
+                        issues_data = json.loads(result.stdout)
+                        for issue in issues_data:
+                            issues.append(issue)
+                            files_with_issues.add(issue.get("filename", ""))
+                except json.JSONDecodeError:
+                    # Fall back to parsing text output
+                    for line in result.stdout.split("\n"):
+                        if line.strip() and ":" in line:
+                            parts = line.split(":", 3)
+                            if len(parts) >= 4:
+                                filename = parts[0]
+                                files_with_issues.add(filename)
+                                issues.append(
+                                    {
+                                        "filename": filename,
+                                        "line": parts[1],
+                                        "column": parts[2],
+                                        "message": parts[3].strip(),
+                                    }
+                                )
+
+                total_issues = len(issues)
+                files_with_issues_count = len(files_with_issues)
+
+                # Calculate score based on issue density
+                if len(python_files) > 0:
+                    issue_ratio = total_issues / len(python_files)
+                    score = max(
+                        100 - (issue_ratio * 10), 0
+                    )  # 10 points per issue per file
+                else:
+                    score = 100.0
+
+                return {
+                    "score": round(score, 1),
+                    "total_issues": total_issues,
+                    "files_with_issues": files_with_issues_count,
+                    "issues": issues[:50],  # Limit to first 50 issues
+                }
+
+        except Exception as e:
+            self.logger.warning(f"Flake8 analysis failed: {e}")
+            return {
+                "score": 0.0,
+                "total_issues": 0,
+                "files_with_issues": 0,
+                "issues": [],
+                "error": str(e),
+            }
+
+    def _run_black_analysis(
+        self, package_path: Path, python_files: List[Path]
+    ) -> Dict[str, Any]:
+        """Run black formatting check.
+
+        Args:
+            package_path: Base package path
+            python_files: List of Python files to analyze
+
+        Returns:
+            Dictionary with black results
+        """
+        try:
+            # Check if black is available
+            if not self._has_black():
+                return {"compliance": None, "note": "black not available"}
+
+            # Run black --check
+            cmd = ["black", "--check", "--diff"] + [str(f) for f in python_files]
+
+            result = self.run_command(cmd, cwd=package_path, timeout=60)
+
+            if result.returncode == 0:
+                # All files are properly formatted
+                return {
+                    "compliance": 100.0,
+                    "files_needing_format": 0,
+                    "total_files": len(python_files),
+                }
+            else:
+                # Count files that need formatting
+                files_needing_format = result.stdout.count("would reformat")
+                compliance = (
+                    (len(python_files) - files_needing_format) / len(python_files)
+                ) * 100
+
+                return {
+                    "compliance": round(compliance, 1),
+                    "files_needing_format": files_needing_format,
+                    "total_files": len(python_files),
+                    "diff_output": result.stdout[:1000],  # First 1000 chars of diff
+                }
+
+        except Exception as e:
+            self.logger.warning(f"Black analysis failed: {e}")
+            return {"compliance": None, "error": str(e)}
+
+    def _run_isort_analysis(
+        self, package_path: Path, python_files: List[Path]
+    ) -> Dict[str, Any]:
+        """Run isort import sorting check.
+
+        Args:
+            package_path: Base package path
+            python_files: List of Python files to analyze
+
+        Returns:
+            Dictionary with isort results
+        """
+        try:
+            # Check if isort is available
+            if not self._has_isort():
+                return {"compliance": None, "note": "isort not available"}
+
+            # Run isort --check-only
+            cmd = ["isort", "--check-only", "--diff"] + [str(f) for f in python_files]
+
+            result = self.run_command(cmd, cwd=package_path, timeout=60)
+
+            if result.returncode == 0:
+                # All imports are properly sorted
+                return {
+                    "compliance": 100.0,
+                    "files_needing_sort": 0,
+                    "total_files": len(python_files),
+                }
+            else:
+                # Count files that need sorting
+                files_needing_sort = result.stderr.count("ERROR:")
+                compliance = (
+                    (len(python_files) - files_needing_sort) / len(python_files)
+                ) * 100
+
+                return {
+                    "compliance": round(compliance, 1),
+                    "files_needing_sort": files_needing_sort,
+                    "total_files": len(python_files),
+                    "diff_output": result.stderr[:1000],  # First 1000 chars of diff
+                }
+
+        except Exception as e:
+            self.logger.warning(f"Isort analysis failed: {e}")
+            return {"compliance": None, "error": str(e)}
+
+    def _has_black(self) -> bool:
+        """Check if black is available."""
+        try:
+            result = self.run_command(["black", "--version"], timeout=10)
+            return result.returncode == 0
+        except:
+            return False
+
+    def _has_isort(self) -> bool:
+        """Check if isort is available."""
+        try:
+            result = self.run_command(["isort", "--version"], timeout=10)
+            return result.returncode == 0
+        except:
+            return False

@@ -1,5 +1,10 @@
-[
-  {
+{
+  "name": "OpenAPI Specification Rules",
+  "description": "MIRI validation rules for OpenAPI specifications and API documentation",
+  "version": "0.2.0",
+  "category": "miri",
+  "rules": [
+    {
     "id": "MIRI-OPENAPI-001",
     "name": "OpenAPI Specification Presence",
     "category": "api_documentation",
@@ -87,4 +92,5 @@
     "reference_url": "https://tools.ietf.org/html/rfc7807",
     "miri_version": "0.2.0"
   }
-]
+  ]
+}

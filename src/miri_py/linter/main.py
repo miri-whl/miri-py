@@ -322,6 +322,38 @@ class MIRILinter:
 
         return report
 
+    def lint_package(
+        self,
+        package_path: Path,
+        scoring_method: Optional[str] = None,
+        wheel_mode: str = "auto",
+        download_wheel: bool = False,
+        wheel_cache_dir: Optional[Path] = None,
+        **kwargs,
+    ) -> LinterReport:
+        """Lint a Python package or wheel file (alias for validate).
+
+        This method provides backward compatibility for CLI commands.
+
+        Args:
+            package_path: Path to package file (.whl) or source directory
+            scoring_method: Optional scoring method override
+            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            download_wheel: Whether to download wheel if not found locally
+            wheel_cache_dir: Optional cache directory for downloaded wheels
+            **kwargs: Additional arguments (ignored for compatibility)
+
+        Returns:
+            LinterReport with validation results
+        """
+        return self.validate(
+            package_path=package_path,
+            scoring_method=scoring_method,
+            wheel_mode=wheel_mode,
+            download_wheel=download_wheel,
+            wheel_cache_dir=wheel_cache_dir,
+        )
+
     def validate_directory(self, directory_path: Path) -> LinterReport:
         """Validate a source directory (not a built wheel).
 

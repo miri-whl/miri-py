@@ -397,6 +397,42 @@ class LinterReport(BaseModel):
             + len(self.changelog_result.warnings)
         )
 
+    @property
+    def errors(self) -> List[str]:
+        """Get all errors across all layers."""
+        all_errors = []
+        all_errors.extend(self.standard_whl_result.errors)
+        all_errors.extend(self.external_tools_result.errors)
+        all_errors.extend(self.miri_compliance_result.errors)
+        all_errors.extend(self.quality_assessment_result.errors)
+        all_errors.extend(self.best_practices_result.errors)
+        all_errors.extend(self.changelog_result.errors)
+        return all_errors
+
+    @property
+    def warnings(self) -> List[str]:
+        """Get all warnings across all layers."""
+        all_warnings = []
+        all_warnings.extend(self.standard_whl_result.warnings)
+        all_warnings.extend(self.external_tools_result.warnings)
+        all_warnings.extend(self.miri_compliance_result.warnings)
+        all_warnings.extend(self.quality_assessment_result.warnings)
+        all_warnings.extend(self.best_practices_result.warnings)
+        all_warnings.extend(self.changelog_result.warnings)
+        return all_warnings
+
+    @property
+    def suggestions(self) -> List[str]:
+        """Get all suggestions across all layers."""
+        all_suggestions = []
+        all_suggestions.extend(self.standard_whl_result.suggestions)
+        all_suggestions.extend(self.external_tools_result.suggestions)
+        all_suggestions.extend(self.miri_compliance_result.suggestions)
+        all_suggestions.extend(self.quality_assessment_result.suggestions)
+        all_suggestions.extend(self.best_practices_result.suggestions)
+        all_suggestions.extend(self.changelog_result.suggestions)
+        return all_suggestions
+
     def calculate_overall_score(self, scoring_method: Optional[str] = None) -> float:
         """Calculate overall score using configurable scoring methodology.
 
