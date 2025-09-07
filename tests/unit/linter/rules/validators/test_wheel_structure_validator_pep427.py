@@ -124,7 +124,8 @@ class TestWheelStructureValidatorPEP427:
         # Mock script file content with invalid shebang
         mock_file = MagicMock()
         mock_file.readline.return_value = b"#!/usr/bin/env python3\n"
-        mock_zip.open.return_value = mock_file
+        mock_zip.open.return_value.__enter__.return_value = mock_file
+        mock_zip.open.return_value.__exit__.return_value = None
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
         config = {
@@ -301,7 +302,9 @@ class TestWheelStructureValidatorPEP427:
         mock_zip = MagicMock()
         mock_zip.namelist.return_value = [
             "package/__init__.py",
+            "package-1.0.0.dist-info/",
             "package-1.0.0.dist-info/METADATA",
+            "another-1.0.0.dist-info/",
             "another-1.0.0.dist-info/METADATA",
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
@@ -545,6 +548,7 @@ class TestWheelStructureValidatorPEP427Integration:
             zf.writestr("test_package-1.0.0.data/data/examples/demo.py", "# Demo code")
             
             # .dist-info directory
+            zf.writestr("test_package-1.0.0.dist-info/", "")  # Directory entry
             zf.writestr("test_package-1.0.0.dist-info/METADATA", "Name: test-package\nVersion: 1.0.0")
             zf.writestr("test_package-1.0.0.dist-info/WHEEL", "Wheel-Version: 1.0")
             # Missing RECORD file intentionally
