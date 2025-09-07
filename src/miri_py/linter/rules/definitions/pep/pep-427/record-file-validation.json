@@ -1,0 +1,99 @@
+{
+  "name": "RECORD File Content Validation Rules",
+  "description": "Validation rules for RECORD file contents and .data directory tracking according to PEP 427",
+  "version": "1.0",
+  "category": "pep",
+  "pep_reference": "PEP 427",
+  "rules": [
+    {
+      "code": "PEP427-060",
+      "name": "RECORD File Data Directory Tracking",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The RECORD file",
+      "pep_url": "https://peps.python.org/pep-0427/#the-record-file",
+      "short_message": "RECORD file missing .data directory entries",
+      "long_message": "The RECORD file does not contain entries for files in the .data directory. According to PEP 427, all files in the wheel must be listed in RECORD with their checksums.",
+      "fix_message": "Ensure all .data directory files are listed in the RECORD file with proper SHA-256 checksums",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "record", "data-directory", "integrity"],
+      "implementation": {
+        "check_type": "record_data_tracking",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-061",
+      "name": "RECORD File Completeness",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The RECORD file",
+      "pep_url": "https://peps.python.org/pep-0427/#the-record-file",
+      "short_message": "RECORD file missing wheel file entries",
+      "long_message": "The RECORD file is missing entries for files present in the wheel. All files except the RECORD file itself must be listed with their checksums.",
+      "fix_message": "Ensure RECORD file contains entries for all wheel files with proper SHA-256 checksums",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "record", "completeness", "integrity"],
+      "implementation": {
+        "check_type": "record_completeness",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-062",
+      "name": "RECORD File Format Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The RECORD file",
+      "pep_url": "https://peps.python.org/pep-0427/#the-record-file",
+      "short_message": "RECORD file format is invalid",
+      "long_message": "The RECORD file does not follow the correct CSV format. Each line should contain: path,hash,size where hash is 'sha256=base64_encoded_hash' and size is the file size in bytes.",
+      "fix_message": "Ensure RECORD file follows CSV format: path,sha256=hash,size",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "record", "format", "csv"],
+      "implementation": {
+        "check_type": "record_format_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-063",
+      "name": "RECORD File Data Directory Metadata",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The RECORD file",
+      "pep_url": "https://peps.python.org/pep-0427/#the-record-file",
+      "short_message": "RECORD indicates .data directory presence",
+      "long_message": "The RECORD file contains entries for .data directory files, indicating this wheel uses PEP 427 .data directory for system-level file installation.",
+      "fix_message": "This is informational - .data directory files are properly tracked in RECORD",
+      "severity": "info",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "record", "data-directory", "metadata"],
+      "implementation": {
+        "check_type": "record_data_metadata",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-064",
+      "name": "RECORD File Checksum Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The RECORD file",
+      "pep_url": "https://peps.python.org/pep-0427/#the-record-file",
+      "short_message": "RECORD file contains invalid checksums",
+      "long_message": "Some entries in the RECORD file have invalid or missing SHA-256 checksums. This affects wheel integrity verification during installation.",
+      "fix_message": "Ensure all RECORD entries have valid sha256=base64_hash checksums",
+      "severity": "warning",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "record", "checksum", "integrity"],
+      "implementation": {
+        "check_type": "record_checksum_validation",
+        "validator": "wheel_structure"
+      }
+    }
+  ]
+}

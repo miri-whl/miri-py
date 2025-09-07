@@ -1,0 +1,135 @@
+{
+  "name": "PEP 427 Complete Dist-Info Validation",
+  "description": "Comprehensive validation rules for wheel .dist-info directory according to PEP 427",
+  "version": "1.0",
+  "category": "pep",
+  "pep_reference": "PEP 427",
+  "rules": [
+    {
+      "code": "PEP427-040",
+      "name": "RECORD File Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Missing or invalid RECORD file",
+      "long_message": "The RECORD file in .dist-info directory is missing or contains invalid entries. RECORD must list all files in the wheel with their checksums for integrity verification.",
+      "fix_message": "Ensure RECORD file exists and contains valid entries for all wheel files with proper SHA-256 checksums",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "record", "integrity"],
+      "implementation": {
+        "check_type": "record_file_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-041",
+      "name": "INSTALLER File Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Missing INSTALLER file",
+      "long_message": "The INSTALLER file in .dist-info directory identifies the tool used to install the package. While optional in wheels, it's recommended for tracking installation provenance.",
+      "fix_message": "Consider adding an INSTALLER file to identify the installation tool",
+      "severity": "info",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "installer", "optional"],
+      "implementation": {
+        "check_type": "installer_file_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-042",
+      "name": "REQUESTED File Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Invalid REQUESTED file",
+      "long_message": "The REQUESTED file in .dist-info directory indicates the package was explicitly requested by the user. If present, it should be empty or contain installation metadata.",
+      "fix_message": "Ensure REQUESTED file is properly formatted if present",
+      "severity": "info",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "requested", "optional"],
+      "implementation": {
+        "check_type": "requested_file_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-043",
+      "name": "Entry Points File Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Invalid entry_points.txt file",
+      "long_message": "The entry_points.txt file in .dist-info directory contains invalid entry point definitions. Entry points must follow the correct format for console scripts, GUI scripts, and plugin discovery.",
+      "fix_message": "Ensure entry_points.txt follows the correct INI format with valid entry point definitions",
+      "severity": "warning",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "entry-points", "scripts"],
+      "implementation": {
+        "check_type": "entry_points_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-044",
+      "name": "Top Level File Validation",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Missing or invalid top_level.txt",
+      "long_message": "The top_level.txt file in .dist-info directory should list all top-level packages and modules installed by this wheel. This helps with import conflict detection.",
+      "fix_message": "Ensure top_level.txt exists and lists all top-level packages/modules",
+      "severity": "warning",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "top-level", "imports"],
+      "implementation": {
+        "check_type": "top_level_validation",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-045",
+      "name": "Dist-Info Directory Naming",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Incorrect .dist-info directory naming",
+      "long_message": "The .dist-info directory must be named exactly '{distribution}-{version}.dist-info' to match the wheel's distribution name and version.",
+      "fix_message": "Rename .dist-info directory to match wheel filename: {distribution}-{version}.dist-info",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "naming", "structure"],
+      "implementation": {
+        "check_type": "dist_info_naming",
+        "validator": "wheel_structure"
+      }
+    },
+    {
+      "code": "PEP427-046",
+      "name": "Multiple Dist-Info Directories",
+      "category": "wheel",
+      "pep_reference": "PEP 427",
+      "pep_section": "The .dist-info directory",
+      "pep_url": "https://peps.python.org/pep-0427/#the-dist-info-directory",
+      "short_message": "Multiple .dist-info directories found",
+      "long_message": "The wheel contains multiple .dist-info directories. Each wheel must contain exactly one .dist-info directory containing package metadata.",
+      "fix_message": "Ensure wheel contains exactly one .dist-info directory",
+      "severity": "error",
+      "applies_to": ["wheel"],
+      "tags": ["pep427", "dist-info", "structure", "duplicate"],
+      "implementation": {
+        "check_type": "multiple_dist_info",
+        "validator": "wheel_structure"
+      }
+    }
+  ]
+}
