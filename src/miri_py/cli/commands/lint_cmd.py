@@ -298,14 +298,14 @@ def display_rich_results(
         console.print("\n[bold red]🔥 ERRORS FOUND[/bold red]", justify="center")
 
         error_table = Table(
-            show_header=True, header_style="bold red", expand=True, min_width=100
+            show_header=True, header_style="bold red", expand=True, width=140
         )
-        error_table.add_column("#", style="dim", width=3, justify="right")
+        error_table.add_column("#", style="dim", width=2, justify="right")
         error_table.add_column("Tool", style="cyan", width=8)
-        error_table.add_column("Source", style="yellow", width=14)
-        error_table.add_column("Reference", style="blue", width=20)
+        error_table.add_column("Source", style="yellow", width=12)
+        error_table.add_column("Reference", style="blue", width=18)
         error_table.add_column(
-            "Error Description", style="white", min_width=40, ratio=3
+            "Error Description", style="white", min_width=80, no_wrap=False
         )
 
         for i, error in enumerate(all_errors, 1):
@@ -329,14 +329,14 @@ def display_rich_results(
         )
 
         warning_table = Table(
-            show_header=True, header_style="bold yellow", expand=True, min_width=100
+            show_header=True, header_style="bold yellow", expand=True, width=140
         )
-        warning_table.add_column("#", style="dim", width=3, justify="right")
+        warning_table.add_column("#", style="dim", width=2, justify="right")
         warning_table.add_column("Tool", style="cyan", width=8)
-        warning_table.add_column("Source", style="yellow", width=14)
-        warning_table.add_column("Reference", style="blue", width=20)
+        warning_table.add_column("Source", style="yellow", width=12)
+        warning_table.add_column("Reference", style="blue", width=18)
         warning_table.add_column(
-            "Warning Description", style="white", min_width=40, ratio=3
+            "Warning Description", style="white", min_width=80, no_wrap=False
         )
 
         for i, warning in enumerate(all_warnings, 1):
