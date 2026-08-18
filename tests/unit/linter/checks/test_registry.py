@@ -1,0 +1,112 @@
+"""Unit tests for the vendored check-definition registry."""
+
+import pytest
+
+from miri_py.linter.checks import (
+    CheckRegistry,
+    CheckRegistryError,
+    CheckStatus,
+    Level,
+    Severity,
+    get_registry,
+)
+from miri_py.linter.checks.constants import (
+    EXPECTED_ACTIVE_CHECKS,
+    EXPECTED_TOTAL_WEIGHT,
+)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestCheckRegistryLoad:
+    """Loading the vendored mirror and its invariants."""
+
+    def test_loads_expected_number_of_checks(self, registry: CheckRegistry):
+        """The mirror carries exactly the checklist's 40 active checks."""
+        assert len(registry) == EXPECTED_ACTIVE_CHECKS
+        assert len(registry.active()) == EXPECTED_ACTIVE_CHECKS
+
+    def test_active_weights_sum_to_total(self, registry: CheckRegistry):
+        """Active check weights sum to exactly 100 points."""
+        assert registry.total_active_weight() == EXPECTED_TOTAL_WEIGHT
+
+    def test_invariants_hold(self, registry: CheckRegistry):
+        """The loaded mirror passes all checklist invariants."""
+        assert registry.verify_invariants() == []
+
+    def test_all_ids_are_python_namespace(self, registry: CheckRegistry):
+        """Every vendored check targets python-wheel with a MIRI-PY id."""
+        for check in registry:
+            assert check.id.startswith("MIRI-PY-")
+            assert check.target == "python-wheel"
+
+    def test_get_registry_returns_singleton(self):
+        """get_registry returns one process-wide instance."""
+        assert get_registry() is get_registry()
+
+
+@pytest.mark.unit
+class TestCheckLookup:
+    """Lookup semantics of the registry."""
+
+    def test_lookup_by_stable_id(self, registry: CheckRegistry):
+        """A definition is retrievable by its stable MIRI-PY id."""
+        check = registry.get("MIRI-PY-015")
+        assert check.name == "Examples runnable"
+        assert check.level is Level.MUST
+        assert check.weight == 3
+        assert check.status is CheckStatus.ACTIVE
+
+    def test_committee_severity_is_authoritative(self, registry: CheckRegistry):
+        """Severity and violation unit come from the committee definition."""
+        # The Wheel A/B worked example depends on exactly this assignment:
+        # MIRI-PY-015 is MEDIUM per failing example.
+        check = registry.get("MIRI-PY-015")
+        assert check.severity.default is Severity.MEDIUM
+        assert check.severity.default.numeric == 3
+        assert "each example" in check.severity.violation_unit
+
+    def test_unknown_id_raises(self, registry: CheckRegistry):
+        """Looking up an unknown id raises CheckRegistryError."""
+        with pytest.raises(CheckRegistryError, match="unknown check id"):
+            registry.get("MIRI-PY-999")
+
+    def test_contains(self, registry: CheckRegistry):
+        """Membership works for python ids and rejects other namespaces."""
+        assert "MIRI-PY-001" in registry
+        assert "MIRI-CLI-001" not in registry
+
+    def test_conditional_checks_flagged(self, registry: CheckRegistry):
+        """Conditional checks are flagged per the checklist."""
+        # 009 (migration guide), 024/025 (SBOM) are conditional per the checklist.
+        assert registry.get("MIRI-PY-009").conditional is True
+        assert registry.get("MIRI-PY-024").conditional is True
+        assert registry.get("MIRI-PY-001").conditional is False
+
+
+@pytest.mark.unit
+class TestProvenance:
+    """Provenance record contents."""
+
+    def test_provenance_is_populated(self, registry: CheckRegistry):
+        """The provenance record identifies the pinned upstream state."""
+        provenance = registry.provenance
+        assert provenance.upstream_repo == "miri-whl/miri-standard"
+        assert len(provenance.commit_sha) == 40
+        assert provenance.check_count == EXPECTED_ACTIVE_CHECKS
+        assert provenance.checklist_version
+        assert len(provenance.content_sha256) == 64
+
+
+@pytest.mark.unit
+class TestSeverityNumeric:
+    """Severity numeric mapping."""
+
+    def test_numeric_values_match_standard(self):
+        """Severity numeric values are 1-5 in standard order."""
+        assert [severity.numeric for severity in Severity] == [1, 2, 3, 4, 5]

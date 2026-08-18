@@ -44,8 +44,11 @@ class TestViolationCategory:
 
     def test_enum_membership(self):
         """Test enum membership checking."""
-        assert "pep_427" in ViolationCategory
-        assert "invalid_category" not in ViolationCategory
+        # Value-membership on an Enum class requires Python >= 3.12;
+        # compare against the value set so the test passes on all supported versions.
+        values = {category.value for category in ViolationCategory}
+        assert "pep_427" in values
+        assert "invalid_category" not in values
 
     def test_enum_iteration(self):
         """Test that enum can be iterated."""

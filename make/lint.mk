@@ -248,3 +248,7 @@ setup-lint: ## Set up linting tools and configuration
 	@echo "Setting up linting tools..."
 	$(PIP) install black isort mypy flake8 bandit radon pre-commit
 	pre-commit install
+
+.PHONY: sync-checks
+sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (pinned upstream SHA)
+	poetry run python scripts/sync_checks.py

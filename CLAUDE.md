@@ -56,12 +56,13 @@ risk-weighted) with strict/balanced/lenient presets via `factory.py`.
 ## Current direction: Phase 4.0 (read this first for any linter/scoring work)
 
 `memory-bank/tasks/phase-4.0/README.md` is the active plan. The upstream standard now defines 40 numbered
-checks (`MIRI-PY-001`…`040`) with committee-owned per-check YAML alert definitions
-(`standards/python/alerts/` upstream) that fix severity and violation units centrally, plus a two-score model
+checks (`MIRI-PY-001`…`040`) with committee-owned per-check YAML definitions
+(`standards/python/checks/` upstream) that fix severity and violation units centrally, plus a two-score model
 (additive Conformance score + severity-based Health score). Key consequences for new code:
 
-- Check identity, level, weight, and severity come from the upstream alert definitions — never assign
-  severity locally or invent finding IDs.
+- Check identity, level, weight, and severity come from the upstream check definitions, vendored at a pinned
+  SHA under `src/miri_py/linter/checks/data/` (resync with `make sync-checks`; never hand-edit) and loaded via
+  `miri_py.linter.checks.get_registry()` — never assign severity locally or invent finding IDs.
 - `standards-contribution/` holds our proposal/feedback documents to the standard body; the maintainers'
   responses land in the upstream repo's `standards/feedback/`.
 

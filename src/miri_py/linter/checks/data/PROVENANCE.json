@@ -1,0 +1,9 @@
+{
+  "upstream_repo": "miri-whl/miri-standard",
+  "upstream_path": "standards/python/checks",
+  "commit_sha": "8ad883644c131c720f4d83c28fdedc5eee7101bb",
+  "checklist_version": "0.1-draft",
+  "synced_at": "2026-08-18T23:29:56+00:00",
+  "content_sha256": "61d4626379b147a231f87ba1f18bfd6b218effa7877aeccdfb14f093da501707",
+  "check_count": 40
+}

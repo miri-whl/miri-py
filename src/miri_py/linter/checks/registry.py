@@ -1,0 +1,126 @@
+"""Registry over the vendored MIRI Standard check definitions.
+
+The registry is the single runtime access point for check identity, level,
+weight, severity, and violation units. It loads the vendored data/ mirror
+(written only by scripts/sync_checks.py) and re-verifies the checklist
+invariants at load time so a corrupted or hand-edited mirror fails loudly.
+"""
+
+from __future__ import annotations
+
+import json
+from importlib import resources
+from typing import Dict, Iterator, List, Optional
+
+import yaml
+
+from .constants import (
+    DATA_DIR_NAME,
+    EXPECTED_ACTIVE_CHECKS,
+    EXPECTED_TOTAL_WEIGHT,
+    PROVENANCE_FILENAME,
+)
+from .models import CheckDefinition, CheckProvenance
+
+
+class CheckRegistryError(Exception):
+    """The vendored check mirror is missing, invalid, or violates invariants."""
+
+
+class CheckRegistry:
+    """Immutable lookup of committee-owned check definitions by stable ID."""
+
+    def __init__(self, checks: dict[str, CheckDefinition], provenance: CheckProvenance):
+        self._checks = checks
+        self.provenance = provenance
+
+    @classmethod
+    def load(cls) -> CheckRegistry:
+        """Load the vendored mirror from package data and verify invariants."""
+        data_dir = resources.files(__package__) / DATA_DIR_NAME
+        checks: dict[str, CheckDefinition] = {}
+        for entry in sorted(data_dir.iterdir(), key=lambda item: item.name):
+            if not entry.name.endswith(".yaml"):
+                continue
+            definition = CheckDefinition.model_validate(
+                yaml.safe_load(entry.read_text())
+            )
+            if definition.id in checks:
+                raise CheckRegistryError(f"duplicate check id: {definition.id}")
+            if f"{definition.id}.yaml" != entry.name:
+                raise CheckRegistryError(
+                    f"filename {entry.name} does not match id {definition.id}"
+                )
+            checks[definition.id] = definition
+
+        provenance_text = (data_dir / PROVENANCE_FILENAME).read_text()
+        provenance = CheckProvenance.model_validate(json.loads(provenance_text))
+
+        registry = cls(checks, provenance)
+        errors = registry.verify_invariants()
+        if errors:
+            raise CheckRegistryError(
+                "vendored check mirror violates checklist invariants: "
+                + "; ".join(errors)
+            )
+        return registry
+
+    def get(self, check_id: str) -> CheckDefinition:
+        """Look up a definition by stable ID; raises for unknown IDs."""
+        try:
+            return self._checks[check_id]
+        except KeyError:
+            raise CheckRegistryError(f"unknown check id: {check_id}") from None
+
+    def __contains__(self, check_id: str) -> bool:
+        return check_id in self._checks
+
+    def __iter__(self) -> Iterator[CheckDefinition]:
+        return iter(self._checks.values())
+
+    def __len__(self) -> int:
+        return len(self._checks)
+
+    def active(self) -> list[CheckDefinition]:
+        """All checks that currently contribute to conformance."""
+        return [check for check in self if check.is_active]
+
+    def total_active_weight(self) -> int:
+        """Sum of active weights; the checklist requires exactly 100."""
+        return sum(check.weight for check in self.active())
+
+    def verify_invariants(self) -> list[str]:
+        """Re-check the checklist invariants; returns error strings."""
+        errors: list[str] = []
+        active = self.active()
+        if len(active) != EXPECTED_ACTIVE_CHECKS:
+            errors.append(
+                f"expected {EXPECTED_ACTIVE_CHECKS} active checks, found {len(active)}"
+            )
+        total = self.total_active_weight()
+        if total != EXPECTED_TOTAL_WEIGHT:
+            errors.append(
+                f"active weights sum to {total}, expected {EXPECTED_TOTAL_WEIGHT}"
+            )
+        withdrawn_without_version = [
+            check.id
+            for check in self
+            if not check.is_active and check.withdrawn_in is None
+        ]
+        if withdrawn_without_version:
+            errors.append(
+                "withdrawn checks missing withdrawn_in: "
+                + ", ".join(withdrawn_without_version)
+            )
+        return errors
+
+
+_registry: CheckRegistry | None = None
+
+
+def get_registry() -> CheckRegistry:
+    """Process-wide registry instance, loaded on first use."""
+    global _registry
+    if _registry is None:
+        _registry = CheckRegistry.load()
+    return _registry

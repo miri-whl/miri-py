@@ -36,6 +36,8 @@ classifiers = [
 packages = [{include = "miri_py", from = "src"}]
 include = [
     "src/miri_py/schemas/*.json",
+    "src/miri_py/linter/checks/data/*.yaml",
+    "src/miri_py/linter/checks/data/*.json",
     "src/miri_py/templates/**/*.py",
     "src/miri_py/templates/**/*.md",
     "src/miri_py/templates/**/*.toml",
@@ -57,6 +59,8 @@ tomli = {version = "^1.2.0", python = "<3.11"}
 anthropic = "^0.66.0"
 python-dotenv = ">=1.0.0,<1.1.0"
 pydantic-settings = "^2.10.1"
+# Runtime YAML parsing for the vendored MIRI Standard check definitions
+pyyaml = "^6.0.2"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.0.0"
@@ -76,7 +80,6 @@ radon = "^5.1.0"
 # pyroma = {version = "^5.0", markers = "python_version >= '3.9'"}
 # pydistcheck = {version = "^0.10.0", markers = "python_version >= '3.9'"}
 # check-wheel-contents = {version = "^0.6.3", markers = "python_version >= '3.10'"}
-pyyaml = "^6.0.2"
 google-generativeai = "^0.8.5"
 openai = "^1.106.1"
 interrogate = "^1.7.0"
