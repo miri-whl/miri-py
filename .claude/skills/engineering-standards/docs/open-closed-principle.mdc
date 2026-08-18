@@ -1,0 +1,114 @@
+---
+description: Open/Closed Principle - Open for extension, closed for modification
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Open/Closed Principle (OCP) - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Modifying Existing Code for New Features
+
+```python
+# ❌ NEVER - Adding payment types requires modifying existing code
+class PaymentProcessor:
+    def process_payment(self, payment_type, amount):
+        if payment_type == "credit_card":
+            return self._process_credit_card(amount)
+        elif payment_type == "paypal":
+            return self._process_paypal(amount)
+        elif payment_type == "bitcoin":  # NEW: Violates OCP!
+            return self._process_bitcoin(amount)  # Modified existing method!
+
+# ✅ ALWAYS - Use abstractions for extension
+from typing import Protocol
+
+class PaymentMethod(Protocol):
+    def process(self, amount: float) -> bool: ...
+
+class CreditCardPayment:
+    def process(self, amount: float) -> bool:
+        # Credit card logic
+        ...
+
+class BitcoinPayment:  # NEW: Extension without modification
+    def process(self, amount: float) -> bool:
+        # Bitcoin logic - no changes to existing code
+        ...
+
+class PaymentProcessor:
+    def __init__(self, payment_method: PaymentMethod):
+        self.payment_method = payment_method
+
+    def process_payment(self, amount: float) -> bool:
+        return self.payment_method.process(amount)  # Unchanged!
+```
+
+---
+
+## 📋 OCP Patterns
+
+### Pattern 1: Protocol Abstractions
+
+```python
+from typing import Protocol
+
+class ReportGenerator(Protocol):
+    def generate(self, data: dict) -> bytes: ...
+
+class PDFReportGenerator:
+    def generate(self, data: dict) -> bytes: ...
+
+class ExcelReportGenerator:  # NEW: Extend without modifying
+    def generate(self, data: dict) -> bytes: ...
+```
+
+### Pattern 2: Strategy Pattern
+
+```python
+class DiscountCalculator:
+    def __init__(self, strategy: DiscountStrategy):
+        self.strategy = strategy
+
+    def calculate(self, price: float) -> float:
+        return self.strategy.apply(price)  # Unchanged for new strategies
+
+class VIPDiscountStrategy:  # NEW: Extend without modifying
+    def apply(self, price: float) -> float:
+        return price * 0.2
+```
+
+### Pattern 3: Plugin Architecture
+
+- Register new plugins at runtime
+- No changes to core system
+
+```python
+class PaymentProcessor:
+    def __init__(self):
+        self._payment_methods = {}
+
+    def register_payment_method(self, name: str, method: PaymentMethod):
+        self._payment_methods[name] = method  # Extension point
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Adding features requires modifying existing code?
+2. ❓ Using abstractions (Protocol/interface)?
+3. ❓ New features extend, not modify?
+4. ❓ Existing code unchanged?
+
+**If modifications needed for new features → refactor to use abstractions.**
+
+---
+
+**For complete OCP patterns and examples:**

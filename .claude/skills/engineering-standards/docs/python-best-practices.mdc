@@ -1,0 +1,139 @@
+---
+description: Python Best Practices - Refactoring anti-patterns
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Python Best Practices - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Anti-Patterns
+
+### God Function Anti-Pattern
+
+```python
+# ❌ NEVER - 6+ responsibilities in one function
+def process_api_request(endpoint, params):
+    # 1. Parameter mapping
+    # 2. API calls
+    # 3. Response processing
+    # 4. Data transformation
+    # 5. Error handling
+    # 6. Logging
+    # 100+ lines of mixed concerns
+
+# ✅ ALWAYS - Extract focused functions
+def process_api_request(endpoint: str, params: dict) -> Response:
+    """Process API request with clear separation."""
+    request_params = _build_parameters(params)  # Single responsibility
+    response = _call_api(endpoint, request_params)
+    validated_data = _process_response(response)
+    return _transform_data(validated_data)
+```
+
+### Import Inside Function Anti-Pattern
+
+```python
+# ❌ NEVER - Import inside function
+def get_release_data():
+    import httpx  # Import inside function!
+    response = httpx.get("...")
+
+# ✅ ALWAYS - Module-level imports
+import httpx
+
+def get_release_data():
+    response = httpx.get("...")
+```
+
+### Mixed Abstraction Levels
+
+```python
+# ❌ NEVER - Index client calls mixed with raw HTTP
+def get_data(package_name):
+    try:
+        client_response = pypi_client.get_project(package_name)  # High-level client
+        return client_response.parsed
+    except Exception:
+        raw_response = httpx.get(f"https://pypi.org/pypi/{package_name}/json")  # Low-level HTTP
+        return raw_response.json()
+
+# ✅ ALWAYS - Consistent abstraction level
+def get_data(package_name: str) -> ProjectData:
+    """Get project data using the PyPI client with fallback."""
+    client_response = _get_from_pypi_client(package_name)  # Separate function
+    if not client_response:
+        return _get_from_http_fallback(package_name)  # Separate function
+    return client_response
+```
+
+### unittest Instead of pytest
+
+```python
+# ❌ NEVER - unittest module
+import unittest
+
+class TestUserService(unittest.TestCase):
+    def test_create_user(self):
+        self.assertEqual(result, expected)
+
+# ✅ ALWAYS - pytest style
+def test_user_creation(user_service: UserService) -> None:
+    """Test user creation functionality."""
+    user = user_service.create_user({"name": "Test"})
+    assert user.name == "Test"
+```
+
+---
+
+## 📋 Refactoring Patterns
+
+### Extract Focused Functions
+
+```python
+# ✅ GOOD - Extract focused functions
+def _validate_input(data: dict) -> None:
+    """Validate input data."""
+    ...
+
+def _call_api(params: dict) -> Response:
+    """Call external API."""
+    ...
+
+def process_request(request: Request) -> dict:
+    """Orchestrate request processing."""
+    _validate_input(request.data)
+    response = _call_api(request.data)
+    return _process_response(response)
+```
+
+### Import Organization
+
+```python
+# ✅ GOOD - Module-level imports
+import httpx
+from typing import Final
+
+def make_request() -> Response:
+    return httpx.get("...")
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Using pytest (not unittest)?
+2. ❓ Functions have single responsibility?
+3. ❓ Imports at module level?
+4. ❓ No god functions (6+ responsibilities)?
+5. ❓ Consistent abstraction levels?
+
+**If any violation → refactor immediately.**
+
+---
+
+**For complete refactoring patterns:**

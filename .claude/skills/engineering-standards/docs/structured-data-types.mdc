@@ -1,0 +1,173 @@
+---
+description: Bulk data is numpy columns; everything else is a frozen dataclass or Pydantic model; bare collections are the justified exception
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Data shapes — columns for bulk, types for everything else
+
+**Related**: `dict-boundaries.mdc` (external `dict[str, Any]` boundaries) ·
+`pydantic-patterns.mdc` (validation) · `constants-rules.mdc`
+
+**The decision, in one line:** is it bulk? → numpy columns. Otherwise → a frozen dataclass or a
+Pydantic model. A bare `list`/`dict`/`set` is the *exception you justify*, not the fallback you
+reach for.
+
+Three rules, in strict precedence:
+
+1. **Bulk data → numpy columns.** Outranks everything. Applying rule 2 to bulk data — a dataclass
+   per row — *is* the defect rule 1 forbids.
+2. **Everything else → a frozen dataclass or Pydantic model.** This is the default, not a
+   sometimes-option. If it has a shape, it gets a type.
+3. **Only when it is genuinely a plain collection of like values** — a set of ids, a fixed
+   sequence — use the *immutable* form. This is the narrow case, and it is still not a `list`.
+
+---
+
+## Rule 1 — BULK DATA IS NUMPY COLUMNS (never an object per row)
+
+If the collection scales with the wheel set, the file tree, or the scan, store it as **parallel numpy
+arrays inside ONE dataclass**. Never a dict of objects, never a list of dataclasses, never one
+Python object per row.
+
+```python
+# ❌ CATASTROPHIC — one object per row of a 667k-record scan
+metrics: dict[tuple[int, int], FileMetrics]
+
+# ✅ CORRECT — columns; the dataclass names the BATCH, not the element
+@dataclass(frozen=True)
+class MetricColumns:
+    line_counts: np.ndarray        # (files,)
+    byte_sizes: np.ndarray         # (files,)
+    violation_counts: np.ndarray   # (files,)
+    weighted_scores: np.ndarray    # (files,)
+```
+
+**This is the single most expensive defect class in bulk-processing code.** In the production
+system this rule was distilled from, eight sites materialised an object per row and together
+accounted for roughly **1,100s of a 1,335s run**. The same numbers as arrays were ~32 MB against
+~152 MB as a dict, and a *slice* becomes an index array — ~120 KB instead of ~10 MB, and flat in
+scan size rather than linear (one such site was an OOM).
+
+Consequences that follow from rule 1 and are not negotiable:
+
+- **A per-row accessor is a trap, even a correct one.** `FileMetricsIndex` deliberately has no
+  `items()`/`values()`: `Mapping` synthesises them from `__getitem__`, which builds one object per
+  access, so the type advertised a cheap-looking bulk API over storage that cannot serve one.
+  Point lookups are fine; bulk walks take the columnar accessors.
+- **Reduce with numpy, not Python.** `np.minimum.at`, `np.searchsorted`, `logsumexp` over an axis
+   — not a `for` loop with `dict.get`.
+- **Slice by index array**, never by copying rows into a new container.
+
+> If you find yourself writing `for … in <bulk>:` in the hot path, stop. That loop is the defect.
+
+---
+
+## Rule 2 — A FIXED SHAPE IS A FROZEN DATACLASS (or a Pydantic model)
+
+For values whose shape is known at authoring time:
+
+- **`@dataclass(frozen=True)`** — internal compute values. Cheap, no validation cost.
+- **Pydantic model** — anything crossing a boundary, or needing runtime validation.
+- **Mutable `@dataclass`** — only when accumulation is the point; say so in the docstring, and say
+  who owns the mutation.
+
+```python
+# ❌ BAD — the shape lives in the reader's head
+def extract(files, check_statuses, schema_versions, severity_classes):
+    return passing_list, failing_set
+
+# ✅ GOOD — the shape is the type
+def extract(files: Sequence[WheelFileRecord], tally: ViolationTally) -> CheckExtraction:
+    ...
+```
+
+**Three failure modes, all of which have bitten here:**
+
+1. **A positional tuple has no wrong order.** `(passing, failing)` reads exactly like
+   `(failing, passing)`; nothing objects if a caller swaps them. Those two are the files a check
+   *passes* and the files it *provably fails* — inverting them silently flips the conformance
+   the measured evidence behind this rule exists to preserve, and the run still completes.
+2. **Parallel dicts as parameters make ordering a convention, not a type.** Three `file_path`-keyed
+   maps, meaningless individually, accumulated across checks — one object (`ViolationTally`), not
+   three arguments every call site must re-honour.
+3. **A wide argument list is the lint pointing at a missing grouping.** Ten loose arrays tripped
+   `PLR0913`; four were one `MetricColumns` and four were one `SeverityColumns`, mirroring how
+   the scalar kernel already took one `FileMetrics` and one `SeverityWeights`. **When a lint
+   complains about shape, it is usually right about the design.**
+
+Frozen by default. A frozen value that needs a variant gets a method returning a new instance
+(`SeverityColumns.subset(rows)`), not a setter.
+
+---
+
+## Rule 3 — THE NARROW CASE: a genuine collection of like values, immutable
+
+Reach for this **only after rule 2 does not apply** — that is, when the value really is "N of the
+same thing" with no shape of its own: a set of file ids, a fixed sequence of check ids. The
+moment the elements have *roles* rather than merely membership, it is rule 2 and wants a type.
+
+```python
+# ❌ NOT rule 3 — these have roles, so they are a shape: rule 2 applies
+def slice_result() -> tuple[set[int], set[int]]: ...        # which set is which?
+
+# ✅ rule 2 — the roles are named
+@dataclass(frozen=True)
+class CheckExtraction:
+    passing: list[BulkFileResult]
+    failing: set[int]
+
+# ✅ rule 3 — genuinely just "the ids that survived", one kind of thing
+def surviving_files(...) -> frozenset[int]: ...
+```
+
+When it *is* rule 3, pick the immutable form by what the thing is:
+
+| you have | use | not |
+| --- | --- | --- |
+| a set of values, tested for membership | **`frozenset[T]`** | `set[T]` |
+| an ordered sequence, fixed at construction | **`tuple[T, ...]`** | `list[T]`  |
+| a read-only lookup | **`Mapping[K, V]`** (or `MappingProxyType`) | `dict[K, V]` |
+| something being accumulated | `set` / `list` / `dict`, in a named mutable dataclass | loose params |
+
+```python
+# ❌ BAD — a mutable set as a read-only parameter: callers cannot tell if it will be mutated
+def _residual(distribution: SeverityDistribution | None, exempt_ids: set[int]) -> float: ...
+
+# ✅ GOOD — frozenset says "membership, read-only" in the signature
+def _residual(distribution: SeverityDistribution | None, exempt_ids: frozenset[int]) -> float: ...
+```
+
+Already correct in this codebase, and the pattern to copy: `exempt_statuses: frozenset[str]`,
+`PRODUCTION_ENV_NAMES: frozenset[str]`, `get_all_values(cls) -> frozenset[str]`.
+
+**`Mapping` is a signal, not a guarantee** — it prevents accidental mutation at the type level,
+not at runtime. Where real immutability matters, use `MappingProxyType`. And note the trap rule 1
+already covers: a `Mapping` face over columnar storage invites the per-row loop.
+
+---
+
+## When a plain `dict` / `list` is still right
+
+- **Runtime-keyed homogeneous maps** — `dict[str, list[Violation]]` (wheel → violation list).
+  The keys are *data*, not a schema.
+- **External wire boundaries** — a PyPI index response arrives as a dict; convert at the seam and
+  do not propagate. See `dict-boundaries.mdc`.
+- **Local scratch inside one function** — build with a mutable container, return it frozen.
+- **Conventional 2-tuples** — `(x_m, y_m)`, `(lat, lon)`. Symmetric and universally understood; a
+  named type here is noise.
+
+---
+
+## Checklist
+
+- [ ] **Does this scale with the wheel set/file tree/scan? → numpy columns in one dataclass.** Nothing
+      below applies; an object per row is the defect.
+- [ ] Not bulk? **Default to a frozen dataclass / Pydantic model.** Only drop to a bare
+      collection if the value is genuinely N-of-one-kind with no roles — and then make it
+      immutable.
+- [ ] Does the shape have a name? If you'd explain it in a docstring, it's a type.
+- [ ] Could two fields be swapped without anything failing? Then name them.
+- [ ] Are these dicts only meaningful together? Then they are one object.
+- [ ] Is this collection read-only at the boundary? Then `frozenset` / `tuple` / `Mapping`.
+- [ ] Frozen, unless accumulation is the point — and if so, say who owns the mutation.

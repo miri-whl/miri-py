@@ -1,0 +1,126 @@
+---
+description: Factory Pattern - Centralize object creation in infrastructure
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Factory Pattern - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Object Creation Scattered Across Services
+
+```python
+# ❌ NEVER - Index client creation in service
+class MetadataService:
+    def get_release_data(self):
+        index_url = os.getenv("PYPI_INDEX_URL")
+        user_agent = os.getenv("PYPI_USER_AGENT")
+        client = PyPIClient(index_url=index_url, user_agent=user_agent)  # Bad!
+
+# ✅ ALWAYS - Use factory in shared infrastructure
+from infrastructure.pypi_factory import PyPIClientFactory
+
+class MetadataService:
+    def get_release_data(self):
+        client = PyPIClientFactory.create_client()  # Simple, clean
+```
+
+### Database Connection Logic Duplicated
+
+```python
+# ❌ NEVER - DB connection in multiple places
+def get_user(user_id):
+    conn = psycopg2.connect(host=..., port=..., database=...)  # Duplicated!
+
+def get_order(order_id):
+    conn = psycopg2.connect(host=..., port=..., database=...)  # Duplicated!
+
+# ✅ ALWAYS - Centralized factory
+from infrastructure.database_factory import DatabaseFactory
+
+def get_user(user_id):
+    conn = DatabaseFactory.create_connection()  # Centralized
+
+def get_order(order_id):
+    conn = DatabaseFactory.create_connection()  # Centralized
+```
+
+---
+
+## 📋 Factory Patterns
+
+### Pattern 1: PyPI Client Factory
+
+```python
+# shared_infrastructure/pypi_factory.py
+class PyPIClientFactory:
+    @staticmethod
+    def create_client() -> PyPIClient:
+        index_url = os.getenv('PYPI_INDEX_URL')
+        user_agent = os.getenv('PYPI_USER_AGENT')
+        return PyPIClient(index_url=index_url, user_agent=user_agent)
+
+# Services use factory
+class MetadataService:
+    def __init__(self, factory: PyPIClientFactory):
+        self.client = factory.create_client()
+```
+
+### Pattern 2: Repository Factory
+
+```python
+class RepositoryFactory:
+    @staticmethod
+    def create_user_repository() -> UserRepository:
+        db = DatabaseFactory.create_connection()
+        return UserRepository(db)
+
+# ❌ BAD - Create repositories directly
+class UserService:
+    def __init__(self):
+        db = psycopg2.connect(...)  # Scattered creation
+        self.repository = UserRepository(db)
+```
+
+### Pattern 3: Service Factory
+
+```python
+class ServiceFactory:
+    @staticmethod
+    def create_user_service() -> UserService:
+        repository = RepositoryFactory.create_user_repository()
+        return UserService(repository)
+```
+
+---
+
+## 📁 Factory Structure
+
+```
+your_package/infrastructure/
+├── pypi_factory.py       # PyPIClientFactory
+├── database_factory.py   # DatabaseFactory
+├── config_factory.py     # ConfigFactory
+└── service_factory.py    # ServiceFactory
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Object creation logic centralized?
+2. ❓ No duplicated configuration?
+3. ❓ Factories in shared infrastructure?
+4. ❓ Business logic uses factories?
+
+**If creation logic scattered → extract to shared factory.**
+
+---
+
+**For complete factory patterns and testing:**

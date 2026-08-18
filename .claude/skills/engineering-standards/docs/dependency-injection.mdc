@@ -1,0 +1,154 @@
+---
+description: Dependency Injection - Inject dependencies, don't hard-code them
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Dependency Injection - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### NEVER Hard-Code Dependencies in __init__
+```python
+# ❌ NEVER - Hard-coded dependencies
+class OrderService:
+    def __init__(self):
+        self.database = PostgreSQLDatabase()      # Hard-coded
+        self.payment = StripePaymentGateway()     # Hard-coded
+        self.email = SMTPEmailService()           # Hard-coded
+        self.logger = FileLogger("/var/log/app.log")  # Hard-coded
+
+    def process_order(self, order_data):
+        # Can't test without real database, payment gateway, email
+        payment_result = self.payment.charge_credit_card(order.total)
+        self.database.insert_order(order)
+```
+
+**Problems:**
+- Can't test without real external services
+- Can't swap PostgreSQL for MongoDB without changing business logic
+- Can't change Stripe to PayPal without modifying OrderService
+
+---
+
+### ✅ ALWAYS Inject Dependencies
+
+```python
+# ✅ GOOD - Dependencies injected via constructor
+class OrderService:
+    def __init__(
+        self,
+        database: DatabaseRepository,      # Abstraction injected
+        payment: PaymentGateway,           # Abstraction injected
+        email: EmailService,               # Abstraction injected
+        logger: Logger                     # Abstraction injected
+    ):
+        self.database = database
+        self.payment = payment
+        self.email = email
+        self.logger = logger
+
+    def process_order(self, order_data):
+        # Easy to test - inject mocks for all dependencies
+        payment_result = self.payment.process_payment(order.total)
+        self.database.save_order(order)
+```
+
+**Benefits:**
+- Easy to test (inject mocks)
+- Easy to swap implementations (PostgreSQL → MongoDB)
+- Dependencies are visible (explicit in constructor)
+
+---
+
+### NEVER Use ServiceLocator Pattern
+```python
+# ❌ NEVER - Hidden dependencies
+class OrderService:
+    def process_order(self, order_data):
+        # Hidden dependencies - can't see what this service needs
+        database = ServiceLocator.get('database')
+        payment = ServiceLocator.get('payment')
+        email = ServiceLocator.get('email')
+        # Business logic...
+```
+
+**Problems:**
+- Dependencies are hidden (can't see what service needs)
+- Hard to test (need to set up service locator)
+- Violates Dependency Inversion Principle
+
+---
+
+## 🎯 Depend on Abstractions, Not Concrete Classes
+
+```python
+# ❌ BAD - Depends on concrete implementation
+class OrderService:
+    def __init__(self, database: PostgreSQLDatabase):  # Concrete class
+        self.database = database
+
+# ✅ GOOD - Depends on abstraction
+from abc import ABC, abstractmethod
+
+class DatabaseRepository(ABC):  # Abstract interface
+    @abstractmethod
+    def save_order(self, order) -> Order:
+        pass
+
+class OrderService:
+    def __init__(self, database: DatabaseRepository):  # Abstraction
+        self.database = database
+```
+
+---
+
+## 📍 Factory Pattern for Complex Creation
+
+```python
+# ✅ GOOD - Factory handles complex dependency wiring
+class OrderServiceFactory:
+    @staticmethod
+    def create() -> OrderService:
+        # Factory knows how to wire up all dependencies
+        database = PostgreSQLDatabase(config.db_url)
+        payment = StripePaymentGateway(config.stripe_key)
+        email = SMTPEmailService(config.smtp_config)
+        logger = get_logger(__name__)
+
+        return OrderService(database, payment, email, logger)
+
+# Usage in application
+order_service = OrderServiceFactory.create()
+```
+
+---
+
+## ⚡ Quick Rules
+
+1. **Inject via constructor** - Pass dependencies to `__init__`
+2. **Depend on abstractions** - Use ABC/Protocol, not concrete classes
+3. **Make dependencies explicit** - Visible in constructor signature
+4. **Use factories for wiring** - Complex object creation in factory
+5. **No ServiceLocator** - Hidden dependencies are bad
+
+---
+
+## ❌ Zero Tolerance
+
+- NO `self.database = PostgreSQLDatabase()` in `__init__`
+- NO `ServiceLocator.get('service')` in business logic
+- NO hard-coded concrete class instantiation
+- NO hidden dependencies (must be explicit in constructor)
+- NO depending on concrete classes (use ABC/Protocol)
+
+**Why inject dependencies?**
+- **Testability**: Easy to inject mocks for unit tests
+- **Flexibility**: Swap implementations without changing business logic
+- **Explicit**: Dependencies are visible in constructor
+- **Loose coupling**: Business logic doesn't depend on infrastructure details
+
+**For comprehensive patterns, DIP explanation, and FastAPI examples:**

@@ -1,0 +1,220 @@
+---
+description: Data Boundary Types - TypeAlias guidelines and dict[str, Any] usage
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Data Boundary Types - Quick Enforcement
+
+
+---
+
+## ⚠️ Runtime Validation Disclaimer
+
+**CRITICAL**: TypeAlias provides **DOCUMENTATION**, not **RUNTIME VALIDATION**.
+
+```python
+# TypeAlias = Documentation only (no runtime checks)
+type RawManifestDict = dict[str, Any]
+
+# This compiles and runs without error:
+manifest: RawManifestDict = {"wrong": "structure"}  # ⚠️ No validation!
+
+# For ACTUAL type safety, use Pydantic:
+manifest = SdkManifest.model_validate(raw_manifest)  # ✅ Validated!
+```
+
+**Key Points**:
+- `TypeAlias` = Semantic label for documentation and static type checking
+- `Pydantic` = Runtime validation and type enforcement
+- **Always convert TypeAlias → Pydantic at boundaries**
+
+---
+
+## When to Create a New Boundary Type
+
+### ✅ Create New TypeAlias When:
+
+#### 1. **Different External Source**
+```python
+# Different source = different type
+type RawManifestDict = dict[str, Any]   # From a wheel's agent-metadata/
+type ToolOutputDict = dict[str, Any]    # From an external tool's JSON output
+type IndexResponseDict = dict[str, Any] # From the PyPI JSON API
+```
+
+**Why**: Different sources may have different schemas, field names, and validation requirements.
+
+#### 2. **Different Validation Model**
+```python
+# Different Pydantic model = different type
+type RawManifestDict = dict[str, Any]   # → SdkManifest
+type RawLifecycleDict = dict[str, Any]  # → LifecycleMetadata
+type RawAlertDict = dict[str, Any]      # → AlertDefinition
+```
+
+**Why**: Each TypeAlias documents which Pydantic model should validate it.
+
+#### 3. **Different Semantics or Context**
+```python
+# Different meaning = different type
+type RawManifestDict = dict[str, Any]    # Unvalidated from a wheel
+type TestManifestDict = dict[str, Any]   # Mock data for tests
+type MockManifestDict = dict[str, Any]   # Controlled test fixture
+```
+
+**Why**: Same structure but different usage context and trust level.
+
+---
+
+## When to Reuse Existing Boundary Types
+
+### ✅ Reuse TypeAlias When:
+
+#### 1. **Same Source, Same Model**
+```python
+# ✅ GOOD: Reuse RawManifestDict
+def read_manifest(wheel: Path) -> RawManifestDict: ...
+def parse_manifest(raw: RawManifestDict) -> SdkManifest: ...
+def validate_manifest(raw: RawManifestDict) -> bool: ...
+```
+
+**Why**: All use same source (the wheel) and convert to same model (SdkManifest).
+
+#### 2. **Same Semantics, Different Operations**
+```python
+# ✅ GOOD: Reuse RawLifecycleDict
+def build_lifecycle(raw: RawLifecycleDict) -> LifecycleMetadata: ...
+def merge_lifecycle(base: RawLifecycleDict, overrides: RawLifecycleDict) -> LifecycleMetadata: ...
+def check_lifecycle(raw: RawLifecycleDict) -> list[Violation]: ...
+```
+
+**Why**: All operate on unvalidated lifecycle data from same source.
+
+---
+
+## ❌ When NOT to Create New Boundary Types
+
+### Anti-Patterns to Avoid:
+
+#### 1. **Too Fine-Grained**
+```python
+# ❌ BAD: Too specific
+type RawManifestFromWheelDict = dict[str, Any]
+type RawManifestFromProjectDirDict = dict[str, Any]
+
+# ✅ GOOD: One type for all unvalidated manifests
+type RawManifestDict = dict[str, Any]
+```
+
+#### 2. **Per-Function Types**
+```python
+# ❌ BAD: One type per function
+type RawManifestForParsingDict = dict[str, Any]
+type RawManifestForValidationDict = dict[str, Any]
+
+# ✅ GOOD: One type for the boundary
+type RawManifestDict = dict[str, Any]
+```
+
+---
+
+## Naming Conventions
+
+### Standard Prefixes
+
+| Prefix | Meaning | Example | Usage |
+|--------|---------|---------|-------|
+| `Raw*` | Unvalidated data from external source | `RawManifestDict` | Wheel metadata, API responses |
+| `Test*` | Mock data for testing | `TestManifestDict` | Test fixtures |
+| `Mock*` | Controlled test data | `MockResponseDict` | Test helpers |
+| `Tool*` | External tool output | `ToolOutputDict` | twine, pyroma, pip-audit |
+| `Index*` | Package-index data | `IndexResponseDict` | PyPI JSON / PEP 700 APIs |
+
+### Standard Suffixes
+
+| Suffix | Meaning | Example |
+|--------|---------|---------|
+| `*Dict` | Dictionary with string keys | `RawManifestDict` |
+| `*ListDict` | Dictionary containing a list | `RawViolationListDict` |
+| `*Data` | Generic data structure | `RawToolData` |
+
+---
+
+## Documentation Requirements
+
+Every boundary type MUST include:
+
+### 1. **Docstring with 3 Components**
+
+```python
+type RawManifestDict = dict[str, Any]
+"""Raw sdk-manifest data read from a wheel (before validation)
+
+🔵 DATA BOUNDARY: Unvalidated external data
+
+Conversion Path:
+    raw_manifest: RawManifestDict → SdkManifest.model_validate(raw_manifest)
+
+Source: agent-metadata/sdk-manifest.json inside a wheel
+Target: SdkManifest Pydantic model
+"""
+```
+
+**Required Elements**:
+1. **What**: Brief description
+2. **🔵 Marker**: Visual boundary indicator
+3. **Conversion Path**: Which Pydantic model to use
+
+---
+
+## Migration Path: TypeAlias → Pydantic
+
+TypeAlias is a **stepping stone**, not the final solution. The long-term goal is full Pydantic adoption.
+
+### Phase 1: Add TypeAlias (Current)
+```python
+# Mark boundaries with TypeAlias
+type RawManifestDict = dict[str, Any]
+
+def read_manifest(wheel: Path) -> RawManifestDict:
+    return json.loads(archive.read("agent-metadata/sdk-manifest.json"))
+```
+
+### Phase 2: Add Pydantic Validation
+```python
+# Add Pydantic model and conversion
+type RawManifestDict = dict[str, Any]
+
+def read_manifest(wheel: Path) -> RawManifestDict:
+    return json.loads(archive.read("agent-metadata/sdk-manifest.json"))
+
+def parse_manifest(raw: RawManifestDict) -> SdkManifest:
+    return SdkManifest.model_validate(raw)  # ✅ Validated
+```
+
+### Phase 3: Replace TypeAlias (Future)
+```python
+# Eventually, remove TypeAlias and use Pydantic directly
+def read_manifest(wheel: Path) -> SdkManifest:
+    raw = json.loads(archive.read("agent-metadata/sdk-manifest.json"))
+    return SdkManifest.model_validate(raw)  # Direct validation
+```
+
+---
+
+## Summary
+
+**Key Principles**:
+1. TypeAlias = Documentation for external boundaries
+2. Pydantic = Runtime validation after boundaries
+3. Create new types for different sources, models, or semantics
+4. Reuse types when source and target are the same
+5. Document every type with conversion path
+6. Migrate to Pydantic over time (TypeAlias is temporary)
+
+**Golden Rule**:
+> When in doubt, REUSE existing types. Only create new ones when boundaries, models, or semantics are truly different.
+
+**For comprehensive dict[str, Any] replacement strategy:**
+

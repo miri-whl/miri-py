@@ -1,0 +1,138 @@
+---
+description: Pydantic Patterns - Trust type guarantees, use sentinel values
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Pydantic Patterns - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Trust Type Guarantees (NO Defensive Coding)
+
+```python
+from pydantic import BaseModel
+
+class User(BaseModel):
+    name: str  # Pydantic GUARANTEES this is str, never None
+
+# ❌ NEVER - Redundant None check
+def process(user: User) -> None:
+    if user.name is not None:  # Pydantic already guarantees this!
+        print(user.name)
+
+# ✅ ALWAYS - Trust the type
+def process(user: User) -> None:
+    print(user.name)  # Direct access - guaranteed to exist
+```
+
+### NO hasattr/getattr on Pydantic Models
+
+```python
+# ❌ NEVER - Pydantic fields are guaranteed
+if hasattr(user, "name"):
+    name = user.name
+name = getattr(user, "name", "default")
+
+# ✅ ALWAYS - Direct access
+name = user.name
+```
+
+### Use Sentinel Values (NOT | None)
+
+```python
+from typing import Final
+
+# ❌ NEVER - Nullable field type
+class Config(BaseModel):
+    host: str | None = None  # Forces None checks everywhere
+
+# ✅ ALWAYS - Sentinel value
+DEFAULT_HOST_UNKNOWN: Final[str] = "unknown"
+
+class Config(BaseModel):
+    host: str = Field(default=DEFAULT_HOST_UNKNOWN)  # No None checks needed
+```
+
+### NEVER Return Plain Dicts from Services
+
+```python
+# ❌ NEVER - Returns unvalidated dict
+def get_releases() -> dict:
+    response = pypi_client.get_releases()
+    return response.parsed  # Plain dict - no validation!
+
+# ✅ ALWAYS - Use Pydantic models
+from pydantic import BaseModel
+
+class ReleaseModel(BaseModel):
+    name: str
+    version: str
+    purl: str
+
+def get_releases() -> list[ReleaseModel]:
+    response = pypi_client.get_releases()
+    return [ReleaseModel(**r) for r in response.parsed]
+```
+
+### Convert to Dict ONLY at API Boundary
+
+```python
+# ❌ NEVER - Convert early
+def get_manifest(wheel_name: str) -> dict:
+    manifest = service.get_manifest(wheel_name)
+    return manifest.model_dump()  # Too early!
+
+# ✅ ALWAYS - Keep Pydantic until output boundary
+def get_manifest(wheel_name: str) -> SdkManifest:
+    return service.get_manifest(wheel_name)  # Pydantic model
+
+# At output boundary (CLI command handler):
+def handle_command(wheel_name: str) -> dict:
+    manifest = get_manifest(wheel_name)
+    return manifest.model_dump()  # Convert at boundary
+```
+
+---
+
+## 📋 Core Principles
+
+1. **Trust type guarantees** - No `isinstance`, `hasattr`, `getattr`
+2. **Use sentinel values** - Avoid `| None` patterns
+3. **Validators for business logic only** - Not type safety
+4. **Field constraints** - Use `Field(ge=0, le=100)` over manual checks
+5. **Parse at boundaries** - Dict → Pydantic → Dict (at boundary only)
+
+---
+
+## 📋 Field Constraints Pattern
+
+```python
+from pydantic import BaseModel, Field
+
+class Config(BaseModel):
+    # ✅ GOOD - Validation happens at model creation
+    port: int = Field(ge=1, lt=65536, description="Port number")
+    timeout: float = Field(gt=0.0, description="Timeout in seconds")
+    retries: int = Field(ge=0, description="Number of retries")
+```
+
+---
+
+## 🚫 Anti-Patterns Checklist
+
+Before committing, verify:
+
+- [ ] No `| None` types unless field is genuinely optional
+- [ ] No `hasattr`/`getattr` on Pydantic instances
+- [ ] No manual None checks on guaranteed fields
+- [ ] Validators only for business logic, not type safety
+- [ ] Field constraints used for validation
+- [ ] Models used internally, dicts only at boundaries
+
+---
+
+**For complete Pydantic patterns:**

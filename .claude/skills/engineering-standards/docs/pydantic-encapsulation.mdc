@@ -1,0 +1,154 @@
+---
+description: Pydantic Encapsulation - Use methods for state/sentinel checks
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Pydantic Encapsulation - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### State Comparisons (Encapsulation Violation)
+
+```python
+from pydantic import BaseModel
+
+class Task(BaseModel):
+    state: str = "pending"
+
+# ❌ NEVER - Direct state comparison exposes internal representation
+if task.state == "ready":
+    process(task)
+
+if task.state == "failed" or task.state == "error":
+    handle_failure(task)
+
+# ✅ ALWAYS - Encapsulated method hides internal state
+class Task(BaseModel):
+    state: str = "pending"
+
+    def is_ready(self) -> bool:
+        return self.state == "ready"
+
+    def is_failed(self) -> bool:
+        return self.state in {"failed", "error"}
+
+if task.is_ready():
+    process(task)
+
+if task.is_failed():
+    handle_failure(task)
+```
+
+### Sentinel Comparisons (Encapsulation Violation)
+
+```python
+from typing import Final
+from pydantic import BaseModel, Field
+
+TIMESTAMP_NOT_SET: Final[float] = 0.0
+
+class Event(BaseModel):
+    timestamp: float = Field(default=TIMESTAMP_NOT_SET)
+
+# ❌ NEVER - Caller must know sentinel value
+if event.timestamp == TIMESTAMP_NOT_SET:
+    event.timestamp = time.time()
+
+if event.timestamp != TIMESTAMP_NOT_SET:
+    format_timestamp(event.timestamp)
+
+# ✅ ALWAYS - Encapsulated method hides sentinel
+class Event(BaseModel):
+    timestamp: float = Field(default=TIMESTAMP_NOT_SET)
+
+    def is_timestamp_set(self) -> bool:
+        return self.timestamp != TIMESTAMP_NOT_SET
+
+if not event.is_timestamp_set():
+    event.timestamp = time.time()
+
+if event.is_timestamp_set():
+    format_timestamp(event.timestamp)
+```
+
+---
+
+## 📋 Core Principles
+
+1. **Hide internal representation** - Callers shouldn't know state values or sentinels
+2. **Single source of truth** - Logic lives in one place (the model)
+3. **Refactor-safe** - Change internal values without updating callers
+4. **IDE-friendly** - Autocomplete shows available checks
+5. **Self-documenting** - `is_ready()` is clearer than `state == "ready"`
+
+---
+
+## 📋 Method Naming Patterns
+
+| Check Type | Method Pattern | Example |
+|------------|----------------|---------|
+| State check | `is_<state>()` | `is_ready()`, `is_failed()`, `is_running()` |
+| Sentinel check | `is_<field>_set()` | `is_timestamp_set()`, `is_score_set()` |
+| Validation | `is_valid()` | `is_valid()` |
+| Emptiness | `is_empty()` | `is_empty()` |
+
+---
+
+## 📋 Implementation Pattern
+
+```python
+from typing import Final
+from pydantic import BaseModel, Field
+
+# Define sentinel constants
+SCORE_NOT_SET: Final[int] = -1
+STATUS_PENDING: Final[str] = "pending"
+STATUS_READY: Final[str] = "ready"
+STATUS_FAILED: Final[str] = "failed"
+
+class ScoreResult(BaseModel):
+    status: str = Field(default=STATUS_PENDING)
+    score: int = Field(default=SCORE_NOT_SET)
+
+    # State check methods
+    def is_ready(self) -> bool:
+        """Check if the scoring run is ready to report."""
+        return self.status == STATUS_READY
+
+    def is_failed(self) -> bool:
+        """Check if the scoring run is in failed state."""
+        return self.status == STATUS_FAILED
+
+    # Sentinel check methods
+    def is_score_set(self) -> bool:
+        """Check if a conformance score has been computed."""
+        return self.score != SCORE_NOT_SET
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing Pydantic models, check:
+
+- [ ] No `obj.state == "string"` comparisons outside the model
+- [ ] No `obj.field == SENTINEL_CONSTANT` comparisons outside the model
+- [ ] State checks use `is_<state>()` methods
+- [ ] Sentinel checks use `is_<field>_set()` methods
+- [ ] All `is_*()` methods have docstrings
+
+**If direct comparisons found → add encapsulated method to model.**
+
+---
+
+**For complete encapsulation patterns:**
+
+---
+
+## See Also
+
+- **Sentinel Pattern** (`sentinel-pattern.mdc`): How to *implement* sentinel values with `.empty()` factories and `is_set()` methods

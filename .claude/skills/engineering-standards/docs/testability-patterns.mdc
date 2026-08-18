@@ -1,0 +1,111 @@
+---
+description: Testability Patterns - Design for easy testing
+globs: ["**/*.py", "**/test_*.py", "**/tests/**"]
+alwaysApply: false
+---
+
+# Testability Patterns - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Hard Dependencies Block Testing
+
+```python
+# ❌ NEVER - Can't test without real database
+class UserService:
+    def create_user(self, email, password):
+        conn = psycopg2.connect("postgresql://localhost/prod_db")  # Hardcoded!
+        smtp = smtplib.SMTP("mail.company.com")  # Hardcoded!
+        # Business logic here
+
+# ✅ ALWAYS - Inject dependencies for testing
+class UserService:
+    def __init__(self, user_repository, email_service):
+        self.user_repository = user_repository  # Injected
+        self.email_service = email_service  # Injected
+
+    def create_user(self, email, password):
+        user = User(email=email, password=hash(password))
+        saved_user = self.user_repository.save(user)
+        self.email_service.send_welcome_email(email)
+        return saved_user
+
+# Easy to test with mocks
+def test_create_user():
+    mock_repo = Mock()
+    mock_email = Mock()
+    service = UserService(mock_repo, mock_email)
+
+    result = service.create_user("test@example.com", "password")
+
+    mock_repo.save.assert_called_once()
+    mock_email.send_welcome_email.assert_called_with("test@example.com")
+```
+
+---
+
+## 📋 Testability Patterns
+
+### Pattern 1: Pure Functions (Easiest to Test)
+
+```python
+# ✅ Same inputs = same outputs
+def calculate_discount(price: float, customer_type: str) -> float:
+    if customer_type == "VIP":
+        return price * 0.2
+    elif price > 100:
+        return price * 0.1
+    return 0
+
+# Simple test
+def test_vip_discount():
+    assert calculate_discount(100, "VIP") == 20
+```
+
+### Pattern 2: Dependency Injection
+
+```python
+# ✅ GOOD - Inject dependencies
+class OrderService:
+    def __init__(self, repository: OrderRepository):
+        self.repository = repository  # Injected
+
+# ❌ BAD - Create dependencies internally
+class OrderService:
+    def __init__(self):
+        self.repository = PostgreSQLOrderRepository()  # Hard dependency
+```
+
+### Pattern 3: Mock-Friendly Design (Protocol)
+
+```python
+from typing import Protocol
+
+# ✅ GOOD - Use Protocol for abstraction
+class PaymentGateway(Protocol):
+    def charge(self, amount: float) -> bool: ...
+
+class OrderService:
+    def __init__(self, payment: PaymentGateway):  # Easy to mock
+        self.payment = payment
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Can code be tested without real infrastructure?
+2. ❓ Dependencies injected, not created?
+3. ❓ Pure functions where possible?
+4. ❓ Easy to mock dependencies?
+
+**If hard dependencies found → refactor to use dependency injection.**
+
+---
+
+**For complete testing patterns and strategies:**

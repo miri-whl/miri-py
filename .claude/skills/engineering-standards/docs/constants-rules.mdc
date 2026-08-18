@@ -1,0 +1,145 @@
+---
+description: Constants Rules - NO magic strings/numbers
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Constants Rules - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Magic Strings in Code
+
+```python
+# ❌ NEVER
+def process_item(status: str) -> str:
+    if status == "active":  # Magic string
+        return "healthy"
+
+# ✅ ALWAYS - Use constants
+from typing import Final
+
+STATUS_ACTIVE: Final[str] = "active"
+STATUS_HEALTHY: Final[str] = "healthy"
+
+def process_item(status: str) -> str:
+    if status == STATUS_ACTIVE:
+        return STATUS_HEALTHY
+```
+
+### Magic Numbers
+
+```python
+# ❌ NEVER
+if response.status_code == 200:  # Magic number
+    return True
+
+if count > 100:  # Magic number
+    raise ValueError("Too many items")
+
+# ✅ ALWAYS - Use constants
+HTTP_200_OK: Final[int] = 200
+MAX_ITEMS: Final[int] = 100
+
+if response.status_code == HTTP_200_OK:
+    return True
+
+if count > MAX_ITEMS:
+    raise ValueError("Too many items")
+```
+
+### Field Names as Strings
+
+```python
+# ❌ NEVER
+data = {
+    "wheel_name": "miri-0.1.0-py3-none-any.whl",  # Repeated literal
+    "status": "active"
+}
+value = data.get("wheel_name")  # Magic string
+
+# ✅ ALWAYS - Use constants
+FIELD_WHEEL_NAME: Final[str] = "wheel_name"
+FIELD_STATUS: Final[str] = "status"
+
+data = {
+    FIELD_WHEEL_NAME: "miri-0.1.0-py3-none-any.whl",
+    FIELD_STATUS: STATUS_ACTIVE
+}
+value = data.get(FIELD_WHEEL_NAME)
+```
+
+---
+
+## 📋 Naming Conventions
+
+| Prefix | Purpose | Example |
+|--------|---------|---------|
+| `HTTP_*` | HTTP status codes | `HTTP_200_OK`, `HTTP_404_NOT_FOUND` |
+| `FIELD_*` | Data field names | `FIELD_ID`, `FIELD_NAME` |
+| `STATUS_*` | Status values | `STATUS_ACTIVE`, `STATUS_INACTIVE` |
+| `DEFAULT_*` | Default values | `DEFAULT_TIMEOUT`, `DEFAULT_PAGE_SIZE` |
+| `MAX_*` / `MIN_*` | Limits | `MAX_RETRIES`, `MIN_LENGTH` |
+| `RESPONSE_KEY_*` | API response keys | `RESPONSE_KEY_ITEMS` |
+| `REQUEST_PARAM_*` | Query/form parameters | `REQUEST_PARAM_PAGE` |
+
+---
+
+## 📍 Constants Organization
+
+```
+your_package/constants/
+├── __init__.py     # Re-exports commonly used constants
+├── api.py          # HTTP codes, API endpoints
+├── fields.py       # FIELD_* constants
+├── status.py       # STATUS_* values
+└── defaults.py     # DEFAULT_* values
+```
+
+---
+
+## 🔄 Constants vs Enum
+
+**USE ENUM when ALL apply (CSTE):**
+- ✅ **C**losed, finite set (rarely changes)
+- ✅ **S**emantic unity - all values describe same concept (states, modes)
+- ✅ **T**ype-safe parameters - passed to functions that should reject invalid values
+- ✅ **E**xhaustive handling needed (match/switch on all cases)
+
+```python
+from enum import StrEnum
+
+# ❌ Constants - any string accepted, typos pass silently
+def set_state(state: str): ...
+set_state("OPNE")  # Typo passes!
+
+# ✅ Enum - type-safe, IDE autocomplete
+class GateState(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+def set_state(state: GateState): ...
+set_state(GateState.OPEN)  # IDE autocomplete, type-safe
+```
+
+**KEEP CONSTANTS for:** field names, HTTP codes, dict keys, cross-domain values.
+
+---
+
+## 🔍 Code Review Checklist
+
+When you see string/number literals, ask:
+
+1. ❓ Is this a fixed value used in multiple places?
+2. ❓ Could this value change in the future?
+3. ❓ Is this a field name from API/database?
+4. ❓ Is this a status/type value?
+
+**If yes to any → extract to constant.**
+
+---
+
+**For comprehensive examples and all patterns:**

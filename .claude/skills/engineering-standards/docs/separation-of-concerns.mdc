@@ -1,0 +1,138 @@
+---
+description: Separation of Concerns - One concern per layer
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Separation of Concerns - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Business Logic Mixed with Infrastructure
+
+```python
+# ❌ NEVER - Validation mixed with I/O
+def validate_config(config_path):
+    with open(config_path) as f:  # I/O operation
+        data = json.load(f)
+
+    if not data.get('host'):  # Validation logic mixed in same function
+        raise ValueError("Missing host")
+
+    return data
+
+# ✅ ALWAYS - Separate concerns
+def load_config(config_path: str) -> dict:
+    """Load config file (I/O concern)."""
+    with open(config_path) as f:
+        return json.load(f)
+
+def validate_config(data: dict) -> None:
+    """Validate config data (business logic concern)."""
+    if not data.get('host'):
+        raise ValueError("Missing host")
+```
+
+### Configuration Mixed with Business Logic
+
+```python
+# ❌ NEVER - Config access in service
+class EmailService:
+    def send_email(self, to, subject, body):
+        smtp_server = os.getenv('SMTP_SERVER')  # Config in service!
+        port = int(os.getenv('SMTP_PORT', 587))
+        # Business logic here
+
+# ✅ ALWAYS - Inject configuration
+class EmailService:
+    def __init__(self, smtp_config: SMTPConfig):
+        self.smtp_config = smtp_config  # Config injected
+
+    def send_email(self, to, subject, body):
+        # Pure business logic only
+```
+
+### HTTP/API Handling Mixed with Business Logic
+
+```python
+# ❌ NEVER - Business logic in route/handler
+def handle_payment(request_data: dict):
+    card = request_data.get('card')
+    if len(card) != 16:  # Business logic concern
+        return {'error': 'Invalid'}
+    db.session.add(Payment(card=card))  # Database concern
+    db.session.commit()
+
+# ✅ ALWAYS - Separate each concern
+def handle_payment(request_data: dict):
+    payment_data = validate_payment_request(request_data)  # Validation layer
+    payment = payment_service.process(payment_data)  # Business logic layer
+    return payment.to_dict()  # Serialization
+```
+
+---
+
+## 📋 Separation Layers
+
+| Layer | Responsibility | DON'T Include |
+|-------|---------------|---------------|
+| **API/Routes** | HTTP handling, serialization | Business logic, DB queries |
+| **Services** | Business logic, orchestration | HTTP details, config loading |
+| **Repositories** | Data access, persistence | Business rules |
+| **Models** | Data structure, validation | I/O operations |
+
+---
+
+## 📋 Separation Patterns
+
+### Pattern 1: Service Layer (Business Logic)
+
+```python
+# ✅ GOOD - Services handle business rules
+class UserService:
+    def create_user(self, user_data: dict) -> User:
+        self.validator.validate(user_data)  # Validation concern
+        user = User(**user_data)  # Domain object
+        return self.repository.save(user)  # Delegate persistence
+```
+
+### Pattern 2: Repository Layer (Data Access)
+
+```python
+# ✅ GOOD - Repositories handle persistence only
+class UserRepository:
+    def save(self, user: User) -> User:
+        db.session.add(user)
+        db.session.commit()
+        return user
+```
+
+### Pattern 3: Dependency Injection
+
+```python
+# ✅ GOOD - Configuration and dependencies injected
+class EmailService:
+    def __init__(self, config: SMTPConfig, sender: EmailSender):
+        self.config = config
+        self.sender = sender
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code, check:
+
+1. ❓ API handlers only handle request/response?
+2. ❓ Services only handle business logic?
+3. ❓ Repositories only handle data access?
+4. ❓ Configuration injected, not accessed directly?
+
+**If concerns are mixed → refactor immediately.**
+
+---
+
+**For complete patterns and examples:**

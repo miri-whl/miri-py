@@ -1,0 +1,112 @@
+---
+description: Dependency Management - ALWAYS use Poetry (NEVER pip)
+globs: ["**/*.py", "**/*.sh", "**/*.yml", "**/pyproject.toml", "**/poetry.lock"]
+alwaysApply: false
+---
+
+# Dependency Management - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violation: NEVER Use pip Directly
+
+```bash
+# ❌ NEVER - pip bypasses Poetry's dependency resolution
+pip install package-name
+pip install ./path/to/wheel.whl
+pip install -r requirements.txt
+pip uninstall package-name
+
+# ✅ ALWAYS - Use Poetry
+poetry add package-name
+poetry add ./path/to/wheel.whl
+poetry remove package-name
+poetry install
+```
+
+**Problems with pip:**
+- Bypasses Poetry's dependency resolution
+- Missing dependencies in lock file
+- Packages installed in wrong location
+- Environment inconsistencies
+- Stale/cached installations
+
+---
+
+## 📋 Installation Patterns
+
+### Adding Dependencies
+
+```bash
+# ✅ CORRECT - Standard package
+poetry add requests
+
+# ✅ CORRECT - Dev dependency
+poetry add pytest --group dev
+
+# ✅ CORRECT - From git
+poetry add git+https://github.com/org/repo.git@v1.0.0
+
+# ✅ CORRECT - Local wheel
+poetry add ./path/to/wheel.whl
+```
+
+### Environment Management
+
+```bash
+# ✅ GOOD
+poetry install        # Install all dependencies
+poetry shell          # Activate virtual environment
+poetry run pytest     # Run in Poetry environment
+
+# ❌ BAD
+pip install -r requirements.txt  # Never!
+```
+
+---
+
+## 🚨 Red Flags
+
+- Old timestamps: Files older than current session
+- Missing `.venv` directory: Incomplete installation
+- Global installation: Packages in `~/.pyenv/` instead of `.venv/`
+- Mixed versions: Different versions in global vs local
+- `requirements.txt` files: Should not exist in Poetry projects
+
+---
+
+## 🔧 Troubleshooting
+
+```bash
+# Clean slate
+rm -rf .venv
+poetry install
+
+# Verify environment
+poetry env info  # Should show local .venv path
+
+# Force refresh
+poetry lock
+poetry install --sync
+
+# Check for issues
+poetry show --tree
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing dependency changes:
+
+1. ❓ Are changes in `pyproject.toml`?
+2. ❓ Is `poetry.lock` updated?
+3. ❓ No `pip install` commands in scripts?
+4. ❓ No `requirements.txt` files?
+
+**If any violation → fix immediately.**
+
+---
+
+**For complete troubleshooting and CI patterns:**

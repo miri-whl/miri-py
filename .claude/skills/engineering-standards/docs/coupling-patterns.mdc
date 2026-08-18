@@ -1,0 +1,149 @@
+---
+description: Tight vs Loose Coupling - Minimize dependencies
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Coupling Patterns - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Services/Modules Depending Directly on Others
+
+```python
+# ❌ NEVER - Direct module-to-module coupling
+class ScoreService:
+    def get_scores(self):
+        from metadata_service import MetadataService  # Tight coupling!
+        metadata_service = MetadataService()
+        bundles = metadata_service.get_bundles()  # Bad!
+
+# ✅ ALWAYS - Shared infrastructure
+from infrastructure.pypi_factory import PyPIClientFactory
+
+class ScoreService:
+    def get_scores(self):
+        client = PyPIClientFactory.create_client()
+        # Both services use shared infrastructure independently
+```
+
+### Hardcoded Dependencies
+
+```python
+# ❌ NEVER - Creates internal dependencies
+class UserService:
+    def __init__(self):
+        self.db = SQLDatabase()  # Hardcoded!
+        self.email = SMTPEmail()  # Hardcoded!
+
+# ✅ ALWAYS - Dependency injection
+class UserService:
+    def __init__(self, database, email_service):
+        self.database = database  # Injected
+        self.email_service = email_service  # Injected
+```
+
+### Accessing Internal State of Other Modules
+
+```python
+# ❌ NEVER - Knows internals of another module
+class ReportService:
+    def process_violation(self, violation):
+        from check_runner import CheckRunner
+        check_runner = CheckRunner()
+        check = check_runner._checks_cache[violation.check_id]  # Internal state!
+
+# ✅ ALWAYS - Use public interface
+class ReportService:
+    def __init__(self, check_registry):
+        self.check_registry = check_registry
+
+    def process_violation(self, violation):
+        check = self.check_registry.get_by_id(violation.check_id)  # Public API
+```
+
+---
+
+## 📋 Loose Coupling Patterns
+
+### Pattern 1: Shared Infrastructure
+
+```python
+# ✅ GOOD - Shared factory removes coupling
+class PyPIClientFactory:
+    @staticmethod
+    def create_client() -> PyPIClient:
+        return PyPIClient(...)
+
+# Services depend on factory, not each other
+class MetadataService:
+    def __init__(self, client_factory: PyPIClientFactory):
+        self.client = client_factory.create_client()
+
+class ScoreService:
+    def __init__(self, client_factory: PyPIClientFactory):
+        self.client = client_factory.create_client()  # Independent!
+```
+
+### Pattern 2: Dependency Injection
+
+```python
+# ✅ GOOD - Inject dependencies
+class UserService:
+    def __init__(self, repository: UserRepository):
+        self.repository = repository  # Depends on abstraction
+
+# ❌ BAD - Create dependencies internally
+class UserService:
+    def __init__(self):
+        self.repository = PostgreSQLUserRepository()  # Tight coupling
+```
+
+### Pattern 3: Interface Abstractions (Protocol)
+
+```python
+from typing import Protocol
+
+# ✅ GOOD - Depend on protocol/interface
+class PaymentGateway(Protocol):
+    def charge(self, amount: float) -> bool: ...
+
+class OrderService:
+    def __init__(self, payment: PaymentGateway):  # Abstraction
+        self.payment = payment
+
+# ❌ BAD - Depend on concrete class
+class OrderService:
+    def __init__(self):
+        self.payment = StripePaymentGateway()  # Concrete
+```
+
+---
+
+## 🚨 Red Flags
+
+- Direct imports of other business logic modules
+- Classes that know other classes' internal state
+- Circular import dependencies
+- Hard references to specific implementations
+- Creating dependencies in `__init__` instead of injecting
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Modules depend on abstractions?
+2. ❓ No direct access to internal implementation?
+3. ❓ Dependencies injected, not created?
+4. ❓ Shared infrastructure used where appropriate?
+
+**If tight coupling found → refactor immediately.**
+
+---
+
+**For complete patterns and dependency injection:**

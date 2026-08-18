@@ -1,0 +1,55 @@
+---
+description: Arrow Anti-Pattern - Deeply nested conditionals code smell
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Arrow Anti-Pattern - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violation: Deeply Nested Conditionals
+
+```python
+# ❌ NEVER - Arrow anti-pattern (nesting > 3 levels)
+def process(data):
+    if data:
+        if data.valid:
+            if data.ready:
+                if data.approved:
+                    return do_something()  # Arrowhead!
+
+# ✅ ALWAYS - Guard clauses (flat structure)
+def process(data):
+    if not data:
+        return None
+    if not data.valid:
+        return None
+    if not data.ready:
+        return None
+    if not data.approved:
+        return None
+    return do_something()
+```
+
+---
+
+## 📋 Fix Patterns
+
+| Nested Pattern | Fix |
+|----------------|-----|
+| Null checks | Guard clauses with early return |
+| Type checks | Polymorphism or dispatch table |
+| Value checks | Dispatch table / dict lookup |
+| Validation | Extract to separate function |
+
+---
+
+## 🎯 Rule of Thumb
+
+**If indentation > 3 levels → STOP and refactor**
+
+---
+
+**For complete patterns and examples:**

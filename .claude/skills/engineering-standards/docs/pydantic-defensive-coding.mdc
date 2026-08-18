@@ -1,0 +1,256 @@
+---
+description: NO hasattr/getattr on Pydantic models or guaranteed attributes
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Pydantic: NO Defensive Coding
+
+**📚 Full Pydantic Guide**: See `pydantic-patterns.mdc` (this directory) for complete patterns
+
+**Purpose**: Eliminate unnecessary defensive coding (`hasattr`, `getattr`) that hides type errors.
+
+**Principle**: If an attribute is guaranteed to exist, access it directly. Type errors should fail fast.
+
+---
+
+## 🎯 Core Rule
+
+### ❌ Don't Use hasattr/getattr for Guaranteed Attributes
+
+If a class's `__init__` method creates an attribute, or a Pydantic model defines a field, that attribute is **guaranteed to exist**. Using `hasattr()` or `getattr()` adds complexity without benefit and hides real type errors.
+
+---
+
+## 📚 Pattern Guide
+
+### Pattern 1: Class with __init__ (Always Creates Attributes)
+
+```python
+class Manager:
+    def __init__(self) -> None:
+        self.registry = Registry()          # ALWAYS created
+        self.health_monitor = HealthMonitor(...)  # ALWAYS created
+        self.health_server: HealthCheckServer | None = None  # Can be None
+```
+
+#### ❌ Anti-Pattern: Defensive hasattr
+```python
+# BAD - health_monitor is ALWAYS created in __init__
+if hasattr(manager, 'health_monitor') and manager.health_monitor:
+    manager.health_monitor.shutdown_event.set()
+
+# BAD - registry is ALWAYS created
+if hasattr(manager, 'registry'):
+    manager.registry.clear()
+```
+
+**Problems**:
+- Attribute is guaranteed by `__init__` - hasattr is pointless
+- Hides type errors (if attribute is missing, that's a bug!)
+- Adds complexity for no benefit
+- Makes code harder to maintain
+
+#### ✅ Correct Pattern: Direct Access
+```python
+# GOOD - Direct access to guaranteed attributes
+if manager.health_monitor:  # Check for None, not existence
+    manager.health_monitor.shutdown_event.set()
+
+# GOOD - Direct access
+if manager.registry:
+    manager.registry.clear()
+```
+
+**Benefits**:
+- Clear and concise
+- Type checker can verify correctness
+- Fails fast if attribute truly doesn't exist (catches bugs)
+- Less code to maintain
+
+---
+
+### Pattern 2: Optional Attributes (Can Be None)
+
+```python
+class Manager:
+    def __init__(self) -> None:
+        self.health_server: HealthCheckServer | None = None  # Can be None
+```
+
+#### ❌ Anti-Pattern: hasattr for Optional
+```python
+# BAD - health_server attribute EXISTS (initialized to None)
+if hasattr(manager, 'health_server') and manager.health_server:
+    manager.health_server.stop()
+```
+
+**Problem**: The attribute ALWAYS exists (it's in `__init__`), it's just sometimes None.
+
+#### ✅ Correct Pattern: None Check
+```python
+# GOOD - Check for None, not existence
+if manager.health_server is not None:
+    manager.health_server.stop()
+
+# ALSO GOOD - Pythonic truthiness check (if None/empty are equivalent)
+if manager.health_server:
+    manager.health_server.stop()
+```
+
+---
+
+### Pattern 3: Pydantic Models (All Fields Guaranteed)
+
+```python
+from pydantic import BaseModel
+
+class Config(BaseModel):
+    check_id: str
+    enabled: bool
+    api_key: str | None = None  # Optional field with default
+```
+
+#### ❌ Anti-Pattern: hasattr on Pydantic Model
+```python
+# BAD - check_id is guaranteed by Pydantic
+if hasattr(config, 'check_id'):
+    print(config.check_id)
+
+# BAD - enabled is guaranteed
+if hasattr(config, 'enabled') and config.enabled:
+    run_check()
+```
+
+**Problem**: Pydantic models guarantee all fields exist (required or with defaults). Using hasattr suggests you don't trust the model.
+
+#### ✅ Correct Pattern: Direct Access
+```python
+# GOOD - Direct access to required field
+print(config.check_id)
+
+# GOOD - Direct access to field with default
+if config.enabled:
+    run_check()
+
+# GOOD - Check optional field for None
+if config.api_key is not None:
+    authenticate(config.api_key)
+```
+
+---
+
+## 🚫 When NOT to Use hasattr/getattr
+
+### ❌ Never for Known Pydantic Models
+```python
+# BAD
+if hasattr(pydantic_model, 'field_name'):
+    value = pydantic_model.field_name
+```
+
+### ❌ Never for __init__-Guaranteed Attributes
+```python
+# BAD
+if hasattr(self, 'logger'):
+    self.logger.info("message")
+```
+
+### ❌ Never When Type Annotations Show the Attribute
+```python
+class Manager:
+    registry: Registry  # Type annotation guarantees it exists
+
+# BAD
+if hasattr(manager, 'registry'):
+    manager.registry.clear()
+```
+
+---
+
+## ✅ When hasattr/getattr IS Appropriate
+
+### 1. Testing That Attributes Exist (Test Assertions)
+```python
+# GOOD - Test is CHECKING if initialization worked
+def test_manager_initializes_components():
+    manager = Manager()
+    assert hasattr(manager, 'registry'), "Manager should create registry"
+```
+
+**Reason**: The test's PURPOSE is to verify attributes exist. This is legitimate.
+
+### 2. Dynamic Attribute Access (Plugin Systems)
+```python
+# GOOD - Plugin system with unknown attributes
+def call_plugin_hook(plugin, hook_name):
+    if hasattr(plugin, hook_name):
+        getattr(plugin, hook_name)()
+```
+
+**Reason**: Plugin interface is dynamic, we don't know what hooks exist.
+
+### 3. Backward Compatibility (Temporary)
+```python
+# ACCEPTABLE (but document as TEMPORARY)
+def get_version(obj):
+    # TODO: Remove after 2025-Q2 when all objects have __version__
+    return getattr(obj, '__version__', 'unknown')
+```
+
+**Reason**: Transitional code supporting old and new versions. Must be temporary and documented.
+
+---
+
+## 🔍 Code Review Checklist
+
+When you see `hasattr()` or `getattr()` in code review, ask:
+
+1. ❓ Is this attribute guaranteed to exist?
+   - Check class `__init__`
+   - Check Pydantic model definition
+   - Check type annotations
+
+2. ❓ If optional, why not use None check?
+   - `if obj.attr is not None:` is clearer than hasattr
+
+3. ❓ Is this defensive coding hiding a bug?
+   - If attribute should always exist, hasattr masks the error
+
+4. ❓ Is there a legitimate reason?
+   - Test assertions?
+   - Dynamic plugin system?
+   - Testing error cases?
+
+If you can't answer "yes" to a legitimate reason, **remove the hasattr**.
+
+---
+
+## 📝 Summary
+
+| Scenario | Pattern | Example |
+|----------|---------|---------|
+| Guaranteed by __init__ | Direct access | `obj.attr.method()` |
+| Optional (can be None) | None check | `if obj.attr is not None:` |
+| Pydantic model field | Direct access | `model.field` |
+| Test assertion | hasattr OK | `assert hasattr(obj, 'attr')` |
+| Dynamic/plugin system | hasattr OK | `if hasattr(plugin, hook):` |
+
+**Golden Rule**: Only use `hasattr()` when you're testing for attribute existence. For accessing attributes you know should exist, access them directly.
+
+---
+
+## 📖 Related Pydantic Patterns
+
+This rule is part of broader Pydantic best practices:
+
+- **Trust type guarantees** (this file)
+- **Use sentinel values** → See `pydantic-patterns.mdc`
+- **Validators for business logic only** → See `pydantic-patterns.mdc`
+- **Always provide defaults** → See `pydantic-patterns.mdc`
+
+---
+
+**Status**: ✅ ACTIVE RULE
+**Applies to**: All Python code (production + tests)
+**Exceptions**: Must be documented with comment explaining why

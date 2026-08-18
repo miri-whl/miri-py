@@ -1,0 +1,250 @@
+# Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
+
+**Status**: 📋 PLANNED — write-up only, no implementation started
+**Priority**: HIGH
+**Estimated Duration**: 6–8 weeks across 6 workstreams
+**Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
+**Upstream basis**: miri-standard as of commit `f622c000` (2026-08-18)
+
+## Overview
+
+The miri-standard repo shipped a major update on 2026-08-18: a numbered 40-check linter checklist
+(`MIRI-PY-001`…`040`), a new required `agent-metadata/lifecycle.json` (identity/advisory/support metadata), deprecation
+coherence requirements (PEP 702), conditional PEP 770 SBOMs, and — in response to our scoring proposal — the two-score
+architecture (Conformance + Health) with committee-owned per-check **alert definitions**
+(`standards/python/alerts/*.yaml`) that fix severity and violation units centrally.
+
+Phase 4.0 brings miri-py into conformance with all of it. Roughly half the new 100-point score sits in territory the
+linter does not touch today (Identity & Security 25 pts, Deprecation Coherence 25 pts), and the scoring/ID model must be
+restructured around the standard's definitions.
+
+### Reference documents
+
+- Upstream: `standards/python/linter-checklist.md`, `lifecycle-security-metadata.md`, `artifact-lifecycle.md`,
+  `alerts/` (40 YAML), `schemas/alert-v1.json`, `schemas/lifecycle-v1.json`
+- Ours: `standards-contribution/scoring-model-proposal.md` (accepted with amendments),
+  `standards-contribution/miri-standard-response-scoring-model.md` (the maintainers' response),
+  `standards-contribution/upstream-artifact-publishing-feedback.md` →
+  [miri-standard#1](https://github.com/miri-whl/miri-standard/issues/1)
+
+### Binding obligations from the maintainers' response
+
+1. Bind finding IDs to the `alerts/` YAML files (not the markdown table); severity disagreements are filed as issues
+   against the alert file, never overridden locally.
+2. Draft `scoring-v1.json` and `lint-report-v1.json` as **cross-language** schemas (must serve `MIRI-CLI-NNN` too),
+   with **versioned profiles** (`balanced@1`) and a defined **count-normalization** stance for the baseline method.
+3. Reproduce the Wheel A/B worked example end-to-end from shipped severity data (MIRI-PY-015 = MEDIUM per failing
+   example → health 95.6 vs 17.6 under `balanced`, conformance 74 for both).
+4. Any future PYX security-scanning check MUST route advisory lookups through the wheel's declared `advisory_sources`
+   (never a hardcoded pip-audit path).
+
+---
+
+## Workstream 1: Alert Consumption Infrastructure ⬅ FOUNDATION
+
+Everything else depends on this. The alert definitions become the single source of truth for check identity, level,
+weight, severity, and violation unit.
+
+- [ ] **Vendored mirror** at `src/miri_py/linter/alerts/` (ships in the wheel; offline-safe), following the
+  ruff/typeshed pattern per issue #1 §5.
+- [ ] **Sync command** (`miri alerts sync` or `make sync-alerts`): fetches `standards/python/alerts/*.yaml` +
+  `alert-v1.json` at a **pinned upstream commit SHA**; the only writer of the vendored directory.
+- [ ] **Sync-time validation**: every file validates against `alert-v1.json`; exactly 40 active `MIRI-PY-` IDs; active
+  weights sum to exactly 100; ID pattern/level/severity enums enforced.
+- [ ] **Provenance lockfile** committed next to the mirror: upstream SHA, checklist version, sync date, content hash.
+  Lint reports surface this (WS5).
+- [ ] **Alert model + registry**: typed loader for alert-v1 YAML; lookup by check ID; expose level, weight, category,
+  `conditional`, `severity.default`, `severity.violation_unit`, descriptions, suggested fix, references.
+- [ ] **Finding model rework**: every emitted violation carries: check ID, severity (from the alert — never assigned
+  by us), a location, and counts in the alert's `violation_unit`. Free-text-only findings are retired.
+- [ ] **Internal rule mapping**: map the existing `PEP427-`/`PEP440-`/`MIRI-`/`FILE-`… rule codes onto MIRI-PY IDs
+  where they correspond; internal codes become implementation detail behind the standard IDs.
+
+**Exit criteria**: registry loads 40 alerts from the vendored mirror; invariants tested; a demo finding carries
+standard ID + committee severity.
+
+## Workstream 2: Two-Score Engine
+
+Replaces the current severity-guessing and blended scoring for conformance purposes.
+
+- [ ] **Conformance scorer**: additive — Σ weights of passing checks; any failing MUST ⇒ non-conforming with score
+  reported but capped at 74; `conditional: true` checks score full weight when the condition does not apply; checks
+  028–031-style previous-release checks degrade to *skipped (weight forfeited, reported)* when the prior release is
+  unavailable. Grade bands: Gold 90–100 / Silver 75–89 / Bronze 50–74 / non-conforming <50.
+- [ ] **Health scorer**: baseline weighted-linear `max(0, 100 − Σ(wᵢ × countᵢ))` with severities from alerts and
+  counts in violation units; profiles **versioned** (`strict@1` / `balanced@1` / `lenient@1`) using our existing
+  presets as the starting weights; the other three methods (exponential decay, tiered penalty, risk-weighted) kept as
+  optional, always declared.
+- [ ] **No naked scores**: the score object is invalid without method + profile identifiers attached.
+- [ ] **Count normalization proposal** (open design question the maintainers handed to us): decide raw counts vs
+  proportional scaling vs per-severity caps for countable populations (40/400 broken examples ≠ 40/40). Ground it in
+  runs against real wheels (validation-frameworks services + a PyPI sample); our tiered-penalty caps are the hinted
+  mechanism. Feeds WS5 schema draft.
+- [ ] **Retire the conflicting machinery**: substring-matching severity bucketing in `models/results.py`
+  (`_convert_to_violation_count`); the second scoring vocabulary in `constants/scoring.py`; reconcile
+  `ComplianceLevel` naming with the standard's grade bands.
+- [ ] **Blend disposition**: the 6-layer weighted blend becomes an explicitly vendor-labeled diagnostic (or is
+  dropped) — never presented as a standard score. Answer the maintainers' open question (§5 of their response) with
+  our position.
+- [ ] **Wheel A/B reproduction test**: fixture wheels reproducing conformance 74/74 and health 95.6/17.6 exactly.
+
+**Exit criteria**: both scores computed from alert data alone; A/B test green; no code path assigns severity locally.
+
+## Workstream 3: Generator Side — New Required Metadata
+
+Our own builders must produce what the new checks validate, or every wheel we build fails our own linter.
+
+- [ ] **Vendor `lifecycle-v1.json`** into `src/miri_py/schemas/` (same sync/provenance discipline as WS1).
+- [ ] **Lifecycle builder** (`builders/lifecycle_builder.py`): generate `agent-metadata/lifecycle.json` at build time —
+  purl from normalized (PEP 503) name + version; `distribution` + `registry` from config; open-source defaults
+  (public OSV entry, PyPI JSON `update_check`) injected automatically; private-index configuration supported
+  (`osv-internal` / `osv-local`, `pep700-index`); `support` block from config with schema-enforced
+  replacement-when-deprecated.
+- [ ] **PEP 702 extraction**: build step scans source for `@deprecated` markers (warnings.deprecated /
+  typing_extensions.deprecated) and derives `migration-guide.json` `deprecations` entries (decorators are the source
+  of truth; JSON is derived — never hand-written).
+- [ ] **Wire into `miri generate` / `miri build`** and the templates so `miri init` projects conform out of the box.
+- [ ] SBOM generation is **out of scope** (auditwheel ≥6.5.0 territory); we only *detect and validate* in WS4.
+
+**Exit criteria**: `miri build` output passes MIRI-PY-018/019/020/021/023 and 029 against our own linter.
+
+## Workstream 4: Implement the 40 Checks
+
+Implementation classes keyed by check ID, consuming the WS1 registry. Grouped by checklist category with current
+coverage noted:
+
+### A. Packaging Baseline (001–005) — mostly exists, needs mapping
+- [ ] 001–004: map existing PEP 427/566/440/621 validation onto the IDs (logic exists in `standard_whl.py` +
+  `rules/validators/wheel_structure.py`).
+- [ ] 005 *(new)*: PEP 740 publish attestations via the index integrity API (SHOULD — network-dependent, skippable).
+
+### B. Agent Metadata Core (006–013) — partial
+- [ ] 006–008, 010: map existing presence + schema checks; add wheel-internal extraction (current
+  `miri_compliance.py` cannot read metadata out of a wheel — the `_find_metadata_file` TODO).
+- [ ] 009 *(new)*: migration-guide required for non-initial releases (conditional).
+- [ ] 011 *(new)*: `generated_at` within the build window (compare against wheel timestamps).
+- [ ] 012 *(new)*: `sdk_version` coherence across all metadata files vs wheel version (replaces the
+  `_check_cross_file_consistency` stub).
+- [ ] 013 *(new)*: strict RFC 8259 JSON (UTF-8, no NaN/Infinity/comments).
+
+### C. Examples (014–017) — weak
+- [ ] 014: `examples/quickstart.py` presence.
+- [ ] 015 *(new, hard)*: compile every example; execute in a sandbox (subprocess isolation, timeouts, no network,
+  credential-requiring examples exempted per spec). Violation unit: each failing example.
+- [ ] 016 *(new)*: `AGENT_EXAMPLES.json` ↔ files on disk, both directions.
+- [ ] 017 *(new)*: error-handling demonstrated (AST heuristic: try/except or documented error paths in examples).
+
+### D. Identity & Security (018–027) — all new, 25 pts
+- [ ] 018: `lifecycle.json` present + valid against `lifecycle-v1.json`.
+- [ ] 019: purl name+version exactly match `dist-info/METADATA` (purl parsing utility needed).
+- [ ] 020: `distribution` set; `registry` a well-formed index URL.
+- [ ] 021: ≥1 `advisory_sources` entry, valid type + URL.
+- [ ] 022: `distribution: private` must not rely solely on public OSV.
+- [ ] 023: `update_check` type/URL valid (pypi-json or pep700-index).
+- [ ] 024 *(conditional)*: binary-extension/bundled-component detection (compiled extensions, vendored shared libs) ⇒
+  `.dist-info/sboms/` must exist and cover them.
+- [ ] 025 *(conditional)*: SBOM component purls well-formed.
+- [ ] 026: `vex` URL, if present, serves OpenVEX/CycloneDX VEX (SHOULD — network-dependent).
+- [ ] 027: `support.security_policy` present and resolvable (SHOULD).
+
+### E. Deprecation & Lifecycle Coherence (028–035) — all new, 25 pts, hardest
+- [ ] **Previous-release acquisition**: fetch prior release via declared `update_check`; cache; degrade to
+  *skipped/forfeited (reported)* when unavailable. Needed by 029/030/031.
+- [ ] 028: every deprecated-listed interface carries `@deprecated`; message names replacement + removal version
+  (static analysis of wheel sources).
+- [ ] 029: every PEP 702 marker appears in `migration-guide.json` `deprecations`.
+- [ ] 030: no silent removals — public interfaces removed since prior release were previously listed in
+  `deprecations` (API-surface diff: prior `sdk-manifest.json` vs current).
+- [ ] 031: every `replacement` resolves in the new `sdk-manifest.json`.
+- [ ] 032: every `removal_version` > current version (PEP 440 comparison).
+- [ ] 033: `support.status` enum; deprecated/eol ⇒ `replacement` present.
+- [ ] 034 (SHOULD): ≥2-release grace period (needs release history).
+- [ ] 035 (SHOULD): importing/calling deprecated interfaces emits `DeprecationWarning` (sandboxed execution, shares
+  WS4-C infrastructure).
+
+### F. Discovery & Degradation (036–040) — weak
+- [ ] 036: package-level discovery APIs importable and coherent (sandboxed import).
+- [ ] 037–039: docs dir, `TEMPLATES.json` ↔ files, prompt-templates structure.
+- [ ] 040 *(new)*: graceful degradation — package imports and functions with all Miri metadata stripped (strip-copy +
+  sandboxed import test).
+
+**Exit criteria**: all 40 IDs report pass/fail/skipped with correct conditional semantics; category and total weights
+reconcile to the checklist.
+
+## Workstream 5: Report Format & Standards Deliverables
+
+- [ ] **Draft `scoring-v1.json`**: severity vocabulary (LOW…CRITICAL = 1–5), baseline method definition, versioned
+  named profiles, count-normalization rule (from WS2), annex method definitions. **Cross-language** — no Python
+  assumptions; must serve the 43 CLI checks identically.
+- [ ] **Draft `lint-report-v1.json`**: per-check outcomes (pass/fail/skipped + reason), violations (check ID, severity,
+  location, count), both scores, grade band, method + profile declaration, checklist version + alert provenance
+  (WS1 lockfile data), linter identity/version.
+- [ ] **Submit both upstream** (PR to miri-standard; they are expected deliverables per the response §3.2).
+- [ ] **Implement the report** as a miri-py output format (`--format json` conforming to the schema); rework Rich
+  console output around check IDs, the two scores, and grade band.
+- [ ] **Branded PDF report** (`--format pdf`): a shareable, MIRI-branded rendering of the same report — logo
+  (`assets/img/miri-green.png`, packaged into the wheel so installed users get it), header with package name/version,
+  both scores + grade band prominently, per-category check table with pass/fail/skipped, violations with suggested
+  fixes from the alert definitions, and the provenance footer (checklist version, profile, linter version, date).
+  The JSON report is the single data source — the PDF is a pure rendering of it, never a second computation path.
+  Decide the rendering stack up front (HTML/CSS template → WeasyPrint vs. reportlab; prefer the former for
+  maintainable layout, but it must be an optional dependency — `miri[pdf]` extra — with a clear error when absent).
+- [ ] Respond on [miri-standard#1](https://github.com/miri-whl/miri-standard/issues/1) once the vendored-mirror bridge
+  lands; offer the tier-2 CI workflow (generate + validate + attach release assets).
+
+## Workstream 6: Cleanup & Extension Namespace
+
+- [ ] **Fix the rule-engine wiring gap** (pre-existing): ~30 rule definitions reference validator modules that don't
+  exist (`miri_py.linter.validators.wheel.*` etc.) and bare class names that can't import — most of the 118 declared
+  rules never execute. Decide per rule: implement, fold into a MIRI-PY check, or retire. Must be resolved before we
+  credibly claim the reference-implementation role.
+- [ ] **Profile files** (`rules/profiles/`) reference nonexistent codes (`DOC-001`, `QUAL-001`…): clean up or retire in
+  favor of checklist categories.
+- [ ] **PYX proposals**: draft `MIRI-PYX-NNN` alert files (weight 0, health-only) for our quality dimensions — external
+  packaging tools, code-quality analyzers, security scanning — and submit upstream. Security-scanning PYX checks
+  route through `advisory_sources` (binding obligation #4). Blocked until WS1–WS5 are stable.
+- [ ] **Docs**: QUICKSTART/README/mkdocs updated for the two-score model; `standards-contribution/` docs marked
+  superseded where upstream has absorbed them.
+
+---
+
+## Sequencing
+
+```
+WS1 (alerts infra) ──► WS2 (scores) ──► WS5 (report/schemas → upstream)
+        │                                        ▲
+        └──► WS4 (checks A/B/C/F first) ─────────┤
+WS3 (generator) ──► WS4 category D, then E ──────┘
+WS6 cleanup: wiring fix early (parallel); PYX last
+```
+
+- WS1 is the foundation — nothing else starts before the registry exists.
+- WS3 runs parallel to WS2/WS4-early; category D checks need its output to have real fixtures; category E is last
+  (needs previous-release machinery + PEP 702 scanning).
+- WS5 schema *drafts* can start early (maintainers are waiting on them); the report implementation lands after WS2.
+
+## Risks & Open Questions
+
+1. **Count normalization** — genuinely open; the standard is waiting on our proposal. Wrong choice bakes into a
+   normative schema. Mitigate with real-wheel data before committing (WS2).
+2. **Sandboxed execution** (checks 015, 035, 036, 040) executes third-party wheel code — needs subprocess isolation,
+   timeouts, no-network policy, and a `--no-execute` mode that reports those checks as skipped.
+3. **Network-dependent checks** (005, 026, 027, E-category previous-release fetch) need explicit offline semantics:
+   skip-and-report, never hang or guess.
+4. **Upstream drift while we build**: alerts are consumed at a pinned SHA; bump deliberately via the sync command.
+   Issue #1 (tagged releases) would remove most of this risk — timeline unknown.
+5. **Blend question**: our answer to the maintainers' §5 (standardize a declared third number vs vendor territory)
+   shapes how much of the 6-layer blend survives.
+
+## Acceptance Criteria (phase-level)
+
+- [ ] All 40 checks implemented with correct MUST/SHOULD, conditional, and skipped/forfeited semantics.
+- [ ] Conformance + health scores computed solely from vendored alert data; severity never assigned locally.
+- [ ] Wheel A/B example reproduces exactly (74 / 95.6 and 74 / 17.6, balanced@1).
+- [ ] `miri build` output scores Gold against our own linter.
+- [ ] JSON report validates against the drafted `lint-report-v1.json`; every score carries method + profile +
+      checklist provenance.
+- [ ] `--format pdf` produces the branded report from the JSON data, with the MIRI logo, both scores, per-check
+      results, and provenance footer; degrades with a clear message when the `pdf` extra is not installed.
+- [ ] `scoring-v1.json` + `lint-report-v1.json` submitted upstream; PYX drafts filed.
+- [ ] Zero declarative-only rules: every registered rule either executes or is formally retired.

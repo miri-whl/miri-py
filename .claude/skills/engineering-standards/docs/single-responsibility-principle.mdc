@@ -1,0 +1,128 @@
+---
+description: Single Responsibility Principle - One reason to change
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Single Responsibility Principle (SRP) - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Multiple Responsibilities in One Class
+
+```python
+# ❌ NEVER - UserService has 5 responsibilities
+class UserService:
+    def create_user(self, user_data):
+        # Responsibility 1: Validation
+        if not self._validate_email(user_data.email):
+            raise ValueError("Invalid email")
+
+        # Responsibility 2: Password hashing
+        hashed = bcrypt.hash(user_data.password)
+
+        # Responsibility 3: Database operations
+        db.session.add(User(email=user_data.email, password=hashed))
+
+        # Responsibility 4: Email notifications
+        self._send_welcome_email(user_data.email)
+
+        # Responsibility 5: Audit logging
+        logger.info("User created: {}", user_data.email)
+
+# ✅ ALWAYS - One responsibility per class
+class UserValidator:
+    """Only changes when validation rules change."""
+    def validate(self, user_data):
+        # Only validation
+
+class PasswordHasher:
+    """Only changes when hashing algorithm changes."""
+    def hash_password(self, password):
+        # Only password hashing
+
+class UserRepository:
+    """Only changes when database schema changes."""
+    def save(self, user):
+        # Only persistence
+
+class NotificationService:
+    """Only changes when notification logic changes."""
+    def send_welcome_email(self, email):
+        # Only notifications
+```
+
+---
+
+## 📋 SRP Refactoring Patterns
+
+### Pattern 1: Extract Validation
+
+```python
+# ✅ GOOD - Separate validator
+class EmailValidator:
+    def validate(self, email: str) -> bool: ...
+
+# ❌ BAD - Validation mixed in service
+class UserService:
+    def create_user(self, user_data):
+        if not self._validate_email(user_data.email):  # Mixed
+            raise ValueError("Invalid")
+```
+
+### Pattern 2: Extract Data Access
+
+```python
+# ✅ GOOD - Separate repository
+class UserRepository:
+    def save(self, user: User) -> User: ...
+
+# ❌ BAD - Database access in service
+class UserService:
+    def create_user(self, user_data):
+        db.session.add(User(**user_data))  # Mixed
+        db.session.commit()
+```
+
+### Pattern 3: Extract External Services
+
+```python
+# ✅ GOOD - Separate notification service
+class NotificationService:
+    def send_email(self, to: str, subject: str, body: str) -> None: ...
+
+# ❌ BAD - Email sending in user service
+class UserService:
+    def create_user(self, user_data):
+        send_email(user_data.email, "Welcome", "...")  # Mixed
+```
+
+---
+
+## 📋 How to Identify SRP Violations
+
+### Red Flags
+- Class names with "And", "Manager", "Handler"
+- Functions longer than ~20 lines
+- Difficulty describing class in one sentence without "and"
+- Classes that import from many different types of modules
+- Multiple reasons to change the same class
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing a class, ask:
+
+1. ❓ How many reasons could this class change?
+2. ❓ Are there multiple responsibilities?
+3. ❓ Could responsibilities be extracted?
+
+**If multiple responsibilities → refactor immediately.**
+
+---
+
+**For complete SRP patterns and refactoring:**

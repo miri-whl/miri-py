@@ -1,0 +1,119 @@
+---
+description: Sentinel Pattern - Eliminate None checks and defensive coding
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Sentinel Pattern - Quick Enforcement
+
+
+---
+
+## 🎯 Core Rule
+
+**Use sentinel values instead of `None` to represent "not set" or "empty" states. This eliminates brittle `None` checks and `hasattr()` defensive coding.**
+
+---
+
+## ❌ Anti-Pattern: Returning None
+
+```python
+def get_lifecycle(self) -> LifecycleMetadata | None:
+    """Returns None if not set."""
+    if self.has_lifecycle():
+        return LifecycleMetadata(...)
+    return None  # ❌ Forces None checks everywhere
+
+# Callers need defensive checks
+lifecycle = manifest.get_lifecycle()
+if lifecycle is not None:  # ❌ Brittle None check
+    if hasattr(lifecycle, "is_valid"):  # ❌ Defensive hasattr
+        report.add_lifecycle(lifecycle)
+```
+
+**Problems**:
+- ❌ Forces `None` checks at every call site
+- ❌ Easy to forget checks → runtime errors
+- ❌ Weakens type guarantees (`X | None` vs `X`)
+- ❌ Leads to `hasattr()` defensive coding
+
+---
+
+## ✅ Solution: Sentinel Pattern
+
+```python
+class LifecycleMetadata(BaseModel):
+    deprecated_since: str | None
+    sunset_date: str | None
+
+    def is_empty(self) -> bool:
+        """Check if lifecycle metadata is empty (sentinel)."""
+        return self.deprecated_since is None and self.sunset_date is None
+
+    def is_valid(self) -> bool:
+        """Check if lifecycle metadata has usable dates."""
+        return self.deprecated_since is not None and self.sunset_date is not None
+
+    @classmethod
+    def empty(cls) -> "LifecycleMetadata":
+        """Create empty sentinel (no lifecycle recorded)."""
+        return cls(deprecated_since=None, sunset_date=None)
+
+def get_lifecycle(self) -> LifecycleMetadata:
+    """Always returns LifecycleMetadata (never None)."""
+    if self.has_lifecycle():
+        return LifecycleMetadata(...)
+    return LifecycleMetadata.empty()  # ✅ Sentinel instead of None
+
+# Callers use semantic checks
+lifecycle = manifest.get_lifecycle()
+if not lifecycle.is_empty():  # ✅ Clear intent
+    report.add_lifecycle(lifecycle)  # ✅ No hasattr needed
+```
+
+**Benefits**:
+- ✅ No `None` checks needed
+- ✅ Stronger types (`LifecycleMetadata` not `LifecycleMetadata | None`)
+- ✅ Semantic methods (`is_empty()` vs `is None`)
+- ✅ Better encapsulation (logic in model methods)
+
+---
+
+## When to Use Sentinel Pattern
+
+### ✅ Use When:
+- Method might not have a value to return (creating/transforming models)
+- You want to avoid `None` checks (multiple call sites)
+- You want stronger types (`Model` better than `Model | None`)
+
+### ❌ Don't Use When:
+- Database queries (legitimate `None` return)
+- Optional fields in Pydantic models (use `| None` with defaults)
+- Error cases (use exceptions, not sentinels)
+
+---
+
+## Implementation Checklist
+
+- [ ] Add `empty()` class method to create sentinel
+- [ ] Add `is_empty()` / `is_valid()` semantic check methods
+- [ ] Update return type from `X | None` to `X`
+- [ ] Return sentinel instead of `None`
+- [ ] Update callers to use `is_empty()` instead of `None` checks
+- [ ] Remove `hasattr()` defensive checks
+
+---
+
+## Quick Reference
+
+| Pattern | Anti-Pattern | Sentinel Pattern |
+|---------|--------------|-------------------|
+| **Return Type** | `X \| None` | `X` |
+| **Empty State** | `return None` | `return Model.empty()` |
+| **Check Empty** | `if x is None:` | `if x.is_empty():` |
+| **Check Valid** | `if x is not None:` | `if x.is_valid():` |
+| **Type Safety** | Weak (`X \| None`) | Strong (`X`) |
+
+---
+
+**For complete guide with examples and migration strategy:**

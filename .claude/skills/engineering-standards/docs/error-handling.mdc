@@ -1,0 +1,524 @@
+# Python Error Handling Expert - Enterprise Production Patterns
+
+**Based on**: Google Python Style Guide, Netflix/Uber production patterns, Enterprise SaaS standards
+
+**Sources**:
+- Google SRE Production Services Best Practices
+- Python 3.12+ Modern Error Handling (PEP 654, PEP 678)
+- Industry consensus from top Silicon Valley companies
+
+---
+
+## Core Philosophy
+
+**Production code fails fast with clear signals. Never swallow exceptions and return None.**
+
+Error handling is a **signal processing system**, not crash prevention. The goal is making failures:
+- **Debuggable**: Full context about what failed
+- **Recoverable**: Caller can decide how to handle
+- **Educational**: Each failure improves the system
+
+---
+
+## ❌ CRITICAL ANTI-PATTERNS
+
+### Anti-Pattern #1: Swallowing Exceptions and Returning None
+
+```python
+# ❌ TERRIBLE - Production Killer
+def parse_data(raw: str) -> dict | None:
+    try:
+        return json.loads(raw)
+    except Exception as e:
+        logger.error("Failed to parse: {}", e)
+        return None  # ❌ Swallows error, caller has no context
+```
+
+**Problems**:
+1. Caller gets `None` - no idea **why** it failed
+2. Different failures (JSONDecodeError, ValueError, KeyError) all look the same
+3. Caller must check `if result is None:` everywhere
+4. Makes debugging impossible - error logged but not propagated
+5. Forces `| None` return types throughout the codebase
+
+**Impact**: Systems using this pattern report **50% longer MTTR** (Mean Time To Recovery)
+
+### Anti-Pattern #2: Catching Broad Exception Types
+
+```python
+# ❌ BAD - Masks distinct failure modes
+try:
+    charge_card(order)
+except Exception as err:  # ❌ Too broad
+    logger.error("Payment failed: {}", err)
+    raise
+```
+
+**Problem**: Database timeout looks identical to declined credit card. Monitoring shows "errors" but tells you nothing actionable.
+
+### Anti-Pattern #3: Returning None for Error Conditions
+
+```python
+# ❌ BAD - None is ambiguous
+def get_user(user_id: str) -> User | None:
+    try:
+        return db.query(User).filter_by(id=user_id).first()
+    except DatabaseError:
+        return None  # ❌ Is this "user not found" or "database down"?
+```
+
+**Problem**: `None` could mean "not found" (expected) or "database failure" (error). Caller can't distinguish.
+
+---
+
+## ✅ CORRECT PATTERNS
+
+### Pattern #1: Let Exceptions Propagate
+
+```python
+# ✅ EXCELLENT - Production Ready
+def parse_data(raw: str) -> dict:  # No | None!
+    """Parse JSON data.
+
+    Args:
+        raw: JSON string to parse
+
+    Returns:
+        Parsed dictionary
+
+    Raises:
+        ValueError: If JSON is invalid or empty
+        TypeError: If raw is not a string
+    """
+    if not raw:
+        raise ValueError("Empty input string")
+
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError as e:
+        # Add context and re-raise with better error
+        raise ValueError(f"Invalid JSON in input: {e}") from e
+
+    if not isinstance(result, dict):
+        raise ValueError(f"Expected dict, got {type(result).__name__}")
+
+    return result
+    # Let exceptions propagate - caller decides how to handle!
+```
+
+**Benefits**:
+- ✅ Caller knows exactly what failed
+- ✅ No `| None` return type needed
+- ✅ Full stack trace with context
+- ✅ Caller can catch specific exceptions
+- ✅ Type checker can verify correctness
+
+### Pattern #2: Build Precise Exception Taxonomy
+
+```python
+# ✅ EXCELLENT - Google/Netflix Pattern
+class PaymentError(Exception):
+    """Base exception for payment operations."""
+
+class CardDeclinedError(PaymentError):
+    """Customer's card was declined."""
+
+class FraudSuspectedError(PaymentError):
+    """Transaction flagged for fraud review."""
+
+class PaymentGatewayTimeout(PaymentError):
+    """Payment gateway did not respond in time."""
+
+# Usage
+def charge_card(order: Order) -> PaymentResult:
+    try:
+        result = gateway.charge(order.card_id, order.amount)
+    except gateway.CardDeclined as e:
+        metrics.increment("payments.declined")
+        raise CardDeclinedError(f"Card {order.card_id[-4:]} declined") from e
+    except gateway.Timeout as e:
+        metrics.increment("payments.timeout")
+        raise PaymentGatewayTimeout("Gateway timeout") from e
+
+    return result
+
+# Caller can handle each case differently
+try:
+    charge_card(order)
+except CardDeclinedError:
+    notify_customer("Please update payment method")
+except FraudSuspectedError:
+    trigger_manual_review(order)
+except PaymentGatewayTimeout:
+    retry_queue.add(order, delay=300)
+```
+
+**Benefits**:
+- ✅ Monitoring shows specific failure types
+- ✅ Different failures route to different teams
+- ✅ Automatic retries only for transient errors
+- ✅ Clear separation of concerns
+
+### Pattern #3: Add Context with Exception Chaining
+
+```python
+# ✅ EXCELLENT - Modern Python Pattern
+def charge_card(card_id: str, amount: int, user_id: str) -> PaymentResult:
+    """Charge a credit card.
+
+    Raises:
+        CardDeclinedError: Card was declined
+        PaymentGatewayTimeout: Gateway timeout
+    """
+    try:
+        return gateway.charge(card_id, amount)
+    except gateway.CardDeclined as exc:
+        # Add context with exception chaining
+        raise CardDeclinedError(
+            f"Card declined for user {user_id}, "
+            f"amount ${amount/100:.2f}, "
+            f"card ending in {card_id[-4:]}"
+        ) from exc
+```
+
+**Benefits**:
+- ✅ Context travels through entire stack
+- ✅ Debugging info attached to exception
+- ✅ Full traceback preserved with `from exc`
+
+### Pattern #4: Use Sentinel Values for Optional Results
+
+```python
+# ✅ GOOD - None is legitimate "not found", not an error
+def get_user(user_id: str) -> User | None:
+    """Get user by ID.
+
+    Returns:
+        User if found, None if not found (this is expected, not an error)
+
+    Raises:
+        DatabaseError: If database connection fails
+    """
+    # None means "not found" - a normal occurrence
+    return db.query(User).filter_by(id=user_id).first()
+    # Database errors propagate as exceptions
+
+# Caller knows None = "not found", exceptions = real errors
+user = get_user(user_id)
+if user is None:
+    return 404  # Expected case
+# Any exception means real problem (database down, etc.)
+```
+
+**Rule**: Return `None` only when it represents a **legitimate optional result**, not an error condition.
+
+### Pattern #5: Protocol + Null Object for Dependencies (Not Optional Data)
+
+**CRITICAL**: Distinguish between **optional data** (use `| None`) and **optional dependencies** (use Protocol + Null Object).
+
+```python
+# ❌ BAD - Using | None for dependencies
+class OrderService:
+    def __init__(
+        self,
+        payment_gateway: PaymentGateway | None = None,  # ❌ Dependency, not data!
+        email_service: EmailService | None = None,      # ❌ Dependency, not data!
+    ):
+        self.payment = payment_gateway
+        self.email = email_service
+
+    def process_order(self, order: Order):
+        # ❌ Defensive checks everywhere
+        if self.payment is not None:
+            self.payment.charge(order.total)
+        if self.email is not None:
+            self.email.send_confirmation(order.email)
+
+# ✅ GOOD - Protocol + Null Object for dependencies
+from typing import Protocol
+
+class PaymentGatewayProtocol(Protocol):
+    """Protocol for payment gateways."""
+    def charge(self, amount: float) -> PaymentResult: ...
+
+class NullPaymentGateway:
+    """No-op payment gateway (disabled feature)."""
+    def charge(self, amount: float) -> PaymentResult:
+        return PaymentResult(success=True, message="Payment disabled")
+
+class EmailServiceProtocol(Protocol):
+    """Protocol for email services."""
+    def send_confirmation(self, email: str) -> None: ...
+
+class NullEmailService:
+    """No-op email service (disabled feature)."""
+    def send_confirmation(self, email: str) -> None:
+        pass  # No-op
+
+class OrderService:
+    def __init__(
+        self,
+        payment_gateway: PaymentGatewayProtocol,  # ✅ Always provided (real or null)
+        email_service: EmailServiceProtocol,      # ✅ Always provided (real or null)
+    ):
+        self.payment = payment_gateway
+        self.email = email_service
+
+    def process_order(self, order: Order):
+        # ✅ No defensive checks needed - always have a valid object
+        self.payment.charge(order.total)
+        self.email.send_confirmation(order.email)
+
+# Usage - inject real or null implementation
+service = OrderService(
+    payment_gateway=StripePaymentGateway() if config.payment_enabled else NullPaymentGateway(),
+    email_service=SMTPEmailService() if config.email_enabled else NullEmailService(),
+)
+```
+
+**Benefits**:
+- ✅ No `| None` type hints for dependencies
+- ✅ No defensive `if x is not None:` checks
+- ✅ Type-safe polymorphism (Protocol pattern)
+- ✅ Easy to test (inject mocks)
+- ✅ Clear separation: data vs dependencies
+
+**When to use each**:
+
+| Scenario | Pattern | Example |
+|---|---|---|
+| **Optional data** (might not exist) | `\| None` | `user: User \| None` (user not found) |
+| **Optional dependency** (feature disabled) | Protocol + Null Object | `registry: EntityRegistryProtocol` (real or null) |
+| **Required data** (must exist) | No `\| None` | `user_id: str` (always required) |
+| **Required dependency** (always needed) | Protocol | `database: DatabaseProtocol` (always injected) |
+
+**See also**:
+- `dependency-injection.mdc` (this directory) - Dependency Injection patterns
+- `docs/development/OPTIONAL_DATA_VS_DEPENDENCIES.md` - Full guide on when to use each pattern
+
+---
+
+## When to Catch Exceptions
+
+### ✅ Catch When You Can Add Context
+
+```python
+# ✅ GOOD - Add context and re-raise
+try:
+    data = parse_external_data(raw)
+except json.JSONDecodeError as e:
+    raise ValueError(f"Invalid JSON in TTN V2 message: {e}") from e
+```
+
+### ✅ Catch When You Can Recover
+
+```python
+# ✅ GOOD - Recover with fallback
+try:
+    return expensive_operation()
+except TimeoutError:
+    logger.warning("Operation timed out, using cached value")
+    return cached_value
+```
+
+### ✅ Catch at Boundaries (Middleware/API Layer)
+
+```python
+# ✅ GOOD - Centralize error translation at boundaries
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+app = FastAPI()
+
+@app.middleware("http")
+async def error_translation(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except DatabaseError as e:
+        logger.error("Database error", exc_info=True, request_id=request.state.id)
+        return JSONResponse(
+            status_code=503,
+            content={"error": "Service temporarily unavailable"}
+        )
+    except ValidationError as e:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid request", "details": e.errors()}
+        )
+```
+
+### ❌ Never Catch Just to Log and Return None
+
+```python
+# ❌ TERRIBLE
+try:
+    return do_work()
+except Exception as e:
+    logger.error("Failed: {}", e)
+    return None  # ❌ Caller has no idea what happened
+```
+
+---
+
+## Google Python Style Guide Rules
+
+### Rule #1: Use Built-in Exceptions When Appropriate
+
+```python
+# ✅ GOOD - Use built-in exceptions
+def validate_port(port: int) -> None:
+    if port < 1024:
+        raise ValueError(f"Port must be >= 1024, got {port}")
+    if port > 65535:
+        raise ValueError(f"Port must be <= 65535, got {port}")
+```
+
+### Rule #2: Never Use Bare except:
+
+```python
+# ❌ TERRIBLE - Catches EVERYTHING including KeyboardInterrupt, SystemExit
+try:
+    do_work()
+except:  # ❌ NEVER DO THIS
+    pass
+
+# ✅ GOOD - Catch specific exceptions
+try:
+    do_work()
+except (ValueError, TypeError) as e:
+    logger.error("Validation failed: {}", e)
+    raise
+```
+
+### Rule #3: Minimize Code in try Block
+
+```python
+# ❌ BAD - Too much code in try block
+try:
+    user = get_user(user_id)
+    order = create_order(user)
+    payment = charge_card(order)
+    send_confirmation(user, order)
+except Exception as e:  # Which line failed?
+    logger.error("Something failed: {}", e)
+
+# ✅ GOOD - Minimal try blocks
+user = get_user(user_id)
+order = create_order(user)
+
+try:
+    payment = charge_card(order)  # Only the risky operation
+except PaymentError as e:
+    logger.error("Payment failed: {}", e)
+    raise
+
+send_confirmation(user, order)
+```
+
+### Rule #4: Document Exceptions in Docstrings
+
+```python
+# ✅ EXCELLENT - Clear contract
+def connect_to_port(minimum: int) -> int:
+    """Connect to the next available port.
+
+    Args:
+        minimum: Port value >= 1024
+
+    Returns:
+        The connected port number
+
+    Raises:
+        ValueError: If minimum < 1024 (programming error)
+        ConnectionError: If no available port found (runtime error)
+    """
+    if minimum < 1024:
+        raise ValueError(f"Minimum port must be >= 1024, got {minimum}")
+
+    port = find_next_open_port(minimum)
+    if port is None:
+        raise ConnectionError(f"No available port >= {minimum}")
+
+    return port
+```
+
+---
+
+## Checklist
+
+Before committing error handling code:
+
+- [ ] **No `| None` return types for error conditions** - Use exceptions
+- [ ] **No bare `except:` or `except Exception:`** - Catch specific exceptions
+- [ ] **Exceptions documented in docstrings** - Clear contract
+- [ ] **Context added to exceptions** - Use exception chaining with `from`
+- [ ] **Minimal code in try blocks** - Only risky operations
+- [ ] **Custom exceptions for domain errors** - Build exception hierarchy
+- [ ] **Exceptions propagate by default** - Only catch when you can add value
+- [ ] **Structured logging at boundaries** - Full context for debugging
+
+---
+
+## Migration Guide
+
+### Refactoring: None Returns → Exceptions
+
+```python
+# ❌ BEFORE - Anti-pattern
+def parse_message(raw: str) -> dict | None:
+    try:
+        return json.loads(raw)
+    except Exception as e:
+        logger.error("Parse failed: {}", e)
+        return None
+
+# Usage requires None checks everywhere
+result = parse_message(raw)
+if result is None:
+    return  # What failed? No idea!
+
+# ✅ AFTER - Correct pattern
+def parse_message(raw: str) -> dict:
+    """Parse message.
+
+    Raises:
+        ValueError: If message is invalid
+    """
+    if not raw:
+        raise ValueError("Empty message")
+
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid JSON: {e}") from e
+
+    if not isinstance(result, dict):
+        raise ValueError(f"Expected dict, got {type(result).__name__}")
+
+    return result
+
+# Usage - exceptions provide full context
+try:
+    result = parse_message(raw)
+except ValueError as e:
+    logger.error("Parse failed: {}", e, exc_info=True)
+    raise  # Or handle appropriately
+```
+
+---
+
+## Real-World Impact
+
+**Companies using these patterns report**:
+- **79% less downtime** (New Relic 2024 Observability Forecast)
+- **50% reduction in MTTR** (Mean Time To Recovery)
+- **4x ROI** on observability investments
+- **30% fewer critical bug regressions** (when combined with linting)
+
+**Key Insight**: Good error handling isn't about preventing all failures. It's about making failures debuggable, recoverable, and educational.
+
+---
+
+**Status**: ✅ ACTIVE RULE - Enforced in all production code
+**Applies to**: All Python code (production, tests, scripts)
+**Exceptions**: Must be documented with comment explaining why

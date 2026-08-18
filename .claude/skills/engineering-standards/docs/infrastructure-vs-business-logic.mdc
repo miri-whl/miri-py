@@ -1,0 +1,136 @@
+---
+description: Infrastructure vs Business Logic - Separate how from what
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Infrastructure vs Business Logic - Quick Enforcement
+
+
+---
+
+## 🚫 Critical Violations
+
+### Business Logic Mixed with Database Code
+
+```python
+# ❌ NEVER - Business logic mixed with infrastructure
+def process_order(order_id):
+    conn = sqlite3.connect('orders.db')  # Infrastructure
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+    order = cursor.fetchone()
+
+    if order[3] < 10:  # Business logic mixed with SQL!
+        cursor.execute("UPDATE orders SET status = 'cancelled'", ...)
+
+# ✅ ALWAYS - Separate layers
+class OrderProcessor:
+    def __init__(self, order_repository):
+        self.order_repository = order_repository  # Infrastructure injected
+
+    def process_order(self, order_id):
+        order = self.order_repository.get_by_id(order_id)  # Infrastructure
+
+        if not self._is_valid_order(order):  # Pure business logic
+            order.cancel()
+            self.order_repository.save(order)
+
+    def _is_valid_order(self, order):
+        return order.total >= 10  # Clear business rule
+```
+
+### HTTP/API Concerns Mixed with Business Logic
+
+```python
+# ❌ NEVER - Business logic in route handler
+def handle_create_user(user_data: dict) -> dict:
+    if not user_data.get('email'):  # Business logic mixed with API handling!
+        return {'error': 'Email required'}
+    # ... more mixed logic
+
+# ✅ ALWAYS - Separate layers
+class UserService:
+    def create_user(self, email: str, password: str) -> User:
+        self._validate_email(email)  # Pure business logic
+        # ...
+
+def handle_create_user(user_data: dict) -> dict:
+    try:
+        user = user_service.create_user(...)  # Delegate to business logic
+        return user.to_dict()
+    except InvalidEmailError:
+        return {'error': 'Invalid email'}
+```
+
+---
+
+## 📋 Layer Definitions
+
+| Layer | Responsibility | Examples |
+|-------|---------------|----------|
+| **Business Logic** | What the system does | Validation, calculations, workflows |
+| **Infrastructure** | How it works | Database, HTTP, file I/O, SDK calls |
+
+---
+
+## 📋 Separation Patterns
+
+### Pattern 1: Service Layer (Business Logic)
+
+```python
+# ✅ GOOD - Business logic in service
+class UserService:
+    def create_user(self, email: str, password: str) -> User:
+        # Business rules
+        if not self._is_valid_email(email):
+            raise ValueError("Invalid email")
+
+        # Delegate to infrastructure
+        hashed_password = self.password_hasher.hash(password)
+        return self.repository.save(User(email=email, password=hashed_password))
+```
+
+### Pattern 2: Repository Layer (Infrastructure)
+
+```python
+# ✅ GOOD - Infrastructure in repository
+class UserRepository:
+    def save(self, user: User) -> User:
+        # Infrastructure details
+        conn = self.db_factory.create_connection()
+        cursor = conn.cursor()
+        cursor.execute("INSERT INTO users ...", user.to_dict())
+        conn.commit()
+        return user
+```
+
+### Pattern 3: Dependency Injection
+
+```python
+# ✅ GOOD - Inject infrastructure
+class OrderService:
+    def __init__(self, repository: OrderRepository):  # Infrastructure injected
+        self.repository = repository
+
+    def process_order(self, order_id: int):  # Pure business logic
+        order = self.repository.get_by_id(order_id)
+        # Business rules here
+```
+
+---
+
+## 🔍 Code Review Checklist
+
+When reviewing code:
+
+1. ❓ Business logic separate from infrastructure?
+2. ❓ Can test business logic without infrastructure?
+3. ❓ Infrastructure injected, not accessed directly?
+4. ❓ Clear separation of concerns?
+
+**If business logic mixed with infrastructure → refactor immediately.**
+
+---
+
+**For complete separation patterns:**
