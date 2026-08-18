@@ -6,6 +6,8 @@ Tests basic functionality that can be tested without complex setup.
 
 from pathlib import Path
 
+import pytest
+
 from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 
 
@@ -245,6 +247,7 @@ class TestSchemaValidatorAdvanced:
             except:
                 pass
 
+    @pytest.mark.slow
     def test_schema_validation_edge_cases(self):
         """Test schema validation edge cases."""
         edge_case_paths = [

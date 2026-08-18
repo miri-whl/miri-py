@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Lint and test with coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py3.11-${{ hashFiles('poetry.lock') }}
+
+      - name: Install dependencies
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --with dev
+
+      - name: Lint (ruff)
+        run: |
+          poetry run ruff format --check src/
+          poetry run ruff check --ignore E501,ANN001,ANN204,ANN003,ANN401,SIM102,F401,F821,F841,B007,E722,W293,SIM118,SIM105,SIM108,C414,ANN201,SIM101,C401 src/
+
+      # Full suite with the coverage gate — moved here from pre-commit,
+      # which now runs only fast unit tests.
+      - name: Test with coverage
+        run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=50 --cov-report=term --tb=short -q

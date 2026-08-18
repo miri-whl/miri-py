@@ -674,6 +674,7 @@ description = "Test extraction"
 
             assert isinstance(issues, list)
 
+    @pytest.mark.slow
     def test_validate_directory_method(self, linter: MIRILinter):
         """Test validate_directory method."""
         # Use a real existing directory
