@@ -16,7 +16,7 @@ class TestMetadataDirectoryDetection:
     """Test MIRI metadata directory detection logic."""
 
     def test_source_project_uses_miri_metadata_directory(self, tmp_path: Path) -> None:
-        """Test that source projects use package/miri-metadata directory."""
+        """Source projects use package/agent-metadata (the standard's location)."""
         # Create source project structure
         src_dir = tmp_path / "src"
         package_dir = src_dir / "mypackage"
@@ -25,7 +25,7 @@ class TestMetadataDirectoryDetection:
 
         # Test MetadataGenerator
         generator = MetadataGenerator(tmp_path)
-        expected = package_dir / "miri-metadata"
+        expected = package_dir / "agent-metadata"
         assert generator.output_dir == expected
 
     def test_installed_package_uses_dist_info_directory(self, tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ class TestMetadataDirectoryDetection:
 
         # Test helper function - should fallback to miri-metadata
         metadata_dir = _find_metadata_directory(package_dir)
-        expected = package_dir / "miri-metadata"
+        expected = package_dir / "agent-metadata"
         assert metadata_dir == expected
 
     def test_generator_with_custom_output_dir(self, tmp_path: Path) -> None:
@@ -175,7 +175,7 @@ class TestMetadataDirectoryDetection:
 
         # This should not crash and should fallback gracefully
         metadata_dir = _find_metadata_directory(weird_structure)
-        expected = weird_structure / "miri-metadata"
+        expected = weird_structure / "agent-metadata"
         assert metadata_dir == expected
 
     def test_empty_site_packages_directory(self, tmp_path: Path) -> None:
@@ -188,5 +188,5 @@ class TestMetadataDirectoryDetection:
 
         # No .dist-info directories exist
         metadata_dir = _find_metadata_directory(package_dir)
-        expected = package_dir / "miri-metadata"
+        expected = package_dir / "agent-metadata"
         assert metadata_dir == expected

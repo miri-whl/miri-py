@@ -251,6 +251,28 @@ def _generate_all_metadata(
                 if verbose:
                     console.print(f"[red]Examples index error: {e}[/red]")
 
+            # Generate lifecycle metadata (required by the MIRI Standard)
+            task = progress.add_task("Lifecycle metadata...", total=None)
+            try:
+                generator.generate_lifecycle()
+                progress.update(task, description="✅ Lifecycle metadata")
+                progress.advance(main_task)
+            except Exception as e:
+                progress.update(task, description="❌ Lifecycle metadata failed")
+                if verbose:
+                    console.print(f"[red]Lifecycle metadata error: {e}[/red]")
+
+            # Generate package-level discovery APIs
+            task = progress.add_task("Discovery APIs...", total=None)
+            try:
+                generator.generate_discovery_module()
+                progress.update(task, description="✅ Discovery APIs")
+                progress.advance(main_task)
+            except Exception as e:
+                progress.update(task, description="❌ Discovery APIs failed")
+                if verbose:
+                    console.print(f"[red]Discovery APIs error: {e}[/red]")
+
             # Generate API graph if requested
             if include_api_graph:
                 task = progress.add_task("API graph...", total=None)
@@ -276,6 +298,8 @@ def _generate_all_metadata(
                 ("sdk-manifest.json", "SDK Manifest"),
                 ("usage-patterns.json", "Usage Patterns"),
                 ("examples-index.json", "Examples Index"),
+                ("lifecycle.json", "Lifecycle Metadata"),
+                ("../_miri.py", "Discovery APIs"),
                 ("README.md", "Agent README"),
             ]
 

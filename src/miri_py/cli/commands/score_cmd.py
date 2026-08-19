@@ -173,6 +173,21 @@ def _render_footer(console: Console, report: dict) -> None:
     help="rich console, lint-report-v1 JSON, or a branded PDF report.",
 )
 @click.option(
+    "--previous-release",
+    "previous_release",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    help="The prior release's wheel, enabling silent-removal detection "
+    "(MIRI-PY-030).",
+)
+@click.option(
+    "--network",
+    is_flag=True,
+    default=False,
+    help="Enable the network capability: verify attestations, VEX, and "
+    "security-policy URLs against live endpoints.",
+)
+@click.option(
     "--execute",
     is_flag=True,
     default=False,
@@ -192,6 +207,8 @@ def score(
     wheel_path: Path,
     profile: str,
     output_format: str,
+    previous_release: Path | None,
+    network: bool,
     execute: bool,
     output: Path | None,
 ) -> None:
@@ -215,7 +232,9 @@ def score(
     console: Console = miri_ctx.console
 
     registry = get_registry()
-    outcomes = run_checks(wheel_path, registry, LinterCapabilities(execution=execute))
+    outcomes = run_checks(
+        wheel_path, registry, LinterCapabilities(execution=execute, network=network)
+    )
     name, version = _artifact_identity(wheel_path)
     report = build_report(outcomes, registry, name, version, profile=profile)
 

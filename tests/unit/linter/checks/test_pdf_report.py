@@ -89,6 +89,4 @@ class TestGracefulDegradation:
 
         monkeypatch.setattr(chrome_pdf, "find_chrome", lambda: None)
         with pytest.raises(PdfRenderError, match="Chrome"):
-            render_pdf(
-                silver_report(tmp_path, registry), registry, tmp_path / "x.pdf"
-            )
+            render_pdf(silver_report(tmp_path, registry), registry, tmp_path / "x.pdf")

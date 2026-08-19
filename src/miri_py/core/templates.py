@@ -11,7 +11,7 @@ def _find_metadata_directory(package_dir: Path) -> Path:
     """Find the appropriate MIRI metadata directory for runtime discovery.
 
     For installed packages: Look in .dist-info directory
-    For source packages: Use package/miri-metadata
+    For source packages: Use package/agent-metadata (the MIRI Standard's location)
 
     Args:
         package_dir: Path to the package directory
@@ -36,8 +36,8 @@ def _find_metadata_directory(package_dir: Path) -> Path:
             # Use the .dist-info directory for installed packages
             return dist_info_dirs[0]
 
-    # Default: use package/miri-metadata (source development)
-    return package_dir / "miri-metadata"
+    # Default: package/agent-metadata — the standard's required location.
+    return package_dir / "agent-metadata"
 
 
 class ProjectTemplates:
@@ -200,7 +200,7 @@ def _find_metadata_directory(package_dir: Path) -> Path:
     """Find the appropriate MIRI metadata directory for runtime discovery.
 
     For installed packages: Look in .dist-info directory
-    For source packages: Use package/miri-metadata
+    For source packages: Use package/agent-metadata (the MIRI Standard's location)
     """
     # Check if this is an installed package with .dist-info
     if package_dir.parent.name == "site-packages":
@@ -216,8 +216,8 @@ def _find_metadata_directory(package_dir: Path) -> Path:
         if dist_info_dirs:
             return dist_info_dirs[0]
 
-    # Default: use package/miri-metadata (source development)
-    return package_dir / "miri-metadata"
+    # Default: package/agent-metadata — the standard's required location.
+    return package_dir / "agent-metadata"
 
 
 def get_examples_dir() -> Path:

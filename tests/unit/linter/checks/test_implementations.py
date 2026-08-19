@@ -272,3 +272,22 @@ class TestRequirementsDrivenSkips:
         for check_id in ("MIRI-PY-001", "MIRI-PY-013", "MIRI-PY-021"):
             assert registry.get(check_id).requirements == []
         assert len(registry.get("MIRI-PY-030").requirements) == 1
+
+
+@pytest.mark.unit
+class TestDeclarativeBuild:
+    """MIRI-PY-004's inside-the-wheel heuristic."""
+
+    def test_generator_header_passes(self, tmp_path: Path, registry: CheckRegistry):
+        """A present Generator header passes (benefit of the doubt)."""
+        outcomes = outcome_map(build_wheel(tmp_path), registry)
+        assert outcomes["MIRI-PY-004"].status is OutcomeStatus.PASSED
+
+    def test_missing_generator_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A WHEEL file without Generator is a violation."""
+        wheel = build_wheel(
+            tmp_path,
+            {f"{DIST_INFO}/WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\n"},
+        )
+        outcomes = outcome_map(wheel, registry)
+        assert outcomes["MIRI-PY-004"].status is OutcomeStatus.FAILED

@@ -77,7 +77,7 @@ if __name__ == "__main__":
         pattern = result[0]
         assert pattern["name"] == "No Docstring"
         assert pattern["description"] == ""
-        assert pattern["complexity"] == "unknown"
+        assert pattern["complexity"] == "beginner"
 
     def test_extract_from_file_error(self):
         """Test extracting from file with read error."""
@@ -500,10 +500,9 @@ def func(name: str) -> str:
                 assert "title" in example
                 assert "code_sections" in example
                 assert example["complexity"] in [
-                    "simple",
-                    "moderate",
-                    "complex",
-                    "unknown",
+                    "beginner",
+                    "intermediate",
+                    "advanced",
                 ]
 
             # Clean up
@@ -639,7 +638,7 @@ result = module.func()
         """Test code complexity assessment."""
         # Simple code
         simple_code = "x = 1\nprint(x)"
-        assert self.extractor._assess_complexity(simple_code) == "simple"
+        assert self.extractor._assess_complexity(simple_code) == "beginner"
 
         # Complex code
         complex_code = """
@@ -653,11 +652,11 @@ class MyClass:
                     continue
         return result
 """
-        assert self.extractor._assess_complexity(complex_code) == "complex"
+        assert self.extractor._assess_complexity(complex_code) == "advanced"
 
         # Invalid syntax
         invalid_code = "x = 1\nprint(x"
-        assert self.extractor._assess_complexity(invalid_code) == "unknown"
+        assert self.extractor._assess_complexity(invalid_code) == "beginner"
 
     def test_extract_context_from_markdown(self):
         """Test extracting context from markdown."""

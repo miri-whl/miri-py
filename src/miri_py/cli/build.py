@@ -207,8 +207,21 @@ def build(
 
             progress.update(task, description="✅ Package built")
 
-            # Step 4: Rename wheel with MIRI suffix if requested
+            # Step 3b: Inject Miri dist-info metadata (AGENT_EXAMPLES.json)
             built_wheels = list(output_dir.glob("*.whl"))
+            task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
+            try:
+                from ..core.wheel_enhancer import enhance_wheel
+
+                for wheel_path in built_wheels:
+                    enhance_wheel(wheel_path)
+                progress.update(task, description="✅ Dist-info enhanced")
+            except Exception as e:
+                progress.update(task, description="⚠️ Dist-info enhancement skipped")
+                if verbose:
+                    console.print(f"[yellow]Enhancement warning: {e}[/yellow]")
+
+            # Step 4: Rename wheel with MIRI suffix if requested
             miri_wheels = []
 
             if miri_suffix and built_wheels:

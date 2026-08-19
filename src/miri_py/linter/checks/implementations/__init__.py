@@ -45,6 +45,7 @@ from .execution import (
     check_graceful_degradation,
     check_runtime_warnings,
 )
+from .history import check_no_silent_removals
 from .identity import (
     check_advisory_sources,
     check_distribution_registry,
@@ -55,8 +56,14 @@ from .identity import (
     check_sbom_purls,
     check_update_check,
 )
+from .network import (
+    check_publish_attestations,
+    check_security_policy,
+    check_vex_wellformed,
+)
 from .packaging import (
     check_core_metadata,
+    check_declarative_build,
     check_version_scheme,
     check_wheel_structure,
 )
@@ -68,6 +75,7 @@ __all__ = [
     "check_api_graph",
     "check_build_time_generation",
     "check_core_metadata",
+    "check_declarative_build",
     "check_discovery_apis",
     "check_distribution_registry",
     "check_embedded_docs",
@@ -79,9 +87,11 @@ __all__ = [
     "check_json_hygiene",
     "check_lifecycle_valid",
     "check_migration_guide",
+    "check_no_silent_removals",
     "check_pep702_markers",
     "check_private_source_rule",
     "check_prompt_templates",
+    "check_publish_attestations",
     "check_purl_coherence",
     "check_quickstart_exists",
     "check_removal_versions",
@@ -90,10 +100,12 @@ __all__ = [
     "check_sbom_presence",
     "check_sbom_purls",
     "check_sdk_manifest",
+    "check_security_policy",
     "check_support_status",
     "check_templates_coherent",
     "check_update_check",
     "check_usage_patterns",
+    "check_vex_wellformed",
     "check_version_coherence",
     "check_version_scheme",
     "check_wheel_structure",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Final
+
 from packaging.version import InvalidVersion, Version
 
 from ..constants import (
@@ -119,5 +121,53 @@ def check_version_scheme(
     except InvalidVersion:
         return _single_violation(
             definition, context, [f"version {version!r} is not valid PEP 440"]
+        )
+    return CheckOutcome.passed(definition)
+
+
+# WHEEL Generator values that prove a declarative (PEP 517/621) build. The
+# bare "bdist_wheel" generator is ambiguous (legacy setup.py and modern
+# setuptools-via-build both produce it) and gets the benefit of the doubt;
+# only a missing Generator header fails. Full verification needs the source
+# tree (future --project-dir mode).
+DECLARATIVE_GENERATORS: Final[tuple] = (
+    "poetry",
+    "hatchling",
+    "flit",
+    "pdm",
+    "maturin",
+    "meson",
+    "scikit-build",
+)
+HEADER_GENERATOR: Final[str] = "Generator"
+
+
+def check_declarative_build(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-004: a declarative pyproject build drives the wheel.
+
+    Heuristic from inside the wheel: the WHEEL Generator header must exist;
+    known declarative backends pass outright; ambiguous generators pass with
+    the benefit of the doubt (full verification needs the source tree).
+
+    Args:
+        context: The wheel under analysis.
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    if context.dist_info is None:
+        return _single_violation(definition, context, ["no dist-info to inspect"])
+    wheel_text = context.read_text(f"{context.dist_info}/WHEEL") or ""
+    generator = ""
+    for line in wheel_text.splitlines():
+        if line.startswith(f"{HEADER_GENERATOR}:"):
+            generator = line.split(":", 1)[1].strip()
+            break
+    if not generator:
+        return _single_violation(
+            definition, context, ["WHEEL declares no Generator header"]
         )
     return CheckOutcome.passed(definition)

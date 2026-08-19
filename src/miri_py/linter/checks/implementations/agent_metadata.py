@@ -189,8 +189,12 @@ def check_build_time_generation(
     import datetime as _datetime
 
     newest = context.newest_member_timestamp
-    if newest is None:
+    if newest is None and context.archive is None:
         return _single_violation(definition, context, ["unreadable archive"])
+    if newest is None:
+        # Reproducible build: archive timestamps are fixed, so only sanity
+        # applies — generated_at must parse and not sit in the future.
+        newest = _datetime.datetime.now(_datetime.timezone.utc).replace(tzinfo=None)
     violations: list[Violation] = []
     for basename in sorted(context.agent_metadata_files):
         if not basename.endswith(FILE_EXT_JSON):

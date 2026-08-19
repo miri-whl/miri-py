@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~77% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~88% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -14,12 +14,12 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | Workstream | Effort weight | Done | Status |
 |---|---|---|---|
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
-| WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
-| WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
-| WS4 The 40 checks | 35% | ~85% | 🔨 34 native checks live incl. execution sandbox; maximal fixture scores 87 (Silver) with --execute; remaining: network (005/026/027), previous-release (030/034), 004 project-dir |
+| WS2 Two-score engine | 15% | ~80% | 🔨 Blend position documented (answer drafted); legacy-machinery code retirement remains |
+| WS3 Generator (lifecycle, PEP 702) | 15% | ~85% | 🔨 agent-metadata fix, discovery-module generation, wheel enhancer, dogfood loop at 89 Silver; init scaffolding + suffix fix remain |
+| WS4 The 40 checks | 35% | ~97% | 🔨 39 of 40 bound; full-capability fixture scores 98 GOLD; only 034 (multi-release history) remains |
 | WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
-| WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~77%** | Execution sandbox live (`miri score --execute`); next: network + previous-release modes, then WS6 cleanup |
+| WS6 Cleanup + PYX namespace | 8% | ~45% | 🔨 PYX tranche + blend answer drafted, QUICKSTART/activeContext updated; legacy-pipeline retirement + profile cleanup remain |
+| **Overall** | 100% | **~88%** | Toolchain dogfood loop conforming at 89 Silver; remaining: 034, legacy retirement, init scaffolding, suffix fix, parked submissions |
 
 ## Overview
 
@@ -108,7 +108,8 @@ Replaces the current severity-guessing and blended scoring for conformance purpo
 - [ ] **Retire the conflicting machinery**: substring-matching severity bucketing in `models/results.py`
   (`_convert_to_violation_count`); the second scoring vocabulary in `constants/scoring.py`; reconcile
   `ComplianceLevel` naming with the standard's grade bands.
-- [ ] **Blend disposition**: the 6-layer weighted blend becomes an explicitly vendor-labeled diagnostic (or is
+- [x] **Blend disposition** (position documented in `standards-contribution/blend-aggregate-answer.md`; code
+  retirement deferred with the legacy pipeline): the 6-layer weighted blend becomes an explicitly vendor-labeled diagnostic (or is
   dropped) — never presented as a standard score. Answer the maintainers' open question (§5 of their response) with
   our position.
 - [x] **Wheel A/B reproduction test** (`tests/unit/linter/checks/test_scoring.py`): reproduces conformance 74/74
@@ -128,8 +129,14 @@ Our own builders must produce what the new checks validate, or every wheel we bu
 - [x] **PEP 702 extraction** (`parsers/deprecation_scanner.py`): AST scan (no imports) for all decorator
   spellings incl. methods; replacement + removal_version parsed from messages; derives schema-shaped
   `deprecations` entries with missing replacements kept visible for check 028.
-- [~] **Wire into generation**: `generate_lifecycle()` added to `MetadataGenerator.generate_all_metadata`;
-  `miri init` templates and build-path wiring still pending.
+- [x] **Wire into generation**: the dogfood loop (`miri generate` → build → enhance → `miri score`) found and
+  fixed the critical gaps: generator now writes **agent-metadata/** (was the pre-standard `miri-metadata/` — output
+  scored zero on categories B/D), lifecycle wired into the CLI generate flow, schema-invalid complexity vocabulary
+  aligned (`beginner/intermediate/advanced`), discovery module (`_miri.py` + guarded __init__ import) generated per
+  spec §6.1, and `core/wheel_enhancer.py` injects AGENT_EXAMPLES.json into dist-info RECORD-coherently from
+  `miri build`. Result: a demo project scores **89 Silver, conforming, health 100** offline+execute.
+- [ ] `miri init` template scaffolding (examples/docs stubs) still pending; `-miri-` filename suffix produces
+  PEP 427-invalid build tags — flagged for review.
 - [ ] SBOM generation is **out of scope** (auditwheel ≥6.5.0 territory); we only *detect and validate* in WS4.
 
 **Exit criteria**: `miri build` output passes MIRI-PY-018/019/020/021/023 and 029 against our own linter.
@@ -142,8 +149,10 @@ coverage noted:
 ### A. Packaging Baseline (001–005) — 3 of 5 live
 - [x] 001–003 implemented natively in `checks/implementations.py` (structure/RECORD coherence, core-metadata +
   PEP 503 name coherence, PEP 440 scheme) over the shared `WheelContext`.
-- [ ] 004: build-config evidence isn't visible inside a wheel — needs project-dir mode.
-- [x] 005: skipped via the committee's `requirements: [network]` field (no hardcoded skip; live lookup pending network-enabled mode).
+- [x] 004: WHEEL Generator-header heuristic (known declarative backends pass; ambiguous generators get the
+  benefit of the doubt; absent header fails). Full source-tree verification remains a future --project-dir mode.
+- [x] 005: live PEP 740 lookup against the PyPI integrity API under `--network` (404 = no attestations);
+  skips via the requirements field offline.
 
 ### B. Agent Metadata Core (006–013) — 7 of 8 live
 - [x] 006–008, 010: presence + schema validation reading straight out of the wheel (`WheelContext` supersedes the
@@ -166,7 +175,8 @@ coverage noted:
   update_check well-formedness ("reachable-by-construction", never probed), and the private-vs-public-OSV rule.
 - [x] 024/025 implemented: binary-component detection (.so/.pyd/.dylib/.dll) gates the PEP 770 SBOM requirement;
   component purls validated when SBOMs present; pure-Python wheels skip with full weight.
-- [ ] 026/027: network-required (skip correctly offline via the requirements field); live checks await network mode.
+- [x] 026/027: live under `--network` — VEX document verification (OpenVEX/CycloneDX markers) and
+  security-policy presence + resolvability; http(s)-only scheme validation on all metadata-supplied URLs.
 
 ### E. Deprecation & Lifecycle Coherence (028–035) — 5 of 8 live (16 of 25 pts)
 - [x] 028: inventory entries ↔ source markers (wheel-source AST scan via the WS3 scanner), and marker messages must
@@ -177,7 +187,8 @@ coverage noted:
 - [x] 033: support.status enum; deprecated/eol require a successor purl.
 - [x] 035: runtime DeprecationWarning probe per marker in-sandbox (a fake silent `deprecated` decorator is
   caught; real typing_extensions markers pass).
-- [ ] 030 *(previous-release)*: silent-removal detection via update_check fetch — correctly forfeits offline.
+- [x] 030: silent-removal detection via `--previous-release <wheel>` (prior vs current api_index diff against
+  the prior deprecations inventory); update_check auto-fetch remains a future network extension.
 - [ ] 034 *(previous-release)*: grace period.
 
 ### F. Discovery & Degradation (036–040) — 3 of 5 live
@@ -223,9 +234,9 @@ reconcile to the checklist.
   credibly claim the reference-implementation role.
 - [ ] **Profile files** (`rules/profiles/`) reference nonexistent codes (`DOC-001`, `QUAL-001`…): clean up or retire in
   favor of checklist categories.
-- [ ] **PYX proposals**: draft `MIRI-PYX-NNN` check files (weight 0, health-only) for our quality dimensions — external
-  packaging tools, code-quality analyzers, security scanning — and submit upstream. Security-scanning PYX checks
-  route through `advisory_sources` (binding obligation #4). Blocked until WS1–WS5 are stable.
+- [x] **PYX proposals drafted** (`standards-contribution/pyx-extension-checks-proposal.md`): first tranche of
+  eight weight-0 checks in check-v1 terms, advisory_sources routing honored for the vulnerability scan; submission
+  awaits the user's go alongside the other parked documents.
 - [ ] **Docs**: QUICKSTART/README/mkdocs updated for the two-score model; `standards-contribution/` docs marked
   superseded where upstream has absorbed them.
 

@@ -1,0 +1,83 @@
+"""Previous-release checks (MIRI-PY-030).
+
+Silent-removal detection compares the current wheel's API surface against the
+previous release's. The prior release is supplied as a local wheel (CI keeps
+the last artifact; `miri score --previous-release path.whl`) — fetching it
+live via update_check is a future network-mode extension. Check 034 (grace
+period) needs two or more prior releases and remains honestly forfeited.
+"""
+
+from __future__ import annotations
+
+from ..constants import FIELD_API_INDEX, FIELD_DEPRECATED, FILE_SDK_MANIFEST
+from ..context import WheelContext
+from ..findings import CheckOutcome, SkipReason, Violation
+from ..models import CheckDefinition
+from ._shared import _single_violation
+from .deprecation import _migration_deprecations, _names_match
+
+
+def _api_surface(context: WheelContext) -> set | None:
+    """The public API component names from a wheel's sdk-manifest.
+
+    Args:
+        context: The wheel whose manifest to read.
+
+    Returns:
+        Top-level api_index component names, or None when the manifest is
+        absent or unusable.
+    """
+    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    if not isinstance(document, dict):
+        return None
+    api_index = document.get(FIELD_API_INDEX)
+    if not isinstance(api_index, dict):
+        return None
+    return set(api_index.keys())
+
+
+def check_no_silent_removals(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-030: interfaces removed since the prior release were announced.
+
+    Every public interface present in the previous release's sdk-manifest but
+    absent from the current one must have appeared in the previous release's
+    deprecations inventory.
+
+    Args:
+        context: The wheel under analysis (must carry ``previous_wheel``).
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    previous = context.previous_wheel
+    if previous is None:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+    previous_surface = _api_surface(previous)
+    current_surface = _api_surface(context)
+    if previous_surface is None or current_surface is None:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+    removed = sorted(previous_surface - current_surface)
+    if not removed:
+        return CheckOutcome.passed(definition)
+    announced = [
+        str(entry.get(FIELD_DEPRECATED, ""))
+        for entry in _migration_deprecations(previous)
+    ]
+    violations = [
+        Violation.for_check(
+            definition,
+            f"public interface {name!r} removed without prior deprecation",
+            location=f"{previous.wheel_path.name} -> {context.wheel_path.name}",
+        )
+        for name in removed
+        if not any(_names_match(listed, name) for listed in announced)
+    ]
+    if violations:
+        population = (
+            len(removed) if definition.severity.population_unit is not None else None
+        )
+        return CheckOutcome.failed(definition, violations, population=population)
+    return CheckOutcome.passed(definition)

@@ -13,6 +13,8 @@ bindings:
   MIRI-PY-001: miri_py.linter.checks.implementations:check_wheel_structure
   MIRI-PY-002: miri_py.linter.checks.implementations:check_core_metadata
   MIRI-PY-003: miri_py.linter.checks.implementations:check_version_scheme
+  MIRI-PY-004: miri_py.linter.checks.implementations:check_declarative_build
+  MIRI-PY-005: miri_py.linter.checks.implementations:check_publish_attestations
   MIRI-PY-006: miri_py.linter.checks.implementations:check_agent_metadata_present
   MIRI-PY-007: miri_py.linter.checks.implementations:check_sdk_manifest
   MIRI-PY-008: miri_py.linter.checks.implementations:check_usage_patterns
@@ -33,8 +35,11 @@ bindings:
   MIRI-PY-023: miri_py.linter.checks.implementations:check_update_check
   MIRI-PY-024: miri_py.linter.checks.implementations:check_sbom_presence
   MIRI-PY-025: miri_py.linter.checks.implementations:check_sbom_purls
+  MIRI-PY-026: miri_py.linter.checks.implementations:check_vex_wellformed
+  MIRI-PY-027: miri_py.linter.checks.implementations:check_security_policy
   MIRI-PY-028: miri_py.linter.checks.implementations:check_pep702_markers
   MIRI-PY-029: miri_py.linter.checks.implementations:check_inventory_derived
+  MIRI-PY-030: miri_py.linter.checks.implementations:check_no_silent_removals
   MIRI-PY-031: miri_py.linter.checks.implementations:check_replacements_resolve
   MIRI-PY-032: miri_py.linter.checks.implementations:check_removal_versions
   MIRI-PY-033: miri_py.linter.checks.implementations:check_support_status

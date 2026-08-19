@@ -269,7 +269,7 @@ class ExampleExtractor:
                 "id": pattern_id,
                 "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
                 "description": metadata.get("description", ""),
-                "complexity": metadata.get("complexity", "unknown"),
+                "complexity": metadata.get("complexity", "beginner"),
                 "category": metadata.get("category", "general"),
                 "tags": metadata.get("tags", []),
                 "code": content,
@@ -747,15 +747,16 @@ class ExampleExtractor:
                     complexity_score += 1
 
             # Determine complexity level
+            # Vocabulary matches the usage-patterns-v1 schema enum.
             if complexity_score == 0 and lines <= 5:
-                return "simple"
+                return "beginner"
             elif complexity_score <= 2 and lines <= 20:
-                return "moderate"
+                return "intermediate"
             else:
-                return "complex"
+                return "advanced"
 
         except SyntaxError:
-            return "unknown"
+            return "beginner"
 
     def generate_usage_patterns(
         self, examples: List[ExampleMetadata]
@@ -797,7 +798,7 @@ class ExampleExtractor:
 
     def _estimate_time(self, complexity: str, example_count: int) -> str:
         """Estimate time needed to understand examples."""
-        base_time = {"simple": 2, "moderate": 5, "complex": 10, "unknown": 5}.get(
+        base_time = {"beginner": 2, "intermediate": 5, "advanced": 10}.get(
             complexity, 5
         )
 

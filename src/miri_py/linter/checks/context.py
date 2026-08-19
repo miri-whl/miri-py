@@ -63,9 +63,16 @@ def normalize_name(name: str) -> str:
 class WheelContext:
     """Read-only, cached view over one wheel archive."""
 
-    def __init__(self, wheel_path: Path):
-        """Bind the context to one wheel file; nothing is read until asked."""
+    def __init__(self, wheel_path: Path, previous_wheel: WheelContext | None = None):
+        """Bind the context to one wheel file; nothing is read until asked.
+
+        Args:
+            wheel_path: The wheel archive to analyze.
+            previous_wheel: Context over the prior release's wheel, when the
+                run has the previous-release capability.
+        """
         self.wheel_path = wheel_path
+        self.previous_wheel = previous_wheel
 
     @cached_property
     def archive(self) -> zipfile.ZipFile | None:
@@ -261,19 +268,24 @@ class WheelContext:
         """The newest zip member timestamp, as a naive UTC-ish datetime.
 
         Returns:
-            The maximum member date_time, or None for unreadable archives.
-            Zip timestamps carry no timezone; callers must apply tolerance.
+            The maximum member date_time; None for unreadable archives or
+            for reproducible builds (all members share one fixed timestamp,
+            e.g. SOURCE_DATE_EPOCH), where wall-clock comparison is
+            meaningless. Zip timestamps carry no timezone; callers must
+            apply tolerance.
         """
         import datetime as _datetime
 
         if self.archive is None:
             return None
-        newest = None
+        stamps = set()
         for info in self.archive.infolist():
             try:
-                stamp = _datetime.datetime(*info.date_time)
+                stamps.add(_datetime.datetime(*info.date_time))
             except ValueError:
                 continue
-            if newest is None or stamp > newest:
-                newest = stamp
-        return newest
+        if not stamps:
+            return None
+        if len(stamps) == 1 and len(self.names) > 1:
+            return None  # reproducible build: fixed timestamps
+        return max(stamps)

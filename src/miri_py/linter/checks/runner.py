@@ -75,6 +75,7 @@ def run_checks(
     wheel_path: Path,
     registry: CheckRegistry,
     capabilities: LinterCapabilities | None = None,
+    previous_wheel_path: Path | None = None,
 ) -> list[CheckOutcome]:
     """Execute every active check against the wheel at ``wheel_path``.
 
@@ -83,13 +84,24 @@ def run_checks(
         registry: The vendored check definitions.
         capabilities: This run's operating capabilities; defaults to the
             offline, no-execution posture.
+        previous_wheel_path: The prior release's wheel, enabling the
+            previous-release capability for silent-removal detection.
 
     Returns:
         One outcome per active check — passes, failures with graded
         violations, and skips with standard reasons.
     """
     capabilities = capabilities or LinterCapabilities()
-    context = WheelContext(wheel_path)
+    if previous_wheel_path is not None and capabilities.previous_release is False:
+        capabilities = capabilities.model_copy(update={"previous_release": True})
+    context = WheelContext(
+        wheel_path,
+        previous_wheel=(
+            WheelContext(previous_wheel_path)
+            if previous_wheel_path is not None
+            else None
+        ),
+    )
     bindings = get_bindings(registry)
     outcomes: list[CheckOutcome] = []
     for definition in registry.active():

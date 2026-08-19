@@ -1,0 +1,91 @@
+"""Unit tests for silent-removal detection (MIRI-PY-030)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.linter.checks.runner import run_checks
+from tests.unit.linter.checks.test_deprecation_coherence import VALID_GUIDE
+from tests.unit.linter.checks.test_implementations import (
+    VALID_MANIFEST,
+    build_wheel,
+)
+
+
+def manifest_with(names: list) -> str:
+    """A valid manifest whose api_index carries the given component names."""
+    return json.dumps(
+        dict(
+            VALID_MANIFEST,
+            api_index={
+                name: {"type": "function", "purpose": f"{name} API"} for name in names
+            },
+        )
+    )
+
+
+def wheel_with_api(tmp_path: Path, filename: str, names: list, guide=None) -> Path:
+    """Build a wheel whose manifest exposes the given API names."""
+    overrides = {"example_pkg/agent-metadata/sdk-manifest.json": manifest_with(names)}
+    if guide is not None:
+        overrides["example_pkg/agent-metadata/migration-guide.json"] = json.dumps(guide)
+    subdir = tmp_path / filename
+    subdir.mkdir()
+    return build_wheel(subdir, overrides)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+def outcome_030(current: Path, previous: Path | None, registry: CheckRegistry):
+    """Run the checks and return the 030 outcome."""
+    outcomes = run_checks(current, registry, previous_wheel_path=previous)
+    return {o.check_id: o for o in outcomes}["MIRI-PY-030"]
+
+
+@pytest.mark.unit
+class TestSilentRemovals:
+    """Removals must have been announced in the prior release's inventory."""
+
+    def test_no_previous_wheel_forfeits(self, tmp_path: Path, registry: CheckRegistry):
+        """Without the prior release the check forfeits, reported."""
+        current = wheel_with_api(tmp_path, "current", ["stable_api"])
+        outcome = outcome_030(current, None, registry)
+        assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+    def test_stable_surface_passes(self, tmp_path: Path, registry: CheckRegistry):
+        """No removals between releases passes."""
+        previous = wheel_with_api(tmp_path, "prev", ["stable_api", "helper"])
+        current = wheel_with_api(tmp_path, "curr", ["stable_api", "helper", "new_api"])
+        assert outcome_030(current, previous, registry).status is OutcomeStatus.PASSED
+
+    def test_silent_removal_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """An interface that vanishes without prior deprecation is flagged."""
+        previous = wheel_with_api(tmp_path, "prev", ["stable_api", "doomed_api"])
+        current = wheel_with_api(tmp_path, "curr", ["stable_api"])
+        outcome = outcome_030(current, previous, registry)
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "doomed_api" in outcome.violations[0].message
+        assert outcome.population == 1
+
+    def test_announced_removal_passes(self, tmp_path: Path, registry: CheckRegistry):
+        """A removal listed in the prior release's deprecations is fine."""
+        guide = json.loads(json.dumps(VALID_GUIDE))
+        guide["deprecations"] = [
+            {
+                "id": "deprecation_doomed_api",
+                "deprecated": "doomed_api",
+                "replacement": "stable_api",
+                "removal_version": "1.2.0",
+            }
+        ]
+        previous = wheel_with_api(
+            tmp_path, "prev", ["stable_api", "doomed_api"], guide=guide
+        )
+        current = wheel_with_api(tmp_path, "curr", ["stable_api"])
+        assert outcome_030(current, previous, registry).status is OutcomeStatus.PASSED

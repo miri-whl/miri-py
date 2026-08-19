@@ -54,10 +54,11 @@ def generate(
             else:
                 console.print("❌ [red]Generation failed[/red]")
 
-        return success
+        if not success:
+            ctx.exit(1)
 
     except Exception as e:
         console.print(f"❌ [red]Generation error: {e}[/red]")
         if miri_ctx.verbose:
             console.print_exception()
-        return False
+        ctx.exit(1)

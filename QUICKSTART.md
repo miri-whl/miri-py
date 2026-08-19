@@ -37,6 +37,26 @@ make qa-dashboard
 make test-unit
 ```
 
+## 🏅 Score a Wheel Against the MIRI Standard
+
+The `score` command runs the standard's 40 committee-defined checks
+(`MIRI-PY-001…040`) and reports the two scores — Conformance (additive
+weights, MUST-gated, Gold/Silver/Bronze) and Health (severity-graded
+violations under a versioned profile):
+
+```bash
+miri score dist/pkg-1.0.0-py3-none-any.whl            # Rich console output
+miri score pkg.whl --format json -o report.json       # lint-report-v1 document
+miri score pkg.whl --format pdf                        # branded PDF report
+miri score pkg.whl --execute --network                 # enable sandbox + live checks
+miri score pkg.whl --previous-release prior.whl        # silent-removal detection
+```
+
+Checks needing capabilities the run lacks are skipped with the standard's
+reasons — forfeited and reported, never silently passed. Exit code 1 on
+non-conformance makes it a drop-in CI gate. PDF rendering uses any installed
+Chrome/Chromium/Edge (no extra dependencies).
+
 ## 🛠️ Development Workflow
 
 ### Daily Development Commands

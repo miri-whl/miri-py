@@ -158,3 +158,23 @@ class TestDocsAndTemplates:
         messages = " | ".join(v.message for v in outcome.violations)
         assert "ghost.py" in messages
         assert "basic.py" in messages
+
+
+@pytest.mark.unit
+class TestReproducibleBuilds:
+    """011 must not false-positive on fixed-timestamp (reproducible) wheels."""
+
+    def test_fixed_timestamps_pass_with_valid_generated_at(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A SOURCE_DATE_EPOCH-style wheel with sane generated_at passes."""
+        import zipfile
+
+        source = build_wheel(tmp_path, RICH_OVERRIDES)
+        fixed = tmp_path / "fixed.whl"
+        with zipfile.ZipFile(source) as src, zipfile.ZipFile(fixed, "w") as dst:
+            for member in src.namelist():
+                info = zipfile.ZipInfo(member, date_time=(2020, 2, 2, 0, 0, 0))
+                dst.writestr(info, src.read(member))
+        outcomes = outcome_map(fixed, registry)
+        assert outcomes["MIRI-PY-011"].status is OutcomeStatus.PASSED
