@@ -226,3 +226,6 @@ custom_output/
 rich-analysis.json
 
 # Note: exports/ directory is tracked for historical analysis
+
+# Generated reports and local artifacts
+.generated/

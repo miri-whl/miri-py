@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~68% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~71% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -17,9 +17,9 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
 | WS4 The 40 checks | 35% | ~70% | 🔨 30 native checks live; all statics done — coherent fixture scores 77 (Silver) offline; remaining: execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
-| WS5 Report format + schemas + PDF | 12% | ~70% | 🔨 Schemas + report builder + `miri score` CLI (Rich + JSON, CI exit codes) done; remaining: submit schemas upstream, branded PDF |
+| WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~68%** | `miri score` makes the pipeline usable end-user-facing; next: execution sandbox (WS4) or branded PDF (WS5) |
+| **Overall** | 100% | **~71%** | Branded PDF shipping; next: execution sandbox (WS4), then network/previous-release modes and WS6 cleanup |
 
 ## Overview
 
@@ -198,13 +198,14 @@ reconcile to the checklist.
   category-grouped Rich table (check IDs, levels, weights, per-check detail) with the two-score summary panel and
   provenance footer; `--format json` emits schema-validated lint-report-v1 (stdout or `-o` file); `--profile`
   selects the versioned health profile; exit code 1 on non-conformance for CI gating.
-- [ ] **Branded PDF report** (`--format pdf`): a shareable, MIRI-branded rendering of the same report — logo
-  (`assets/img/miri-green.png`, packaged into the wheel so installed users get it), header with package name/version,
-  both scores + grade band prominently, per-category check table with pass/fail/skipped, violations with suggested
-  fixes from the alert definitions, and the provenance footer (checklist version, profile, linter version, date).
-  The JSON report is the single data source — the PDF is a pure rendering of it, never a second computation path.
-  Decide the rendering stack up front (HTML/CSS template → WeasyPrint vs. reportlab; prefer the former for
-  maintainable layout, but it must be an optional dependency — `miri[pdf]` extra — with a clear error when absent).
+- [x] **Branded PDF report** (`miri score --format pdf`, `checks/pdf_report.py`): Jinja2 HTML template →
+  headless Chrome (`checks/chrome_pdf.py`, pattern from arghos: binary discovery incl. MIRI_CHROME override,
+  throwaway profile, size-stable polling) — zero Python rendering deps, zero system libraries; clear hint when no
+  browser is found. (WeasyPrint approach dropped: it required brew-installed Pango.)
+  Logo packaged into the wheel (`src/miri_py/assets/`); score cards with band colors, MUST-failure banner,
+  per-category check tables, violations paired with committee `suggested_fix` strings, provenance footer.
+  The lint-report-v1 JSON is the single data source — the renderer only decorates it with committee presentation
+  strings (names, categories, fixes), never recomputes numbers.
 - [ ] Respond on [miri-standard#1](https://github.com/miri-whl/miri-standard/issues/1) once the vendored-mirror bridge
   lands; offer the tier-2 CI workflow (generate + validate + attach release assets).
 
@@ -260,7 +261,7 @@ WS6 cleanup: wiring fix early (parallel); PYX last
 - [ ] `miri build` output scores Gold against our own linter.
 - [ ] JSON report validates against the drafted `lint-report-v1.json`; every score carries method + profile +
       checklist provenance.
-- [ ] `--format pdf` produces the branded report from the JSON data, with the MIRI logo, both scores, per-check
+- [x] `--format pdf` produces the branded report from the JSON data, with the MIRI logo, both scores, per-check
       results, and provenance footer; degrades with a clear message when the `pdf` extra is not installed.
 - [ ] `scoring-v1.json` + `lint-report-v1.json` submitted upstream; PYX drafts filed.
 - [ ] Zero declarative-only rules: every registered rule either executes or is formally retired.

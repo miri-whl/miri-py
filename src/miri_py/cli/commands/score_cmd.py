@@ -20,6 +20,7 @@ from ...linter.checks.runner import LinterCapabilities, run_checks
 
 FORMAT_RICH: Final[str] = "rich"
 FORMAT_JSON: Final[str] = "json"
+FORMAT_PDF: Final[str] = "pdf"
 
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
@@ -168,8 +169,8 @@ def _render_footer(console: Console, report: dict) -> None:
     "output_format",
     default=FORMAT_RICH,
     show_default=True,
-    type=click.Choice([FORMAT_RICH, FORMAT_JSON]),
-    help="rich console output, or a lint-report-v1 JSON document.",
+    type=click.Choice([FORMAT_RICH, FORMAT_JSON, FORMAT_PDF]),
+    help="rich console, lint-report-v1 JSON, or a branded PDF report.",
 )
 @click.option(
     "--output",
@@ -199,6 +200,7 @@ def score(
     Examples:
         miri score dist/pkg-1.0.0-py3-none-any.whl
         miri score pkg.whl --format json -o report.json
+        miri score pkg.whl --format pdf -o report.pdf
         miri score pkg.whl --profile strict@1
     """
     miri_ctx = ctx.obj
@@ -209,7 +211,18 @@ def score(
     name, version = _artifact_identity(wheel_path)
     report = build_report(outcomes, registry, name, version, profile=profile)
 
-    if output_format == FORMAT_JSON:
+    if output_format == FORMAT_PDF:
+        from ...linter.checks.pdf_report import PdfRenderError, render_pdf
+
+        target = output or Path(f"{name}-{version}-miri-report.pdf")
+        try:
+            render_pdf(report, registry, target)
+        except PdfRenderError as exc:
+            console.print(f"[red]{exc}[/red]")
+            ctx.exit(2)
+        if not miri_ctx.quiet:
+            console.print(f"PDF report written to [green]{target}[/green]")
+    elif output_format == FORMAT_JSON:
         document = json.dumps(report, indent=2)
         if output is not None:
             output.write_text(document + "\n")

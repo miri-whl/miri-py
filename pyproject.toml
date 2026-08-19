@@ -39,6 +39,8 @@ include = [
     "src/miri_py/linter/checks/data/*.yaml",
     "src/miri_py/linter/checks/data/*.json",
     "src/miri_py/linter/checks/bindings.yaml",
+    "src/miri_py/linter/checks/templates/*.j2",
+    "src/miri_py/assets/*.png",
     "src/miri_py/templates/**/*.py",
     "src/miri_py/templates/**/*.md",
     "src/miri_py/templates/**/*.toml",
