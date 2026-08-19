@@ -45,10 +45,27 @@
   .section-row .sec-bar.bronze { background: #ff911c; }
   .section-row .sec-bar.critical { background: #ff4c40; }
   h2 .sec-score { float: right; font-size: 9pt; color: #4a5a51; font-weight: normal; }
+  /* Violation cards are bordered in their severity's color (five-scale). */
   .violation { margin: 6px 0 12px; padding: 8px 10px; background: #f6f8f7;
-               border-left: 3px solid #b3423a; border-radius: 3px; font-size: 8.5pt; }
-  .violation .check { font-weight: bold; color: #b3423a; }
-  .violation .meta { color: #67776d; font-size: 7.5pt; margin: 1px 0 4px; }
+               border: 1.5px solid #cfd9d2; border-radius: 4px; font-size: 8.5pt; }
+  .violation.sev-critical { border-color: #ff4c40; }
+  .violation.sev-high { border-color: #ff911c; }
+  .violation.sev-medium { border-color: #ffbd2d; }
+  .violation.sev-minor { border-color: #01c761; }
+  .violation.sev-low { border-color: #6ab4fa; }
+  .violation .check { font-weight: bold; color: #1c2b23; }
+  .violation .meta { margin: 3px 0 5px; }
+  .pill { display: inline-block; border-radius: 8px; padding: 1px 8px;
+          font-size: 7pt; font-weight: bold; letter-spacing: 0.5px;
+          color: #fff; margin-right: 4px; }
+  .pill.level-must { background: #1c2b23; }
+  .pill.level-should { background: #67776d; }
+  /* Severity pills on the five-color scale (CRITICAL→LOW). */
+  .pill.sev-critical { background: #ff4c40; }
+  .pill.sev-high { background: #ff911c; }
+  .pill.sev-medium { background: #ffbd2d; color: #1c2b23; }
+  .pill.sev-minor { background: #01c761; }
+  .pill.sev-low { background: #6ab4fa; color: #1c2b23; }
   .violation .why { color: #37463d; margin: 4px 0; font-style: italic; }
   .violation .fix { color: #1e7a46; margin-top: 4px; }
   .violation .target { color: #4a5a51; margin-top: 2px; }
@@ -56,6 +73,12 @@
   .violation .docs a { color: #1e7a46; }
   .footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #cfd9d2;
             font-size: 7.5pt; color: #67776d; }
+  /* Page-break hygiene: never slice a card, banner, bar row, or table row
+     in half, and keep every heading attached to what follows it. */
+  .violation, .must-banner, .section-row, .scores, .card { break-inside: avoid; page-break-inside: avoid; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  h2 { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+  thead { display: table-header-group; }
 </style>
 </head>
 <body>
@@ -117,9 +140,11 @@
     <span class="sec-score">{{ section_by_category[category].earned }} / {{ section_by_category[category].possible }} pts</span>
     {%- endif %}</h2>
   <table>
+    <thead>
     <tr><th style="width:16%">Check</th><th style="width:34%">Name</th>
         <th style="width:5%">Lvl</th><th style="width:5%">Wt</th>
         <th style="width:10%">Result</th><th>Detail</th></tr>
+    </thead>
     {% for row in rows %}
     <tr>
       <td>{{ row.check_id }}</td><td>{{ row.name }}</td>
@@ -134,9 +159,12 @@
   {% if failures %}
   <h2>Violations &amp; Suggested Fixes</h2>
   {% for failure in failures %}
-  <div class="violation">
+  <div class="violation sev-{{ failure.severity | lower }}">
     <div class="check">{{ failure.check_id }} — {{ failure.name }}</div>
-    <div class="meta">{{ failure.level }} · severity {{ failure.severity }}</div>
+    <div class="meta">
+      <span class="pill level-{{ failure.level | lower }}">{{ failure.level }}</span>
+      <span class="pill sev-{{ failure.severity | lower }}">{{ failure.severity }}</span>
+    </div>
     <div class="why">Why it matters: {{ failure.why }}</div>
     {% for violation in failure.violations %}
     <div>• {{ violation.message }}{% if violation.location %} <em>({{ violation.location }})</em>{% endif %}</div>
