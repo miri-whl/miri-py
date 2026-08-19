@@ -79,6 +79,17 @@ class CheckOutcome(BaseModel):
     status: OutcomeStatus
     skip_reason: SkipReason | None = None
     violations: list[Violation] = Field(default_factory=list)
+    # Size of the violation_unit's countable population when the unit defines
+    # one (e.g. total examples for MIRI-PY-015). Report-level data only —
+    # never an input to any score (count-normalization proposal §3).
+    population: int | None = Field(default=None, ge=0)
+
+    @property
+    def violation_density(self) -> float | None:
+        """Violations per population unit — derived, reported, never scored."""
+        if self.population is None or self.population == 0:
+            return None
+        return len(self.violations) / self.population
 
     @classmethod
     def passed(cls, definition: CheckDefinition) -> CheckOutcome:
@@ -87,7 +98,10 @@ class CheckOutcome(BaseModel):
 
     @classmethod
     def failed(
-        cls, definition: CheckDefinition, violations: list[Violation]
+        cls,
+        definition: CheckDefinition,
+        violations: list[Violation],
+        population: int | None = None,
     ) -> CheckOutcome:
         """A failure carrying at least one graded violation."""
         if not violations:
@@ -96,6 +110,7 @@ class CheckOutcome(BaseModel):
             check_id=definition.id,
             status=OutcomeStatus.FAILED,
             violations=violations,
+            population=population,
         )
 
     @classmethod

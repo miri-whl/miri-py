@@ -183,3 +183,33 @@ class TestWheelABWorkedExample:
         result = score(self.build(registry, failing_examples=1), registry)
         assert result.checklist_version == registry.provenance.checklist_version
         assert result.checks_commit_sha == registry.provenance.commit_sha
+
+
+@pytest.mark.unit
+class TestPopulationAndDensity:
+    """Population is report data; density derives from it; neither is scored."""
+
+    def test_density_derives_from_population(self, registry: CheckRegistry):
+        """40 of 400 broken → density 0.10; population never enters the score."""
+        definition = registry.get("MIRI-PY-015")
+        violations = [
+            Violation.for_check(definition, f"example {index}") for index in range(40)
+        ]
+        outcome = CheckOutcome.failed(definition, violations, population=400)
+        assert outcome.violation_density == 0.10
+
+    def test_density_none_without_population(self, registry: CheckRegistry):
+        """Per-artifact units carry no population and no density."""
+        outcome = CheckOutcome.failed(registry.get("MIRI-PY-001"), [])
+        assert outcome.population is None
+        assert outcome.violation_density is None
+
+    def test_score_ignores_population(self, registry: CheckRegistry):
+        """Identical violations score identically regardless of population."""
+        definition = registry.get("MIRI-PY-015")
+        violations = [
+            Violation.for_check(definition, f"example {index}") for index in range(40)
+        ]
+        small = CheckOutcome.failed(definition, violations, population=40)
+        large = CheckOutcome.failed(definition, violations, population=400)
+        assert health_score([small]).score == health_score([large]).score

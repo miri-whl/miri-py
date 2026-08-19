@@ -34,7 +34,7 @@ UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v1.json"
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "8ad883644c131c720f4d83c28fdedc5eee7101bb"
+PINNED_SHA: Final[str] = "2ab195eaa531ac6c53c1510af95e7a8b1682ba82"
 
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100

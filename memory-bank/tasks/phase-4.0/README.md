@@ -1,10 +1,10 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~23% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~30% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
-**Upstream basis**: miri-standard as of commit `8ad88364` (2026-08-18; checks vocabulary)
+**Upstream basis**: miri-standard as of commit `2ab195e` (2026-08-18; checks vocabulary + committee population units)
 
 ## Progress
 
@@ -14,12 +14,12 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | Workstream | Effort weight | Done | Status |
 |---|---|---|---|
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
-| WS2 Two-score engine | 15% | ~55% | 🔨 Conformance + health scorers, versioned profiles, no-naked-scores, Wheel A/B test done; count-normalization proposal, legacy-machinery retirement, blend disposition remain |
+| WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | 0% | ⏳ Not started |
 | WS4 The 40 checks | 35% | 0% | ⏳ No MIRI-PY-keyed implementations yet (existing validators cover some ground but are unmapped) |
-| WS5 Report format + schemas + PDF | 12% | 0% | ⏳ Not started; schema drafts owed upstream can start any time |
+| WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~23%** | WS1 complete, two-score engine live; next: count-normalization proposal (WS2) or first WS4 checks |
+| **Overall** | 100% | **~30%** | Schemas drafted + report builder live; next: submit schemas upstream + blend answer, or first WS4 checks |
 
 ## Overview
 
@@ -66,7 +66,7 @@ Everything else depends on this. The check definitions become the single source 
 weight, severity, and violation unit.
 
 - [x] **Vendored mirror** at `src/miri_py/linter/checks/data/` (ships in the wheel; offline-safe), following the
-  ruff/typeshed pattern per issue #1 §5. Pinned to upstream `8ad88364`.
+  ruff/typeshed pattern per issue #1 §5. Pinned to upstream `2ab195e` (population units + check vocabulary).
 - [x] **Sync command** (`make sync-checks` → `scripts/sync_checks.py`): fetches `standards/python/checks/*.yaml` +
   `check-v1.json` at a **pinned upstream commit SHA**; the only writer of the vendored directory.
 - [x] **Sync-time validation**: every file validates against `check-v1.json`; exactly 40 active `MIRI-PY-` IDs; active
@@ -100,10 +100,11 @@ Replaces the current severity-guessing and blended scoring for conformance purpo
   unknown profiles rejected loudly. (Wiring the three annex methods behind declarations: pending.)
 - [x] **No naked scores**: `HealthScore` requires method + profile; `TwoScoreResult` carries checklist version
   and the pinned checks commit SHA.
-- [ ] **Count normalization proposal** (open design question the maintainers handed to us): decide raw counts vs
-  proportional scaling vs per-severity caps for countable populations (40/400 broken examples ≠ 40/40). Ground it in
-  runs against real wheels (validation-frameworks services + a PyPI sample); our tiered-penalty caps are the hinted
-  mechanism. Feeds WS5 schema draft.
+- [x] **Count normalization proposal** (`standards-contribution/count-normalization-proposal.md`, pending
+  upstream review): baseline keeps **raw counts**; the report carries `population` per outcome with
+  `violation_density` as a derived, never-scored field. Grounded in a 400-wheel scan (populations span 5–14,591
+  files); preserves the validated Wheel A/B numbers; avoids ~18 new per-check population definitions (a divergence
+  surface). `CheckOutcome.population` + `violation_density` implemented. Feeds WS5 schema draft.
 - [ ] **Retire the conflicting machinery**: substring-matching severity bucketing in `models/results.py`
   (`_convert_to_violation_count`); the second scoring vocabulary in `constants/scoring.py`; reconcile
   `ComplianceLevel` naming with the standard's grade bands.
@@ -198,12 +199,13 @@ reconcile to the checklist.
 
 ## Workstream 5: Report Format & Standards Deliverables
 
-- [ ] **Draft `scoring-v1.json`**: severity vocabulary (LOW…CRITICAL = 1–5), baseline method definition, versioned
-  named profiles, count-normalization rule (from WS2), annex method definitions. **Cross-language** — no Python
-  assumptions; must serve the 43 CLI checks identically.
-- [ ] **Draft `lint-report-v1.json`**: per-check outcomes (pass/fail/skipped + reason), violations (check ID, severity,
-  location, count), both scores, grade band, method + profile declaration, checklist version + check provenance
-  (WS1 lockfile data), linter identity/version.
+- [x] **Draft `scoring-v1.json`** (`standards-contribution/schemas/`): severity vocabulary, baseline method with
+  raw-count rule, versioned profiles as normative data (`x-standard-profiles`), annex methods, Wheel A/B reproduction
+  anchor. Cross-language (serves MIRI-CLI identically).
+- [x] **Draft `lint-report-v1.json`** (`standards-contribution/schemas/`): per-check outcomes with skip reasons,
+  graded violations, both scores with scoring declaration, committee-population rules (MUST where population_unit is
+  defined, MUST-omit otherwise), checklist provenance (version + commit + content hash), linter identity. Proven by
+  construction: `checks/report.py` builds conforming reports, schema-validated in tests.
 - [ ] **Submit both upstream** (PR to miri-standard; they are expected deliverables per the response §3.2).
 - [ ] **Implement the report** as a miri-py output format (`--format json` conforming to the schema); rework Rich
   console output around check IDs, the two scores, and grade band.

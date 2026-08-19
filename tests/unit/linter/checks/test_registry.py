@@ -110,3 +110,28 @@ class TestSeverityNumeric:
     def test_numeric_values_match_standard(self):
         """Severity numeric values are 1-5 in standard order."""
         assert [severity.numeric for severity in Severity] == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.unit
+class TestPopulationUnits:
+    """Committee-defined population denominators (count-normalization response §2)."""
+
+    def test_examples_check_defines_population_unit(self, registry: CheckRegistry):
+        """MIRI-PY-015's denominator is the committee's, not ours."""
+        spec = registry.get("MIRI-PY-015").severity
+        assert spec.population_unit is not None
+        assert "AGENT_EXAMPLES.json" in spec.population_unit
+
+    def test_singleton_checks_define_no_population_unit(self, registry: CheckRegistry):
+        """Per-artifact checks carry no denominator to invent density from."""
+        assert registry.get("MIRI-PY-001").severity.population_unit is None
+        assert registry.get("MIRI-PY-023").severity.population_unit is None
+
+    def test_population_units_are_a_minority(self, registry: CheckRegistry):
+        """Only per-instance checks define populations (15 per the response)."""
+        with_population = [
+            check.id
+            for check in registry.active()
+            if check.severity.population_unit is not None
+        ]
+        assert len(with_population) == 15

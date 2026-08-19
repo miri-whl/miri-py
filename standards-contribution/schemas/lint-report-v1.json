@@ -1,0 +1,298 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://miri-standard.org/schemas/lint-report-v1.json",
+  "title": "Miri Standard Lint Report",
+  "description": "Cross-language report format for Miri-conformance linters: per-check outcomes with graded violations, both scores (conformance + health with its scoring declaration), and the provenance that makes the numbers reproducible. Serves every target suite identically; nothing here is language-specific. Population rules (per the count-normalization response): where a check definition declares a population_unit, the outcome MUST carry population; where it does not, population MUST be omitted - implementations never invent denominators. violation_density is derived (count/population) and is never an input to any score.",
+  "type": "object",
+  "required": [
+    "report_version",
+    "target",
+    "artifact",
+    "checklist",
+    "linter",
+    "generated_at",
+    "scores",
+    "outcomes"
+  ],
+  "properties": {
+    "report_version": {
+      "description": "Version of this report format.",
+      "const": "1.0"
+    },
+    "target": {
+      "description": "Artifact type the checklist applies to.",
+      "enum": [
+        "python-wheel",
+        "cli"
+      ]
+    },
+    "artifact": {
+      "description": "Identity of the artifact that was linted.",
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "purl": {
+          "description": "Package URL when known (matches lifecycle.json identity.purl for Miri-compliant artifacts).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "checklist": {
+      "description": "Which checklist the artifact was scored against - the basis declaration that makes scores comparable.",
+      "type": "object",
+      "required": [
+        "version",
+        "checks_commit_sha"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "checks_commit_sha": {
+          "description": "Commit of the standard's checks/ definitions the linter consumed (or the release tag's commit once tagged releases exist).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "content_sha256": {
+          "description": "Content hash of the consumed check definitions, for verification independent of git.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "linter": {
+      "description": "The implementation that produced this report.",
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scores": {
+      "type": "object",
+      "required": [
+        "conformance",
+        "health"
+      ],
+      "properties": {
+        "conformance": {
+          "$ref": "#/definitions/conformance"
+        },
+        "health": {
+          "$ref": "#/definitions/health"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outcomes": {
+      "description": "One entry per active check of the target's checklist. A conforming report covers every active check - absence is not a pass.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/outcome"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "check_id": {
+      "type": "string",
+      "pattern": "^MIRI-(PY|CLI|PYX|CLIX)-[0-9]{3}$"
+    },
+    "severity": {
+      "enum": [
+        "LOW",
+        "MINOR",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ]
+    },
+    "violation": {
+      "description": "One violation instance, in the check definition's violation_unit, carrying the committee-assigned severity.",
+      "type": "object",
+      "required": [
+        "severity",
+        "message"
+      ],
+      "properties": {
+        "severity": {
+          "$ref": "#/definitions/severity"
+        },
+        "message": {
+          "type": "string"
+        },
+        "location": {
+          "description": "Where in the artifact the violation was found (path, member, or interface name).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "required": [
+        "check_id",
+        "status"
+      ],
+      "properties": {
+        "check_id": {
+          "$ref": "#/definitions/check_id"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped"
+          ]
+        },
+        "skip_reason": {
+          "description": "Required when status is skipped. condition_not_applicable scores full weight; all other reasons forfeit the check's weight (reported via scores.conformance.forfeited).",
+          "enum": [
+            "condition_not_applicable",
+            "previous_release_unavailable",
+            "network_unavailable",
+            "execution_disabled"
+          ]
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/violation"
+          }
+        },
+        "population": {
+          "description": "Size of the check's committee-defined population_unit. MUST be present when the check definition declares a population_unit; MUST be omitted otherwise.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "violation_density": {
+          "description": "Derived: violations / population. Never an input to any score.",
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "status": {
+            "const": "skipped"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "check_id",
+          "status",
+          "skip_reason"
+        ]
+      }
+    },
+    "conformance": {
+      "description": "The checklist's additive conformance result. score is the reported (possibly MUST-capped) value; raw_score is the uncapped sum of counted weights.",
+      "type": "object",
+      "required": [
+        "score",
+        "raw_score",
+        "is_conforming",
+        "band"
+      ],
+      "properties": {
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "raw_score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "is_conforming": {
+          "type": "boolean"
+        },
+        "band": {
+          "enum": [
+            "gold",
+            "silver",
+            "bronze",
+            "non-conforming"
+          ]
+        },
+        "must_failures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/check_id"
+          }
+        },
+        "forfeited": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/check_id"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "health": {
+      "description": "The severity-graded health result with its scoring declaration (no naked scores): method and profile are required and validate against scoring-v1.json.",
+      "type": "object",
+      "required": [
+        "score",
+        "method",
+        "profile",
+        "violation_count"
+      ],
+      "properties": {
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "method": {
+          "enum": [
+            "weighted_linear",
+            "exponential_decay",
+            "tiered_penalty",
+            "risk_weighted"
+          ]
+        },
+        "profile": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*@[1-9][0-9]*$"
+        },
+        "violation_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "parameters": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

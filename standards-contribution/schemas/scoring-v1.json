@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://miri-standard.org/schemas/scoring-v1.json",
+  "title": "Miri Standard Scoring Declaration",
+  "description": "Cross-language definition of the two-score model's scoring vocabulary: the severity scale, the health-score methods, and the versioned severity-weight profiles. Validates the 'scoring declaration' object a health score must carry (no naked scores). Serves every target suite (MIRI-PY-*, MIRI-CLI-*, and future targets) identically. Baseline count semantics: the count for each check is the raw number of violations in the check definition's violation_unit - implementations MUST NOT scale, cap, or population-adjust counts inside the baseline score (population and violation_density are report-level data, see lint-report-v1.json).",
+  "type": "object",
+  "required": [
+    "method",
+    "profile"
+  ],
+  "properties": {
+    "method": {
+      "description": "The health-score method used. weighted_linear is the normative baseline: max(0, 100 - sum(weight(severity) x count)). The other three are optional annex methods; a score computed with them is conforming only when declared here.",
+      "enum": [
+        "weighted_linear",
+        "exponential_decay",
+        "tiered_penalty",
+        "risk_weighted"
+      ]
+    },
+    "profile": {
+      "description": "Versioned severity-weight profile identifier, name@version. Changing a profile's weights is a NEW profile version; published versions are immutable. The standard profiles and their weights are normatively defined in x-standard-profiles.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*@[1-9][0-9]*$"
+    },
+    "parameters": {
+      "description": "Method-specific parameters, required for annex methods whose formula needs them (e.g. exponential_decay sensitivity_factor, tiered_penalty caps). The baseline weighted_linear method takes no parameters beyond the profile.",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "severity": {
+      "description": "Committee-assigned severity of one violation, as defined per check in the check definition files. Numeric values 1-5 in this order.",
+      "enum": [
+        "LOW",
+        "MINOR",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ]
+    }
+  },
+  "x-standard-profiles": {
+    "description": "Normative severity-weight profiles for the baseline method. Weights are health points deducted per violation of each severity. These values are frozen for the listed versions; amendments create name@2.",
+    "strict@1": {
+      "LOW": 0.5,
+      "MINOR": 1.5,
+      "MEDIUM": 4.0,
+      "HIGH": 10.0,
+      "CRITICAL": 25.0
+    },
+    "balanced@1": {
+      "LOW": 0.2,
+      "MINOR": 0.8,
+      "MEDIUM": 2.0,
+      "HIGH": 5.0,
+      "CRITICAL": 10.0
+    },
+    "lenient@1": {
+      "LOW": 0.1,
+      "MINOR": 0.4,
+      "MEDIUM": 1.0,
+      "HIGH": 2.5,
+      "CRITICAL": 5.0
+    }
+  },
+  "x-reproduction-anchor": {
+    "description": "The baseline's published reproduction target (Wheel A/B worked example): a wheel failing MIRI-PY-015 (MUST, w3), MIRI-PY-017 and MIRI-PY-034 (SHOULD, w2 each) with all other checks passing scores conformance 74 (raw 93, MUST-capped); with 1 MEDIUM + 3 MINOR violations health is 95.6 under balanced@1, and with 40 MEDIUM + 3 MINOR it is 17.6. A conforming implementation reproduces these numbers exactly from the shipped check definitions."
+  }
+}
