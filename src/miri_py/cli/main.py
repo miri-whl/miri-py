@@ -50,7 +50,7 @@ def miri(ctx: click.Context, verbose: bool, quiet: bool, version: bool) -> None:
 
     \b
     Categories:
-        🔍 Validation:    lint, validate, check
+        🔍 Validation:    lint, validate, check, score
         📊 Quality:       analyze-code, compare-agents, quality-report
         🛠️ Generation:    generate, build, init
         🔧 Maintenance:   upgrade-metadata, doctor, version
@@ -187,6 +187,7 @@ def register_commands() -> None:
         init_cmd,
         lint_cmd,
         report_cmd,
+        score_cmd,
         upgrade_cmd,
         validate_cmd,
         version_cmd,
@@ -196,6 +197,7 @@ def register_commands() -> None:
     miri.add_command(lint_cmd.lint)
     miri.add_command(validate_cmd.validate)
     miri.add_command(check_cmd.check)
+    miri.add_command(score_cmd.score)
 
     # Quality analysis commands
     miri.add_command(analyze_cmd.analyze_code)

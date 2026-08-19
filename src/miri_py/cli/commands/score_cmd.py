@@ -1,0 +1,227 @@
+"""MIRI score command — standard-conformance checks and the two scores."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Final, Optional
+
+import click
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+
+from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
+from ...linter.checks.constants import DEFAULT_HEALTH_PROFILE, HEALTH_PROFILES
+from ...linter.checks.context import WheelContext
+from ...linter.checks.findings import CheckOutcome
+from ...linter.checks.report import build_report
+from ...linter.checks.runner import LinterCapabilities, run_checks
+
+FORMAT_RICH: Final[str] = "rich"
+FORMAT_JSON: Final[str] = "json"
+
+_STATUS_GLYPHS: Final[dict] = {
+    OutcomeStatus.PASSED: "[green]✓ pass[/green]",
+    OutcomeStatus.FAILED: "[red]✗ fail[/red]",
+    OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
+}
+
+_BAND_STYLES: Final[dict] = {
+    "gold": "bold yellow",
+    "silver": "bold white",
+    "bronze": "bold dark_orange",
+    "non-conforming": "bold red",
+}
+
+
+def _artifact_identity(wheel_path: Path) -> tuple:
+    """Resolve the artifact's name and version for the report.
+
+    Args:
+        wheel_path: The wheel being scored.
+
+    Returns:
+        (name, version), from METADATA when readable, else from the
+        filename's distribution and version segments.
+    """
+    context = WheelContext(wheel_path)
+    parts = wheel_path.stem.split("-")
+    fallback_name = parts[0] if parts else wheel_path.stem
+    fallback_version = parts[1] if len(parts) > 1 else "unknown"
+    return (
+        context.declared_name or fallback_name,
+        context.declared_version or fallback_version,
+    )
+
+
+def _render_summary(console: Console, report: dict) -> None:
+    """Render the two-score summary panel.
+
+    Args:
+        console: The Rich console to print to.
+        report: The lint-report-v1 document.
+    """
+    conformance = report["scores"]["conformance"]
+    health = report["scores"]["health"]
+    band = conformance["band"]
+    band_style = _BAND_STYLES.get(band, "bold")
+    verdict = "CONFORMING" if conformance["is_conforming"] else "NON-CONFORMING"
+    lines = [
+        f"Conformance: [bold]{conformance['score']}[/bold]/100 "
+        f"([{band_style}]{band.upper()}[/{band_style}]) — {verdict}",
+        f"Health:      [bold]{health['score']}[/bold]/100 "
+        f"via {health['method']}/{health['profile']} "
+        f"({health['violation_count']} violation(s))",
+    ]
+    if conformance["must_failures"]:
+        lines.append(
+            f"[red]MUST failures:[/red] {', '.join(conformance['must_failures'])}"
+        )
+    if conformance["forfeited"]:
+        lines.append(
+            f"[yellow]Forfeited (skipped):[/yellow] "
+            f"{len(conformance['forfeited'])} check(s)"
+        )
+    console.print(
+        Panel(
+            "\n".join(lines),
+            title=f"MIRI Score — {report['artifact']['name']} "
+            f"{report['artifact']['version']}",
+            border_style=band_style.split()[-1],
+        )
+    )
+
+
+def _render_checks_table(
+    console: Console, registry: CheckRegistry, outcomes: list
+) -> None:
+    """Render the per-check results grouped by checklist category.
+
+    Args:
+        console: The Rich console to print to.
+        registry: The vendored definitions (names, categories, weights).
+        outcomes: One outcome per active check.
+    """
+    by_id = {outcome.check_id: outcome for outcome in outcomes}
+    table = Table(show_header=True, header_style="bold cyan", expand=False)
+    table.add_column("Check", style="dim")
+    table.add_column("Name")
+    table.add_column("Lvl", justify="center")
+    table.add_column("Wt", justify="right")
+    table.add_column("Result", justify="left")
+    table.add_column("Detail", overflow="fold", max_width=48)
+
+    previous_category: str | None = None
+    for definition in registry.active():
+        outcome: CheckOutcome = by_id[definition.id]
+        if definition.category != previous_category:
+            table.add_section()
+            table.add_row(f"[bold]{definition.category}[/bold]", "", "", "", "", "")
+            previous_category = definition.category
+        if outcome.status is OutcomeStatus.FAILED and outcome.violations:
+            count = len(outcome.violations)
+            detail = outcome.violations[0].message
+            if count > 1:
+                detail += f" (+{count - 1} more)"
+        elif outcome.status is OutcomeStatus.SKIPPED and outcome.skip_reason:
+            detail = outcome.skip_reason.value.replace("_", " ")
+        else:
+            detail = ""
+        table.add_row(
+            definition.id,
+            definition.name,
+            definition.level.value[0],
+            str(definition.weight),
+            _STATUS_GLYPHS[outcome.status],
+            detail,
+        )
+    console.print(table)
+
+
+def _render_footer(console: Console, report: dict) -> None:
+    """Render the provenance footer.
+
+    Args:
+        console: The Rich console to print to.
+        report: The lint-report-v1 document.
+    """
+    checklist = report["checklist"]
+    console.print(
+        f"[dim]Checklist {checklist['version']} @ "
+        f"{checklist['checks_commit_sha'][:12]} · "
+        f"{report['linter']['name']} {report['linter']['version']}[/dim]"
+    )
+
+
+@click.command("score")
+@click.argument("wheel_path", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--profile",
+    default=DEFAULT_HEALTH_PROFILE,
+    show_default=True,
+    type=click.Choice(sorted(HEALTH_PROFILES)),
+    help="Versioned severity-weight profile for the health score.",
+)
+@click.option(
+    "--format",
+    "output_format",
+    default=FORMAT_RICH,
+    show_default=True,
+    type=click.Choice([FORMAT_RICH, FORMAT_JSON]),
+    help="rich console output, or a lint-report-v1 JSON document.",
+)
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Write the JSON report to a file instead of stdout.",
+)
+@click.pass_context
+def score(
+    ctx: click.Context,
+    wheel_path: Path,
+    profile: str,
+    output_format: str,
+    output: Path | None,
+) -> None:
+    """🏅 Score a wheel against the MIRI Standard checklist.
+
+    Runs all 40 committee-defined checks (MIRI-PY-001…040) and reports the
+    two scores: Conformance (additive checklist weights, MUST-gated,
+    Gold/Silver/Bronze) and Health (severity-graded violations under a
+    versioned profile). Checks needing capabilities this run lacks are
+    skipped with the standard's reasons — forfeited and reported, never
+    silently passed.
+
+    \b
+    Examples:
+        miri score dist/pkg-1.0.0-py3-none-any.whl
+        miri score pkg.whl --format json -o report.json
+        miri score pkg.whl --profile strict@1
+    """
+    miri_ctx = ctx.obj
+    console: Console = miri_ctx.console
+
+    registry = get_registry()
+    outcomes = run_checks(wheel_path, registry, LinterCapabilities())
+    name, version = _artifact_identity(wheel_path)
+    report = build_report(outcomes, registry, name, version, profile=profile)
+
+    if output_format == FORMAT_JSON:
+        document = json.dumps(report, indent=2)
+        if output is not None:
+            output.write_text(document + "\n")
+            if not miri_ctx.quiet:
+                console.print(f"Report written to [green]{output}[/green]")
+        else:
+            click.echo(document)
+    else:
+        if not miri_ctx.quiet:
+            _render_summary(console, report)
+            _render_checks_table(console, registry, outcomes)
+            _render_footer(console, report)
+
+    if not report["scores"]["conformance"]["is_conforming"]:
+        ctx.exit(1)

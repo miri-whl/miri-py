@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~64% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~68% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -17,9 +17,9 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
 | WS4 The 40 checks | 35% | ~70% | 🔨 30 native checks live; all statics done — coherent fixture scores 77 (Silver) offline; remaining: execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
-| WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
+| WS5 Report format + schemas + PDF | 12% | ~70% | 🔨 Schemas + report builder + `miri score` CLI (Rich + JSON, CI exit codes) done; remaining: submit schemas upstream, branded PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~64%** | Every offline-static check implemented; Silver achievable offline; next: execution sandbox, then network + previous-release modes |
+| **Overall** | 100% | **~68%** | `miri score` makes the pipeline usable end-user-facing; next: execution sandbox (WS4) or branded PDF (WS5) |
 
 ## Overview
 
@@ -194,8 +194,10 @@ reconcile to the checklist.
   defined, MUST-omit otherwise), checklist provenance (version + commit + content hash), linter identity. Proven by
   construction: `checks/report.py` builds conforming reports, schema-validated in tests.
 - [ ] **Submit both upstream** (PR to miri-standard; they are expected deliverables per the response §3.2).
-- [ ] **Implement the report** as a miri-py output format (`--format json` conforming to the schema); rework Rich
-  console output around check IDs, the two scores, and grade band.
+- [x] **Implement the report** as a CLI command: `miri score <wheel>` runs all 40 checks and renders a
+  category-grouped Rich table (check IDs, levels, weights, per-check detail) with the two-score summary panel and
+  provenance footer; `--format json` emits schema-validated lint-report-v1 (stdout or `-o` file); `--profile`
+  selects the versioned health profile; exit code 1 on non-conformance for CI gating.
 - [ ] **Branded PDF report** (`--format pdf`): a shareable, MIRI-branded rendering of the same report — logo
   (`assets/img/miri-green.png`, packaged into the wheel so installed users get it), header with package name/version,
   both scores + grade band prominently, per-category check table with pass/fail/skipped, violations with suggested
