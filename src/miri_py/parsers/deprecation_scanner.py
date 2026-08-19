@@ -1,0 +1,208 @@
+"""AST scanner for PEP 702 ``@deprecated`` markers.
+
+Per the Lifecycle and Security Metadata specification §6, the decorators are
+the single source of truth for interface deprecation; the migration guide's
+``deprecations`` array is *derived* from them at build time, never
+hand-written. This scanner finds the markers without importing the code.
+
+Recognized decorator spellings: ``@deprecated(...)`` (from
+``warnings.deprecated`` on Python ≥3.13 or ``typing_extensions.deprecated``),
+``@warnings.deprecated(...)``, and ``@typing_extensions.deprecated(...)``.
+Replacement and removal-version hints are parsed from the message text, which
+the spec says SHOULD name both.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+from typing import Final, Optional
+
+from pydantic import BaseModel, ConfigDict
+
+DECORATOR_NAME: Final[str] = "deprecated"
+DECORATOR_MODULES: Final[frozenset] = frozenset({"warnings", "typing_extensions"})
+
+# "Use X instead", "use X()", "replaced by X", "prefer X".
+_REPLACEMENT_PATTERN: Final[re.Pattern] = re.compile(
+    r"(?:use|replaced by|prefer)\s+`?([A-Za-z_][\w.]*)`?", re.IGNORECASE
+)
+# "removed in 3.0", "removal in v2.5", "will be removed in 3.0.0".
+_REMOVAL_PATTERN: Final[re.Pattern] = re.compile(
+    r"remov(?:ed|al)\s+in\s+v?([\w.]+)", re.IGNORECASE
+)
+
+
+class DeprecationMarker(BaseModel):
+    """One PEP 702 marker found in source.
+
+    Attributes:
+        qualified_name: Dotted path of the deprecated interface, relative to
+            the scanned package (module.Class.method or module.function).
+        message: The decorator's message argument, empty when absent.
+        replacement: Replacement interface parsed from the message, if named.
+        removal_version: Planned removal version parsed from the message.
+        file: Source file the marker was found in, relative to the scan root.
+        line: 1-indexed line of the decorated definition.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    qualified_name: str
+    message: str
+    replacement: str | None = None
+    removal_version: str | None = None
+    file: str
+    line: int
+
+    def to_migration_entry(self, index: int) -> dict:
+        """Shape this marker as a migration-guide ``deprecations`` entry.
+
+        Args:
+            index: Position used to build the unique entry id.
+
+        Returns:
+            A dict matching migration-guide-v1's deprecation definition;
+            ``replacement`` is an empty string when the message names none —
+            exactly the gap conformance check MIRI-PY-028 flags.
+        """
+        identifier = re.sub(r"[^a-z0-9_]", "_", self.qualified_name.lower())
+        entry = {
+            "id": f"deprecation_{index}_{identifier}"[:64],
+            "deprecated": self.qualified_name,
+            "replacement": self.replacement or "",
+            "migration": self.message,
+        }
+        if self.removal_version:
+            entry["removal_version"] = self.removal_version
+        return entry
+
+
+def _is_deprecated_decorator(node: ast.expr) -> ast.expr | None:
+    """Identify a PEP 702 decorator expression.
+
+    Args:
+        node: One decorator expression from a definition's decorator list.
+
+    Returns:
+        The decorator's call node when it is a recognized ``deprecated``
+        spelling, else None.
+    """
+    target = node.func if isinstance(node, ast.Call) else node
+    if isinstance(target, ast.Name) and target.id == DECORATOR_NAME:
+        return node
+    if (
+        isinstance(target, ast.Attribute)
+        and target.attr == DECORATOR_NAME
+        and isinstance(target.value, ast.Name)
+        and target.value.id in DECORATOR_MODULES
+    ):
+        return node
+    return None
+
+
+def _decorator_message(node: ast.expr) -> str:
+    """Extract the decorator's message argument.
+
+    Args:
+        node: A recognized deprecated-decorator expression.
+
+    Returns:
+        The first string literal argument, or an empty string.
+    """
+    if isinstance(node, ast.Call) and node.args:
+        first = node.args[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value
+    return ""
+
+
+class DeprecationScanner:
+    """Finds PEP 702 markers across a package's source tree."""
+
+    def scan_file(self, path: Path, module_name: str) -> list[DeprecationMarker]:
+        """Scan one source file for deprecated definitions.
+
+        Args:
+            path: The .py file to parse.
+            module_name: Dotted module name used in qualified names.
+
+        Returns:
+            Markers for every decorated function, method, and class;
+            empty when the file cannot be parsed.
+        """
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError):
+            return []
+        markers: list[DeprecationMarker] = []
+
+        def visit(node: ast.AST, prefix: str) -> None:
+            """Walk definitions, carrying the enclosing qualified prefix."""
+            for child in ast.iter_child_nodes(node):
+                if isinstance(
+                    child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
+                    qualified = f"{prefix}.{child.name}" if prefix else child.name
+                    for decorator in child.decorator_list:
+                        found = _is_deprecated_decorator(decorator)
+                        if found is None:
+                            continue
+                        message = _decorator_message(found)
+                        replacement = _REPLACEMENT_PATTERN.search(message)
+                        removal = _REMOVAL_PATTERN.search(message)
+                        markers.append(
+                            DeprecationMarker(
+                                qualified_name=qualified,
+                                message=message,
+                                replacement=(
+                                    replacement.group(1) if replacement else None
+                                ),
+                                removal_version=(removal.group(1) if removal else None),
+                                file=path.name,
+                                line=child.lineno,
+                            )
+                        )
+                        break
+                    if isinstance(child, ast.ClassDef):
+                        visit(child, f"{prefix}.{child.name}" if prefix else child.name)
+
+        visit(tree, module_name)
+        return markers
+
+    def scan_package(self, package_dir: Path) -> list[DeprecationMarker]:
+        """Scan every .py file under a package directory.
+
+        Args:
+            package_dir: Root of the package source tree.
+
+        Returns:
+            All markers found, ordered by file then line.
+        """
+        markers: list[DeprecationMarker] = []
+        for path in sorted(package_dir.rglob("*.py")):
+            relative = path.relative_to(package_dir)
+            module_name = ".".join(
+                [package_dir.name, *relative.parts[:-1], relative.stem]
+            ).removesuffix(".__init__")
+            markers.extend(self.scan_file(path, module_name))
+        return sorted(markers, key=lambda marker: (marker.file, marker.line))
+
+
+def deprecations_for_migration_guide(package_dir: Path) -> list[dict]:
+    """Derive migration-guide ``deprecations`` entries from source markers.
+
+    Args:
+        package_dir: Root of the package source tree.
+
+    Returns:
+        Schema-shaped entries, one per PEP 702 marker (spec §6.2: the
+        decorators are the source of truth; this list is the derived
+        inventory).
+    """
+    scanner = DeprecationScanner()
+    return [
+        marker.to_migration_entry(index)
+        for index, marker in enumerate(scanner.scan_package(package_dir))
+    ]

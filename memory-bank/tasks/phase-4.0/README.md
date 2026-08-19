@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~38% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~48% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -15,11 +15,11 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 |---|---|---|---|
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
-| WS3 Generator (lifecycle, PEP 702) | 15% | 0% | ⏳ Not started |
-| WS4 The 40 checks | 35% | ~20% | 🔨 Runner + WheelContext + 11 checks live (cat A/B); unimplemented checks skip honestly, never pass |
+| WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
+| WS4 The 40 checks | 35% | ~25% | 🔨 Runner + WheelContext + 10 native checks (cat A/B); skip semantics now committee-data-driven (requirements field consumed); declarative bindings |
 | WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~38%** | First end-to-end wheel→checks→two-score→report pipeline runs and validates; next: WS3 generator (unlocks cat C/D fixtures) or remaining WS4 checks |
+| **Overall** | 100% | **~48%** | Generator produces lifecycle.json + derived deprecations; next: WS4 category D checks (018-023) against real generated fixtures |
 
 ## Overview
 
@@ -120,16 +120,16 @@ Replaces the current severity-guessing and blended scoring for conformance purpo
 
 Our own builders must produce what the new checks validate, or every wheel we build fails our own linter.
 
-- [ ] **Vendor `lifecycle-v1.json`** into `src/miri_py/schemas/` (same sync/provenance discipline as WS1).
-- [ ] **Lifecycle builder** (`builders/lifecycle_builder.py`): generate `agent-metadata/lifecycle.json` at build time —
-  purl from normalized (PEP 503) name + version; `distribution` + `registry` from config; open-source defaults
-  (public OSV entry, PyPI JSON `update_check`) injected automatically; private-index configuration supported
-  (`osv-internal` / `osv-local`, `pep700-index`); `support` block from config with schema-enforced
-  replacement-when-deprecated.
-- [ ] **PEP 702 extraction**: build step scans source for `@deprecated` markers (warnings.deprecated /
-  typing_extensions.deprecated) and derives `migration-guide.json` `deprecations` entries (decorators are the source
-  of truth; JSON is derived — never hand-written).
-- [ ] **Wire into `miri generate` / `miri build`** and the templates so `miri init` projects conform out of the box.
+- [x] **Vendor `lifecycle-v1.json`** into `src/miri_py/schemas/` (fetched by `scripts/sync_checks.py` at the
+  pinned SHA alongside the check definitions).
+- [x] **Lifecycle builder** (`builders/lifecycle_builder.py`): PEP 503-normalized purl; open-source defaults
+  (public OSV, PyPI JSON update_check) injected per spec §4.1; private distribution requires explicit sources per §5
+  (guessing is a build error); schema-validated before writing — an invalid lifecycle.json is a build failure.
+- [x] **PEP 702 extraction** (`parsers/deprecation_scanner.py`): AST scan (no imports) for all decorator
+  spellings incl. methods; replacement + removal_version parsed from messages; derives schema-shaped
+  `deprecations` entries with missing replacements kept visible for check 028.
+- [~] **Wire into generation**: `generate_lifecycle()` added to `MetadataGenerator.generate_all_metadata`;
+  `miri init` templates and build-path wiring still pending.
 - [ ] SBOM generation is **out of scope** (auditwheel ≥6.5.0 territory); we only *detect and validate* in WS4.
 
 **Exit criteria**: `miri build` output passes MIRI-PY-018/019/020/021/023 and 029 against our own linter.

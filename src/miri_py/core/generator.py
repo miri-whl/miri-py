@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
 from ..builders.patterns_builder import PatternsBuilder
 from ..parsers.ast_parser import MiriASTParser
@@ -55,6 +56,7 @@ class MetadataGenerator:
         self.example_extractor = ExampleExtractor()
         self.manifest_builder = ManifestBuilder()
         self.patterns_builder = PatternsBuilder()
+        self.lifecycle_builder = LifecycleBuilder()
 
     def generate_all_metadata(
         self,
@@ -112,6 +114,14 @@ class MetadataGenerator:
                 print(f"Failed to generate API graph: {e}")
                 results["api-graph.json"] = False
 
+        # Generate lifecycle metadata (required by the MIRI Standard)
+        try:
+            self.generate_lifecycle()
+            results["lifecycle.json"] = True
+        except Exception as e:
+            print(f"Failed to generate lifecycle metadata: {e}")
+            results["lifecycle.json"] = False
+
         # Generate README for agents
         try:
             self.generate_agent_readme()
@@ -121,6 +131,25 @@ class MetadataGenerator:
             results["README.md"] = False
 
         return results
+
+    def generate_lifecycle(self) -> None:
+        """Generate agent-metadata/lifecycle.json (lifecycle-v1).
+
+        Identity, advisory sources, update check, and support status per the
+        Lifecycle and Security Metadata specification, with open-source
+        defaults derived from pyproject.toml. The document is schema-validated
+        by the builder before it is written.
+        """
+        package_info = self._get_package_info()
+        document = self.lifecycle_builder.build(
+            package_name=package_info.name,
+            version=package_info.version,
+            source_repository=package_info.repository,
+        )
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        output_path = self.output_dir / "lifecycle.json"
+        with open(output_path, "w") as f:
+            json.dump(document, f, indent=2)
 
     def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
         """Generate SDK manifest from source code.

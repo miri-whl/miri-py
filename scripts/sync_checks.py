@@ -31,6 +31,7 @@ import yaml
 UPSTREAM_REPO: Final[str] = "miri-whl/miri-standard"
 UPSTREAM_CHECKS_PATH: Final[str] = "standards/python/checks"
 UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v1.json"
+UPSTREAM_LIFECYCLE_SCHEMA_PATH: Final[str] = "schemas/lifecycle-v1.json"
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
@@ -42,6 +43,7 @@ CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 DATA_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "linter" / "checks" / "data"
+SCHEMAS_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "schemas"
 PROVENANCE_FILE: Final[Path] = DATA_DIR / "PROVENANCE.json"
 
 
@@ -168,7 +170,11 @@ def main() -> int:
         return 1
 
     write_mirror(files, schema_text, args.sha)
+    lifecycle_schema = fetch_file(UPSTREAM_LIFECYCLE_SCHEMA_PATH, args.sha)
+    json.loads(lifecycle_schema)  # must parse before we write it
+    (SCHEMAS_DIR / "lifecycle-v1.json").write_text(lifecycle_schema)
     print(f"Wrote {len(files)} definitions to {DATA_DIR.relative_to(REPO_ROOT)}")
+    print(f"Vendored lifecycle-v1.json to {SCHEMAS_DIR.relative_to(REPO_ROOT)}")
     print(f"Provenance: {PROVENANCE_FILE.relative_to(REPO_ROOT)}")
     return 0
 
