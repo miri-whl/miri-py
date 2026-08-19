@@ -19,4 +19,19 @@ bindings:
   MIRI-PY-009: miri_py.linter.checks.implementations:check_migration_guide
   MIRI-PY-010: miri_py.linter.checks.implementations:check_api_graph
   MIRI-PY-012: miri_py.linter.checks.implementations:check_version_coherence
+  MIRI-PY-011: miri_py.linter.checks.implementations:check_build_time_generation
   MIRI-PY-013: miri_py.linter.checks.implementations:check_json_hygiene
+  MIRI-PY-014: miri_py.linter.checks.implementations:check_quickstart_exists
+  MIRI-PY-016: miri_py.linter.checks.implementations:check_example_index_coherent
+  MIRI-PY-017: miri_py.linter.checks.implementations:check_error_handling_shown
+  MIRI-PY-018: miri_py.linter.checks.implementations:check_lifecycle_valid
+  MIRI-PY-019: miri_py.linter.checks.implementations:check_purl_coherence
+  MIRI-PY-020: miri_py.linter.checks.implementations:check_distribution_registry
+  MIRI-PY-021: miri_py.linter.checks.implementations:check_advisory_sources
+  MIRI-PY-022: miri_py.linter.checks.implementations:check_private_source_rule
+  MIRI-PY-023: miri_py.linter.checks.implementations:check_update_check
+  MIRI-PY-024: miri_py.linter.checks.implementations:check_sbom_presence
+  MIRI-PY-025: miri_py.linter.checks.implementations:check_sbom_purls
+  MIRI-PY-037: miri_py.linter.checks.implementations:check_embedded_docs
+  MIRI-PY-038: miri_py.linter.checks.implementations:check_templates_coherent
+  MIRI-PY-039: miri_py.linter.checks.implementations:check_prompt_templates

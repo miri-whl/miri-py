@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~48% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~58% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -16,10 +16,10 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
-| WS4 The 40 checks | 35% | ~25% | 🔨 Runner + WheelContext + 10 native checks (cat A/B); skip semantics now committee-data-driven (requirements field consumed); declarative bindings |
+| WS4 The 40 checks | 35% | ~55% | 🔨 25 native checks live (A/B/C/D/F statics); conforming fixture scores 61 (Bronze) offline; remaining: E-static coherence (028/029/031-033), then execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
 | WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~48%** | Generator produces lifecycle.json + derived deprecations; next: WS4 category D checks (018-023) against real generated fixtures |
+| **Overall** | 100% | **~58%** | 25 checks live, Bronze achievable offline; next: E-static deprecation coherence (needs no previous release), then execution sandbox |
 
 ## Overview
 
@@ -150,29 +150,21 @@ coverage noted:
   `_find_metadata_file` TODO); violations counted per schema error.
 - [x] 009: conditional — validates when present; absent → condition-not-applicable (non-initial not determinable
   offline).
-- [ ] 011: `generated_at` build-window comparison.
+- [x] 011: `generated_at` parses and does not postdate the newest archive member beyond clock-skew tolerance.
 - [x] 012: `sdk_version` coherence per metadata file (replaces the `_check_cross_file_consistency` stub).
 - [x] 013: strict RFC 8259 parse (NaN/Infinity rejected), population = JSON file count per committee unit.
 
-### C. Examples (014–017) — weak
-- [ ] 014: `examples/quickstart.py` presence.
-- [ ] 015 *(new, hard)*: compile every example; execute in a sandbox (subprocess isolation, timeouts, no network,
-  credential-requiring examples exempted per spec). Violation unit: each failing example.
-- [ ] 016 *(new)*: `AGENT_EXAMPLES.json` ↔ files on disk, both directions.
-- [ ] 017 *(new)*: error-handling demonstrated (AST heuristic: try/except or documented error paths in examples).
+### C. Examples (014–017) — 3 of 4 live
+- [x] 014: quickstart presence; 016: index↔disk coherence both directions (one violation per mismatch);
+  017: error-handling via AST (passes when any example demonstrates it; per-example violations otherwise).
+- [ ] 015 *(execution-required)*: sandbox runner (subprocess isolation, timeouts, no network) — the last C item.
 
-### D. Identity & Security (018–027) — all new, 25 pts
-- [ ] 018: `lifecycle.json` present + valid against `lifecycle-v1.json`.
-- [ ] 019: purl name+version exactly match `dist-info/METADATA` (purl parsing utility needed).
-- [ ] 020: `distribution` set; `registry` a well-formed index URL.
-- [ ] 021: ≥1 `advisory_sources` entry, valid type + URL.
-- [ ] 022: `distribution: private` must not rely solely on public OSV.
-- [ ] 023: `update_check` type/URL valid (pypi-json or pep700-index).
-- [ ] 024 *(conditional)*: binary-extension/bundled-component detection (compiled extensions, vendored shared libs) ⇒
-  `.dist-info/sboms/` must exist and cover them.
-- [ ] 025 *(conditional)*: SBOM component purls well-formed.
-- [ ] 026: `vex` URL, if present, serves OpenVEX/CycloneDX VEX (SHOULD — network-dependent).
-- [ ] 027: `support.security_policy` present and resolvable (SHOULD).
+### D. Identity & Security (018–027) — 8 of 10 live (18 of 25 pts)
+- [x] 018–023 implemented: lifecycle schema validation, purl↔METADATA coherence (PEP 503-aware), registry/advisory/
+  update_check well-formedness ("reachable-by-construction", never probed), and the private-vs-public-OSV rule.
+- [x] 024/025 implemented: binary-component detection (.so/.pyd/.dylib/.dll) gates the PEP 770 SBOM requirement;
+  component purls validated when SBOMs present; pure-Python wheels skip with full weight.
+- [ ] 026/027: network-required (skip correctly offline via the requirements field); live checks await network mode.
 
 ### E. Deprecation & Lifecycle Coherence (028–035) — all new, 25 pts, hardest
 - [ ] **Previous-release acquisition**: fetch prior release via declared `update_check`; cache; degrade to
@@ -189,11 +181,10 @@ coverage noted:
 - [ ] 035 (SHOULD): importing/calling deprecated interfaces emits `DeprecationWarning` (sandboxed execution, shares
   WS4-C infrastructure).
 
-### F. Discovery & Degradation (036–040) — weak
-- [ ] 036: package-level discovery APIs importable and coherent (sandboxed import).
-- [ ] 037–039: docs dir, `TEMPLATES.json` ↔ files, prompt-templates structure.
-- [ ] 040 *(new)*: graceful degradation — package imports and functions with all Miri metadata stripped (strip-copy +
-  sandboxed import test).
+### F. Discovery & Degradation (036–040) — 3 of 5 live
+- [x] 037 (docs with api_reference + troubleshooting), 038 (TEMPLATES coherence + placeholders; skips when no
+  templates), 039 (prompt-templates structure when present).
+- [ ] 036/040 *(execution-required)*: sandboxed import + strip-copy degradation test.
 
 **Exit criteria**: all 40 IDs report pass/fail/skipped with correct conditional semantics; category and total weights
 reconcile to the checklist.

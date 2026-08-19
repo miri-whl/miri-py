@@ -1,0 +1,160 @@
+"""Unit tests for category C/F static checks (examples, docs, templates, 011)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
+from tests.unit.linter.checks.test_implementations import (
+    DIST_INFO,
+    build_wheel,
+    outcome_map,
+)
+
+QUICKSTART = '''"""Quickstart."""
+try:
+    print("hello")
+except ValueError:
+    raise
+'''
+
+RICH_OVERRIDES = {
+    "example_pkg/examples/quickstart.py": QUICKSTART,
+    f"{DIST_INFO}/AGENT_EXAMPLES.json": json.dumps(
+        {"examples": [{"file": "quickstart.py"}]}
+    ),
+    "example_pkg/docs/api_reference.md": "# API\n",
+    "example_pkg/docs/troubleshooting.md": "# Help\n",
+}
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestConformingExamples:
+    """A wheel with examples, index, and docs passes the static C/F checks."""
+
+    def test_static_c_and_f_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
+        """011, 014, 016, 017, 037, 039 pass; 038 skips (no templates)."""
+        outcomes = outcome_map(build_wheel(tmp_path, RICH_OVERRIDES), registry)
+        for check_id in [
+            "MIRI-PY-011",
+            "MIRI-PY-014",
+            "MIRI-PY-016",
+            "MIRI-PY-017",
+            "MIRI-PY-037",
+            "MIRI-PY-039",
+        ]:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+        assert (
+            outcomes["MIRI-PY-038"].skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+        )
+
+
+@pytest.mark.unit
+class TestExampleChecks:
+    """014/016/017 failure paths."""
+
+    def test_missing_quickstart_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """The base fixture has no examples directory at all."""
+        outcomes = outcome_map(build_wheel(tmp_path), registry)
+        assert outcomes["MIRI-PY-014"].status is OutcomeStatus.FAILED
+
+    def test_index_mismatches_counted_both_directions(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A ghost index entry and an unindexed file are separate violations."""
+        overrides = dict(RICH_OVERRIDES)
+        overrides[f"{DIST_INFO}/AGENT_EXAMPLES.json"] = json.dumps(
+            {"examples": [{"file": "quickstart.py"}, {"file": "ghost.py"}]}
+        )
+        overrides["example_pkg/examples/advanced.py"] = "print('x')\n"
+        outcomes = outcome_map(build_wheel(tmp_path, overrides), registry)
+        outcome = outcomes["MIRI-PY-016"]
+        assert outcome.status is OutcomeStatus.FAILED
+        messages = " | ".join(v.message for v in outcome.violations)
+        assert "ghost.py" in messages
+        assert "advanced.py" in messages
+        assert len(outcome.violations) == 2
+
+    def test_no_error_handling_fails_per_example(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """When no example handles errors, each lacking file is a violation."""
+        overrides = dict(RICH_OVERRIDES)
+        overrides["example_pkg/examples/quickstart.py"] = "print('hi')\n"
+        overrides[f"{DIST_INFO}/AGENT_EXAMPLES.json"] = json.dumps(
+            {"examples": [{"file": "quickstart.py"}]}
+        )
+        outcomes = outcome_map(build_wheel(tmp_path, overrides), registry)
+        outcome = outcomes["MIRI-PY-017"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert len(outcome.violations) == 1
+
+
+@pytest.mark.unit
+class TestBuildWindow:
+    """MIRI-PY-011: metadata generated after packaging is flagged."""
+
+    def test_future_generated_at_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A generated_at far beyond the archive timestamps is stale-edited."""
+        from tests.unit.linter.checks.test_implementations import VALID_MANIFEST
+
+        stale = dict(VALID_MANIFEST, generated_at="2199-01-01T00:00:00Z")
+        wheel = build_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/sdk-manifest.json": json.dumps(stale)},
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "postdates packaging" in outcome.violations[0].message
+
+    def test_unparsable_generated_at_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A non-ISO generated_at is a violation, not a crash."""
+        from tests.unit.linter.checks.test_implementations import VALID_MANIFEST
+
+        broken = dict(VALID_MANIFEST, generated_at="last tuesday")
+        wheel = build_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/sdk-manifest.json": json.dumps(broken)},
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "ISO timestamp" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+class TestDocsAndTemplates:
+    """037/038 failure paths."""
+
+    def test_docs_without_troubleshooting_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An api_reference alone does not satisfy 037."""
+        overrides = dict(RICH_OVERRIDES)
+        del overrides["example_pkg/docs/troubleshooting.md"]
+        outcomes = outcome_map(build_wheel(tmp_path, overrides), registry)
+        assert outcomes["MIRI-PY-037"].status is OutcomeStatus.FAILED
+
+    def test_template_coherence_and_placeholders(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Ghost entries, unindexed files, and missing placeholders all count."""
+        overrides = dict(RICH_OVERRIDES)
+        overrides[f"{DIST_INFO}/TEMPLATES.json"] = json.dumps(
+            {"templates": [{"file": "ghost.py", "placeholders": ["name"]}]}
+        )
+        overrides["example_pkg/templates/basic.py"] = "# {placeholder}\n"
+        outcomes = outcome_map(build_wheel(tmp_path, overrides), registry)
+        outcome = outcomes["MIRI-PY-038"]
+        assert outcome.status is OutcomeStatus.FAILED
+        messages = " | ".join(v.message for v in outcome.violations)
+        assert "ghost.py" in messages
+        assert "basic.py" in messages

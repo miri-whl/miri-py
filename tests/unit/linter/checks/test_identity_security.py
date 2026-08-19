@@ -1,0 +1,246 @@
+"""Unit tests for the category D (Identity & Security) check implementations."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
+from tests.unit.linter.checks.test_implementations import (
+    DIST_INFO,
+    build_wheel,
+    outcome_map,
+)
+
+VALID_LIFECYCLE = {
+    "$schema": "https://miri-standard.org/schemas/lifecycle-v1.json",
+    "miri_lifecycle_version": "0.1",
+    "generated_at": "2026-08-18T12:00:00+00:00",
+    "identity": {
+        "purl": "pkg:pypi/example-pkg@1.2.0",
+        "distribution": "open-source",
+        "registry": "https://pypi.org/simple/",
+    },
+    "advisory_sources": [
+        {
+            "type": "osv",
+            "ecosystem": "PyPI",
+            "url": "https://api.osv.dev/v1/query",
+            "authoritative": True,
+        }
+    ],
+    "update_check": {
+        "type": "pypi-json",
+        "url": "https://pypi.org/pypi/example-pkg/json",
+    },
+    "support": {"status": "active"},
+}
+
+LIFECYCLE_MEMBER = "example_pkg/agent-metadata/lifecycle.json"
+
+
+def lifecycle_wheel(tmp_path: Path, mutate=None) -> Path:
+    """Build the fixture wheel with a (possibly mutated) lifecycle document."""
+    document = json.loads(json.dumps(VALID_LIFECYCLE))
+    if mutate:
+        mutate(document)
+    return build_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(document)})
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestConformingLifecycle:
+    """A generator-shaped lifecycle document passes every category D check."""
+
+    def test_identity_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
+        """018-023 all pass; 024/025 skip with full weight (pure Python)."""
+        outcomes = outcome_map(lifecycle_wheel(tmp_path), registry)
+        for check_id in [
+            "MIRI-PY-018",
+            "MIRI-PY-019",
+            "MIRI-PY-020",
+            "MIRI-PY-021",
+            "MIRI-PY-022",
+            "MIRI-PY-023",
+        ]:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+        assert (
+            outcomes["MIRI-PY-024"].skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+        )
+        assert outcomes["MIRI-PY-024"].counts_full_weight is True
+
+    def test_missing_lifecycle_fails_the_block(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Without lifecycle.json, 018-023 all fail (it is required data)."""
+        outcomes = outcome_map(build_wheel(tmp_path), registry)
+        for check_id in ["MIRI-PY-018", "MIRI-PY-019", "MIRI-PY-023"]:
+            assert outcomes[check_id].status is OutcomeStatus.FAILED, check_id
+
+
+@pytest.mark.unit
+class TestPurlCoherence:
+    """MIRI-PY-019: the purl is the join key and must match METADATA."""
+
+    def test_version_mismatch_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A purl pinning a different version fails coherence."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d["identity"].update(purl="pkg:pypi/example-pkg@1.1.0"),
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-019"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "1.1.0" in outcome.violations[0].message
+
+    def test_name_mismatch_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A purl naming a different package fails coherence."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d["identity"].update(purl="pkg:pypi/other-pkg@1.2.0"),
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-019"].status is OutcomeStatus.FAILED
+        )
+
+    def test_normalized_name_variants_cohere(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """PEP 503 variants of the same name are coherent."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d["identity"].update(purl="pkg:pypi/Example.Pkg@1.2.0"),
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-019"].status is OutcomeStatus.PASSED
+        )
+
+
+@pytest.mark.unit
+class TestSourceDeclarations:
+    """MIRI-PY-020/021/022/023: declared sources must be usable."""
+
+    def test_registry_must_be_wellformed_url(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A project page or placeholder is not an index URL."""
+        wheel = lifecycle_wheel(
+            tmp_path, lambda d: d["identity"].update(registry="not a url")
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-020"].status is OutcomeStatus.FAILED
+        )
+
+    def test_unknown_advisory_type_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """Advisory types outside the spec enum fail 021."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d.update(
+                advisory_sources=[{"type": "rss", "url": "https://x.example/feed"}]
+            ),
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-021"].status is OutcomeStatus.FAILED
+        )
+
+    def test_private_relying_on_public_osv_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """The dependency-confusion trap the spec exists to prevent."""
+
+        def mutate(document):
+            document["identity"]["distribution"] = "private"
+            document["identity"]["registry"] = "https://pypi.internal.example/simple/"
+
+        wheel = lifecycle_wheel(tmp_path, mutate)
+        outcome = outcome_map(wheel, registry)["MIRI-PY-022"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "public OSV" in outcome.violations[0].message
+
+    def test_private_with_internal_source_passes(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A private package with an internal OSV endpoint passes 022."""
+
+        def mutate(document):
+            document["identity"]["distribution"] = "private"
+            document["identity"]["registry"] = "https://pypi.internal.example/simple/"
+            document["advisory_sources"].append(
+                {
+                    "type": "osv-internal",
+                    "url": "https://osv.internal.example/v1/query",
+                    "authoritative": True,
+                }
+            )
+            document["update_check"] = {
+                "type": "pep700-index",
+                "url": "https://pypi.internal.example/simple/",
+            }
+
+        wheel = lifecycle_wheel(tmp_path, mutate)
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-022"].status is OutcomeStatus.PASSED
+        )
+
+    def test_update_check_project_page_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An update_check type outside the spec enum fails 023."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d.update(
+                update_check={"type": "homepage", "url": "https://example.com"}
+            ),
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-023"].status is OutcomeStatus.FAILED
+        )
+
+
+@pytest.mark.unit
+class TestSbomChecks:
+    """MIRI-PY-024/025: PEP 770 SBOMs for wheels bundling binaries."""
+
+    def test_binary_wheel_without_sboms_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A compiled extension with no sboms/ directory fails 024."""
+        wheel = build_wheel(
+            tmp_path,
+            {
+                LIFECYCLE_MEMBER: json.dumps(VALID_LIFECYCLE),
+                "example_pkg/_native.cpython-311-x86_64-linux-gnu.so": "\x7fELF",
+            },
+        )
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-024"].status is OutcomeStatus.FAILED
+        )
+
+    def test_binary_wheel_with_sbom_passes_and_purls_checked(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """SBOM presence satisfies 024; malformed component purls fail 025."""
+        sbom = {
+            "components": [
+                {"purl": "pkg:generic/openssl@3.0.13"},
+                {"purl": "not-a-purl"},
+            ]
+        }
+        wheel = build_wheel(
+            tmp_path,
+            {
+                LIFECYCLE_MEMBER: json.dumps(VALID_LIFECYCLE),
+                "example_pkg/_native.so": "\x7fELF",
+                f"{DIST_INFO}/sboms/bom.cdx.json": json.dumps(sbom),
+            },
+        )
+        outcomes = outcome_map(wheel, registry)
+        assert outcomes["MIRI-PY-024"].status is OutcomeStatus.PASSED
+        outcome_025 = outcomes["MIRI-PY-025"]
+        assert outcome_025.status is OutcomeStatus.FAILED
+        assert len(outcome_025.violations) == 1
+        assert "not-a-purl" in outcome_025.violations[0].message

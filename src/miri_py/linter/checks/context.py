@@ -17,13 +17,19 @@ from pathlib import Path
 from typing import Any, Final, Optional
 
 from .constants import (
+    BINARY_COMPONENT_SUFFIXES,
+    EXAMPLES_DIR_NAME,
     FILE_API_GRAPH,
+    FILE_EXT_PY,
+    FILE_LIFECYCLE,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
     FILE_USAGE_PATTERNS,
     HEADER_NAME,
     HEADER_VERSION,
+    SBOMS_DIR_NAME,
     SCHEMA_API_GRAPH,
+    SCHEMA_LIFECYCLE,
     SCHEMA_MIGRATION_GUIDE,
     SCHEMA_SDK_MANIFEST,
     SCHEMA_USAGE_PATTERNS,
@@ -32,12 +38,13 @@ from .constants import (
 AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
 
-# The four agent-metadata documents with vendored schemas.
+# The agent-metadata documents with vendored schemas.
 METADATA_SCHEMAS: Final[dict[str, str]] = {
     FILE_SDK_MANIFEST: SCHEMA_SDK_MANIFEST,
     FILE_USAGE_PATTERNS: SCHEMA_USAGE_PATTERNS,
     FILE_MIGRATION_GUIDE: SCHEMA_MIGRATION_GUIDE,
     FILE_API_GRAPH: SCHEMA_API_GRAPH,
+    FILE_LIFECYCLE: SCHEMA_LIFECYCLE,
 }
 
 
@@ -189,3 +196,84 @@ class WheelContext:
             return json.loads(text, parse_constant=_reject_constant), None
         except ValueError as exc:
             return None, str(exc)
+
+    @cached_property
+    def has_binary_components(self) -> bool:
+        """Whether the wheel bundles non-Python compiled components.
+
+        Returns:
+            True when any member carries a binary-extension suffix — the
+            trigger for the PEP 770 SBOM requirement (MIRI-PY-024).
+        """
+        return any(name.endswith(BINARY_COMPONENT_SUFFIXES) for name in self.names)
+
+    @cached_property
+    def sbom_files(self) -> list[str]:
+        """PEP 770 SBOM member paths under .dist-info/sboms/.
+
+        Returns:
+            Member paths of files (not directory entries) in the sboms/
+            directory; empty when absent or when there is no dist-info.
+        """
+        if self.dist_info is None:
+            return []
+        prefix = f"{self.dist_info}/{SBOMS_DIR_NAME}/"
+        return [
+            name
+            for name in self.names
+            if name.startswith(prefix) and not name.endswith("/")
+        ]
+
+    @cached_property
+    def example_files(self) -> list[str]:
+        """Python example member paths under any examples/ directory.
+
+        Returns:
+            Member paths of .py files (excluding __init__.py) inside an
+            examples/ directory anywhere in the package.
+        """
+        found = []
+        for name in self.names:
+            parts = name.split("/")
+            if (
+                EXAMPLES_DIR_NAME in parts[:-1]
+                and parts[-1].endswith(FILE_EXT_PY)
+                and parts[-1] != "__init__.py"
+            ):
+                found.append(name)
+        return sorted(found)
+
+    def dist_info_text(self, basename: str) -> str | None:
+        """Read a custom .dist-info member as text.
+
+        Args:
+            basename: The member basename inside the dist-info directory.
+
+        Returns:
+            The decoded content, or None when absent.
+        """
+        if self.dist_info is None:
+            return None
+        return self.read_text(f"{self.dist_info}/{basename}")
+
+    @cached_property
+    def newest_member_timestamp(self) -> datetime.datetime | None:
+        """The newest zip member timestamp, as a naive UTC-ish datetime.
+
+        Returns:
+            The maximum member date_time, or None for unreadable archives.
+            Zip timestamps carry no timezone; callers must apply tolerance.
+        """
+        import datetime as _datetime
+
+        if self.archive is None:
+            return None
+        newest = None
+        for info in self.archive.infolist():
+            try:
+                stamp = _datetime.datetime(*info.date_time)
+            except ValueError:
+                continue
+            if newest is None or stamp > newest:
+                newest = stamp
+        return newest

@@ -85,3 +85,36 @@ CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
 
 # bindings.yaml document key.
 KEY_BINDINGS: Final[str] = "bindings"
+
+# Lifecycle metadata (category D checks).
+FILE_LIFECYCLE: Final[str] = "lifecycle.json"
+SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
+PURL_PYPI_PATTERN: Final[str] = r"^pkg:pypi/([^@\s]+)@([^\s]+)$"
+ADVISORY_SOURCE_TYPES: Final[frozenset] = frozenset(
+    {"osv", "osv-internal", "osv-local"}
+)
+ADVISORY_TYPE_PUBLIC_OSV: Final[str] = "osv"
+PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
+UPDATE_CHECK_TYPES: Final[frozenset] = frozenset({"pypi-json", "pep700-index"})
+DISTRIBUTION_PRIVATE: Final[str] = "private"
+
+# SBOM detection (PEP 770; category D conditional checks).
+SBOMS_DIR_NAME: Final[str] = "sboms"
+BINARY_COMPONENT_SUFFIXES: Final[tuple] = (".so", ".pyd", ".dylib", ".dll")
+FIELD_PURL: Final[str] = "purl"
+
+# Examples, docs, and templates (categories C and F).
+EXAMPLES_DIR_NAME: Final[str] = "examples"
+FILE_QUICKSTART: Final[str] = "quickstart.py"
+FILE_AGENT_EXAMPLES: Final[str] = "AGENT_EXAMPLES.json"
+FILE_TEMPLATES_INDEX: Final[str] = "TEMPLATES.json"
+FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
+DOCS_DIR_NAME: Final[str] = "docs"
+DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
+DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
+FILE_EXT_PY: Final[str] = ".py"
+
+# Build-time generation (MIRI-PY-011): generated_at may not postdate
+# packaging by more than clock-skew tolerance.
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 26 * 3600
