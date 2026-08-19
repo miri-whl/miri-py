@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~71% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~77% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -16,10 +16,10 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
-| WS4 The 40 checks | 35% | ~70% | 🔨 30 native checks live; all statics done — coherent fixture scores 77 (Silver) offline; remaining: execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
+| WS4 The 40 checks | 35% | ~85% | 🔨 34 native checks live incl. execution sandbox; maximal fixture scores 87 (Silver) with --execute; remaining: network (005/026/027), previous-release (030/034), 004 project-dir |
 | WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~71%** | Branded PDF shipping; next: execution sandbox (WS4), then network/previous-release modes and WS6 cleanup |
+| **Overall** | 100% | **~77%** | Execution sandbox live (`miri score --execute`); next: network + previous-release modes, then WS6 cleanup |
 
 ## Overview
 
@@ -157,7 +157,9 @@ coverage noted:
 ### C. Examples (014–017) — 3 of 4 live
 - [x] 014: quickstart presence; 016: index↔disk coherence both directions (one violation per mismatch);
   017: error-handling via AST (passes when any example demonstrates it; per-example violations otherwise).
-- [ ] 015 *(execution-required)*: sandbox runner (subprocess isolation, timeouts, no network) — the last C item.
+- [x] 015: sandbox execution (`checks/sandbox.py` + `implementations/execution.py`): compile + run each example
+  in a subprocess with hard timeout and socket-level network block; credential-requiring examples compile-only per
+  the check's wording; population from the committee unit.
 
 ### D. Identity & Security (018–027) — 8 of 10 live (18 of 25 pts)
 - [x] 018–023 implemented: lifecycle schema validation, purl↔METADATA coherence (PEP 503-aware), registry/advisory/
@@ -173,13 +175,17 @@ coverage noted:
 - [x] 031: replacements resolve against sdk-manifest api_index (dotted-tail aware); empty replacements unresolvable.
 - [x] 032: removal_version parses and exceeds the current release (PEP 440).
 - [x] 033: support.status enum; deprecated/eol require a successor purl.
+- [x] 035: runtime DeprecationWarning probe per marker in-sandbox (a fake silent `deprecated` decorator is
+  caught; real typing_extensions markers pass).
 - [ ] 030 *(previous-release)*: silent-removal detection via update_check fetch — correctly forfeits offline.
-- [ ] 034 *(previous-release)*: grace period. 035 *(execution)*: runtime DeprecationWarning.
+- [ ] 034 *(previous-release)*: grace period.
 
 ### F. Discovery & Degradation (036–040) — 3 of 5 live
 - [x] 037 (docs with api_reference + troubleshooting), 038 (TEMPLATES coherence + placeholders; skips when no
   templates), 039 (prompt-templates structure when present).
-- [ ] 036/040 *(execution-required)*: sandboxed import + strip-copy degradation test.
+- [x] 036: the seven spec §6.1 discovery functions probed in-sandbox (importable, callable, coherent returns).
+- [x] 040: strip-copy degradation — agent-metadata/examples/templates and Miri dist-info files removed, package
+  must still import.
 
 **Exit criteria**: all 40 IDs report pass/fail/skipped with correct conditional semantics; category and total weights
 reconcile to the checklist.

@@ -173,6 +173,13 @@ def _render_footer(console: Console, report: dict) -> None:
     help="rich console, lint-report-v1 JSON, or a branded PDF report.",
 )
 @click.option(
+    "--execute",
+    is_flag=True,
+    default=False,
+    help="Enable the execution capability: run examples, probe discovery "
+    "APIs, and test degradation in the subprocess sandbox.",
+)
+@click.option(
     "--output",
     "-o",
     type=click.Path(path_type=Path),
@@ -185,6 +192,7 @@ def score(
     wheel_path: Path,
     profile: str,
     output_format: str,
+    execute: bool,
     output: Path | None,
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
@@ -207,7 +215,7 @@ def score(
     console: Console = miri_ctx.console
 
     registry = get_registry()
-    outcomes = run_checks(wheel_path, registry, LinterCapabilities())
+    outcomes = run_checks(wheel_path, registry, LinterCapabilities(execution=execute))
     name, version = _artifact_identity(wheel_path)
     report = build_report(outcomes, registry, name, version, profile=profile)
 

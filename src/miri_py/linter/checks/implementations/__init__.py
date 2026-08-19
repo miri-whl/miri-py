@@ -39,6 +39,12 @@ from .examples import (
     check_example_index_coherent,
     check_quickstart_exists,
 )
+from .execution import (
+    check_discovery_apis,
+    check_examples_runnable,
+    check_graceful_degradation,
+    check_runtime_warnings,
+)
 from .identity import (
     check_advisory_sources,
     check_distribution_registry,
@@ -62,10 +68,13 @@ __all__ = [
     "check_api_graph",
     "check_build_time_generation",
     "check_core_metadata",
+    "check_discovery_apis",
     "check_distribution_registry",
     "check_embedded_docs",
     "check_error_handling_shown",
     "check_example_index_coherent",
+    "check_examples_runnable",
+    "check_graceful_degradation",
     "check_inventory_derived",
     "check_json_hygiene",
     "check_lifecycle_valid",
@@ -77,6 +86,7 @@ __all__ = [
     "check_quickstart_exists",
     "check_removal_versions",
     "check_replacements_resolve",
+    "check_runtime_warnings",
     "check_sbom_presence",
     "check_sbom_purls",
     "check_sdk_manifest",

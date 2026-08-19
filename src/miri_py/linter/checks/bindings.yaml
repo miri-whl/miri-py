@@ -22,6 +22,7 @@ bindings:
   MIRI-PY-011: miri_py.linter.checks.implementations:check_build_time_generation
   MIRI-PY-013: miri_py.linter.checks.implementations:check_json_hygiene
   MIRI-PY-014: miri_py.linter.checks.implementations:check_quickstart_exists
+  MIRI-PY-015: miri_py.linter.checks.implementations:check_examples_runnable
   MIRI-PY-016: miri_py.linter.checks.implementations:check_example_index_coherent
   MIRI-PY-017: miri_py.linter.checks.implementations:check_error_handling_shown
   MIRI-PY-018: miri_py.linter.checks.implementations:check_lifecycle_valid
@@ -37,6 +38,9 @@ bindings:
   MIRI-PY-031: miri_py.linter.checks.implementations:check_replacements_resolve
   MIRI-PY-032: miri_py.linter.checks.implementations:check_removal_versions
   MIRI-PY-033: miri_py.linter.checks.implementations:check_support_status
+  MIRI-PY-035: miri_py.linter.checks.implementations:check_runtime_warnings
+  MIRI-PY-036: miri_py.linter.checks.implementations:check_discovery_apis
   MIRI-PY-037: miri_py.linter.checks.implementations:check_embedded_docs
   MIRI-PY-038: miri_py.linter.checks.implementations:check_templates_coherent
   MIRI-PY-039: miri_py.linter.checks.implementations:check_prompt_templates
+  MIRI-PY-040: miri_py.linter.checks.implementations:check_graceful_degradation

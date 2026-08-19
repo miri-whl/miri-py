@@ -1,0 +1,211 @@
+"""Unit tests for the execution-required checks (015, 035, 036, 040)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+from tests.unit.linter.checks.test_implementations import build_wheel
+
+DISCOVERY_INIT = '''"""Executable fixture package with discovery APIs."""
+from pathlib import Path
+
+_ROOT = Path(__file__).parent
+
+
+def get_examples_dir():
+    """Examples directory."""
+    return _ROOT / "examples"
+
+
+def get_docs_dir():
+    """Docs directory."""
+    return _ROOT / "docs"
+
+
+def get_templates_dir():
+    """Templates directory."""
+    return _ROOT / "templates"
+
+
+def get_agent_metadata():
+    """Agent metadata mapping."""
+    return {"sdk_version": "1.2.0"}
+
+
+def list_examples():
+    """Example names."""
+    return ["quickstart"]
+
+
+def show_quickstart():
+    """Quickstart source."""
+    return "print('hi')"
+
+
+def get_usage_guide():
+    """Usage guide text."""
+    return "use it"
+'''
+
+RUNNABLE_EXAMPLE = '''"""Runs clean in the sandbox."""
+try:
+    value = 21 * 2
+except ValueError:
+    raise
+print(value)
+'''
+
+EXECUTION_OVERRIDES = {
+    "example_pkg/__init__.py": DISCOVERY_INIT,
+    "example_pkg/examples/quickstart.py": RUNNABLE_EXAMPLE,
+}
+
+EXECUTE = LinterCapabilities(execution=True)
+
+
+def outcome_map_exec(wheel_path: Path, registry: CheckRegistry) -> dict:
+    """Run all checks with the execution capability enabled."""
+    return {
+        outcome.check_id: outcome
+        for outcome in run_checks(wheel_path, registry, EXECUTE)
+    }
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestExecutableWheel:
+    """A wheel built for execution passes all four sandbox checks."""
+
+    def test_execution_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
+        """015/036/040 pass; 035 passes vacuously (no markers)."""
+        wheel = build_wheel(tmp_path, EXECUTION_OVERRIDES)
+        outcomes = outcome_map_exec(wheel, registry)
+        for check_id in ["MIRI-PY-015", "MIRI-PY-035", "MIRI-PY-036", "MIRI-PY-040"]:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, (
+                check_id,
+                outcomes[check_id].violations,
+            )
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestExamplesRunnable:
+    """MIRI-PY-015 failure and exemption paths."""
+
+    def test_broken_example_counted_with_population(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A failing example is one violation; population is the total."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/examples/broken.py"] = "import does_not_exist_xyz\n"
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-015"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert len(outcome.violations) == 1
+        assert outcome.population == 2
+        assert "does_not_exist_xyz" in outcome.violations[0].message
+
+    def test_credential_examples_compile_only(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Credential-requiring examples are exempt from execution."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/examples/api_call.py"] = (
+            'import os\nkey = os.environ["SERVICE_API_KEY"]\n'
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-015"]
+        assert outcome.status is OutcomeStatus.PASSED
+
+    def test_network_is_blocked(self, tmp_path: Path, registry: CheckRegistry):
+        """An example opening a socket fails inside the sandbox."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/examples/phones_home.py"] = (
+            "import socket\nsocket.socket()\n"
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-015"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "network disabled" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestRuntimeWarnings:
+    """MIRI-PY-035: silent deprecations are caught at runtime."""
+
+    def test_real_marker_warns(self, tmp_path: Path, registry: CheckRegistry):
+        """typing_extensions.deprecated fires; 035 passes."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "from typing_extensions import deprecated\n\n\n"
+            '@deprecated("Use new_api instead; removed in 2.0")\n'
+            "def old_api():\n"
+            '    """Old."""\n'
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        assert (
+            outcome_map_exec(wheel, registry)["MIRI-PY-035"].status
+            is OutcomeStatus.PASSED
+        )
+
+    def test_silent_marker_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A decorator named deprecated that never warns is a violation."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "def deprecated(message):\n"
+            '    """Fake marker that stays silent."""\n'
+            "    def wrap(func):\n"
+            "        return func\n"
+            "    return wrap\n\n\n"
+            '@deprecated("Use new_api instead; removed in 2.0")\n'
+            "def old_api():\n"
+            '    """Old."""\n'
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-035"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert outcome.population == 1
+        assert "no DeprecationWarning" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestDiscoveryAndDegradation:
+    """MIRI-PY-036/040 failure paths."""
+
+    def test_missing_discovery_functions_fail(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """The bare fixture __init__ lacks the seven spec functions."""
+        wheel = build_wheel(tmp_path)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-036"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "get_examples_dir" in outcome.violations[0].message
+
+    def test_metadata_dependent_import_fails_degradation(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An __init__ that reads agent-metadata at import time fails 040."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/__init__.py"] = (
+            '"""Reads its own metadata at import time — degrades badly."""\n'
+            "from pathlib import Path\n\n"
+            "_MANIFEST = (\n"
+            '    Path(__file__).parent / "agent-metadata" / "sdk-manifest.json"\n'
+            ").read_text()\n"
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcomes = outcome_map_exec(wheel, registry)
+        outcome = outcomes["MIRI-PY-040"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "stripped" in outcome.violations[0].message

@@ -24,7 +24,7 @@ class TestBindingLoader:
     def test_all_bindings_resolve(self, registry: CheckRegistry):
         """Every declared binding imports and resolves to a callable."""
         bindings = load_bindings(registry)
-        assert len(bindings) == 30
+        assert len(bindings) == 34
         assert all(callable(impl) for impl in bindings.values())
 
     def test_bindings_target_active_checks(self, registry: CheckRegistry):
