@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~88% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~95% complete (WS7 report enrichment deferred; see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -15,11 +15,12 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 |---|---|---|---|
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~80% | 🔨 Blend position documented (answer drafted); legacy-machinery code retirement remains |
-| WS3 Generator (lifecycle, PEP 702) | 15% | ~85% | 🔨 agent-metadata fix, discovery-module generation, wheel enhancer, dogfood loop at 89 Silver; init scaffolding + suffix fix remain |
-| WS4 The 40 checks | 35% | ~97% | 🔨 39 of 40 bound; full-capability fixture scores 98 GOLD; only 034 (multi-release history) remains |
+| WS3 Generator (lifecycle, PEP 702) | 15% | 100% | ✅ Complete: init wired + scaffolds, suffix defaulted off, fresh-project loop at the offline ceiling (89 Silver) |
+| WS4 The 40 checks | 35% | 100% | ✅ Complete: all 40 bound; 034 via two-deep --previous-release chain; full-capability fixture 98 GOLD |
 | WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
-| WS6 Cleanup + PYX namespace | 8% | ~45% | 🔨 PYX tranche + blend answer drafted, QUICKSTART/activeContext updated; legacy-pipeline retirement + profile cleanup remain |
-| **Overall** | 100% | **~88%** | Toolchain dogfood loop conforming at 89 Silver; remaining: 034, legacy retirement, init scaffolding, suffix fix, parked submissions |
+| WS6 Cleanup + PYX namespace | 8% | ~85% | 🔨 118 phantom rules retired, profiles pruned, conflicting vocabulary deleted, validate-rules command wired; legacy-pipeline removal itself deferred with the blend |
+| WS7 Report enrichment + check docs | follow-on | 0% | ⏳ Scheduled after WS1–6: upstream remediation/docs_url fields, standards GitHub Pages site, remediation cards in PDF/Rich/JSON (see §7) |
+| **Overall** | 100% | **~95%** | WS1-4 complete; remaining: parked upstream submissions (user's go), legacy-pipeline removal, annex-method wiring, and WS7 (reports — deferred by user) |
 
 ## Overview
 
@@ -105,9 +106,9 @@ Replaces the current severity-guessing and blended scoring for conformance purpo
   `violation_density` as a derived, never-scored field. Grounded in a 400-wheel scan (populations span 5–14,591
   files); preserves the validated Wheel A/B numbers; avoids ~18 new per-check population definitions (a divergence
   surface). `CheckOutcome.population` + `violation_density` implemented. Feeds WS5 schema draft.
-- [ ] **Retire the conflicting machinery**: substring-matching severity bucketing in `models/results.py`
-  (`_convert_to_violation_count`); the second scoring vocabulary in `constants/scoring.py`; reconcile
-  `ComplianceLevel` naming with the standard's grade bands.
+- [x] **Conflicting vocabulary retired**: the unused EXCELLENT/GOOD/FAIR/POOR thresholds and COMPLIANCE_LEVEL_*
+  names deleted from `constants/scoring.py`. The substring severity bucketing remains inside the legacy pipeline
+  only, explicitly vendor-labeled per the blend answer — it leaves with the legacy pipeline's eventual removal.
 - [x] **Blend disposition** (position documented in `standards-contribution/blend-aggregate-answer.md`; code
   retirement deferred with the legacy pipeline): the 6-layer weighted blend becomes an explicitly vendor-labeled diagnostic (or is
   dropped) — never presented as a standard score. Answer the maintainers' open question (§5 of their response) with
@@ -135,8 +136,14 @@ Our own builders must produce what the new checks validate, or every wheel we bu
   aligned (`beginner/intermediate/advanced`), discovery module (`_miri.py` + guarded __init__ import) generated per
   spec §6.1, and `core/wheel_enhancer.py` injects AGENT_EXAMPLES.json into dist-info RECORD-coherently from
   `miri build`. Result: a demo project scores **89 Silver, conforming, health 100** offline+execute.
-- [ ] `miri init` template scaffolding (examples/docs stubs) still pending; `-miri-` filename suffix produces
-  PEP 427-invalid build tags — flagged for review.
+- [x] `miri init` fixed and completed: the unified CLI command was a "coming soon" stub — now wired to the real
+  implementation (with a project_path parameter); docs stubs (api_reference + troubleshooting) scaffold for every
+  template; legacy miri-metadata references replaced. Fresh `miri init` → `generate` → build → enhance → score =
+  **89 Silver, conforming, health 100** — the offline+execute ceiling (the missing 11 points are network/prev-release).
+- [x] `-miri-` suffix now defaults OFF (PEP 427-invalid build tag; Miri-ness is detectable from wheel content,
+  which is the standard's own mechanism). Remains available opt-in with a warning in the help text.
+- [x] CLI exit-code sweep: seven command wrappers returned bools (click: `return True` = exit 1, `return False` =
+  exit 0 on errors!) — all converted to proper exit semantics.
 - [ ] SBOM generation is **out of scope** (auditwheel ≥6.5.0 territory); we only *detect and validate* in WS4.
 
 **Exit criteria**: `miri build` output passes MIRI-PY-018/019/020/021/023 and 029 against our own linter.
@@ -189,7 +196,8 @@ coverage noted:
   caught; real typing_extensions markers pass).
 - [x] 030: silent-removal detection via `--previous-release <wheel>` (prior vs current api_index diff against
   the prior deprecations inventory); update_check auto-fetch remains a future network extension.
-- [ ] 034 *(previous-release)*: grace period.
+- [x] 034: grace period via a two-deep `--previous-release` chain — removals must have been deprecated across
+  both prior releases; a single prior forfeits honestly. **All 40 checks are now bound.**
 
 ### F. Discovery & Degradation (036–040) — 3 of 5 live
 - [x] 037 (docs with api_reference + troubleshooting), 038 (TEMPLATES coherence + placeholders; skips when no
@@ -228,12 +236,12 @@ reconcile to the checklist.
 
 ## Workstream 6: Cleanup & Extension Namespace
 
-- [ ] **Fix the rule-engine wiring gap** (pre-existing): ~30 rule definitions reference validator modules that don't
-  exist (`miri_py.linter.validators.wheel.*` etc.) and bare class names that can't import — most of the 118 declared
-  rules never execute. Decide per rule: implement, fold into a MIRI-PY check, or retire. Must be resolved before we
-  credibly claim the reference-implementation role.
-- [ ] **Profile files** (`rules/profiles/`) reference nonexistent codes (`DOC-001`, `QUAL-001`…): clean up or retire in
-  favor of checklist categories.
+- [x] **Rule-engine wiring gap resolved by formal retirement**: 118 of 134 declared rules were phantoms (validator
+  classes never existed; no check_type configs to rebind against). All 118 deleted — conformance coverage lives in
+  the native checks, quality-signal value in the PYX proposal, dispositions in git history. The 16 executing rules
+  (FILE/WHL/MIRI families) survive with mapping intact. Rebinding was evaluated and rejected: authoring ~38 configs
+  for a pipeline scheduled for retirement, already superseded by MIRI-PY-001.
+- [x] **Profile files** pruned of all references to retired and never-existent codes.
 - [x] **PYX proposals drafted** (`standards-contribution/pyx-extension-checks-proposal.md`): first tranche of
   eight weight-0 checks in check-v1 terms, advisory_sources routing honored for the vulnerability scan; submission
   awaits the user's go alongside the other parked documents.
@@ -241,6 +249,77 @@ reconcile to the checklist.
   superseded where upstream has absorbed them.
 
 ---
+
+## Workstream 7: Report Enrichment & Check Documentation (scheduled LAST — after WS1–6)
+
+**Motivation (user review of the first PDFs):** the reports say *what* failed but not *how to fix it*. A violation
+row plus a one-line `suggested_fix` is not enough for a developer meeting the standard for the first time — they need
+a worked example (small before/after sample), the reasoning behind the check, and somewhere authoritative to read
+more. The fix spans both repos: the check definitions must carry richer remediation content, and every report surface
+must render it.
+
+### 7.1 Upstream: enrich check-v1 (coordinate with the standards team)
+
+The definitions today carry `short_description`, `long_description`, `examples.violation` / `examples.compliant`
+(one-line prose), `suggested_fix` (one line), and `references`. Propose adding a **`remediation`** block:
+
+```yaml
+remediation:
+  summary: One-sentence fix (today's suggested_fix moves here)
+  steps:                     # ordered, human-actionable
+    - Add examples/quickstart.py demonstrating the primary flow
+    - Regenerate AGENT_EXAMPLES.json (miri generate does this)
+  sample:                    # SMALL before/after code sample, renderable in reports
+    before: |
+      # examples/ directory absent
+    after: |
+      # examples/quickstart.py
+      from pkg import main_api
+      ...
+  rationale: In-depth "why this check exists" write-up (multi-paragraph markdown)
+docs_url: https://miri-whl.github.io/miri-standard/checks/MIRI-PY-014   # stable per-check page
+```
+
+Notes for the ask: `rationale` is the long-form content the **GitHub Pages site** is generated from — same
+schema-as-data rule as everything else (one YAML → the site page AND the linter's report content, never two sources).
+`docs_url` could alternatively be a derivable convention (`<pages-root>/checks/<ID>`) declared once — propose both,
+let the committee pick. All additions are optional fields → backward compatible; our sync/model layer picks them up
+the way `population_unit` and `requirements` did.
+
+### 7.2 Standards team: the GitHub Pages site (their build, our support)
+
+- One page per check, generated from the YAML: what it verifies, the rationale, the remediation walkthrough,
+  violation/compliant samples, references, version history (`added_in`/`withdrawn_in`).
+- Stable URLs are the contract — reports deep-link to them, so the URL scheme must be versioned-stable like check IDs.
+- We contribute: the page generator can reuse our loader/models; offer it upstream alongside the tier-2 CI workflow
+  from the artifact-publishing ask (miri-standard#1 — Pages hosting strengthens that case too).
+
+### 7.3 Our reports: render the remediation content everywhere
+
+- [ ] **PDF**: each violation entry grows from one fix-line to a remediation card — steps, the small before/after
+  sample (syntax-styled), and a "Read more" deep link to the check's page. Keep it *small*: sample capped at a few
+  lines; the depth lives on the site.
+- [ ] **Rich console**: `--explain` (or on-failure default) renders steps + docs link per failed check; sample shown
+  under `--explain` only, to keep default output scannable.
+- [ ] **JSON (lint-report-v1)**: pass `docs_url` through per outcome (schema minor bump); remediation content itself
+  is NOT duplicated into the report — the report links, the definitions carry.
+- [ ] **Model layer**: `CheckDefinition` gains the optional `remediation`/`docs_url` fields on resync; PDF/Rich
+  renderers consume them with graceful fallback to today's `suggested_fix` while upstream data is incomplete.
+- [ ] **Interim quick win** (needs no upstream change): today's `examples.compliant` one-liners are already vendored
+  but unrendered — show them in the PDF violation cards now as "what conforming looks like".
+
+### 7.4 Sequencing & dependencies
+
+Scheduled after WS1–6 completion (user decision: "after we are done with everything, go back and update the
+reports"). Hard dependency: 7.1's upstream acceptance before 7.3 lands fully (except the interim quick win). The
+Pages URL scheme must be settled before `docs_url` values ship in definitions.
+
+### 7.5 Acceptance additions (extend the phase-level list)
+
+- [ ] A failing check's PDF entry shows: steps, a small before/after sample, and a working deep link to that check's
+      page on the standards site.
+- [ ] `--explain` output for any failed check answers "why does this check exist?" without leaving the terminal.
+- [ ] No remediation prose is authored in miri-py — every rendered word traces to the committee's YAML.
 
 ## Sequencing
 

@@ -89,3 +89,47 @@ class TestSilentRemovals:
         )
         current = wheel_with_api(tmp_path, "curr", ["stable_api"])
         assert outcome_030(current, previous, registry).status is OutcomeStatus.PASSED
+
+
+@pytest.mark.unit
+class TestGracePeriod:
+    """MIRI-PY-034 needs a two-deep release chain."""
+
+    def run_034(self, current, priors, registry):
+        """Run the checks with a prior-release chain, return 034."""
+        outcomes = run_checks(current, registry, previous_wheel_paths=priors)
+        return {o.check_id: o for o in outcomes}["MIRI-PY-034"]
+
+    def test_single_prior_forfeits(self, tmp_path: Path, registry: CheckRegistry):
+        """One prior wheel cannot establish a two-release window."""
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"])
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+        outcome = self.run_034(current, [previous], registry)
+        assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+    def test_two_release_deprecation_window_passes(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An interface deprecated across both priors may be removed."""
+        guide = json.loads(json.dumps(VALID_GUIDE))
+        guide["deprecations"] = [
+            {"id": "d", "deprecated": "doomed", "replacement": "api"}
+        ]
+        grandparent = wheel_with_api(tmp_path, "gp", ["api", "doomed"], guide=guide)
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"], guide=guide)
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+        outcome = self.run_034(current, [previous, grandparent], registry)
+        assert outcome.status is OutcomeStatus.PASSED
+
+    def test_rushed_removal_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """Deprecated only in the immediate prior release = removed early."""
+        guide = json.loads(json.dumps(VALID_GUIDE))
+        guide["deprecations"] = [
+            {"id": "d", "deprecated": "doomed", "replacement": "api"}
+        ]
+        grandparent = wheel_with_api(tmp_path, "gp", ["api", "doomed"])  # no guide
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"], guide=guide)
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+        outcome = self.run_034(current, [previous, grandparent], registry)
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "fewer than two" in outcome.violations[0].message

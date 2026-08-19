@@ -23,6 +23,7 @@ def init_command(
     package_name: Optional[str] = None,
     compliance_level: str = "partial",
     verbose: bool = False,
+    project_path: Optional[Path] = None,
 ) -> int:
     """Initialize MIRI Standard in existing project.
 
@@ -32,11 +33,12 @@ def init_command(
         package_name: Package name (auto-detected if not provided)
         compliance_level: Target compliance level
         verbose: Enable verbose output
+        project_path: Project directory; current directory when None
 
     Returns:
         Exit code (0 for success, 1 for failure)
     """
-    project_path = Path.cwd()
+    project_path = project_path or Path.cwd()
 
     try:
         # Detect or get package name
@@ -189,7 +191,7 @@ def _create_directory_structure(
     if template in ["advanced", "sdk"]:
         directories.extend(
             [
-                package_dir / "miri-metadata",
+                package_dir / "agent-metadata",
                 package_dir / "examples" / "tutorials",
                 package_dir / "templates" / "projects",
             ]
@@ -237,7 +239,7 @@ compliance = "{compliance_level}"
 
 [tool.miri.agent-metadata]
 generate = true
-output-dir = "miri-metadata"
+output-dir = "agent-metadata"
 validate-schemas = true
 include-api-graph = false
 
@@ -342,14 +344,22 @@ def _create_initial_files(project_path: Path, package_name: str, template: str) 
         init_content = templates.get_package_init_template(package_name)
         main_init.write_text(init_content)
 
+    # Embedded docs stubs — check MIRI-PY-037 requires both documents
+    api_ref = package_dir / "docs" / "api_reference.md"
+    if not api_ref.exists():
+        api_ref.write_text(templates.get_api_reference_template(package_name))
+    troubleshooting = package_dir / "docs" / "troubleshooting.md"
+    if not troubleshooting.exists():
+        troubleshooting.write_text(
+            f"# Troubleshooting {package_name}\n\n"
+            "## Common Issues\n\n"
+            "Document known failure modes and their fixes here — agents read\n"
+            "this file to resolve errors without external lookups.\n"
+        )
+
     # Create additional files for advanced templates
     if template in ["advanced", "sdk"]:
         # Create authentication example
         auth_example = package_dir / "examples" / "authentication.py"
         auth_content = templates.get_authentication_template(package_name)
         auth_example.write_text(auth_content)
-
-        # Create API reference
-        api_ref = package_dir / "docs" / "api_reference.md"
-        api_content = templates.get_api_reference_template(package_name)
-        api_ref.write_text(api_content)

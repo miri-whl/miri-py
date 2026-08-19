@@ -50,4 +50,4 @@ def quality_report(
         "💡 [dim]This will generate beautiful reports from analysis data[/dim]"
     )
 
-    return True
+    return None

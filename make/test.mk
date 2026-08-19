@@ -4,8 +4,13 @@
 test: test-unit test-integration ## Run all tests
 
 .PHONY: test-unit
-test-unit: ## Run unit tests only
-	@echo "Running unit tests..."
+test-unit: ## Run unit tests (fast: excludes slow-marked tests; no coverage)
+	@echo "Running unit tests (fast)..."
+	poetry run pytest $(UNIT_TEST_DIR) -m "not slow" --tb=short -p no:cacheprovider
+
+.PHONY: test-unit-all
+test-unit-all: ## Run ALL unit tests incl. slow, with coverage (~4 min)
+	@echo "Running all unit tests with coverage..."
 	mkdir -p .tmp/htmlcov
 	poetry run pytest $(UNIT_TEST_DIR) --tb=short --cov=src/miri_py --cov-report=term --cov-report=html:.tmp/htmlcov/unit
 

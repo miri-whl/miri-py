@@ -81,3 +81,57 @@ def check_no_silent_removals(
         )
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome.passed(definition)
+
+
+def check_grace_period(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-034: deprecated interfaces survive ≥2 releases before removal.
+
+    Needs at least two prior releases: an interface removed in the current
+    release must have been listed in the deprecations inventory of both the
+    previous release and the one before it (the PEP 387-shaped window).
+
+    Args:
+        context: The wheel under analysis (must carry a two-deep
+            ``previous_wheel`` chain).
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    previous = context.previous_wheel
+    grandparent = previous.previous_wheel if previous is not None else None
+    if previous is None or grandparent is None:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+    previous_surface = _api_surface(previous)
+    current_surface = _api_surface(context)
+    if previous_surface is None or current_surface is None:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+    removed = sorted(previous_surface - current_surface)
+    if not removed:
+        return CheckOutcome.passed(definition)
+    windows = [
+        [
+            str(entry.get(FIELD_DEPRECATED, ""))
+            for entry in _migration_deprecations(release)
+        ]
+        for release in (previous, grandparent)
+    ]
+    violations = [
+        Violation.for_check(
+            definition,
+            f"interface {name!r} removed after fewer than two deprecated " "releases",
+            location=f"{grandparent.wheel_path.name} -> " f"{context.wheel_path.name}",
+        )
+        for name in removed
+        if not all(
+            any(_names_match(listed, name) for listed in window) for window in windows
+        )
+    ]
+    if violations:
+        population = (
+            len(removed) if definition.severity.population_unit is not None else None
+        )
+        return CheckOutcome.failed(definition, violations, population=population)
+    return CheckOutcome.passed(definition)

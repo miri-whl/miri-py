@@ -41,4 +41,4 @@ def upgrade_metadata(
     console.print("⚠️ [yellow]Metadata upgrade functionality coming soon![/yellow]")
     console.print("💡 [dim]This will handle MIRI schema migrations and updates[/dim]")
 
-    return True
+    return None

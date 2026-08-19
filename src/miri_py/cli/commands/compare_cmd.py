@@ -51,4 +51,4 @@ def compare_agents(
         "💡 [dim]This will integrate with the existing agent-code-quality framework[/dim]"
     )
 
-    return True
+    return None

@@ -34,4 +34,4 @@ def check(ctx: click.Context, package_path: Path) -> bool:
     # TODO: Implement quick health check logic
     console.print("⚠️ [yellow]Quick check functionality coming soon![/yellow]")
 
-    return True
+    return None

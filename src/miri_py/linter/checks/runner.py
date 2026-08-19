@@ -76,6 +76,7 @@ def run_checks(
     registry: CheckRegistry,
     capabilities: LinterCapabilities | None = None,
     previous_wheel_path: Path | None = None,
+    previous_wheel_paths: list[Path] | None = None,
 ) -> list[CheckOutcome]:
     """Execute every active check against the wheel at ``wheel_path``.
 
@@ -86,22 +87,24 @@ def run_checks(
             offline, no-execution posture.
         previous_wheel_path: The prior release's wheel, enabling the
             previous-release capability for silent-removal detection.
+        previous_wheel_paths: Ordered prior releases, newest first; two or
+            more enable the grace-period check (034). Supersedes
+            previous_wheel_path when given.
 
     Returns:
         One outcome per active check — passes, failures with graded
         violations, and skips with standard reasons.
     """
     capabilities = capabilities or LinterCapabilities()
-    if previous_wheel_path is not None and capabilities.previous_release is False:
-        capabilities = capabilities.model_copy(update={"previous_release": True})
-    context = WheelContext(
-        wheel_path,
-        previous_wheel=(
-            WheelContext(previous_wheel_path)
-            if previous_wheel_path is not None
-            else None
-        ),
+    chain_paths = previous_wheel_paths or (
+        [previous_wheel_path] if previous_wheel_path is not None else []
     )
+    if chain_paths and capabilities.previous_release is False:
+        capabilities = capabilities.model_copy(update={"previous_release": True})
+    previous_chain: WheelContext | None = None
+    for chain_path in reversed(chain_paths):
+        previous_chain = WheelContext(chain_path, previous_wheel=previous_chain)
+    context = WheelContext(wheel_path, previous_wheel=previous_chain)
     bindings = get_bindings(registry)
     outcomes: list[CheckOutcome] = []
     for definition in registry.active():

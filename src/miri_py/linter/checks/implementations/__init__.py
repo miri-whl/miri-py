@@ -45,7 +45,7 @@ from .execution import (
     check_graceful_degradation,
     check_runtime_warnings,
 )
-from .history import check_no_silent_removals
+from .history import check_grace_period, check_no_silent_removals
 from .identity import (
     check_advisory_sources,
     check_distribution_registry,
@@ -80,6 +80,7 @@ __all__ = [
     "check_distribution_registry",
     "check_embedded_docs",
     "check_error_handling_shown",
+    "check_grace_period",
     "check_example_index_coherent",
     "check_examples_runnable",
     "check_graceful_degradation",

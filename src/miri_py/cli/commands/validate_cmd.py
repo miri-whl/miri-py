@@ -57,10 +57,10 @@ def validate(
             else:
                 console.print("❌ [red]Validation failed[/red]")
 
-        return success
+        ctx.exit(0 if success else 1)
 
     except Exception as e:
         console.print(f"❌ [red]Validation error: {e}[/red]")
         if miri_ctx.verbose:
             console.print_exception()
-        return False
+        ctx.exit(1)

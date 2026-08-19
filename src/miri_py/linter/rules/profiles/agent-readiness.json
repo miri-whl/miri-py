@@ -2,15 +2,14 @@
   "name": "Agent Readiness Profile",
   "description": "Rules for validating packages for AI agent usage and discoverability",
   "version": "1.0.0",
-  "applies_to": ["installed", "wheel"],
+  "applies_to": [
+    "installed",
+    "wheel"
+  ],
   "rule_codes": [
     "MIRI-001",
     "MIRI-002",
-    "MIRI-003",
-    "DOC-001",
-    "DOC-002",
-    "API-001",
-    "USAGE-001"
+    "MIRI-003"
   ],
   "categories": [
     "miri_metadata",

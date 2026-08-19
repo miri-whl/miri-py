@@ -60,7 +60,7 @@ def validate_rules(
         # Show schema version
         miri validate-rules --schema-version
     """
-    console = ctx.obj["CONSOLE"]
+    console = getattr(ctx.obj, "console", None) or Console()
 
     # Handle schema version request
     if schema_version:

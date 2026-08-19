@@ -2,18 +2,21 @@
   "name": "Wheel Structure Validation Rules",
   "version": "1.0.0",
   "description": "Rules for validating wheel file internal structure and content quality",
-  "category": "wheel",
-  "applies_to": ["wheel"],
   "author": "MIRI Standards Team",
-  "created": "2024-01-15",
   "rules": [
     {
       "code": "WHL-001",
       "name": "Valid Wheel ZIP Structure",
       "category": "wheel",
       "severity": "critical",
-      "applies_to": ["wheel"],
-      "tags": ["structure", "format", "pep427"],
+      "applies_to": [
+        "wheel"
+      ],
+      "tags": [
+        "structure",
+        "format",
+        "pep427"
+      ],
       "pep_reference": "PEP 427",
       "pep_section": "File Format",
       "pep_url": "https://peps.python.org/pep-0427/#file-format",
@@ -33,8 +36,14 @@
       "name": "Wheel Metadata Directory Present",
       "category": "wheel",
       "severity": "error",
-      "applies_to": ["wheel"],
-      "tags": ["structure", "metadata", "pep427"],
+      "applies_to": [
+        "wheel"
+      ],
+      "tags": [
+        "structure",
+        "metadata",
+        "pep427"
+      ],
       "pep_reference": "PEP 427",
       "pep_section": "File Contents",
       "pep_url": "https://peps.python.org/pep-0427/#file-contents",
@@ -54,8 +63,13 @@
       "name": "Wheel Contains Python Code",
       "category": "wheel",
       "severity": "warning",
-      "applies_to": ["wheel"],
-      "tags": ["content", "structure"],
+      "applies_to": [
+        "wheel"
+      ],
+      "tags": [
+        "content",
+        "structure"
+      ],
       "short_message": "Wheel should contain Python code files",
       "long_message": "The wheel appears to contain no Python code files (.py). This may indicate a packaging issue or that this is a data-only package.",
       "fix_message": "Verify that your package source code is being included in the wheel. Check your package configuration and file inclusion patterns.",
@@ -72,8 +86,13 @@
       "name": "Reasonable Wheel Size",
       "category": "wheel",
       "severity": "warning",
-      "applies_to": ["wheel"],
-      "tags": ["performance", "size"],
+      "applies_to": [
+        "wheel"
+      ],
+      "tags": [
+        "performance",
+        "size"
+      ],
       "short_message": "Wheel file size should be reasonable",
       "long_message": "Extremely large wheel files (>100MB) may indicate inclusion of unnecessary files, lack of proper .gitignore, or missing build configuration.",
       "fix_message": "Review wheel contents for unnecessary files. Consider using MANIFEST.in or pyproject.toml to exclude test files, documentation, or other non-runtime content.",
@@ -87,5 +106,6 @@
         "warn_size_mb": 50
       }
     }
-  ]
+  ],
+  "license": "MIT"
 }

@@ -70,13 +70,12 @@ class TestMappingCoverage:
 
 @pytest.mark.unit
 class TestMappingSemantics:
-    """Spot-checks of the disposition decisions."""
+    """Spot-checks of the disposition decisions for the surviving rules."""
 
     def test_wheel_structure_rules_report_under_001(self):
-        """PEP 427 structural rules all report under MIRI-PY-001."""
-        assert check_id_for("PEP427-013") == "MIRI-PY-001"
+        """The WHL structural rules all report under MIRI-PY-001."""
         assert check_id_for("WHL-001") == "MIRI-PY-001"
-        assert len(legacy_codes_for("MIRI-PY-001")) == 41
+        assert len(legacy_codes_for("MIRI-PY-001")) == 3
 
     def test_metadata_files_map_to_agent_metadata_checks(self):
         """The MIRI presence rules map onto checks 007-009."""
@@ -84,17 +83,17 @@ class TestMappingSemantics:
         assert check_id_for("MIRI-002") == "MIRI-PY-008"
         assert check_id_for("MIRI-004") == "MIRI-PY-009"
 
-    def test_version_rules_split_between_scheme_and_coherence(self):
-        """PEP 440 format rules → 003; cross-file consistency → 012."""
-        assert check_id_for("PEP440-001") == "MIRI-PY-003"
-        assert check_id_for("PEP440-007") == "MIRI-PY-012"
-
-    def test_security_rules_are_extension_candidates(self):
-        """SEC rules await the PYX namespace; they never gate conformance."""
-        mapping = map_legacy("SEC-001")
+    def test_quality_signals_are_extension_candidates(self):
+        """README/LICENSE/CHANGELOG hygiene awaits the PYX namespace."""
+        mapping = map_legacy("FILE-001")
         assert mapping.disposition is LegacyDisposition.EXTENSION_CANDIDATE
         assert mapping.check_id is None
 
-    def test_layout_opinions_stay_internal(self):
-        """Structure opinions are internal-only, never standard-reported."""
-        assert map_legacy("STRUCT-001").disposition is LegacyDisposition.INTERNAL
+    def test_packaging_opinions_stay_internal(self):
+        """MANIFEST.in and __init__ presence are internal-only."""
+        assert map_legacy("FILE-004").disposition is LegacyDisposition.INTERNAL
+
+    def test_retired_codes_are_gone(self):
+        """Phantom rules were formally retired — no dispositions remain."""
+        with pytest.raises(KeyError, match="no declared disposition"):
+            map_legacy("PEP427-013")

@@ -43,6 +43,7 @@ bindings:
   MIRI-PY-031: miri_py.linter.checks.implementations:check_replacements_resolve
   MIRI-PY-032: miri_py.linter.checks.implementations:check_removal_versions
   MIRI-PY-033: miri_py.linter.checks.implementations:check_support_status
+  MIRI-PY-034: miri_py.linter.checks.implementations:check_grace_period
   MIRI-PY-035: miri_py.linter.checks.implementations:check_runtime_warnings
   MIRI-PY-036: miri_py.linter.checks.implementations:check_discovery_apis
   MIRI-PY-037: miri_py.linter.checks.implementations:check_embedded_docs

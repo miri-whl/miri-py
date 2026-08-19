@@ -41,13 +41,5 @@ DEFAULT_WEIGHT_EXAMPLE_QUALITY: Final[float] = 0.15
 DEFAULT_WEIGHT_CONSISTENCY: Final[float] = 0.05
 
 # Score Thresholds
-SCORE_THRESHOLD_EXCELLENT: Final[int] = 90
-SCORE_THRESHOLD_GOOD: Final[int] = 75
-SCORE_THRESHOLD_FAIR: Final[int] = 60
-SCORE_THRESHOLD_POOR: Final[int] = 40
 
 # Compliance Level Mapping
-COMPLIANCE_LEVEL_NONE: Final[str] = "none"
-COMPLIANCE_LEVEL_PARTIAL: Final[str] = "partial"
-COMPLIANCE_LEVEL_FULL: Final[str] = "full"
-COMPLIANCE_LEVEL_ENHANCED: Final[str] = "enhanced"

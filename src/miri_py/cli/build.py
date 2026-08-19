@@ -45,8 +45,11 @@ from miri_py.core.validator import MiriValidator
 @click.option(
     "--miri-suffix",
     is_flag=True,
-    default=True,
-    help="Add '-miri' suffix to wheel filename",
+    default=False,
+    help="Add '-miri' to the wheel filename. WARNING: produces a "
+    "PEP 427-invalid build tag (must start with a digit); Miri-ness is "
+    "detectable from the wheel's own metadata, which is the standard's "
+    "mechanism. Off by default.",
     show_default=True,
 )
 @click.option(
@@ -93,7 +96,7 @@ def build(
 
     **Features:**
     - Generates MIRI metadata automatically
-    - Creates distinctively named wheels (with -miri suffix)
+    - Injects AGENT_EXAMPLES.json into dist-info (RECORD-coherent)
     - Optional pre-build validation
     - Comprehensive build reporting
 

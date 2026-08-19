@@ -199,7 +199,7 @@ def lint(
         else:
             console.print("❌ [red]Validation failed - see issues above[/red]")
 
-    return success
+    ctx.exit(0 if success else 1)
 
 
 def display_rich_results(
@@ -228,6 +228,15 @@ def display_rich_results(
 
     # Helper function to extract issues with metadata
     def extract_issues(layer_result, layer_name: str) -> Tuple[List[Dict], List[Dict]]:
+        """Collect a layer's errors and warnings as display rows.
+
+        Args:
+            layer_result: The layer's validation result object.
+            layer_name: Display name for the layer column.
+
+        Returns:
+            (errors, warnings) row dicts for the Rich tables.
+        """
         errors = []
         warnings = []
 

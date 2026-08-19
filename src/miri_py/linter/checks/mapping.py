@@ -1,9 +1,11 @@
 """Mapping of legacy internal rule codes onto standard check IDs.
 
-The linter predates the MIRI Standard checklist and carries 134 internal rule
-codes (``PEP427-NNN``, ``FILE-NNN``, ``MIRI-NNN``, …). Findings are reported by
-stable ``MIRI-PY-NNN`` IDs; the legacy codes become implementation detail
-behind them. Every legacy code has exactly one explicit disposition:
+The linter predates the MIRI Standard checklist. Of its original 134 internal
+rule codes, 118 were declarative-only phantoms (their validator classes never
+existed) and were formally retired in Phase 4.0 — their conformance coverage
+lives in the native ``MIRI-PY-NNN`` checks and their quality-signal value in
+the PYX extension proposal. The 16 surviving, executing rules keep explicit
+dispositions here:
 
 - ``CONFORMANCE``: corresponds to (part of) a numbered checklist check —
   findings from this rule report under that check ID.
@@ -70,123 +72,28 @@ def _spread(prefix: str, numbers: list[int], check_id: str) -> dict[str, str]:
 # --- CONFORMANCE: legacy code → MIRI-PY check ID -----------------------------
 
 _CONFORMANCE: Final[dict[str, str]] = {
-    # Wheel structure, dist-info, RECORD (PEP 427/491) → 001
-    **_spread(
-        "PEP427",
-        [
-            1,
-            2,
-            3,
-            10,
-            11,
-            12,
-            13,
-            14,
-            20,
-            21,
-            22,
-            23,
-            24,
-            25,
-            26,
-            27,
-            30,
-            31,
-            32,
-            33,
-            34,
-            40,
-            41,
-            42,
-            43,
-            44,
-            45,
-            46,
-            50,
-            51,
-            52,
-            53,
-            54,
-            60,
-            61,
-            62,
-            63,
-            64,
-        ],
-        "MIRI-PY-001",
-    ),
+    # Wheel structure (PEP 427/491) → 001
     **_spread("WHL", [1, 2, 3], "MIRI-PY-001"),
-    # Core metadata validity (PEP 566/503) → 002
-    **_spread("PEP566", [1, 2, 3, 4, 6, 7, 8, 10, 11], "MIRI-PY-002"),
-    # Dependency declarations are part of core metadata → 002
-    **_spread("PEP508", [1, 2, 3, 4, 7], "MIRI-PY-002"),
-    "PEP639-001": "MIRI-PY-002",  # missing license info is a metadata gap
-    # Version scheme (PEP 440) → 003
-    **_spread("PEP440", [1, 2, 3, 4, 5, 6, 8], "MIRI-PY-003"),
-    "PEP566-005": "MIRI-PY-003",  # METADATA version field parses canonically
-    # Declarative build config (PEP 621/517/518) → 004
-    **_spread("PEP517", [1, 2, 3, 4, 5, 6, 7, 8], "MIRI-PY-004"),
-    **_spread("PEP518", [1, 2, 3, 4], "MIRI-PY-004"),
-    **_spread("PEP621", [1, 2, 3, 4, 5, 6, 7, 8], "MIRI-PY-004"),
+    # Declarative build config → 004
     "FILE-005": "MIRI-PY-004",  # pyproject.toml present
     # Agent metadata files → 007/008/009
     "MIRI-001": "MIRI-PY-007",  # sdk-manifest.json
     "MIRI-002": "MIRI-PY-008",  # usage-patterns.json
     "MIRI-004": "MIRI-PY-009",  # migration-guide.json
-    "MIRI-UPGRADE-001": "MIRI-PY-009",
-    # Version coherence across files → 012
-    "PEP440-007": "MIRI-PY-012",
     # Embedded docs directory → 037
     "FILE-007": "MIRI-PY-037",
-    "STRUCT-004": "MIRI-PY-037",
 }
 
 # --- EXTENSION_CANDIDATE: quality signals for future MIRI-PYX checks ---------
 
 _EXTENSION_CANDIDATES: Final[frozenset] = frozenset(
     {
-        # Packaging quality without a checklist analogue
         "WHL-004",  # wheel size
-        "PEP440-009",  # version-increment semantics
-        "PEP508-005",  # unpinned dependency
-        "PEP508-006",  # over-restrictive constraint
-        # License clarity (PEP 639) beyond bare presence
-        "PEP639-002",
-        "PEP639-003",
-        "PEP639-004",
-        "PEP639-005",
-        "PEP639-006",
-        "PEP639-007",
-        # Project hygiene
-        "FILE-001",
-        "FILE-002",
-        "FILE-003",
-        "FILE-008",
-        # Changelog quality
-        "CHANGELOG-001",
-        "CHANGELOG-002",
-        "CHANGELOG-003",
-        "CHANGELOG-004",
-        # Security scanning (MUST route via advisory_sources when proposed
-        # as PYX, per the maintainers' response §3.3)
-        "SEC-001",
-        "SEC-002",
-        "SEC-003",
-        "SEC-004",
-        "SEC-005",
-        "SEC-006",
-        # Docstring/API-doc quality
-        "MIRI-003",
-        # Upgrade documentation quality beyond the migration guide
-        "MIRI-UPGRADE-002",
-        "MIRI-UPGRADE-003",
-        "MIRI-UPGRADE-004",
-        "MIRI-UPGRADE-005",
-        # OpenAPI documentation quality
-        "MIRI-OPENAPI-001",
-        "MIRI-OPENAPI-002",
-        "MIRI-OPENAPI-003",
-        "MIRI-OPENAPI-004",
+        "FILE-001",  # README
+        "FILE-002",  # LICENSE
+        "FILE-003",  # CHANGELOG
+        "FILE-008",  # tests directory
+        "MIRI-003",  # docstring/API-doc quality
     }
 )
 
@@ -195,14 +102,7 @@ _EXTENSION_CANDIDATES: Final[frozenset] = frozenset(
 _INTERNAL: Final[frozenset] = frozenset(
     {
         "FILE-004",  # MANIFEST.in
-        "FILE-006",  # __init__.py presence (covered structurally elsewhere)
-        "STRUCT-001",
-        "STRUCT-002",
-        "STRUCT-003",
-        "STRUCT-005",
-        "STRUCT-006",
-        "STRUCT-007",
-        "STRUCT-008",
+        "FILE-006",  # __init__.py presence
     }
 )
 

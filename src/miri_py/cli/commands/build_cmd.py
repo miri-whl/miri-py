@@ -44,4 +44,4 @@ def build(
     console.print("⚠️ [yellow]Build functionality coming soon![/yellow]")
     console.print("💡 [dim]This will build MIRI-enhanced wheels with metadata[/dim]")
 
-    return True
+    return None

@@ -11,7 +11,7 @@ from rich.panel import Panel
 @click.option("--template", type=str, help="Project template to use")
 @click.option("--force", is_flag=True, help="Overwrite existing files")
 @click.pass_context
-def init(ctx: click.Context, package_path: Path, template: str, force: bool) -> bool:
+def init(ctx: click.Context, package_path: Path, template: str, force: bool) -> None:
     """🚀 Initialize MIRI in a Python project.
 
     Sets up MIRI configuration, metadata templates, and project
@@ -36,10 +36,13 @@ def init(ctx: click.Context, package_path: Path, template: str, force: bool) -> 
             )
         )
 
-    # TODO: Implement initialization logic
-    console.print(
-        "⚠️ [yellow]Project initialization functionality coming soon![/yellow]"
-    )
-    console.print("💡 [dim]This will set up MIRI configuration and templates[/dim]")
+    from ..init import init_command
 
-    return True
+    exit_code = init_command(
+        template=template or "basic",
+        force=force,
+        verbose=miri_ctx.verbose,
+        project_path=package_path.resolve(),
+    )
+    if exit_code != 0:
+        ctx.exit(1)

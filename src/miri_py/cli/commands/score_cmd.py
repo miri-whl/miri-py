@@ -174,11 +174,12 @@ def _render_footer(console: Console, report: dict) -> None:
 )
 @click.option(
     "--previous-release",
-    "previous_release",
+    "previous_releases",
     type=click.Path(exists=True, path_type=Path),
-    default=None,
-    help="The prior release's wheel, enabling silent-removal detection "
-    "(MIRI-PY-030).",
+    multiple=True,
+    help="Prior release wheel(s), newest first; one enables silent-removal "
+    "detection (MIRI-PY-030), two or more enable the grace-period check "
+    "(MIRI-PY-034).",
 )
 @click.option(
     "--network",
@@ -207,7 +208,7 @@ def score(
     wheel_path: Path,
     profile: str,
     output_format: str,
-    previous_release: Path | None,
+    previous_releases: tuple,
     network: bool,
     execute: bool,
     output: Path | None,
