@@ -28,7 +28,11 @@ TARGET_PYTHON_WHEEL: Final[str] = "python-wheel"
 
 
 def _linter_version() -> str:
-    """The installed miri-py version, best effort."""
+    """The installed miri-py version, best effort.
+
+    Returns:
+        The distribution version, or "unknown" outside an installation.
+    """
     try:
         return importlib_metadata.version("miri-py")
     except importlib_metadata.PackageNotFoundError:
@@ -36,7 +40,14 @@ def _linter_version() -> str:
 
 
 def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
-    """One outcome entry per lint-report-v1; optional fields omitted, not null."""
+    """Serialize one outcome per lint-report-v1.
+
+    Args:
+        outcome: The check outcome to serialize.
+
+    Returns:
+        The report entry; optional fields are omitted, never null.
+    """
     entry: dict[str, Any] = {
         "check_id": outcome.check_id,
         "status": outcome.status.value,
@@ -72,7 +83,19 @@ def build_report(
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
 ) -> dict[str, Any]:
-    """Build a lint-report-v1 document from a full set of check outcomes."""
+    """Build a lint-report-v1 document from a full set of check outcomes.
+
+    Args:
+        outcomes: One outcome per active check.
+        registry: The vendored definitions and provenance.
+        artifact_name: Name of the linted artifact.
+        artifact_version: Version of the linted artifact.
+        purl: Package URL of the artifact, when known.
+        profile: Health profile to score under.
+
+    Returns:
+        A dict conforming to the lint-report-v1.json draft schema.
+    """
     result = score(outcomes, registry, profile)
     artifact: dict[str, Any] = {
         "name": artifact_name,

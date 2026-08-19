@@ -43,7 +43,16 @@ class GradeBand(str, Enum):
 
 
 class ConformanceScore(BaseModel):
-    """The checklist's additive conformance result."""
+    """The checklist's additive conformance result.
+
+    Attributes:
+        score: Reported score, capped at 74 when a MUST check failed.
+        raw_score: Uncapped sum of counted weights.
+        is_conforming: False on any MUST failure or score below Bronze.
+        band: Gold / Silver / Bronze / non-conforming.
+        must_failures: IDs of failed MUST checks.
+        forfeited: IDs of skipped checks whose weight was forfeited.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -56,12 +65,23 @@ class ConformanceScore(BaseModel):
 
     @property
     def capped(self) -> bool:
-        """Whether the reported score was capped by a MUST failure."""
+        """Whether the reported score was capped by a MUST failure.
+
+        Returns:
+            True when score differs from raw_score.
+        """
         return self.score != self.raw_score
 
 
 class HealthScore(BaseModel):
-    """Baseline severity-graded health result, never naked."""
+    """Baseline severity-graded health result, never naked.
+
+    Attributes:
+        score: max(0, 100 − Σ(weight(severity) × count)), rounded to 2dp.
+        method: The scoring method identifier (weighted_linear baseline).
+        profile: The versioned severity-weight profile (e.g. balanced@1).
+        violation_count: Total violations across all outcomes.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -72,7 +92,14 @@ class HealthScore(BaseModel):
 
 
 class TwoScoreResult(BaseModel):
-    """Both scores plus the provenance a conforming report must declare."""
+    """Both scores plus the provenance a conforming report must declare.
+
+    Attributes:
+        conformance: The checklist's additive result.
+        health: The severity-graded result with its scoring declaration.
+        checklist_version: Checklist version the wheel was scored against.
+        checks_commit_sha: Pinned upstream commit of the consumed checks.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -83,7 +110,15 @@ class TwoScoreResult(BaseModel):
 
 
 def _band_for(score: int, is_conforming: bool) -> GradeBand:
-    """Grade band from a conformance score; MUST failures are non-conforming."""
+    """Grade band from a conformance score.
+
+    Args:
+        score: The reported (possibly capped) conformance score.
+        is_conforming: Whether the wheel conforms at all.
+
+    Returns:
+        The band; non-conforming whenever is_conforming is False.
+    """
     if not is_conforming or score < BRONZE_THRESHOLD:
         return GradeBand.NON_CONFORMING
     if score >= GOLD_THRESHOLD:
@@ -96,7 +131,15 @@ def _band_for(score: int, is_conforming: bool) -> GradeBand:
 def conformance_score(
     outcomes: list[CheckOutcome], registry: CheckRegistry
 ) -> ConformanceScore:
-    """Compute the checklist's conformance score over a full set of outcomes."""
+    """Compute the checklist's conformance score over a full set of outcomes.
+
+    Args:
+        outcomes: One outcome per active check.
+        registry: The vendored definitions supplying weights and levels.
+
+    Returns:
+        The additive conformance result with MUST gating applied.
+    """
     raw = 0
     must_failures: list[str] = []
     forfeited: list[str] = []
@@ -111,8 +154,10 @@ def conformance_score(
         if outcome.status is OutcomeStatus.FAILED and definition.is_must:
             must_failures.append(outcome.check_id)
 
-    is_conforming = not must_failures
     reported = min(raw, MUST_FAILURE_SCORE_CAP) if must_failures else raw
+    # Non-conforming two ways per the checklist: any failing MUST check, or a
+    # score below the Bronze threshold.
+    is_conforming = not must_failures and reported >= BRONZE_THRESHOLD
     return ConformanceScore(
         score=reported,
         raw_score=raw,
@@ -126,7 +171,18 @@ def conformance_score(
 def health_score(
     outcomes: list[CheckOutcome], profile: str = DEFAULT_HEALTH_PROFILE
 ) -> HealthScore:
-    """Compute the baseline weighted-linear health score over all violations."""
+    """Compute the baseline weighted-linear health score over all violations.
+
+    Args:
+        outcomes: Outcomes whose violations are graded and counted raw.
+        profile: A versioned profile name from HEALTH_PROFILES.
+
+    Returns:
+        The health result carrying its method and profile (never naked).
+
+    Raises:
+        ValueError: When the profile name is unknown.
+    """
     try:
         weights = HEALTH_PROFILES[profile]
     except KeyError:
@@ -154,7 +210,16 @@ def score(
     registry: CheckRegistry,
     profile: str = DEFAULT_HEALTH_PROFILE,
 ) -> TwoScoreResult:
-    """Compute both scores with the provenance a conforming report declares."""
+    """Compute both scores with the provenance a conforming report declares.
+
+    Args:
+        outcomes: One outcome per active check.
+        registry: The vendored definitions and their provenance.
+        profile: The health profile to score under.
+
+    Returns:
+        Both scores plus checklist version and pinned commit.
+    """
     return TwoScoreResult(
         conformance=conformance_score(outcomes, registry),
         health=health_score(outcomes, profile),

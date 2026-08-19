@@ -213,3 +213,24 @@ class TestPopulationAndDensity:
         small = CheckOutcome.failed(definition, violations, population=40)
         large = CheckOutcome.failed(definition, violations, population=400)
         assert health_score([small]).score == health_score([large]).score
+
+
+@pytest.mark.unit
+class TestLowScoreNonConformance:
+    """Score below Bronze is non-conforming even without MUST failures."""
+
+    def test_heavy_forfeits_drop_conformance(self, registry: CheckRegistry):
+        """A wheel scoring under 50 from forfeited skips is non-conforming."""
+        outcomes = []
+        for check in registry.active():
+            if check.id in ("MIRI-PY-001", "MIRI-PY-002"):
+                outcomes.append(CheckOutcome.passed(check))
+            else:
+                outcomes.append(
+                    CheckOutcome.skipped(check, SkipReason.EXECUTION_DISABLED)
+                )
+        result = conformance_score(outcomes, registry)
+        assert result.score < 50
+        assert result.is_conforming is False
+        assert result.band is GradeBand.NON_CONFORMING
+        assert result.must_failures == []

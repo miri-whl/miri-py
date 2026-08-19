@@ -1,0 +1,22 @@
+# Implementation bindings: committee check ID -> miri-py implementation.
+#
+# This file is miri-py's OWN data (unlike data/*.yaml, which is the vendored,
+# committee-owned mirror that must never be edited). It binds each MIRI-PY
+# check to the callable that implements it, as "module:function".
+#
+# Rules enforced by the loader (miri_py.linter.checks.bindings):
+#   - every bound ID must exist and be active in the vendored registry
+#   - every dotted path must import and resolve to a callable
+#   - a check with no binding here is reported as skipped
+#     (execution_disabled, weight forfeited) - never silently passed.
+bindings:
+  MIRI-PY-001: miri_py.linter.checks.implementations:check_wheel_structure
+  MIRI-PY-002: miri_py.linter.checks.implementations:check_core_metadata
+  MIRI-PY-003: miri_py.linter.checks.implementations:check_version_scheme
+  MIRI-PY-006: miri_py.linter.checks.implementations:check_agent_metadata_present
+  MIRI-PY-007: miri_py.linter.checks.implementations:check_sdk_manifest
+  MIRI-PY-008: miri_py.linter.checks.implementations:check_usage_patterns
+  MIRI-PY-009: miri_py.linter.checks.implementations:check_migration_guide
+  MIRI-PY-010: miri_py.linter.checks.implementations:check_api_graph
+  MIRI-PY-012: miri_py.linter.checks.implementations:check_version_coherence
+  MIRI-PY-013: miri_py.linter.checks.implementations:check_json_hygiene

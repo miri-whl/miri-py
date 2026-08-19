@@ -1,10 +1,10 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~30% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~38% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
-**Upstream basis**: miri-standard as of commit `2ab195e` (2026-08-18; checks vocabulary + committee population units)
+**Upstream basis**: miri-standard as of commit `f4def29` (2026-08-19; + committee-assigned `requirements` field — check-requirements proposal accepted)
 
 ## Progress
 
@@ -16,10 +16,10 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | 0% | ⏳ Not started |
-| WS4 The 40 checks | 35% | 0% | ⏳ No MIRI-PY-keyed implementations yet (existing validators cover some ground but are unmapped) |
+| WS4 The 40 checks | 35% | ~20% | 🔨 Runner + WheelContext + 11 checks live (cat A/B); unimplemented checks skip honestly, never pass |
 | WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~30%** | Schemas drafted + report builder live; next: submit schemas upstream + blend answer, or first WS4 checks |
+| **Overall** | 100% | **~38%** | First end-to-end wheel→checks→two-score→report pipeline runs and validates; next: WS3 generator (unlocks cat C/D fixtures) or remaining WS4 checks |
 
 ## Overview
 
@@ -66,7 +66,7 @@ Everything else depends on this. The check definitions become the single source 
 weight, severity, and violation unit.
 
 - [x] **Vendored mirror** at `src/miri_py/linter/checks/data/` (ships in the wheel; offline-safe), following the
-  ruff/typeshed pattern per issue #1 §5. Pinned to upstream `2ab195e` (population units + check vocabulary).
+  ruff/typeshed pattern per issue #1 §5. Pinned to upstream `f4def29` (requirements field, population units).
 - [x] **Sync command** (`make sync-checks` → `scripts/sync_checks.py`): fetches `standards/python/checks/*.yaml` +
   `check-v1.json` at a **pinned upstream commit SHA**; the only writer of the vendored directory.
 - [x] **Sync-time validation**: every file validates against `check-v1.json`; exactly 40 active `MIRI-PY-` IDs; active
@@ -139,19 +139,20 @@ Our own builders must produce what the new checks validate, or every wheel we bu
 Implementation classes keyed by check ID, consuming the WS1 registry. Grouped by checklist category with current
 coverage noted:
 
-### A. Packaging Baseline (001–005) — mostly exists, needs mapping
-- [ ] 001–004: map existing PEP 427/566/440/621 validation onto the IDs (logic exists in `standard_whl.py` +
-  `rules/validators/wheel_structure.py`).
-- [ ] 005 *(new)*: PEP 740 publish attestations via the index integrity API (SHOULD — network-dependent, skippable).
+### A. Packaging Baseline (001–005) — 3 of 5 live
+- [x] 001–003 implemented natively in `checks/implementations.py` (structure/RECORD coherence, core-metadata +
+  PEP 503 name coherence, PEP 440 scheme) over the shared `WheelContext`.
+- [ ] 004: build-config evidence isn't visible inside a wheel — needs project-dir mode.
+- [x] 005: skipped via the committee's `requirements: [network]` field (no hardcoded skip; live lookup pending network-enabled mode).
 
-### B. Agent Metadata Core (006–013) — partial
-- [ ] 006–008, 010: map existing presence + schema checks; add wheel-internal extraction (current
-  `miri_compliance.py` cannot read metadata out of a wheel — the `_find_metadata_file` TODO).
-- [ ] 009 *(new)*: migration-guide required for non-initial releases (conditional).
-- [ ] 011 *(new)*: `generated_at` within the build window (compare against wheel timestamps).
-- [ ] 012 *(new)*: `sdk_version` coherence across all metadata files vs wheel version (replaces the
-  `_check_cross_file_consistency` stub).
-- [ ] 013 *(new)*: strict RFC 8259 JSON (UTF-8, no NaN/Infinity/comments).
+### B. Agent Metadata Core (006–013) — 7 of 8 live
+- [x] 006–008, 010: presence + schema validation reading straight out of the wheel (`WheelContext` supersedes the
+  `_find_metadata_file` TODO); violations counted per schema error.
+- [x] 009: conditional — validates when present; absent → condition-not-applicable (non-initial not determinable
+  offline).
+- [ ] 011: `generated_at` build-window comparison.
+- [x] 012: `sdk_version` coherence per metadata file (replaces the `_check_cross_file_consistency` stub).
+- [x] 013: strict RFC 8259 parse (NaN/Infinity rejected), population = JSON file count per committee unit.
 
 ### C. Examples (014–017) — weak
 - [ ] 014: `examples/quickstart.py` presence.

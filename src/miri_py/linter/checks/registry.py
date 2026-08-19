@@ -31,12 +31,21 @@ class CheckRegistry:
     """Immutable lookup of committee-owned check definitions by stable ID."""
 
     def __init__(self, checks: dict[str, CheckDefinition], provenance: CheckProvenance):
+        """Hold verified definitions and their provenance; use load() to build."""
         self._checks = checks
         self.provenance = provenance
 
     @classmethod
     def load(cls) -> CheckRegistry:
-        """Load the vendored mirror from package data and verify invariants."""
+        """Load the vendored mirror from package data and verify invariants.
+
+        Returns:
+            A registry over all vendored definitions.
+
+        Raises:
+            CheckRegistryError: When a file is invalid, IDs collide or
+                mismatch filenames, or the checklist invariants fail.
+        """
         data_dir = resources.files(__package__) / DATA_DIR_NAME
         checks: dict[str, CheckDefinition] = {}
         for entry in sorted(data_dir.iterdir(), key=lambda item: item.name):
@@ -66,31 +75,56 @@ class CheckRegistry:
         return registry
 
     def get(self, check_id: str) -> CheckDefinition:
-        """Look up a definition by stable ID; raises for unknown IDs."""
+        """Look up a definition by stable ID.
+
+        Args:
+            check_id: A MIRI-PY check ID.
+
+        Returns:
+            The committee definition.
+
+        Raises:
+            CheckRegistryError: When the ID is not in the mirror.
+        """
         try:
             return self._checks[check_id]
         except KeyError:
             raise CheckRegistryError(f"unknown check id: {check_id}") from None
 
     def __contains__(self, check_id: str) -> bool:
+        """Whether a check ID exists in the vendored mirror."""
         return check_id in self._checks
 
     def __iter__(self) -> Iterator[CheckDefinition]:
+        """Iterate all definitions, active and withdrawn."""
         return iter(self._checks.values())
 
     def __len__(self) -> int:
+        """Total number of vendored definitions."""
         return len(self._checks)
 
     def active(self) -> list[CheckDefinition]:
-        """All checks that currently contribute to conformance."""
+        """All checks that currently contribute to conformance.
+
+        Returns:
+            Definitions with active status, in mirror order.
+        """
         return [check for check in self if check.is_active]
 
     def total_active_weight(self) -> int:
-        """Sum of active weights; the checklist requires exactly 100."""
+        """Sum of active weights; the checklist requires exactly 100.
+
+        Returns:
+            The total conformance weight of all active checks.
+        """
         return sum(check.weight for check in self.active())
 
     def verify_invariants(self) -> list[str]:
-        """Re-check the checklist invariants; returns error strings."""
+        """Re-check the checklist invariants.
+
+        Returns:
+            Human-readable error strings; empty when all invariants hold.
+        """
         errors: list[str] = []
         active = self.active()
         if len(active) != EXPECTED_ACTIVE_CHECKS:
@@ -119,7 +153,11 @@ _registry: CheckRegistry | None = None
 
 
 def get_registry() -> CheckRegistry:
-    """Process-wide registry instance, loaded on first use."""
+    """Process-wide registry instance, loaded on first use.
+
+    Returns:
+        The singleton CheckRegistry for this process.
+    """
     global _registry
     if _registry is None:
         _registry = CheckRegistry.load()

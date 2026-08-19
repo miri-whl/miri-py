@@ -1,0 +1,114 @@
+"""Run all active checks against a wheel, producing a full outcome set.
+
+Skip semantics are data-driven from the committee definitions' `requirements`
+field (never hardcoded): a capability the linter lacks skips the check with
+the standard's fixed reason — network → network_unavailable, previous-release
+→ previous_release_unavailable, execution → execution_disabled — forfeited and
+reported. Checks with satisfied requirements but no implementation yet skip as
+execution_disabled; per the standard, skipping a static check is
+non-conforming behavior, which is exactly what the report should say during
+rollout.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict
+
+from .bindings import get_bindings
+from .constants import CHECK_ID_MIGRATION_GUIDE
+from .context import WheelContext
+from .findings import CheckOutcome, SkipReason
+from .models import Requirement
+from .registry import CheckRegistry
+
+REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
+    Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
+    Requirement.PREVIOUS_RELEASE: SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
+    Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
+}
+
+# Checks whose offline behavior is normatively defined by the standard rather
+# than a blanket requirement skip: MIRI-PY-009's implementation applies the
+# committee's fallback (absent guide offline → condition-not-applicable) per
+# the check-requirements response §2, so it runs even without network.
+NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset({CHECK_ID_MIGRATION_GUIDE})
+
+
+class LinterCapabilities(BaseModel):
+    """Which operating capabilities this run has beyond static analysis.
+
+    Defaults are the offline, no-execution posture — the safest mode and the
+    one the standard's requirements field is designed around.
+
+    Attributes:
+        network: Live external endpoints may be contacted.
+        previous_release: The prior release's artifact/metadata is available.
+        execution: Artifact code may be executed (sandboxed).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    network: bool = False
+    previous_release: bool = False
+    execution: bool = False
+
+    def satisfies(self, requirement: Requirement) -> bool:
+        """Whether this run provides the given capability.
+
+        Args:
+            requirement: A committee-declared requirement.
+
+        Returns:
+            True when the corresponding capability is enabled.
+        """
+        return {
+            Requirement.NETWORK: self.network,
+            Requirement.PREVIOUS_RELEASE: self.previous_release,
+            Requirement.EXECUTION: self.execution,
+        }[requirement]
+
+
+def run_checks(
+    wheel_path: Path,
+    registry: CheckRegistry,
+    capabilities: LinterCapabilities | None = None,
+) -> list[CheckOutcome]:
+    """Execute every active check against the wheel at ``wheel_path``.
+
+    Args:
+        wheel_path: Path to the wheel archive to lint.
+        registry: The vendored check definitions.
+        capabilities: This run's operating capabilities; defaults to the
+            offline, no-execution posture.
+
+    Returns:
+        One outcome per active check — passes, failures with graded
+        violations, and skips with standard reasons.
+    """
+    capabilities = capabilities or LinterCapabilities()
+    context = WheelContext(wheel_path)
+    bindings = get_bindings(registry)
+    outcomes: list[CheckOutcome] = []
+    for definition in registry.active():
+        unsatisfied = [
+            requirement
+            for requirement in definition.requirements
+            if not capabilities.satisfies(requirement)
+        ]
+        implementation = bindings.get(definition.id)
+        if unsatisfied and definition.id not in NORMATIVE_OFFLINE_FALLBACKS:
+            outcomes.append(
+                CheckOutcome.skipped(
+                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
+                )
+            )
+        elif implementation is None:
+            outcomes.append(
+                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+            )
+        else:
+            outcomes.append(implementation(context, definition))
+    return outcomes

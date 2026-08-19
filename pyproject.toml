@@ -38,6 +38,7 @@ include = [
     "src/miri_py/schemas/*.json",
     "src/miri_py/linter/checks/data/*.yaml",
     "src/miri_py/linter/checks/data/*.json",
+    "src/miri_py/linter/checks/bindings.yaml",
     "src/miri_py/templates/**/*.py",
     "src/miri_py/templates/**/*.md",
     "src/miri_py/templates/**/*.toml",
@@ -61,6 +62,7 @@ python-dotenv = ">=1.0.0,<1.1.0"
 pydantic-settings = "^2.10.1"
 # Runtime YAML parsing for the vendored MIRI Standard check definitions
 pyyaml = "^6.0.2"
+packaging = ">=23.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.0.0"

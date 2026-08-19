@@ -38,7 +38,13 @@ class LegacyDisposition(str, Enum):
 
 
 class LegacyMapping(BaseModel):
-    """The disposition of one legacy rule code."""
+    """The disposition of one legacy rule code.
+
+    Attributes:
+        legacy_code: The internal rule code (e.g. PEP427-013).
+        disposition: How the code relates to the standard checklist.
+        check_id: The MIRI-PY check it reports under, for conformance codes.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -48,7 +54,16 @@ class LegacyMapping(BaseModel):
 
 
 def _spread(prefix: str, numbers: list[int], check_id: str) -> dict[str, str]:
-    """Expand ``prefix`` + zero-padded numbers into a code→check mapping."""
+    """Expand ``prefix`` + zero-padded numbers into a code→check mapping.
+
+    Args:
+        prefix: Legacy code prefix (e.g. "PEP427").
+        numbers: Rule numbers to expand.
+        check_id: The MIRI-PY check they all report under.
+
+    Returns:
+        A mapping of full legacy codes to the check ID.
+    """
     return {f"{prefix}-{number:03d}": check_id for number in numbers}
 
 
@@ -193,7 +208,17 @@ _INTERNAL: Final[frozenset] = frozenset(
 
 
 def map_legacy(legacy_code: str) -> LegacyMapping:
-    """The disposition of a legacy rule code; raises KeyError if undeclared."""
+    """The disposition of a legacy rule code.
+
+    Args:
+        legacy_code: An internal rule code.
+
+    Returns:
+        Its declared disposition.
+
+    Raises:
+        KeyError: When the code has no declared disposition.
+    """
     if legacy_code in _CONFORMANCE:
         return LegacyMapping(
             legacy_code=legacy_code,
@@ -216,22 +241,47 @@ def map_legacy(legacy_code: str) -> LegacyMapping:
 
 
 def check_id_for(legacy_code: str) -> str | None:
-    """The MIRI-PY check a legacy code reports under, or None."""
+    """The MIRI-PY check a legacy code reports under.
+
+    Args:
+        legacy_code: An internal rule code.
+
+    Returns:
+        The check ID for conformance codes; None otherwise.
+    """
     return map_legacy(legacy_code).check_id
 
 
 def legacy_codes_for(check_id: str) -> list[str]:
-    """All legacy codes that report under the given standard check."""
+    """All legacy codes that report under the given standard check.
+
+    Args:
+        check_id: A MIRI-PY check ID.
+
+    Returns:
+        Sorted legacy codes mapped to it.
+    """
     return sorted(code for code, mapped in _CONFORMANCE.items() if mapped == check_id)
 
 
 def all_mapped_codes() -> set:
-    """Every legacy code with a declared disposition."""
+    """Every legacy code with a declared disposition.
+
+    Returns:
+        The union of conformance, extension-candidate, and internal codes.
+    """
     return set(_CONFORMANCE) | set(_EXTENSION_CANDIDATES) | set(_INTERNAL)
 
 
 def verify_mapping(registry: CheckRegistry) -> list[str]:
-    """Cross-check the mapping against the vendored registry."""
+    """Cross-check the mapping against the vendored registry.
+
+    Args:
+        registry: The vendored definitions to verify targets against.
+
+    Returns:
+        Human-readable error strings; empty when the mapping is consistent.
+    """
     errors: list[str] = []
     for code, check_id in _CONFORMANCE.items():
         if check_id not in registry:
