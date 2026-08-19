@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~58% complete (see Progress below)
+**Status**: 🔨 IN PROGRESS — ~64% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -16,10 +16,10 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
 | WS2 Two-score engine | 15% | ~75% | 🔨 Scorers, profiles, no-naked-scores, A/B test, count-normalization proposal done; legacy-machinery retirement and blend disposition remain |
 | WS3 Generator (lifecycle, PEP 702) | 15% | ~55% | 🔨 Schema vendored, lifecycle builder + PEP 702 scanner done and wired into generate; init templates + build-path wiring remain |
-| WS4 The 40 checks | 35% | ~55% | 🔨 25 native checks live (A/B/C/D/F statics); conforming fixture scores 61 (Bronze) offline; remaining: E-static coherence (028/029/031-033), then execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
+| WS4 The 40 checks | 35% | ~70% | 🔨 30 native checks live; all statics done — coherent fixture scores 77 (Silver) offline; remaining: execution sandbox (015/035/036/040), network (005/026/027), previous-release (030/034), 004 |
 | WS5 Report format + schemas + PDF | 12% | ~40% | 🔨 Both schema drafts done + report builder proven against them; remaining: submit upstream, CLI wiring, Rich rework, PDF |
 | WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
-| **Overall** | 100% | **~58%** | 25 checks live, Bronze achievable offline; next: E-static deprecation coherence (needs no previous release), then execution sandbox |
+| **Overall** | 100% | **~64%** | Every offline-static check implemented; Silver achievable offline; next: execution sandbox, then network + previous-release modes |
 
 ## Overview
 
@@ -166,20 +166,15 @@ coverage noted:
   component purls validated when SBOMs present; pure-Python wheels skip with full weight.
 - [ ] 026/027: network-required (skip correctly offline via the requirements field); live checks await network mode.
 
-### E. Deprecation & Lifecycle Coherence (028–035) — all new, 25 pts, hardest
-- [ ] **Previous-release acquisition**: fetch prior release via declared `update_check`; cache; degrade to
-  *skipped/forfeited (reported)* when unavailable. Needed by 029/030/031.
-- [ ] 028: every deprecated-listed interface carries `@deprecated`; message names replacement + removal version
-  (static analysis of wheel sources).
-- [ ] 029: every PEP 702 marker appears in `migration-guide.json` `deprecations`.
-- [ ] 030: no silent removals — public interfaces removed since prior release were previously listed in
-  `deprecations` (API-surface diff: prior `sdk-manifest.json` vs current).
-- [ ] 031: every `replacement` resolves in the new `sdk-manifest.json`.
-- [ ] 032: every `removal_version` > current version (PEP 440 comparison).
-- [ ] 033: `support.status` enum; deprecated/eol ⇒ `replacement` present.
-- [ ] 034 (SHOULD): ≥2-release grace period (needs release history).
-- [ ] 035 (SHOULD): importing/calling deprecated interfaces emits `DeprecationWarning` (sandboxed execution, shares
-  WS4-C infrastructure).
+### E. Deprecation & Lifecycle Coherence (028–035) — 5 of 8 live (16 of 25 pts)
+- [x] 028: inventory entries ↔ source markers (wheel-source AST scan via the WS3 scanner), and marker messages must
+  name replacement + removal version.
+- [x] 029: every marker appears in the deprecations inventory (reverse direction).
+- [x] 031: replacements resolve against sdk-manifest api_index (dotted-tail aware); empty replacements unresolvable.
+- [x] 032: removal_version parses and exceeds the current release (PEP 440).
+- [x] 033: support.status enum; deprecated/eol require a successor purl.
+- [ ] 030 *(previous-release)*: silent-removal detection via update_check fetch — correctly forfeits offline.
+- [ ] 034 *(previous-release)*: grace period. 035 *(execution)*: runtime DeprecationWarning.
 
 ### F. Discovery & Degradation (036–040) — 3 of 5 live
 - [x] 037 (docs with api_reference + troubleshooting), 038 (TEMPLATES coherence + placeholders; skips when no

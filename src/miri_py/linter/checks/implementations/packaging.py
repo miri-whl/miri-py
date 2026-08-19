@@ -1,0 +1,123 @@
+"""Category A checks: packaging baseline (MIRI-PY-001…003)."""
+
+from __future__ import annotations
+
+from packaging.version import InvalidVersion, Version
+
+from ..constants import (
+    CORE_METADATA_MAJOR_PREFIX,
+    HEADER_METADATA_VERSION,
+    HEADER_NAME,
+    HEADER_VERSION,
+    REQUIRED_DIST_INFO_FILES,
+)
+from ..context import WheelContext, normalize_name
+from ..findings import CheckOutcome
+from ..models import CheckDefinition
+from ._shared import _single_violation
+
+
+def check_wheel_structure(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-001: dist-info with METADATA/WHEEL/RECORD; archive matches RECORD.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    if context.archive is None:
+        return _single_violation(definition, context, ["not a readable zip archive"])
+    problems: list[str] = []
+    if context.dist_info is None:
+        count = len(context.dist_info_dirs)
+        problems.append(
+            "no .dist-info directory"
+            if count == 0
+            else f"{count} .dist-info directories"
+        )
+    else:
+        for required in REQUIRED_DIST_INFO_FILES:
+            if f"{context.dist_info}/{required}" not in context.names:
+                problems.append(f"missing {context.dist_info}/{required}")
+        record = context.record_paths
+        if record is not None:
+            unrecorded = [
+                name
+                for name in context.names
+                if name not in record
+                and not name.endswith("/RECORD")
+                and not name.endswith("/")
+            ]
+            if unrecorded:
+                problems.append(
+                    f"{len(unrecorded)} archive member(s) not listed in RECORD"
+                )
+    if problems:
+        return _single_violation(definition, context, problems)
+    return CheckOutcome.passed(definition)
+
+
+def check_core_metadata(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-002: METADATA parses as Core Metadata 2.x; name normalized.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    headers = context.metadata_headers
+    if headers is None:
+        return _single_violation(
+            definition, context, ["METADATA missing or unparsable"]
+        )
+    problems: list[str] = []
+    metadata_version = headers.get(HEADER_METADATA_VERSION, "")
+    if not metadata_version.startswith(CORE_METADATA_MAJOR_PREFIX):
+        problems.append(f"Metadata-Version {metadata_version!r} is not 2.x")
+    name = headers.get(HEADER_NAME)
+    if not name:
+        problems.append("Name header missing")
+    if not headers.get(HEADER_VERSION):
+        problems.append("Version header missing")
+    if name:
+        filename_distribution = context.wheel_path.name.split("-", 1)[0]
+        if normalize_name(name) != normalize_name(filename_distribution):
+            problems.append(
+                f"normalized Name {normalize_name(name)!r} does not match "
+                f"wheel filename distribution {filename_distribution!r}"
+            )
+    if problems:
+        return _single_violation(definition, context, problems)
+    return CheckOutcome.passed(definition)
+
+
+def check_version_scheme(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-003: the version parses under the canonical PEP 440 scheme.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The committee definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    version = context.declared_version
+    if version is None:
+        return _single_violation(definition, context, ["no Version declared"])
+    try:
+        Version(version)
+    except InvalidVersion:
+        return _single_violation(
+            definition, context, [f"version {version!r} is not valid PEP 440"]
+        )
+    return CheckOutcome.passed(definition)

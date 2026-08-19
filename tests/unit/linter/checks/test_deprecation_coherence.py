@@ -1,0 +1,203 @@
+"""Unit tests for category E static checks (deprecation coherence)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from tests.unit.linter.checks.test_identity_security import (
+    LIFECYCLE_MEMBER,
+    VALID_LIFECYCLE,
+    lifecycle_wheel,
+)
+from tests.unit.linter.checks.test_implementations import (
+    VALID_MANIFEST,
+    build_wheel,
+    outcome_map,
+)
+
+DEPRECATED_SOURCE = '''"""API module."""
+from typing_extensions import deprecated
+
+
+@deprecated("Use new_api instead; removed in 2.0")
+def old_api():
+    """Old."""
+
+
+def new_api():
+    """New."""
+'''
+
+VALID_GUIDE = {
+    "from_version": "1.1.0",
+    "to_version": "1.2.0",
+    "migration_type": "minor",
+    "generated_at": "2026-08-18T12:00:00Z",
+    "summary": {"breaking_changes": 0, "new_features": 0, "deprecations": 1},
+    "deprecations": [
+        {
+            "id": "deprecation_old_api",
+            "deprecated": "example_pkg.api.old_api",
+            "replacement": "new_api",
+            "removal_version": "2.0",
+            "migration": "Use new_api instead; removed in 2.0",
+        }
+    ],
+}
+
+MANIFEST_WITH_API = dict(
+    VALID_MANIFEST,
+    api_index={"new_api": {"type": "function", "purpose": "Replacement API"}},
+)
+
+COHERENT_OVERRIDES = {
+    "example_pkg/api.py": DEPRECATED_SOURCE,
+    "example_pkg/agent-metadata/migration-guide.json": json.dumps(VALID_GUIDE),
+    "example_pkg/agent-metadata/sdk-manifest.json": json.dumps(MANIFEST_WITH_API),
+    LIFECYCLE_MEMBER: json.dumps(VALID_LIFECYCLE),
+}
+
+E_STATIC_CHECKS = [
+    "MIRI-PY-028",
+    "MIRI-PY-029",
+    "MIRI-PY-031",
+    "MIRI-PY-032",
+    "MIRI-PY-033",
+]
+
+
+def coherent_wheel(tmp_path: Path, extra=None) -> Path:
+    """A wheel whose markers, guide, and manifest agree."""
+    overrides = dict(COHERENT_OVERRIDES)
+    if extra:
+        overrides.update(extra)
+    return build_wheel(tmp_path, overrides)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestCoherentDeprecations:
+    """When markers, inventory, and manifest agree, all E-statics pass."""
+
+    def test_all_static_e_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
+        """028/029/031/032/033 pass on the coherent fixture."""
+        outcomes = outcome_map(coherent_wheel(tmp_path), registry)
+        for check_id in E_STATIC_CHECKS:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+
+    def test_vacuous_pass_without_deprecations(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """No markers and no inventory is coherent by definition."""
+        outcomes = outcome_map(lifecycle_wheel(tmp_path), registry)
+        for check_id in ["MIRI-PY-028", "MIRI-PY-029", "MIRI-PY-031", "MIRI-PY-032"]:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+
+
+@pytest.mark.unit
+class TestMarkerInventoryCoherence:
+    """028/029: markers and inventory must derive from each other."""
+
+    def test_listed_without_marker_fails_028(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An inventory entry with no @deprecated in source fails 028."""
+        wheel = coherent_wheel(
+            tmp_path, {"example_pkg/api.py": "def old_api():\n    pass\n"}
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-028"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "carries no" in outcome.violations[0].message
+
+    def test_incomplete_marker_message_fails_028(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A marker whose message names no replacement/removal fails 028."""
+        source = DEPRECATED_SOURCE.replace(
+            '"Use new_api instead; removed in 2.0"', '"Deprecated."'
+        )
+        wheel = coherent_wheel(tmp_path, {"example_pkg/api.py": source})
+        outcome = outcome_map(wheel, registry)["MIRI-PY-028"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "no replacement" in outcome.violations[0].message
+
+    def test_marker_missing_from_inventory_fails_029(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A marker absent from the guide's deprecations fails 029."""
+        guide = dict(VALID_GUIDE, deprecations=[])
+        wheel = coherent_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/migration-guide.json": json.dumps(guide)},
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-029"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "old_api" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+class TestReplacementAndRemoval:
+    """031/032: replacements resolve; removal versions are sane."""
+
+    def test_unresolvable_replacement_fails_031(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A replacement not in sdk-manifest's api_index fails 031."""
+        guide = json.loads(json.dumps(VALID_GUIDE))
+        guide["deprecations"][0]["replacement"] = "vanished_api"
+        wheel = coherent_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/migration-guide.json": json.dumps(guide)},
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-031"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "vanished_api" in outcome.violations[0].message
+
+    def test_past_removal_version_fails_032(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A removal_version at or below the current release fails 032."""
+        guide = json.loads(json.dumps(VALID_GUIDE))
+        guide["deprecations"][0]["removal_version"] = "1.0.0"
+        wheel = coherent_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/migration-guide.json": json.dumps(guide)},
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-032"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "not greater than" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+class TestSupportStatus:
+    """033: support.status coherence."""
+
+    def test_deprecated_without_replacement_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """deprecated/eol status without a successor purl fails 033."""
+        lifecycle = json.loads(json.dumps(VALID_LIFECYCLE))
+        lifecycle["support"]["status"] = "deprecated"
+        wheel = coherent_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(lifecycle)})
+        outcome = outcome_map(wheel, registry)["MIRI-PY-033"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "replacement" in outcome.violations[0].message
+
+    def test_deprecated_with_replacement_passes(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A deprecated package naming its successor passes 033."""
+        lifecycle = json.loads(json.dumps(VALID_LIFECYCLE))
+        lifecycle["support"]["status"] = "deprecated"
+        lifecycle["support"]["replacement"] = "pkg:pypi/example-pkg-ng@1.0.0"
+        wheel = coherent_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(lifecycle)})
+        assert (
+            outcome_map(wheel, registry)["MIRI-PY-033"].status is OutcomeStatus.PASSED
+        )

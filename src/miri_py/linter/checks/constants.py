@@ -118,3 +118,17 @@ FILE_EXT_PY: Final[str] = ".py"
 # packaging by more than clock-skew tolerance.
 FIELD_GENERATED_AT: Final[str] = "generated_at"
 BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 26 * 3600
+
+# Deprecation coherence (category E static checks).
+FIELD_DEPRECATIONS: Final[str] = "deprecations"
+FIELD_DEPRECATED: Final[str] = "deprecated"
+FIELD_REPLACEMENT: Final[str] = "replacement"
+FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
+FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_NAME: Final[str] = "name"
+SUPPORT_STATUSES: Final[frozenset] = frozenset(
+    {"active", "maintenance", "deprecated", "eol"}
+)
+SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
+    {"deprecated", "eol"}
+)

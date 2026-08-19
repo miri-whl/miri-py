@@ -83,4 +83,8 @@ document under `tasks/` (see existing phase docs for the format) written **befor
   `warnings`, `suggestions`) rather than raising — the CLI layer formats them.
 - **CLI pattern**: one command per file in `cli/commands/`, `rich-click` decorators, shared context object
   carries the Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
-- Black at 88 columns; type hints and docstrings expected on public functions.
+- Black at 88 columns; type hints and Google-style docstrings (Args/Returns/Raises, model Attributes) on all
+  public functions and classes, tests included.
+- **File size cap: ~700 lines.** Split by responsibility before crossing it (see
+  `linter/checks/implementations/` — one module per checklist category, re-exported through `__init__.py` so
+  external dotted paths stay stable).

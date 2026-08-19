@@ -133,8 +133,28 @@ class DeprecationScanner:
             empty when the file cannot be parsed.
         """
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (SyntaxError, UnicodeDecodeError, OSError):
+            source = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            return []
+        return self.scan_source(source, module_name, path.name)
+
+    def scan_source(
+        self, source: str, module_name: str, file_label: str
+    ) -> list[DeprecationMarker]:
+        """Scan source text for deprecated definitions.
+
+        Args:
+            source: Python source code.
+            module_name: Dotted module name used in qualified names.
+            file_label: Label recorded on markers (file name or member path).
+
+        Returns:
+            Markers for every decorated function, method, and class;
+            empty when the source cannot be parsed.
+        """
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
             return []
         markers: list[DeprecationMarker] = []
 
@@ -160,7 +180,7 @@ class DeprecationScanner:
                                     replacement.group(1) if replacement else None
                                 ),
                                 removal_version=(removal.group(1) if removal else None),
-                                file=path.name,
+                                file=file_label,
                                 line=child.lineno,
                             )
                         )
