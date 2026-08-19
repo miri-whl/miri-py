@@ -6,6 +6,7 @@ Vocabulary (per the standard): a requirement in a spec is verified by a
 package only loads them, never defines them.
 """
 
+from .findings import CheckOutcome, OutcomeStatus, SkipReason, Violation
 from .models import (
     CheckDefinition,
     CheckProvenance,
@@ -15,15 +16,35 @@ from .models import (
     SeveritySpec,
 )
 from .registry import CheckRegistry, CheckRegistryError, get_registry
+from .scoring import (
+    ConformanceScore,
+    GradeBand,
+    HealthScore,
+    TwoScoreResult,
+    conformance_score,
+    health_score,
+    score,
+)
 
 __all__ = [
     "CheckDefinition",
+    "CheckOutcome",
     "CheckProvenance",
     "CheckRegistry",
     "CheckRegistryError",
     "CheckStatus",
+    "ConformanceScore",
+    "GradeBand",
+    "HealthScore",
     "Level",
+    "OutcomeStatus",
     "Severity",
     "SeveritySpec",
+    "SkipReason",
+    "TwoScoreResult",
+    "Violation",
+    "conformance_score",
     "get_registry",
+    "health_score",
+    "score",
 ]

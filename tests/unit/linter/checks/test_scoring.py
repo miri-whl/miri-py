@@ -1,0 +1,185 @@
+"""Unit tests for the finding model and the two-score engine."""
+
+import pytest
+
+from miri_py.linter.checks import (
+    CheckOutcome,
+    CheckRegistry,
+    GradeBand,
+    OutcomeStatus,
+    SkipReason,
+    Violation,
+    conformance_score,
+    health_score,
+    score,
+)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+def outcomes_all_passing(registry: CheckRegistry) -> dict:
+    """Passing outcomes for every active check, keyed by check id."""
+    return {check.id: CheckOutcome.passed(check) for check in registry.active()}
+
+
+def fail_with_violations(
+    registry: CheckRegistry, outcomes: dict, check_id: str, count: int
+) -> None:
+    """Replace one outcome with a failure carrying `count` violations."""
+    definition = registry.get(check_id)
+    outcomes[check_id] = CheckOutcome.failed(
+        definition,
+        [
+            Violation.for_check(definition, f"violation {index + 1}")
+            for index in range(count)
+        ],
+    )
+
+
+@pytest.mark.unit
+class TestFindingModel:
+    """Violations carry standard IDs and committee severities."""
+
+    def test_violation_stamped_from_definition(self, registry: CheckRegistry):
+        """Violation.for_check copies the committee severity, never local."""
+        definition = registry.get("MIRI-PY-015")
+        violation = Violation.for_check(definition, "examples/advanced.py fails")
+        assert violation.check_id == "MIRI-PY-015"
+        assert violation.severity is definition.severity.default
+
+    def test_failed_outcome_defaults_to_one_violation(self, registry: CheckRegistry):
+        """A failure without explicit violations still carries one."""
+        outcome = CheckOutcome.failed(registry.get("MIRI-PY-001"), [])
+        assert outcome.status is OutcomeStatus.FAILED
+        assert len(outcome.violations) == 1
+
+    def test_conditional_skip_counts_full_weight(self, registry: CheckRegistry):
+        """Condition-not-applicable skips score their full weight."""
+        outcome = CheckOutcome.skipped(
+            registry.get("MIRI-PY-024"), SkipReason.CONDITION_NOT_APPLICABLE
+        )
+        assert outcome.counts_full_weight is True
+
+    def test_unavailable_skip_forfeits_weight(self, registry: CheckRegistry):
+        """Previous-release-unavailable skips forfeit their weight."""
+        outcome = CheckOutcome.skipped(
+            registry.get("MIRI-PY-030"), SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+        )
+        assert outcome.counts_full_weight is False
+
+
+@pytest.mark.unit
+class TestConformanceScore:
+    """The checklist's additive model with MUST gating."""
+
+    def test_perfect_wheel_is_gold(self, registry: CheckRegistry):
+        """All checks passing scores 100, Gold, conforming."""
+        result = conformance_score(
+            list(outcomes_all_passing(registry).values()), registry
+        )
+        assert result.score == 100
+        assert result.is_conforming is True
+        assert result.band is GradeBand.GOLD
+
+    def test_must_failure_caps_at_74(self, registry: CheckRegistry):
+        """Any failing MUST check caps the reported score at 74."""
+        outcomes = outcomes_all_passing(registry)
+        fail_with_violations(registry, outcomes, "MIRI-PY-001", 1)  # MUST, w2
+        result = conformance_score(list(outcomes.values()), registry)
+        assert result.raw_score == 98
+        assert result.score == 74
+        assert result.capped is True
+        assert result.is_conforming is False
+        assert result.band is GradeBand.NON_CONFORMING
+        assert result.must_failures == ["MIRI-PY-001"]
+
+    def test_should_failures_reduce_score_without_gating(self, registry: CheckRegistry):
+        """SHOULD failures cost weight but never conformance."""
+        outcomes = outcomes_all_passing(registry)
+        fail_with_violations(registry, outcomes, "MIRI-PY-017", 1)  # SHOULD, w2
+        fail_with_violations(registry, outcomes, "MIRI-PY-034", 1)  # SHOULD, w2
+        result = conformance_score(list(outcomes.values()), registry)
+        assert result.score == 96
+        assert result.is_conforming is True
+        assert result.band is GradeBand.GOLD
+
+    def test_conditional_skip_scores_full_weight(self, registry: CheckRegistry):
+        """A conditional check whose trigger is absent loses no points."""
+        outcomes = outcomes_all_passing(registry)
+        outcomes["MIRI-PY-024"] = CheckOutcome.skipped(
+            registry.get("MIRI-PY-024"), SkipReason.CONDITION_NOT_APPLICABLE
+        )
+        result = conformance_score(list(outcomes.values()), registry)
+        assert result.score == 100
+        assert result.forfeited == []
+
+    def test_forfeited_skip_is_reported(self, registry: CheckRegistry):
+        """A forfeited skip loses its weight and is listed, not hidden."""
+        outcomes = outcomes_all_passing(registry)
+        outcomes["MIRI-PY-030"] = CheckOutcome.skipped(
+            registry.get("MIRI-PY-030"), SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+        )  # MUST, w5 — but a skip is not a failure
+        result = conformance_score(list(outcomes.values()), registry)
+        assert result.score == 95
+        assert result.is_conforming is True
+        assert result.forfeited == ["MIRI-PY-030"]
+
+
+@pytest.mark.unit
+class TestHealthScore:
+    """Baseline weighted-linear health with versioned profiles."""
+
+    def test_health_is_never_naked(self, registry: CheckRegistry):
+        """Every health score declares its method and profile."""
+        result = health_score([])
+        assert result.method == "weighted_linear"
+        assert result.profile == "balanced@1"
+        assert result.score == 100.0
+
+    def test_unknown_profile_rejected(self):
+        """An unknown profile name is an error, not a silent default."""
+        with pytest.raises(ValueError, match="unknown health profile"):
+            health_score([], profile="balanced@99")
+
+
+@pytest.mark.unit
+class TestWheelABWorkedExample:
+    """End-to-end reproduction of the accepted proposal's §5 worked example.
+
+    The maintainers' response §4-3 asks for exactly this: MIRI-PY-015 is
+    defined as MEDIUM per failing example, so the published numbers must
+    reproduce from shipped severity data alone.
+    """
+
+    def build(self, registry: CheckRegistry, failing_examples: int) -> list:
+        """The worked example: 015 (M) fails, 017 + 034 (S) fail, rest pass."""
+        outcomes = outcomes_all_passing(registry)
+        fail_with_violations(registry, outcomes, "MIRI-PY-015", failing_examples)
+        fail_with_violations(registry, outcomes, "MIRI-PY-017", 2)  # MINOR x2
+        fail_with_violations(registry, outcomes, "MIRI-PY-034", 1)  # MINOR x1
+        return list(outcomes.values())
+
+    def test_wheel_a_one_broken_example(self, registry: CheckRegistry):
+        """Wheel A: 1 of 40 examples broken → (74, 95.6)."""
+        result = score(self.build(registry, failing_examples=1), registry)
+        assert result.conformance.raw_score == 93
+        assert result.conformance.score == 74
+        assert result.conformance.is_conforming is False
+        assert result.health.score == 95.6  # 100 − (1×2 + 3×0.8)
+        assert result.health.violation_count == 4
+
+    def test_wheel_b_all_broken_examples(self, registry: CheckRegistry):
+        """Wheel B: all 40 examples broken → (74, 17.6)."""
+        result = score(self.build(registry, failing_examples=40), registry)
+        assert result.conformance.score == 74
+        assert result.health.score == 17.6  # 100 − (40×2 + 3×0.8)
+
+    def test_scores_carry_provenance(self, registry: CheckRegistry):
+        """The combined result declares checklist version and pinned SHA."""
+        result = score(self.build(registry, failing_examples=1), registry)
+        assert result.checklist_version == registry.provenance.checklist_version
+        assert result.checks_commit_sha == registry.provenance.commit_sha

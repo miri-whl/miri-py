@@ -1,10 +1,25 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 📋 PLANNED — write-up only, no implementation started
+**Status**: 🔨 IN PROGRESS — ~23% complete (see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
-**Upstream basis**: miri-standard as of commit `f622c000` (2026-08-18)
+**Upstream basis**: miri-standard as of commit `8ad88364` (2026-08-18; checks vocabulary)
+
+## Progress
+
+*Last updated: 2026-08-18 (evening). Percentages are effort-weighted estimates, not checkbox counts (10 of 70
+boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are the bulk of the phase.*
+
+| Workstream | Effort weight | Done | Status |
+|---|---|---|---|
+| WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
+| WS2 Two-score engine | 15% | ~55% | 🔨 Conformance + health scorers, versioned profiles, no-naked-scores, Wheel A/B test done; count-normalization proposal, legacy-machinery retirement, blend disposition remain |
+| WS3 Generator (lifecycle, PEP 702) | 15% | 0% | ⏳ Not started |
+| WS4 The 40 checks | 35% | 0% | ⏳ No MIRI-PY-keyed implementations yet (existing validators cover some ground but are unmapped) |
+| WS5 Report format + schemas + PDF | 12% | 0% | ⏳ Not started; schema drafts owed upstream can start any time |
+| WS6 Cleanup + PYX namespace | 8% | 0% | ⏳ Not started |
+| **Overall** | 100% | **~23%** | WS1 complete, two-score engine live; next: count-normalization proposal (WS2) or first WS4 checks |
 
 ## Overview
 
@@ -61,10 +76,14 @@ weight, severity, and violation unit.
 - [x] **Check model + registry** (`miri_py.linter.checks`): typed Pydantic loader for check-v1 YAML; lookup by check
   ID; exposes level, weight, category, `conditional`, `severity.default` (+numeric), `severity.violation_unit`,
   descriptions, suggested fix, references. 12 unit tests in `tests/unit/linter/checks/`.
-- [ ] **Finding model rework**: every emitted violation carries: check ID, severity (from the check definition — never assigned
-  by us), a location, and counts in the alert's `violation_unit`. Free-text-only findings are retired.
-- [ ] **Internal rule mapping**: map the existing `PEP427-`/`PEP440-`/`MIRI-`/`FILE-`… rule codes onto MIRI-PY IDs
-  where they correspond; internal codes become implementation detail behind the standard IDs.
+- [x] **Finding model rework** (`checks/findings.py`): `Violation` carries check ID, committee severity
+  (`Violation.for_check` stamps it from the definition), location, and counts in the check's `violation_unit`;
+  `CheckOutcome` models pass/fail/skip with skip-reason scoring treatment. (Retiring free-text findings from the
+  legacy validators happens with the rule mapping below.)
+- [x] **Internal rule mapping** (`checks/mapping.py`): all 134 legacy codes carry an explicit disposition —
+  84 report under a MIRI-PY check (conformance), 41 are earmarked as future `MIRI-PYX` extension candidates
+  (including all SEC rules, which must route via advisory_sources when proposed), 9 stay internal-only.
+  Coverage test asserts no legacy code can be added without a disposition.
 
 **Exit criteria** ✅ MET: registry loads 40 checks from the vendored mirror; invariants tested; lookups carry
 standard ID + committee severity (MIRI-PY-015 → MEDIUM per failing example, per the Wheel A/B example).
@@ -73,15 +92,14 @@ standard ID + committee severity (MIRI-PY-015 → MEDIUM per failing example, pe
 
 Replaces the current severity-guessing and blended scoring for conformance purposes.
 
-- [ ] **Conformance scorer**: additive — Σ weights of passing checks; any failing MUST ⇒ non-conforming with score
-  reported but capped at 74; `conditional: true` checks score full weight when the condition does not apply; checks
-  028–031-style previous-release checks degrade to *skipped (weight forfeited, reported)* when the prior release is
-  unavailable. Grade bands: Gold 90–100 / Silver 75–89 / Bronze 50–74 / non-conforming <50.
-- [ ] **Health scorer**: baseline weighted-linear `max(0, 100 − Σ(wᵢ × countᵢ))` with severities from check definitions and
-  counts in violation units; profiles **versioned** (`strict@1` / `balanced@1` / `lenient@1`) using our existing
-  presets as the starting weights; the other three methods (exponential decay, tiered penalty, risk-weighted) kept as
-  optional, always declared.
-- [ ] **No naked scores**: the score object is invalid without method + profile identifiers attached.
+- [x] **Conformance scorer** (`checks/scoring.py`): additive — Σ weights of passing checks; failing MUST ⇒
+  non-conforming, reported score capped at 74; condition-not-applicable skips score full weight;
+  previous-release-unavailable skips forfeit weight and are reported; Gold/Silver/Bronze/non-conforming bands.
+- [x] **Health scorer** (`checks/scoring.py`): baseline weighted-linear `max(0, 100 − Σ(wᵢ × countᵢ))` with
+  committee severities; versioned profiles `strict@1` / `balanced@1` / `lenient@1` seeded from the existing presets;
+  unknown profiles rejected loudly. (Wiring the three annex methods behind declarations: pending.)
+- [x] **No naked scores**: `HealthScore` requires method + profile; `TwoScoreResult` carries checklist version
+  and the pinned checks commit SHA.
 - [ ] **Count normalization proposal** (open design question the maintainers handed to us): decide raw counts vs
   proportional scaling vs per-severity caps for countable populations (40/400 broken examples ≠ 40/40). Ground it in
   runs against real wheels (validation-frameworks services + a PyPI sample); our tiered-penalty caps are the hinted
@@ -92,7 +110,8 @@ Replaces the current severity-guessing and blended scoring for conformance purpo
 - [ ] **Blend disposition**: the 6-layer weighted blend becomes an explicitly vendor-labeled diagnostic (or is
   dropped) — never presented as a standard score. Answer the maintainers' open question (§5 of their response) with
   our position.
-- [ ] **Wheel A/B reproduction test**: fixture wheels reproducing conformance 74/74 and health 95.6/17.6 exactly.
+- [x] **Wheel A/B reproduction test** (`tests/unit/linter/checks/test_scoring.py`): reproduces conformance 74/74
+  and health 95.6/17.6 exactly from vendored severity data (maintainers' response §4-3 satisfied).
 
 **Exit criteria**: both scores computed from check-definition data alone; A/B test green; no code path assigns severity locally.
 
