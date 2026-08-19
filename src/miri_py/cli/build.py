@@ -18,11 +18,6 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from miri_py.constants.cli import (
-    CLI_CONTEXT_CONSOLE,
-    CLI_CONTEXT_QUIET,
-    CLI_CONTEXT_VERBOSE,
-)
 from miri_py.core.generator import MetadataGenerator
 from miri_py.core.validator import MiriValidator
 
@@ -108,9 +103,9 @@ def build(
         `miri build --output-dir ./pkg` Custom output directory
     """
     try:
-        console: Console = ctx.obj[CLI_CONTEXT_CONSOLE]
-        verbose: bool = ctx.obj.get(CLI_CONTEXT_VERBOSE, False)
-        quiet: bool = ctx.obj.get(CLI_CONTEXT_QUIET, False)
+        console: Console = getattr(ctx.obj, "console", None) or Console()
+        verbose: bool = getattr(ctx.obj, "verbose", False)
+        quiet: bool = getattr(ctx.obj, "quiet", False)
 
         # Set default output directory
         if output_dir is None:

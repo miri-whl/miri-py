@@ -132,3 +132,33 @@ SUPPORT_STATUSES: Final[frozenset] = frozenset(
 SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
     {"deprecated", "eol"}
 )
+
+# Annex health-score methods (scoring-v1 draft): available only as declared
+# alternatives to the weighted_linear baseline — no naked scores.
+HEALTH_METHOD_EXPONENTIAL_DECAY: Final[str] = "exponential_decay"
+HEALTH_METHOD_TIERED_PENALTY: Final[str] = "tiered_penalty"
+HEALTH_METHOD_RISK_WEIGHTED: Final[str] = "risk_weighted"
+HEALTH_METHODS: Final[tuple] = (
+    HEALTH_METHOD_WEIGHTED_LINEAR,
+    HEALTH_METHOD_EXPONENTIAL_DECAY,
+    HEALTH_METHOD_TIERED_PENALTY,
+    HEALTH_METHOD_RISK_WEIGHTED,
+)
+
+# Implementation-default annex parameters, echoed into the report's scoring
+# declaration; these are miri-py defaults pending standardization, never
+# silent (scoring-v1: annex scores must declare their parameters).
+DEFAULT_ANNEX_PARAMETERS: Final[dict] = {
+    HEALTH_METHOD_EXPONENTIAL_DECAY: {"sensitivity_factor": 0.05},
+    HEALTH_METHOD_TIERED_PENALTY: {
+        "escalation_factor": 1.2,
+        "caps": {
+            "LOW": 5.0,
+            "MINOR": 10.0,
+            "MEDIUM": 25.0,
+            "HIGH": 40.0,
+            "CRITICAL": 60.0,
+        },
+    },
+    HEALTH_METHOD_RISK_WEIGHTED: {"risk_threshold": 100.0, "frequency_weight": 1.0},
+}

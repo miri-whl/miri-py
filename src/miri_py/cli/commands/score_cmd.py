@@ -12,7 +12,12 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
-from ...linter.checks.constants import DEFAULT_HEALTH_PROFILE, HEALTH_PROFILES
+from ...linter.checks.constants import (
+    DEFAULT_HEALTH_PROFILE,
+    HEALTH_METHOD_WEIGHTED_LINEAR,
+    HEALTH_METHODS,
+    HEALTH_PROFILES,
+)
 from ...linter.checks.context import WheelContext
 from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
@@ -165,6 +170,14 @@ def _render_footer(console: Console, report: dict) -> None:
     help="Versioned severity-weight profile for the health score.",
 )
 @click.option(
+    "--method",
+    default=HEALTH_METHOD_WEIGHTED_LINEAR,
+    show_default=True,
+    type=click.Choice(list(HEALTH_METHODS)),
+    help="Health-score method; annex methods are declared with their "
+    "parameters in the report (no naked scores).",
+)
+@click.option(
     "--format",
     "output_format",
     default=FORMAT_RICH,
@@ -207,6 +220,7 @@ def score(
     ctx: click.Context,
     wheel_path: Path,
     profile: str,
+    method: str,
     output_format: str,
     previous_releases: tuple,
     network: bool,
@@ -234,10 +248,15 @@ def score(
 
     registry = get_registry()
     outcomes = run_checks(
-        wheel_path, registry, LinterCapabilities(execution=execute, network=network)
+        wheel_path,
+        registry,
+        LinterCapabilities(execution=execute, network=network),
+        previous_wheel_paths=list(previous_releases),
     )
     name, version = _artifact_identity(wheel_path)
-    report = build_report(outcomes, registry, name, version, profile=profile)
+    report = build_report(
+        outcomes, registry, name, version, profile=profile, method=method
+    )
 
     if output_format == FORMAT_PDF:
         from ...linter.checks.pdf_report import PdfRenderError, render_pdf

@@ -78,3 +78,33 @@ class TestScoreCommand:
             ["score", str(silver_wheel(tmp_path)), "--profile", "balanced@99"],
         )
         assert result.exit_code == 2
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestPreviousReleaseFlag:
+    """--previous-release must actually reach the runner (regression)."""
+
+    def test_silent_removal_detected_via_cli(self, tmp_path: Path):
+        """A removal without prior deprecation fails 030 through the CLI."""
+        from tests.unit.linter.checks.test_history import wheel_with_api
+
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"])
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+        result = CliRunner().invoke(
+            miri,
+            [
+                "score",
+                str(current),
+                "--previous-release",
+                str(previous),
+                "--format",
+                "json",
+            ],
+        )
+        report = json.loads(result.output)
+        outcome = next(
+            entry for entry in report["outcomes"] if entry["check_id"] == "MIRI-PY-030"
+        )
+        assert outcome["status"] == "failed"
+        assert "doomed" in outcome["violations"][0]["message"]

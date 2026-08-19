@@ -179,7 +179,6 @@ def register_commands() -> None:
     # Import commands here to avoid circular imports
     from .commands import (
         analyze_cmd,
-        build_cmd,
         check_cmd,
         compare_cmd,
         doctor_cmd,
@@ -209,7 +208,9 @@ def register_commands() -> None:
 
     # Generation commands
     miri.add_command(generate_cmd.generate)
-    miri.add_command(build_cmd.build)
+    from . import build as build_module
+
+    miri.add_command(build_module.build)
     miri.add_command(init_cmd.init)
 
     # Maintenance commands

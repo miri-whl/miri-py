@@ -2,7 +2,7 @@
 
 This module tests the comprehensive PEP 427 validation including:
 - .data directory validation
-- .dist-info directory validation  
+- .dist-info directory validation
 - package_data vs .data directory validation
 """
 
@@ -34,7 +34,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_structure_valid(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test .data directory with valid subdirectories."""
         mock_zip = MagicMock()
@@ -59,7 +62,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_structure_invalid_subdir(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test .data directory with invalid subdirectory."""
         mock_zip = MagicMock()
@@ -86,14 +92,17 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_scripts_validation_valid_shebang(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test scripts with valid #!python shebang."""
         mock_zip = MagicMock()
         mock_zip.namelist.return_value = [
             "package-1.0.0.data/scripts/my_script",
         ]
-        
+
         # Mock script file content with valid shebang
         mock_file = MagicMock()
         mock_file.readline.return_value = b"#!python\n"
@@ -113,14 +122,17 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_scripts_validation_invalid_shebang(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test scripts with invalid shebang."""
         mock_zip = MagicMock()
         mock_zip.namelist.return_value = [
             "package-1.0.0.data/scripts/my_script",
         ]
-        
+
         # Mock script file content with invalid shebang
         mock_file = MagicMock()
         mock_file.readline.return_value = b"#!/usr/bin/env python3\n"
@@ -143,7 +155,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_empty(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test detection of empty .data directory."""
         mock_zip = MagicMock()
@@ -169,7 +184,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_naming_correct(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test correct .data directory naming."""
         mock_zip = MagicMock()
@@ -191,7 +209,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_naming_incorrect(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test incorrect .data directory naming."""
         mock_zip = MagicMock()
@@ -217,7 +238,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_record_file_validation_missing(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test missing RECORD file in .dist-info directory."""
         mock_zip = MagicMock()
@@ -244,7 +268,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_record_file_validation_present(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test RECORD file present in .dist-info directory."""
         mock_zip = MagicMock()
@@ -270,7 +297,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_top_level_validation_missing(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test missing top_level.txt file."""
         mock_zip = MagicMock()
@@ -296,7 +326,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_multiple_dist_info_directories(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test detection of multiple .dist-info directories."""
         mock_zip = MagicMock()
@@ -326,7 +359,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_package_data_structure_detection(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test detection of package_data files."""
         mock_zip = MagicMock()
@@ -355,7 +391,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_mixed_data_approaches_detection(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test detection of mixed package_data and .data directory usage."""
         mock_zip = MagicMock()
@@ -377,11 +416,17 @@ class TestWheelStructureValidatorPEP427:
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
         assert issues[0].rule_code == "PEP427-051"
-        assert "uses both setuptools package_data and PEP 427 .data directory" in issues[0].message
+        assert (
+            "uses both setuptools package_data and PEP 427 .data directory"
+            in issues[0].message
+        )
 
     @patch("zipfile.ZipFile")
     def test_package_data_file_types(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test validation of package data file types."""
         mock_zip = MagicMock()
@@ -410,7 +455,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_data_directory_purpose_validation(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test validation of .data directory file purposes."""
         mock_zip = MagicMock()
@@ -437,7 +485,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_documentation_location_consistency(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test documentation location consistency validation."""
         mock_zip = MagicMock()
@@ -466,7 +517,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_bad_zip_file_handling(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test handling of corrupted ZIP files."""
         mock_zipfile.side_effect = zipfile.BadZipFile("Corrupted ZIP")
@@ -487,7 +541,7 @@ class TestWheelStructureValidatorPEP427:
     ) -> None:
         """Test that non-wheel files are skipped."""
         non_wheel_file = tmp_path / "package.tar.gz"
-        
+
         config = {
             "check_type": "data_directory_structure",
             "rule_code": "PEP427-030",
@@ -501,7 +555,10 @@ class TestWheelStructureValidatorPEP427:
 
     @patch("zipfile.ZipFile")
     def test_no_data_directory_no_issues(
-        self, mock_zipfile: Mock, validator: WheelStructureValidator, mock_wheel_file: Path
+        self,
+        mock_zipfile: Mock,
+        validator: WheelStructureValidator,
+        mock_wheel_file: Path,
     ) -> None:
         """Test that packages without .data directory don't trigger issues."""
         mock_zip = MagicMock()
@@ -530,26 +587,32 @@ class TestWheelStructureValidatorPEP427Integration:
     def test_comprehensive_pep427_validation(self, tmp_path: Path) -> None:
         """Test comprehensive PEP 427 validation with real wheel structure."""
         validator = WheelStructureValidator()
-        
+
         # Create a real wheel file with mixed data approaches
         wheel_file = tmp_path / "test_package-1.0.0-py3-none-any.whl"
-        
-        with zipfile.ZipFile(wheel_file, 'w') as zf:
+
+        with zipfile.ZipFile(wheel_file, "w") as zf:
             # Package structure
             zf.writestr("test_package/__init__.py", "# Package init")
             zf.writestr("test_package/module.py", "# Module code")
-            
+
             # Package data files (setuptools approach)
             zf.writestr("test_package/config/settings.json", '{"key": "value"}')
             zf.writestr("test_package/docs/readme.md", "# Package docs")
-            
+
             # .data directory files (PEP 427 approach)
-            zf.writestr("test_package-1.0.0.data/scripts/my_script", "#!/usr/bin/env python3\nprint('hello')")
+            zf.writestr(
+                "test_package-1.0.0.data/scripts/my_script",
+                "#!/usr/bin/env python3\nprint('hello')",
+            )
             zf.writestr("test_package-1.0.0.data/data/examples/demo.py", "# Demo code")
-            
+
             # .dist-info directory
             zf.writestr("test_package-1.0.0.dist-info/", "")  # Directory entry
-            zf.writestr("test_package-1.0.0.dist-info/METADATA", "Name: test-package\nVersion: 1.0.0")
+            zf.writestr(
+                "test_package-1.0.0.dist-info/METADATA",
+                "Name: test-package\nVersion: 1.0.0",
+            )
             zf.writestr("test_package-1.0.0.dist-info/WHEEL", "Wheel-Version: 1.0")
             # Missing RECORD file intentionally
 
@@ -561,10 +624,13 @@ class TestWheelStructureValidatorPEP427Integration:
             "category": "wheel",
             "severity": "warning",
         }
-        
+
         issues = validator.validate(wheel_file, {}, config_mixed)
         assert len(issues) == 1
-        assert "uses both setuptools package_data and PEP 427 .data directory" in issues[0].message
+        assert (
+            "uses both setuptools package_data and PEP 427 .data directory"
+            in issues[0].message
+        )
 
         # Test script shebang validation
         config_scripts = {
@@ -574,7 +640,7 @@ class TestWheelStructureValidatorPEP427Integration:
             "category": "wheel",
             "severity": "warning",
         }
-        
+
         issues = validator.validate(wheel_file, {}, config_scripts)
         assert len(issues) == 1
         assert "should start with '#!python'" in issues[0].message
@@ -587,7 +653,7 @@ class TestWheelStructureValidatorPEP427Integration:
             "category": "wheel",
             "severity": "error",
         }
-        
+
         issues = validator.validate(wheel_file, {}, config_record)
         assert len(issues) == 1
         assert "Missing RECORD file" in issues[0].message

@@ -16,15 +16,21 @@ proposal and the maintainers' response:
 
 from __future__ import annotations
 
+import math
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
 from .constants import (
     BRONZE_THRESHOLD,
+    DEFAULT_ANNEX_PARAMETERS,
     DEFAULT_HEALTH_PROFILE,
     GOLD_THRESHOLD,
+    HEALTH_METHOD_EXPONENTIAL_DECAY,
+    HEALTH_METHOD_RISK_WEIGHTED,
+    HEALTH_METHOD_TIERED_PENALTY,
     HEALTH_METHOD_WEIGHTED_LINEAR,
+    HEALTH_METHODS,
     HEALTH_PROFILES,
     MUST_FAILURE_SCORE_CAP,
     SILVER_THRESHOLD,
@@ -89,6 +95,7 @@ class HealthScore(BaseModel):
     method: str
     profile: str
     violation_count: int
+    parameters: dict | None = None
 
 
 class TwoScoreResult(BaseModel):
@@ -168,20 +175,49 @@ def conformance_score(
     )
 
 
+def _severity_counts(outcomes: list[CheckOutcome]) -> dict:
+    """Violation counts per severity name across all outcomes.
+
+    Args:
+        outcomes: Outcomes whose violations are counted raw.
+
+    Returns:
+        Mapping of severity name to count (absent severities omitted).
+    """
+    counts: dict = {}
+    for outcome in outcomes:
+        for violation in outcome.violations:
+            name = violation.severity.value
+            counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+_SEVERITY_NUMERIC = {"LOW": 1, "MINOR": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
+
+
 def health_score(
-    outcomes: list[CheckOutcome], profile: str = DEFAULT_HEALTH_PROFILE
+    outcomes: list[CheckOutcome],
+    profile: str = DEFAULT_HEALTH_PROFILE,
+    method: str = HEALTH_METHOD_WEIGHTED_LINEAR,
 ) -> HealthScore:
-    """Compute the baseline weighted-linear health score over all violations.
+    """Compute the health score over all violations under a declared method.
+
+    The baseline is weighted_linear (raw counts, never normalized). The three
+    annex methods are available only as declared alternatives; their
+    implementation-default parameters are echoed into the result so no annex
+    score travels without its formula inputs.
 
     Args:
         outcomes: Outcomes whose violations are graded and counted raw.
         profile: A versioned profile name from HEALTH_PROFILES.
+        method: One of HEALTH_METHODS.
 
     Returns:
-        The health result carrying its method and profile (never naked).
+        The health result carrying method, profile, and (for annex methods)
+        parameters — never naked.
 
     Raises:
-        ValueError: When the profile name is unknown.
+        ValueError: When the profile or method name is unknown.
     """
     try:
         weights = HEALTH_PROFILES[profile]
@@ -190,18 +226,47 @@ def health_score(
             f"unknown health profile: {profile!r}; "
             f"known profiles: {sorted(HEALTH_PROFILES)}"
         ) from None
+    if method not in HEALTH_METHODS:
+        raise ValueError(
+            f"unknown health method: {method!r}; known methods: {list(HEALTH_METHODS)}"
+        )
 
-    penalty = 0.0
-    count = 0
-    for outcome in outcomes:
-        for violation in outcome.violations:
-            penalty += weights[violation.severity.value]
-            count += 1
+    counts = _severity_counts(outcomes)
+    total = sum(counts.values())
+    parameters = DEFAULT_ANNEX_PARAMETERS.get(method)
+
+    if method == HEALTH_METHOD_WEIGHTED_LINEAR:
+        penalty = sum(weights[name] * count for name, count in counts.items())
+        value = max(0.0, 100.0 - penalty)
+    elif method == HEALTH_METHOD_EXPONENTIAL_DECAY:
+        k = parameters["sensitivity_factor"]
+        weighted = sum(
+            (_SEVERITY_NUMERIC[name] ** 2) * count for name, count in counts.items()
+        )
+        value = 100.0 * math.exp(-k * weighted)
+    elif method == HEALTH_METHOD_TIERED_PENALTY:
+        escalation = parameters["escalation_factor"]
+        caps = parameters["caps"]
+        penalty = 0.0
+        for name, count in counts.items():
+            tier = sum(weights[name] * (escalation**i) for i in range(count))
+            penalty += min(tier, caps[name])
+        value = max(0.0, 100.0 - penalty)
+    else:  # HEALTH_METHOD_RISK_WEIGHTED
+        threshold = parameters["risk_threshold"]
+        frequency = parameters["frequency_weight"]
+        risk = sum(
+            (_SEVERITY_NUMERIC[name] ** 3) * count * frequency
+            for name, count in counts.items()
+        )
+        value = 100.0 / (1.0 + risk / threshold)
+
     return HealthScore(
-        score=round(max(0.0, 100.0 - penalty), 2),
-        method=HEALTH_METHOD_WEIGHTED_LINEAR,
+        score=round(value, 2),
+        method=method,
         profile=profile,
-        violation_count=count,
+        violation_count=total,
+        parameters=parameters,
     )
 
 
@@ -209,6 +274,7 @@ def score(
     outcomes: list[CheckOutcome],
     registry: CheckRegistry,
     profile: str = DEFAULT_HEALTH_PROFILE,
+    method: str = HEALTH_METHOD_WEIGHTED_LINEAR,
 ) -> TwoScoreResult:
     """Compute both scores with the provenance a conforming report declares.
 
@@ -216,13 +282,14 @@ def score(
         outcomes: One outcome per active check.
         registry: The vendored definitions and their provenance.
         profile: The health profile to score under.
+        method: The declared health method (baseline by default).
 
     Returns:
         Both scores plus checklist version and pinned commit.
     """
     return TwoScoreResult(
         conformance=conformance_score(outcomes, registry),
-        health=health_score(outcomes, profile),
+        health=health_score(outcomes, profile, method),
         checklist_version=registry.provenance.checklist_version,
         checks_commit_sha=registry.provenance.commit_sha,
     )

@@ -22,7 +22,6 @@ class TestInitCommand:
             with patch("pathlib.Path.exists", return_value=False), patch(
                 "pathlib.Path.mkdir"
             ), patch("pathlib.Path.write_text"):
-
                 result = init_command(package_name="test-package")
 
                 assert result in [0, 1]  # Allow for various outcomes
@@ -47,7 +46,6 @@ class TestInitCommand:
             with patch("pathlib.Path.exists", return_value=False), patch(
                 "pathlib.Path.mkdir"
             ), patch("pathlib.Path.write_text"):
-
                 result = init_command(package_name="test-package", template="advanced")
 
                 assert result in [0, 1]

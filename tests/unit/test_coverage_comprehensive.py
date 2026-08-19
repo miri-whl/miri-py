@@ -52,7 +52,6 @@ class TestCoverageComprehensive:
             "_find_package_directory",
             return_value=self.project_path / "src" / "my_package",
         ):
-
             result = validator.quick_check(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -66,7 +65,6 @@ class TestCoverageComprehensive:
             "_find_package_directory",
             return_value=self.project_path / "src" / "my_package",
         ), patch.object(validator, "_validate_metadata_files", return_value=([], [])):
-
             result = validator.validate_metadata(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -80,7 +78,6 @@ class TestCoverageComprehensive:
             "_find_package_directory",
             return_value=self.project_path / "src" / "my_package",
         ), patch.object(validator, "_validate_examples", return_value=([], [])):
-
             result = validator.validate_examples(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -101,7 +98,6 @@ enabled = true
         with patch("pathlib.Path.exists", return_value=True), patch(
             "pathlib.Path.read_text", return_value=toml_with_miri
         ):
-
             result = validator._has_miri_config(self.project_path)
             assert isinstance(result, bool)
 
@@ -205,7 +201,6 @@ enabled = true
         ), patch.object(generator, "generate_examples_index"), patch.object(
             generator, "generate_api_graph"
         ):
-
             # Should not raise an exception
             generator.generate_all_metadata()
 
@@ -257,10 +252,7 @@ enabled = true
             validator, "_validate_metadata_files", return_value=([], [])
         ), patch.object(
             validator, "_validate_examples", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_pyproject_config", return_value=([], [])
-        ):
-
+        ), patch.object(validator, "_validate_pyproject_config", return_value=([], [])):
             result = validator.validate_project(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -303,7 +295,6 @@ validation_level = "strict"
         with patch("pathlib.Path.exists", return_value=True), patch(
             "pathlib.Path.read_text", return_value=comprehensive_toml
         ):
-
             errors, warnings = validator._validate_pyproject_config(self.project_path)
 
             assert isinstance(errors, list)
@@ -354,7 +345,6 @@ Repository = "https://github.com/example/package"
             "_find_package_directory",
             return_value=self.project_path / "src" / "my_package",
         ):
-
             result = strict_validator.quick_check(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -383,10 +373,7 @@ Repository = "https://github.com/example/package"
             validator, "_validate_metadata_files", return_value=([], [])
         ), patch.object(
             validator, "_validate_examples", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_pyproject_config", return_value=([], [])
-        ):
-
+        ), patch.object(validator, "_validate_pyproject_config", return_value=([], [])):
             result = validator.validate_project(self.project_path)
 
             assert hasattr(result, "is_compliant")

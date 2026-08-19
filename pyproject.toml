@@ -87,6 +87,7 @@ radon = "^5.1.0"
 google-generativeai = "^0.8.5"
 openai = "^1.106.1"
 interrogate = "^1.7.0"
+build = "^1.2"
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"

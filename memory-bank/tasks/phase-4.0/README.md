@@ -1,6 +1,6 @@
 # Phase 4.0: Standards Alignment — Checklist, Alerts, and the Two-Score Model
 
-**Status**: 🔨 IN PROGRESS — ~95% complete (WS7 report enrichment deferred; see Progress below)
+**Status**: 🔨 IN PROGRESS — ~97% complete; engineering wrapped, remaining items user-gated (WS7 deferred; see Progress below)
 **Priority**: HIGH
 **Estimated Duration**: 6–8 weeks across 6 workstreams
 **Dependencies**: Phase 2.7 (Real Quality Assessment) ✅ COMPLETE
@@ -14,13 +14,13 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | Workstream | Effort weight | Done | Status |
 |---|---|---|---|
 | WS1 Check-definition consumption | 15% | 100% | ✅ Complete: mirror, sync, validation, provenance, models+registry, finding model, rule mapping |
-| WS2 Two-score engine | 15% | ~80% | 🔨 Blend position documented (answer drafted); legacy-machinery code retirement remains |
+| WS2 Two-score engine | 15% | ~95% | 🔨 Annex methods (exponential-decay/tiered-penalty/risk-weighted) implemented on committee severities, declared with parameters via --method; only legacy-pipeline code removal remains |
 | WS3 Generator (lifecycle, PEP 702) | 15% | 100% | ✅ Complete: init wired + scaffolds, suffix defaulted off, fresh-project loop at the offline ceiling (89 Silver) |
 | WS4 The 40 checks | 35% | 100% | ✅ Complete: all 40 bound; 034 via two-deep --previous-release chain; full-capability fixture 98 GOLD |
 | WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
-| WS6 Cleanup + PYX namespace | 8% | ~85% | 🔨 118 phantom rules retired, profiles pruned, conflicting vocabulary deleted, validate-rules command wired; legacy-pipeline removal itself deferred with the blend |
+| WS6 Cleanup + PYX namespace | 8% | ~90% | 🔨 + dead-code audit: OpenAPI validator/generator (878 lines, zero refs) and stale self miri-metadata deleted; miri build was a THIRD coming-soon stub — real implementation wired (context fixed, build dep added), one-command build→enhance verified at 89 Silver; vulture caught --previous-release parsed-but-unwired (fixed + regression test). Legacy-pipeline removal deferred |
 | WS7 Report enrichment + check docs | follow-on | 0% | ⏳ Scheduled after WS1–6: upstream remediation/docs_url fields, standards GitHub Pages site, remediation cards in PDF/Rich/JSON (see §7) |
-| **Overall** | 100% | **~95%** | WS1-4 complete; remaining: parked upstream submissions (user's go), legacy-pipeline removal, annex-method wiring, and WS7 (reports — deferred by user) |
+| **Overall** | 100% | **~97%** | Engineering wrapped; remaining: parked upstream submissions (user's go), legacy-pipeline removal (user's call), WS7 reports (deferred) |
 
 ## Overview
 

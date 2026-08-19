@@ -82,6 +82,7 @@ def build_report(
     artifact_version: str,
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
+    method: str | None = None,
 ) -> dict[str, Any]:
     """Build a lint-report-v1 document from a full set of check outcomes.
 
@@ -92,11 +93,14 @@ def build_report(
         artifact_version: Version of the linted artifact.
         purl: Package URL of the artifact, when known.
         profile: Health profile to score under.
+        method: Declared health method; baseline when None.
 
     Returns:
         A dict conforming to the lint-report-v1.json draft schema.
     """
-    result = score(outcomes, registry, profile)
+    from .constants import HEALTH_METHOD_WEIGHTED_LINEAR
+
+    result = score(outcomes, registry, profile, method or HEALTH_METHOD_WEIGHTED_LINEAR)
     artifact: dict[str, Any] = {
         "name": artifact_name,
         "version": artifact_version,
@@ -131,6 +135,11 @@ def build_report(
                 "method": result.health.method,
                 "profile": result.health.profile,
                 "violation_count": result.health.violation_count,
+                **(
+                    {"parameters": result.health.parameters}
+                    if result.health.parameters is not None
+                    else {}
+                ),
             },
         },
         "outcomes": [_serialize_outcome(outcome) for outcome in outcomes],

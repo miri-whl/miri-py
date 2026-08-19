@@ -234,3 +234,49 @@ class TestLowScoreNonConformance:
         assert result.is_conforming is False
         assert result.band is GradeBand.NON_CONFORMING
         assert result.must_failures == []
+
+
+@pytest.mark.unit
+class TestAnnexMethods:
+    """Annex methods compute their published formulas, always declared."""
+
+    def build_violations(self, registry: CheckRegistry) -> list:
+        """Two MEDIUM violations on the examples check."""
+        definition = registry.get("MIRI-PY-015")
+        return [
+            CheckOutcome.failed(
+                definition,
+                [Violation.for_check(definition, f"v{index}") for index in range(2)],
+            )
+        ]
+
+    def test_exponential_decay_formula(self, registry: CheckRegistry):
+        """100·e^(−k·Σ(severity²·count)) with k=0.05: 2 MEDIUM → 40.66."""
+        result = health_score(
+            self.build_violations(registry), method="exponential_decay"
+        )
+        assert result.score == 40.66  # 100·e^(−0.05·(9·2))
+        assert result.method == "exponential_decay"
+        assert result.parameters == {"sensitivity_factor": 0.05}
+
+    def test_tiered_penalty_caps(self, registry: CheckRegistry):
+        """Escalating penalties respect the per-severity cap."""
+        result = health_score(self.build_violations(registry), method="tiered_penalty")
+        # 2 MEDIUM at balanced weight 2.0: 2.0 + 2.4 = 4.4 < cap 25
+        assert result.score == 95.6
+        assert result.parameters["escalation_factor"] == 1.2
+
+    def test_risk_weighted_formula(self, registry: CheckRegistry):
+        """100/(1+Σ(severity³·count)/threshold): 2 MEDIUM → 64.94."""
+        result = health_score(self.build_violations(registry), method="risk_weighted")
+        assert result.score == 64.94  # 100/(1+54/100)
+
+    def test_unknown_method_rejected(self, registry: CheckRegistry):
+        """An unknown method is an error, not a silent baseline."""
+        with pytest.raises(ValueError, match="unknown health method"):
+            health_score([], method="vibes")
+
+    def test_baseline_carries_no_parameters(self, registry: CheckRegistry):
+        """weighted_linear needs no parameters beyond the profile."""
+        result = health_score([])
+        assert result.parameters is None

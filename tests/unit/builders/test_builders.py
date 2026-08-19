@@ -2,7 +2,6 @@
 Unit tests for builder modules.
 """
 
-
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.migration_builder import MigrationBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder

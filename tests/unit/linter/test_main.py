@@ -395,7 +395,6 @@ description = "Test extraction"
                 )
             ),
         ):
-
             mock_detect.return_value = PackageInfo(
                 name="test",
                 version="1.0.0",
@@ -417,7 +416,6 @@ description = "Test extraction"
         with patch("miri_py.linter.main.Path.is_dir", return_value=True), patch(
             "miri_py.linter.main.Path.exists", return_value=True
         ), patch.object(linter, "_discover_packages", return_value=[]):
-
             # Should raise ValueError when no packages found
             with pytest.raises(ValueError, match="No packages found"):
                 linter.validate_batch(Path("/empty/dir"))
@@ -430,10 +428,7 @@ description = "Test extraction"
             "miri_py.linter.main.Path.exists", return_value=True
         ), patch.object(
             linter, "_discover_packages", return_value=mock_packages
-        ), patch.object(
-            linter, "validate"
-        ) as mock_validate:
-
+        ), patch.object(linter, "validate") as mock_validate:
             # Mock validate to return different results
             mock_validate.side_effect = [
                 Mock(is_compliant=True),
@@ -525,9 +520,7 @@ description = "Test extraction"
             linter, "_is_installed_package", return_value=False
         ), patch.object(
             linter, "_is_development_source", return_value=True
-        ), patch.object(
-            linter, "_detect_source_info"
-        ) as mock_detect:
+        ), patch.object(linter, "_detect_source_info") as mock_detect:
             mock_detect.return_value = Mock(name="source_package", version="1.0.0")
 
             result = linter._detect_package_info(source_path)
@@ -669,7 +662,6 @@ description = "Test extraction"
         with patch.object(
             linter.rule_registry, "get_enabled_rules", return_value=[]
         ), patch.object(linter, "_execute_single_rule", return_value=[]):
-
             issues = linter._execute_rules(package_info)
 
             assert isinstance(issues, list)
@@ -707,10 +699,7 @@ description = "Test extraction"
             return_value=mock_rules,
         ), patch.object(
             linter_no_config.rule_registry, "register_rule"
-        ) as mock_register, patch(
-            "miri_py.linter.main.Path.exists", return_value=True
-        ):
-
+        ) as mock_register, patch("miri_py.linter.main.Path.exists", return_value=True):
             linter_no_config._load_built_in_rules()
 
             assert mock_register.call_count == 2
@@ -722,7 +711,6 @@ description = "Test extraction"
         with patch("miri_py.linter.main.Path.exists", return_value=False), patch(
             "miri_py.linter.main.logger.warning"
         ) as mock_warning:
-
             linter_no_config._load_built_in_rules()
 
             mock_warning.assert_called_with("Built-in rules directory not found")
@@ -736,7 +724,6 @@ description = "Test extraction"
         ), patch("miri_py.linter.main.Path.exists", return_value=True), patch(
             "miri_py.linter.main.logger.warning"
         ) as mock_warning:
-
             linter_no_config._load_built_in_rules()
 
             mock_warning.assert_called_with("Failed to load built-in rules: Test error")
