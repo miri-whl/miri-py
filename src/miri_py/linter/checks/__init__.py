@@ -20,10 +20,12 @@ from .scoring import (
     ConformanceScore,
     GradeBand,
     HealthScore,
+    SectionScore,
     TwoScoreResult,
     conformance_score,
     health_score,
     score,
+    section_scores,
 )
 
 __all__ = [
@@ -38,6 +40,7 @@ __all__ = [
     "HealthScore",
     "Level",
     "OutcomeStatus",
+    "SectionScore",
     "Severity",
     "SeveritySpec",
     "SkipReason",
@@ -47,4 +50,5 @@ __all__ = [
     "get_registry",
     "health_score",
     "score",
+    "section_scores",
 ]

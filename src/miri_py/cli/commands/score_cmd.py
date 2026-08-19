@@ -17,11 +17,17 @@ from ...linter.checks.constants import (
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHODS,
     HEALTH_PROFILES,
+    SECTION_TIER_BRONZE,
+    SECTION_TIER_CRITICAL,
+    SECTION_TIER_GOLD,
+    SECTION_TIER_PERFECT,
+    SECTION_TIER_SILVER,
 )
 from ...linter.checks.context import WheelContext
 from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
+from ...linter.checks.scoring import section_tier
 
 FORMAT_RICH: Final[str] = "rich"
 FORMAT_JSON: Final[str] = "json"
@@ -61,12 +67,13 @@ def _artifact_identity(wheel_path: Path) -> tuple:
     )
 
 
-def _render_summary(console: Console, report: dict) -> None:
+def _render_summary(console: Console, report: dict, registry: CheckRegistry) -> None:
     """Render the two-score summary panel.
 
     Args:
         console: The Rich console to print to.
         report: The lint-report-v1 document.
+        registry: The vendored definitions (names for the MUST failures).
     """
     conformance = report["scores"]["conformance"]
     health = report["scores"]["health"]
@@ -81,8 +88,10 @@ def _render_summary(console: Console, report: dict) -> None:
         f"({health['violation_count']} violation(s))",
     ]
     if conformance["must_failures"]:
-        lines.append(
-            f"[red]MUST failures:[/red] {', '.join(conformance['must_failures'])}"
+        lines.append("[red]MUST failures — non-conforming regardless of score:[/red]")
+        lines.extend(
+            f"  [red]•[/red] {check_id} — {registry.get(check_id).name}"
+            for check_id in conformance["must_failures"]
         )
     if conformance["forfeited"]:
         lines.append(
@@ -97,6 +106,52 @@ def _render_summary(console: Console, report: dict) -> None:
             border_style=band_style.split()[-1],
         )
     )
+
+
+_SECTION_BAR_WIDTH: Final[int] = 24
+
+# Five-tier section colors (UC Berkeley emergency palette): blue for a
+# perfect section, then green/yellow/orange/red down the band cutoffs.
+_SECTION_TIER_STYLES: Final[dict] = {
+    SECTION_TIER_PERFECT: "#6ab4fa",
+    SECTION_TIER_GOLD: "#01c761",
+    SECTION_TIER_SILVER: "#ffbd2d",
+    SECTION_TIER_BRONZE: "#ff911c",
+    SECTION_TIER_CRITICAL: "#ff4c40",
+}
+
+
+def _render_sections(console: Console, report: dict) -> None:
+    """Render the per-section score bars.
+
+    Args:
+        console: The Rich console to print to.
+        report: The lint-report-v1 document (its ``sections`` array).
+    """
+    sections = report.get("sections", [])
+    if not sections:
+        return
+    table = Table(
+        title="Section Scores",
+        show_header=True,
+        header_style="bold cyan",
+        expand=False,
+    )
+    table.add_column("Section")
+    table.add_column("Score", justify="right")
+    table.add_column("")
+    for section in sections:
+        possible = section["possible"]
+        percent = 100.0 if possible == 0 else 100.0 * section["earned"] / possible
+        style = _SECTION_TIER_STYLES[section_tier(percent)]
+        filled = round(_SECTION_BAR_WIDTH * percent / 100.0)
+        bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
+        table.add_row(
+            section["category"],
+            f"{section['earned']} / {section['possible']}",
+            f"[{style}]{bar}[/{style}]",
+        )
+    console.print(table)
 
 
 def _render_checks_table(
@@ -156,7 +211,8 @@ def _render_footer(console: Console, report: dict) -> None:
     console.print(
         f"[dim]Checklist {checklist['version']} @ "
         f"{checklist['checks_commit_sha'][:12]} · "
-        f"{report['linter']['name']} {report['linter']['version']}[/dim]"
+        f"{report['linter']['name']} {report['linter']['version']} · "
+        f"run {report['generated_at']}[/dim]"
     )
 
 
@@ -279,7 +335,8 @@ def score(
             click.echo(document)
     else:
         if not miri_ctx.quiet:
-            _render_summary(console, report)
+            _render_summary(console, report, registry)
+            _render_sections(console, report)
             _render_checks_table(console, registry, outcomes)
             _render_footer(console, report)
 

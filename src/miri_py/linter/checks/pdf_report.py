@@ -14,6 +14,7 @@ message, never a crash.
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 from importlib import resources
 from pathlib import Path
 from typing import Any, Final
@@ -21,6 +22,8 @@ from typing import Any, Final
 import jinja2
 
 from .registry import CheckRegistry
+from .report import docs_url_for
+from .scoring import section_tier
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
 TEMPLATE_DIR: Final[str] = "templates"
@@ -36,6 +39,23 @@ PDF_UNAVAILABLE_HINT: Final[str] = (
 
 class PdfRenderError(Exception):
     """PDF rendering is unavailable or failed."""
+
+
+def _generated_display(generated_at: str) -> str:
+    """Human-readable run timestamp for the report header.
+
+    Args:
+        generated_at: The report's ISO-8601 ``generated_at`` value.
+
+    Returns:
+        The timestamp as ``YYYY-MM-DD HH:MM UTC``, or the raw value when it
+        does not parse.
+    """
+    try:
+        moment = datetime.fromisoformat(generated_at)
+    except ValueError:
+        return generated_at
+    return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _logo_base64() -> str:
@@ -82,7 +102,8 @@ def _presentation_rows(
 
     Returns:
         (categories, failures): category-grouped row lists in checklist
-        order, and failed checks with their violations and suggested fixes.
+        order, and failed checks with their violations, rationale
+        (``why``), suggested fix, compliant target state, and docs link.
     """
     by_id = {entry["check_id"]: entry for entry in report["outcomes"]}
     categories: list = []
@@ -107,11 +128,40 @@ def _presentation_rows(
                 {
                     "check_id": definition.id,
                     "name": definition.name,
+                    "level": definition.level.value,
+                    "severity": definition.severity.default.value,
                     "violations": entry.get("violations", []),
+                    "why": definition.long_description,
                     "suggested_fix": definition.suggested_fix,
+                    "compliant": definition.examples.compliant,
+                    "docs_url": docs_url_for(definition.id),
                 }
             )
     return categories, failures
+
+
+def _section_bars(report: dict[str, Any]) -> list:
+    """Shape the report's section scores for the bar graph.
+
+    Args:
+        report: The lint-report-v1 document.
+
+    Returns:
+        One row per section with the earned percentage and five-tier color
+        class precomputed (a zero-possible section renders a full bar).
+    """
+    bars: list = []
+    for section in report.get("sections", []):
+        possible = section["possible"]
+        percent = 100.0 if possible == 0 else 100.0 * section["earned"] / possible
+        bars.append(
+            {
+                **section,
+                "percent": round(percent, 1),
+                "tier": section_tier(percent),
+            }
+        )
+    return bars
 
 
 def render_pdf(
@@ -133,10 +183,20 @@ def render_pdf(
     ).read_text()
     template = jinja2.Environment(autoescape=True).from_string(template_text)
     categories, failures = _presentation_rows(report, registry)
+    sections = _section_bars(report)
+    section_by_category = {section["category"]: section for section in sections}
+    must_failures = [
+        {"check_id": check_id, "name": registry.get(check_id).name}
+        for check_id in report["scores"]["conformance"]["must_failures"]
+    ]
     html = template.render(
         report=report,
         categories=categories,
         failures=failures,
+        sections=sections,
+        section_by_category=section_by_category,
+        must_failures=must_failures,
+        generated_display=_generated_display(report["generated_at"]),
         logo_base64=_logo_base64(),
     )
     from .chrome_pdf import ChromeNotFoundError, render_html_to_pdf

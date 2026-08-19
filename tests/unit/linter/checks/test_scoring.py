@@ -12,7 +12,9 @@ from miri_py.linter.checks import (
     conformance_score,
     health_score,
     score,
+    section_scores,
 )
+from miri_py.linter.checks.scoring import section_tier
 
 
 @pytest.fixture(scope="module")
@@ -280,3 +282,65 @@ class TestAnnexMethods:
         """weighted_linear needs no parameters beyond the profile."""
         result = health_score([])
         assert result.parameters is None
+
+
+@pytest.mark.unit
+class TestSectionScores:
+    """Per-category conformance breakdown mirrors the conformance rules."""
+
+    def test_sections_tile_the_checklist(self, registry: CheckRegistry):
+        """Possible points sum to 100 and every category appears once."""
+        outcomes = [CheckOutcome.passed(check) for check in registry.active()]
+        sections = section_scores(outcomes, registry)
+        assert sum(section.possible for section in sections) == 100
+        categories = [section.category for section in sections]
+        assert len(categories) == len(set(categories))
+
+    def test_earned_sums_to_raw_conformance_score(self, registry: CheckRegistry):
+        """Section earned values always reconcile with the raw score."""
+        outcomes = []
+        for index, check in enumerate(registry.active()):
+            if index % 3 == 0:
+                outcomes.append(
+                    CheckOutcome.failed(
+                        check, [Violation.for_check(check, "broken")]
+                    )
+                )
+            elif index % 3 == 1:
+                outcomes.append(
+                    CheckOutcome.skipped(check, SkipReason.NETWORK_UNAVAILABLE)
+                )
+            else:
+                outcomes.append(CheckOutcome.passed(check))
+        sections = section_scores(outcomes, registry)
+        conformance = conformance_score(outcomes, registry)
+        assert sum(section.earned for section in sections) == conformance.raw_score
+        assert sum(section.failed for section in sections) == 14
+        assert sum(section.skipped for section in sections) == 13
+
+    def test_condition_not_applicable_counts_as_earned(
+        self, registry: CheckRegistry
+    ):
+        """A non-forfeiting skip earns its category the full weight."""
+        active = registry.active()
+        outcomes = [CheckOutcome.passed(check) for check in active[1:]]
+        outcomes.insert(
+            0, CheckOutcome.skipped(active[0], SkipReason.CONDITION_NOT_APPLICABLE)
+        )
+        sections = section_scores(outcomes, registry)
+        assert all(section.earned == section.possible for section in sections)
+
+
+@pytest.mark.unit
+class TestSectionTier:
+    """The five-tier graph scale reuses the checklist band cutoffs."""
+
+    def test_tiers_follow_band_cutoffs(self):
+        """Blue only at 100%; then gold/silver/bronze/critical bands."""
+        assert section_tier(100.0) == "perfect"
+        assert section_tier(99.9) == "gold"
+        assert section_tier(90.0) == "gold"
+        assert section_tier(75.0) == "silver"
+        assert section_tier(50.0) == "bronze"
+        assert section_tier(49.9) == "critical"
+        assert section_tier(0.0) == "critical"

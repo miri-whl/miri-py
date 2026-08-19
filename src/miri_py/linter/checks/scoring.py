@@ -33,6 +33,11 @@ from .constants import (
     HEALTH_METHODS,
     HEALTH_PROFILES,
     MUST_FAILURE_SCORE_CAP,
+    SECTION_TIER_BRONZE,
+    SECTION_TIER_CRITICAL,
+    SECTION_TIER_GOLD,
+    SECTION_TIER_PERFECT,
+    SECTION_TIER_SILVER,
     SILVER_THRESHOLD,
 )
 from .findings import CheckOutcome, OutcomeStatus
@@ -114,6 +119,101 @@ class TwoScoreResult(BaseModel):
     health: HealthScore
     checklist_version: str
     checks_commit_sha: str
+
+
+class SectionScore(BaseModel):
+    """One checklist category's contribution to the conformance score.
+
+    Report data for the "how did each section do?" view: earned versus
+    possible conformance points per category, under exactly the same
+    counting rules as the conformance score (so section earned values always
+    sum to the raw conformance score, and possible values sum to 100).
+
+    Attributes:
+        category: The checklist category name (committee-owned).
+        earned: Conformance points earned by this category's checks.
+        possible: Sum of the category's active check weights.
+        passed: Number of checks counted at full weight.
+        failed: Number of failed checks.
+        skipped: Number of skipped checks that forfeited their weight.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    category: str
+    earned: int
+    possible: int
+    passed: int
+    failed: int
+    skipped: int
+
+
+def section_scores(
+    outcomes: list[CheckOutcome], registry: CheckRegistry
+) -> list[SectionScore]:
+    """Aggregate conformance points per checklist category.
+
+    Categories appear in checklist order (the order of the active
+    definitions). A conditional check whose trigger is absent counts as
+    passed at full weight here, mirroring :func:`conformance_score`.
+
+    Args:
+        outcomes: One outcome per active check.
+        registry: The vendored definitions supplying categories and weights.
+
+    Returns:
+        One entry per category, in checklist order.
+    """
+    by_id = {outcome.check_id: outcome for outcome in outcomes}
+    order: list[str] = []
+    tallies: dict[str, dict[str, int]] = {}
+    for definition in registry.active():
+        outcome = by_id.get(definition.id)
+        if outcome is None:
+            continue
+        if definition.category not in tallies:
+            order.append(definition.category)
+            tallies[definition.category] = {
+                "earned": 0,
+                "possible": 0,
+                "passed": 0,
+                "failed": 0,
+                "skipped": 0,
+            }
+        tally = tallies[definition.category]
+        tally["possible"] += definition.weight
+        if outcome.counts_full_weight:
+            tally["earned"] += definition.weight
+            tally["passed"] += 1
+        elif outcome.status is OutcomeStatus.FAILED:
+            tally["failed"] += 1
+        elif outcome.status is OutcomeStatus.SKIPPED:
+            tally["skipped"] += 1
+    return [SectionScore(category=category, **tallies[category]) for category in order]
+
+
+def section_tier(percent: float) -> str:
+    """Five-tier rating of a section's earned percentage, for report graphs.
+
+    Thresholds reuse the checklist's band cutoffs; a perfect section gets
+    its own top tier (rendered blue in the five-color palette, exactly like
+    a 25/25 category).
+
+    Args:
+        percent: The section's earned share of its possible points, 0-100.
+
+    Returns:
+        One of the SECTION_TIER_* names.
+    """
+    if percent >= 100.0:
+        return SECTION_TIER_PERFECT
+    if percent >= GOLD_THRESHOLD:
+        return SECTION_TIER_GOLD
+    if percent >= SILVER_THRESHOLD:
+        return SECTION_TIER_SILVER
+    if percent >= BRONZE_THRESHOLD:
+        return SECTION_TIER_BRONZE
+    return SECTION_TIER_CRITICAL
 
 
 def _band_for(score: int, is_conforming: bool) -> GradeBand:

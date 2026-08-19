@@ -114,6 +114,18 @@ class TestExamplesRunnable:
         assert outcome.population == 2
         assert "does_not_exist_xyz" in outcome.violations[0].message
 
+    def test_socket_subclassing_imports_survive(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """ssl subclasses socket.socket at import — the block must not break it."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/examples/uses_ssl.py"] = (
+            "import ssl\nprint(ssl.PROTOCOL_TLS_CLIENT)\n"
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-015"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
     def test_credential_examples_compile_only(
         self, tmp_path: Path, registry: CheckRegistry
     ):
@@ -127,10 +139,11 @@ class TestExamplesRunnable:
         assert outcome.status is OutcomeStatus.PASSED
 
     def test_network_is_blocked(self, tmp_path: Path, registry: CheckRegistry):
-        """An example opening a socket fails inside the sandbox."""
+        """An example dialing out fails inside the sandbox."""
         overrides = dict(EXECUTION_OVERRIDES)
         overrides["example_pkg/examples/phones_home.py"] = (
-            "import socket\nsocket.socket()\n"
+            "import socket\n"
+            "socket.create_connection(('example.com', 443), timeout=2)\n"
         )
         wheel = build_wheel(tmp_path, overrides)
         outcome = outcome_map_exec(wheel, registry)["MIRI-PY-015"]

@@ -17,10 +17,14 @@ from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from typing import Any, Final, Optional
 
-from .constants import DEFAULT_HEALTH_PROFILE
+from .constants import (
+    CHECK_DOCS_BASE_URL,
+    CHECK_DOCS_PAGE_SUFFIX,
+    DEFAULT_HEALTH_PROFILE,
+)
 from .findings import CheckOutcome
 from .registry import CheckRegistry
-from .scoring import score
+from .scoring import score, section_scores
 
 REPORT_VERSION: Final[str] = "1.0"
 LINTER_NAME: Final[str] = "miri-py"
@@ -37,6 +41,18 @@ def _linter_version() -> str:
         return importlib_metadata.version("miri-py")
     except importlib_metadata.PackageNotFoundError:
         return "unknown"
+
+
+def docs_url_for(check_id: str) -> str:
+    """Deep-explanation page URL for a check, by the docs-site convention.
+
+    Args:
+        check_id: A stable check ID (e.g. ``MIRI-PY-015``).
+
+    Returns:
+        The check's page URL under the MIRI docs site.
+    """
+    return f"{CHECK_DOCS_BASE_URL}{check_id.lower()}{CHECK_DOCS_PAGE_SUFFIX}"
 
 
 def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
@@ -115,6 +131,7 @@ def build_report(
             "version": result.checklist_version,
             "checks_commit_sha": result.checks_commit_sha,
             "content_sha256": registry.provenance.content_sha256,
+            "docs_base_url": CHECK_DOCS_BASE_URL,
         },
         "linter": {
             "name": LINTER_NAME,
@@ -142,5 +159,16 @@ def build_report(
                 ),
             },
         },
+        "sections": [
+            {
+                "category": section.category,
+                "earned": section.earned,
+                "possible": section.possible,
+                "passed": section.passed,
+                "failed": section.failed,
+                "skipped": section.skipped,
+            }
+            for section in section_scores(outcomes, registry)
+        ],
         "outcomes": [_serialize_outcome(outcome) for outcome in outcomes],
     }

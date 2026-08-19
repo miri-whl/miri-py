@@ -63,6 +63,23 @@ class TestPresentationRows:
         _categories, failures = _presentation_rows(report, registry)
         assert failures
         assert all(failure["suggested_fix"] for failure in failures)
+        assert all(failure["why"] for failure in failures)
+        assert all(failure["compliant"] for failure in failures)
+        assert all(
+            failure["docs_url"].endswith(f"{failure['check_id'].lower()}.html")
+            for failure in failures
+        )
+
+    def test_section_bars_precompute_percentages(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Bar rows mirror the report's sections with derived percentages."""
+        from miri_py.linter.checks.pdf_report import _section_bars
+
+        report = silver_report(tmp_path, registry)
+        bars = _section_bars(report)
+        assert len(bars) == len(report["sections"])
+        assert all(0.0 <= bar["percent"] <= 100.0 for bar in bars)
 
 
 @pytest.mark.unit

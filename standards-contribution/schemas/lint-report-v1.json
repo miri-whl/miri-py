@@ -67,6 +67,11 @@
           "description": "Content hash of the consumed check definitions, for verification independent of git.",
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "docs_base_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Base URL of the per-check documentation site; a check's page is <docs_base_url><check-id-lowercase>.html."
         }
       },
       "additionalProperties": false
@@ -113,6 +118,44 @@
       "type": "array",
       "items": {
         "$ref": "#/definitions/outcome"
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "Per-category conformance breakdown in checklist order; earned values sum to the raw conformance score, possible values sum to 100.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "earned",
+          "possible"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "earned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "possible": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     }
   },

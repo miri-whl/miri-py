@@ -21,7 +21,10 @@ from pydantic import BaseModel, ConfigDict
 DEFAULT_TIMEOUT_SECONDS: Final[float] = 20.0
 
 # Runs before any payload: put the extracted wheel first on sys.path and
-# disable network sockets so example code cannot reach out.
+# disable outbound network so example code cannot reach out. The socket
+# CLASS stays intact — ssl/urllib3 subclass socket.socket at import time,
+# so replacing the class with a function breaks innocent imports ("function()
+# argument 'code' must be code"). Blocking happens at the connection layer.
 _BOOTSTRAP: Final[str] = """
 import socket
 import sys
@@ -33,8 +36,11 @@ def _no_network(*_args, **_kwargs):
     raise OSError("network disabled in MIRI sandbox")
 
 
-socket.socket = _no_network
+socket.socket.connect = _no_network
+socket.socket.connect_ex = _no_network
+socket.socket.sendto = _no_network
 socket.create_connection = _no_network
+socket.getaddrinfo = _no_network
 
 _payload = sys.argv[2]
 _globals = {"__name__": "__miri_sandbox__"}

@@ -19,8 +19,8 @@ boxes ticked; WS1 fully done). Effort weights reflect that WS4's 40 checks are t
 | WS4 The 40 checks | 35% | 100% | ✅ Complete: all 40 bound; 034 via two-deep --previous-release chain; full-capability fixture 98 GOLD |
 | WS5 Report format + schemas + PDF | 12% | ~90% | 🔨 Schemas, report builder, `miri score` CLI (Rich/JSON/PDF), branded PDF done; remaining: submit schemas upstream |
 | WS6 Cleanup + PYX namespace | 8% | ~90% | 🔨 + dead-code audit: OpenAPI validator/generator (878 lines, zero refs) and stale self miri-metadata deleted; miri build was a THIRD coming-soon stub — real implementation wired (context fixed, build dep added), one-command build→enhance verified at 89 Silver; vulture caught --previous-release parsed-but-unwired (fixed + regression test). Legacy-pipeline removal deferred |
-| WS7 Report enrichment + check docs | follow-on | 0% | ⏳ Scheduled after WS1–6: upstream remediation/docs_url fields, standards GitHub Pages site, remediation cards in PDF/Rich/JSON (see §7) |
-| **Overall** | 100% | **~97%** | Engineering wrapped; remaining: parked upstream submissions (user's go), legacy-pipeline removal (user's call), WS7 reports (deferred) |
+| WS7 Report enrichment + check docs | follow-on | 60% | 🔨 Done from current YAML fields: section-score graph (Rich/PDF/JSON `sections`), violation cards with why/fix/target-state, docs links by URL convention (`docs_base_url` in report). Remaining: upstream `fix_example`/`docs_url` YAML fields, standards GitHub Pages site, code-level fix samples in cards (see §7) |
+| **Overall** | 100% | **~98%** | Engineering wrapped; remaining: parked upstream submissions (user's go), legacy-pipeline removal (user's call), WS7 YAML expansion (upstream-gated) |
 
 ## Overview
 

@@ -12,7 +12,7 @@ from miri_py.linter.checks import (
     SkipReason,
     Violation,
 )
-from miri_py.linter.checks.report import build_report
+from miri_py.linter.checks.report import build_report, docs_url_for
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 REPORT_SCHEMA = json.loads(
@@ -107,3 +107,27 @@ class TestReportConformance:
         )
         by_id = {entry["check_id"]: entry for entry in report["outcomes"]}
         assert by_id["MIRI-PY-024"]["skip_reason"] == "condition_not_applicable"
+
+
+@pytest.mark.unit
+class TestReportSections:
+    """The report carries the per-category score breakdown and docs links."""
+
+    def test_sections_reconcile_with_conformance(self, registry: CheckRegistry):
+        """Section earned/possible sums match raw score and 100."""
+        report = build_report(
+            worked_example_outcomes(registry), registry, "pkg", "1.0.0"
+        )
+        sections = report["sections"]
+        assert sum(section["possible"] for section in sections) == 100
+        earned = sum(section["earned"] for section in sections)
+        assert earned == report["scores"]["conformance"]["raw_score"]
+        jsonschema.validate(report, REPORT_SCHEMA)
+
+    def test_checklist_declares_docs_base_url(self, registry: CheckRegistry):
+        """Per-check docs URLs derive from the declared base URL."""
+        report = build_report(
+            worked_example_outcomes(registry), registry, "pkg", "1.0.0"
+        )
+        base = report["checklist"]["docs_base_url"]
+        assert docs_url_for("MIRI-PY-015") == f"{base}miri-py-015.html"
