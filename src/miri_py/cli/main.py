@@ -187,6 +187,7 @@ def register_commands() -> None:
         generate_cmd,
         init_cmd,
         lint_cmd,
+        mcp_cmd,
         score_cmd,
         update_cmd,
         upgrade_cmd,
@@ -219,6 +220,7 @@ def register_commands() -> None:
     miri.add_command(version_cmd.version)
     miri.add_command(update_cmd.check_update)
     miri.add_command(changelog_cmd.changelog)
+    miri.add_command(mcp_cmd.mcp)
 
 
 # Register commands when module is imported (for testing).

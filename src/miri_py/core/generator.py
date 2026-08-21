@@ -204,8 +204,11 @@ class MetadataGenerator:
             print(f"Failed to generate examples index: {e}")
             results["examples-index.json"] = False
 
-        # Generate API graph if requested
-        if include_api_graph:
+        # Generate API graph if requested — or if the project already
+        # ships one: an existing api-graph.json is part of the metadata
+        # set, and leaving it stale while the rest refreshes produces the
+        # cross-file stamp spread MIRI-PY-011 rejects.
+        if include_api_graph or (self.output_dir / "api-graph.json").exists():
             try:
                 self.generate_api_graph()
                 results["api-graph.json"] = True
