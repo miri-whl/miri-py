@@ -243,3 +243,8 @@ budget/
 # Editor working directories
 .cursor/
 scripts/generate_openapi_specs.py
+
+# Abandoned/duplicated standards proposals (live upstream as feedback);
+# the drafted wire-format schemas remain tracked for the report tests.
+standards-contribution/*
+!standards-contribution/schemas/

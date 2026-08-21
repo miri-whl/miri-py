@@ -164,7 +164,11 @@ def lint(
     show_suggestions: bool,
     external_tools: bool,
 ) -> bool:
-    """🔍 Validate package MIRI compliance and code quality.
+    """🔍 Validate package MIRI compliance and code quality. [DEPRECATED]
+
+    DEPRECATED: this is the legacy 6-layer engine, kept for compatibility.
+    It does not run the MIRI Standard checklist and its scores are not
+    conformance scores — use `miri score` for that.
 
     Performs comprehensive validation of Python packages against MIRI standards,
     including metadata validation, code quality checks, and compliance assessment.
@@ -199,6 +203,15 @@ def lint(
     # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
     if miri_ctx.json_output:
         selected = OutputFormat.JSON
+
+    # The 6-layer engine predates the MIRI Standard checklist and does not
+    # produce conformance scores. Deprecation goes to stderr so it can
+    # never corrupt a JSON payload (MIRI-CLI-011).
+    click.echo(
+        "warning: `miri lint` is the legacy pre-standard engine and is "
+        "deprecated; use `miri score` for MIRI Standard conformance.",
+        err=True,
+    )
 
     # Validate input path
     if not _is_valid_package_path(package_path):
