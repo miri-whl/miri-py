@@ -1,6 +1,7 @@
 """Execution-required checks (MIRI-PY-015, 035, 036, 040).
 
-These run wheel code in the subprocess sandbox and therefore execute only
+These run wheel code in a child process (NOT a security boundary; see
+subprocess_runner) and therefore execute only
 when the run has the ``execution`` capability; otherwise the runner skips
 them with ``execution_disabled`` per the committee's requirements field.
 """
@@ -17,7 +18,7 @@ from typing import Final
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition
-from ..sandbox import extract_wheel, run_in_sandbox
+from ..subprocess_runner import extract_wheel, run_untrusted_code
 from ._shared import _single_violation
 from .deprecation import _wheel_deprecation_markers
 
@@ -75,7 +76,7 @@ def _top_level_package(context: WheelContext) -> str | None:
 def check_examples_runnable(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-015: every example compiles and executes in the sandbox.
+    """MIRI-PY-015: every example compiles and executes in the child process.
 
     Credential-requiring examples are compile-checked but exempt from
     execution, per the check's wording.
@@ -94,7 +95,7 @@ def check_examples_runnable(
     if not examples:
         return _single_violation(definition, context, ["no examples to execute"])
     violations: list[Violation] = []
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         for member in examples:
             source = context.read_text(member) or ""
@@ -109,7 +110,7 @@ def check_examples_runnable(
                 continue
             if _CREDENTIAL_PATTERN.search(source):
                 continue  # external-credentials exemption: compile-only
-            result = run_in_sandbox(
+            result = run_untrusted_code(
                 f"import runpy; runpy.run_path({str(wheel_root / member)!r})",
                 wheel_root,
             )
@@ -198,9 +199,9 @@ for qualified in {targets!r}:
         silent.append([qualified, "no DeprecationWarning emitted"])
 print(json.dumps(silent))
 """
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_in_sandbox(payload, wheel_root)
+        result = run_untrusted_code(payload, wheel_root)
     if not result.ok:
         return _single_violation(
             definition,
@@ -256,9 +257,9 @@ else:
             problems.append(f"discovery call failed: {{exc}}")
 print(json.dumps(problems))
 """
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_in_sandbox(payload, wheel_root)
+        result = run_untrusted_code(payload, wheel_root)
     if not result.ok:
         return _single_violation(
             definition,
@@ -286,7 +287,7 @@ def check_graceful_degradation(
     package = _top_level_package(context)
     if package is None:
         return _single_violation(definition, context, ["no importable package found"])
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         for path in list(wheel_root.rglob(AGENT_METADATA_DIR)):
             if path.is_dir():
@@ -299,7 +300,7 @@ def check_graceful_degradation(
         for basename in _MIRI_DIST_INFO_FILES:
             for path in wheel_root.rglob(basename):
                 path.unlink(missing_ok=True)
-        result = run_in_sandbox(f"import {package}", wheel_root)
+        result = run_untrusted_code(f"import {package}", wheel_root)
     if not result.ok:
         detail = (
             result.stderr.strip().splitlines()[-1]

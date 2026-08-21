@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Final
 
@@ -260,8 +261,17 @@ def _render_footer(console: Console, report: dict) -> None:
     "--execute",
     is_flag=True,
     default=False,
-    help="Enable the execution capability: run examples, probe discovery "
-    "APIs, and test degradation in the subprocess sandbox.",
+    help="RUNS THE WHEEL'S CODE with your privileges, filesystem, and "
+    "environment in a child process — not a sandbox; the network block is "
+    "best-effort and bypassable. Use a disposable container for untrusted "
+    "wheels. Prompts for confirmation on a terminal (--yes skips).",
+)
+@click.option(
+    "--yes",
+    "assume_yes",
+    is_flag=True,
+    default=False,
+    help="Skip the --execute confirmation prompt (for scripts and CI).",
 )
 @click.option(
     "--output",
@@ -281,6 +291,7 @@ def score(
     previous_releases: tuple,
     network: bool,
     execute: bool,
+    assume_yes: bool,
     output: Path | None,
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
@@ -306,6 +317,24 @@ def score(
     selected = OutputFormat(output_format)
     if miri_ctx.json_output and selected is OutputFormat.RICH:
         selected = OutputFormat.JSON
+
+    # --execute runs the wheel's code with the caller's privileges; on a
+    # terminal that requires an explicit yes. Non-interactive runs proceed
+    # (CI opts in by passing the flag) but the warning still lands on
+    # stderr so it cannot corrupt a JSON payload.
+    if execute and not assume_yes:
+        warning = (
+            f"--execute will RUN CODE FROM {wheel_path.name} with your "
+            "privileges, filesystem, and environment. The network block is "
+            "best-effort and bypassable; use a disposable container for "
+            "untrusted wheels."
+        )
+        if sys.stdin.isatty():
+            click.echo(warning, err=True)
+            if not click.confirm("Execute the wheel's code?", err=True):
+                ctx.exit(2)
+        else:
+            click.echo(f"warning: {warning}", err=True)
 
     registry = get_registry()
     outcomes = run_checks(

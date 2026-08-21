@@ -79,6 +79,12 @@ document under `tasks/` (see existing phase docs for the format) written **befor
 - **No magic values**: string/numeric literals live as typed constants in `src/miri_py/constants/` (and
   `linter/constants/`), `SCREAMING_SNAKE_CASE` with semantic prefixes (`FIELD_*`, `ERROR_*`, `DEFAULT_*`,
   `MAX_*`), annotated `Final[...]`; fixed value sets use `StrEnum`. See `.cursor/rules/constants-governance.mdc`.
+- **Minimize `Any`; real types everywhere else**: structured data is a frozen Pydantic model (or frozen
+  dataclass), never a bare dict. When a consumer reads only part of a larger structure, model the slice it
+  reads (`extra="allow"` when unknown fields must pass through to output, default ignore otherwise) and
+  `model_validate` at the boundary. `dict[str, Any]` is legitimate only for true boundaries — wheel/metadata
+  JSON, index APIs, subprocess output — and `Model | dict[...]` unions appear only at the parse point.
+  See `.claude/skills/engineering-standards/docs/dict-boundaries.mdc`.
 - **Result-object pattern**: operations that can fail return dataclass results (`is_compliant`, `errors`,
   `warnings`, `suggestions`) rather than raising — the CLI layer formats them.
 - **CLI pattern**: one command per file in `cli/commands/`, `rich-click` decorators, shared context object

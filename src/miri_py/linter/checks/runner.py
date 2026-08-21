@@ -46,7 +46,8 @@ class LinterCapabilities(BaseModel):
     Attributes:
         network: Live external endpoints may be contacted.
         previous_release: The prior release's artifact/metadata is available.
-        execution: Artifact code may be executed (sandboxed).
+        execution: Artifact code may be executed (child process with the
+            caller's privileges — not a security boundary).
     """
 
     model_config = ConfigDict(frozen=True)

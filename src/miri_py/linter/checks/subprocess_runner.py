@@ -1,11 +1,12 @@
-"""Subprocess sandbox for execution-required checks.
+"""Subprocess runner for execution-required checks.
 
-Runs untrusted wheel code (examples, imports, discovery functions) in a child
-Python process with a hard timeout, a best-effort network block (socket
-creation is disabled before any target code runs), and the extracted wheel on
-``sys.path``. Isolation is process-level, not a security boundary — the
-linter's own environment provides the wheel's installed dependencies, which
-is what "executes in sandbox" needs for real wheels.
+Runs untrusted wheel code (examples, imports, discovery functions) in a
+child Python process with a hard timeout and the extracted wheel on
+``sys.path``. This is NOT a sandbox and NOT a security boundary: the child
+runs with the caller's full privileges, filesystem, and environment. The
+network block is best-effort and bypassable (it monkeypatches the Python
+socket layer; subprocesses and ctypes escape it). Score untrusted wheels
+inside a disposable container — the `--execute` flag says so too.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ sys.path.insert(0, sys.argv[1])
 
 
 def _no_network(*_args, **_kwargs):
-    raise OSError("network disabled in MIRI sandbox")
+    raise OSError("network disabled by miri (best-effort block)")
 
 
 socket.socket.connect = _no_network
@@ -43,13 +44,13 @@ socket.create_connection = _no_network
 socket.getaddrinfo = _no_network
 
 _payload = sys.argv[2]
-_globals = {"__name__": "__miri_sandbox__"}
-exec(compile(_payload, "<miri-sandbox>", "exec"), _globals)
+_globals = {"__name__": "__miri_exec__"}
+exec(compile(_payload, "<miri-exec>", "exec"), _globals)
 """
 
 
-class SandboxResult(BaseModel):
-    """Outcome of one sandboxed execution.
+class SubprocessResult(BaseModel):
+    """Outcome of one child-process execution.
 
     Attributes:
         returncode: The child process exit code; -1 on timeout.
@@ -76,7 +77,7 @@ class SandboxResult(BaseModel):
 
 
 def extract_wheel(wheel_path: Path, destination: Path) -> Path:
-    """Extract a wheel archive for sandboxed imports.
+    """Extract a wheel archive so the child process can import it.
 
     Args:
         wheel_path: The wheel to extract.
@@ -91,12 +92,15 @@ def extract_wheel(wheel_path: Path, destination: Path) -> Path:
     return destination
 
 
-def run_in_sandbox(
+def run_untrusted_code(
     payload: str,
     wheel_root: Path,
     timeout: float | None = None,
-) -> SandboxResult:
+) -> SubprocessResult:
     """Execute a Python payload with the extracted wheel importable.
+
+    The payload runs with the caller's privileges; see the module docstring
+    for what this does NOT protect against.
 
     Args:
         payload: Python source to execute in the child process.
@@ -116,15 +120,15 @@ def run_in_sandbox(
             cwd=wheel_root,
         )
     except subprocess.TimeoutExpired as exc:
-        return SandboxResult(
+        return SubprocessResult(
             returncode=-1,
             stdout=(exc.stdout or b"").decode("utf-8", "replace")
             if isinstance(exc.stdout, bytes)
             else (exc.stdout or ""),
-            stderr="sandbox timeout",
+            stderr="execution timeout",
             timed_out=True,
         )
-    return SandboxResult(
+    return SubprocessResult(
         returncode=completed.returncode,
         stdout=completed.stdout,
         stderr=completed.stderr,

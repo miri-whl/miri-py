@@ -4,14 +4,18 @@ These contact live endpoints and therefore run only when the linter has the
 ``network`` capability; otherwise the runner skips them with
 ``network_unavailable`` per the committee's requirements field.
 
-HTTP access goes through :func:`http_fetch` so tests can stub the wire; all
-requests carry a hard timeout and never follow more than a handful of
-redirects (urllib's default).
+HTTP access goes through :func:`http_fetch` so tests can stub the wire. The
+checks fetch package-declared URLs, so the fetcher is hardened against
+being used as an SSRF primitive: HTTPS only, hosts must resolve to public
+(global) addresses only, and every redirect target is re-validated under
+the same rules before it is followed. All requests carry a hard timeout.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -63,38 +67,134 @@ class FetchResult:
         self.body = body
 
 
+class UnsafeFetchUrl(Exception):
+    """A URL failed the fetcher's SSRF safety rules."""
+
+
+def _resolve_addresses(host: str) -> list[str]:
+    """Resolve a hostname to its addresses (test seam).
+
+    Args:
+        host: The hostname to resolve.
+
+    Returns:
+        All resolved IP address strings.
+
+    Raises:
+        OSError: When the name does not resolve.
+    """
+    return [str(entry[4][0]) for entry in socket.getaddrinfo(host, None)]
+
+
+def _unsafe_url_reason(url: str) -> str | None:
+    """Why a URL must not be fetched, or None when it is safe.
+
+    Package-declared URLs are attacker-controlled input; this enforces
+    HTTPS and public (global) destination addresses so the linter cannot
+    be steered at loopback, RFC 1918, link-local, or cloud-metadata
+    endpoints. Resolution is checked up front — a best-effort defense; a
+    DNS answer that changes between this check and the connection (DNS
+    rebinding) is out of scope for a lint tool and is why `--network`
+    stays off by default.
+
+    Args:
+        url: The candidate URL.
+
+    Returns:
+        A human-readable refusal reason, or None when the URL is fetchable.
+    """
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https":
+        return f"scheme {parsed.scheme!r} refused (security URLs must be https)"
+    if not parsed.hostname:
+        return "URL has no host"
+    try:
+        addresses = _resolve_addresses(parsed.hostname)
+    except OSError:
+        return f"host {parsed.hostname!r} does not resolve"
+    if not addresses:
+        return f"host {parsed.hostname!r} does not resolve"
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return f"host {parsed.hostname!r} resolved to unparsable {address!r}"
+        if not ip.is_global:
+            return (
+                f"host {parsed.hostname!r} resolves to non-public address "
+                f"{address} (private/loopback/link-local/metadata ranges "
+                "are refused)"
+            )
+    return None
+
+
+class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirect handler that re-validates every target before following.
+
+    A public https URL 302-ing into internal http (or a private address)
+    is the classic SSRF laundering move; each hop must independently pass
+    the same rules as the original URL.
+    """
+
+    def redirect_request(  # noqa: ANN001 — urllib's untyped override contract
+        self, req, fp, code, msg, headers, newurl
+    ) -> urllib.request.Request | None:
+        """Validate the redirect target, then defer to urllib.
+
+        Args:
+            req: The original request.
+            fp: The response file object.
+            code: The HTTP redirect status.
+            msg: The HTTP status message.
+            headers: The response headers.
+            newurl: The redirect target.
+
+        Returns:
+            The follow-up request urllib should issue.
+
+        Raises:
+            UnsafeFetchUrl: When the target fails the safety rules.
+        """
+        reason = _unsafe_url_reason(newurl)
+        if reason is not None:
+            raise UnsafeFetchUrl(f"redirect to {newurl!r} refused: {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER: Final[urllib.request.OpenerDirector] = urllib.request.build_opener(
+    _ValidatedRedirectHandler
+)
+
+
 def http_fetch(url: str, accept: str | None = None) -> FetchResult:
-    """Fetch a URL with a hard timeout.
+    """Fetch a URL with a hard timeout and SSRF safety rules.
 
     Tests monkeypatch this single seam; implementations never touch urllib
-    directly.
+    directly. HTTPS only; hosts must resolve to public addresses; redirect
+    targets are re-validated per hop.
 
     Args:
         url: The URL to GET.
         accept: Optional Accept header (e.g. the PEP 691 JSON content type).
 
     Returns:
-        The status/body pair; failures yield status 0 (network error) or the
-        HTTP error status.
+        The status/body pair; refusals and failures yield status 0, HTTP
+        errors their status.
     """
-    scheme = urllib.parse.urlparse(url).scheme
-    if scheme not in ("http", "https"):
-        # Metadata-supplied URLs must never open local files or custom schemes.
+    if _unsafe_url_reason(url) is not None:
         return FetchResult(0, "")
     headers = {"User-Agent": USER_AGENT}
     if accept:
         headers["Accept"] = accept
     request = urllib.request.Request(url, headers=headers)  # noqa: S310
     try:
-        with urllib.request.urlopen(  # noqa: S310 — scheme validated above
-            request, timeout=HTTP_TIMEOUT_SECONDS
-        ) as response:
+        with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             return FetchResult(
                 response.status, response.read(65536).decode("utf-8", "replace")
             )
     except urllib.error.HTTPError as exc:
         return FetchResult(exc.code, "")
-    except (urllib.error.URLError, OSError, ValueError):
+    except (UnsafeFetchUrl, urllib.error.URLError, OSError, ValueError):
         return FetchResult(0, "")
 
 
