@@ -9,7 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 if TYPE_CHECKING:
     from ..scoring import ViolationCount
@@ -263,6 +263,50 @@ class QualityAssessmentResult(ValidationResult):
         )
 
 
+class BanditSeverity(StrEnum):
+    """Bandit's closed severity vocabulary (lowercased)."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    UNDEFINED = "undefined"
+
+
+class BanditIssue(BaseModel):
+    """One bandit finding, parsed from the tool's JSON output.
+
+    Attributes:
+        filename: File the issue was found in.
+        line_number: 1-indexed line of the finding.
+        test_name: Bandit test that fired (e.g. ``try_except_pass``).
+        issue_severity: Bandit severity, normalized to the closed set.
+        issue_text: Bandit's human-readable description.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    filename: str = Field(default="")
+    line_number: int = Field(default=0, ge=0)
+    test_name: str = Field(default="")
+    issue_severity: BanditSeverity = Field(default=BanditSeverity.UNDEFINED)
+    issue_text: str = Field(default="")
+
+    @field_validator("issue_severity", mode="before")
+    @classmethod
+    def _normalize_severity(cls, value: object) -> object:
+        """Map unknown or empty tool severities to UNDEFINED.
+
+        Args:
+            value: The raw severity from bandit's JSON output.
+
+        Returns:
+            A member value of BanditSeverity.
+        """
+        if isinstance(value, str) and value.lower() in set(BanditSeverity):
+            return value.lower()
+        return BanditSeverity.UNDEFINED
+
+
 class SecurityAssessment(BaseModel):
     """Security assessment results."""
 
@@ -272,7 +316,7 @@ class SecurityAssessment(BaseModel):
     security_score: float = Field(
         100.0, ge=0, le=100, description="Security score (higher is better)"
     )
-    bandit_issues: list[str] = Field(
+    bandit_issues: list[BanditIssue] = Field(
         default_factory=list, description="Bandit security issues"
     )
     dependency_vulnerabilities: list[str] = Field(

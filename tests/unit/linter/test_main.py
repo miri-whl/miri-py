@@ -681,16 +681,30 @@ description = "Test extraction"
             assert isinstance(issues, list)
 
     @pytest.mark.slow
-    def test_validate_directory_method(self, linter: MIRILinter):
-        """Test validate_directory method."""
-        # Use a real existing directory
-        test_dir = Path("/tmp")
+    def test_validate_directory_method(self, linter: MIRILinter, tmp_path: Path):
+        """Test validate_directory method.
 
-        # Test that function returns a LinterReport
-        result = linter.validate_directory(test_dir)
+        The fixture deliberately contains a bandit-findable pattern
+        (B110, try/except/pass) so that when bandit is installed its raw
+        JSON output flows through the typed SecurityAssessment boundary —
+        the exact path that broke in CI while staying invisible on
+        machines without bandit on PATH.
+        """
+        package_dir = tmp_path / "pkg"
+        package_dir.mkdir()
+        (package_dir / "module.py").write_text(
+            "def load() -> None:\n"
+            "    try:\n"
+            "        pass\n"
+            "    except Exception:\n"
+            "        pass\n",
+            encoding="utf-8",
+        )
 
-        assert hasattr(result, "is_valid")
-        assert hasattr(result, "compliance_level")
+        result = linter.validate_directory(package_dir)
+
+        assert isinstance(result.is_valid, bool)
+        assert result.compliance_level is not None
 
     def test_validate_wheel_method(self, linter: MIRILinter):
         """Test validate_wheel method."""
