@@ -6,7 +6,6 @@ to the MIRI Linter rule set schema.
 
 import sys
 from pathlib import Path
-from typing import Optional
 
 import rich_click as click
 from rich.console import Console
@@ -30,7 +29,7 @@ from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 @click.pass_context
 def validate_rules(
     ctx: click.Context,
-    rules_path: Optional[Path],
+    rules_path: Path | None,
     schema_version: bool,
     quiet: bool,
     verbose: bool,

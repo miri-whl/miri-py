@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import resources
 from typing import Any, Final
 
@@ -145,7 +145,7 @@ class LifecycleBuilder:
         document: dict[str, Any] = {
             "$schema": "https://miri-standard.org/schemas/lifecycle-v1.json",
             "miri_lifecycle_version": MIRI_LIFECYCLE_VERSION,
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "identity": identity,
             "advisory_sources": advisory_sources,
             "update_check": update_check,

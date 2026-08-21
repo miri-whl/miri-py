@@ -8,7 +8,6 @@ PEP standards, severity levels, and violation types.
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Dict, List, Optional
 
 from ..models.results import LinterReport
 
@@ -60,12 +59,12 @@ class ViolationItem:
     """Individual violation with categorization."""
 
     message: str
-    code: Optional[str] = None
+    code: str | None = None
     category: ViolationCategory = ViolationCategory.GENERAL_OTHER
-    pep_number: Optional[str] = None
+    pep_number: str | None = None
     severity: str = "error"  # error, warning, info
     layer: str = "unknown"  # standard, miri, quality, practices
-    suggestion: Optional[str] = None
+    suggestion: str | None = None
 
 
 @dataclass
@@ -76,7 +75,7 @@ class CategoryStats:
     total_count: int = 0
     error_count: int = 0
     warning_count: int = 0
-    violations: List[ViolationItem] = field(default_factory=list)
+    violations: list[ViolationItem] = field(default_factory=list)
 
     @property
     def display_name(self) -> str:
@@ -117,27 +116,27 @@ class ViolationBreakdown:
     """Complete breakdown of violations by various dimensions."""
 
     # By category
-    by_category: Dict[ViolationCategory, CategoryStats] = field(default_factory=dict)
+    by_category: dict[ViolationCategory, CategoryStats] = field(default_factory=dict)
 
     # By PEP
-    by_pep: Dict[str, List[ViolationItem]] = field(default_factory=dict)
+    by_pep: dict[str, list[ViolationItem]] = field(default_factory=dict)
 
     # By severity
-    by_severity: Dict[str, List[ViolationItem]] = field(default_factory=dict)
+    by_severity: dict[str, list[ViolationItem]] = field(default_factory=dict)
 
     # By layer
-    by_layer: Dict[str, List[ViolationItem]] = field(default_factory=dict)
+    by_layer: dict[str, list[ViolationItem]] = field(default_factory=dict)
 
     # Summary stats
     total_violations: int = 0
     total_errors: int = 0
     total_warnings: int = 0
 
-    def get_pep_summary(self) -> Dict[str, int]:
+    def get_pep_summary(self) -> dict[str, int]:
         """Get summary of violations by PEP number."""
         return {pep: len(violations) for pep, violations in self.by_pep.items()}
 
-    def get_category_summary(self) -> Dict[str, int]:
+    def get_category_summary(self) -> dict[str, int]:
         """Get summary of violations by category."""
         return {
             stats.display_name: stats.total_count
@@ -145,7 +144,7 @@ class ViolationBreakdown:
             if stats.total_count > 0
         }
 
-    def get_top_categories(self, limit: int = 5) -> List[CategoryStats]:
+    def get_top_categories(self, limit: int = 5) -> list[CategoryStats]:
         """Get top violation categories by count."""
         return sorted(
             [stats for stats in self.by_category.values() if stats.total_count > 0],
@@ -185,7 +184,7 @@ class ViolationAnalyzer:
 
         return breakdown
 
-    def _collect_violations(self, report: LinterReport) -> List[ViolationItem]:
+    def _collect_violations(self, report: LinterReport) -> list[ViolationItem]:
         """Collect all violations from the report."""
         violations = []
 
@@ -250,7 +249,7 @@ class ViolationAnalyzer:
         # Extract PEP number if applicable
         violation.pep_number = self._extract_pep_number(message_lower, violation.code)
 
-    def _match_category(self, message: str, code: Optional[str]) -> ViolationCategory:
+    def _match_category(self, message: str, code: str | None) -> ViolationCategory:
         """Match violation to category based on message and code."""
 
         # Check code-based patterns first
@@ -266,7 +265,7 @@ class ViolationAnalyzer:
 
         return ViolationCategory.GENERAL_OTHER
 
-    def _extract_pep_number(self, message: str, code: Optional[str]) -> Optional[str]:
+    def _extract_pep_number(self, message: str, code: str | None) -> str | None:
         """Extract PEP number from violation."""
 
         # Check code first
@@ -283,7 +282,7 @@ class ViolationAnalyzer:
         return None
 
     def _build_breakdown(
-        self, violations: List[ViolationItem], breakdown: ViolationBreakdown
+        self, violations: list[ViolationItem], breakdown: ViolationBreakdown
     ) -> None:
         """Build the complete breakdown structure."""
 
@@ -325,7 +324,7 @@ class ViolationAnalyzer:
                 breakdown.by_layer[violation.layer] = []
             breakdown.by_layer[violation.layer].append(violation)
 
-    def _build_category_patterns(self) -> Dict[ViolationCategory, Dict[str, List[str]]]:
+    def _build_category_patterns(self) -> dict[ViolationCategory, dict[str, list[str]]]:
         """Build patterns for categorizing violations."""
         return {
             # PEP Standards
@@ -457,7 +456,7 @@ class ViolationAnalyzer:
             },
         }
 
-    def _build_pep_patterns(self) -> Dict[str, List[str]]:
+    def _build_pep_patterns(self) -> dict[str, list[str]]:
         """Build patterns for extracting PEP numbers."""
         return {
             "PEP 427": ["PEP427", "WHEEL"],

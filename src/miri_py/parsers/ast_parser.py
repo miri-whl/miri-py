@@ -7,7 +7,7 @@ class hierarchies, function signatures, import dependencies, and code complexity
 
 import ast
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from ..core.models import CodeComplexity
 
@@ -34,10 +34,10 @@ class MiriASTParser:
         """
         self.include_private = include_private
         self.analyze_complexity = analyze_complexity
-        self._current_file: Optional[Path] = None
-        self._current_module: Optional[str] = None
+        self._current_file: Path | None = None
+        self._current_module: str | None = None
 
-    def analyze_file(self, file_path: Path) -> Dict[str, Any]:
+    def analyze_file(self, file_path: Path) -> dict[str, Any]:
         """Analyze a Python file using comprehensive AST analysis.
 
         Args:
@@ -57,7 +57,7 @@ class MiriASTParser:
             tree = ast.parse(content, filename=str(file_path))
 
             # Initialize comprehensive analysis structure
-            analysis: Dict[str, Any] = {
+            analysis: dict[str, Any] = {
                 "file_info": {
                     "path": str(file_path),
                     "module": self._current_module,
@@ -118,7 +118,7 @@ class MiriASTParser:
 
     def analyze_directory(
         self, directory_path: Path, pattern: str = "*.py"
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Analyze all Python files in a directory.
 
         Args:
@@ -164,7 +164,7 @@ class MiriASTParser:
             return file_path.parent.name
         return file_path.stem
 
-    def _analyze_top_level_node(self, node: ast.AST, analysis: Dict[str, Any]) -> None:
+    def _analyze_top_level_node(self, node: ast.AST, analysis: dict[str, Any]) -> None:
         """Analyze a top-level AST node and update analysis."""
         if isinstance(node, ast.ClassDef):
             if self.include_private or not node.name.startswith("_"):
@@ -190,7 +190,7 @@ class MiriASTParser:
                 for decorator in node.decorator_list:
                     analysis["decorators_used"].add(self._get_name(decorator))
 
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+        elif isinstance(node, ast.Import | ast.ImportFrom):
             import_info = self._analyze_import(node)
             import_category = self._categorize_import(import_info)
             analysis["imports"][import_category].append(import_info)
@@ -201,7 +201,7 @@ class MiriASTParser:
         elif isinstance(node, ast.AnnAssign):
             self._analyze_annotated_assignment(node, analysis)
 
-    def _categorize_import(self, import_info: Dict[str, Any]) -> str:
+    def _categorize_import(self, import_info: dict[str, Any]) -> str:
         """Categorize an import as standard library, third party, local, or relative."""
         if import_info["type"] == "from_import" and import_info.get("level", 0) > 0:
             return "relative"
@@ -330,7 +330,7 @@ class MiriASTParser:
 
         return top_level in stdlib_modules
 
-    def _analyze_assignment(self, node: ast.Assign, analysis: Dict[str, Any]) -> None:
+    def _analyze_assignment(self, node: ast.Assign, analysis: dict[str, Any]) -> None:
         """Analyze a variable assignment."""
         for target in node.targets:
             if isinstance(target, ast.Name):
@@ -344,7 +344,7 @@ class MiriASTParser:
                     analysis["global_variables"][name] = value_info
 
     def _analyze_annotated_assignment(
-        self, node: ast.AnnAssign, analysis: Dict[str, Any]
+        self, node: ast.AnnAssign, analysis: dict[str, Any]
     ) -> None:
         """Analyze an annotated variable assignment."""
         if isinstance(node.target, ast.Name):
@@ -360,7 +360,7 @@ class MiriASTParser:
             else:
                 analysis["global_variables"][name] = value_info
 
-    def _analyze_value(self, node: ast.AST) -> Dict[str, Any]:
+    def _analyze_value(self, node: ast.AST) -> dict[str, Any]:
         """Analyze a value node and extract information."""
         if isinstance(node, ast.Constant):
             return {
@@ -410,7 +410,7 @@ class MiriASTParser:
             },
         )
 
-    def _determine_api_surface(self, analysis: Dict[str, Any]) -> None:
+    def _determine_api_surface(self, analysis: dict[str, Any]) -> None:
         """Determine the public API surface of the module."""
         # Public classes (not starting with _)
         for class_name in analysis["classes"]:
@@ -429,9 +429,9 @@ class MiriASTParser:
                 # Would need more sophisticated analysis to extract __all__ contents
                 analysis["api_surface"]["has_all_definition"] = True
 
-    def _analyze_class(self, node: ast.ClassDef) -> Dict[str, Any]:
+    def _analyze_class(self, node: ast.ClassDef) -> dict[str, Any]:
         """Analyze a class AST node with comprehensive information."""
-        class_info: Dict[str, Any] = {
+        class_info: dict[str, Any] = {
             "name": node.name,
             "docstring": ast.get_docstring(node),
             "line_number": node.lineno,
@@ -486,9 +486,9 @@ class MiriASTParser:
 
         return class_info
 
-    def _analyze_function(self, node: ast.FunctionDef) -> Dict[str, Any]:
+    def _analyze_function(self, node: ast.FunctionDef) -> dict[str, Any]:
         """Analyze a function AST node with comprehensive signature information."""
-        func_info: Dict[str, Any] = {
+        func_info: dict[str, Any] = {
             "name": node.name,
             "docstring": ast.get_docstring(node),
             "line_number": node.lineno,
@@ -583,7 +583,7 @@ class MiriASTParser:
 
         return func_info
 
-    def _analyze_method(self, node: ast.FunctionDef) -> Dict[str, Any]:
+    def _analyze_method(self, node: ast.FunctionDef) -> dict[str, Any]:
         """Analyze a method (function inside a class)."""
         method_info = self._analyze_function(node)
         method_info["is_method"] = True
@@ -602,22 +602,22 @@ class MiriASTParser:
 
         return method_info
 
-    def _analyze_async_function(self, node: ast.AsyncFunctionDef) -> Dict[str, Any]:
+    def _analyze_async_function(self, node: ast.AsyncFunctionDef) -> dict[str, Any]:
         """Analyze an async function."""
         # Convert to regular function analysis and mark as async
         func_info = self._analyze_function_base(node)
         func_info["is_async"] = True
         return func_info
 
-    def _analyze_async_method(self, node: ast.AsyncFunctionDef) -> Dict[str, Any]:
+    def _analyze_async_method(self, node: ast.AsyncFunctionDef) -> dict[str, Any]:
         """Analyze an async method."""
         method_info = self._analyze_async_function(node)
         method_info["is_method"] = True
         return method_info
 
     def _analyze_function_base(
-        self, node: Union[ast.FunctionDef, ast.AsyncFunctionDef]
-    ) -> Dict[str, Any]:
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> dict[str, Any]:
         """Base function analysis for both sync and async functions."""
         return {
             "name": node.name,
@@ -632,7 +632,7 @@ class MiriASTParser:
             "complexity": self._calculate_function_complexity(node),
         }
 
-    def _analyze_parameters(self, args: ast.arguments) -> List[Dict[str, Any]]:
+    def _analyze_parameters(self, args: ast.arguments) -> list[dict[str, Any]]:
         """Analyze function parameters comprehensively."""
         parameters = []
 
@@ -663,7 +663,7 @@ class MiriASTParser:
     # Add essential helper methods
     def _has_decorator(
         self,
-        node: Union[ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef],
+        node: ast.FunctionDef | ast.ClassDef | ast.AsyncFunctionDef,
         decorator_name: str,
     ) -> bool:
         """Check if a node has a specific decorator."""
@@ -682,25 +682,25 @@ class MiriASTParser:
 
         # Check for abstractmethod decorators
         for item in node.body:
-            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
                 if self._has_decorator(item, "abstractmethod"):
                     return True
 
         return False
 
-    def _get_metaclass(self, node: ast.ClassDef) -> Optional[str]:
+    def _get_metaclass(self, node: ast.ClassDef) -> str | None:
         """Extract metaclass from class definition."""
         for keyword in node.keywords:
             if keyword.arg == "metaclass":
                 return self._get_name(keyword.value)
         return None
 
-    def _get_type_parameters(self, node: ast.ClassDef) -> List[str]:
+    def _get_type_parameters(self, node: ast.ClassDef) -> list[str]:
         """Extract type parameters from generic classes (Python 3.12+)."""
         # This would need Python 3.12+ AST support
         return []
 
-    def _analyze_method_resolution_order(self, node: ast.ClassDef) -> List[str]:
+    def _analyze_method_resolution_order(self, node: ast.ClassDef) -> list[str]:
         """Analyze method resolution order (simplified)."""
         mro = [node.name]
         for base in node.bases:
@@ -712,12 +712,12 @@ class MiriASTParser:
     def _is_generator_function(self, node: ast.FunctionDef) -> bool:
         """Check if function is a generator (contains yield)."""
         for child in ast.walk(node):
-            if isinstance(child, (ast.Yield, ast.YieldFrom)):
+            if isinstance(child, ast.Yield | ast.YieldFrom):
                 return True
         return False
 
     def _calculate_function_complexity(
-        self, node: Union[ast.FunctionDef, ast.AsyncFunctionDef]
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef
     ) -> int:
         """Calculate cyclomatic complexity of a function."""
         complexity = 1  # Base complexity
@@ -725,23 +725,19 @@ class MiriASTParser:
         for child in ast.walk(node):
             if isinstance(
                 child,
-                (
-                    ast.If,
-                    ast.While,
-                    ast.For,
-                    ast.AsyncFor,
-                    ast.ExceptHandler,
-                    ast.And,
-                    ast.Or,
-                ),
+                ast.If
+                | ast.While
+                | ast.For
+                | ast.AsyncFor
+                | ast.ExceptHandler
+                | ast.And
+                | ast.Or,
             ):
                 complexity += 1
 
         return complexity
 
-    def _analyze_import(
-        self, node: Union[ast.Import, ast.ImportFrom]
-    ) -> Dict[str, Any]:
+    def _analyze_import(self, node: ast.Import | ast.ImportFrom) -> dict[str, Any]:
         """Analyze an import statement."""
         if isinstance(node, ast.Import):
             return {"type": "import", "names": [alias.name for alias in node.names]}
@@ -808,7 +804,7 @@ class ComplexityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def _visit_function_like(
-        self, node: Union[ast.FunctionDef, ast.AsyncFunctionDef]
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef
     ) -> None:
         """Visit function-like nodes and calculate complexity."""
         # Increase depth for function body

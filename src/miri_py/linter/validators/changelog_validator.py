@@ -9,7 +9,6 @@ This module implements comprehensive changelog validation including:
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -34,8 +33,8 @@ class VersionEntry(BaseModel):
     """Information about a changelog version entry."""
 
     version: str = Field(..., description="Version number")
-    date: Optional[str] = Field(None, description="Release date")
-    changes: Dict[str, List[str]] = Field(
+    date: str | None = Field(None, description="Release date")
+    changes: dict[str, list[str]] = Field(
         default_factory=dict, description="Changes by category"
     )
     has_breaking_changes: bool = Field(False, description="Contains breaking changes")
@@ -110,25 +109,25 @@ class BreakingChangeIssue(BaseModel):
 class ChangelogValidationResult(ValidationResult):
     """Results from changelog validation."""
 
-    changelog_files: List[ChangelogFile] = Field(
+    changelog_files: list[ChangelogFile] = Field(
         default_factory=list, description="Found changelog files"
     )
-    version_entries: List[VersionEntry] = Field(
+    version_entries: list[VersionEntry] = Field(
         default_factory=list, description="Parsed version entries"
     )
-    quality_metrics: Optional[QualityMetrics] = Field(
+    quality_metrics: QualityMetrics | None = Field(
         None, description="Content quality assessment"
     )
-    miri_upgrade_analysis: Optional[MIRIUpgradeAnalysis] = Field(
+    miri_upgrade_analysis: MIRIUpgradeAnalysis | None = Field(
         None, description="MIRI upgrade analysis"
     )
-    breaking_change_issues: List[BreakingChangeIssue] = Field(
+    breaking_change_issues: list[BreakingChangeIssue] = Field(
         default_factory=list, description="Breaking change issues"
     )
     version_consistency_score: float = Field(
         0.0, description="Version consistency score (0-100)"
     )
-    tool_integration_detected: Dict[str, bool] = Field(
+    tool_integration_detected: dict[str, bool] = Field(
         default_factory=dict, description="Detected changelog tools"
     )
 
@@ -152,7 +151,7 @@ class ChangelogDetector:
         "CHANGES.rst",
     ]
 
-    def find_changelog_files(self, package_path: Path) -> List[ChangelogFile]:
+    def find_changelog_files(self, package_path: Path) -> list[ChangelogFile]:
         """Find all potential changelog files in the package.
 
         Args:
@@ -266,7 +265,7 @@ class KeepChangelogValidator:
 
         return result
 
-    def _parse_version_entries(self, content: str) -> List[VersionEntry]:
+    def _parse_version_entries(self, content: str) -> list[VersionEntry]:
         """Parse version entries from changelog content.
 
         Args:
@@ -346,7 +345,7 @@ class VersionConsistencyValidator:
         "docs/conf.py",
     ]
 
-    def extract_versions(self, package_path: Path) -> Dict[str, str]:
+    def extract_versions(self, package_path: Path) -> dict[str, str]:
         """Extract version strings from all common locations.
 
         Args:
@@ -369,7 +368,7 @@ class VersionConsistencyValidator:
 
         return versions
 
-    def _extract_version_from_file(self, file_path: Path) -> Optional[str]:
+    def _extract_version_from_file(self, file_path: Path) -> str | None:
         """Extract version string from a specific file.
 
         Args:
@@ -412,7 +411,7 @@ class VersionConsistencyValidator:
         return None
 
     def validate_consistency(
-        self, versions: Dict[str, str]
+        self, versions: dict[str, str]
     ) -> ChangelogValidationResult:
         """Validate all versions are consistent.
 
@@ -463,7 +462,7 @@ class ChangelogQualityAnalyzer:
     """Analyzes changelog content quality with MIRI-specific requirements."""
 
     def assess_entry_completeness(
-        self, version_entries: List[VersionEntry]
+        self, version_entries: list[VersionEntry]
     ) -> QualityMetrics:
         """Assess quality of changelog version entries.
 
@@ -653,7 +652,7 @@ class ChangelogValidator(BaseValidator):
 
         return result
 
-    def _detect_changelog_tools(self, package_path: Path) -> Dict[str, bool]:
+    def _detect_changelog_tools(self, package_path: Path) -> dict[str, bool]:
         """Detect changelog management tools in the project.
 
         Args:

@@ -1,7 +1,6 @@
 """MIRI quality-report command - Generate comprehensive quality reports."""
 
 from pathlib import Path
-from typing import Optional
 
 import click
 from rich.panel import Panel
@@ -17,8 +16,8 @@ def quality_report(
     ctx: click.Context,
     results_dir: Path,
     format: str,
-    output: Optional[Path],
-    compare_versions: Optional[str],
+    output: Path | None,
+    compare_versions: str | None,
 ) -> bool:
     """📊 Generate comprehensive quality reports from analysis results.
 

@@ -7,7 +7,6 @@ error reporting, version management, and integration with Pydantic models.
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Set
 
 try:
     from jsonschema import Draft7Validator
@@ -46,7 +45,7 @@ class SchemaLoader:
         MIRI_API_GRAPH_FILE: "api-graph-v1.json",
     }
 
-    def __init__(self, schemas_dir: Optional[Path] = None) -> None:
+    def __init__(self, schemas_dir: Path | None = None) -> None:
         """Initialize schema loader.
 
         Args:
@@ -58,11 +57,11 @@ class SchemaLoader:
             # Default to bundled schemas
             self.schemas_dir = Path(__file__).parent.parent / "schemas"
 
-        self._schema_cache: Dict[str, JSONDict] = {}
-        self._validator_cache: Dict[str, Draft7Validator] = {}
-        self._available_schemas: Optional[Set[str]] = None
+        self._schema_cache: dict[str, JSONDict] = {}
+        self._validator_cache: dict[str, Draft7Validator] = {}
+        self._available_schemas: set[str] | None = None
 
-    def get_available_schemas(self) -> Set[str]:
+    def get_available_schemas(self) -> set[str]:
         """Get list of available schema files.
 
         Returns:
@@ -87,7 +86,7 @@ class SchemaLoader:
         """
         return self.SCHEMA_MAPPINGS.get(schema_name, schema_name)
 
-    def load_schema(self, schema_name: str) -> Optional[JSONDict]:
+    def load_schema(self, schema_name: str) -> JSONDict | None:
         """Load a JSON schema by name.
 
         Args:
@@ -125,7 +124,7 @@ class SchemaLoader:
             print(f"Error loading schema {resolved_name}: {e}")
             return None
 
-    def get_validator(self, schema_name: str) -> Optional[Draft7Validator]:
+    def get_validator(self, schema_name: str) -> Draft7Validator | None:
         """Get a validator for a schema.
 
         Args:
@@ -290,7 +289,7 @@ class SchemaLoader:
                 suggestions=["Check file permissions and format"],
             )
 
-    def get_schema_info(self, schema_name: str) -> Optional[JSONDict]:
+    def get_schema_info(self, schema_name: str) -> JSONDict | None:
         """Get information about a schema.
 
         Args:
@@ -313,7 +312,7 @@ class SchemaLoader:
             "properties": list(schema.get("properties", {}).keys()),
         }
 
-    def list_schemas(self) -> List[JSONDict]:
+    def list_schemas(self) -> list[JSONDict]:
         """List all available schemas with their information.
 
         Returns:

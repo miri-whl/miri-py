@@ -2,7 +2,6 @@
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,9 +52,9 @@ class LintPayload(BaseModel):
     is_valid: bool = Field(default=False)
     total_errors: int = Field(default=0, ge=0)
     total_warnings: int = Field(default=0, ge=0)
-    errors: List[str] = Field(default_factory=list)
-    warnings: List[str] = Field(default_factory=list)
-    suggestions: List[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
     compliance_level: str = Field(default="none")
     timestamp: str = Field(default="")
     package_info: LintPackageInfo = Field(default_factory=LintPackageInfo)
@@ -159,7 +158,7 @@ def lint(
     ctx: click.Context,
     package_path: Path,
     profile: str,
-    output: Optional[Path],
+    output: Path | None,
     output_format: str,
     fail_on: str,
     show_suggestions: bool,
@@ -342,7 +341,7 @@ def display_rich_results(
     # Helper function to extract issues with metadata
     def extract_issues(
         layer_result: object, layer_name: str
-    ) -> Tuple[List[Dict], List[Dict]]:
+    ) -> tuple[list[dict], list[dict]]:
         """Collect a layer's errors and warnings as display rows.
 
         Args:

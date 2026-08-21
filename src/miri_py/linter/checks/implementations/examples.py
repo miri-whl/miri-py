@@ -132,7 +132,7 @@ def check_error_handling_shown(
             lacking.append(member)
             continue
         has_handling = any(
-            isinstance(node, (_ast.Try, _ast.Raise)) for node in _ast.walk(tree)
+            isinstance(node, _ast.Try | _ast.Raise) for node in _ast.walk(tree)
         )
         if has_handling:
             demonstrated = True

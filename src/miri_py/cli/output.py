@@ -8,8 +8,9 @@ drift between commands.
 
 import json
 import sys
+from collections.abc import Callable
 from enum import StrEnum
-from typing import Any, Callable, Dict, Final, NoReturn
+from typing import Any, Final, NoReturn
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -71,15 +72,15 @@ class MachineError(BaseModel):
 
     code: ErrorCode = Field(default=ErrorCode.INTERNAL_ERROR)
     message: str = Field(default="")
-    details: Dict[str, Any] = Field(default_factory=dict)
+    details: dict[str, Any] = Field(default_factory=dict)
 
-    def to_wire(self) -> Dict[str, Any]:
+    def to_wire(self) -> dict[str, Any]:
         """Serialize for the wire, omitting empty details.
 
         Returns:
             The JSON-ready error object.
         """
-        wire: Dict[str, Any] = {"code": self.code, "message": self.message}
+        wire: dict[str, Any] = {"code": self.code, "message": self.message}
         if self.details:
             wire["details"] = self.details
         return wire
@@ -126,7 +127,7 @@ def json_output_option(command: Callable) -> Callable:
     )(command)
 
 
-def build_success_envelope(payload: BaseModel) -> Dict[str, Any]:
+def build_success_envelope(payload: BaseModel) -> dict[str, Any]:
     """Wrap a command payload in the stamped success envelope.
 
     Args:
@@ -135,7 +136,7 @@ def build_success_envelope(payload: BaseModel) -> Dict[str, Any]:
     Returns:
         The JSON-ready document: schema_version + ok + payload fields.
     """
-    document: Dict[str, Any] = {
+    document: dict[str, Any] = {
         ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         ENVELOPE_FIELD_OK: True,
     }
@@ -157,7 +158,7 @@ def emit_error(
     code: ErrorCode,
     message: str,
     exit_code: int = 1,
-    details: Dict[str, Any] | None = None,
+    details: dict[str, Any] | None = None,
 ) -> NoReturn:
     """Print a failure envelope on the machine channel and exit.
 

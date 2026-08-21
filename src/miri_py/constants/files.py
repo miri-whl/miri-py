@@ -1,7 +1,7 @@
 """File paths, extensions, and patterns."""
 
 from pathlib import Path
-from typing import Final, List
+from typing import Final
 
 # File Extensions
 FILE_EXT_PY: Final[str] = ".py"
@@ -65,7 +65,7 @@ DEFAULT_BUILD_PATH: Final[Path] = Path(DIR_BUILD)
 DEFAULT_DIST_PATH: Final[Path] = Path(DIR_DIST)
 
 # Skip Patterns (for file processing)
-SKIP_DIRECTORIES: Final[List[str]] = [
+SKIP_DIRECTORIES: Final[list[str]] = [
     DIR_VENV,
     DIR_GIT,
     DIR_PYTEST_CACHE,
@@ -78,7 +78,7 @@ SKIP_DIRECTORIES: Final[List[str]] = [
     "node_modules",
 ]
 
-SKIP_FILE_PATTERNS: Final[List[str]] = [
+SKIP_FILE_PATTERNS: Final[list[str]] = [
     "*.pyc",
     "*.pyo",
     "*.pyd",
@@ -92,7 +92,7 @@ SKIP_FILE_PATTERNS: Final[List[str]] = [
 ]
 
 # Configuration Files
-CONFIG_FILES: Final[List[str]] = [
+CONFIG_FILES: Final[list[str]] = [
     FILE_PYPROJECT_TOML,
     FILE_SETUP_PY,
     FILE_SETUP_CFG,

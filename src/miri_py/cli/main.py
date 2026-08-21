@@ -5,7 +5,7 @@ consolidating all MIRI tools under a single, intuitive command structure.
 """
 
 import sys
-from typing import Any, Dict
+from typing import Any
 
 import click
 from rich.console import Console
@@ -25,7 +25,7 @@ class MIRIContext:
         self.verbose = False
         self.quiet = False
         self.json_output = False
-        self.config: Dict[str, Any] = {}
+        self.config: dict[str, Any] = {}
 
 
 @click.group(invoke_without_command=True)

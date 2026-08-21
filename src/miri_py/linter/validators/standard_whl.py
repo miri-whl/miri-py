@@ -11,7 +11,6 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Optional
 
 from ..constants import APPLIES_TO_WHEEL
 from ..models.results import PackageInfo, StandardWHLResult
@@ -179,7 +178,7 @@ class StandardWHLValidator(BaseValidator):
             # Fallback to basic source validation
             self._validate_source_basic(source_path, package_info, result)
 
-    def _build_temporary_wheel(self, source_path: Path) -> Optional[Path]:
+    def _build_temporary_wheel(self, source_path: Path) -> Path | None:
         """Build a temporary wheel from source directory.
 
         Args:

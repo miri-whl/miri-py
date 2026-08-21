@@ -7,7 +7,7 @@ against the official MIRI Linter rule set schema.
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 try:
     import jsonschema
@@ -23,7 +23,7 @@ from miri_py.core.models import AppConfig
 class RuleSchemaValidator:
     """Validates rule definition files against JSON schema."""
 
-    def __init__(self, config: Optional[AppConfig] = None) -> None:
+    def __init__(self, config: AppConfig | None = None) -> None:
         """Initialize the schema validator.
 
         Args:
@@ -34,8 +34,8 @@ class RuleSchemaValidator:
 
         # Load the schema
         self.schema_path = Path(__file__).parent / "schemas" / "rule-set-v1.json"
-        self.schema: Optional[Dict[str, Any]] = None
-        self.validator: Optional[Draft202012Validator] = None
+        self.schema: dict[str, Any] | None = None
+        self.validator: Draft202012Validator | None = None
 
         if JSONSCHEMA_AVAILABLE:
             self._load_schema()
@@ -71,7 +71,7 @@ class RuleSchemaValidator:
             self.schema = None
             self.validator = None
 
-    def validate_rule_file(self, rule_file_path: Path) -> Tuple[bool, List[str]]:
+    def validate_rule_file(self, rule_file_path: Path) -> tuple[bool, list[str]]:
         """Validate a rule definition file against the schema.
 
         Args:
@@ -128,7 +128,7 @@ class RuleSchemaValidator:
 
     def validate_rule_directory(
         self, rules_dir: Path
-    ) -> Dict[str, Tuple[bool, List[str]]]:
+    ) -> dict[str, tuple[bool, list[str]]]:
         """Validate all rule files in a directory.
 
         Args:
@@ -171,7 +171,7 @@ class RuleSchemaValidator:
 
         return results
 
-    def get_schema_version(self) -> Optional[str]:
+    def get_schema_version(self) -> str | None:
         """Get the version of the loaded schema.
 
         Returns:
@@ -190,7 +190,7 @@ class RuleSchemaValidator:
         return JSONSCHEMA_AVAILABLE and self.validator is not None
 
 
-def validate_rule_files_cli(rules_dir: Optional[Path] = None) -> int:
+def validate_rule_files_cli(rules_dir: Path | None = None) -> int:
     """CLI function to validate rule files.
 
     Args:

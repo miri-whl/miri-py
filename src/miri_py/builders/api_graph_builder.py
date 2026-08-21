@@ -9,9 +9,10 @@ scored: no invented workflows, centrality, or frequency values.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, Final, Mapping
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -139,7 +140,7 @@ class ApiGraphBuilder:
         )
 
         graph = ApiGraph(
-            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
             nodes=nodes,
             edges=edges,
         )

@@ -6,7 +6,7 @@ for structured data used throughout the application.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from typing_extensions import TypedDict
 
@@ -15,7 +15,7 @@ class APIMethodInfo(TypedDict, total=False):
     """Type definition for API method information."""
 
     purpose: str
-    parameters: List[Dict[str, Any]]
+    parameters: list[dict[str, Any]]
     returns: str
 
 
@@ -25,7 +25,7 @@ class APIClassInfo(TypedDict, total=False):
     type: str  # Always "class"
     purpose: str
     file: str
-    methods: Dict[str, APIMethodInfo]
+    methods: dict[str, APIMethodInfo]
 
 
 class APIFunctionInfo(TypedDict, total=False):
@@ -34,7 +34,7 @@ class APIFunctionInfo(TypedDict, total=False):
     type: str  # Always "function"
     purpose: str
     file: str
-    parameters: List[Dict[str, Any]]
+    parameters: list[dict[str, Any]]
     returns: str
 
 
@@ -44,12 +44,12 @@ class ExamplePattern(TypedDict, total=False):
     id: str
     name: str
     description: str
-    examples: List["ExampleMetadata"]
+    examples: list["ExampleMetadata"]
     complexity: str
     category: str
-    tags: List[str]
-    estimated_time: Optional[str]
-    prerequisites: List[str]
+    tags: list[str]
+    estimated_time: str | None
+    prerequisites: list[str]
 
 
 class CodeSection(TypedDict, total=False):
@@ -59,8 +59,8 @@ class CodeSection(TypedDict, total=False):
     language: str
     title: str
     executable: bool
-    line_start: Optional[int]
-    line_end: Optional[int]
+    line_start: int | None
+    line_end: int | None
 
 
 class ExampleMetadata(TypedDict, total=False):
@@ -68,14 +68,14 @@ class ExampleMetadata(TypedDict, total=False):
 
     title: str
     description: str
-    code_sections: List[CodeSection]
+    code_sections: list[CodeSection]
     complexity: str
-    tags: List[str]
+    tags: list[str]
     use_case: str
     source_file: str
     validation_status: str
-    estimated_time: Optional[str]
-    prerequisites: List[str]
+    estimated_time: str | None
+    prerequisites: list[str]
 
 
 class ManifestSchema(TypedDict, total=False):
@@ -85,43 +85,43 @@ class ManifestSchema(TypedDict, total=False):
     sdk_version: str
     generated_at: str
     miri_version: str
-    quick_reference: Dict[str, Any]
-    api_index: Dict[str, Any]
-    error_handling: Dict[str, Any]
-    configuration: Dict[str, Any]
+    quick_reference: dict[str, Any]
+    api_index: dict[str, Any]
+    error_handling: dict[str, Any]
+    configuration: dict[str, Any]
 
 
 class QuickReference(TypedDict, total=False):
     """Type definition for quick reference section."""
 
-    primary_classes: List[str]
-    key_methods: List[str]
-    common_imports: List[str]
-    typical_workflow: List[str]
+    primary_classes: list[str]
+    key_methods: list[str]
+    common_imports: list[str]
+    typical_workflow: list[str]
 
 
 class ErrorHandling(TypedDict, total=False):
     """Type definition for error handling section."""
 
-    common_exceptions: List[str]
-    error_codes: Dict[str, str]
-    troubleshooting: Dict[str, str]
+    common_exceptions: list[str]
+    error_codes: dict[str, str]
+    troubleshooting: dict[str, str]
 
 
 class Configuration(TypedDict, total=False):
     """Type definition for configuration section."""
 
-    environment_variables: Dict[str, str]
-    config_files: Dict[str, str]
+    environment_variables: dict[str, str]
+    config_files: dict[str, str]
 
 
 class PatternSchema(TypedDict, total=False):
     """Type definition for usage patterns schema."""
 
     schema: str  # "$schema" field
-    patterns: List[ExamplePattern]
-    categories: List[str]
-    complexity_levels: List[str]
+    patterns: list[ExamplePattern]
+    categories: list[str]
+    complexity_levels: list[str]
     generated_at: str
 
 
@@ -132,16 +132,16 @@ class APIGraphNode(TypedDict, total=False):
     type: str
     name: str
     file: str
-    dependencies: List[str]
-    dependents: List[str]
+    dependencies: list[str]
+    dependents: list[str]
 
 
 class APIGraphSchema(TypedDict, total=False):
     """Type definition for API graph schema."""
 
     schema: str  # "$schema" field
-    nodes: List[APIGraphNode]
-    edges: List[Dict[str, str]]
+    nodes: list[APIGraphNode]
+    edges: list[dict[str, str]]
     generated_at: str
 
 
@@ -150,39 +150,39 @@ class MigrationStep(TypedDict, total=False):
 
     version: str
     description: str
-    breaking_changes: List[str]
-    migration_steps: List[str]
-    code_examples: Dict[str, str]
+    breaking_changes: list[str]
+    migration_steps: list[str]
+    code_examples: dict[str, str]
 
 
 class MigrationSchema(TypedDict, total=False):
     """Type definition for migration guide schema."""
 
     schema: str  # "$schema" field
-    migrations: List[MigrationStep]
+    migrations: list[MigrationStep]
     generated_at: str
 
 
 # Union types for API items
-APIItem = Dict[str, Any]  # Can be APIClassInfo or APIFunctionInfo
-APIIndex = Dict[str, APIItem]
+APIItem = dict[str, Any]  # Can be APIClassInfo or APIFunctionInfo
+APIIndex = dict[str, APIItem]
 
 # Aliases for commonly used types
-JSONDict = Dict[str, Any]
-StringDict = Dict[str, str]
-StringList = List[str]
-OptionalString = Optional[str]
+JSONDict = dict[str, Any]
+StringDict = dict[str, str]
+StringList = list[str]
+OptionalString = str | None
 
 # File path types
 FilePath = Path
 DirectoryPath = Path
 
 # Validation types
-ErrorList = List[str]
-WarningList = List[str]
-SuggestionList = List[str]
+ErrorList = list[str]
+WarningList = list[str]
+SuggestionList = list[str]
 
 # Metadata types
-MetadataDict = Dict[str, Any]
-ConfigDict = Dict[str, Any]
-EnvironmentDict = Dict[str, str]
+MetadataDict = dict[str, Any]
+ConfigDict = dict[str, Any]
+EnvironmentDict = dict[str, str]

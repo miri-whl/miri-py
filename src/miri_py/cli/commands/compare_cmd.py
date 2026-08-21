@@ -1,7 +1,6 @@
 """MIRI compare-agents command - AI agent performance comparison."""
 
 from pathlib import Path
-from typing import List, Optional
 
 import click
 from rich.panel import Panel
@@ -17,9 +16,9 @@ from rich.panel import Panel
 @click.pass_context
 def compare_agents(
     ctx: click.Context,
-    config: Optional[Path],
-    models: List[str],
-    packages: List[str],
+    config: Path | None,
+    models: list[str],
+    packages: list[str],
     output_dir: Path,
 ) -> bool:
     """🤖 Compare AI agent performance on MIRI vs standard packages.

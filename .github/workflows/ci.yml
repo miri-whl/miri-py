@@ -48,3 +48,20 @@ jobs:
       # fail this job on any hand-edit of the vendored check definitions.
       - name: Test with coverage
         run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
+
+      # Dogfood gate: miri-py's own wheel must stay CONFORMING under its
+      # own scorer (miri score exits 1 on non-conformance). Metadata is
+      # generated at build time, never tracked; --execute runs our own
+      # code; network/previous-release checks forfeit until publication.
+      - name: Dogfood — score our own wheel
+        run: |
+          poetry run python -c "
+          from pathlib import Path
+          from miri_py.core.generator import MetadataGenerator
+          MetadataGenerator(project_path=Path('.'), force=True).generate_all_metadata(include_api_graph=True)"
+          poetry build -q
+          poetry run python -c "
+          from pathlib import Path
+          from miri_py.core.wheel_enhancer import enhance_wheel
+          enhance_wheel(next(Path('dist').glob('*.whl')))"
+          poetry run miri score dist/*.whl --execute --yes

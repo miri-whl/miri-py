@@ -7,7 +7,7 @@ for data validation, serialization, and configuration management.
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -52,26 +52,26 @@ class PackageInfo(BaseModel):
         description="Package version (semantic versioning)",
         pattern=r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9._-]+)*$",
     )
-    description: Optional[str] = Field(
+    description: str | None = Field(
         None, max_length=500, description="Package description"
     )
-    author: Optional[str] = Field(
+    author: str | None = Field(
         None, max_length=100, description="Primary package author"
     )
-    authors: List[str] = Field(
+    authors: list[str] = Field(
         default_factory=list, description="List of package authors"
     )
-    license: Optional[str] = Field(None, max_length=50, description="Package license")
-    homepage: Optional[str] = Field(
+    license: str | None = Field(None, max_length=50, description="Package license")
+    homepage: str | None = Field(
         None, description="Package homepage URL", pattern=r"^https?://.*"
     )
-    repository: Optional[str] = Field(
+    repository: str | None = Field(
         None, description="Package repository URL", pattern=r"^https?://.*"
     )
-    keywords: List[str] = Field(
+    keywords: list[str] = Field(
         default_factory=list, max_length=20, description="Package keywords"
     )
-    python_requires: Optional[str] = Field(None, description="Required Python version")
+    python_requires: str | None = Field(None, description="Required Python version")
     created_at: datetime = Field(
         default_factory=datetime.now, description="Package creation timestamp"
     )
@@ -88,7 +88,7 @@ class PackageInfo(BaseModel):
 
     @field_validator("keywords")
     @classmethod
-    def validate_keywords(cls, v: List[str]) -> List[str]:
+    def validate_keywords(cls, v: list[str]) -> list[str]:
         """Validate individual keywords."""
         for keyword in v:
             if len(keyword) > 30:
@@ -97,7 +97,7 @@ class PackageInfo(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def validate_package(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+    def validate_package(cls, values: dict[str, Any]) -> dict[str, Any]:
         """Validate complete package information."""
         name = values.get("name")
         description = values.get("description")
@@ -143,7 +143,7 @@ class AppConfig(BaseSettings):
     )
     schema_dir: Path = Field(default=DEFAULT_SCHEMA_DIR, description="Schema directory")
     output_dir: Path = Field(default=DEFAULT_OUTPUT_DIR, description="Output directory")
-    cache_dir: Optional[Path] = Field(
+    cache_dir: Path | None = Field(
         default=DEFAULT_CACHE_DIR, description="Cache directory"
     )
 
@@ -182,7 +182,7 @@ class AppConfig(BaseSettings):
     )
 
     # Pattern configuration
-    ignored_patterns: List[str] = Field(
+    ignored_patterns: list[str] = Field(
         default_factory=list, description="Patterns to ignore during analysis"
     )
 
@@ -204,7 +204,7 @@ class AppConfig(BaseSettings):
         return v
 
     # @root_validator
-    def validate_paths(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+    def validate_paths(cls, values: dict[str, Any]) -> dict[str, Any]:
         """Validate path configurations."""
         cache_dir = values.get("cache_dir")
         enable_caching = values.get("enable_caching")
@@ -240,17 +240,17 @@ class ValidationResult(BaseModel):
         description="Level of MIRI compliance achieved",
         pattern="^(none|minimal|basic|partial|full|enhanced|metadata-only|schema-only|examples-only)$",
     )
-    errors: List[str] = Field(
+    errors: list[str] = Field(
         default_factory=list, description="List of validation errors that must be fixed"
     )
-    warnings: List[str] = Field(
+    warnings: list[str] = Field(
         default_factory=list,
         description="List of validation warnings that should be addressed",
     )
-    suggestions: List[str] = Field(
+    suggestions: list[str] = Field(
         default_factory=list, description="List of suggestions for improving compliance"
     )
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional validation metadata"
     )
 
@@ -275,7 +275,7 @@ class ValidationResult(BaseModel):
         return v
 
     # @validator("is_compliant")
-    def validate_compliance_consistency(cls, v: bool, values: Dict[str, Any]) -> bool:
+    def validate_compliance_consistency(cls, v: bool, values: dict[str, Any]) -> bool:
         """Ensure compliance status is consistent with errors."""
         errors = values.get("errors", [])
         if v and errors:
@@ -334,10 +334,10 @@ class CodeComplexity(BaseModel):
         description="Complexity level",
         pattern="^(simple|moderate|complex|beginner|intermediate|advanced|unknown)$",
     )
-    score: Optional[float] = Field(
+    score: float | None = Field(
         None, ge=0.0, le=100.0, description="Complexity score (0-100)"
     )
-    metrics: Dict[str, Any] = Field(
+    metrics: dict[str, Any] = Field(
         default_factory=dict, description="Detailed complexity metrics"
     )
 
@@ -370,11 +370,9 @@ class ExampleMetadata(BaseModel):
     complexity: str = Field(
         default=COMPLEXITY_UNKNOWN, description="Example complexity level"
     )
-    tags: List[str] = Field(default_factory=list, description="Example tags")
-    estimated_time: Optional[str] = Field(
-        None, description="Estimated time to complete"
-    )
-    prerequisites: List[str] = Field(
+    tags: list[str] = Field(default_factory=list, description="Example tags")
+    estimated_time: str | None = Field(None, description="Estimated time to complete")
+    prerequisites: list[str] = Field(
         default_factory=list, description="Required prerequisites"
     )
 

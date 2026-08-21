@@ -8,7 +8,7 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from ..constants.integrations import (
     DEFAULT_TOOL_TIMEOUT,
@@ -69,7 +69,7 @@ class TwineCheckIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> Dict[str, Any]:
+    def validate(self, wheel_path: Path) -> dict[str, Any]:
         """Validate package metadata using twine check command.
 
         Runs 'twine check' to validate that package metadata will render

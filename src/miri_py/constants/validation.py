@@ -1,7 +1,7 @@
 """Validation rules and error constants."""
 
 from enum import Enum
-from typing import Final, List
+from typing import Final
 
 
 # Python < 3.11 compatibility for StrEnum
@@ -46,13 +46,13 @@ RECOMMENDED_COVERAGE_THRESHOLD: Final[float] = 0.8
 EXCELLENT_COVERAGE_THRESHOLD: Final[float] = 0.95
 
 # Validation Rules
-REQUIRED_DIRECTORIES: Final[List[str]] = ["src", "tests", "docs"]
-REQUIRED_FILES: Final[List[str]] = ["pyproject.toml", "README.md"]
-OPTIONAL_FILES: Final[List[str]] = ["LICENSE", ".gitignore", "CHANGELOG.md"]
+REQUIRED_DIRECTORIES: Final[list[str]] = ["src", "tests", "docs"]
+REQUIRED_FILES: Final[list[str]] = ["pyproject.toml", "README.md"]
+OPTIONAL_FILES: Final[list[str]] = ["LICENSE", ".gitignore", "CHANGELOG.md"]
 
 # Metadata Validation
-REQUIRED_METADATA_FIELDS: Final[List[str]] = ["name", "version", "description"]
-OPTIONAL_METADATA_FIELDS: Final[List[str]] = [
+REQUIRED_METADATA_FIELDS: Final[list[str]] = ["name", "version", "description"]
+OPTIONAL_METADATA_FIELDS: Final[list[str]] = [
     "author",
     "license",
     "homepage",

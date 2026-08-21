@@ -3,7 +3,6 @@
 import json
 import tempfile
 from pathlib import Path
-from typing import List
 
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -20,7 +19,7 @@ class CoverageAnalyzer(BaseAnalyzer):
         return "coverage"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["coverage", "python"]
 
     def get_installation_instructions(self) -> str:
@@ -130,7 +129,7 @@ class CoverageAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _find_test_paths(self, package_path: Path) -> List[Path]:
+    def _find_test_paths(self, package_path: Path) -> list[Path]:
         """Find test files and directories.
 
         Args:
@@ -165,7 +164,7 @@ class CoverageAnalyzer(BaseAnalyzer):
         return list(set(test_paths))
 
     def _run_coverage_analysis(
-        self, package_path: Path, test_paths: List[Path], temp_path: Path
+        self, package_path: Path, test_paths: list[Path], temp_path: Path
     ) -> AnalysisResult:
         """Run actual coverage analysis.
 

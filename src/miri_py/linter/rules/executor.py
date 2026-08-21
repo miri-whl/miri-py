@@ -8,7 +8,7 @@ import contextlib
 import importlib
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .models import Rule, RuleConfig, ValidationIssue
 from .registry import RuleRegistry
@@ -29,15 +29,15 @@ class RuleExecutor:
         """
         self.registry = registry
         self.logger = logging.getLogger(__name__)
-        self._validator_cache: Dict[str, Any] = {}
+        self._validator_cache: dict[str, Any] = {}
 
     def execute_rule(
         self,
         rule: Rule,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Optional[RuleConfig] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: RuleConfig | None = None,
+    ) -> list[ValidationIssue]:
         """Execute a single rule against a package.
 
         Args:
@@ -101,11 +101,11 @@ class RuleExecutor:
 
     def execute_rules(
         self,
-        rules: List[Rule],
+        rules: list[Rule],
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Optional[RuleConfig] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: RuleConfig | None = None,
+    ) -> list[ValidationIssue]:
         """Execute multiple rules against a package.
 
         Args:
@@ -135,9 +135,9 @@ class RuleExecutor:
     def execute_all_rules(
         self,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Optional[RuleConfig] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: RuleConfig | None = None,
+    ) -> list[ValidationIssue]:
         """Execute all enabled rules against a package.
 
         Args:
@@ -178,9 +178,7 @@ class RuleExecutor:
         except Exception as e:
             raise ImportError(f"Failed to load validator {rule.validator_class}: {e}")
 
-    def _get_rule_config(
-        self, rule: Rule, config: Optional[RuleConfig]
-    ) -> Dict[str, Any]:
+    def _get_rule_config(self, rule: Rule, config: RuleConfig | None) -> dict[str, Any]:
         """Get effective configuration for a rule.
 
         Args:
@@ -205,7 +203,7 @@ class RuleExecutor:
 
         return rule_config
 
-    def _rule_applies(self, rule: Rule, package_info: Dict[str, Any]) -> bool:
+    def _rule_applies(self, rule: Rule, package_info: dict[str, Any]) -> bool:
         """Check if a rule applies to a package.
 
         Args:
@@ -229,7 +227,7 @@ class RuleExecutor:
         return True
 
     def _create_validation_issue(
-        self, rule: Rule, issue_data: Dict[str, Any]
+        self, rule: Rule, issue_data: dict[str, Any]
     ) -> ValidationIssue:
         """Create a ValidationIssue from rule and issue data.
 
@@ -267,7 +265,7 @@ class RuleExecutor:
         self._validator_cache.clear()
         self.logger.debug("Cleared validator cache")
 
-    def get_validator_info(self) -> Dict[str, Any]:
+    def get_validator_info(self) -> dict[str, Any]:
         """Get information about loaded validators.
 
         Returns:

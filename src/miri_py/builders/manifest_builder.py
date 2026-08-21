@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import ast
 import contextlib
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final, Iterable
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -283,7 +284,7 @@ class ManifestBuilder:
         entries = parse_api_index(api_index)
         manifest = SdkManifest(
             sdk_version=str(pkg_dict.get("version", DEFAULT_SDK_VERSION)),
-            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
             quick_reference=self._build_quick_reference(entries),
             api_index=entries,
             error_handling=self._build_error_handling(evidence),

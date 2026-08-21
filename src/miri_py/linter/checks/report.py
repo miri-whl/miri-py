@@ -13,7 +13,7 @@ input to any score.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import metadata as importlib_metadata
 from typing import Any, Final
 
@@ -140,7 +140,7 @@ def build_report(
             "name": LINTER_NAME,
             "version": _linter_version(),
         },
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "scores": {
             "conformance": {
                 "score": result.conformance.score,

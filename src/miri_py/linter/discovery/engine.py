@@ -1,7 +1,7 @@
 """Main wheel discovery engine orchestrating different strategies."""
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .models import (
     DiscoveryStrategy,
@@ -26,8 +26,8 @@ class WheelDiscoveryEngine:
 
     def __init__(
         self,
-        pip_cache_dir: Optional[Path] = None,
-        download_dir: Optional[Path] = None,
+        pip_cache_dir: Path | None = None,
+        download_dir: Path | None = None,
         cleanup_downloads: bool = True,
     ) -> None:
         """Initialize wheel discovery engine.
@@ -42,7 +42,7 @@ class WheelDiscoveryEngine:
         self.cleanup_downloads = cleanup_downloads
 
         # Initialize strategies
-        self.strategies: Dict[DiscoveryStrategy, BaseDiscoveryStrategy] = {
+        self.strategies: dict[DiscoveryStrategy, BaseDiscoveryStrategy] = {
             DiscoveryStrategy.PIP_CACHE: PipCacheStrategy(pip_cache_dir),
             DiscoveryStrategy.DIST_INFO: DistInfoStrategy(),
             DiscoveryStrategy.DOWNLOAD: DownloadStrategy(download_dir),
@@ -51,7 +51,7 @@ class WheelDiscoveryEngine:
     def find_wheel_for_package(
         self,
         package_path: Path,
-        strategies: Optional[List[DiscoveryStrategy]] = None,
+        strategies: list[DiscoveryStrategy] | None = None,
         download_if_needed: bool = False,
     ) -> WheelDiscoveryResult:
         """Find wheel file for an installed package.
@@ -123,7 +123,7 @@ class WheelDiscoveryEngine:
         )
 
     def download_wheel_for_package(
-        self, package_name: str, version: str, download_dir: Optional[Path] = None
+        self, package_name: str, version: str, download_dir: Path | None = None
     ) -> WheelDiscoveryResult:
         """Download wheel for a specific package version.
 
@@ -171,7 +171,7 @@ class WheelDiscoveryEngine:
 
         return False
 
-    def get_discovery_stats(self) -> Dict[str, Any]:
+    def get_discovery_stats(self) -> dict[str, Any]:
         """Get statistics about wheel discovery capabilities.
 
         Returns:

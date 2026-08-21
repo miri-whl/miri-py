@@ -10,9 +10,9 @@ Generates agent-friendly metadata from source code including:
 
 import ast
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
@@ -43,7 +43,6 @@ when Miri metadata is stripped (conformance check MIRI-PY-040).
 
 import json
 from pathlib import Path
-from typing import Dict, List
 
 _PACKAGE_ROOT = Path(__file__).parent
 
@@ -63,10 +62,10 @@ def get_templates_dir() -> Path:
     return _PACKAGE_ROOT / "templates"
 
 
-def get_agent_metadata() -> Dict:
+def get_agent_metadata() -> dict:
     """All agent-metadata documents, keyed by filename (empty if stripped)."""
     metadata_dir = _PACKAGE_ROOT / "agent-metadata"
-    documents: Dict = {}
+    documents: dict = {}
     if metadata_dir.is_dir():
         for path in sorted(metadata_dir.glob("*.json")):
             try:
@@ -76,15 +75,13 @@ def get_agent_metadata() -> Dict:
     return documents
 
 
-def list_examples() -> List[str]:
+def list_examples() -> list[str]:
     """Names of available examples (empty if stripped)."""
     examples_dir = get_examples_dir()
     if not examples_dir.is_dir():
         return []
     return sorted(
-        path.stem
-        for path in examples_dir.glob("*.py")
-        if path.name != "__init__.py"
+        path.stem for path in examples_dir.glob("*.py") if path.name != "__init__.py"
     )
 
 
@@ -129,7 +126,7 @@ class MetadataGenerator:
     """Generate agent metadata from source code."""
 
     def __init__(
-        self, project_path: Path, output_dir: Optional[Path] = None, force: bool = False
+        self, project_path: Path, output_dir: Path | None = None, force: bool = False
     ) -> None:
         """Initialize metadata generator.
 
@@ -165,7 +162,7 @@ class MetadataGenerator:
         from_tests: bool = False,
         include_api_graph: bool = False,
         include_complexity: bool = True,
-    ) -> Dict[str, bool]:
+    ) -> dict[str, bool]:
         """Generate all metadata files.
 
         Args:
@@ -299,7 +296,7 @@ class MetadataGenerator:
         package_info = self._get_package_info()
 
         # Analyze source files
-        api_index: Dict[str, ApiIndexEntry] = {}
+        api_index: dict[str, ApiIndexEntry] = {}
         if not self.package_dir:
             raise ValueError("Package directory not found")
         source_files = [
@@ -413,10 +410,10 @@ class MetadataGenerator:
             raise ValueError("Package directory not found")
         examples_dir = self.package_dir / "examples"
 
-        examples_index: Dict[str, Any] = {
+        examples_index: dict[str, Any] = {
             "$schema": "https://miri-standard.org/schemas/examples-index-v1.json",
             "version": "1.0",
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "examples": [],
         }
 
@@ -475,8 +472,8 @@ class MetadataGenerator:
         if not self.package_dir:
             raise ValueError("Package directory not found")
 
-        classes: Dict[str, Any] = {}
-        functions: Dict[str, Any] = {}
+        classes: dict[str, Any] = {}
+        functions: dict[str, Any] = {}
         for source_file in self.package_dir.rglob("*.py"):
             if self._should_skip_file(source_file):
                 continue
@@ -506,7 +503,7 @@ class MetadataGenerator:
             f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)"
         )
 
-    def _find_package_directory(self) -> Optional[Path]:
+    def _find_package_directory(self) -> Path | None:
         """Find the main package directory."""
         # Check src/ layout
         src_dir = self.project_path / "src"
@@ -650,7 +647,7 @@ class MetadataGenerator:
         # Skip if in a test directory
         return "tests/" in str(file_path) or "/test/" in str(file_path)
 
-    def _first_docstring_line(self, info: Dict[str, Any]) -> str:
+    def _first_docstring_line(self, info: dict[str, Any]) -> str:
         """The first line of an analyzed item's docstring.
 
         Args:
@@ -676,7 +673,7 @@ class MetadataGenerator:
         return str(source_file)
 
     def _build_class_entry(
-        self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool
+        self, class_info: dict[str, Any], source_file: Path, include_complexity: bool
     ) -> ApiIndexEntry:
         """Build the API index entry for a class.
 
@@ -688,7 +685,7 @@ class MetadataGenerator:
         Returns:
             The typed entry with its public methods.
         """
-        methods: Dict[str, ApiMethodEntry] = {}
+        methods: dict[str, ApiMethodEntry] = {}
         for method_name, method_info in class_info.get("methods", {}).items():
             if not method_name.startswith("_") or method_name in [
                 "__init__",
@@ -712,7 +709,7 @@ class MetadataGenerator:
         )
 
     def _build_function_entry(
-        self, func_info: Dict[str, Any], source_file: Path, include_complexity: bool
+        self, func_info: dict[str, Any], source_file: Path, include_complexity: bool
     ) -> ApiIndexEntry:
         """Build the API index entry for a function.
 
@@ -738,7 +735,7 @@ class MetadataGenerator:
         )
 
     def _analyze_complexity(
-        self, item_info: Dict[str, Any], component_type: ApiComponentType
+        self, item_info: dict[str, Any], component_type: ApiComponentType
     ) -> ComplexityLevel:
         """Classify a code item's complexity from its analyzed surface.
 
@@ -767,7 +764,7 @@ class MetadataGenerator:
             return ComplexityLevel.INTERMEDIATE
         return ComplexityLevel.BEGINNER
 
-    def _extract_example_metadata(self, example_file: Path) -> Dict[str, Any]:
+    def _extract_example_metadata(self, example_file: Path) -> dict[str, Any]:
         """Extract metadata from example file docstring."""
         try:
             content = example_file.read_text()
@@ -780,7 +777,7 @@ class MetadataGenerator:
                 return {}
 
             # Parse metadata from docstring
-            metadata: Dict[str, Any] = {}
+            metadata: dict[str, Any] = {}
             lines = docstring.split("\n")
 
             for line in lines:
@@ -803,7 +800,7 @@ class MetadataGenerator:
             print(f"Warning: Could not extract metadata from {example_file}: {e}")
             return {}
 
-    def _load_metadata_json(self, basename: str) -> Optional[Dict[str, Any]]:
+    def _load_metadata_json(self, basename: str) -> dict[str, Any] | None:
         """Load one generated metadata document from the output directory.
 
         Args:

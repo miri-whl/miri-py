@@ -5,7 +5,7 @@ including loading, filtering, and execution coordination.
 """
 
 import logging
-from typing import Dict, Iterator, List, Optional, Set
+from collections.abc import Iterator
 
 from .models import Rule, RuleCategory, RuleConfig, RuleSet, RuleSeverity
 
@@ -20,9 +20,9 @@ class RuleRegistry:
     def __init__(self) -> None:
         """Initialize the rule registry."""
         self.logger = logging.getLogger(__name__)
-        self._rules: Dict[str, Rule] = {}
-        self._rule_sets: Dict[str, RuleSet] = {}
-        self._categories: Dict[RuleCategory, List[str]] = {}
+        self._rules: dict[str, Rule] = {}
+        self._rule_sets: dict[str, RuleSet] = {}
+        self._categories: dict[RuleCategory, list[str]] = {}
 
         # Initialize category mapping
         for category in RuleCategory:
@@ -60,7 +60,7 @@ class RuleRegistry:
             f"Registered rule set '{rule_set.name}' with {len(rule_set.rules)} rules"
         )
 
-    def get_rule(self, code: str) -> Optional[Rule]:
+    def get_rule(self, code: str) -> Rule | None:
         """Get a rule by code.
 
         Args:
@@ -71,7 +71,7 @@ class RuleRegistry:
         """
         return self._rules.get(code)
 
-    def get_rules_by_category(self, category: RuleCategory) -> List[Rule]:
+    def get_rules_by_category(self, category: RuleCategory) -> list[Rule]:
         """Get all rules in a category.
 
         Args:
@@ -83,7 +83,7 @@ class RuleRegistry:
         rule_codes = self._categories.get(category, [])
         return [self._rules[code] for code in rule_codes]
 
-    def get_rules_by_severity(self, severity: RuleSeverity) -> List[Rule]:
+    def get_rules_by_severity(self, severity: RuleSeverity) -> list[Rule]:
         """Get all rules with a specific severity.
 
         Args:
@@ -94,7 +94,7 @@ class RuleRegistry:
         """
         return [rule for rule in self._rules.values() if rule.severity == severity]
 
-    def get_enabled_rules(self, config: Optional[RuleConfig] = None) -> List[Rule]:
+    def get_enabled_rules(self, config: RuleConfig | None = None) -> list[Rule]:
         """Get all enabled rules based on configuration.
 
         Args:
@@ -125,12 +125,12 @@ class RuleRegistry:
 
     def filter_rules(
         self,
-        categories: Optional[List[RuleCategory]] = None,
-        severities: Optional[List[RuleSeverity]] = None,
-        tags: Optional[List[str]] = None,
+        categories: list[RuleCategory] | None = None,
+        severities: list[RuleSeverity] | None = None,
+        tags: list[str] | None = None,
         enabled_only: bool = True,
-        config: Optional[RuleConfig] = None,
-    ) -> List[Rule]:
+        config: RuleConfig | None = None,
+    ) -> list[Rule]:
         """Filter rules by multiple criteria.
 
         Args:
@@ -163,7 +163,7 @@ class RuleRegistry:
 
         return rules
 
-    def get_rule_codes(self) -> Set[str]:
+    def get_rule_codes(self) -> set[str]:
         """Get all registered rule codes.
 
         Returns:
@@ -171,7 +171,7 @@ class RuleRegistry:
         """
         return set(self._rules.keys())
 
-    def get_categories(self) -> List[RuleCategory]:
+    def get_categories(self) -> list[RuleCategory]:
         """Get all categories with registered rules.
 
         Returns:
@@ -189,7 +189,7 @@ class RuleRegistry:
         """
         return len(self._rules)
 
-    def get_rule_count_by_category(self) -> Dict[RuleCategory, int]:
+    def get_rule_count_by_category(self) -> dict[RuleCategory, int]:
         """Get rule count by category.
 
         Returns:
@@ -201,7 +201,7 @@ class RuleRegistry:
             if rule_codes
         }
 
-    def get_rules_by_pep(self, pep_reference: str) -> List[Rule]:
+    def get_rules_by_pep(self, pep_reference: str) -> list[Rule]:
         """Get all rules that validate a specific PEP.
 
         Args:
@@ -214,7 +214,7 @@ class RuleRegistry:
             rule for rule in self._rules.values() if rule.pep_reference == pep_reference
         ]
 
-    def get_pep_references(self) -> List[str]:
+    def get_pep_references(self) -> list[str]:
         """Get all PEP references covered by registered rules.
 
         Returns:
@@ -226,7 +226,7 @@ class RuleRegistry:
                 pep_refs.add(rule.pep_reference)
         return sorted(pep_refs)
 
-    def get_rule_count_by_pep(self) -> Dict[str, int]:
+    def get_rule_count_by_pep(self) -> dict[str, int]:
         """Get rule count by PEP reference.
 
         Returns:
@@ -240,7 +240,7 @@ class RuleRegistry:
                 )
         return pep_counts
 
-    def validate_rule_codes(self, codes: List[str]) -> List[str]:
+    def validate_rule_codes(self, codes: list[str]) -> list[str]:
         """Validate that rule codes exist.
 
         Args:

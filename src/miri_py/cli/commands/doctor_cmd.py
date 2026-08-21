@@ -3,7 +3,7 @@
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,7 +37,7 @@ class DoctorPayload(BaseModel):
 
     command: str = Field(default="doctor")
     is_healthy: bool = Field(default=False)
-    checks: Dict[str, Dict[str, DiagnosticCheck]] = Field(default_factory=dict)
+    checks: dict[str, dict[str, DiagnosticCheck]] = Field(default_factory=dict)
     issues: list[str] = Field(default_factory=list)
     fixes_applied: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
@@ -155,7 +155,7 @@ class DiagnosticResult:
     def __init__(self) -> None:
         """Initialize diagnostic result."""
         self.is_healthy = True
-        self.checks: Dict[str, Any] = {}
+        self.checks: dict[str, Any] = {}
         self.issues: list[str] = []
         self.fixes_applied: list[str] = []
         self.recommendations: list[str] = []

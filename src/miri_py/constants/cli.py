@@ -1,6 +1,6 @@
 """CLI command and option constants."""
 
-from typing import Final, List
+from typing import Final
 
 # Command Names
 CLI_COMMAND_INIT: Final[str] = "init"
@@ -47,7 +47,7 @@ CLI_SHORT_QUIET: Final[str] = "-q"
 CLI_SHORT_HELP: Final[str] = "-h"
 
 # Help Option Names
-CLI_HELP_OPTION_NAMES: Final[List[str]] = [CLI_SHORT_HELP, CLI_OPTION_HELP]
+CLI_HELP_OPTION_NAMES: Final[list[str]] = [CLI_SHORT_HELP, CLI_OPTION_HELP]
 
 # CLI Program Names
 CLI_PROG_NAME: Final[str] = "miri"

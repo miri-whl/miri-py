@@ -7,7 +7,7 @@ derived from those lists, and no synthetic estimates are emitted.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Final
 
@@ -89,7 +89,7 @@ class MigrationBuilder:
             from_version=from_version,
             to_version=to_version,
             migration_type=self._determine_migration_type(from_version, to_version),
-            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
             summary=MigrationSummary(
                 breaking_changes=len(breaking),
                 new_features=len(features),

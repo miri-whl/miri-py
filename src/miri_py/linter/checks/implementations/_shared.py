@@ -7,8 +7,9 @@ only pass/fail/skip and count violations in the definition's violation_unit.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from importlib import resources
-from typing import Callable, Final
+from typing import Final
 from urllib.parse import urlparse
 
 import jsonschema

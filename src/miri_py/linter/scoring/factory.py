@@ -5,8 +5,6 @@ Provides convenient access to industry-standard scoring configurations
 and allows for custom method registration.
 """
 
-from typing import Dict, Optional, Type
-
 from .base import ScoringConfig, ScoringMethod
 from .methods import (
     ExponentialDecaySystem,
@@ -20,7 +18,7 @@ class ScoringFactory:
     """Factory for creating and managing scoring methods."""
 
     # Registry of available scoring methods
-    _methods: Dict[str, Type[ScoringMethod]] = {
+    _methods: dict[str, type[ScoringMethod]] = {
         "weighted_linear": WeightedLinearDeduction,
         "exponential_decay": ExponentialDecaySystem,
         "tiered_penalty": TieredPenaltySystem,
@@ -28,10 +26,10 @@ class ScoringFactory:
     }
 
     # Predefined configurations for common use cases
-    _preset_configs: Dict[str, ScoringConfig] = {}
+    _preset_configs: dict[str, ScoringConfig] = {}
 
     @classmethod
-    def register_method(cls, name: str, method_class: Type[ScoringMethod]) -> None:
+    def register_method(cls, name: str, method_class: type[ScoringMethod]) -> None:
         """Register a custom scoring method.
 
         Args:
@@ -41,7 +39,7 @@ class ScoringFactory:
         cls._methods[name] = method_class
 
     @classmethod
-    def get_available_methods(cls) -> Dict[str, str]:
+    def get_available_methods(cls) -> dict[str, str]:
         """Get list of available scoring methods.
 
         Returns:
@@ -66,7 +64,7 @@ class ScoringFactory:
 
     @classmethod
     def create_method(
-        cls, method_name: str, config: Optional[ScoringConfig] = None, **kwargs
+        cls, method_name: str, config: ScoringConfig | None = None, **kwargs
     ) -> ScoringMethod:
         """Create a scoring method instance.
 

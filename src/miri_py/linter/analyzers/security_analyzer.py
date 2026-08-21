@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -15,7 +15,7 @@ class SecurityAnalyzer(BaseAnalyzer):
         return "security-tools"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["python"]  # Use Python for basic checks, tools are optional
 
     def get_installation_instructions(self) -> str:
@@ -87,7 +87,7 @@ class SecurityAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _find_python_files(self, package_path: Path) -> List[Path]:
+    def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze."""
         python_files = []
         exclude_dirs = {
@@ -106,7 +106,7 @@ class SecurityAnalyzer(BaseAnalyzer):
 
         return python_files
 
-    def _run_bandit_analysis(self, package_path: Path) -> Dict[str, Any]:
+    def _run_bandit_analysis(self, package_path: Path) -> dict[str, Any]:
         """Run bandit security analysis."""
         if not self._has_bandit():
             return {
@@ -190,7 +190,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
         return "docstring-coverage"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["python"]  # Use AST parsing
 
     def get_installation_instructions(self) -> str:
@@ -260,7 +260,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _find_python_files(self, package_path: Path) -> List[Path]:
+    def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze."""
         python_files = []
         exclude_dirs = {
@@ -285,7 +285,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
 
         return python_files
 
-    def _analyze_ast_docstrings(self, python_files: List[Path]) -> Dict[str, Any]:
+    def _analyze_ast_docstrings(self, python_files: list[Path]) -> dict[str, Any]:
         """Analyze docstrings using AST parsing."""
         import ast
 
@@ -307,7 +307,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
                         if ast.get_docstring(node):
                             documented_classes += 1
 
-                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                         if not node.name.startswith("_"):  # Skip private methods
                             total_functions += 1
                             if ast.get_docstring(node):
@@ -332,7 +332,7 @@ class ComplexityAnalyzer(BaseAnalyzer):
         return "radon"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["radon"]
 
     def get_installation_instructions(self) -> str:
@@ -404,7 +404,7 @@ class ComplexityAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _run_cyclomatic_complexity(self, package_path: Path) -> Dict[str, Any]:
+    def _run_cyclomatic_complexity(self, package_path: Path) -> dict[str, Any]:
         """Run radon cyclomatic complexity analysis."""
         try:
             cmd = ["radon", "cc", "--json", str(package_path)]

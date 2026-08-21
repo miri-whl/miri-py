@@ -7,7 +7,6 @@ that define specific sets of rules for different validation contexts.
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from ..models.results import ValidationProfile
 from .models import Rule
@@ -26,7 +25,7 @@ class ProfileLoader:
             rule_registry: Rule registry to filter rules from
         """
         self.rule_registry = rule_registry
-        self.profiles: Dict[str, ValidationProfile] = {}
+        self.profiles: dict[str, ValidationProfile] = {}
 
     def load_profile_from_file(self, profile_path: Path) -> ValidationProfile:
         """Load a validation profile from JSON file.
@@ -95,7 +94,7 @@ class ProfileLoader:
             except Exception as e:
                 logger.error(f"Failed to load profile {profile_file}: {e}")
 
-    def get_profile(self, name: str) -> Optional[ValidationProfile]:
+    def get_profile(self, name: str) -> ValidationProfile | None:
         """Get a profile by name.
 
         Args:
@@ -106,7 +105,7 @@ class ProfileLoader:
         """
         return self.profiles.get(name)
 
-    def get_rules_for_profile(self, profile_name: str, package_type: str) -> List[Rule]:
+    def get_rules_for_profile(self, profile_name: str, package_type: str) -> list[Rule]:
         """Get rules for a specific validation profile.
 
         Args:
@@ -137,13 +136,13 @@ class ProfileLoader:
 
     def filter_rules_by_criteria(
         self,
-        package_type: Optional[str] = None,
-        rule_codes: Optional[List[str]] = None,
-        categories: Optional[List[str]] = None,
-        tags: Optional[List[str]] = None,
-        severity_levels: Optional[List[str]] = None,
+        package_type: str | None = None,
+        rule_codes: list[str] | None = None,
+        categories: list[str] | None = None,
+        tags: list[str] | None = None,
+        severity_levels: list[str] | None = None,
         enabled_only: bool = True,
-    ) -> List[Rule]:
+    ) -> list[Rule]:
         """Filter rules based on multiple criteria.
 
         Args:
@@ -194,9 +193,9 @@ class ProfileLoader:
         name: str,
         description: str = "",
         package_type: str = "wheel",
-        rule_codes: Optional[List[str]] = None,
-        categories: Optional[List[str]] = None,
-        tags: Optional[List[str]] = None,
+        rule_codes: list[str] | None = None,
+        categories: list[str] | None = None,
+        tags: list[str] | None = None,
     ) -> ValidationProfile:
         """Create a custom validation profile.
 
@@ -224,7 +223,7 @@ class ProfileLoader:
         self.profiles[name] = profile
         return profile
 
-    def get_available_profiles(self, package_type: Optional[str] = None) -> List[str]:
+    def get_available_profiles(self, package_type: str | None = None) -> list[str]:
         """Get list of available profile names.
 
         Args:

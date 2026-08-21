@@ -8,8 +8,9 @@ nothing is defaulted or invented for patterns that declare none.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
-from typing import Any, Final, Mapping
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -110,7 +111,7 @@ class PatternsBuilder:
             for p in patterns
         ]
         document = UsagePatternsDocument(
-            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
             patterns=typed,
             categories=self._build_categories(typed),
             learning_paths=self._build_learning_paths(typed),

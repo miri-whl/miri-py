@@ -1,7 +1,6 @@
 """MIRI validate command - Package validation (enhanced from existing)."""
 
 from pathlib import Path
-from typing import Optional
 
 import click
 from rich.panel import Panel
@@ -23,7 +22,7 @@ def validate(
     ctx: click.Context,
     package_path: Path,
     strict: bool,
-    output: Optional[Path],
+    output: Path | None,
     fix_auto: bool,
 ) -> bool:
     """✅ Validate package structure and metadata.

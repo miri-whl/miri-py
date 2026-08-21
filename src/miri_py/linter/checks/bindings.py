@@ -14,8 +14,9 @@ references did.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from importlib import import_module, resources
-from typing import Callable, Final
+from typing import Final
 
 import yaml
 

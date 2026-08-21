@@ -286,7 +286,7 @@ def check_build_time_generation(
 
     def _to_naive_utc(stamp: _datetime.datetime) -> _datetime.datetime:
         if stamp.tzinfo is not None:
-            return stamp.astimezone(_datetime.timezone.utc).replace(tzinfo=None)
+            return stamp.astimezone(_datetime.UTC).replace(tzinfo=None)
         return stamp
 
     if context.archive is None:
@@ -296,9 +296,7 @@ def check_build_time_generation(
     if reproducible:
         # Reproducible build: archive timestamps are fixed, so the build
         # moment is unknowable — sanity bound is "not in the future".
-        build_reference = _datetime.datetime.now(_datetime.timezone.utc).replace(
-            tzinfo=None
-        )
+        build_reference = _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
     violations: list[Violation] = []
     parsed_stamps: dict[str, _datetime.datetime] = {}
     for basename in sorted(context.agent_metadata_files):

@@ -3,7 +3,7 @@
 import ast
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -20,7 +20,7 @@ class TypeAnalyzer(BaseAnalyzer):
         return "mypy"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["mypy"]
 
     def get_installation_instructions(self) -> str:
@@ -139,7 +139,7 @@ class TypeAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _find_python_files(self, package_path: Path) -> List[Path]:
+    def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze.
 
         Args:
@@ -175,7 +175,7 @@ class TypeAnalyzer(BaseAnalyzer):
 
         return python_files
 
-    def _analyze_ast_annotations(self, python_files: List[Path]) -> Dict[str, Any]:
+    def _analyze_ast_annotations(self, python_files: list[Path]) -> dict[str, Any]:
         """Analyze type annotations using AST parsing.
 
         Args:
@@ -199,7 +199,7 @@ class TypeAnalyzer(BaseAnalyzer):
 
                 # Analyze functions and methods
                 for node in ast.walk(tree):
-                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                         total_functions += 1
 
                         # Check if function has return annotation
@@ -246,8 +246,8 @@ class TypeAnalyzer(BaseAnalyzer):
         }
 
     def _run_mypy_analysis(
-        self, package_path: Path, python_files: List[Path]
-    ) -> Dict[str, Any]:
+        self, package_path: Path, python_files: list[Path]
+    ) -> dict[str, Any]:
         """Run mypy type checking analysis.
 
         Args:

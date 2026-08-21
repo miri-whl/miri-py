@@ -5,7 +5,6 @@ Handles MIRI Standard compliance validation with Rich output.
 """
 
 from pathlib import Path
-from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
@@ -249,9 +248,9 @@ class ValidationPayload(BaseModel):
     scope: str = Field(default="full project")
     is_compliant: bool = Field(default=False)
     compliance_level: str = Field(default="none")
-    errors: List[str] = Field(default_factory=list)
-    warnings: List[str] = Field(default_factory=list)
-    suggestions: List[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
     summary: ValidationSummary = Field(default_factory=ValidationSummary)
 
 
@@ -409,7 +408,7 @@ def _detect_package_name(project_path: Path) -> str:
     return "unknown_package"
 
 
-def _find_package_directory(project_path: Path, package_name: str) -> Optional[Path]:
+def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
     """Find the main package directory."""
     # Check src/package_name
     src_package = project_path / "src" / package_name

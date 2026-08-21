@@ -5,7 +5,7 @@ Analyzes Python source code to extract information for metadata generation.
 """
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 
 class CodeAnalyzer:
@@ -15,7 +15,7 @@ class CodeAnalyzer:
         """Initialize code analyzer."""
         pass
 
-    def analyze_project(self, project_path: Path) -> Dict[str, Any]:
+    def analyze_project(self, project_path: Path) -> dict[str, Any]:
         """Analyze entire project structure and code.
 
         Args:
@@ -27,7 +27,7 @@ class CodeAnalyzer:
         # Placeholder implementation
         return {"classes": {}, "functions": {}, "modules": {}, "complexity": "unknown"}
 
-    def analyze_file(self, file_path: Path) -> Dict[str, Any]:
+    def analyze_file(self, file_path: Path) -> dict[str, Any]:
         """Analyze a single Python file.
 
         Args:

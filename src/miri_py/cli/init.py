@@ -5,7 +5,6 @@ Handles project initialization and MIRI Standard setup using Rich for output.
 """
 
 from pathlib import Path
-from typing import Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -20,12 +19,12 @@ console = Console()
 def init_command(
     template: str = "basic",
     force: bool = False,
-    package_name: Optional[str] = None,
+    package_name: str | None = None,
     compliance_level: str = "partial",
     verbose: bool = False,
-    project_path: Optional[Path] = None,
+    project_path: Path | None = None,
     quiet: bool = False,
-    failure_reasons: Optional[list] = None,
+    failure_reasons: list | None = None,
 ) -> int:
     """Initialize MIRI Standard in existing project.
 
@@ -128,7 +127,7 @@ def init_command(
         return 1
 
 
-def _detect_package_name(project_path: Path) -> Optional[str]:
+def _detect_package_name(project_path: Path) -> str | None:
     """Detect package name from project structure."""
     # Check pyproject.toml
     pyproject_path = project_path / "pyproject.toml"
@@ -227,7 +226,7 @@ def _create_directory_structure(
                 )
 
 
-def _find_package_directory(project_path: Path, package_name: str) -> Optional[Path]:
+def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
     """Find the main package directory."""
     # Check src/package_name
     src_package = project_path / "src" / package_name
@@ -248,12 +247,12 @@ def _update_pyproject_toml(
     """Update pyproject.toml with MIRI configuration."""
     pyproject_path = project_path / "pyproject.toml"
 
-    miri_config = f"""
-# MIRI Standard configuration
+    miri_config = """
+# MIRI Standard configuration. Conformance is measured by `miri score`,
+# never self-declared, so no compliance field is written here.
 [tool.miri]
 enabled = true
 version = "1.0"
-compliance = "{compliance_level}"
 
 [tool.miri.agent-metadata]
 generate = true

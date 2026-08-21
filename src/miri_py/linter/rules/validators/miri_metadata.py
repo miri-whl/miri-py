@@ -6,7 +6,7 @@ Validates MIRI Standard metadata files and compliance.
 import json
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from ..models import ValidationIssue
 
@@ -14,7 +14,7 @@ from ..models import ValidationIssue
 class MiriMetadataValidator:
     """Validates MIRI Standard metadata files and compliance."""
 
-    def __init__(self, config: Dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] = None) -> None:
         """Initialize the MIRI metadata validator.
 
         Args:
@@ -25,9 +25,9 @@ class MiriMetadataValidator:
     def validate(
         self,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Dict[str, Any] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: dict[str, Any] = None,
+    ) -> list[ValidationIssue]:
         """Validate MIRI metadata in a package.
 
         Args:
@@ -56,8 +56,8 @@ class MiriMetadataValidator:
         return issues
 
     def _check_manifest_exists(
-        self, package_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, package_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if MIRI sdk-manifest.json exists."""
         issues = []
         required_file = config.get("required_file", "sdk-manifest.json")
@@ -74,8 +74,8 @@ class MiriMetadataValidator:
         return issues
 
     def _check_patterns_exists(
-        self, package_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, package_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if usage-patterns.json exists."""
         issues = []
         required_file = config.get("required_file", "usage-patterns.json")
@@ -92,8 +92,8 @@ class MiriMetadataValidator:
         return issues
 
     def _check_migration_guide_exists(
-        self, package_path: Path, package_info: Dict[str, Any], config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, package_path: Path, package_info: dict[str, Any], config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if migration guide exists for major versions."""
         issues = []
 
@@ -127,8 +127,8 @@ class MiriMetadataValidator:
         return issues
 
     def _check_file_in_wheel(
-        self, wheel_path: Path, filename: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, filename: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if file exists in wheel archive."""
         issues = []
 
@@ -169,8 +169,8 @@ class MiriMetadataValidator:
         return issues
 
     def _check_file_in_directory(
-        self, dir_path: Path, filename: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, dir_path: Path, filename: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if file exists in directory."""
         issues = []
 
@@ -201,8 +201,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_miri_file_content(
-        self, wheel_zip: zipfile.ZipFile, filename: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_zip: zipfile.ZipFile, filename: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate MIRI file content from wheel."""
         issues = []
 
@@ -238,8 +238,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_miri_file_content_from_path(
-        self, file_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, file_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate MIRI file content from file path."""
         issues = []
 
@@ -265,8 +265,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_json_content(
-        self, filename: str, content: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, filename: str, content: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate JSON content of MIRI files."""
         issues = []
 
@@ -300,8 +300,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_manifest_structure(
-        self, data: Dict[str, Any], config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, data: dict[str, Any], config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate sdk-manifest.json structure."""
         issues = []
 
@@ -325,8 +325,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_patterns_structure(
-        self, data: Dict[str, Any], config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, data: dict[str, Any], config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate usage-patterns.json structure."""
         issues = []
 
@@ -348,8 +348,8 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_migration_structure(
-        self, data: Dict[str, Any], config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, data: dict[str, Any], config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate migration-guide.json structure."""
         issues = []
 

@@ -1,7 +1,7 @@
 """Configuration keys and defaults."""
 
 from pathlib import Path
-from typing import Final, List
+from typing import Final
 
 # Configuration Keys
 CONFIG_APP_NAME: Final[str] = "app_name"
@@ -80,7 +80,7 @@ LOG_LEVEL_WARNING: Final[str] = "WARNING"
 LOG_LEVEL_ERROR: Final[str] = "ERROR"
 LOG_LEVEL_CRITICAL: Final[str] = "CRITICAL"
 
-VALID_LOG_LEVELS: Final[List[str]] = [
+VALID_LOG_LEVELS: Final[list[str]] = [
     LOG_LEVEL_DEBUG,
     LOG_LEVEL_INFO,
     LOG_LEVEL_WARNING,

@@ -6,7 +6,7 @@ import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -17,9 +17,9 @@ class AnalysisResult:
 
     tool_name: str
     success: bool
-    error_message: Optional[str] = None
-    raw_output: Optional[str] = None
-    metrics: Dict[str, Any] = None
+    error_message: str | None = None
+    raw_output: str | None = None
+    metrics: dict[str, Any] = None
 
     def __post_init__(self):
         if self.metrics is None:
@@ -33,7 +33,7 @@ class BaseAnalyzer(ABC):
     handling errors, and parsing results.
     """
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
+    def __init__(self, config: dict[str, Any] | None = None):
         """Initialize the analyzer.
 
         Args:
@@ -50,7 +50,7 @@ class BaseAnalyzer(ABC):
 
     @property
     @abstractmethod
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         """List of commands that must be available for this analyzer."""
         pass
 
@@ -75,7 +75,7 @@ class BaseAnalyzer(ABC):
         return f"Install {self.tool_name}: pip install {self.tool_name}"
 
     def run_command(
-        self, command: List[str], cwd: Optional[Path] = None, timeout: int = 300
+        self, command: list[str], cwd: Path | None = None, timeout: int = 300
     ) -> subprocess.CompletedProcess:
         """Run a command and return the result.
 
@@ -146,7 +146,7 @@ class BaseAnalyzer(ABC):
         )
 
     def create_success_result(
-        self, metrics: Dict[str, Any], raw_output: Optional[str] = None
+        self, metrics: dict[str, Any], raw_output: str | None = None
     ) -> AnalysisResult:
         """Create a success result.
 

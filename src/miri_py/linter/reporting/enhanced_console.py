@@ -5,7 +5,7 @@ Provides detailed, categorized reporting of all violations with proper
 organization by PEP standards, categories, and severity levels.
 """
 
-from typing import Any, List
+from typing import Any
 
 from rich.console import Console
 from rich.panel import Panel
@@ -399,7 +399,7 @@ class EnhancedConsoleReporter:
 
         self.console.print(f"\n[{style}]{status_text}[/{style}]")
 
-    def _render_integration_results(self, layer_result) -> List[str]:
+    def _render_integration_results(self, layer_result) -> list[str]:
         """Render integration tool results for Standard WHL layer.
 
         Args:
@@ -514,7 +514,7 @@ class EnhancedConsoleReporter:
 
         return content_lines
 
-    def _render_wheel_discovery_results(self, layer_result) -> List[str]:
+    def _render_wheel_discovery_results(self, layer_result) -> list[str]:
         """Render wheel discovery results for Standard WHL layer.
 
         Args:
