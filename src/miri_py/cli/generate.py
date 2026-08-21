@@ -21,7 +21,6 @@ def generate_command(
     output_dir: Path | None = None,
     manifest_only: bool = False,
     patterns_only: bool = False,
-    examples_index: bool = False,
     from_tests: bool = False,
     include_api_graph: bool = False,
     analyze_complexity: bool = False,
@@ -36,7 +35,6 @@ def generate_command(
         output_dir: Custom output directory for metadata
         manifest_only: Generate SDK manifest only
         patterns_only: Generate usage patterns only
-        examples_index: Generate examples index only
         from_tests: Extract patterns from test files
         include_api_graph: Generate API relationship graph
         analyze_complexity: Include complexity analysis
@@ -91,8 +89,6 @@ def generate_command(
             return _generate_patterns_only(
                 generator, from_tests, analyze_complexity, quiet
             )
-        elif examples_index:
-            return _generate_examples_index_only(generator, quiet)
         else:
             return _generate_all_metadata(
                 generator,
@@ -167,30 +163,6 @@ def _generate_patterns_only(
         return 1
 
 
-def _generate_examples_index_only(generator: MetadataGenerator, quiet: bool) -> int:
-    """Generate examples index only."""
-    try:
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-            transient=quiet,
-        ) as progress:
-            task = progress.add_task("Generating examples index...", total=None)
-            generator.generate_examples_index()
-            progress.update(task, description="✅ Examples index generated")
-
-        if not quiet:
-            console.print("[green]✅ Examples index generated successfully![/green]")
-            _show_next_steps()
-
-        return 0
-
-    except Exception as e:
-        console.print(f"[red]❌ Failed to generate examples index: {e}[/red]")
-        return 1
-
-
 def _generate_all_metadata(
     generator: MetadataGenerator,
     from_tests: bool,
@@ -209,7 +181,7 @@ def _generate_all_metadata(
             transient=quiet and not verbose,
         ) as progress:
             # Calculate total tasks
-            total_tasks = 3  # manifest, patterns, examples index
+            total_tasks = 2  # manifest, patterns
             if include_api_graph:
                 total_tasks += 1
 
@@ -238,17 +210,6 @@ def _generate_all_metadata(
                 progress.update(task, description="❌ Usage patterns failed")
                 if verbose:
                     console.print(f"[red]Usage patterns error: {e}[/red]")
-
-            # Generate examples index
-            task = progress.add_task("Examples index...", total=None)
-            try:
-                generator.generate_examples_index()
-                progress.update(task, description="✅ Examples index")
-                progress.advance(main_task)
-            except Exception as e:
-                progress.update(task, description="❌ Examples index failed")
-                if verbose:
-                    console.print(f"[red]Examples index error: {e}[/red]")
 
             # Generate lifecycle metadata (required by the MIRI Standard)
             task = progress.add_task("Lifecycle metadata...", total=None)
@@ -296,7 +257,6 @@ def _generate_all_metadata(
             files_to_check = [
                 ("sdk-manifest.json", "SDK Manifest"),
                 ("usage-patterns.json", "Usage Patterns"),
-                ("examples-index.json", "Examples Index"),
                 ("lifecycle.json", "Lifecycle Metadata"),
                 ("../_miri.py", "Discovery APIs"),
                 ("README.md", "Agent README"),

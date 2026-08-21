@@ -109,7 +109,7 @@ class TestPatternsBuilder:
 
         assert "$schema" in result
         assert "usage-patterns" in result["$schema"]
-        assert result["$schema"].startswith("https://miri-standard.org/schemas/")
+        assert result["$schema"].startswith("https://miri-whl.github.io/schemas/")
 
     def test_build_patterns_metadata(self):
         """Test that patterns include proper metadata."""

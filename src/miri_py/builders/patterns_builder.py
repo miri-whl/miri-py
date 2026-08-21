@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..core.api_index import ComplexityLevel
 
 USAGE_PATTERNS_SCHEMA_URL: Final[str] = (
-    "https://miri-standard.org/schemas/usage-patterns-v1.json"
+    "https://miri-whl.github.io/schemas/usage-patterns-v1.json"
 )
 USAGE_PATTERNS_VERSION: Final[str] = "1.0"
 

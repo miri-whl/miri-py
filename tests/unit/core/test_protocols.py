@@ -37,7 +37,6 @@ class TestProtocolStructure:
         """Test that MetadataGenerator protocol has required methods."""
         assert hasattr(MetadataGenerator, "generate_sdk_manifest")
         assert hasattr(MetadataGenerator, "generate_usage_patterns")
-        assert hasattr(MetadataGenerator, "generate_examples_index")
         assert hasattr(MetadataGenerator, "generate_api_graph")
         assert hasattr(MetadataGenerator, "generate_all_metadata")
 
@@ -117,11 +116,6 @@ class TestProtocolImplementations:
                 self,
                 patterns_path: Optional[Path] = None,
                 include_complexity: bool = True,
-            ) -> None:
-                pass
-
-            def generate_examples_index(
-                self, examples_path: Optional[Path] = None
             ) -> None:
                 pass
 

@@ -50,7 +50,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "79249e847f9f91cc3f28033c9a97e044d2feed12"
+PINNED_SHA: Final[str] = "d5565d61b7c358b38b5c2db47e2bc21dc43b9993"
 
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100

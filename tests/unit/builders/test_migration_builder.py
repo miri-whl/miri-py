@@ -153,7 +153,7 @@ class TestMigrationBuilder:
 
         assert "$schema" in result
         assert "migration-guide" in result["$schema"]
-        assert result["$schema"].startswith("https://miri-standard.org/schemas/")
+        assert result["$schema"].startswith("https://miri-whl.github.io/schemas/")
 
     def test_build_migration_guide_summary_generation(self):
         """Test that migration guide generates appropriate summary."""

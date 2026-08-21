@@ -46,10 +46,6 @@ class MetadataGenerator(Protocol):
         """Generate usage patterns file."""
         ...
 
-    def generate_examples_index(self, examples_path: Path | None = None) -> None:
-        """Generate examples index file."""
-        ...
-
     def generate_api_graph(self, graph_path: Path | None = None) -> None:
         """Generate API relationship graph."""
         ...

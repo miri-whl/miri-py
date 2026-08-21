@@ -22,7 +22,7 @@ from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.models import PackageInfo
 
 SDK_MANIFEST_SCHEMA_URL: Final[str] = (
-    "https://miri-standard.org/schemas/sdk-manifest-v1.json"
+    "https://miri-whl.github.io/schemas/sdk-manifest-v1.json"
 )
 MIRI_VERSION: Final[str] = "1.0"
 DEFAULT_SDK_VERSION: Final[str] = "unknown"
