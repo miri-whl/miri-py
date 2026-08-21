@@ -46,7 +46,7 @@ def main() -> int:
         # Unreadable path or a file that is not a wheel archive.
         print(f"could not score {sys.argv[1]}: {error}", file=sys.stderr)
         return 2
-    conformance = report["scores"]["conformance"]
+    conformance = report["scores"]["conformance_detail"]
     checklist = report["checklist"]
     print(
         f"Conformance: {conformance['score']}/100 ({conformance['band']}) — "
@@ -54,7 +54,8 @@ def main() -> int:
     )
     print(f"Health:      {report['scores']['health']['score']}/100")
     print(
-        f"Checklist {checklist['version']} @ " f"{checklist['checks_commit_sha'][:12]}"
+        f"Checklist {checklist['checklist_version']} @ "
+        f"{checklist['checks_commit_sha'][:12]}"
     )
     return 0 if conformance["is_conforming"] else 1
 

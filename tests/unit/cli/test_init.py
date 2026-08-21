@@ -19,9 +19,11 @@ class TestInitCommand:
             mock_templates.generate_readme.return_value = "# README"
             mock_templates_class.return_value = mock_templates
 
-            with patch("pathlib.Path.exists", return_value=False), patch(
-                "pathlib.Path.mkdir"
-            ), patch("pathlib.Path.write_text"):
+            with (
+                patch("pathlib.Path.exists", return_value=False),
+                patch("pathlib.Path.mkdir"),
+                patch("pathlib.Path.write_text"),
+            ):
                 result = init_command(package_name="test-package")
 
                 assert result in [0, 1]  # Allow for various outcomes
@@ -43,9 +45,11 @@ class TestInitCommand:
             mock_templates.generate_readme.return_value = "# README"
             mock_templates_class.return_value = mock_templates
 
-            with patch("pathlib.Path.exists", return_value=False), patch(
-                "pathlib.Path.mkdir"
-            ), patch("pathlib.Path.write_text"):
+            with (
+                patch("pathlib.Path.exists", return_value=False),
+                patch("pathlib.Path.mkdir"),
+                patch("pathlib.Path.write_text"),
+            ):
                 result = init_command(package_name="test-package", template="advanced")
 
                 assert result in [0, 1]

@@ -750,11 +750,18 @@ class MiriASTParser:
             }
 
     def _get_name(self, node: ast.AST) -> str:
-        """Get name from AST node."""
+        """Get name from AST node.
+
+        Call nodes resolve to their callee's dotted name, so a decorator
+        applied with arguments (e.g. ``@click.command("lint")``) reports
+        as ``click.command`` rather than the opaque node type.
+        """
         if isinstance(node, ast.Name):
             return node.id
         elif isinstance(node, ast.Attribute):
             return f"{self._get_name(node.value)}.{node.attr}"
+        elif isinstance(node, ast.Call):
+            return self._get_name(node.func)
         elif isinstance(node, ast.Constant):
             return str(node.value)
         else:

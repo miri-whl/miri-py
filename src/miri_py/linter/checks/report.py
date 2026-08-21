@@ -20,11 +20,32 @@ from typing import Any, Final
 from .constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
+    CONFORMANCE_PROFILE_FULL,
+    CORE_PROFILE_CHECK_IDS,
     DEFAULT_HEALTH_PROFILE,
 )
 from .findings import CheckOutcome
 from .registry import CheckRegistry
 from .scoring import score, section_scores
+
+
+def _core_conforming(must_failures: list[str]) -> bool:
+    """Whether the artifact meets the Miri Core profile.
+
+    Core is the checklist's named 14-check subset (001-005, 013, 018-023,
+    033, 040; the checklist prose says "15-check set" — the enumeration
+    wins, discrepancy flagged upstream). Core-conforming applies the same
+    resolved MUST semantics as full conformance: a failed MUST in the
+    subset breaks the claim; a forfeited (skipped) one does not.
+
+    Args:
+        must_failures: IDs of all failing MUST checks (full corpus).
+
+    Returns:
+        True when no Core-subset MUST check failed.
+    """
+    return not any(check_id in CORE_PROFILE_CHECK_IDS for check_id in must_failures)
+
 
 REPORT_VERSION: Final[str] = "1.0"
 LINTER_NAME: Final[str] = "miri-py"
@@ -55,8 +76,21 @@ def docs_url_for(check_id: str) -> str:
     return f"{CHECK_DOCS_BASE_URL}{check_id.lower()}{CHECK_DOCS_PAGE_SUFFIX}"
 
 
+# lint-report-v1 wire values for outcome statuses.
+_STATUS_WIRE: Final[dict] = {
+    "passed": "pass",
+    "failed": "fail",
+    "skipped": "skipped",
+}
+
+
 def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
     """Serialize one outcome per lint-report-v1.
+
+    The schema's spellings are `id`, `status` in {pass, fail, skipped},
+    and `violations` as an integer count; the rich violation objects ride
+    along as `violation_detail` (the schema tolerates extras). `check_id`
+    is kept as a compat extra for early consumers.
 
     Args:
         outcome: The check outcome to serialize.
@@ -65,13 +99,15 @@ def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
         The report entry; optional fields are omitted, never null.
     """
     entry: dict[str, Any] = {
+        "id": outcome.check_id,
         "check_id": outcome.check_id,
-        "status": outcome.status.value,
+        "status": _STATUS_WIRE[outcome.status.value],
     }
     if outcome.skip_reason is not None:
         entry["skip_reason"] = outcome.skip_reason.value
     if outcome.violations:
-        entry["violations"] = [
+        entry["violations"] = len(outcome.violations)
+        entry["violation_detail"] = [
             {
                 "severity": violation.severity.value,
                 "message": violation.message,
@@ -129,9 +165,11 @@ def build_report(
         "schema_version": REPORT_VERSION,
         "report_version": REPORT_VERSION,
         "target": TARGET_PYTHON_WHEEL,
+        # Top-level mirror per lint-report-v1: non-empty means non-conforming.
+        "must_failures": result.conformance.must_failures,
         "artifact": artifact,
         "checklist": {
-            "version": result.checklist_version,
+            "checklist_version": result.checklist_version,
             "checks_commit_sha": result.checks_commit_sha,
             "content_sha256": registry.provenance.content_sha256,
             "docs_base_url": CHECK_DOCS_BASE_URL,
@@ -141,8 +179,17 @@ def build_report(
             "version": _linter_version(),
         },
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        # scores follows lint-report-v1's flattened shape (numbers + grade +
+        # conformance profile); the rich breakdowns ride along as *_detail
+        # extras the schema explicitly tolerates.
         "scores": {
-            "conformance": {
+            "conformance": result.conformance.score,
+            "health": result.health.score,
+            "grade": result.conformance.band.value,
+            "profile": CONFORMANCE_PROFILE_FULL,
+            "is_conforming": result.conformance.is_conforming,
+            "core_conforming": _core_conforming(result.conformance.must_failures),
+            "conformance_detail": {
                 "score": result.conformance.score,
                 "raw_score": result.conformance.raw_score,
                 "is_conforming": result.conformance.is_conforming,
@@ -150,7 +197,7 @@ def build_report(
                 "must_failures": result.conformance.must_failures,
                 "forfeited": result.conformance.forfeited,
             },
-            "health": {
+            "health_detail": {
                 "score": result.health.score,
                 "method": result.health.method,
                 "profile": result.health.profile,

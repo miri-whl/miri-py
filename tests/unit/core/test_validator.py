@@ -55,9 +55,10 @@ class TestMiriValidator:
     def test_quick_check_basic(self):
         """Test basic quick check functionality."""
         # Mock both _has_miri_config and _find_package_directory
-        with patch.object(
-            self.validator, "_has_miri_config", return_value=False
-        ), patch.object(self.validator, "_find_package_directory", return_value=None):
+        with (
+            patch.object(self.validator, "_has_miri_config", return_value=False),
+            patch.object(self.validator, "_find_package_directory", return_value=None),
+        ):
             result = self.validator.quick_check(Path("/fake/path"))
             assert not result.is_compliant
             assert result.compliance_level == "none"

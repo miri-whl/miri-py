@@ -33,6 +33,11 @@ class MIRIContext:
 @click.option("--quiet", "-q", is_flag=True, help="Suppress non-essential output")
 @click.option("--version", is_flag=True, help="Show version information")
 @click.option(
+    "--describe",
+    is_flag=True,
+    help="Emit the machine-readable CLI introspection document (JSON).",
+)
+@click.option(
     "--json",
     "json_output",
     is_flag=True,
@@ -40,7 +45,12 @@ class MIRIContext:
 )
 @click.pass_context
 def miri(
-    ctx: click.Context, verbose: bool, quiet: bool, version: bool, json_output: bool
+    ctx: click.Context,
+    verbose: bool,
+    quiet: bool,
+    version: bool,
+    describe: bool,
+    json_output: bool,
 ) -> None:
     """🤖 MIRI - Machine-Readable Interface for Python Packages
 
@@ -62,7 +72,7 @@ def miri(
         🔍 Validation:    lint, validate, check, score
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
-        🔧 Maintenance:   upgrade-metadata, doctor, version
+        🔧 Maintenance:   upgrade-metadata, doctor, version, check-update, changelog
     """
     # Initialize context
     ctx.ensure_object(MIRIContext)
@@ -71,6 +81,16 @@ def miri(
     miri_ctx.quiet = quiet
     if json_output:
         miri_ctx.json_output = True
+
+    # Handle introspection flag (MIRI-CLI-015): the cli-describe-v1
+    # document on stdout, derived from this very command group.
+    if describe:
+        import json as _json
+
+        from .describe import build_describe_document
+
+        click.echo(_json.dumps(build_describe_document(miri), indent=2))
+        sys.exit(0)
 
     # Handle version flag.
     # MIRI-CLI-003: a single parseable `<name> <version>` line on stdout,
@@ -131,7 +151,7 @@ def show_enhanced_help(console: Console) -> None:
     )
     table.add_row(
         "🔧 Maintenance",
-        "[bold]upgrade-metadata[/bold], doctor, version",
+        "[bold]upgrade-metadata[/bold], doctor, version, check-update, changelog",
         "System maintenance and upgrade utilities",
     )
 
@@ -161,12 +181,14 @@ def register_commands() -> None:
     # Import commands here to avoid circular imports
     from .commands import (
         analyze_cmd,
+        changelog_cmd,
         check_cmd,
         doctor_cmd,
         generate_cmd,
         init_cmd,
         lint_cmd,
         score_cmd,
+        update_cmd,
         upgrade_cmd,
         validate_cmd,
         version_cmd,
@@ -195,6 +217,8 @@ def register_commands() -> None:
     miri.add_command(upgrade_cmd.upgrade_metadata)
     miri.add_command(doctor_cmd.doctor)
     miri.add_command(version_cmd.version)
+    miri.add_command(update_cmd.check_update)
+    miri.add_command(changelog_cmd.changelog)
 
 
 # Register commands when module is imported (for testing).

@@ -163,18 +163,23 @@ class TestMIRILinter:
         )
 
         # Mock all validators
-        with patch.multiple(
-            linter.standard_whl_validator,
-            validate=Mock(return_value=standard_result),
-        ), patch.multiple(
-            linter.miri_compliance_validator,
-            validate=Mock(return_value=miri_result),
-        ), patch.multiple(
-            linter.quality_assessment_validator,
-            validate=Mock(return_value=quality_result),
-        ), patch.multiple(
-            linter.best_practices_validator,
-            validate=Mock(return_value=best_practices_result),
+        with (
+            patch.multiple(
+                linter.standard_whl_validator,
+                validate=Mock(return_value=standard_result),
+            ),
+            patch.multiple(
+                linter.miri_compliance_validator,
+                validate=Mock(return_value=miri_result),
+            ),
+            patch.multiple(
+                linter.quality_assessment_validator,
+                validate=Mock(return_value=quality_result),
+            ),
+            patch.multiple(
+                linter.best_practices_validator,
+                validate=Mock(return_value=best_practices_result),
+            ),
         ):
             result = linter.validate(sample_package_path)
 
@@ -344,55 +349,59 @@ description = "Test extraction"
     ) -> None:
         """Test that validation includes proper logging."""
         # Mock all methods to avoid actual validation
-        with patch.object(
-            linter, "_detect_package_info"
-        ) as mock_detect, patch.multiple(
-            linter.standard_whl_validator,
-            validate=Mock(
-                return_value=StandardWHLResult(
-                    is_valid=True,
-                    score=80.0,
-                    wheel_structure_valid=True,
-                    metadata_complete=True,
-                    dependencies_valid=True,
-                    platform_compatible=True,
-                )
+        with (
+            patch.object(linter, "_detect_package_info") as mock_detect,
+            patch.multiple(
+                linter.standard_whl_validator,
+                validate=Mock(
+                    return_value=StandardWHLResult(
+                        is_valid=True,
+                        score=80.0,
+                        wheel_structure_valid=True,
+                        metadata_complete=True,
+                        dependencies_valid=True,
+                        platform_compatible=True,
+                    )
+                ),
             ),
-        ), patch.multiple(
-            linter.miri_compliance_validator,
-            validate=Mock(
-                return_value=MIRIComplianceResult(
-                    is_valid=True,
-                    score=70.0,
-                    metadata_info=MIRIMetadataInfo(),
-                    api_coverage=APICoverageResult(),
-                    schema_validation_passed=True,
-                    example_quality_score=70.0,
-                    cross_file_consistency=True,
-                )
+            patch.multiple(
+                linter.miri_compliance_validator,
+                validate=Mock(
+                    return_value=MIRIComplianceResult(
+                        is_valid=True,
+                        score=70.0,
+                        metadata_info=MIRIMetadataInfo(),
+                        api_coverage=APICoverageResult(),
+                        schema_validation_passed=True,
+                        example_quality_score=70.0,
+                        cross_file_consistency=True,
+                    )
+                ),
             ),
-        ), patch.multiple(
-            linter.quality_assessment_validator,
-            validate=Mock(
-                return_value=QualityAssessmentResult(
-                    is_valid=True,
-                    score=75.0,
-                    code_quality=CodeQualityMetrics(),
-                    documentation_quality=80.0,
-                    readme_quality=75.0,
-                    example_code_quality=75.0,
-                )
+            patch.multiple(
+                linter.quality_assessment_validator,
+                validate=Mock(
+                    return_value=QualityAssessmentResult(
+                        is_valid=True,
+                        score=75.0,
+                        code_quality=CodeQualityMetrics(),
+                        documentation_quality=80.0,
+                        readme_quality=75.0,
+                        example_code_quality=75.0,
+                    )
+                ),
             ),
-        ), patch.multiple(
-            linter.best_practices_validator,
-            validate=Mock(
-                return_value=BestPracticesResult(
-                    is_valid=True,
-                    score=85.0,
-                    security_assessment=SecurityAssessment(),
-                    performance_metrics=PerformanceMetrics(),
-                    maintainability_score=85.0,
-                )
+            patch.multiple(
+                linter.best_practices_validator,
+                validate=Mock(
+                    return_value=BestPracticesResult(
+                        is_valid=True,
+                        score=85.0,
+                        security_assessment=SecurityAssessment(),
+                        performance_metrics=PerformanceMetrics(),
+                        maintainability_score=85.0,
+                    )
+                ),
             ),
         ):
             mock_detect.return_value = PackageInfo(
@@ -413,9 +422,11 @@ description = "Test extraction"
 
     def test_validate_batch_empty_directory(self, linter: MIRILinter):
         """Test batch validation with empty directory."""
-        with patch("miri_py.linter.main.Path.is_dir", return_value=True), patch(
-            "miri_py.linter.main.Path.exists", return_value=True
-        ), patch.object(linter, "_discover_packages", return_value=[]):
+        with (
+            patch("miri_py.linter.main.Path.is_dir", return_value=True),
+            patch("miri_py.linter.main.Path.exists", return_value=True),
+            patch.object(linter, "_discover_packages", return_value=[]),
+        ):
             # Should raise ValueError when no packages found
             with pytest.raises(ValueError, match="No packages found"):
                 linter.validate_batch(Path("/empty/dir"))
@@ -424,11 +435,12 @@ description = "Test extraction"
         """Test batch validation with multiple packages."""
         mock_packages = [Path("/dir/package1"), Path("/dir/package2")]
 
-        with patch("miri_py.linter.main.Path.is_dir", return_value=True), patch(
-            "miri_py.linter.main.Path.exists", return_value=True
-        ), patch.object(
-            linter, "_discover_packages", return_value=mock_packages
-        ), patch.object(linter, "validate") as mock_validate:
+        with (
+            patch("miri_py.linter.main.Path.is_dir", return_value=True),
+            patch("miri_py.linter.main.Path.exists", return_value=True),
+            patch.object(linter, "_discover_packages", return_value=mock_packages),
+            patch.object(linter, "validate") as mock_validate,
+        ):
             # Mock validate to return different results
             mock_validate.side_effect = [
                 Mock(is_compliant=True),
@@ -500,9 +512,10 @@ description = "Test extraction"
         package_path.suffix = ""  # Not a wheel file
         package_path.__str__ = lambda: "/site-packages/package"
 
-        with patch.object(
-            linter, "_is_installed_package", return_value=True
-        ), patch.object(linter, "_detect_installed_package_info") as mock_detect:
+        with (
+            patch.object(linter, "_is_installed_package", return_value=True),
+            patch.object(linter, "_detect_installed_package_info") as mock_detect,
+        ):
             mock_detect.return_value = Mock(name="package", version="1.0.0")
 
             result = linter._detect_package_info(package_path)
@@ -516,11 +529,11 @@ description = "Test extraction"
         source_path.suffix = ""  # Not a wheel file
         source_path.__str__ = lambda: "/test/source_package"
 
-        with patch.object(
-            linter, "_is_installed_package", return_value=False
-        ), patch.object(
-            linter, "_is_development_source", return_value=True
-        ), patch.object(linter, "_detect_source_info") as mock_detect:
+        with (
+            patch.object(linter, "_is_installed_package", return_value=False),
+            patch.object(linter, "_is_development_source", return_value=True),
+            patch.object(linter, "_detect_source_info") as mock_detect,
+        ):
             mock_detect.return_value = Mock(name="source_package", version="1.0.0")
 
             result = linter._detect_package_info(source_path)
@@ -659,9 +672,10 @@ description = "Test extraction"
             path=Path("/test/package.whl"),
         )
 
-        with patch.object(
-            linter.rule_registry, "get_enabled_rules", return_value=[]
-        ), patch.object(linter, "_execute_single_rule", return_value=[]):
+        with (
+            patch.object(linter.rule_registry, "get_enabled_rules", return_value=[]),
+            patch.object(linter, "_execute_single_rule", return_value=[]),
+        ):
             issues = linter._execute_rules(package_info)
 
             assert isinstance(issues, list)
@@ -693,13 +707,17 @@ description = "Test extraction"
         """Test successful loading of built-in rules."""
         mock_rules = [Mock(code="TEST001"), Mock(code="TEST002")]
 
-        with patch.object(
-            linter_no_config.rule_loader,
-            "load_rules_from_directory",
-            return_value=mock_rules,
-        ), patch.object(
-            linter_no_config.rule_registry, "register_rule"
-        ) as mock_register, patch("miri_py.linter.main.Path.exists", return_value=True):
+        with (
+            patch.object(
+                linter_no_config.rule_loader,
+                "load_rules_from_directory",
+                return_value=mock_rules,
+            ),
+            patch.object(
+                linter_no_config.rule_registry, "register_rule"
+            ) as mock_register,
+            patch("miri_py.linter.main.Path.exists", return_value=True),
+        ):
             linter_no_config._load_built_in_rules()
 
             assert mock_register.call_count == 2
@@ -708,22 +726,25 @@ description = "Test extraction"
         self, linter_no_config: MIRILinter
     ):
         """Test built-in rules loading when directory doesn't exist."""
-        with patch("miri_py.linter.main.Path.exists", return_value=False), patch(
-            "miri_py.linter.main.logger.warning"
-        ) as mock_warning:
+        with (
+            patch("miri_py.linter.main.Path.exists", return_value=False),
+            patch("miri_py.linter.main.logger.warning") as mock_warning,
+        ):
             linter_no_config._load_built_in_rules()
 
             mock_warning.assert_called_with("Built-in rules directory not found")
 
     def test_load_built_in_rules_exception(self, linter_no_config: MIRILinter):
         """Test built-in rules loading with exception."""
-        with patch.object(
-            linter_no_config.rule_loader,
-            "load_rules_from_directory",
-            side_effect=Exception("Test error"),
-        ), patch("miri_py.linter.main.Path.exists", return_value=True), patch(
-            "miri_py.linter.main.logger.warning"
-        ) as mock_warning:
+        with (
+            patch.object(
+                linter_no_config.rule_loader,
+                "load_rules_from_directory",
+                side_effect=Exception("Test error"),
+            ),
+            patch("miri_py.linter.main.Path.exists", return_value=True),
+            patch("miri_py.linter.main.logger.warning") as mock_warning,
+        ):
             linter_no_config._load_built_in_rules()
 
             mock_warning.assert_called_with("Failed to load built-in rules: Test error")

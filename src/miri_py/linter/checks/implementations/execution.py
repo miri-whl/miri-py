@@ -223,6 +223,12 @@ def check_discovery_apis(
 ) -> CheckOutcome:
     """MIRI-PY-036: discovery functions importable and returning coherent data.
 
+    Also implements the v0.2 manifest↔surface clause: every sdk-manifest
+    api_index entry must resolve against the installed package, and listed
+    method parameters must agree with the object's actual
+    ``inspect.signature`` — the manifest may not describe an API the wheel
+    does not ship.
+
     Args:
         context: The wheel under analysis.
         definition: The committee definition of this check.
@@ -235,9 +241,48 @@ def check_discovery_apis(
         return _single_violation(definition, context, ["no importable package found"])
     payload = f"""
 import importlib
+import inspect
 import json
+import pathlib
 
 problems = []
+
+
+def _resolve(package, entry_name, entry):
+    module = package
+    file_path = entry.get("file", "")
+    if file_path.endswith(".py"):
+        dotted = file_path[:-3].replace("/", ".")
+        if dotted.endswith(".__init__"):
+            dotted = dotted[: -len(".__init__")]
+        candidate = package.__name__ + ("." + dotted if dotted else "")
+        try:
+            module = importlib.import_module(candidate)
+        except Exception:
+            module = package
+    return getattr(module, entry_name, getattr(package, entry_name, None))
+
+
+def _signature_names(target):
+    try:
+        return set(inspect.signature(target).parameters)
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_parameters(owner_label, declared, target):
+    actual = _signature_names(target)
+    if actual is None:
+        return
+    for parameter in declared or []:
+        declared_name = parameter.get("name")
+        if declared_name and declared_name not in actual and declared_name != "self":
+            problems.append(
+                f"{{owner_label}}: declared parameter "
+                f"{{declared_name!r}} not in actual signature"
+            )
+
+
 try:
     package = importlib.import_module({package!r})
 except Exception as exc:
@@ -255,6 +300,43 @@ else:
                 problems.append("list_examples() did not return a list")
         except Exception as exc:
             problems.append(f"discovery call failed: {{exc}}")
+
+    # v0.2 manifest↔surface verification: api_index entries must exist.
+    manifest_path = (
+        pathlib.Path(package.__file__).parent / "agent-metadata" / "sdk-manifest.json"
+    )
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except ValueError:
+            manifest = None
+            problems.append("sdk-manifest.json unreadable in installed package")
+        for entry_name, entry in ((manifest or {{}}).get("api_index") or {{}}).items():
+            if not isinstance(entry, dict):
+                continue
+            target = _resolve(package, entry_name, entry)
+            if target is None:
+                problems.append(
+                    f"api_index entry {{entry_name!r}} does not resolve "
+                    "against the installed package"
+                )
+                continue
+            if entry.get("type") == "function":
+                _check_parameters(entry_name, entry.get("parameters"), target)
+            elif entry.get("type") == "class":
+                for method_name, method in (entry.get("methods") or {{}}).items():
+                    method_target = getattr(target, method_name, None)
+                    if method_target is None:
+                        problems.append(
+                            f"api_index {{entry_name}}.{{method_name}} not "
+                            "present on the installed class"
+                        )
+                        continue
+                    _check_parameters(
+                        f"{{entry_name}}.{{method_name}}",
+                        (method or {{}}).get("parameters"),
+                        method_target,
+                    )
 print(json.dumps(problems))
 """
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:

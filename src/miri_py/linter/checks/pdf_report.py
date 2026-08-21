@@ -80,8 +80,8 @@ def _outcome_detail(entry: dict[str, Any]) -> str:
         The first violation message (with a +N suffix), the human-readable
         skip reason, or an empty string for clean passes.
     """
-    violations = entry.get("violations", [])
-    if entry["status"] == "failed" and violations:
+    violations = entry.get("violation_detail", [])
+    if entry["status"] == "fail" and violations:
         detail = violations[0]["message"]
         if len(violations) > 1:
             detail += f" (+{len(violations) - 1} more)"
@@ -123,14 +123,14 @@ def _presentation_rows(
         if not categories or categories[-1][0] != definition.category:
             categories.append((definition.category, []))
         categories[-1][1].append(row)
-        if entry["status"] == "failed":
+        if entry["status"] == "fail":
             failures.append(
                 {
                     "check_id": definition.id,
                     "name": definition.name,
                     "level": definition.level.value,
                     "severity": definition.severity.default.value,
-                    "violations": entry.get("violations", []),
+                    "violations": entry.get("violation_detail", []),
                     "why": definition.long_description,
                     "suggested_fix": definition.suggested_fix,
                     "compliant": definition.examples.compliant,
@@ -187,7 +187,7 @@ def render_pdf(
     section_by_category = {section["category"]: section for section in sections}
     must_failures = [
         {"check_id": check_id, "name": registry.get(check_id).name}
-        for check_id in report["scores"]["conformance"]["must_failures"]
+        for check_id in report["scores"]["conformance_detail"]["must_failures"]
     ]
     html = template.render(
         report=report,

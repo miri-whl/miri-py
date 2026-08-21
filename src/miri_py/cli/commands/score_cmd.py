@@ -73,8 +73,8 @@ def _render_summary(console: Console, report: dict, registry: CheckRegistry) -> 
         report: The lint-report-v1 document.
         registry: The vendored definitions (names for the MUST failures).
     """
-    conformance = report["scores"]["conformance"]
-    health = report["scores"]["health"]
+    conformance = report["scores"]["conformance_detail"]
+    health = report["scores"]["health_detail"]
     band = conformance["band"]
     band_style = _BAND_STYLES.get(band, "bold")
     verdict = "CONFORMING" if conformance["is_conforming"] else "NON-CONFORMING"
@@ -207,7 +207,7 @@ def _render_footer(console: Console, report: dict) -> None:
     """
     checklist = report["checklist"]
     console.print(
-        f"[dim]Checklist {checklist['version']} @ "
+        f"[dim]Checklist {checklist['checklist_version']} @ "
         f"{checklist['checks_commit_sha'][:12]} · "
         f"{report['linter']['name']} {report['linter']['version']} · "
         f"run {report['generated_at']}[/dim]"
@@ -378,5 +378,5 @@ def score(
             _render_checks_table(console, registry, outcomes)
             _render_footer(console, report)
 
-    if not report["scores"]["conformance"]["is_conforming"]:
+    if not report["scores"]["is_conforming"]:
         ctx.exit(1)

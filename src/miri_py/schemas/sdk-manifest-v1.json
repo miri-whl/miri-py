@@ -8,8 +8,8 @@
   "properties": {
     "sdk_version": {
       "type": "string",
-      "description": "Version of the SDK package, in PEP 440 canonical form. Must equal the wheel's METADATA Version (MIRI-PY-012), so the pattern accepts every canonical PEP 440 version including two-component releases like 2.1.",
-      "pattern": "^([1-9][0-9]*!)?(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*))*((a|b|rc)(0|[1-9][0-9]*))?(\\.post(0|[1-9][0-9]*))?(\\.dev(0|[1-9][0-9]*))?(\\+[a-z0-9]+(\\.[a-z0-9]+)*)?$"
+      "description": "Version of the SDK package (PEP 440); accepts epoch, multi-segment release, pre/post/dev, and local versions so it never rejects a valid wheel version",
+      "pattern": "^v?([0-9]+!)?[0-9]+(\\.[0-9]+)*([._-]?(a|b|c|rc|alpha|beta|pre|preview)[._-]?[0-9]*)?([._-]?(post|rev|r)[._-]?[0-9]*)?([._-]?dev[._-]?[0-9]*)?(\\+[a-z0-9]+([._-][a-z0-9]+)*)?$"
     },
     "generated_at": {
       "type": "string",
@@ -31,7 +31,7 @@
           "description": "Main classes agents should know about"
         },
         "key_methods": {
-          "type": "array",
+          "type": "array", 
           "items": {"type": "string"},
           "description": "Most important methods across all classes"
         },

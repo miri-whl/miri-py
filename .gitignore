@@ -244,7 +244,6 @@ budget/
 .cursor/
 scripts/generate_openapi_specs.py
 
-# Abandoned/duplicated standards proposals (live upstream as feedback);
-# the drafted wire-format schemas remain tracked for the report tests.
-standards-contribution/*
-!standards-contribution/schemas/
+# Superseded standards drafts (schemas now vendored from upstream into
+# src/miri_py/schemas/; proposals live upstream as feedback).
+standards-contribution/

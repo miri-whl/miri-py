@@ -314,9 +314,11 @@ class TestAutoFixing:
             metadata={},
         )
 
-        with patch("miri_py.cli.validate._can_auto_fix", return_value=True), patch(
-            "miri_py.cli.validate._apply_fix", return_value=True
-        ), patch("miri_py.cli.validate.console") as mock_console:
+        with (
+            patch("miri_py.cli.validate._can_auto_fix", return_value=True),
+            patch("miri_py.cli.validate._apply_fix", return_value=True),
+            patch("miri_py.cli.validate.console") as mock_console,
+        ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
 
             assert result >= 0  # Function returns number of fixes applied
@@ -333,9 +335,10 @@ class TestAutoFixing:
             metadata={},
         )
 
-        with patch("miri_py.cli.validate._can_auto_fix", return_value=False), patch(
-            "miri_py.cli.validate.console"
-        ) as mock_console:
+        with (
+            patch("miri_py.cli.validate._can_auto_fix", return_value=False),
+            patch("miri_py.cli.validate.console") as mock_console,
+        ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
 
             assert result == 0  # Function returns 0 when no fixes applied
@@ -415,8 +418,9 @@ class TestUtilityFunctions:
         project_path = Path("/test/project")
         package_name = "nonexistent"
 
-        with patch("pathlib.Path.iterdir", return_value=[]), patch(
-            "pathlib.Path.is_dir", return_value=False
+        with (
+            patch("pathlib.Path.iterdir", return_value=[]),
+            patch("pathlib.Path.is_dir", return_value=False),
         ):
             result = _find_package_directory(project_path, package_name)
 

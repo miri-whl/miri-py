@@ -316,10 +316,18 @@ class MetadataGenerator:
                     )
 
                 for func_name, func_info in file_analysis.get("functions", {}).items():
-                    if not func_name.startswith("_"):  # Skip private functions
-                        api_index[func_name] = self._build_function_entry(
-                            func_info, source_file, include_complexity
-                        )
+                    if func_name.startswith("_"):  # Skip private functions
+                        continue
+                    if self._is_cli_surface(func_info):
+                        # click decorators wrap the function into a Command
+                        # object whose real signature is not the declared
+                        # parameters; the CLI surface belongs to --describe,
+                        # not the library api_index (MIRI-PY-036 verifies
+                        # entries against inspect.signature).
+                        continue
+                    api_index[func_name] = self._build_function_entry(
+                        func_info, source_file, include_complexity
+                    )
 
             except Exception as e:
                 print(f"Warning: Could not analyze {source_file}: {e}")
@@ -647,6 +655,41 @@ class MetadataGenerator:
         # Skip if in a test directory
         return "tests/" in str(file_path) or "/test/" in str(file_path)
 
+    def _is_cli_surface(self, info: dict[str, Any]) -> bool:
+        """Whether an analyzed function is a CLI command, not library API.
+
+        Args:
+            info: AST analysis of the function (decorator dotted names).
+
+        Returns:
+            True when a click command/group/context decorator is present.
+        """
+        return any(
+            decorator.endswith((".command", ".group", ".pass_context"))
+            or decorator in ("command", "group", "pass_context")
+            for decorator in info.get("decorators", [])
+        )
+
+    def _caller_parameters(self, info: dict[str, Any]) -> list:
+        """An item's parameters as a caller sees them.
+
+        Binding parameters (self/cls) are implementation detail, not part
+        of the callable surface: `inspect.signature` on the bound object
+        excludes them, and the manifest must agree with that surface
+        (MIRI-PY-036's manifest↔surface clause).
+
+        Args:
+            info: AST analysis of a function or method.
+
+        Returns:
+            The parameter entries minus any self/cls binding parameter.
+        """
+        return [
+            parameter
+            for parameter in info.get("parameters", [])
+            if parameter.get("name") not in ("self", "cls")
+        ]
+
     def _first_docstring_line(self, info: dict[str, Any]) -> str:
         """The first line of an analyzed item's docstring.
 
@@ -693,7 +736,7 @@ class MetadataGenerator:
             ]:
                 methods[method_name] = ApiMethodEntry(
                     purpose=self._first_docstring_line(method_info),
-                    parameters=method_info.get("parameters", []),
+                    parameters=self._caller_parameters(method_info),
                     returns=method_info.get("return_type") or "Any",
                 )
         return ApiIndexEntry(
@@ -725,7 +768,7 @@ class MetadataGenerator:
             type=ApiComponentType.FUNCTION,
             purpose=self._first_docstring_line(func_info),
             file=self._relative_source_path(source_file),
-            parameters=func_info.get("parameters", []),
+            parameters=self._caller_parameters(func_info),
             returns=func_info.get("return_type") or "Any",
             complexity=(
                 self._analyze_complexity(func_info, ApiComponentType.FUNCTION)

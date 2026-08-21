@@ -13,9 +13,7 @@ from tests.unit.linter.checks.test_implementations import build_wheel
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REPORT_SCHEMA = json.loads(
-    (
-        REPO_ROOT / "standards-contribution" / "schemas" / "lint-report-v1.json"
-    ).read_text()
+    (REPO_ROOT / "src" / "miri_py" / "schemas" / "lint-report-v1.json").read_text()
 )
 
 
@@ -52,7 +50,7 @@ class TestScoreCommand:
         assert result.exit_code == 0, result.output
         report = json.loads(result.output)
         jsonschema.validate(report, REPORT_SCHEMA)
-        assert report["scores"]["conformance"]["band"] == "silver"
+        assert report["scores"]["conformance_detail"]["band"] == "silver"
 
     def test_output_file_written(self, tmp_path: Path):
         """-o writes the JSON report to the given path."""
@@ -106,5 +104,5 @@ class TestPreviousReleaseFlag:
         outcome = next(
             entry for entry in report["outcomes"] if entry["check_id"] == "MIRI-PY-030"
         )
-        assert outcome["status"] == "failed"
-        assert "doomed" in outcome["violations"][0]["message"]
+        assert outcome["status"] == "fail"
+        assert "doomed" in outcome["violation_detail"][0]["message"]

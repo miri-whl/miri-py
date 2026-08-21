@@ -16,12 +16,10 @@ from miri_py.linter.checks.report import build_report, docs_url_for
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 REPORT_SCHEMA = json.loads(
-    (
-        REPO_ROOT / "standards-contribution" / "schemas" / "lint-report-v1.json"
-    ).read_text()
+    (REPO_ROOT / "src" / "miri_py" / "schemas" / "lint-report-v1.json").read_text()
 )
 SCORING_SCHEMA = json.loads(
-    (REPO_ROOT / "standards-contribution" / "schemas" / "scoring-v1.json").read_text()
+    (REPO_ROOT / "src" / "miri_py" / "schemas" / "scoring-v1.json").read_text()
 )
 
 
@@ -66,9 +64,29 @@ class TestReportConformance:
         report = build_report(
             worked_example_outcomes(registry), registry, "pkg", "1.0.0"
         )
-        health = report["scores"]["health"]
+        from miri_py.linter.checks.constants import (
+            BRONZE_THRESHOLD,
+            GOLD_THRESHOLD,
+            MUST_FAILURE_SCORE_CAP,
+            SILVER_THRESHOLD,
+        )
+
+        health = report["scores"]["health_detail"]
+        # Assemble the scoring-policy document from the linter's own
+        # constants: the implemented policy must fit the standard's shape.
         jsonschema.validate(
-            {"method": health["method"], "profile": health["profile"]},
+            {
+                "schema_version": report["schema_version"],
+                "conformance": {
+                    "must_failure_cap": MUST_FAILURE_SCORE_CAP,
+                    "grade_bands": {
+                        "gold": GOLD_THRESHOLD,
+                        "silver": SILVER_THRESHOLD,
+                        "bronze": BRONZE_THRESHOLD,
+                    },
+                },
+                "health": {"method": health["method"], "profile": health["profile"]},
+            },
             SCORING_SCHEMA,
         )
 
@@ -96,7 +114,7 @@ class TestReportConformance:
             worked_example_outcomes(registry), registry, "pkg", "1.0.0"
         )
         checklist = report["checklist"]
-        assert checklist["version"] == registry.provenance.checklist_version
+        assert checklist["checklist_version"] == registry.provenance.checklist_version
         assert checklist["checks_commit_sha"] == registry.provenance.commit_sha
         assert checklist["content_sha256"] == registry.provenance.content_sha256
 
@@ -121,7 +139,7 @@ class TestReportSections:
         sections = report["sections"]
         assert sum(section["possible"] for section in sections) == 100
         earned = sum(section["earned"] for section in sections)
-        assert earned == report["scores"]["conformance"]["raw_score"]
+        assert earned == report["scores"]["conformance_detail"]["raw_score"]
         jsonschema.validate(report, REPORT_SCHEMA)
 
     def test_checklist_declares_docs_base_url(self, registry: CheckRegistry):

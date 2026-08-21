@@ -95,16 +95,16 @@
   <div class="scores">
     <div class="card">
       <div class="label">Conformance</div>
-      <div class="value band-{{ report.scores.conformance.band }}">{{ report.scores.conformance.score }}<span style="font-size:11pt">/100</span></div>
-      <div class="sub">{{ report.scores.conformance.band | upper }} ·
-        {{ "CONFORMING" if report.scores.conformance.is_conforming else "NON-CONFORMING" }}
-        {%- if report.scores.conformance.forfeited %} · {{ report.scores.conformance.forfeited | length }} check(s) forfeited{% endif %}</div>
+      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">/100</span></div>
+      <div class="sub">{{ report.scores.conformance_detail.band | upper }} ·
+        {{ "CONFORMING" if report.scores.conformance_detail.is_conforming else "NON-CONFORMING" }}
+        {%- if report.scores.conformance_detail.forfeited %} · {{ report.scores.conformance_detail.forfeited | length }} check(s) forfeited{% endif %}</div>
     </div>
     <div class="card">
       <div class="label">Health</div>
-      <div class="value">{{ report.scores.health.score }}<span style="font-size:11pt">/100</span></div>
-      <div class="sub">{{ report.scores.health.method }} / {{ report.scores.health.profile }}
-        · {{ report.scores.health.violation_count }} violation(s)</div>
+      <div class="value">{{ report.scores.health_detail.score }}<span style="font-size:11pt">/100</span></div>
+      <div class="sub">{{ report.scores.health_detail.method }} / {{ report.scores.health_detail.profile }}
+        · {{ report.scores.health_detail.violation_count }} violation(s)</div>
     </div>
   </div>
 
@@ -179,7 +179,7 @@
   <div class="footer">
     Checklist {{ report.checklist.version }} @ {{ report.checklist.checks_commit_sha[:12] }}
     · {{ report.linter.name }} {{ report.linter.version }}
-    · profile {{ report.scores.health.profile }}
+    · profile {{ report.scores.health_detail.profile }}
     · generated {{ report.generated_at }}
   </div>
 </body>

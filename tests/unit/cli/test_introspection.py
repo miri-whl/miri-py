@@ -1,0 +1,140 @@
+"""Tests for the introspection trio: --describe, changelog, check-update.
+
+MIRI-CLI-015 (describe), 017 (version coherence), 025 (check-update),
+029 (changelog --since).
+"""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+from click.testing import CliRunner
+
+from miri_py.cli.main import miri
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DESCRIBE_SCHEMA = json.loads(
+    (REPO_ROOT / "src" / "miri_py" / "schemas" / "cli-describe-v1.json").read_text()
+)
+
+
+@pytest.fixture()
+def runner():
+    return CliRunner(mix_stderr=False)
+
+
+class TestDescribe:
+    """MIRI-CLI-015/017: the introspection document."""
+
+    def test_describe_validates_against_schema(self, runner):
+        """--describe emits a cli-describe-v1 document."""
+        result = runner.invoke(miri, ["--describe"])
+        assert result.exit_code == 0
+        document = json.loads(result.stdout)
+        jsonschema.validate(document, DESCRIBE_SCHEMA)
+
+    def test_identity_version_matches_version_flag(self, runner):
+        """MIRI-CLI-017: identity.version equals the --version output."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        version_line = runner.invoke(miri, ["--version"]).stdout.strip()
+        assert version_line == f"miri {described['identity']['version']}"
+
+    def test_every_registered_command_is_described(self, runner):
+        """The described surface covers the real command group."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        names = {command["name"] for command in described["commands"]}
+        for expected in ("score", "lint", "generate", "check-update", "changelog"):
+            assert expected in names
+
+    def test_lint_carries_deprecated_lifecycle(self, runner):
+        """The deprecated surface is machine-readable, not just prose."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        lint = next(c for c in described["commands"] if c["name"] == "lint")
+        assert lint["lifecycle"]["status"] == "deprecated"
+        assert lint["lifecycle"]["replacement"] == "score"
+
+    def test_root_json_flag_is_recorded(self, runner):
+        """MIRI-CLI-009: commands record the shared --json spelling."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        score = next(c for c in described["commands"] if c["name"] == "score")
+        flag_names = {flag["name"] for flag in score["flags"]}
+        assert "--json" in flag_names
+
+
+class TestChangelog:
+    """MIRI-CLI-029: the machine-readable change feed."""
+
+    def test_since_filters_releases(self, runner):
+        """--since returns only later releases."""
+        result = runner.invoke(miri, ["changelog", "--since", "0.1.0", "--json"])
+        payload = json.loads(result.stdout)
+        assert payload["ok"] is True
+        versions = [release["version"] for release in payload["releases"]]
+        assert versions == ["0.2.0"]
+
+    def test_deprecations_are_structured(self, runner):
+        """Deprecated surfaces carry replacement targets."""
+        result = runner.invoke(miri, ["changelog", "--json"])
+        payload = json.loads(result.stdout)
+        latest = payload["releases"][-1]
+        assert {"surface": "lint", "removed_in": None, "replacement": "score"} in (
+            latest["deprecated"]
+        )
+
+    def test_since_beyond_latest_is_empty(self, runner):
+        """A --since at or past the newest release yields no entries."""
+        result = runner.invoke(miri, ["changelog", "--since", "0.2.0", "--json"])
+        payload = json.loads(result.stdout)
+        assert payload["releases"] == []
+
+
+class TestCheckUpdate:
+    """MIRI-CLI-025: release-manifest comparison."""
+
+    def test_manifest_unreachable_is_structured(self, runner, monkeypatch):
+        """No manifest (offline/unpublished) → error envelope, exit 1."""
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(
+            network, "http_fetch", lambda url, accept=None: network.FetchResult(0, "")
+        )
+        result = runner.invoke(miri, ["check-update", "--json"])
+        assert result.exit_code == 1
+        payload = json.loads(result.stdout)
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "UPDATE_CHECK_UNAVAILABLE"
+
+    def test_newer_release_reports_update(self, runner, monkeypatch):
+        """A newer manifest version reports update_available with hint."""
+        from miri_py.linter.checks.implementations import network
+
+        body = json.dumps({"info": {"version": "99.0.0"}})
+        monkeypatch.setattr(
+            network,
+            "http_fetch",
+            lambda url, accept=None: network.FetchResult(200, body),
+        )
+        result = runner.invoke(miri, ["check-update", "--json"])
+        assert result.exit_code == 0
+        payload = json.loads(result.stdout)
+        assert payload["update_available"] is True
+        assert payload["urgency"] == "routine"
+        assert payload["current"] == payload["current"].strip()
+        assert payload["install_hint"].startswith("pip install")
+
+    def test_up_to_date_reports_none_urgency(self, runner, monkeypatch):
+        """Current == latest → no update, urgency none."""
+        from miri_py.core.version_manager import VersionManager
+        from miri_py.linter.checks.implementations import network
+
+        body = json.dumps({"info": {"version": VersionManager.get_version()}})
+        monkeypatch.setattr(
+            network,
+            "http_fetch",
+            lambda url, accept=None: network.FetchResult(200, body),
+        )
+        result = runner.invoke(miri, ["check-update", "--json"])
+        payload = json.loads(result.stdout)
+        assert payload["update_available"] is False
+        assert payload["urgency"] == "none"

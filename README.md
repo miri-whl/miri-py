@@ -81,6 +81,9 @@ Generated documents include `sdk-manifest.json` (API index derived from the AST)
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
 | `miri upgrade-metadata` | Migrate metadata to the latest format |
+| `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
+| `miri changelog --since V` | Machine-readable release changes with structured deprecations |
+| `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
 
 Run `miri <command> --help` for each command's options.
 
@@ -121,6 +124,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `INIT_FAILED` | Project initialization could not complete |
 | `DIAGNOSTICS_FAILED` | `doctor` could not complete its checks |
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
+| `UPDATE_CHECK_UNAVAILABLE` | The release manifest could not be consulted (offline, or not yet published) |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 

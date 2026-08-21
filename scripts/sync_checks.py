@@ -34,11 +34,23 @@ import yaml
 UPSTREAM_REPO: Final[str] = "miri-whl/miri-standard"
 UPSTREAM_CHECKS_PATH: Final[str] = "standards/python/checks"
 UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v1.json"
-UPSTREAM_LIFECYCLE_SCHEMA_PATH: Final[str] = "schemas/lifecycle-v1.json"
+# Shared wire-format schemas vendored verbatim into miri_py.schemas so the
+# generator, linter, and CLI validate against exactly what the standard
+# publishes. Same no-local-edits rule as the check mirror.
+UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
+    "lifecycle-v1.json",
+    "sdk-manifest-v1.json",
+    "migration-guide-v1.json",
+    "usage-patterns-v1.json",
+    "api-graph-v1.json",
+    "cli-describe-v1.json",
+    "lint-report-v1.json",
+    "scoring-v1.json",
+)
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "13b200eb7f611d1d61d9af64dcd34273b516b7db"
+PINNED_SHA: Final[str] = "79249e847f9f91cc3f28033c9a97e044d2feed12"
 
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
@@ -245,11 +257,15 @@ def main() -> int:
         return 1
 
     write_mirror(files, schema_text, args.sha)
-    lifecycle_schema = fetch_file(UPSTREAM_LIFECYCLE_SCHEMA_PATH, args.sha)
-    json.loads(lifecycle_schema)  # must parse before we write it
-    (SCHEMAS_DIR / "lifecycle-v1.json").write_text(lifecycle_schema)
+    for schema_name in UPSTREAM_SHARED_SCHEMAS:
+        shared_schema = fetch_file(f"schemas/{schema_name}", args.sha)
+        json.loads(shared_schema)  # must parse before we write it
+        (SCHEMAS_DIR / schema_name).write_text(shared_schema)
     print(f"Wrote {len(files)} definitions to {DATA_DIR.relative_to(REPO_ROOT)}")
-    print(f"Vendored lifecycle-v1.json to {SCHEMAS_DIR.relative_to(REPO_ROOT)}")
+    print(
+        f"Vendored {len(UPSTREAM_SHARED_SCHEMAS)} shared schemas to "
+        f"{SCHEMAS_DIR.relative_to(REPO_ROOT)}"
+    )
     print(f"Provenance: {PROVENANCE_FILE.relative_to(REPO_ROOT)}")
     return 0
 
