@@ -6,7 +6,7 @@ from violation data, with configurable parameters.
 """
 
 import math
-from typing import Any, Dict, Optional
+from typing import Any
 
 from .base import ScoringMethod, ViolationCount, ViolationSeverity
 
@@ -29,7 +29,7 @@ class WeightedLinearDeduction(ScoringMethod):
             if weight_key not in weights:
                 raise ValueError(f"Missing weight for severity '{weight_key}'")
             if (
-                not isinstance(weights[weight_key], (int, float))
+                not isinstance(weights[weight_key], int | float)
                 or weights[weight_key] < 0
             ):
                 raise ValueError(
@@ -40,7 +40,7 @@ class WeightedLinearDeduction(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> float:
         """Calculate score using weighted linear deduction."""
         weights = self.config.parameters["weights"]
@@ -56,7 +56,7 @@ class WeightedLinearDeduction(ScoringMethod):
         final_score = base_score - total_penalty
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> Dict[str, Any]:
+    def get_method_info(self) -> dict[str, Any]:
         """Get method information."""
         return {
             "name": "Weighted Linear Deduction",
@@ -94,7 +94,7 @@ class ExponentialDecaySystem(ScoringMethod):
         k = self.config.parameters.get("sensitivity_factor")
         if k is None:
             raise ValueError("Missing required parameter 'sensitivity_factor'")
-        if not isinstance(k, (int, float)) or k <= 0:
+        if not isinstance(k, int | float) or k <= 0:
             raise ValueError("sensitivity_factor must be positive number")
         if k > 1.0:
             raise ValueError("sensitivity_factor should typically be between 0.02-0.08")
@@ -103,7 +103,7 @@ class ExponentialDecaySystem(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> float:
         """Calculate score using exponential decay."""
         k = self.config.parameters["sensitivity_factor"]
@@ -123,7 +123,7 @@ class ExponentialDecaySystem(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> Dict[str, Any]:
+    def get_method_info(self) -> dict[str, Any]:
         """Get method information."""
         return {
             "name": "Exponential Decay System",
@@ -173,14 +173,14 @@ class TieredPenaltySystem(ScoringMethod):
                     raise ValueError(f"Missing {param} for severity '{severity}'")
 
                 value = param_dict[severity]
-                if not isinstance(value, (int, float)) or value < 0:
+                if not isinstance(value, int | float) or value < 0:
                     raise ValueError(f"{param}[{severity}] must be non-negative number")
 
     def calculate_score(
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> float:
         """Calculate score using tiered penalty system."""
         base_weights = self.config.parameters["base_weights"]
@@ -211,7 +211,7 @@ class TieredPenaltySystem(ScoringMethod):
         final_score = base_score - total_penalty
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> Dict[str, Any]:
+    def get_method_info(self) -> dict[str, Any]:
         """Get method information."""
         return {
             "name": "Tiered Penalty System with Caps",
@@ -255,7 +255,7 @@ class RiskWeightedComposite(ScoringMethod):
         threshold = self.config.parameters.get("risk_threshold")
         if threshold is None:
             raise ValueError("Missing required parameter 'risk_threshold'")
-        if not isinstance(threshold, (int, float)) or threshold <= 0:
+        if not isinstance(threshold, int | float) or threshold <= 0:
             raise ValueError("risk_threshold must be positive number")
 
         freq_weights = self.config.parameters.get("frequency_weights", {})
@@ -264,7 +264,7 @@ class RiskWeightedComposite(ScoringMethod):
             if freq_type not in freq_weights:
                 raise ValueError(f"Missing frequency_weight for '{freq_type}'")
             if (
-                not isinstance(freq_weights[freq_type], (int, float))
+                not isinstance(freq_weights[freq_type], int | float)
                 or freq_weights[freq_type] <= 0
             ):
                 raise ValueError(
@@ -275,7 +275,7 @@ class RiskWeightedComposite(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> float:
         """Calculate score using risk-weighted composite method."""
         threshold = self.config.parameters["risk_threshold"]
@@ -300,7 +300,7 @@ class RiskWeightedComposite(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, health_score))
 
-    def get_method_info(self) -> Dict[str, Any]:
+    def get_method_info(self) -> dict[str, Any]:
         """Get method information."""
         return {
             "name": "Risk-Weighted Composite Score",

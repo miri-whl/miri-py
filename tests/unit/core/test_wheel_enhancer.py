@@ -81,3 +81,52 @@ class TestEnhanceWheel:
             archive.writestr("x/__init__.py", "")
         with pytest.raises(WheelEnhanceError, match="dist-info"):
             enhance_wheel(bogus)
+
+
+@pytest.mark.unit
+class TestEnhancementSafety:
+    """Signed wheels, decompression bombs, and reproducible timestamps."""
+
+    def test_signed_wheel_is_refused(self, tmp_path: Path):
+        """Rewriting would invalidate RECORD.jws — enhancement must refuse."""
+        wheel = build_wheel(
+            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+        )
+        with zipfile.ZipFile(wheel, "a") as archive:
+            archive.writestr(f"{DIST_INFO}/RECORD.jws", '{"payload": "sig"}')
+        with pytest.raises(WheelEnhanceError, match="signature"):
+            enhance_wheel(wheel)
+
+    def test_declared_decompression_bomb_is_refused(self, tmp_path: Path, monkeypatch):
+        """Archives declaring more than the budget are refused up front."""
+        from miri_py.core import wheel_enhancer
+
+        monkeypatch.setattr(wheel_enhancer, "MAX_TOTAL_UNCOMPRESSED_BYTES", 64)
+        wheel = build_wheel(
+            tmp_path, {"example_pkg/examples/quickstart.py": "x" * 1024 + "\n"}
+        )
+        with pytest.raises(WheelEnhanceError, match="budget"):
+            enhance_wheel(wheel)
+
+    def test_reproducible_timestamps_are_preserved(self, tmp_path: Path):
+        """New members inherit the archive's fixed timestamp, not wall clock.
+
+        A SOURCE_DATE_EPOCH-style wheel has one shared member timestamp;
+        enhancement must not introduce a second one (MIRI-PY-011's build
+        window would otherwise flag the wheel the enhancer itself made).
+        """
+        wheel = build_wheel(
+            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+        )
+        fixed_stamp = (2026, 1, 1, 0, 0, 0)
+        with zipfile.ZipFile(wheel) as source:
+            contents = {info.filename: source.read(info) for info in source.infolist()}
+        with zipfile.ZipFile(wheel, "w") as target:
+            for name, data in contents.items():
+                target.writestr(zipfile.ZipInfo(name, date_time=fixed_stamp), data)
+
+        enhance_wheel(wheel)
+
+        with zipfile.ZipFile(wheel) as archive:
+            stamps = {info.date_time for info in archive.infolist()}
+        assert stamps == {fixed_stamp}

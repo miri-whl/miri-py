@@ -8,7 +8,7 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ class PyromaIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> Dict[str, Any]:
+    def validate(self, wheel_path: Path) -> dict[str, Any]:
         """Validate package metadata quality using pyroma tool.
 
         Runs pyroma to assess the quality of package metadata and provide

@@ -6,17 +6,9 @@ all project files and components.
 
 import json
 import re
-
-# TOML parsing - use regex fallback if tomli not available
-try:
-    import tomli
-
-    HAS_TOMLI = True
-except ImportError:
-    HAS_TOMLI = False
+import tomllib
 from datetime import datetime
 from pathlib import Path
-from typing import List
 
 from pydantic import BaseModel, Field
 
@@ -34,14 +26,14 @@ class VersionConsistencyReport(BaseModel):
     """Report of version consistency across project files."""
 
     canonical_version: str = Field(..., description="Version from VERSION file")
-    found_versions: List[VersionInfo] = Field(
+    found_versions: list[VersionInfo] = Field(
         default_factory=list, description="All versions found"
     )
-    inconsistencies: List[str] = Field(
+    inconsistencies: list[str] = Field(
         default_factory=list, description="Inconsistency issues"
     )
     is_consistent: bool = Field(..., description="Whether all versions match")
-    checked_files: List[Path] = Field(
+    checked_files: list[Path] = Field(
         default_factory=list, description="Files that were checked"
     )
 
@@ -72,11 +64,28 @@ class VersionManager:
 
     @classmethod
     def get_version(cls) -> str:
-        """Get the canonical version from VERSION file."""
+        """Get the canonical version.
+
+        Installed distributions answer from package metadata; a development
+        checkout answers from the repository's VERSION file. Never requires
+        repo files when running from an installed wheel.
+
+        Returns:
+            The version string.
+
+        Raises:
+            FileNotFoundError: When neither distribution metadata nor a
+                VERSION file is available.
+        """
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            return version("miri-py")
+        except PackageNotFoundError:
+            pass
         version_file = cls.get_project_root() / "VERSION"
         if not version_file.exists():
             raise FileNotFoundError(f"VERSION file not found at {version_file}")
-
         return version_file.read_text().strip()
 
     @classmethod
@@ -85,7 +94,7 @@ class VersionManager:
         return cls.get_version()
 
     @classmethod
-    def extract_version_from_file(cls, file_path: Path) -> List[VersionInfo]:
+    def extract_version_from_file(cls, file_path: Path) -> list[VersionInfo]:
         """Extract version information from a specific file."""
         if not file_path.exists():
             return []
@@ -105,15 +114,11 @@ class VersionManager:
         return versions
 
     @classmethod
-    def _extract_from_toml(cls, file_path: Path, content: str) -> List[VersionInfo]:
+    def _extract_from_toml(cls, file_path: Path, content: str) -> list[VersionInfo]:
         """Extract version from TOML files."""
         versions = []
         try:
-            if HAS_TOMLI:
-                data = tomli.loads(content)
-            else:
-                # Fallback to regex parsing
-                raise ImportError("No TOML parser available")
+            data = tomllib.loads(content)
 
             # Poetry version
             if (
@@ -163,7 +168,7 @@ class VersionManager:
         return versions
 
     @classmethod
-    def _extract_from_python(cls, file_path: Path, content: str) -> List[VersionInfo]:
+    def _extract_from_python(cls, file_path: Path, content: str) -> list[VersionInfo]:
         """Extract version from Python files."""
         versions = []
 
@@ -190,7 +195,7 @@ class VersionManager:
         return versions
 
     @classmethod
-    def _extract_from_markdown(cls, file_path: Path, content: str) -> List[VersionInfo]:
+    def _extract_from_markdown(cls, file_path: Path, content: str) -> list[VersionInfo]:
         """Extract version from Markdown files."""
         versions = []
 
@@ -216,7 +221,7 @@ class VersionManager:
         return versions
 
     @classmethod
-    def _extract_from_json(cls, file_path: Path, content: str) -> List[VersionInfo]:
+    def _extract_from_json(cls, file_path: Path, content: str) -> list[VersionInfo]:
         """Extract version from JSON files."""
         versions = []
         try:
@@ -238,7 +243,7 @@ class VersionManager:
                                     source_type="json",
                                 )
                             )
-                        elif isinstance(value, (dict, list)):
+                        elif isinstance(value, dict | list):
                             find_versions(value, current_path)
                 elif isinstance(obj, list):
                     for i, item in enumerate(obj):

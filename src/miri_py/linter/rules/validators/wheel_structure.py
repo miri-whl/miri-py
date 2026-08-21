@@ -5,7 +5,7 @@ Validates wheel file structure, integrity, and content.
 
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from ..models import ValidationIssue
 
@@ -13,7 +13,7 @@ from ..models import ValidationIssue
 class WheelStructureValidator:
     """Validates wheel file structure and content."""
 
-    def __init__(self, config: Dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] = None) -> None:
         """Initialize the wheel structure validator.
 
         Args:
@@ -24,9 +24,9 @@ class WheelStructureValidator:
     def validate(
         self,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Dict[str, Any] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: dict[str, Any] = None,
+    ) -> list[ValidationIssue]:
         """Validate wheel file structure.
 
         Args:
@@ -124,8 +124,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_zip_integrity(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if wheel is a valid ZIP file."""
         issues = []
 
@@ -181,8 +181,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_dist_info_directory(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check for presence of .dist-info directory."""
         issues = []
 
@@ -219,8 +219,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_python_code_present(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if wheel contains Python code."""
         issues = []
 
@@ -255,8 +255,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_file_size(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check wheel file size."""
         issues = []
 
@@ -300,8 +300,8 @@ class WheelStructureValidator:
     # ========== NEW .data DIRECTORY VALIDATION METHODS ==========
 
     def _check_data_directory_structure(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check .data directory structure and valid subdirectories."""
         issues = []
         valid_subdirs = config.get(
@@ -353,8 +353,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_data_scripts_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check scripts in .data/scripts/ have proper shebang."""
         issues = []
         required_shebangs = config.get("required_shebang", ["#!python", "#!pythonw"])
@@ -410,8 +410,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_data_directory_empty(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check for empty .data directories."""
         issues = []
 
@@ -460,8 +460,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_data_directory_naming(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check .data directory naming convention."""
         issues = []
 
@@ -513,8 +513,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_data_file_permissions(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check file permissions in .data directory."""
         issues = []
 
@@ -558,8 +558,8 @@ class WheelStructureValidator:
     # ========== ENHANCED .dist-info VALIDATION METHODS ==========
 
     def _check_record_file_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check RECORD file exists and is valid."""
         issues = []
 
@@ -596,8 +596,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_installer_file_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check INSTALLER file (optional but recommended)."""
         issues = []
 
@@ -636,16 +636,16 @@ class WheelStructureValidator:
         return issues
 
     def _check_requested_file_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check REQUESTED file if present."""
         issues = []
         # Implementation would check REQUESTED file format if present
         return issues
 
     def _check_entry_points_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check entry_points.txt file format."""
         issues = []
 
@@ -710,8 +710,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_top_level_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check top_level.txt file."""
         issues = []
 
@@ -750,8 +750,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_dist_info_naming(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check .dist-info directory naming convention."""
         issues = []
 
@@ -799,8 +799,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_multiple_dist_info(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check for multiple .dist-info directories."""
         issues = []
 
@@ -839,8 +839,8 @@ class WheelStructureValidator:
     # ========== PACKAGE DATA VALIDATION METHODS ==========
 
     def _check_package_data_structure(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check for setuptools package_data files in package directories."""
         issues = []
 
@@ -895,8 +895,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_mixed_data_approaches(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if package uses both package_data and .data directory."""
         issues = []
 
@@ -955,8 +955,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_package_data_file_types(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check types of files in package directories."""
         issues = []
 
@@ -1050,8 +1050,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_data_directory_purpose(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if files in .data directory are appropriate for system-level installation."""
         issues = []
 
@@ -1087,7 +1087,7 @@ class WheelStructureValidator:
                                 break
 
                     if potentially_misplaced:
-                        descriptions = set(desc for _, desc in potentially_misplaced)
+                        descriptions = {desc for _, desc in potentially_misplaced}
                         issues.append(
                             ValidationIssue(
                                 rule_code=config.get("rule_code", "PEP427-053"),
@@ -1113,8 +1113,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_documentation_location_consistency(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check for documentation files in both package_data and .data locations."""
         issues = []
 
@@ -1185,8 +1185,8 @@ class WheelStructureValidator:
     # ========== RECORD FILE CONTENT VALIDATION METHODS ==========
 
     def _check_record_data_tracking(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if RECORD file properly tracks .data directory files."""
         issues = []
 
@@ -1264,8 +1264,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_record_completeness(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if RECORD file contains all wheel files."""
         issues = []
 
@@ -1341,8 +1341,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_record_format_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check RECORD file CSV format."""
         issues = []
 
@@ -1421,8 +1421,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_record_data_metadata(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check if RECORD indicates .data directory usage (informational)."""
         issues = []
 
@@ -1494,8 +1494,8 @@ class WheelStructureValidator:
         return issues
 
     def _check_record_checksum_validation(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check RECORD file checksum validity."""
         issues = []
 

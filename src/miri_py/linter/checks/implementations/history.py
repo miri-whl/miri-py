@@ -13,7 +13,6 @@ from ..constants import FIELD_API_INDEX, FIELD_DEPRECATED, FILE_SDK_MANIFEST
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import _single_violation
 from .deprecation import _migration_deprecations, _names_match
 
 

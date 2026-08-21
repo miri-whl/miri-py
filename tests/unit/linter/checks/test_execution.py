@@ -222,3 +222,107 @@ class TestDiscoveryAndDegradation:
         outcome = outcomes["MIRI-PY-040"]
         assert outcome.status is OutcomeStatus.FAILED
         assert "stripped" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestMethodMarkerResolution:
+    """MIRI-PY-035 must resolve module.Class.method names via prefix import."""
+
+    def test_deprecated_method_resolves_and_warns(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A @deprecated method must not be reported 'unresolvable'."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "from typing_extensions import deprecated\n\n\n"
+            "class Client:\n"
+            '    """Client."""\n\n'
+            '    @deprecated("Use query instead; removed in 2.0")\n'
+            "    def old_method(self):\n"
+            '        """Old."""\n'
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-035"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestManifestSurfaceVerification:
+    """MIRI-PY-036 v0.2 clause: api_index must match the installed surface."""
+
+    def _manifest(self, api_index: dict) -> str:
+        return json.dumps(
+            {
+                "sdk_version": "1.2.0",
+                "generated_at": "2026-08-18T12:00:00Z",
+                "miri_version": "1.0",
+                "quick_reference": {
+                    "primary_classes": [],
+                    "key_methods": [],
+                    "common_imports": [],
+                },
+                "api_index": api_index,
+            }
+        )
+
+    def test_phantom_entry_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """A manifest naming an API the wheel does not ship fails 036."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/agent-metadata/sdk-manifest.json"] = self._manifest(
+            {"GhostClient": {"type": "class", "purpose": "", "methods": {}}}
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-036"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("GhostClient" in v.message for v in outcome.violations)
+
+    def test_real_entry_with_matching_signature_passes(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Entries resolving with agreeing signatures pass."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "def fetch(url, timeout=10):\n"
+            '    """Fetch."""\n'
+            "    return url, timeout\n"
+        )
+        overrides["example_pkg/agent-metadata/sdk-manifest.json"] = self._manifest(
+            {
+                "fetch": {
+                    "type": "function",
+                    "purpose": "Fetch.",
+                    "file": "api.py",
+                    "parameters": [{"name": "url"}, {"name": "timeout"}],
+                    "returns": "tuple",
+                }
+            }
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-036"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
+    def test_signature_disagreement_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A declared parameter absent from the real signature fails."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "def fetch(url):\n" '    """Fetch."""\n' "    return url\n"
+        )
+        overrides["example_pkg/agent-metadata/sdk-manifest.json"] = self._manifest(
+            {
+                "fetch": {
+                    "type": "function",
+                    "purpose": "Fetch.",
+                    "file": "api.py",
+                    "parameters": [{"name": "url"}, {"name": "retries"}],
+                    "returns": "str",
+                }
+            }
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-036"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("retries" in v.message for v in outcome.violations)

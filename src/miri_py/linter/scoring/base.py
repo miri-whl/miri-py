@@ -7,7 +7,7 @@ Defines the core abstractions for configurable scoring methodologies.
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -36,7 +36,7 @@ class ViolationCount:
         """Get total violation count across all severities."""
         return self.low + self.minor + self.medium + self.high + self.critical
 
-    def by_severity(self) -> Dict[ViolationSeverity, int]:
+    def by_severity(self) -> dict[ViolationSeverity, int]:
         """Get violations as severity -> count mapping."""
         return {
             ViolationSeverity.LOW: self.low,
@@ -58,7 +58,7 @@ class ScoringConfig(BaseModel):
     min_score: float = Field(default=0.0, ge=0, description="Minimum possible score")
 
     # Method-specific parameters stored as flexible dict
-    parameters: Dict[str, Any] = Field(
+    parameters: dict[str, Any] = Field(
         default_factory=dict, description="Method-specific parameters"
     )
 
@@ -82,7 +82,7 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> float:
         """Calculate health score based on violations.
 
@@ -106,7 +106,7 @@ class ScoringMethod(ABC):
         pass
 
     @abstractmethod
-    def get_method_info(self) -> Dict[str, Any]:
+    def get_method_info(self) -> dict[str, Any]:
         """Get information about this scoring method.
 
         Returns:
@@ -118,8 +118,8 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Provide detailed explanation of how the score was calculated.
 
         Args:
@@ -155,23 +155,23 @@ class ScoringResult(BaseModel):
 
     # Violation details
     total_violations: int = Field(..., ge=0, description="Total violation count")
-    violations_by_severity: Dict[str, int] = Field(
+    violations_by_severity: dict[str, int] = Field(
         ..., description="Violations grouped by severity"
     )
 
     # Calculation breakdown
-    calculation_details: Dict[str, Any] = Field(
+    calculation_details: dict[str, Any] = Field(
         ..., description="Method-specific calculation details"
     )
 
     # Quality assessment
     quality_level: str = Field(..., description="Quality level based on score")
-    recommendations: List[str] = Field(
+    recommendations: list[str] = Field(
         default_factory=list, description="Improvement recommendations"
     )
 
     @classmethod
-    def from_explanation(cls, explanation: Dict[str, Any]) -> "ScoringResult":
+    def from_explanation(cls, explanation: dict[str, Any]) -> "ScoringResult":
         """Create ScoringResult from scoring method explanation.
 
         Args:

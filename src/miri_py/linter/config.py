@@ -6,13 +6,14 @@ and other linter parameters.
 """
 
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
 from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
 from .scoring import ScoringFactory
+from .scoring.base import ScoringMethod
 
 
 class LinterConfig(BaseModel):
@@ -47,13 +48,13 @@ class LinterConfig(BaseModel):
     )
 
     # Custom scoring parameters
-    custom_scoring_config: Optional[Dict[str, Any]] = Field(
+    custom_scoring_config: dict[str, Any] | None = Field(
         default=None, description="Custom scoring configuration parameters"
     )
 
     model_config = ConfigDict(extra="allow")
 
-    def get_scoring_method(self):
+    def get_scoring_method(self) -> ScoringMethod:
         """Get configured scoring method instance.
 
         Returns:
@@ -70,7 +71,7 @@ class LinterConfig(BaseModel):
             except ValueError:
                 return ScoringFactory.create_method(self.scoring_method)
 
-    def get_available_scoring_methods(self) -> Dict[str, str]:
+    def get_available_scoring_methods(self) -> dict[str, str]:
         """Get available scoring methods and presets.
 
         Returns:
@@ -96,7 +97,7 @@ class LinterConfig(BaseModel):
 
 
 # Global configuration instance
-_config: Optional[LinterConfig] = None
+_config: LinterConfig | None = None
 
 
 def get_config() -> LinterConfig:

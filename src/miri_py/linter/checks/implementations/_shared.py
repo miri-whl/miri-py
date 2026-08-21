@@ -7,8 +7,9 @@ only pass/fail/skip and count violations in the definition's violation_unit.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from importlib import resources
-from typing import Callable, Final
+from typing import Final
 from urllib.parse import urlparse
 
 import jsonschema
@@ -133,3 +134,40 @@ def _lifecycle_document(context: WheelContext) -> dict | None:
     """
     document, _error = context.agent_metadata_json(FILE_LIFECYCLE)
     return document if isinstance(document, dict) else None
+
+
+DISTRIBUTION_PRIVATE: Final[str] = "private"
+DEFAULT_REGISTRY_BASE: Final[str] = "https://pypi.org"
+
+
+def _declared_identity(context: WheelContext) -> dict:
+    """The lifecycle.json identity block, or an empty dict.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        The identity object ({} when lifecycle.json or the block is absent).
+    """
+    document = _lifecycle_document(context) or {}
+    identity = document.get("identity")
+    return identity if isinstance(identity, dict) else {}
+
+
+def _declared_registry_base(context: WheelContext) -> str:
+    """Base URL of the registry the wheel declares itself published to.
+
+    Network checks must consult `identity.registry` rather than assuming
+    pypi.org; when no registry is declared the public default applies.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        scheme://host of the declared registry, or the PyPI default.
+    """
+    registry = str(_declared_identity(context).get("registry") or "")
+    parsed = urlparse(registry)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return DEFAULT_REGISTRY_BASE

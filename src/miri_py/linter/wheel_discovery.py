@@ -5,7 +5,6 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Tuple
 
 from .constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
@@ -20,33 +19,33 @@ from .constants.messages import (
 class WheelDiscoveryResult:
     """Result of wheel discovery operation."""
 
-    wheel_path: Optional[Path] = None
-    source: Optional[str] = None  # "cache", "downloaded", "provided"
-    package_name: Optional[str] = None
-    package_version: Optional[str] = None
-    error: Optional[str] = None
+    wheel_path: Path | None = None
+    source: str | None = None  # "cache", "downloaded", "provided"
+    package_name: str | None = None
+    package_version: str | None = None
+    error: str | None = None
     cleanup_needed: bool = False
     dist_info_missing: bool = False  # RED FLAG: No .dist-info found
-    dist_info_path: Optional[Path] = None
+    dist_info_path: Path | None = None
 
 
 class WheelDiscoveryEngine:
     """Finds wheel files for installed packages using multiple discovery strategies."""
 
-    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None) -> None:
         """Initialize the wheel discovery engine.
 
         Args:
             logger: Optional logger for discovery operations
         """
         self.logger = logger or logging.getLogger(__name__)
-        self._pip_cache_dir: Optional[Path] = None
+        self._pip_cache_dir: Path | None = None
 
     def find_wheel_for_package(
         self,
         package_path: Path,
         download_if_missing: bool = False,
-        cache_dir: Optional[Path] = None,
+        cache_dir: Path | None = None,
     ) -> WheelDiscoveryResult:
         """Find wheel file for an installed package.
 
@@ -120,7 +119,7 @@ class WheelDiscoveryEngine:
             dist_info_path=dist_info_path,
         )
 
-    def _extract_package_info(self, package_path: Path) -> Optional[Tuple[str, str]]:
+    def _extract_package_info(self, package_path: Path) -> tuple[str, str] | None:
         """Extract package name and version from the package path.
 
         Args:
@@ -250,7 +249,7 @@ class WheelDiscoveryEngine:
         # No .dist-info found - RED FLAG!
         return True
 
-    def _find_dist_info_path(self, package_path: Path) -> Optional[Path]:
+    def _find_dist_info_path(self, package_path: Path) -> Path | None:
         """Find the .dist-info directory path for a package.
 
         Args:
@@ -286,7 +285,7 @@ class WheelDiscoveryEngine:
 
     def _find_in_pip_cache(
         self, package_name: str, package_version: str
-    ) -> Optional[Path]:
+    ) -> Path | None:
         """Find wheel in pip cache directory.
 
         Args:
@@ -335,7 +334,7 @@ class WheelDiscoveryEngine:
 
     def _find_in_dist_info(
         self, package_path: Path, package_name: str, package_version: str
-    ) -> Optional[Path]:
+    ) -> Path | None:
         """Check dist-info directory for wheel installation records.
 
         Args:
@@ -352,7 +351,7 @@ class WheelDiscoveryEngine:
         return None
 
     def _download_wheel(
-        self, package_name: str, package_version: str, cache_dir: Optional[Path] = None
+        self, package_name: str, package_version: str, cache_dir: Path | None = None
     ) -> WheelDiscoveryResult:
         """Download wheel file from PyPI.
 

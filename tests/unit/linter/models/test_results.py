@@ -11,6 +11,8 @@ from miri_py.linter.models.results import (
     APICoverageResult,
     BestPracticesResult,
     CodeQualityMetrics,
+    BanditIssue,
+    BanditSeverity,
     ComplianceLevel,
     ExternalToolsResult,
     LinterReport,
@@ -389,6 +391,51 @@ class TestCodeQualityMetrics:
 
         with pytest.raises(ValidationError):
             CodeQualityMetrics(complexity_score=101.0)  # Must be <= 100
+
+
+class TestBanditIssue:
+    """Test BanditIssue parsing at the analyzer boundary."""
+
+    def test_parses_analyzer_issue_dict(self) -> None:
+        """A raw bandit issue dict validates into the typed model."""
+        issue = BanditIssue.model_validate(
+            {
+                "filename": "/tmp/pkg/module.py",
+                "line_number": 3,
+                "test_name": "try_except_pass",
+                "issue_severity": "low",
+                "issue_text": "Try, Except, Pass detected.",
+            }
+        )
+
+        assert issue.filename == "/tmp/pkg/module.py"
+        assert issue.line_number == 3
+        assert issue.issue_severity == BanditSeverity.LOW
+
+    def test_unknown_severity_normalizes_to_undefined(self) -> None:
+        """Empty or unrecognized tool severities map to UNDEFINED."""
+        for raw in ("", "CRITICAL", None):
+            issue = BanditIssue.model_validate({"issue_severity": raw})
+            assert issue.issue_severity == BanditSeverity.UNDEFINED
+
+    def test_security_assessment_accepts_issue_dicts(self) -> None:
+        """SecurityAssessment coerces raw issue dicts (the CI failure)."""
+        assessment = SecurityAssessment(
+            vulnerability_count=1,
+            security_score=95.0,
+            bandit_issues=[
+                {
+                    "filename": "/tmp/pkg/module.py",
+                    "line_number": 3,
+                    "test_name": "try_except_pass",
+                    "issue_severity": "low",
+                    "issue_text": "Try, Except, Pass detected.",
+                }
+            ],
+        )
+
+        assert len(assessment.bandit_issues) == 1
+        assert assessment.bandit_issues[0].test_name == "try_except_pass"
 
 
 class TestLinterReport:

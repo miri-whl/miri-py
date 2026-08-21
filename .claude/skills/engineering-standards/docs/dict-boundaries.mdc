@@ -168,6 +168,45 @@ Target: SdkManifest Pydantic model
 
 ---
 
+## Slice Typing: Model What the Consumer Reads
+
+When a component consumes only part of a large structure (an AST analysis,
+an extractor record, a diagnostic result), do NOT pass the whole thing as
+`dict[str, Any]`. Model exactly the fields that component reads:
+
+```python
+class AnalyzedClass(BaseModel):
+    """The slice of one class's AST analysis the graph consumes."""
+
+    model_config = ConfigDict(frozen=True)  # extra="ignore" by default
+
+    bases: list[str] = Field(default_factory=list)
+    methods: dict[str, AnalyzedMethod] = Field(default_factory=dict)
+```
+
+**Rules**:
+1. Default `extra="ignore"`: unread analyzer fields simply drop.
+2. Use `extra="allow"` when unread fields must pass through to the output
+   document (e.g. `ExtractedPattern` re-emitted into usage-patterns.json).
+3. Accept `Model | dict[str, Any]` ONLY at the parse point, call
+   `model_validate` immediately, and pass the model everywhere after:
+
+```python
+def build_graph(self, classes: Mapping[str, AnalyzedClass | dict[str, Any]]) -> ...:
+    typed = {name: AnalyzedClass.model_validate(v) for name, v in classes.items()}
+    ...  # every private method takes dict[str, AnalyzedClass]
+```
+
+4. A remaining `Any` must name a true external boundary (wheel/metadata
+   JSON, index API response, subprocess output, click's result callback)
+   — never an internal structure this repo itself produces.
+
+**Reference implementations**: `core/api_index.py` (the generator↔builders
+contract), `builders/api_graph_builder.py` (analysis slices),
+`builders/patterns_builder.py` (`extra="allow"` passthrough).
+
+---
+
 ## Migration Path: TypeAlias → Pydantic
 
 TypeAlias is a **stepping stone**, not the final solution. The long-term goal is full Pydantic adoption.

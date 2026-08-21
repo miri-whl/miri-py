@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://miri-standard.org/schemas/check-v1.json",
   "title": "Miri Standard Check Definition",
-  "description": "Schema for the per-check definition files in standards/<target>/checks/ - the committee-owned, machine-readable source of truth for every check, consumed by linter implementations",
+  "description": "Schema for the per-check definition files in standards/<target>/checks/ - the canonical, machine-readable source of truth for every check, consumed by linter implementations",
   "type": "object",
   "required": [
     "id",
@@ -18,8 +18,12 @@
     "short_description",
     "long_description",
     "examples",
+    "rationale",
+    "fires_when",
+    "remediation",
     "suggested_fix",
-    "references"
+    "references",
+    "urls"
   ],
   "properties": {
     "id": {
@@ -80,7 +84,7 @@
     },
     "severity": {
       "type": "object",
-      "description": "Committee-assigned severity for health scoring; implementations MUST use these values, not their own",
+      "description": "Canonical severity for health scoring; implementations MUST use these values, not their own",
       "required": [
         "default",
         "violation_unit"
@@ -103,7 +107,7 @@
         },
         "population_unit": {
           "type": "string",
-          "description": "Committee-defined countable population for per-instance checks (the denominator for report-level violation_density). Defined only where a natural population exists; reports MUST carry the population count when this field is present, and MUST omit it otherwise. Never an input to any score."
+          "description": "Canonical countable population for per-instance checks (the denominator for report-level violation_density). Defined only where a natural population exists; reports MUST carry the population count when this field is present, and MUST omit it otherwise. Never an input to any score."
         }
       },
       "additionalProperties": false
@@ -179,6 +183,48 @@
         ]
       },
       "description": "Operating capabilities beyond the target's baseline analysis mode (static inspection for wheels; local invocation for CLIs) that this check needs. A linter lacking a listed capability MUST skip the check (forfeited, reported) with the fixed reason: network -> network_unavailable, previous-release -> previous_release_unavailable, execution -> execution_disabled; a linter satisfying them MUST NOT skip. Absent or empty means computable from the artifact alone - skipping is non-conforming."
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 40,
+      "description": "Why violating this check is harmful and why the standard checks for it - the editorial case for the check's existence"
+    },
+    "fires_when": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Concrete trigger conditions: the situations in which a conforming linter raises this check"
+    },
+    "remediation": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Ordered steps to resolve violations; suggested_fix remains the one-line summary"
+    },
+    "urls": {
+      "type": "object",
+      "description": "Canonical locations of this check: the canonical YAML definition on GitHub and the published HTML page. Embedded so linter reports can link both without deriving them.",
+      "required": [
+        "definition",
+        "html"
+      ],
+      "properties": {
+        "definition": {
+          "type": "string",
+          "format": "uri",
+          "description": "GitHub URL of this YAML file on main"
+        },
+        "html": {
+          "type": "string",
+          "format": "uri",
+          "description": "Published page for this check"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,

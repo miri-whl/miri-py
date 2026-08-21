@@ -174,7 +174,8 @@ class TestMigrationBuilder:
         assert summary["breaking_changes"] == 2
         assert summary["new_features"] == 1
         assert summary["deprecations"] == 1
-        assert "estimated_migration_time" in summary
+        # No synthetic estimates: the summary carries only derived counts.
+        assert "estimated_migration_time" not in summary
 
     def test_determine_migration_type(self):
         """Test migration type determination."""

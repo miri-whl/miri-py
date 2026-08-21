@@ -11,7 +11,6 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Optional
 
 from ..constants import APPLIES_TO_WHEEL
 from ..models.results import PackageInfo, StandardWHLResult
@@ -179,7 +178,7 @@ class StandardWHLValidator(BaseValidator):
             # Fallback to basic source validation
             self._validate_source_basic(source_path, package_info, result)
 
-    def _build_temporary_wheel(self, source_path: Path) -> Optional[Path]:
+    def _build_temporary_wheel(self, source_path: Path) -> Path | None:
         """Build a temporary wheel from source directory.
 
         Args:
@@ -421,13 +420,21 @@ class StandardWHLValidator(BaseValidator):
         Returns:
             True if wheel structure is valid
         """
-        # Check for required .dist-info directory
-        dist_info_dirs = [f for f in file_list if f.endswith(".dist-info/")]
+        # Check for required .dist-info directory. Wheels built by pip and
+        # setuptools carry no explicit directory entries, so the directory
+        # must be detected as a path-prefix component of member names.
+        dist_info_dirs = sorted(
+            {
+                name.split("/", 1)[0]
+                for name in file_list
+                if "/" in name and name.split("/", 1)[0].endswith(".dist-info")
+            }
+        )
         if not dist_info_dirs:
             result.add_error("Wheel missing .dist-info directory")
             return False
 
-        dist_info_dir = dist_info_dirs[0].rstrip("/")
+        dist_info_dir = dist_info_dirs[0]
 
         # Check for required metadata files in .dist-info
         required_files = ["METADATA", "WHEEL"]

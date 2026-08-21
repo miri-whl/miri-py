@@ -1,7 +1,7 @@
 """MIRI analyze-code command - Comprehensive code quality analysis."""
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import click
 from rich.panel import Panel
@@ -64,13 +64,13 @@ from ...linter.integrations import (
 def analyze_code(
     ctx: click.Context,
     package_path: Path,
-    tools: List[str],
-    output: Optional[Path],
+    tools: list[str],
+    output: Path | None,
     format: str,
     include_miri: bool,
     parallel: bool,
     timeout: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """📊 Analyze code quality using multiple tools.
 
     Runs comprehensive code analysis including static analysis, type checking,
@@ -182,11 +182,11 @@ class CodeQualityAnalyzer:
     def analyze_package(
         self,
         package_path: Path,
-        tools: Optional[List[str]] = None,
+        tools: list[str] | None = None,
         include_miri: bool = True,
         parallel: bool = True,
         timeout: int = 300,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run comprehensive code quality analysis."""
 
         # Determine which tools to run
@@ -258,7 +258,7 @@ class CodeQualityAnalyzer:
 
         return results
 
-    def _run_pylint(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_pylint(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run pylint analysis."""
         import json
         import subprocess
@@ -305,7 +305,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_mypy(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_mypy(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run mypy type checking."""
         import subprocess
 
@@ -341,7 +341,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_ruff(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_ruff(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run ruff linting."""
         import json
         import subprocess
@@ -381,7 +381,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_bandit(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_bandit(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run bandit security analysis."""
         import json
         import subprocess
@@ -430,7 +430,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_radon(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_radon(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run radon complexity analysis."""
         import json
         import subprocess
@@ -485,7 +485,7 @@ class CodeQualityAnalyzer:
 
     def _run_check_wheel_contents(
         self, package_path: Path, timeout: int
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run check-wheel-contents analysis."""
         try:
             # Use existing integration
@@ -501,7 +501,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_twine(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_twine(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run twine check analysis."""
         try:
             # Use existing integration
@@ -515,7 +515,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_pyroma(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_pyroma(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run pyroma analysis."""
         try:
             # Use existing integration
@@ -529,7 +529,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_pydistcheck(self, package_path: Path, timeout: int) -> Dict[str, Any]:
+    def _run_pydistcheck(self, package_path: Path, timeout: int) -> dict[str, Any]:
         """Run pydistcheck analysis."""
         try:
             # Use existing integration
@@ -543,7 +543,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _run_miri_analysis(self, package_path: Path) -> Dict[str, Any]:
+    def _run_miri_analysis(self, package_path: Path) -> dict[str, Any]:
         """Run MIRI-specific analysis."""
         try:
             from ...linter.main import MIRILinter
@@ -562,7 +562,7 @@ class CodeQualityAnalyzer:
         except Exception as e:
             return {"status": "error", "error": str(e), "score": 0.0}
 
-    def _generate_summary(self, tool_results: Dict[str, Any]) -> Dict[str, Any]:
+    def _generate_summary(self, tool_results: dict[str, Any]) -> dict[str, Any]:
         """Generate analysis summary."""
         completed_tools = [
             tool
@@ -602,7 +602,7 @@ class CodeQualityAnalyzer:
             return "F"
 
 
-def display_rich_analysis(console, results: Dict[str, Any], verbose: bool) -> None:
+def display_rich_analysis(console, results: dict[str, Any], verbose: bool) -> None:
     """Display analysis results using Rich formatting."""
     summary = results.get("summary", {})
 
@@ -663,7 +663,7 @@ def display_rich_analysis(console, results: Dict[str, Any], verbose: bool) -> No
     console.print(table)
 
 
-def save_json_analysis(results: Dict[str, Any], output_path: Path) -> None:
+def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:
     """Save analysis results to JSON file."""
     import json
 
@@ -671,7 +671,7 @@ def save_json_analysis(results: Dict[str, Any], output_path: Path) -> None:
         json.dump(results, f, indent=2, ensure_ascii=False, default=str)
 
 
-def save_csv_analysis(results: Dict[str, Any], output_path: Path) -> None:
+def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
     """Save analysis results to CSV file."""
     import csv
 
@@ -700,7 +700,7 @@ def save_csv_analysis(results: Dict[str, Any], output_path: Path) -> None:
             writer.writerow([tool, status, f"{score:.1f}", details])
 
 
-def display_table_analysis(console, results: Dict[str, Any]) -> None:
+def display_table_analysis(console, results: dict[str, Any]) -> None:
     """Display analysis results in simple table format."""
     console.print("\n[bold]Code Quality Analysis Results[/bold]")
     console.print("=" * 50)

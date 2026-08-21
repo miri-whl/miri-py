@@ -87,7 +87,7 @@ class MIRIComplianceValidator(BaseValidator):
             # 2. Validate schemas for found files
             self.logger.info("Validating MIRI schemas")
             result.schema_validation_passed = self._validate_schemas(
-                package_path, result.metadata_info
+                package_path, result.metadata_info, result
             )
 
             # 3. Analyze API coverage
@@ -191,13 +191,22 @@ class MIRIComplianceValidator(BaseValidator):
         return None
 
     def _validate_schemas(
-        self, package_path: Path, metadata_info: MIRIMetadataInfo
+        self,
+        package_path: Path,
+        metadata_info: MIRIMetadataInfo,
+        result: "MIRIComplianceResult",
     ) -> bool:
         """Validate MIRI metadata files against their schemas.
+
+        Both outcomes surface on the report: schema-invalid data is an
+        error, and a crash while validating (unreadable file, missing
+        schema) is an error too — a validator that cannot check a file must
+        say so, never log a warning and score the run as if it had checked.
 
         Args:
             package_path: Path to package
             metadata_info: MIRI metadata information
+            result: The layer result collecting errors for the report.
 
         Returns:
             True if all schemas validate successfully
@@ -224,11 +233,11 @@ class MIRIComplianceValidator(BaseValidator):
 
                 if not is_valid:
                     all_valid = False
-                    self.logger.warning(f"Schema validation failed for {filename}")
+                    result.add_error(f"Schema validation failed for {filename}")
 
             except Exception as e:
                 all_valid = False
-                self.logger.warning(f"Failed to validate schema for {filename}: {e}")
+                result.add_error(f"Schema validation could not run for {filename}: {e}")
 
         return all_valid
 

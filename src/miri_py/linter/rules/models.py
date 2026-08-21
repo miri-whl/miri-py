@@ -6,7 +6,7 @@ including rules, categories, severity levels, and validation issues.
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -58,22 +58,22 @@ class Rule(BaseModel):
     severity: RuleSeverity = Field(..., description="Default severity level")
 
     # PEP and standards references
-    pep_reference: Optional[str] = Field(
+    pep_reference: str | None = Field(
         None, description="PEP number this rule validates (e.g., 'PEP 566')"
     )
-    pep_section: Optional[str] = Field(
+    pep_section: str | None = Field(
         None, description="Specific PEP section (e.g., 'Required Fields')"
     )
-    pep_url: Optional[str] = Field(None, description="Direct link to PEP section")
-    standard_reference: Optional[str] = Field(
+    pep_url: str | None = Field(None, description="Direct link to PEP section")
+    standard_reference: str | None = Field(
         None, description="Other standard reference (RFC, ISO, etc.)"
     )
 
     # Rule documentation
     short_message: str = Field(..., description="Brief issue description")
     long_message: str = Field(..., description="Detailed issue explanation")
-    fix_message: Optional[str] = Field(None, description="How to fix the issue")
-    documentation_url: Optional[str] = Field(
+    fix_message: str | None = Field(None, description="How to fix the issue")
+    documentation_url: str | None = Field(
         None, description="Link to additional documentation"
     )
 
@@ -86,24 +86,24 @@ class Rule(BaseModel):
     validator_class: str = Field(
         ..., description="Python class that implements validation"
     )
-    validator_config: Dict[str, Any] = Field(
+    validator_config: dict[str, Any] = Field(
         default_factory=dict, description="Validator configuration"
     )
 
     # Applicability
-    applies_to: List[str] = Field(
+    applies_to: list[str] = Field(
         default_factory=lambda: ["all"],
         description="Package types this rule applies to",
     )
-    python_versions: List[str] = Field(
+    python_versions: list[str] = Field(
         default_factory=list, description="Python versions this rule applies to"
     )
 
     # Related information
-    related_rules: List[str] = Field(
+    related_rules: list[str] = Field(
         default_factory=list, description="Related rule codes"
     )
-    tags: List[str] = Field(
+    tags: list[str] = Field(
         default_factory=list, description="Additional tags for filtering"
     )
 
@@ -127,18 +127,16 @@ class ValidationIssue(BaseModel):
 
     # Issue details
     message: str = Field(..., description="Formatted issue message")
-    description: Optional[str] = Field(None, description="Detailed description")
-    fix_suggestion: Optional[str] = Field(None, description="How to fix this issue")
+    description: str | None = Field(None, description="Detailed description")
+    fix_suggestion: str | None = Field(None, description="How to fix this issue")
 
     # Location information
-    file_path: Optional[Path] = Field(None, description="File where issue was found")
-    line_number: Optional[int] = Field(None, description="Line number (if applicable)")
-    column_number: Optional[int] = Field(
-        None, description="Column number (if applicable)"
-    )
+    file_path: Path | None = Field(None, description="File where issue was found")
+    line_number: int | None = Field(None, description="Line number (if applicable)")
+    column_number: int | None = Field(None, description="Column number (if applicable)")
 
     # Context
-    context: Dict[str, Any] = Field(
+    context: dict[str, Any] = Field(
         default_factory=dict, description="Additional context"
     )
     auto_fixable: bool = Field(
@@ -160,16 +158,16 @@ class RuleSet(BaseModel):
     name: str = Field(..., description="Rule set name")
     description: str = Field(..., description="Rule set description")
     version: str = Field(..., description="Rule set version")
-    rules: List[Rule] = Field(..., description="Rules in this set")
+    rules: list[Rule] = Field(..., description="Rules in this set")
 
     # Metadata
-    author: Optional[str] = Field(None, description="Rule set author")
-    license: Optional[str] = Field(None, description="Rule set license")
-    homepage: Optional[str] = Field(None, description="Rule set homepage")
+    author: str | None = Field(None, description="Rule set author")
+    license: str | None = Field(None, description="Rule set license")
+    homepage: str | None = Field(None, description="Rule set homepage")
 
     # PEP-specific metadata (optional)
-    pep_reference: Optional[str] = Field(None, description="Related PEP reference")
-    pep_url: Optional[str] = Field(None, description="PEP URL")
+    pep_reference: str | None = Field(None, description="Related PEP reference")
+    pep_url: str | None = Field(None, description="PEP URL")
 
     model_config = ConfigDict(
         validate_assignment=True,
@@ -185,29 +183,29 @@ class RuleConfig(BaseModel):
     """
 
     # Global settings
-    enabled_categories: List[RuleCategory] = Field(
+    enabled_categories: list[RuleCategory] = Field(
         default_factory=lambda: list(RuleCategory),
         description="Enabled rule categories",
     )
-    disabled_rules: List[str] = Field(
+    disabled_rules: list[str] = Field(
         default_factory=list, description="Disabled rule codes"
     )
 
     # Severity overrides
-    severity_overrides: Dict[str, RuleSeverity] = Field(
+    severity_overrides: dict[str, RuleSeverity] = Field(
         default_factory=dict, description="Custom severity levels for specific rules"
     )
 
     # Rule-specific configuration
-    rule_configs: Dict[str, Dict[str, Any]] = Field(
+    rule_configs: dict[str, dict[str, Any]] = Field(
         default_factory=dict, description="Custom configuration for specific rules"
     )
 
     # Filtering
-    include_patterns: List[str] = Field(
+    include_patterns: list[str] = Field(
         default_factory=list, description="File patterns to include"
     )
-    exclude_patterns: List[str] = Field(
+    exclude_patterns: list[str] = Field(
         default_factory=list, description="File patterns to exclude"
     )
 

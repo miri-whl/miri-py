@@ -3,11 +3,29 @@
 from pathlib import Path
 
 import click
+from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
+
+from ...core.validator import MiriValidator
+from ..output import emit_success, json_output_option
+
+
+class CheckPayload(BaseModel):
+    """Machine payload for `miri check`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="check")
+    package_path: str = Field(default="")
+    is_compliant: bool = Field(default=False)
+    compliance_level: str = Field(default="none")
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 @click.command("check")
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
+@json_output_option
 @click.pass_context
 def check(ctx: click.Context, package_path: Path) -> bool:
     """🔍 Quick package health check.
@@ -17,11 +35,12 @@ def check(ctx: click.Context, package_path: Path) -> bool:
 
     Examples:
         miri check ./my-package
+        miri check ./my-package --json
     """
     miri_ctx = ctx.obj
     console = miri_ctx.console
 
-    if not miri_ctx.quiet:
+    if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
             Panel(
                 f"🔍 [bold cyan]Quick Health Check[/bold cyan]\n"
@@ -31,7 +50,31 @@ def check(ctx: click.Context, package_path: Path) -> bool:
             )
         )
 
-    # TODO: Implement quick health check logic
-    console.print("⚠️ [yellow]Quick check functionality coming soon![/yellow]")
+    validator = MiriValidator()
+    result = validator.quick_check(package_path.resolve())
 
-    return None
+    if miri_ctx.json_output:
+        emit_success(
+            CheckPayload(
+                package_path=str(package_path),
+                is_compliant=result.is_compliant,
+                compliance_level=str(result.compliance_level),
+                errors=list(result.errors),
+                warnings=list(result.warnings),
+            )
+        )
+    elif not miri_ctx.quiet:
+        status = (
+            "✅ [green]COMPLIANT[/green]"
+            if result.is_compliant
+            else "❌ [red]NON-COMPLIANT[/red]"
+        )
+        console.print(
+            f"{status}  Compliance level: [bold]{result.compliance_level}[/bold]"
+        )
+        for error in result.errors:
+            console.print(f"  [red]✗[/red] {error}")
+        for warning in result.warnings:
+            console.print(f"  [yellow]⚠[/yellow] {warning}")
+
+    ctx.exit(0 if result.is_compliant else 1)

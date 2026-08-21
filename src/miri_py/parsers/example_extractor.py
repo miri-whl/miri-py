@@ -14,7 +14,7 @@ Provides detailed analysis, validation, and metadata generation.
 import ast
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ..core.types import ExampleMetadata, ExamplePattern
 from .docstring_parser import DocstringParser
@@ -74,7 +74,7 @@ class ExampleExtractor:
 
     def extract_from_directory(
         self, directory: Path, include_tests: bool = True, include_docs: bool = True
-    ) -> List[ExampleMetadata]:
+    ) -> list[ExampleMetadata]:
         """Extract examples from all relevant files in a directory.
 
         Args:
@@ -124,7 +124,7 @@ class ExampleExtractor:
 
         return examples
 
-    def extract_from_python_file(self, file_path: Path) -> List[ExampleMetadata]:
+    def extract_from_python_file(self, file_path: Path) -> list[ExampleMetadata]:
         """Extract examples from a Python source file.
 
         Args:
@@ -150,7 +150,7 @@ class ExampleExtractor:
             # Extract examples from function and class docstrings
             for node in ast.walk(tree):
                 if isinstance(
-                    node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
                 ):
                     docstring = ast.get_docstring(node)
                     if docstring:
@@ -175,7 +175,7 @@ class ExampleExtractor:
 
         return examples
 
-    def extract_from_documentation(self, doc_path: Path) -> List[ExampleMetadata]:
+    def extract_from_documentation(self, doc_path: Path) -> list[ExampleMetadata]:
         """Extract examples from documentation files (Markdown, RST, etc.).
 
         Args:
@@ -239,7 +239,7 @@ class ExampleExtractor:
 
     def extract_from_file(
         self, file_path: Path, include_complexity: bool = True
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Extract patterns from a single Python file.
 
         Args:
@@ -294,7 +294,7 @@ class ExampleExtractor:
 
     def extract_from_tests(
         self, tests_dir: Path, include_complexity: bool = True
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Extract patterns from test files.
 
         Args:
@@ -317,11 +317,9 @@ class ExampleExtractor:
 
         return patterns
 
-    def _extract_metadata_from_docstring(
-        self, docstring: Optional[str]
-    ) -> Dict[str, Any]:
+    def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
         """Extract metadata from file docstring."""
-        metadata: Dict[str, Any] = {}
+        metadata: dict[str, Any] = {}
 
         if not docstring:
             return metadata
@@ -382,15 +380,15 @@ class ExampleExtractor:
         name = re.sub(r"(_example|_test)$", "", name)
         return name
 
-    def _extract_code_sections(self, content: str) -> List[Dict[str, str]]:
+    def _extract_code_sections(self, content: str) -> list[dict[str, str]]:
         """Extract distinct code sections from file."""
         # This is a simplified implementation
         # In a full version, this would identify logical code blocks
         return [{"name": "main", "code": content}]
 
-    def _extract_steps(self, content: str, docstring: Optional[str]) -> List[str]:
+    def _extract_steps(self, content: str, docstring: str | None) -> list[str]:
         """Extract step-by-step explanation from code and docstring."""
-        steps: List[str] = []
+        steps: list[str] = []
 
         # Look for numbered comments in code
         step_pattern = r"#\s*(\d+)\.?\s*(.+)"
@@ -418,7 +416,7 @@ class ExampleExtractor:
 
         return steps
 
-    def _analyze_code_complexity(self, tree: ast.AST) -> Dict[str, Any]:
+    def _analyze_code_complexity(self, tree: ast.AST) -> dict[str, Any]:
         """Analyze code complexity."""
         complexity = {
             "cyclomatic_complexity": 1,  # Base complexity
@@ -429,7 +427,7 @@ class ExampleExtractor:
         }
 
         for node in ast.walk(tree):
-            if isinstance(node, (ast.If, ast.While, ast.For, ast.Try)):
+            if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
                 complexity["cyclomatic_complexity"] += 1
                 complexity["cognitive_complexity"] += 1
             elif isinstance(node, ast.FunctionDef):
@@ -441,7 +439,7 @@ class ExampleExtractor:
 
     def _extract_test_patterns(
         self, test_file: Path, include_complexity: bool
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Extract patterns from a test file."""
         # Simplified test pattern extraction
         # In a full implementation, this would analyze test methods
@@ -489,7 +487,7 @@ class ExampleExtractor:
 
     def _extract_from_docstring(
         self, docstring: str, context_name: str, source_location: str
-    ) -> List[ExampleMetadata]:
+    ) -> list[ExampleMetadata]:
         """Extract examples from a docstring using the docstring parser."""
         examples = []
 
@@ -535,7 +533,7 @@ class ExampleExtractor:
 
     def _extract_from_comments(
         self, content: str, source_file: str
-    ) -> List[ExampleMetadata]:
+    ) -> list[ExampleMetadata]:
         """Extract examples from inline comments."""
         examples = []
         lines = content.split("\n")
@@ -599,7 +597,7 @@ class ExampleExtractor:
 
     def _extract_from_test_file(
         self, file_path: Path, content: str, tree: ast.AST
-    ) -> List[ExampleMetadata]:
+    ) -> list[ExampleMetadata]:
         """Extract usage patterns from test files."""
         examples = []
 
@@ -648,7 +646,7 @@ class ExampleExtractor:
         return examples
 
     def _create_comment_example(
-        self, code_lines: List[str], title: str, source_file: str, line_number: int
+        self, code_lines: list[str], title: str, source_file: str, line_number: int
     ) -> ExampleMetadata:
         """Create an ExampleMetadata object from comment-based example."""
         code = "\n".join(code_lines)
@@ -675,7 +673,7 @@ class ExampleExtractor:
 
     def _extract_context_from_markdown(
         self, content: str, code_block: str
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """Extract context information from markdown surrounding a code block."""
         context = {}
 
@@ -717,7 +715,7 @@ class ExampleExtractor:
 
             # Check for executable statements (not just imports/function definitions)
             for node in ast.walk(tree):
-                if isinstance(node, (ast.Expr, ast.Assign, ast.AnnAssign, ast.Call)):
+                if isinstance(node, ast.Expr | ast.Assign | ast.AnnAssign | ast.Call):
                     return True
                 elif (
                     isinstance(node, ast.If)
@@ -739,11 +737,11 @@ class ExampleExtractor:
             lines = len(code.split("\n"))
 
             for node in ast.walk(tree):
-                if isinstance(node, (ast.If, ast.While, ast.For, ast.Try)):
+                if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
                     complexity_score += 1
-                elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                elif isinstance(node, ast.FunctionDef | ast.ClassDef):
                     complexity_score += 2
-                elif isinstance(node, (ast.ListComp, ast.DictComp, ast.SetComp)):
+                elif isinstance(node, ast.ListComp | ast.DictComp | ast.SetComp):
                     complexity_score += 1
 
             # Determine complexity level
@@ -759,8 +757,8 @@ class ExampleExtractor:
             return "beginner"
 
     def generate_usage_patterns(
-        self, examples: List[ExampleMetadata]
-    ) -> List[ExamplePattern]:
+        self, examples: list[ExampleMetadata]
+    ) -> list[ExamplePattern]:
         """Generate structured usage patterns from extracted examples.
 
         Args:

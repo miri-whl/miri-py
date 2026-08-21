@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 import click
 import rich_click as rich_click
@@ -77,7 +76,7 @@ from miri_py.core.validator import MiriValidator
 def build(
     ctx: click.Context,
     project_path: Path,
-    output_dir: Optional[Path],
+    output_dir: Path | None,
     miri_suffix: bool,
     validate_first: bool,
     generate_metadata: bool,
@@ -301,7 +300,7 @@ def build(
         console.print("\n[yellow]⏹️ Build cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
+        if ctx.obj is not None and ctx.obj.verbose:
             console.print_exception()
         else:
             console.print(f"[red]❌ Build error: {e}[/red]")

@@ -45,12 +45,13 @@ class TestCoverageComprehensive:
         """Test validator quick_check method."""
         validator = MiriValidator()
 
-        with patch.object(
-            validator, "_has_miri_config", return_value=True
-        ), patch.object(
-            validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
+        with (
+            patch.object(validator, "_has_miri_config", return_value=True),
+            patch.object(
+                validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
         ):
             result = validator.quick_check(self.project_path)
 
@@ -60,11 +61,14 @@ class TestCoverageComprehensive:
         """Test validator validate_metadata method."""
         validator = MiriValidator()
 
-        with patch.object(
-            validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
-        ), patch.object(validator, "_validate_metadata_files", return_value=([], [])):
+        with (
+            patch.object(
+                validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
+            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
+        ):
             result = validator.validate_metadata(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -73,11 +77,14 @@ class TestCoverageComprehensive:
         """Test validator validate_examples method."""
         validator = MiriValidator()
 
-        with patch.object(
-            validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
-        ), patch.object(validator, "_validate_examples", return_value=([], [])):
+        with (
+            patch.object(
+                validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
+            patch.object(validator, "_validate_examples", return_value=([], [])),
+        ):
             result = validator.validate_examples(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -95,8 +102,9 @@ name = "test"
 enabled = true
 """
 
-        with patch("pathlib.Path.exists", return_value=True), patch(
-            "pathlib.Path.read_text", return_value=toml_with_miri
+        with (
+            patch("pathlib.Path.exists", return_value=True),
+            patch("pathlib.Path.read_text", return_value=toml_with_miri),
         ):
             result = validator._has_miri_config(self.project_path)
             assert isinstance(result, bool)
@@ -157,9 +165,11 @@ enabled = true
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         # Simple function
         simple = {"parameters": [], "returns": "str"}
-        result = generator._analyze_complexity(simple)
+        result = generator._analyze_complexity(simple, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Complex function
@@ -167,7 +177,7 @@ enabled = true
             "parameters": [{"name": f"param{i}"} for i in range(5)],
             "returns": "Dict[str, List[Any]]",
         }
-        result = generator._analyze_complexity(complex_func)
+        result = generator._analyze_complexity(complex_func, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_generator_extract_example_metadata_basic(self, tmp_path):
@@ -196,10 +206,11 @@ enabled = true
         # Create output directory
         generator.output_dir.mkdir(parents=True, exist_ok=True)
 
-        with patch.object(generator, "generate_sdk_manifest"), patch.object(
-            generator, "generate_usage_patterns"
-        ), patch.object(generator, "generate_examples_index"), patch.object(
-            generator, "generate_api_graph"
+        with (
+            patch.object(generator, "generate_sdk_manifest"),
+            patch.object(generator, "generate_usage_patterns"),
+            patch.object(generator, "generate_examples_index"),
+            patch.object(generator, "generate_api_graph"),
         ):
             # Should not raise an exception
             generator.generate_all_metadata()
@@ -242,17 +253,20 @@ enabled = true
         """Test validator validate_project with comprehensive mocking."""
         validator = MiriValidator()
 
-        with patch.object(
-            validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
-        ), patch.object(validator, "_has_miri_config", return_value=True), patch.object(
-            validator, "_validate_structure", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_metadata_files", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_examples", return_value=([], [])
-        ), patch.object(validator, "_validate_pyproject_config", return_value=([], [])):
+        with (
+            patch.object(
+                validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
+            patch.object(validator, "_has_miri_config", return_value=True),
+            patch.object(validator, "_validate_structure", return_value=([], [])),
+            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
+            patch.object(validator, "_validate_examples", return_value=([], [])),
+            patch.object(
+                validator, "_validate_pyproject_config", return_value=([], [])
+            ),
+        ):
             result = validator.validate_project(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -292,8 +306,9 @@ enabled = true
 validation_level = "strict"
 """
 
-        with patch("pathlib.Path.exists", return_value=True), patch(
-            "pathlib.Path.read_text", return_value=comprehensive_toml
+        with (
+            patch("pathlib.Path.exists", return_value=True),
+            patch("pathlib.Path.read_text", return_value=comprehensive_toml),
         ):
             errors, warnings = validator._validate_pyproject_config(self.project_path)
 
@@ -338,12 +353,13 @@ Repository = "https://github.com/example/package"
         """Test validator in strict mode."""
         strict_validator = MiriValidator(strict=True)
 
-        with patch.object(
-            strict_validator, "_has_miri_config", return_value=True
-        ), patch.object(
-            strict_validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
+        with (
+            patch.object(strict_validator, "_has_miri_config", return_value=True),
+            patch.object(
+                strict_validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
         ):
             result = strict_validator.quick_check(self.project_path)
 
@@ -361,19 +377,20 @@ Repository = "https://github.com/example/package"
     def test_validator_validate_project_comprehensive(self):
         """Test validator validate_project method comprehensively."""
         validator = MiriValidator()
-        with patch.object(
-            validator, "_has_miri_config", return_value=True
-        ), patch.object(
-            validator,
-            "_find_package_directory",
-            return_value=self.project_path / "src" / "my_package",
-        ), patch.object(
-            validator, "_validate_structure", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_metadata_files", return_value=([], [])
-        ), patch.object(
-            validator, "_validate_examples", return_value=([], [])
-        ), patch.object(validator, "_validate_pyproject_config", return_value=([], [])):
+        with (
+            patch.object(validator, "_has_miri_config", return_value=True),
+            patch.object(
+                validator,
+                "_find_package_directory",
+                return_value=self.project_path / "src" / "my_package",
+            ),
+            patch.object(validator, "_validate_structure", return_value=([], [])),
+            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
+            patch.object(validator, "_validate_examples", return_value=([], [])),
+            patch.object(
+                validator, "_validate_pyproject_config", return_value=([], [])
+            ),
+        ):
             result = validator.validate_project(self.project_path)
 
             assert hasattr(result, "is_compliant")
@@ -410,9 +427,11 @@ Repository = "https://github.com/example/package"
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         # Empty function info
         empty = {}
-        result = generator._analyze_complexity(empty)
+        result = generator._analyze_complexity(empty, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Function with many parameters
@@ -420,7 +439,7 @@ Repository = "https://github.com/example/package"
             "parameters": [{"name": f"param{i}"} for i in range(10)],
             "returns": "ComplexType[Dict[str, List[Tuple[int, str]]]]",
         }
-        result = generator._analyze_complexity(many_params)
+        result = generator._analyze_complexity(many_params, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_manifest_builder_comprehensive(self):
@@ -459,8 +478,10 @@ Repository = "https://github.com/example/package"
         assert "$schema" in result
         assert "api_index" in result
         assert "quick_reference" in result
-        assert "error_handling" in result
-        assert "configuration" in result
+        # Without source evidence, error_handling and configuration are
+        # omitted (never fabricated from the package name).
+        assert "error_handling" not in result
+        assert "configuration" not in result
 
         # Check that quick reference was built
         quick_ref = result["quick_reference"]

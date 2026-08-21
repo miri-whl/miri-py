@@ -5,8 +5,8 @@ Handles MIRI Standard compliance validation with Rich output.
 """
 
 from pathlib import Path
-from typing import Optional
 
+from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -72,6 +72,7 @@ def validate_command(
             TextColumn("[progress.description]{task.description}"),
             console=console,
             transient=not verbose,
+            disable=quiet,
         ) as progress:
             task = progress.add_task("Running validation...", total=None)
 
@@ -100,9 +101,12 @@ def validate_command(
                 TextColumn("[progress.description]{task.description}"),
                 console=console,
                 transient=not verbose,
+                disable=quiet,
             ) as progress:
                 task = progress.add_task("Applying fixes...", total=None)
-                fixes_applied = _apply_auto_fixes(project_path, result, validator)
+                fixes_applied = _apply_auto_fixes(
+                    project_path, result, validator, quiet
+                )
 
                 if fixes_applied:
                     progress.update(
@@ -128,7 +132,7 @@ def validate_command(
         if output == "json":
             _output_json(result, scope)
         else:
-            _output_text(result, scope, quiet)
+            _output_text(result, scope, quiet, fix_auto)
 
         return 0 if result.is_compliant else 1
 
@@ -139,7 +143,9 @@ def validate_command(
         return 1
 
 
-def _output_text(result: ValidationResult, scope: str, quiet: bool = False) -> None:
+def _output_text(
+    result: ValidationResult, scope: str, quiet: bool = False, fix_auto: bool = False
+) -> None:
     """Output validation results in Rich text format."""
     if quiet and result.is_compliant:
         return
@@ -217,32 +223,68 @@ def _output_text(result: ValidationResult, scope: str, quiet: bool = False) -> N
         console.print(
             f"\n[red]❌ Project needs [bold]{len(result.errors)}[/bold] fixes to be compliant[/red]"
         )
-        console.print(
-            "Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes"
-        )
+        if not fix_auto:
+            console.print(
+                "Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes"
+            )
+
+
+class ValidationSummary(BaseModel):
+    """Aggregate counts for a validation run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    error_count: int = Field(default=0, ge=0)
+    warning_count: int = Field(default=0, ge=0)
+    suggestion_count: int = Field(default=0, ge=0)
+
+
+class ValidationPayload(BaseModel):
+    """Machine payload for `miri validate`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="validate")
+    scope: str = Field(default="full project")
+    is_compliant: bool = Field(default=False)
+    compliance_level: str = Field(default="none")
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    summary: ValidationSummary = Field(default_factory=ValidationSummary)
 
 
 def _output_json(result: ValidationResult, scope: str) -> None:
-    """Output validation results in JSON format."""
-    output = {
-        "scope": scope,
-        "is_compliant": result.is_compliant,
-        "compliance_level": result.compliance_level,
-        "errors": result.errors,
-        "warnings": result.warnings,
-        "suggestions": result.suggestions,
-        "summary": {
-            "error_count": len(result.errors),
-            "warning_count": len(result.warnings),
-            "suggestion_count": len(result.suggestions),
-        },
-    }
+    """Output validation results as the machine-channel JSON payload.
 
-    console.print_json(data=output)
+    Args:
+        result: The validation result to serialize.
+        scope: Human-readable description of what was validated.
+    """
+    from .output import emit_success
+
+    emit_success(
+        ValidationPayload(
+            scope=scope,
+            is_compliant=result.is_compliant,
+            compliance_level=str(result.compliance_level),
+            errors=list(result.errors),
+            warnings=list(result.warnings),
+            suggestions=list(result.suggestions),
+            summary=ValidationSummary(
+                error_count=len(result.errors),
+                warning_count=len(result.warnings),
+                suggestion_count=len(result.suggestions),
+            ),
+        )
+    )
 
 
 def _apply_auto_fixes(
-    project_path: Path, result: ValidationResult, validator: MiriValidator
+    project_path: Path,
+    result: ValidationResult,
+    validator: MiriValidator,
+    quiet: bool = False,
 ) -> int:
     """Apply automatic fixes for validation issues."""
     fixes_applied = 0
@@ -252,11 +294,13 @@ def _apply_auto_fixes(
             try:
                 if _apply_fix(project_path, error):
                     fixes_applied += 1
-                    console.print(f"  [green]✅[/green] Fixed: {error}")
-                else:
+                    if not quiet:
+                        console.print(f"  [green]✅[/green] Fixed: {error}")
+                elif not quiet:
                     console.print(f"  [red]❌[/red] Could not fix: {error}")
             except Exception as e:
-                console.print(f"  [red]❌[/red] Error fixing '{error}': {e}")
+                if not quiet:
+                    console.print(f"  [red]❌[/red] Error fixing '{error}': {e}")
 
     return fixes_applied
 
@@ -364,7 +408,7 @@ def _detect_package_name(project_path: Path) -> str:
     return "unknown_package"
 
 
-def _find_package_directory(project_path: Path, package_name: str) -> Optional[Path]:
+def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
     """Find the main package directory."""
     # Check src/package_name
     src_package = project_path / "src" / package_name

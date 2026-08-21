@@ -6,7 +6,10 @@ layers and produces comprehensive validation reports.
 
 import logging
 from pathlib import Path
-from typing import List, Optional
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .rules.models import Rule, ValidationIssue
 
 from ..core.models import AppConfig
 from .constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
@@ -72,7 +75,7 @@ class MIRILinter:
         >>> print(f"Level: {result.compliance_level}")
     """
 
-    def __init__(self, config: Optional[AppConfig] = None) -> None:
+    def __init__(self, config: AppConfig | None = None) -> None:
         """Initialize the MIRI linter.
 
         Args:
@@ -131,10 +134,10 @@ class MIRILinter:
     def validate(
         self,
         package_path: Path,
-        scoring_method: Optional[str] = None,
+        scoring_method: str | None = None,
         wheel_mode: str = "auto",
         download_wheel: bool = False,
-        wheel_cache_dir: Optional[Path] = None,
+        wheel_cache_dir: Path | None = None,
     ) -> LinterReport:
         """Validate a Python package or wheel file with wheel discovery.
 
@@ -325,10 +328,10 @@ class MIRILinter:
     def lint_package(
         self,
         package_path: Path,
-        scoring_method: Optional[str] = None,
+        scoring_method: str | None = None,
         wheel_mode: str = "auto",
         download_wheel: bool = False,
-        wheel_cache_dir: Optional[Path] = None,
+        wheel_cache_dir: Path | None = None,
         **kwargs,
     ) -> LinterReport:
         """Lint a Python package or wheel file (alias for validate).
@@ -398,8 +401,8 @@ class MIRILinter:
         self,
         directory_path: Path,
         include_pattern: str = "*",
-        scoring_method: Optional[str] = None,
-    ) -> List[LinterReport]:
+        scoring_method: str | None = None,
+    ) -> list[LinterReport]:
         """Validate multiple packages in a directory.
 
         Args:
@@ -447,7 +450,7 @@ class MIRILinter:
 
     def _discover_packages(
         self, directory_path: Path, include_pattern: str
-    ) -> List[Path]:
+    ) -> list[Path]:
         """Discover packages in a directory.
 
         Args:
@@ -919,7 +922,7 @@ class MIRILinter:
 
         return total_size
 
-    def _execute_rules(self, package_info: PackageInfo) -> List["ValidationIssue"]:
+    def _execute_rules(self, package_info: PackageInfo) -> list["ValidationIssue"]:
         """Execute all applicable rules against the package.
 
         Args:
@@ -975,7 +978,7 @@ class MIRILinter:
 
     def _execute_single_rule(
         self, rule: "Rule", package_info: PackageInfo
-    ) -> List["ValidationIssue"]:
+    ) -> list["ValidationIssue"]:
         """Execute a single rule against the package.
 
         Args:
@@ -1117,7 +1120,7 @@ class MIRILinter:
 
     def _integrate_rule_issues(
         self,
-        rule_issues: List["ValidationIssue"],
+        rule_issues: list["ValidationIssue"],
         standard_whl_result: StandardWHLResult,
         external_tools_result: ExternalToolsResult,
         miri_compliance_result: MIRIComplianceResult,

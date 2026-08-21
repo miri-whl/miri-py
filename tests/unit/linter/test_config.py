@@ -77,11 +77,10 @@ class TestLinterConfig:
         """Test getting scoring method when preset fails."""
         config = LinterConfig(scoring_method="unknown_method")
 
-        with patch(
-            "miri_py.linter.config.ScoringFactory.create_preset"
-        ) as mock_preset, patch(
-            "miri_py.linter.config.ScoringFactory.create_method"
-        ) as mock_method:
+        with (
+            patch("miri_py.linter.config.ScoringFactory.create_preset") as mock_preset,
+            patch("miri_py.linter.config.ScoringFactory.create_method") as mock_method,
+        ):
             mock_preset.side_effect = ValueError("Unknown preset")
             mock_method.return_value = Mock()
 

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..analyzers import SecurityAnalyzer
 from ..models.results import (
+    BanditIssue,
     BestPracticesResult,
     PackageInfo,
     PerformanceMetrics,
@@ -62,12 +63,18 @@ class BestPracticesValidator(BaseValidator):
         # Extract real security metrics
         security_score = 95.0  # Default
         vulnerability_count = 0
-        bandit_issues = []
+        bandit_issues: list[BanditIssue] = []
 
         if security_result.success and security_result.metrics:
             security_score = security_result.metrics.get("security_score", 95.0)
             vulnerability_count = security_result.metrics.get("vulnerability_count", 0)
-            bandit_issues = security_result.metrics.get("bandit_issues", [])
+            # Analyzer metrics are a tool boundary: parse each raw issue
+            # dict into the typed model here.
+            bandit_issues = [
+                BanditIssue.model_validate(issue)
+                for issue in security_result.metrics.get("bandit_issues", [])
+                if isinstance(issue, dict)
+            ]
 
         # Create security assessment with REAL values
         security_assessment = SecurityAssessment(

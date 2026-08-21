@@ -13,7 +13,7 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 import ast
 import re
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ..core.types import CodeSection, ExampleMetadata
 
@@ -51,10 +51,10 @@ class ParameterInfo:
     def __init__(
         self,
         name: str,
-        type_hint: Optional[str] = None,
+        type_hint: str | None = None,
         description: str = "",
         optional: bool = False,
-        default_value: Optional[str] = None,
+        default_value: str | None = None,
     ) -> None:
         self.name = name
         self.type_hint = type_hint
@@ -62,7 +62,7 @@ class ParameterInfo:
         self.optional = optional
         self.default_value = default_value
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary representation."""
         return {
             "name": self.name,
@@ -78,15 +78,15 @@ class ReturnInfo:
 
     def __init__(
         self,
-        type_hint: Optional[str] = None,
+        type_hint: str | None = None,
         description: str = "",
-        name: Optional[str] = None,
+        name: str | None = None,
     ) -> None:
         self.type_hint = type_hint
         self.description = description
         self.name = name  # For named returns in some formats
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary representation."""
         return {
             "type": self.type_hint,
@@ -102,7 +102,7 @@ class ExceptionInfo:
         self.exception_type = exception_type
         self.description = description
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary representation."""
         return {"exception": self.exception_type, "description": self.description}
 
@@ -156,8 +156,8 @@ class DocstringParser:
         self.doctest_pattern = re.compile(r">>>\s+(.+?)(?=\n(?!\s*\.{3})|$)", re.DOTALL)
 
     def parse_docstring(
-        self, docstring: str, format_hint: Optional[DocstringFormat] = None
-    ) -> Dict[str, Any]:
+        self, docstring: str, format_hint: DocstringFormat | None = None
+    ) -> dict[str, Any]:
         """Parse a docstring and extract comprehensive structured information.
 
         Args:
@@ -215,7 +215,7 @@ class DocstringParser:
 
         return result
 
-    def _empty_result(self) -> Dict[str, Any]:
+    def _empty_result(self) -> dict[str, Any]:
         """Return empty parsing result."""
         return {
             "summary": "",
@@ -303,7 +303,7 @@ class DocstringParser:
 
         return DocstringFormat.GOOGLE  # Default fallback
 
-    def _parse_google_style(self, docstring: str) -> Dict[str, Any]:
+    def _parse_google_style(self, docstring: str) -> dict[str, Any]:
         """Parse Google style docstring."""
         result = self._empty_result()
 
@@ -368,7 +368,7 @@ class DocstringParser:
 
         return result
 
-    def _parse_google_sections(self, lines: List[str]) -> Dict[str, str]:
+    def _parse_google_sections(self, lines: list[str]) -> dict[str, str]:
         """Parse Google style sections from docstring lines."""
         sections = {}
         current_section = "description"
@@ -415,7 +415,7 @@ class DocstringParser:
 
         return sections
 
-    def _parse_google_parameters(self, params_text: str) -> List[Dict[str, Any]]:
+    def _parse_google_parameters(self, params_text: str) -> list[dict[str, Any]]:
         """Parse Google style parameters section."""
         parameters = []
 
@@ -451,7 +451,7 @@ class DocstringParser:
 
         return parameters
 
-    def _parse_single_parameter(self, param_text: str) -> Optional[ParameterInfo]:
+    def _parse_single_parameter(self, param_text: str) -> ParameterInfo | None:
         """Parse a single parameter from text."""
         if not param_text or ":" not in param_text:
             return None
@@ -476,7 +476,7 @@ class DocstringParser:
 
         return None
 
-    def _parse_google_returns(self, returns_text: str) -> Optional[Dict[str, Any]]:
+    def _parse_google_returns(self, returns_text: str) -> dict[str, Any] | None:
         """Parse Google style returns section."""
         if not returns_text.strip():
             return None
@@ -492,7 +492,7 @@ class DocstringParser:
         # Just description
         return ReturnInfo(description=returns_text.strip()).to_dict()
 
-    def _parse_google_raises(self, raises_text: str) -> List[Dict[str, Any]]:
+    def _parse_google_raises(self, raises_text: str) -> list[dict[str, Any]]:
         """Parse Google style raises section."""
         exceptions = []
 
@@ -514,13 +514,13 @@ class DocstringParser:
 
         return exceptions
 
-    def _parse_numpy_style(self, docstring: str) -> Dict[str, Any]:
+    def _parse_numpy_style(self, docstring: str) -> dict[str, Any]:
         """Parse NumPy style docstring (simplified implementation)."""
         # For now, fall back to Google style parsing with some adaptations
         # Full NumPy parsing would require more complex section detection
         return self._parse_google_style(docstring)
 
-    def _parse_sphinx_style(self, docstring: str) -> Dict[str, Any]:
+    def _parse_sphinx_style(self, docstring: str) -> dict[str, Any]:
         """Parse Sphinx style docstring."""
         result = self._empty_result()
 
@@ -553,7 +553,7 @@ class DocstringParser:
 
         return result
 
-    def _parse_sphinx_parameters(self, docstring: str) -> List[Dict[str, Any]]:
+    def _parse_sphinx_parameters(self, docstring: str) -> list[dict[str, Any]]:
         """Parse Sphinx :param: directives."""
         parameters = []
 
@@ -575,7 +575,7 @@ class DocstringParser:
 
         return parameters
 
-    def _parse_sphinx_returns(self, docstring: str) -> Optional[Dict[str, Any]]:
+    def _parse_sphinx_returns(self, docstring: str) -> dict[str, Any] | None:
         """Parse Sphinx :returns: directive."""
         return_match = self.sphinx_return_pattern.search(docstring)
         rtype_match = self.sphinx_rtype_pattern.search(docstring)
@@ -588,7 +588,7 @@ class DocstringParser:
 
         return None
 
-    def _parse_sphinx_raises(self, docstring: str) -> List[Dict[str, Any]]:
+    def _parse_sphinx_raises(self, docstring: str) -> list[dict[str, Any]]:
         """Parse Sphinx :raises: directives."""
         exceptions = []
 
@@ -602,12 +602,12 @@ class DocstringParser:
 
         return exceptions
 
-    def _parse_epytext_style(self, docstring: str) -> Dict[str, Any]:
+    def _parse_epytext_style(self, docstring: str) -> dict[str, Any]:
         """Parse Epytext style docstring (simplified implementation)."""
         # For now, fall back to basic parsing
         return self._parse_basic_style(docstring)
 
-    def _parse_basic_style(self, docstring: str) -> Dict[str, Any]:
+    def _parse_basic_style(self, docstring: str) -> dict[str, Any]:
         """Parse basic/unstructured docstring."""
         result = self._empty_result()
 
@@ -619,7 +619,7 @@ class DocstringParser:
 
         return result
 
-    def _parse_examples_section(self, examples_text: str) -> List[Dict[str, Any]]:
+    def _parse_examples_section(self, examples_text: str) -> list[dict[str, Any]]:
         """Parse examples section and extract code examples."""
         examples = []
 
@@ -639,7 +639,7 @@ class DocstringParser:
 
         return examples
 
-    def _extract_code_blocks(self, docstring: str) -> List[Dict[str, Any]]:
+    def _extract_code_blocks(self, docstring: str) -> list[dict[str, Any]]:
         """Extract code blocks from docstring."""
         code_blocks = []
 
@@ -659,7 +659,7 @@ class DocstringParser:
 
         return code_blocks
 
-    def _extract_doctests(self, docstring: str) -> List[Dict[str, Any]]:
+    def _extract_doctests(self, docstring: str) -> list[dict[str, Any]]:
         """Extract doctest examples from docstring."""
         doctests = []
 
@@ -713,8 +713,8 @@ class DocstringParser:
         return doctests
 
     def _validate_examples(
-        self, code_blocks: List[Dict[str, Any]], doctests: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        self, code_blocks: list[dict[str, Any]], doctests: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Validate code examples for syntax correctness."""
         validation = {"valid": True, "errors": []}
 

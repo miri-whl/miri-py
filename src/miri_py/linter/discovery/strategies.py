@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .models import (
     DiscoveryStrategy,
@@ -33,7 +33,7 @@ class BaseDiscoveryStrategy(ABC):
 class PipCacheStrategy(BaseDiscoveryStrategy):
     """Find wheels in pip cache directory."""
 
-    def __init__(self, cache_dir: Optional[Path] = None) -> None:
+    def __init__(self, cache_dir: Path | None = None) -> None:
         """Initialize pip cache strategy.
 
         Args:
@@ -41,7 +41,7 @@ class PipCacheStrategy(BaseDiscoveryStrategy):
         """
         self.cache_dir = cache_dir or self._get_pip_cache_dir()
 
-    def _get_pip_cache_dir(self) -> Optional[Path]:
+    def _get_pip_cache_dir(self) -> Path | None:
         """Get pip cache directory from pip configuration."""
         try:
             result = subprocess.run(
@@ -101,7 +101,7 @@ class PipCacheStrategy(BaseDiscoveryStrategy):
 
     def _find_matching_wheels(
         self, wheels_dir: Path, package: PackageIdentifier
-    ) -> List[Path]:
+    ) -> list[Path]:
         """Find all wheel files that might match the package."""
         matching_wheels = []
 
@@ -128,7 +128,7 @@ class PipCacheStrategy(BaseDiscoveryStrategy):
         return matching_wheels
 
     def _select_best_wheel(
-        self, wheels: List[Path], package: PackageIdentifier
+        self, wheels: list[Path], package: PackageIdentifier
     ) -> Path:
         """Select the best matching wheel from candidates.
 
@@ -182,7 +182,7 @@ class DistInfoStrategy(BaseDiscoveryStrategy):
             error_message="Dist-info doesn't contain wheel path (as expected)",
         )
 
-    def _extract_dist_info_metadata(self, dist_info_path: Path) -> Dict[str, Any]:
+    def _extract_dist_info_metadata(self, dist_info_path: Path) -> dict[str, Any]:
         """Extract useful metadata from dist-info directory."""
         metadata = {"dist_info_path": str(dist_info_path), "files_present": []}
 
@@ -214,7 +214,7 @@ class DistInfoStrategy(BaseDiscoveryStrategy):
 class DownloadStrategy(BaseDiscoveryStrategy):
     """Download wheel from PyPI if not found locally."""
 
-    def __init__(self, download_dir: Optional[Path] = None) -> None:
+    def __init__(self, download_dir: Path | None = None) -> None:
         """Initialize download strategy.
 
         Args:

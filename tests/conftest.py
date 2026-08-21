@@ -7,12 +7,17 @@ including warning suppression and common fixtures.
 
 import os
 import warnings
+from collections.abc import Generator
 
 import pytest
 
 
-def pytest_configure(config):
-    """Configure pytest with custom settings."""
+def pytest_configure(config: pytest.Config) -> None:
+    """Configure pytest with custom settings.
+
+    Args:
+        config: The pytest configuration object.
+    """
     # Set environment variable to disable Rich Jupyter detection
     os.environ["RICH_NO_JUPYTER"] = "1"
 
@@ -26,8 +31,12 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
-def suppress_rich_warnings():
-    """Automatically suppress Rich warnings for all tests."""
+def suppress_rich_warnings() -> Generator[None, None, None]:
+    """Automatically suppress Rich warnings for all tests.
+
+    Yields:
+        Nothing; the fixture only scopes the warning filter.
+    """
     # Set environment to disable Rich Jupyter features
     old_jupyter = os.environ.get("RICH_NO_JUPYTER")
     os.environ["RICH_NO_JUPYTER"] = "1"

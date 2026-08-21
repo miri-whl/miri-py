@@ -9,7 +9,7 @@ import json
 import sys
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import rich_click as click
 from rich.console import Console
@@ -167,27 +167,27 @@ def lint(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
-    export_csv: Optional[Path],
-    focus: List[str],
+    export_csv: Path | None,
+    focus: list[str],
     output_format: str,
-    output: Optional[Path],
+    output: Path | None,
     ci: bool,
     scoring_method: str,
-    fail_under: Optional[int],
+    fail_under: int | None,
     no_external_tools: bool,
     wheel_mode: str,
     installed_only: bool,
     download_wheel: bool,
-    wheel_cache_dir: Optional[Path],
+    wheel_cache_dir: Path | None,
     batch: bool,
     pattern: str,
     summary_only: bool,
     top: int,
-    profile: Optional[str],
-    categories: Optional[str],
-    rules: Optional[str],
-    severity: Optional[str],
-    tags: Optional[str],
+    profile: str | None,
+    categories: str | None,
+    rules: str | None,
+    severity: str | None,
+    tags: str | None,
 ) -> None:
     """Validate package compliance with MIRI Standard and best practices.
 
@@ -342,7 +342,7 @@ def _render_console_report(
     console: Console,
     result: LinterReport,
     detailed: bool,
-    focus: List[str],
+    focus: list[str],
     ci_mode: bool,
 ) -> None:
     """Render validation results to console.
@@ -650,7 +650,7 @@ def _render_integration_results(layer_result) -> str:
 
 
 def _render_json_report(
-    console: Console, result: LinterReport, output_path: Optional[Path]
+    console: Console, result: LinterReport, output_path: Path | None
 ) -> None:
     """Render validation results as JSON.
 
@@ -698,7 +698,7 @@ def _get_compliance_color(level: ComplianceLevel) -> str:
     return color_map.get(level, "white")
 
 
-def _determine_exit_code(result: LinterReport, fail_under: Optional[int]) -> int:
+def _determine_exit_code(result: LinterReport, fail_under: int | None) -> int:
     """Determine appropriate exit code for CI/CD mode.
 
     Args:
@@ -729,17 +729,17 @@ def _handle_single_validation(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
-    export_csv: Optional[Path],
-    focus: List[str],
+    export_csv: Path | None,
+    focus: list[str],
     output_format: str,
-    output: Optional[Path],
+    output: Path | None,
     ci: bool,
     scoring_method: str,
-    fail_under: Optional[int],
+    fail_under: int | None,
     wheel_mode: str,
     installed_only: bool,
     download_wheel: bool,
-    wheel_cache_dir: Optional[Path],
+    wheel_cache_dir: Path | None,
 ) -> None:
     """Handle single package validation."""
     # Show progress in console mode
@@ -805,12 +805,12 @@ def _handle_batch_validation(
     summary_only: bool,
     top: int,
     detailed: bool,
-    focus: List[str],
+    focus: list[str],
     output_format: str,
-    output: Optional[Path],
+    output: Path | None,
     ci: bool,
     scoring_method: str,
-    fail_under: Optional[int],
+    fail_under: int | None,
 ) -> None:
     """Handle batch validation of multiple packages."""
     try:
@@ -845,11 +845,11 @@ def _handle_batch_validation(
 
 def _render_batch_console_report(
     console: Console,
-    reports: List[LinterReport],
+    reports: list[LinterReport],
     summary_only: bool,
     top: int,
     detailed: bool,
-    focus: List[str],
+    focus: list[str],
     ci: bool,
 ) -> None:
     """Render batch validation results to console."""
@@ -1054,7 +1054,7 @@ def _render_batch_console_report(
 
 
 def _render_batch_json_report(
-    console: Console, reports: List[LinterReport], output: Optional[Path]
+    console: Console, reports: list[LinterReport], output: Path | None
 ) -> None:
     """Render batch validation results as JSON."""
     batch_data = {
@@ -1071,7 +1071,7 @@ def _render_batch_json_report(
         console.print(json_output)
 
 
-def _calculate_batch_stats(reports: List[LinterReport]) -> Dict[str, Any]:
+def _calculate_batch_stats(reports: list[LinterReport]) -> dict[str, Any]:
     """Calculate summary statistics for batch validation."""
     if not reports:
         return {}
@@ -1094,7 +1094,7 @@ def _calculate_batch_stats(reports: List[LinterReport]) -> Dict[str, Any]:
 
 
 def _determine_batch_exit_code(
-    reports: List[LinterReport], fail_under: Optional[int]
+    reports: list[LinterReport], fail_under: int | None
 ) -> int:
     """Determine exit code for batch validation."""
     if not reports:
@@ -1114,7 +1114,7 @@ def _determine_batch_exit_code(
     return 0
 
 
-def _report_to_dict(report: LinterReport) -> Dict[str, Any]:
+def _report_to_dict(report: LinterReport) -> dict[str, Any]:
     """Convert LinterReport to dictionary for JSON serialization."""
     return {
         "package_info": {
@@ -1162,22 +1162,22 @@ def _handle_single_validation(
     package_path: Path,
     detailed: bool,
     enhanced: bool,
-    export_csv: Optional[Path],
-    focus: List[str],
+    export_csv: Path | None,
+    focus: list[str],
     output_format: str,
-    output: Optional[Path],
+    output: Path | None,
     ci: bool,
     scoring_method: str,
-    fail_under: Optional[int],
+    fail_under: int | None,
     wheel_mode: str,
     installed_only: bool,
     download_wheel: bool,
-    wheel_cache_dir: Optional[Path],
-    profile: Optional[str],
-    categories: Optional[str],
-    rules: Optional[str],
-    severity: Optional[str],
-    tags: Optional[str],
+    wheel_cache_dir: Path | None,
+    profile: str | None,
+    categories: str | None,
+    rules: str | None,
+    severity: str | None,
+    tags: str | None,
 ) -> None:
     """Handle single package validation with rule filtering."""
 
@@ -1275,17 +1275,17 @@ def _handle_batch_validation(
     summary_only: bool,
     top: int,
     detailed: bool,
-    focus: List[str],
+    focus: list[str],
     output_format: str,
-    output: Optional[Path],
+    output: Path | None,
     ci: bool,
     scoring_method: str,
-    fail_under: Optional[int],
-    profile: Optional[str],
-    categories: Optional[str],
-    rules: Optional[str],
-    severity: Optional[str],
-    tags: Optional[str],
+    fail_under: int | None,
+    profile: str | None,
+    categories: str | None,
+    rules: str | None,
+    severity: str | None,
+    tags: str | None,
 ) -> None:
     """Handle batch validation with rule filtering."""
 
@@ -1345,7 +1345,7 @@ def _handle_batch_validation(
 
 
 def _print_standard_report(
-    console: Console, report: LinterReport, detailed: bool, focus: List[str]
+    console: Console, report: LinterReport, detailed: bool, focus: list[str]
 ) -> None:
     """Print standard console report."""
     # Basic report output
@@ -1377,7 +1377,7 @@ def _print_standard_report(
 
 
 def _show_detailed_issues(
-    console: Console, report: LinterReport, focus: List[str]
+    console: Console, report: LinterReport, focus: list[str]
 ) -> None:
     """Show detailed breakdown of errors, warnings, and suggestions in Rich tables."""
 

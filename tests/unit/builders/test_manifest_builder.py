@@ -79,3 +79,106 @@ class TestManifestBuilder:
         assert isinstance(result, dict)
         assert "$schema" in result
         assert "api_index" in result
+
+
+class TestSourceEvidence:
+    """Evidence-based sections: only what the source actually shows."""
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        self.builder = ManifestBuilder()
+
+    def _write_module(self, tmp_path, name: str, source: str):
+        """Write one module file and return its path."""
+        path = tmp_path / name
+        path.write_text(source)
+        return path
+
+    def test_collect_env_reads_and_raises(self, tmp_path):
+        """The collector records real env reads and raised exceptions."""
+        from miri_py.builders.manifest_builder import collect_source_evidence
+
+        module = self._write_module(
+            tmp_path,
+            "config.py",
+            "import os\n\n\n"
+            "def load():\n"
+            '    token = os.getenv("SERVICE_TOKEN")\n'
+            '    url = os.environ["SERVICE_URL"]\n'
+            '    region = os.environ.get("SERVICE_REGION")\n'
+            "    if not token:\n"
+            '        raise AuthError("missing token")\n'
+            "    return token, url, region\n",
+        )
+        evidence = collect_source_evidence([module], root=tmp_path)
+        assert set(evidence.environment_variables) == {
+            "SERVICE_TOKEN",
+            "SERVICE_URL",
+            "SERVICE_REGION",
+        }
+        assert "os.getenv" in evidence.environment_variables["SERVICE_TOKEN"]
+        assert "config.py:load" in evidence.raised_exceptions["AuthError"][0]
+
+    def test_manifest_sections_from_evidence(self, tmp_path):
+        """Evidenced facts populate configuration and error_handling."""
+        from miri_py.builders.manifest_builder import collect_source_evidence
+
+        module = self._write_module(
+            tmp_path,
+            "client.py",
+            "import os\n\n\n"
+            "def connect():\n"
+            '    key = os.getenv("CLIENT_KEY")\n'
+            "    if key is None:\n"
+            '        raise ValueError("CLIENT_KEY is required")\n'
+            "    return key\n",
+        )
+        evidence = collect_source_evidence([module], root=tmp_path)
+        result = self.builder.build_manifest(
+            package_info={"name": "client", "version": "1.0.0"},
+            api_index={},
+            evidence=evidence,
+        )
+        assert list(result["configuration"]["environment_variables"]) == ["CLIENT_KEY"]
+        assert "config_files" not in result["configuration"]
+        assert "ValueError" in result["error_handling"]
+        entry = result["error_handling"]["ValueError"]
+        assert "client.py:connect" in entry["when"]
+        # No invented causes: every cause names the raising location.
+        assert all("client.py:connect" in cause for cause in entry["common_causes"])
+
+    def test_no_fabricated_env_vars(self):
+        """Nothing is invented from the package name alone."""
+        result = self.builder.build_manifest(
+            package_info={"name": "acme-sdk", "version": "2.0.0"},
+            api_index={},
+        )
+        manifest_text = str(result)
+        assert "ACME_SDK_API_KEY" not in manifest_text
+        assert "configuration" not in result
+        assert "error_handling" not in result
+
+    def test_evidenced_manifest_is_schema_valid(self, tmp_path):
+        """A manifest with evidenced sections validates against the schema."""
+        import json
+
+        import jsonschema
+
+        from miri_py.builders.manifest_builder import collect_source_evidence
+
+        module = self._write_module(
+            tmp_path,
+            "api.py",
+            "import os\n\n\n"
+            "def call():\n"
+            '    if not os.getenv("API_TOKEN"):\n'
+            '        raise RuntimeError("no token")\n',
+        )
+        evidence = collect_source_evidence([module], root=tmp_path)
+        result = self.builder.build_manifest(
+            package_info={"name": "api", "version": "1.2.0"},
+            api_index={},
+            evidence=evidence,
+        )
+        schema = json.loads(open("src/miri_py/schemas/sdk-manifest-v1.json").read())
+        jsonschema.validate(result, schema)

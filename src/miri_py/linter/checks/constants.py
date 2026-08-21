@@ -178,3 +178,29 @@ DEFAULT_ANNEX_PARAMETERS: Final[dict] = {
     },
     HEALTH_METHOD_RISK_WEIGHTED: {"risk_threshold": 100.0, "frequency_weight": 1.0},
 }
+
+
+# ── Conformance profiles (linter-checklist "Conformance Profiles") ──
+# Core is a named subset of the one check corpus, not a separate standard:
+# the identity/security/lifecycle layer adoptable without a metadata
+# generation pipeline. Core-conforming = every MUST in this set passes.
+CONFORMANCE_PROFILE_CORE: Final[str] = "core"
+CONFORMANCE_PROFILE_FULL: Final[str] = "full"
+CORE_PROFILE_CHECK_IDS: Final[frozenset] = frozenset(
+    {
+        "MIRI-PY-001",
+        "MIRI-PY-002",
+        "MIRI-PY-003",
+        "MIRI-PY-004",
+        "MIRI-PY-005",
+        "MIRI-PY-013",
+        "MIRI-PY-018",
+        "MIRI-PY-019",
+        "MIRI-PY-020",
+        "MIRI-PY-021",
+        "MIRI-PY-022",
+        "MIRI-PY-023",
+        "MIRI-PY-033",
+        "MIRI-PY-040",
+    }
+)

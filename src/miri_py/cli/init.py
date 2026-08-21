@@ -5,7 +5,6 @@ Handles project initialization and MIRI Standard setup using Rich for output.
 """
 
 from pathlib import Path
-from typing import Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -20,10 +19,12 @@ console = Console()
 def init_command(
     template: str = "basic",
     force: bool = False,
-    package_name: Optional[str] = None,
+    package_name: str | None = None,
     compliance_level: str = "partial",
     verbose: bool = False,
-    project_path: Optional[Path] = None,
+    project_path: Path | None = None,
+    quiet: bool = False,
+    failure_reasons: list | None = None,
 ) -> int:
     """Initialize MIRI Standard in existing project.
 
@@ -34,11 +35,18 @@ def init_command(
         compliance_level: Target compliance level
         verbose: Enable verbose output
         project_path: Project directory; current directory when None
+        quiet: Suppress console output (machine-output callers)
+        failure_reasons: When given, failure explanations are appended so a
+            quiet caller can still report why initialization failed
 
     Returns:
         Exit code (0 for success, 1 for failure)
     """
     project_path = project_path or Path.cwd()
+
+    def _fail(reason: str) -> None:
+        if failure_reasons is not None:
+            failure_reasons.append(reason)
 
     try:
         # Detect or get package name
@@ -46,27 +54,32 @@ def init_command(
         final_package_name = package_name or detected_name
 
         if not final_package_name:
-            console.print("[red]❌ Could not detect package name.[/red]")
-            console.print(
-                "Please specify with: [bold]--package-name your_package[/bold]"
-            )
+            _fail("Could not detect package name; specify with --package-name")
+            if not quiet:
+                console.print("[red]❌ Could not detect package name.[/red]")
+                console.print(
+                    "Please specify with: [bold]--package-name your_package[/bold]"
+                )
             return 1
 
         # Show initialization info
-        console.print(
-            Panel(
-                f"Package: [bold]{final_package_name}[/bold]\n"
-                f"Template: [bold]{template}[/bold]\n"
-                f"Compliance: [bold]{compliance_level}[/bold]",
-                title="[bold]🚀 MIRI Initialization[/bold]",
-                border_style="green",
+        if not quiet:
+            console.print(
+                Panel(
+                    f"Package: [bold]{final_package_name}[/bold]\n"
+                    f"Template: [bold]{template}[/bold]\n"
+                    f"Compliance: [bold]{compliance_level}[/bold]",
+                    title="[bold]🚀 MIRI Initialization[/bold]",
+                    border_style="green",
+                )
             )
-        )
 
         # Check for existing MIRI configuration
         if _has_miri_config(project_path) and not force:
-            console.print("[yellow]⚠ MIRI configuration already exists.[/yellow]")
-            console.print("Use [bold]--force[/bold] to overwrite.")
+            _fail("MIRI configuration already exists; use --force to overwrite")
+            if not quiet:
+                console.print("[yellow]⚠ MIRI configuration already exists.[/yellow]")
+                console.print("Use [bold]--force[/bold] to overwrite.")
             return 1
 
         # Initialize MIRI structure with progress
@@ -74,6 +87,7 @@ def init_command(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
             console=console,
+            disable=quiet,
         ) as progress:
             task1 = progress.add_task("Creating directory structure...", total=None)
             _create_directory_structure(project_path, final_package_name, template)
@@ -88,29 +102,32 @@ def init_command(
             progress.update(task3, description="✅ Initial files created")
 
         # Show success message with next steps
-        console.print("\n[green]🎉 MIRI Standard initialized successfully![/green]")
+        if not quiet:
+            console.print("\n[green]🎉 MIRI Standard initialized successfully![/green]")
 
-        # Create next steps table
-        table = Table(show_header=False, box=None, padding=(0, 1))
-        table.add_row("1.", "Review generated files in your package directory")
-        table.add_row("2.", "[bold]miri validate[/bold] - Check compliance")
-        table.add_row("3.", "[bold]miri generate[/bold] - Create agent metadata")
-        table.add_row("4.", "Commit changes to version control")
+            # Create next steps table
+            table = Table(show_header=False, box=None, padding=(0, 1))
+            table.add_row("1.", "Review generated files in your package directory")
+            table.add_row("2.", "[bold]miri validate[/bold] - Check compliance")
+            table.add_row("3.", "[bold]miri generate[/bold] - Create agent metadata")
+            table.add_row("4.", "Commit changes to version control")
 
-        console.print(
-            Panel(table, title="[bold]Next Steps[/bold]", border_style="blue")
-        )
+            console.print(
+                Panel(table, title="[bold]Next Steps[/bold]", border_style="blue")
+            )
 
         return 0
 
     except Exception as e:
-        console.print(f"[red]❌ Initialization failed: {e}[/red]")
-        if verbose:
-            console.print_exception()
+        _fail(f"Initialization failed: {e}")
+        if not quiet:
+            console.print(f"[red]❌ Initialization failed: {e}[/red]")
+            if verbose:
+                console.print_exception()
         return 1
 
 
-def _detect_package_name(project_path: Path) -> Optional[str]:
+def _detect_package_name(project_path: Path) -> str | None:
     """Detect package name from project structure."""
     # Check pyproject.toml
     pyproject_path = project_path / "pyproject.toml"
@@ -209,7 +226,7 @@ def _create_directory_structure(
                 )
 
 
-def _find_package_directory(project_path: Path, package_name: str) -> Optional[Path]:
+def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
     """Find the main package directory."""
     # Check src/package_name
     src_package = project_path / "src" / package_name
@@ -230,12 +247,12 @@ def _update_pyproject_toml(
     """Update pyproject.toml with MIRI configuration."""
     pyproject_path = project_path / "pyproject.toml"
 
-    miri_config = f"""
-# MIRI Standard configuration
+    miri_config = """
+# MIRI Standard configuration. Conformance is measured by `miri score`,
+# never self-declared, so no compliance field is written here.
 [tool.miri]
 enabled = true
 version = "1.0"
-compliance = "{compliance_level}"
 
 [tool.miri.agent-metadata]
 generate = true

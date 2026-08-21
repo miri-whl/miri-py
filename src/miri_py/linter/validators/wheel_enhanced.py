@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 from ..constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
@@ -24,7 +23,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
     3. RED FLAG detection for installation issues
     """
 
-    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None) -> None:
         """Initialize enhanced wheel validator.
 
         Args:
@@ -38,8 +37,8 @@ class EnhancedWheelValidator(StandardWHLValidator):
         package_path: Path,
         package_info: PackageInfo,
         download_if_missing: bool = False,
-        cache_dir: Optional[Path] = None,
-    ) -> tuple[StandardWHLResult, Optional[WheelDiscoveryResult]]:
+        cache_dir: Path | None = None,
+    ) -> tuple[StandardWHLResult, WheelDiscoveryResult | None]:
         """Validate package with wheel discovery and 3-tier analysis.
 
         Args:
@@ -104,7 +103,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
         return validation_result, wheel_discovery_result
 
     def cleanup_discovered_wheel(
-        self, wheel_discovery_result: Optional[WheelDiscoveryResult]
+        self, wheel_discovery_result: WheelDiscoveryResult | None
     ) -> bool:
         """Clean up a discovered wheel if needed.
 

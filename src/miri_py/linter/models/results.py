@@ -7,11 +7,12 @@ providing type safety and structured data for the linter system.
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 if TYPE_CHECKING:
+    from ..scoring import ViolationCount
     from ..validators.changelog_validator import ChangelogValidationResult
 
 
@@ -52,17 +53,17 @@ class ValidationProfile(BaseModel):
     name: str = Field(..., description="Profile name")
     description: str = Field(..., description="Profile description")
     version: str = Field(..., description="Profile version")
-    applies_to: List[str] = Field(
+    applies_to: list[str] = Field(
         ..., description="Package types this profile applies to"
     )
-    rule_codes: List[str] = Field(
+    rule_codes: list[str] = Field(
         default_factory=list, description="Specific rule codes to include"
     )
-    categories: List[str] = Field(
+    categories: list[str] = Field(
         default_factory=list, description="Rule categories to include"
     )
-    tags: List[str] = Field(default_factory=list, description="Rule tags to include")
-    target_score: Optional[float] = Field(None, description="Target validation score")
+    tags: list[str] = Field(default_factory=list, description="Rule tags to include")
+    target_score: float | None = Field(None, description="Target validation score")
 
 
 class ValidationResult(BaseModel):
@@ -70,12 +71,12 @@ class ValidationResult(BaseModel):
 
     is_valid: bool = Field(..., description="Whether validation passed")
     score: float = Field(..., ge=0, le=100, description="Validation score (0-100)")
-    errors: List[str] = Field(default_factory=list, description="Validation errors")
-    warnings: List[str] = Field(default_factory=list, description="Validation warnings")
-    suggestions: List[str] = Field(
+    errors: list[str] = Field(default_factory=list, description="Validation errors")
+    warnings: list[str] = Field(default_factory=list, description="Validation warnings")
+    suggestions: list[str] = Field(
         default_factory=list, description="Improvement suggestions"
     )
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional metadata"
     )
 
@@ -106,7 +107,7 @@ class PackageInfo(BaseModel):
     path: Path = Field(..., description="Path to package file or directory")
     package_type: str = Field(..., description="Package type (wheel, source, etc.)")
     size_bytes: int = Field(..., ge=0, description="Package size in bytes")
-    created_at: Optional[datetime] = Field(None, description="Package creation time")
+    created_at: datetime | None = Field(None, description="Package creation time")
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -124,22 +125,22 @@ class StandardWHLResult(ValidationResult):
     platform_compatible: bool = Field(..., description="Platform tags are appropriate")
 
     # External tool results
-    check_wheel_contents_result: Optional[Dict[str, Any]] = Field(
+    check_wheel_contents_result: dict[str, Any] | None = Field(
         None, description="check-wheel-contents output"
     )
-    twine_check_result: Optional[Dict[str, Any]] = Field(
+    twine_check_result: dict[str, Any] | None = Field(
         None, description="twine check output"
     )
-    pydistcheck_result: Optional[Dict[str, Any]] = Field(
+    pydistcheck_result: dict[str, Any] | None = Field(
         None, description="pydistcheck output"
     )
-    pyroma_result: Optional[Dict[str, Any]] = Field(None, description="pyroma output")
+    pyroma_result: dict[str, Any] | None = Field(None, description="pyroma output")
 
     # Wheel discovery information
-    wheel_source: Optional[str] = Field(
+    wheel_source: str | None = Field(
         None, description="How wheel was obtained (cache/downloaded/provided)"
     )
-    wheel_discovery_result: Optional[Dict[str, Any]] = Field(
+    wheel_discovery_result: dict[str, Any] | None = Field(
         None, description="Wheel discovery result details"
     )
 
@@ -158,10 +159,10 @@ class StandardWHLResult(ValidationResult):
 class MIRIMetadataInfo(BaseModel):
     """Information about MIRI metadata files."""
 
-    found_files: Dict[str, Dict[str, Any]] = Field(
+    found_files: dict[str, dict[str, Any]] = Field(
         default_factory=dict, description="Found MIRI files"
     )
-    missing_files: List[str] = Field(
+    missing_files: list[str] = Field(
         default_factory=list, description="Missing MIRI files"
     )
     completeness_score: float = Field(
@@ -187,7 +188,7 @@ class APICoverageResult(BaseModel):
     coverage_percentage: float = Field(
         0.0, ge=0, le=100, description="Documentation coverage percentage"
     )
-    missing_endpoints: List[str] = Field(
+    missing_endpoints: list[str] = Field(
         default_factory=list, description="Undocumented endpoints"
     )
     quality_score: float = Field(
@@ -262,6 +263,50 @@ class QualityAssessmentResult(ValidationResult):
         )
 
 
+class BanditSeverity(StrEnum):
+    """Bandit's closed severity vocabulary (lowercased)."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    UNDEFINED = "undefined"
+
+
+class BanditIssue(BaseModel):
+    """One bandit finding, parsed from the tool's JSON output.
+
+    Attributes:
+        filename: File the issue was found in.
+        line_number: 1-indexed line of the finding.
+        test_name: Bandit test that fired (e.g. ``try_except_pass``).
+        issue_severity: Bandit severity, normalized to the closed set.
+        issue_text: Bandit's human-readable description.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    filename: str = Field(default="")
+    line_number: int = Field(default=0, ge=0)
+    test_name: str = Field(default="")
+    issue_severity: BanditSeverity = Field(default=BanditSeverity.UNDEFINED)
+    issue_text: str = Field(default="")
+
+    @field_validator("issue_severity", mode="before")
+    @classmethod
+    def _normalize_severity(cls, value: object) -> object:
+        """Map unknown or empty tool severities to UNDEFINED.
+
+        Args:
+            value: The raw severity from bandit's JSON output.
+
+        Returns:
+            A member value of BanditSeverity.
+        """
+        if isinstance(value, str) and value.lower() in set(BanditSeverity):
+            return value.lower()
+        return BanditSeverity.UNDEFINED
+
+
 class SecurityAssessment(BaseModel):
     """Security assessment results."""
 
@@ -271,10 +316,10 @@ class SecurityAssessment(BaseModel):
     security_score: float = Field(
         100.0, ge=0, le=100, description="Security score (higher is better)"
     )
-    bandit_issues: List[str] = Field(
+    bandit_issues: list[BanditIssue] = Field(
         default_factory=list, description="Bandit security issues"
     )
-    dependency_vulnerabilities: List[str] = Field(
+    dependency_vulnerabilities: list[str] = Field(
         default_factory=list, description="Dependency vulnerabilities"
     )
 
@@ -283,7 +328,7 @@ class PerformanceMetrics(BaseModel):
     """Performance assessment metrics."""
 
     package_size_mb: float = Field(0.0, ge=0, description="Package size in MB")
-    import_time_ms: Optional[float] = Field(
+    import_time_ms: float | None = Field(
         None, ge=0, description="Import time in milliseconds"
     )
     dependency_count: int = Field(0, ge=0, description="Number of dependencies")
@@ -355,7 +400,7 @@ class LinterReport(BaseModel):
         default_factory=datetime.now, description="Validation timestamp"
     )
     linter_version: str = Field("1.0.0", description="MIRI linter version")
-    improvement_suggestions: List[str] = Field(
+    improvement_suggestions: list[str] = Field(
         default_factory=list, description="Prioritized improvement suggestions"
     )
 
@@ -398,7 +443,7 @@ class LinterReport(BaseModel):
         )
 
     @property
-    def errors(self) -> List[str]:
+    def errors(self) -> list[str]:
         """Get all errors across all layers."""
         all_errors = []
         all_errors.extend(self.standard_whl_result.errors)
@@ -410,7 +455,7 @@ class LinterReport(BaseModel):
         return all_errors
 
     @property
-    def warnings(self) -> List[str]:
+    def warnings(self) -> list[str]:
         """Get all warnings across all layers."""
         all_warnings = []
         all_warnings.extend(self.standard_whl_result.warnings)
@@ -422,7 +467,7 @@ class LinterReport(BaseModel):
         return all_warnings
 
     @property
-    def suggestions(self) -> List[str]:
+    def suggestions(self) -> list[str]:
         """Get all suggestions across all layers."""
         all_suggestions = []
         all_suggestions.extend(self.standard_whl_result.suggestions)
@@ -433,7 +478,7 @@ class LinterReport(BaseModel):
         all_suggestions.extend(self.changelog_result.suggestions)
         return all_suggestions
 
-    def calculate_overall_score(self, scoring_method: Optional[str] = None) -> float:
+    def calculate_overall_score(self, scoring_method: str | None = None) -> float:
         """Calculate overall score using configurable scoring methodology.
 
         Args:
@@ -588,7 +633,7 @@ class LinterReport(BaseModel):
             critical=critical_count,
         )
 
-    def generate_improvement_suggestions(self) -> List[str]:
+    def generate_improvement_suggestions(self) -> list[str]:
         """Generate prioritized improvement suggestions.
 
         Returns:
@@ -640,16 +685,16 @@ class ExternalToolsResult(ValidationResult):
     validation_layer: str = Field(..., description="Validation layer name")
 
     # External tool results
-    check_wheel_contents_result: Optional[Dict[str, Any]] = Field(
+    check_wheel_contents_result: dict[str, Any] | None = Field(
         None, description="check-wheel-contents validation result"
     )
-    twine_check_result: Optional[Dict[str, Any]] = Field(
+    twine_check_result: dict[str, Any] | None = Field(
         None, description="twine check validation result"
     )
-    pydistcheck_result: Optional[Dict[str, Any]] = Field(
+    pydistcheck_result: dict[str, Any] | None = Field(
         None, description="pydistcheck validation result"
     )
-    pyroma_result: Optional[Dict[str, Any]] = Field(
+    pyroma_result: dict[str, Any] | None = Field(
         None, description="pyroma validation result"
     )
 

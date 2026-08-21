@@ -10,7 +10,6 @@ file, not patched here.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -123,6 +122,23 @@ class CheckReference(BaseModel):
     type: str
 
 
+class CheckUrls(BaseModel):
+    """Canonical locations of a check definition.
+
+    Embedded in the definition so linter reports can link both the
+    committee-owned YAML and the published HTML page without deriving them.
+
+    Attributes:
+        definition: The committee-owned YAML definition on GitHub.
+        html: The published HTML page for the check.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    definition: str = Field(default="")
+    html: str = Field(default="")
+
+
 class CheckDefinition(BaseModel):
     """One committee-owned check definition (check-v1.json).
 
@@ -141,9 +157,14 @@ class CheckDefinition(BaseModel):
         severity: Committee severity, violation unit, population unit.
         short_description: One-line statement of what is verified.
         long_description: Rationale and full definition.
+        rationale: Why the committee considers the check load-bearing.
+        fires_when: Concrete trigger conditions a conforming linter raises
+            this check for — the normative firing clauses.
+        remediation: Ordered steps to resolve violations.
         examples: Violation and compliant examples.
         suggested_fix: How to resolve a violation.
         references: Standards trail the check derives from.
+        urls: Canonical locations of the definition (YAML + HTML page).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -162,9 +183,13 @@ class CheckDefinition(BaseModel):
     severity: SeveritySpec
     short_description: str
     long_description: str
+    rationale: str = Field(default="")
+    fires_when: list[str] = Field(default_factory=list)
+    remediation: list[str] = Field(default_factory=list)
     examples: CheckExamples
     suggested_fix: str
     references: list[CheckReference]
+    urls: CheckUrls = Field(default_factory=CheckUrls)
 
     @property
     def is_active(self) -> bool:

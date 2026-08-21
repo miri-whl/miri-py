@@ -24,9 +24,21 @@ EXAMPLES_DIR_NAME: Final[str] = "examples"
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
 RECORD_FILENAME: Final[str] = "RECORD"
 
+# PEP 427 signature companions of RECORD. Rewriting a signed archive would
+# silently invalidate the very provenance MIRI-PY-005 rewards, so their
+# presence refuses enhancement — enhancement must precede signing.
+RECORD_SIGNATURE_FILENAMES: Final[tuple[str, ...]] = ("RECORD.jws", "RECORD.p")
+
+# Decompression budget for rewriting a wheel. A hostile archive can declare
+# small compressed members that inflate enormously; both the declared sizes
+# and the actual streamed bytes are held under this cap.
+MAX_TOTAL_UNCOMPRESSED_BYTES: Final[int] = 512 * 1024 * 1024
+COPY_CHUNK_BYTES: Final[int] = 1024 * 1024
+
 
 class WheelEnhanceError(Exception):
-    """The wheel could not be enhanced (missing dist-info or RECORD)."""
+    """The wheel could not be enhanced (missing dist-info, RECORD, a
+    signature that enhancement would invalidate, or an oversized archive)."""
 
 
 def _record_digest(payload: bytes) -> str:
@@ -65,6 +77,27 @@ def build_examples_index(wheel_members: list) -> dict:
     return {"version": "1.0", "examples": examples}
 
 
+def _stamped_info(name: str, reference: zipfile.ZipInfo) -> zipfile.ZipInfo:
+    """A ZipInfo for a new member, stamped like an existing one.
+
+    New members inherit the reference member's timestamp instead of
+    wall-clock time, so enhancing a SOURCE_DATE_EPOCH-reproducible wheel
+    keeps every member on the fixed stamp (MIRI-PY-011 measures exactly
+    this build-window coherence).
+
+    Args:
+        name: Archive name of the new member.
+        reference: An existing member to copy the timestamp from.
+
+    Returns:
+        The ZipInfo to write the new member with.
+    """
+    info = zipfile.ZipInfo(name, date_time=reference.date_time)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = reference.external_attr
+    return info
+
+
 def enhance_wheel(wheel_path: Path) -> Path:
     """Inject AGENT_EXAMPLES.json (and RECORD entries) into a built wheel.
 
@@ -75,7 +108,9 @@ def enhance_wheel(wheel_path: Path) -> Path:
         The same path, now enhanced.
 
     Raises:
-        WheelEnhanceError: When the wheel has no dist-info RECORD to extend.
+        WheelEnhanceError: When the wheel has no dist-info RECORD to
+            extend, carries RECORD signatures that a rewrite would
+            invalidate, or exceeds the decompression budget.
     """
     with zipfile.ZipFile(wheel_path) as archive:
         members = archive.namelist()
@@ -94,6 +129,26 @@ def enhance_wheel(wheel_path: Path) -> Path:
         record_member = f"{dist_info}/{RECORD_FILENAME}"
         if record_member not in members:
             raise WheelEnhanceError(f"wheel has no {record_member}")
+
+        signatures = [
+            f"{dist_info}/{signature_name}"
+            for signature_name in RECORD_SIGNATURE_FILENAMES
+            if f"{dist_info}/{signature_name}" in members
+        ]
+        if signatures:
+            raise WheelEnhanceError(
+                f"wheel carries RECORD signature(s) {signatures}; rewriting "
+                "the archive would invalidate them — enhance BEFORE signing, "
+                "or re-sign after enhancement"
+            )
+
+        declared_total = sum(info.file_size for info in archive.infolist())
+        if declared_total > MAX_TOTAL_UNCOMPRESSED_BYTES:
+            raise WheelEnhanceError(
+                f"wheel declares {declared_total} uncompressed bytes, over "
+                f"the {MAX_TOTAL_UNCOMPRESSED_BYTES}-byte enhancement budget"
+            )
+
         index_member = f"{dist_info}/{AGENT_EXAMPLES_FILENAME}"
         if index_member in members:
             return wheel_path  # already enhanced
@@ -101,15 +156,32 @@ def enhance_wheel(wheel_path: Path) -> Path:
         index_payload = (
             json.dumps(build_examples_index(members), indent=2) + "\n"
         ).encode("utf-8")
+        record_info = archive.getinfo(record_member)
 
         with tempfile.TemporaryDirectory(prefix="miri-enhance-") as staging:
             staged = Path(staging) / wheel_path.name
+            budget = MAX_TOTAL_UNCOMPRESSED_BYTES
             with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as target:
                 for member in members:
                     if member == record_member:
                         continue  # rewritten last, with the new entry
-                    target.writestr(archive.getinfo(member), archive.read(member))
-                target.writestr(index_member, index_payload)
+                    # Stream member copies under the decompression budget:
+                    # declared sizes can lie, so the actual bytes are counted.
+                    info = archive.getinfo(member)
+                    with (
+                        archive.open(member) as source,
+                        target.open(info, "w") as destination,
+                    ):
+                        while chunk := source.read(COPY_CHUNK_BYTES):
+                            budget -= len(chunk)
+                            if budget < 0:
+                                raise WheelEnhanceError(
+                                    "archive inflates past the "
+                                    f"{MAX_TOTAL_UNCOMPRESSED_BYTES}-byte "
+                                    "enhancement budget (decompression bomb?)"
+                                )
+                            destination.write(chunk)
+                target.writestr(_stamped_info(index_member, record_info), index_payload)
                 record_text = archive.read(record_member).decode("utf-8")
                 new_entry = (
                     f"{index_member},{_record_digest(index_payload)},"
@@ -120,6 +192,9 @@ def enhance_wheel(wheel_path: Path) -> Path:
                 ]
                 # RECORD's own line stays last, per convention.
                 record_lines.insert(max(len(record_lines) - 1, 0), new_entry)
-                target.writestr(record_member, "\n".join(record_lines) + "\n")
+                target.writestr(
+                    _stamped_info(record_member, record_info),
+                    "\n".join(record_lines) + "\n",
+                )
             shutil.move(str(staged), wheel_path)
     return wheel_path

@@ -229,3 +229,21 @@ rich-analysis.json
 
 # Generated reports and local artifacts
 .generated/
+
+# Internal working notes — not for the public repo
+memory-bank/
+
+# Internal evaluation harness and ops telemetry — not for the public repo.
+# The one-day agent-code-quality pilot was methodologically invalid (no real
+# metadata in the "enhanced" wheels, canned rows logged as API calls) and is
+# kept only as local history; see phase-0.2 task notes.
+validation-frameworks/
+budget/
+
+# Editor working directories
+.cursor/
+scripts/generate_openapi_specs.py
+
+# Superseded standards drafts (schemas now vendored from upstream into
+# src/miri_py/schemas/; proposals live upstream as feedback).
+standards-contribution/

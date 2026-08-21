@@ -225,10 +225,11 @@ description = "A test package"
             # Patterns should be a list (might be empty if no examples)
             assert isinstance(patterns["patterns"], list)
 
-            # Categories should have expected structure
+            # Categories derive only from the patterns' own category
+            # labels — no default categories are invented for empty input.
             categories = patterns["categories"]
-            assert "getting_started" in categories
-            assert "advanced" in categories
+            declared = {p.get("category", "general") for p in patterns["patterns"]}
+            assert set(categories) == (declared if patterns["patterns"] else set())
 
     def test_generate_examples_index_creates_directory(self):
         """Test that generate_examples_index creates the output directory."""

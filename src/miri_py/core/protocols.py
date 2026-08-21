@@ -6,7 +6,7 @@ for various components in the application.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Protocol
 
 from .models import PackageInfo, ValidationResult
 
@@ -35,22 +35,22 @@ class MetadataGenerator(Protocol):
     """Protocol for metadata generation components."""
 
     def generate_sdk_manifest(
-        self, manifest_path: Optional[Path] = None, include_complexity: bool = True
+        self, manifest_path: Path | None = None, include_complexity: bool = True
     ) -> None:
         """Generate SDK manifest file."""
         ...
 
     def generate_usage_patterns(
-        self, patterns_path: Optional[Path] = None, include_complexity: bool = True
+        self, patterns_path: Path | None = None, include_complexity: bool = True
     ) -> None:
         """Generate usage patterns file."""
         ...
 
-    def generate_examples_index(self, examples_path: Optional[Path] = None) -> None:
+    def generate_examples_index(self, examples_path: Path | None = None) -> None:
         """Generate examples index file."""
         ...
 
-    def generate_api_graph(self, graph_path: Optional[Path] = None) -> None:
+    def generate_api_graph(self, graph_path: Path | None = None) -> None:
         """Generate API relationship graph."""
         ...
 
@@ -62,7 +62,7 @@ class MetadataGenerator(Protocol):
 class Parser(Protocol):
     """Protocol for parsing components."""
 
-    def analyze_file(self, file_path: Path) -> Dict[str, Any]:
+    def analyze_file(self, file_path: Path) -> dict[str, Any]:
         """Analyze a file and return structured information."""
         ...
 
@@ -70,7 +70,7 @@ class Parser(Protocol):
 class Builder(Protocol):
     """Protocol for builder components."""
 
-    def build(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
+    def build(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         """Build structured output from input data."""
         ...
 
@@ -78,12 +78,12 @@ class Builder(Protocol):
 class SchemaLoader(Protocol):
     """Protocol for schema loading components."""
 
-    def load_schema(self, schema_name: str) -> Dict[str, Any]:
+    def load_schema(self, schema_name: str) -> dict[str, Any]:
         """Load a JSON schema by name."""
         ...
 
     def validate_against_schema(
-        self, data: Dict[str, Any], schema_name: str
+        self, data: dict[str, Any], schema_name: str
     ) -> ValidationResult:
         """Validate data against a schema."""
         ...
@@ -94,13 +94,13 @@ class ExampleExtractor(Protocol):
 
     def extract_from_directory(
         self, directory: Path, include_complexity: bool = True
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Extract patterns from all files in a directory."""
         ...
 
     def extract_from_file(
         self, file_path: Path, include_complexity: bool = True
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Extract pattern from a single file."""
         ...
 
@@ -154,6 +154,6 @@ class PackageInfoProvider(Protocol):
         """Get package version."""
         ...
 
-    def get_package_description(self) -> Optional[str]:
+    def get_package_description(self) -> str | None:
         """Get package description."""
         ...

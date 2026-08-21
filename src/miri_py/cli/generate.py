@@ -5,7 +5,6 @@ Handles agent metadata generation from source code with Rich output.
 """
 
 from pathlib import Path
-from typing import Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -19,7 +18,7 @@ console = Console()
 
 def generate_command(
     force: bool = False,
-    output_dir: Optional[Path] = None,
+    output_dir: Path | None = None,
     manifest_only: bool = False,
     patterns_only: bool = False,
     examples_index: bool = False,

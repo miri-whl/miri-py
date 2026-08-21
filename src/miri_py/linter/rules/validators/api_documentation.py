@@ -6,7 +6,7 @@ Validates API documentation quality and completeness.
 import ast
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from ..models import ValidationIssue
 
@@ -14,7 +14,7 @@ from ..models import ValidationIssue
 class ApiDocumentationValidator:
     """Validates API documentation quality."""
 
-    def __init__(self, config: Dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] = None) -> None:
         """Initialize the API documentation validator.
 
         Args:
@@ -25,9 +25,9 @@ class ApiDocumentationValidator:
     def validate(
         self,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Dict[str, Any] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: dict[str, Any] = None,
+    ) -> list[ValidationIssue]:
         """Validate API documentation in a package.
 
         Args:
@@ -55,8 +55,8 @@ class ApiDocumentationValidator:
         return issues
 
     def _check_docstrings_in_wheel(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check docstring quality in wheel Python files."""
         issues = []
 
@@ -83,8 +83,8 @@ class ApiDocumentationValidator:
         return issues
 
     def _check_docstrings_in_directory(
-        self, dir_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, dir_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check docstring quality in directory Python files."""
         issues = []
 
@@ -103,8 +103,8 @@ class ApiDocumentationValidator:
         return issues
 
     def _analyze_python_file_docstrings(
-        self, file_path: str, content: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, file_path: str, content: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Analyze docstrings in a Python file."""
         issues = []
 
@@ -113,7 +113,7 @@ class ApiDocumentationValidator:
 
             # Find public functions and classes
             for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                if isinstance(node, ast.FunctionDef | ast.ClassDef):
                     if not node.name.startswith("_"):  # Public API
                         issues.extend(
                             self._check_node_docstring(node, file_path, config)
@@ -126,8 +126,8 @@ class ApiDocumentationValidator:
         return issues
 
     def _check_node_docstring(
-        self, node: ast.AST, file_path: str, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, node: ast.AST, file_path: str, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Check docstring quality for a function or class."""
         issues = []
 

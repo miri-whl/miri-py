@@ -8,7 +8,7 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ class CheckWheelContentsIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> Dict[str, Any]:
+    def validate(self, wheel_path: Path) -> dict[str, Any]:
         """Validate wheel contents using check-wheel-contents tool.
 
         Runs the check-wheel-contents tool to validate that the wheel file

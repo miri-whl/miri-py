@@ -7,7 +7,6 @@ including JSON files, directories, and built-in rule sets.
 import json
 import logging
 from pathlib import Path
-from typing import List, Optional
 
 from .models import Rule, RuleSet
 from .registry import RuleRegistry
@@ -114,7 +113,7 @@ class RuleLoader:
 
     def load_rules_from_directory(
         self, directory: Path, pattern: str = "*.json", recursive: bool = True
-    ) -> List[Rule]:
+    ) -> list[Rule]:
         """Load all rules from a directory.
 
         Args:
@@ -220,7 +219,7 @@ class RuleLoader:
         if loaded_count > 0:
             self.logger.info(f"Loaded {loaded_count} rule sets from {description}")
 
-    def load_custom_rules(self, rules_path: Optional[Path] = None) -> None:
+    def load_custom_rules(self, rules_path: Path | None = None) -> None:
         """Load custom rules from user-specified location.
 
         Args:
@@ -268,7 +267,7 @@ class RuleLoader:
         else:
             self.logger.warning(f"Custom rules path not found: {rules_path}")
 
-    def load_all_rules(self, custom_rules_path: Optional[Path] = None) -> None:
+    def load_all_rules(self, custom_rules_path: Path | None = None) -> None:
         """Load all rules from built-in and custom sources.
 
         Args:
@@ -290,7 +289,7 @@ class RuleLoader:
             self.logger.debug(f"  {category}: {count} rules")
 
     def export_rules_to_file(
-        self, output_path: Path, rule_codes: Optional[List[str]] = None
+        self, output_path: Path, rule_codes: list[str] | None = None
     ) -> None:
         """Export rules to a JSON file.
 
@@ -314,7 +313,7 @@ class RuleLoader:
 
         self.logger.info(f"Exported {len(rules)} rules to {output_path}")
 
-    def validate_rule_definitions(self, rules_path: Path) -> List[str]:
+    def validate_rule_definitions(self, rules_path: Path) -> list[str]:
         """Validate rule definitions in a directory.
 
         Args:

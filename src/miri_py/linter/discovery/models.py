@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -40,10 +40,10 @@ class WheelDiscoveryResult:
     """
 
     status: WheelDiscoveryStatus
-    wheel_path: Optional[Path] = None
-    strategy_used: Optional[DiscoveryStrategy] = None
-    error_message: Optional[str] = None
-    metadata: Dict[str, Any] = None
+    wheel_path: Path | None = None
+    strategy_used: DiscoveryStrategy | None = None
+    error_message: str | None = None
+    metadata: dict[str, Any] = None
 
     def __post_init__(self) -> None:
         """Initialize metadata if not provided."""
@@ -77,7 +77,7 @@ class PackageIdentifier(BaseModel):
         examples=["click", "pydantic", "mkdocs"],
     )
 
-    version: Optional[str] = Field(
+    version: str | None = Field(
         None,
         description="Package version if known",
         examples=["8.1.3", "2.5.0", "1.6.1"],
@@ -85,7 +85,7 @@ class PackageIdentifier(BaseModel):
 
     installed_path: Path = Field(..., description="Path to installed package directory")
 
-    dist_info_path: Optional[Path] = Field(
+    dist_info_path: Path | None = Field(
         None, description="Path to .dist-info directory if found"
     )
 

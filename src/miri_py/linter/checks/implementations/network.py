@@ -4,31 +4,44 @@ These contact live endpoints and therefore run only when the linter has the
 ``network`` capability; otherwise the runner skips them with
 ``network_unavailable`` per the committee's requirements field.
 
-HTTP access goes through :func:`http_fetch` so tests can stub the wire; all
-requests carry a hard timeout and never follow more than a handful of
-redirects (urllib's default).
+HTTP access goes through :func:`http_fetch` so tests can stub the wire. The
+checks fetch package-declared URLs, so the fetcher is hardened against
+being used as an SSRF primitive: HTTPS only, hosts must resolve to public
+(global) addresses only, and every redirect target is re-validated under
+the same rules before it is followed. All requests carry a hard timeout.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Final, Optional
+from typing import Final
 
 from ..context import WheelContext, normalize_name
-from ..findings import CheckOutcome
+from ..findings import CheckOutcome, SkipReason
 from ..models import CheckDefinition
-from ._shared import _lifecycle_document, _single_violation
+from ._shared import (
+    DISTRIBUTION_PRIVATE,
+    _declared_identity,
+    _declared_registry_base,
+    _lifecycle_document,
+    _single_violation,
+)
 
 HTTP_TIMEOUT_SECONDS: Final[float] = 10.0
 USER_AGENT: Final[str] = "miri-py-linter"
 
-# PyPI integrity API for PEP 740 attestations (404 = none published).
-PYPI_PROVENANCE_URL: Final[str] = (
-    "https://pypi.org/integrity/{name}/{version}/{filename}/provenance"
-)
+# Registry integrity API for PEP 740 attestations (404 = none published).
+# Relative to the declared registry base (identity.registry), PyPI by default.
+PROVENANCE_PATH: Final[str] = "/integrity/{name}/{version}/{filename}/provenance"
+
+# PEP 691 simple index, used to enumerate a project's published versions.
+SIMPLE_INDEX_PATH: Final[str] = "/simple/{name}/"
+SIMPLE_INDEX_ACCEPT: Final[str] = "application/vnd.pypi.simple.v1+json"
 
 # Markers identifying a VEX document in either supported format.
 OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
@@ -54,41 +67,174 @@ class FetchResult:
         self.body = body
 
 
-def http_fetch(url: str) -> FetchResult:
-    """Fetch a URL with a hard timeout.
+class UnsafeFetchUrl(Exception):
+    """A URL failed the fetcher's SSRF safety rules."""
+
+
+def _resolve_addresses(host: str) -> list[str]:
+    """Resolve a hostname to its addresses (test seam).
+
+    Args:
+        host: The hostname to resolve.
+
+    Returns:
+        All resolved IP address strings.
+
+    Raises:
+        OSError: When the name does not resolve.
+    """
+    return [str(entry[4][0]) for entry in socket.getaddrinfo(host, None)]
+
+
+def _unsafe_url_reason(url: str) -> str | None:
+    """Why a URL must not be fetched, or None when it is safe.
+
+    Package-declared URLs are attacker-controlled input; this enforces
+    HTTPS and public (global) destination addresses so the linter cannot
+    be steered at loopback, RFC 1918, link-local, or cloud-metadata
+    endpoints. Resolution is checked up front — a best-effort defense; a
+    DNS answer that changes between this check and the connection (DNS
+    rebinding) is out of scope for a lint tool and is why `--network`
+    stays off by default.
+
+    Args:
+        url: The candidate URL.
+
+    Returns:
+        A human-readable refusal reason, or None when the URL is fetchable.
+    """
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https":
+        return f"scheme {parsed.scheme!r} refused (security URLs must be https)"
+    if not parsed.hostname:
+        return "URL has no host"
+    try:
+        addresses = _resolve_addresses(parsed.hostname)
+    except OSError:
+        return f"host {parsed.hostname!r} does not resolve"
+    if not addresses:
+        return f"host {parsed.hostname!r} does not resolve"
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return f"host {parsed.hostname!r} resolved to unparsable {address!r}"
+        if not ip.is_global:
+            return (
+                f"host {parsed.hostname!r} resolves to non-public address "
+                f"{address} (private/loopback/link-local/metadata ranges "
+                "are refused)"
+            )
+    return None
+
+
+class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirect handler that re-validates every target before following.
+
+    A public https URL 302-ing into internal http (or a private address)
+    is the classic SSRF laundering move; each hop must independently pass
+    the same rules as the original URL.
+    """
+
+    def redirect_request(  # noqa: ANN001 — urllib's untyped override contract
+        self, req, fp, code, msg, headers, newurl
+    ) -> urllib.request.Request | None:
+        """Validate the redirect target, then defer to urllib.
+
+        Args:
+            req: The original request.
+            fp: The response file object.
+            code: The HTTP redirect status.
+            msg: The HTTP status message.
+            headers: The response headers.
+            newurl: The redirect target.
+
+        Returns:
+            The follow-up request urllib should issue.
+
+        Raises:
+            UnsafeFetchUrl: When the target fails the safety rules.
+        """
+        reason = _unsafe_url_reason(newurl)
+        if reason is not None:
+            raise UnsafeFetchUrl(f"redirect to {newurl!r} refused: {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER: Final[urllib.request.OpenerDirector] = urllib.request.build_opener(
+    _ValidatedRedirectHandler
+)
+
+
+def http_fetch(url: str, accept: str | None = None) -> FetchResult:
+    """Fetch a URL with a hard timeout and SSRF safety rules.
 
     Tests monkeypatch this single seam; implementations never touch urllib
-    directly.
+    directly. HTTPS only; hosts must resolve to public addresses; redirect
+    targets are re-validated per hop.
 
     Args:
         url: The URL to GET.
+        accept: Optional Accept header (e.g. the PEP 691 JSON content type).
 
     Returns:
-        The status/body pair; failures yield status 0 (network error) or the
-        HTTP error status.
+        The status/body pair; refusals and failures yield status 0, HTTP
+        errors their status.
     """
-    scheme = urllib.parse.urlparse(url).scheme
-    if scheme not in ("http", "https"):
-        # Metadata-supplied URLs must never open local files or custom schemes.
+    if _unsafe_url_reason(url) is not None:
         return FetchResult(0, "")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
+    headers = {"User-Agent": USER_AGENT}
+    if accept:
+        headers["Accept"] = accept
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310
     try:
-        with urllib.request.urlopen(  # noqa: S310 — scheme validated above
-            request, timeout=HTTP_TIMEOUT_SECONDS
-        ) as response:
+        with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             return FetchResult(
                 response.status, response.read(65536).decode("utf-8", "replace")
             )
     except urllib.error.HTTPError as exc:
         return FetchResult(exc.code, "")
-    except (urllib.error.URLError, OSError, ValueError):
+    except (UnsafeFetchUrl, urllib.error.URLError, OSError, ValueError):
         return FetchResult(0, "")
+
+
+def fetch_published_versions(context: WheelContext) -> list | None:
+    """The project's published versions per its declared registry (PEP 691).
+
+    Args:
+        context: The wheel under analysis (declared name + registry).
+
+    Returns:
+        The version list ([] when the project is unknown to the index, i.e.
+        never published), or None when the index could not be queried.
+    """
+    name = context.declared_name
+    if not name:
+        return None
+    url = _declared_registry_base(context) + SIMPLE_INDEX_PATH.format(
+        name=normalize_name(name)
+    )
+    result = http_fetch(url, accept=SIMPLE_INDEX_ACCEPT)
+    if result.status == 404:
+        return []
+    if result.status != 200:
+        return None
+    try:
+        body = json.loads(result.body)
+    except ValueError:
+        return None
+    versions = body.get("versions")
+    return [str(v) for v in versions] if isinstance(versions, list) else None
 
 
 def check_publish_attestations(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
     """MIRI-PY-005: the release carries index-hosted PEP 740 attestations.
+
+    Consults the wheel's own identity block: private distributions are out
+    of scope (no public index to host attestations), and a declared registry
+    replaces the pypi.org default rather than being ignored.
 
     Args:
         context: The wheel under analysis.
@@ -97,13 +243,16 @@ def check_publish_attestations(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
+    identity = _declared_identity(context)
+    if identity.get("distribution") == DISTRIBUTION_PRIVATE:
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     name = context.declared_name
     version = context.declared_version
     if not name or not version:
         return _single_violation(
             definition, context, ["no name/version to query the index with"]
         )
-    url = PYPI_PROVENANCE_URL.format(
+    url = _declared_registry_base(context) + PROVENANCE_PATH.format(
         name=normalize_name(name),
         version=version,
         filename=context.wheel_path.name,

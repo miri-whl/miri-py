@@ -410,17 +410,37 @@ class TestStandardWHLScoringFix:
         score = validator._calculate_standard_whl_score(result)
         assert score <= 100.0  # Should not exceed maximum
 
-    def test_real_wheel_scoring_integration(
-        self, validator: StandardWHLValidator
+    def test_pip_built_wheel_structure_is_valid(
+        self, validator: StandardWHLValidator, tmp_path: Path
     ) -> None:
-        """Integration test with real wheel file to verify end-to-end scoring."""
-        wheel_path = Path("test-data/wheels/setuptools-40.0.0-py2.py3-none-any.whl")
-        if not wheel_path.exists():
-            pytest.skip("Test wheel file not available")
+        """A pip-style wheel (no directory zip entries) must not be flagged.
+
+        pip and setuptools never write explicit directory entries, so the
+        .dist-info directory must be detected as a path-prefix component;
+        this guards the regression where every pip-built wheel failed with
+        "Wheel missing .dist-info directory".
+        """
+        import zipfile
+
+        wheel_path = tmp_path / "tinypkg-1.0.0-py3-none-any.whl"
+        members = {
+            "tinypkg/__init__.py": '__version__ = "1.0.0"\n',
+            "tinypkg-1.0.0.dist-info/METADATA": (
+                "Metadata-Version: 2.1\nName: tinypkg\nVersion: 1.0.0\n"
+                "Summary: Tiny fixture package\n"
+            ),
+            "tinypkg-1.0.0.dist-info/WHEEL": (
+                "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n"
+            ),
+            "tinypkg-1.0.0.dist-info/RECORD": "",
+        }
+        with zipfile.ZipFile(wheel_path, "w") as archive:
+            for member, content in members.items():
+                archive.writestr(member, content)
 
         package_info = PackageInfo(
-            name="setuptools",
-            version="40.0.0",
+            name="tinypkg",
+            version="1.0.0",
             path=wheel_path,
             package_type="wheel",
             size_bytes=wheel_path.stat().st_size,
@@ -428,15 +448,5 @@ class TestStandardWHLScoringFix:
 
         result = validator.validate(wheel_path, package_info)
 
-        # Should have low score due to missing files (README, LICENSE)
-        assert result.score < 50.0  # Much less than previous 100.0
-        assert len(result.errors) > 0  # Should have rule engine errors
-
-        # Verify the score makes sense given the number of errors
-        expected_max_score = (
-            60.0 - (len(result.errors) * 15) - (len(result.warnings) * 3)
-        )
-        expected_max_score = max(0.0, expected_max_score)
-
-        # Allow some variance for structure score component
-        assert result.score <= expected_max_score + 20  # +20 for structure component
+        assert result.wheel_structure_valid is True
+        assert not any(".dist-info" in error for error in result.errors)

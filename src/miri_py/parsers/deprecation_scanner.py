@@ -17,7 +17,7 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
@@ -162,7 +162,7 @@ class DeprecationScanner:
             """Walk definitions, carrying the enclosing qualified prefix."""
             for child in ast.iter_child_nodes(node):
                 if isinstance(
-                    child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                    child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
                 ):
                     qualified = f"{prefix}.{child.name}" if prefix else child.name
                     for decorator in child.decorator_list:

@@ -7,6 +7,7 @@ the vendored definitions only — never on each other.
 
 from __future__ import annotations
 
+import datetime
 import email
 import email.message
 import json
@@ -14,7 +15,7 @@ import re
 import zipfile
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Final, Optional
+from typing import Any, Final
 
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
@@ -63,16 +64,25 @@ def normalize_name(name: str) -> str:
 class WheelContext:
     """Read-only, cached view over one wheel archive."""
 
-    def __init__(self, wheel_path: Path, previous_wheel: WheelContext | None = None):
+    def __init__(
+        self,
+        wheel_path: Path,
+        previous_wheel: WheelContext | None = None,
+        network_allowed: bool = False,
+    ):
         """Bind the context to one wheel file; nothing is read until asked.
 
         Args:
             wheel_path: The wheel archive to analyze.
             previous_wheel: Context over the prior release's wheel, when the
                 run has the previous-release capability.
+            network_allowed: Whether this run holds the network capability.
+                Checks with a normative offline fallback (MIRI-PY-009) branch
+                on it; they must never touch the network when it is False.
         """
         self.wheel_path = wheel_path
         self.previous_wheel = previous_wheel
+        self.network_allowed = network_allowed
 
     @cached_property
     def archive(self) -> zipfile.ZipFile | None:
@@ -274,14 +284,12 @@ class WheelContext:
             meaningless. Zip timestamps carry no timezone; callers must
             apply tolerance.
         """
-        import datetime as _datetime
-
         if self.archive is None:
             return None
         stamps = set()
         for info in self.archive.infolist():
             try:
-                stamps.add(_datetime.datetime(*info.date_time))
+                stamps.add(datetime.datetime(*info.date_time))
             except ValueError:
                 continue
         if not stamps:

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
 from miri_py.linter.checks.implementations import network as network_module
 from miri_py.linter.checks.implementations.network import FetchResult
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
@@ -30,7 +30,7 @@ def stub_fetch(monkeypatch, responses: dict) -> list:
     """
     fetched: list = []
 
-    def fake_fetch(url: str) -> FetchResult:
+    def fake_fetch(url: str, accept: str | None = None) -> FetchResult:
         """Return the canned response whose key appears in the URL."""
         fetched.append(url)
         for fragment, (status, body) in responses.items():
@@ -202,3 +202,170 @@ class TestFetchSchemeValidation:
         result = http_fetch("file:///etc/passwd")
         assert result.status == 0
         assert result.body == ""
+
+
+@pytest.mark.unit
+class TestAttestationScope:
+    """MIRI-PY-005 consults the wheel's declared identity block."""
+
+    def test_private_distribution_is_not_applicable(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """A private distribution has no public index; 005 must skip, not 404."""
+        fetched = stub_fetch(monkeypatch, {})
+        lifecycle = json.loads(json.dumps(VALID_LIFECYCLE))
+        lifecycle["identity"]["distribution"] = "private"
+        lifecycle["identity"]["registry"] = "https://pypi.acme.internal/simple/"
+        wheel = build_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(lifecycle)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-005"]
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+        assert not any("/integrity/" in url for url in fetched)
+
+    def test_declared_registry_replaces_pypi_default(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """identity.registry is queried instead of the hardcoded pypi.org."""
+        fetched = stub_fetch(monkeypatch, {"pypi.acme.example/integrity/": (200, "{}")})
+        lifecycle = json.loads(json.dumps(VALID_LIFECYCLE))
+        lifecycle["identity"]["registry"] = "https://pypi.acme.example/simple/"
+        wheel = build_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(lifecycle)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-005"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+        integrity_urls = [url for url in fetched if "/integrity/" in url]
+        assert integrity_urls
+        assert all("pypi.acme.example" in url for url in integrity_urls)
+
+
+GUIDE_MEMBER = "example_pkg/agent-metadata/migration-guide.json"
+
+VALID_GUIDE = {
+    "from_version": "1.1.x",
+    "to_version": "1.2.0",
+    "migration_type": "minor",
+    "generated_at": "2026-08-18T12:00:00Z",
+    "summary": {"breaking_changes": 0, "new_features": 1, "deprecations": 0},
+}
+
+
+def versions_response(*versions: str) -> tuple:
+    """A PEP 691 simple-index JSON response listing the given versions."""
+    return (200, json.dumps({"versions": list(versions)}))
+
+
+@pytest.mark.unit
+class TestMigrationGuideNetwork:
+    """MIRI-PY-009's non-initial-release trigger against the simple index."""
+
+    SIMPLE = "/simple/example-pkg/"
+
+    def test_non_initial_release_without_guide_fails(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """Published priors + no guide = the MUST violation, not a free pass."""
+        stub_fetch(monkeypatch, {self.SIMPLE: versions_response("1.0.0", "1.1.0")})
+        outcome = outcome_map_net(build_wheel(tmp_path), registry)["MIRI-PY-009"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "migration-guide" in outcome.violations[0].message
+
+    def test_first_release_without_guide_is_not_applicable(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """A project unknown to its index is a first release."""
+        stub_fetch(monkeypatch, {})  # simple index defaults to 404
+        outcome = outcome_map_net(build_wheel(tmp_path), registry)["MIRI-PY-009"]
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+
+    def test_valid_guide_passes(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """to_version matches the wheel; from_version names a published line."""
+        stub_fetch(
+            monkeypatch, {self.SIMPLE: versions_response("1.0.0", "1.1.0", "1.1.2")}
+        )
+        wheel = build_wheel(tmp_path, {GUIDE_MEMBER: json.dumps(VALID_GUIDE)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-009"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
+    def test_guide_to_version_must_match_wheel(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """A guide targeting a different version than the wheel fails."""
+        stub_fetch(monkeypatch, {self.SIMPLE: versions_response("1.0.0", "1.1.0")})
+        guide = dict(VALID_GUIDE, to_version="1.1.0")
+        wheel = build_wheel(tmp_path, {GUIDE_MEMBER: json.dumps(guide)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-009"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("to_version" in v.message for v in outcome.violations)
+
+    def test_guide_from_version_must_be_published(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """from_version naming a line that was never published fails."""
+        stub_fetch(monkeypatch, {self.SIMPLE: versions_response("1.0.0", "1.1.0")})
+        guide = dict(VALID_GUIDE, from_version="0.9.x")
+        wheel = build_wheel(tmp_path, {GUIDE_MEMBER: json.dumps(guide)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-009"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("from_version" in v.message for v in outcome.violations)
+
+
+@pytest.mark.unit
+class TestFetchSsrfHardening:
+    """Package-declared URLs cannot steer the fetcher at internal targets."""
+
+    def test_plain_http_is_refused(self):
+        """Security-signal URLs must be https; http is refused outright."""
+        from miri_py.linter.checks.implementations.network import http_fetch
+
+        result = http_fetch("http://pypi.org/simple/example/")
+        assert result.status == 0
+
+    def test_private_address_is_refused(self, monkeypatch):
+        """Hosts resolving into RFC 1918 space are refused."""
+        from miri_py.linter.checks.implementations import network as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["10.0.0.7"])
+        reason = net._unsafe_url_reason("https://internal.example/")
+        assert reason is not None and "non-public" in reason
+
+    def test_metadata_endpoint_is_refused(self, monkeypatch):
+        """The cloud metadata address (link-local) is refused."""
+        from miri_py.linter.checks.implementations import network as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["169.254.169.254"])
+        assert net._unsafe_url_reason("https://metadata.example/") is not None
+
+    def test_loopback_is_refused(self, monkeypatch):
+        """localhost cannot be reached through declared URLs."""
+        from miri_py.linter.checks.implementations import network as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["127.0.0.1"])
+        assert net._unsafe_url_reason("https://localhost/") is not None
+
+    def test_public_address_passes(self, monkeypatch):
+        """A host resolving only to public space is fetchable."""
+        from miri_py.linter.checks.implementations import network as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["151.101.0.223"])
+        assert net._unsafe_url_reason("https://pypi.org/") is None
+
+    def test_unresolvable_host_is_refused(self, monkeypatch):
+        """A host that does not resolve is refused, not attempted."""
+        from miri_py.linter.checks.implementations import network as net
+
+        def _fail(host):
+            raise OSError("resolution failed")
+
+        monkeypatch.setattr(net, "_resolve_addresses", _fail)
+        assert net._unsafe_url_reason("https://nope.invalid/") is not None
+
+    def test_redirect_to_private_target_raises(self, monkeypatch):
+        """A redirect hop into private space is refused mid-flight."""
+        from miri_py.linter.checks.implementations import network as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["192.168.1.5"])
+        handler = net._ValidatedRedirectHandler()
+        with pytest.raises(net.UnsafeFetchUrl, match="refused"):
+            handler.redirect_request(
+                None, None, 302, "Found", {}, "https://internal.example/loot"
+            )

@@ -10,9 +10,9 @@ Generates agent-friendly metadata from source code including:
 
 import ast
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
@@ -20,7 +20,20 @@ from ..builders.patterns_builder import PatternsBuilder
 from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
+from .api_index import (
+    ApiComponentType,
+    ApiIndexEntry,
+    ApiMethodEntry,
+    ComplexityLevel,
+    parse_api_index,
+)
 from .models import PackageInfo
+
+# Complexity heuristic thresholds (methods for classes, params for functions).
+ADVANCED_METHOD_COUNT = 10
+INTERMEDIATE_METHOD_COUNT = 5
+ADVANCED_PARAMETER_COUNT = 5
+INTERMEDIATE_PARAMETER_COUNT = 2
 
 DISCOVERY_MODULE_TEMPLATE = '''"""MIRI Standard discovery APIs (wheel-extensions spec §6.1).
 
@@ -30,7 +43,6 @@ when Miri metadata is stripped (conformance check MIRI-PY-040).
 
 import json
 from pathlib import Path
-from typing import Dict, List
 
 _PACKAGE_ROOT = Path(__file__).parent
 
@@ -50,10 +62,10 @@ def get_templates_dir() -> Path:
     return _PACKAGE_ROOT / "templates"
 
 
-def get_agent_metadata() -> Dict:
+def get_agent_metadata() -> dict:
     """All agent-metadata documents, keyed by filename (empty if stripped)."""
     metadata_dir = _PACKAGE_ROOT / "agent-metadata"
-    documents: Dict = {}
+    documents: dict = {}
     if metadata_dir.is_dir():
         for path in sorted(metadata_dir.glob("*.json")):
             try:
@@ -63,15 +75,13 @@ def get_agent_metadata() -> Dict:
     return documents
 
 
-def list_examples() -> List[str]:
+def list_examples() -> list[str]:
     """Names of available examples (empty if stripped)."""
     examples_dir = get_examples_dir()
     if not examples_dir.is_dir():
         return []
     return sorted(
-        path.stem
-        for path in examples_dir.glob("*.py")
-        if path.name != "__init__.py"
+        path.stem for path in examples_dir.glob("*.py") if path.name != "__init__.py"
     )
 
 
@@ -116,7 +126,7 @@ class MetadataGenerator:
     """Generate agent metadata from source code."""
 
     def __init__(
-        self, project_path: Path, output_dir: Optional[Path] = None, force: bool = False
+        self, project_path: Path, output_dir: Path | None = None, force: bool = False
     ) -> None:
         """Initialize metadata generator.
 
@@ -152,7 +162,7 @@ class MetadataGenerator:
         from_tests: bool = False,
         include_api_graph: bool = False,
         include_complexity: bool = True,
-    ) -> Dict[str, bool]:
+    ) -> dict[str, bool]:
         """Generate all metadata files.
 
         Args:
@@ -286,15 +296,16 @@ class MetadataGenerator:
         package_info = self._get_package_info()
 
         # Analyze source files
-        api_index = {}
+        api_index: dict[str, ApiIndexEntry] = {}
         if not self.package_dir:
             raise ValueError("Package directory not found")
-        source_files = list(self.package_dir.rglob("*.py"))
+        source_files = [
+            source_file
+            for source_file in self.package_dir.rglob("*.py")
+            if not self._should_skip_file(source_file)
+        ]
 
         for source_file in source_files:
-            if self._should_skip_file(source_file):
-                continue
-
             try:
                 file_analysis = self.ast_parser.analyze_file(source_file)
 
@@ -305,19 +316,31 @@ class MetadataGenerator:
                     )
 
                 for func_name, func_info in file_analysis.get("functions", {}).items():
-                    if not func_name.startswith("_"):  # Skip private functions
-                        api_index[func_name] = self._build_function_entry(
-                            func_info, source_file, include_complexity
-                        )
+                    if func_name.startswith("_"):  # Skip private functions
+                        continue
+                    if self._is_cli_surface(func_info):
+                        # click decorators wrap the function into a Command
+                        # object whose real signature is not the declared
+                        # parameters; the CLI surface belongs to --describe,
+                        # not the library api_index (MIRI-PY-036 verifies
+                        # entries against inspect.signature).
+                        continue
+                    api_index[func_name] = self._build_function_entry(
+                        func_info, source_file, include_complexity
+                    )
 
             except Exception as e:
                 print(f"Warning: Could not analyze {source_file}: {e}")
 
-        # Build manifest
+        # Build manifest; configuration/error sections come only from
+        # AST-evidenced facts in the same source files.
+        from ..builders.manifest_builder import collect_source_evidence
+
         manifest = self.manifest_builder.build_manifest(
             package_info=package_info.model_dump(),
             api_index=api_index,
             include_complexity=include_complexity,
+            evidence=collect_source_evidence(source_files, root=self.package_dir),
         )
 
         # Write manifest
@@ -395,10 +418,10 @@ class MetadataGenerator:
             raise ValueError("Package directory not found")
         examples_dir = self.package_dir / "examples"
 
-        examples_index: Dict[str, Any] = {
+        examples_index: dict[str, Any] = {
             "$schema": "https://miri-standard.org/schemas/examples-index-v1.json",
             "version": "1.0",
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "examples": [],
         }
 
@@ -439,7 +462,13 @@ class MetadataGenerator:
         print(f"✓ Examples index generated: {index_path}")
 
     def generate_api_graph(self) -> None:
-        """Generate API relationship graph."""
+        """Generate the API relationship graph from AST analysis.
+
+        Nodes are the package's public classes and functions; edges are
+        the relationships the source declares (in-package inheritance and
+        annotated return types). Raises when no package directory exists.
+        """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         graph_path = self.output_dir / "api-graph.json"
 
         if graph_path.exists() and not self.force:
@@ -448,23 +477,41 @@ class MetadataGenerator:
 
         print("Generating API relationship graph...")
 
-        # This is a simplified implementation
-        # In a full implementation, this would analyze imports, inheritance, etc.
-        api_graph = {
-            "version": "1.0",
-            "generated_at": datetime.now().isoformat(),
-            "nodes": {},
-            "edges": [],
-            "workflows": [],
-        }
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
 
-        # Write graph
+        classes: dict[str, Any] = {}
+        functions: dict[str, Any] = {}
+        for source_file in self.package_dir.rglob("*.py"):
+            if self._should_skip_file(source_file):
+                continue
+            try:
+                file_analysis = self.ast_parser.analyze_file(source_file)
+            except Exception as e:
+                print(f"Warning: Could not analyze {source_file}: {e}")
+                continue
+            classes.update(file_analysis.get("classes", {}))
+            functions.update(
+                {
+                    name: info
+                    for name, info in file_analysis.get("functions", {}).items()
+                    if not name.startswith("_")
+                }
+            )
+
+        from ..builders.api_graph_builder import ApiGraphBuilder
+
+        api_graph = ApiGraphBuilder().build_graph(classes, functions)
+
         with open(graph_path, "w") as f:
             json.dump(api_graph, f, indent=2)
 
-        print(f"✓ API graph generated: {graph_path}")
+        print(
+            f"✓ API graph generated: {graph_path} "
+            f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)"
+        )
 
-    def _find_package_directory(self) -> Optional[Path]:
+    def _find_package_directory(self) -> Path | None:
         """Find the main package directory."""
         # Check src/ layout
         src_dir = self.project_path / "src"
@@ -608,92 +655,159 @@ class MetadataGenerator:
         # Skip if in a test directory
         return "tests/" in str(file_path) or "/test/" in str(file_path)
 
+    def _is_cli_surface(self, info: dict[str, Any]) -> bool:
+        """Whether an analyzed function is a CLI command, not library API.
+
+        Args:
+            info: AST analysis of the function (decorator dotted names).
+
+        Returns:
+            True when a click command/group/context decorator is present.
+        """
+        return any(
+            decorator.endswith((".command", ".group", ".pass_context"))
+            or decorator in ("command", "group", "pass_context")
+            for decorator in info.get("decorators", [])
+        )
+
+    def _caller_parameters(self, info: dict[str, Any]) -> list:
+        """An item's parameters as a caller sees them.
+
+        Binding parameters (self/cls) are implementation detail, not part
+        of the callable surface: `inspect.signature` on the bound object
+        excludes them, and the manifest must agree with that surface
+        (MIRI-PY-036's manifest↔surface clause).
+
+        Args:
+            info: AST analysis of a function or method.
+
+        Returns:
+            The parameter entries minus any self/cls binding parameter.
+        """
+        return [
+            parameter
+            for parameter in info.get("parameters", [])
+            if parameter.get("name") not in ("self", "cls")
+        ]
+
+    def _first_docstring_line(self, info: dict[str, Any]) -> str:
+        """The first line of an analyzed item's docstring.
+
+        Args:
+            info: AST analysis of a class, function, or method.
+
+        Returns:
+            The first docstring line, or "" when undocumented.
+        """
+        docstring = info.get("docstring")
+        return docstring.split("\n")[0] if docstring else ""
+
+    def _relative_source_path(self, source_file: Path) -> str:
+        """The source path as recorded in API index entries.
+
+        Args:
+            source_file: The analyzed file.
+
+        Returns:
+            The path relative to the package directory when known.
+        """
+        if self.package_dir:
+            return str(source_file.relative_to(self.package_dir))
+        return str(source_file)
+
     def _build_class_entry(
-        self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool
-    ) -> Dict[str, Any]:
-        """Build API index entry for a class."""
-        entry: Dict[str, Any] = {
-            "type": "class",
-            "purpose": (
-                class_info.get("docstring", "").split("\n")[0]
-                if class_info.get("docstring")
-                else ""
-            ),
-            "file": (
-                str(source_file.relative_to(self.package_dir))
-                if self.package_dir
-                else str(source_file)
-            ),
-            "methods": {},
-        }
+        self, class_info: dict[str, Any], source_file: Path, include_complexity: bool
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a class.
 
-        if include_complexity:
-            entry["complexity"] = self._analyze_complexity(class_info)
+        Args:
+            class_info: AST analysis of the class.
+            source_file: File the class was found in.
+            include_complexity: Whether to attach the complexity label.
 
-        # Add methods
+        Returns:
+            The typed entry with its public methods.
+        """
+        methods: dict[str, ApiMethodEntry] = {}
         for method_name, method_info in class_info.get("methods", {}).items():
             if not method_name.startswith("_") or method_name in [
                 "__init__",
                 "__call__",
             ]:
-                entry["methods"][method_name] = {
-                    "purpose": (
-                        method_info.get("docstring", "").split("\n")[0]
-                        if method_info.get("docstring")
-                        else ""
-                    ),
-                    "parameters": method_info.get("parameters", []),
-                    "returns": method_info.get("return_type", "Any"),
-                }
-
-        return entry
+                methods[method_name] = ApiMethodEntry(
+                    purpose=self._first_docstring_line(method_info),
+                    parameters=self._caller_parameters(method_info),
+                    returns=method_info.get("return_type") or "Any",
+                )
+        return ApiIndexEntry(
+            type=ApiComponentType.CLASS,
+            purpose=self._first_docstring_line(class_info),
+            file=self._relative_source_path(source_file),
+            methods=methods,
+            complexity=(
+                self._analyze_complexity(class_info, ApiComponentType.CLASS)
+                if include_complexity
+                else None
+            ),
+        )
 
     def _build_function_entry(
-        self, func_info: Dict[str, Any], source_file: Path, include_complexity: bool
-    ) -> Dict[str, Any]:
-        """Build API index entry for a function."""
-        entry: Dict[str, Any] = {
-            "type": "function",
-            "purpose": (
-                func_info.get("docstring", "").split("\n")[0]
-                if func_info.get("docstring")
-                else ""
+        self, func_info: dict[str, Any], source_file: Path, include_complexity: bool
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a function.
+
+        Args:
+            func_info: AST analysis of the function.
+            source_file: File the function was found in.
+            include_complexity: Whether to attach the complexity label.
+
+        Returns:
+            The typed entry with parameters and return type.
+        """
+        return ApiIndexEntry(
+            type=ApiComponentType.FUNCTION,
+            purpose=self._first_docstring_line(func_info),
+            file=self._relative_source_path(source_file),
+            parameters=self._caller_parameters(func_info),
+            returns=func_info.get("return_type") or "Any",
+            complexity=(
+                self._analyze_complexity(func_info, ApiComponentType.FUNCTION)
+                if include_complexity
+                else None
             ),
-            "file": (
-                str(source_file.relative_to(self.package_dir))
-                if self.package_dir
-                else str(source_file)
-            ),
-            "parameters": func_info.get("parameters", []),
-            "returns": func_info.get("return_type", "Any"),
-        }
+        )
 
-        if include_complexity:
-            entry["complexity"] = self._analyze_complexity(func_info)
+    def _analyze_complexity(
+        self, item_info: dict[str, Any], component_type: ApiComponentType
+    ) -> ComplexityLevel:
+        """Classify a code item's complexity from its analyzed surface.
 
-        return entry
+        The component type is passed explicitly: raw AST analyses carry no
+        "type" key, so the previous key-based branch silently classified
+        every class by the function heuristic.
 
-    def _analyze_complexity(self, item_info: Dict[str, Any]) -> str:
-        """Analyze complexity of a code item."""
-        # Simple heuristic based on number of parameters and methods
-        if item_info.get("type") == "class":
+        Args:
+            item_info: AST analysis of the item.
+            component_type: Whether the item is a class or a function.
+
+        Returns:
+            The complexity label.
+        """
+        if component_type is ApiComponentType.CLASS:
             method_count = len(item_info.get("methods", {}))
-            if method_count > 10:
-                return "advanced"
-            elif method_count > 5:
-                return "intermediate"
-            else:
-                return "beginner"
-        else:
-            param_count = len(item_info.get("parameters", []))
-            if param_count > 5:
-                return "advanced"
-            elif param_count > 2:
-                return "intermediate"
-            else:
-                return "beginner"
+            if method_count > ADVANCED_METHOD_COUNT:
+                return ComplexityLevel.ADVANCED
+            if method_count > INTERMEDIATE_METHOD_COUNT:
+                return ComplexityLevel.INTERMEDIATE
+            return ComplexityLevel.BEGINNER
+        param_count = len(item_info.get("parameters", []))
+        if param_count > ADVANCED_PARAMETER_COUNT:
+            return ComplexityLevel.ADVANCED
+        if param_count > INTERMEDIATE_PARAMETER_COUNT:
+            return ComplexityLevel.INTERMEDIATE
+        return ComplexityLevel.BEGINNER
 
-    def _extract_example_metadata(self, example_file: Path) -> Dict[str, Any]:
+    def _extract_example_metadata(self, example_file: Path) -> dict[str, Any]:
         """Extract metadata from example file docstring."""
         try:
             content = example_file.read_text()
@@ -706,7 +820,7 @@ class MetadataGenerator:
                 return {}
 
             # Parse metadata from docstring
-            metadata: Dict[str, Any] = {}
+            metadata: dict[str, Any] = {}
             lines = docstring.split("\n")
 
             for line in lines:
@@ -729,400 +843,128 @@ class MetadataGenerator:
             print(f"Warning: Could not extract metadata from {example_file}: {e}")
             return {}
 
+    def _load_metadata_json(self, basename: str) -> dict[str, Any] | None:
+        """Load one generated metadata document from the output directory.
+
+        Args:
+            basename: The metadata file name (e.g. "sdk-manifest.json").
+
+        Returns:
+            The parsed document, or None when absent or unparsable.
+        """
+        path = self.output_dir / basename
+        if not path.exists():
+            return None
+        try:
+            with open(path) as f:
+                document = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return document if isinstance(document, dict) else None
+
     def generate_agent_readme(self) -> None:
-        """Generate README.md for agent integration in miri-metadata directory."""
-        # Ensure output directory exists
+        """Generate the agent-metadata README describing the real files.
+
+        The README documents only files that exist on disk, with structures
+        matching the generated documents and the vendored schemas. It makes
+        no capability claims the metadata does not evidence, and contains
+        no prompt text for agents to ingest.
+        """
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         readme_path = self.output_dir / "README.md"
-
         if readme_path.exists() and not self.force:
             print(f"Agent README already exists: {readme_path}")
             return
 
         print("Generating agent README...")
 
-        # Get package information
+        manifest = self._load_metadata_json("sdk-manifest.json")
+        patterns = self._load_metadata_json("usage-patterns.json")
+        examples = self._load_metadata_json("examples-index.json")
+
         package_name = self.project_path.name
+        import_name = self.package_dir.name if self.package_dir else package_name
+        version = str((manifest or {}).get("sdk_version", "unknown"))
 
-        # Load existing metadata files to describe them
-        manifest_path = self.output_dir / "sdk-manifest.json"
-        patterns_path = self.output_dir / "usage-patterns.json"
-        examples_path = self.output_dir / "examples-index.json"
+        api_entries = parse_api_index((manifest or {}).get("api_index", {}))
+        num_classes = sum(1 for entry in api_entries.values() if entry.is_class)
+        num_functions = sum(1 for entry in api_entries.values() if entry.is_function)
+        num_patterns = len((patterns or {}).get("patterns", []))
+        num_examples = len((examples or {}).get("examples", []))
 
-        # Read package info from manifest if available
-        package_info = {"name": package_name, "version": "unknown", "description": ""}
-        if manifest_path.exists():
-            try:
-                import json
+        # Inventory only the files actually present in the directory.
+        inventory_rows = []
+        if manifest is not None:
+            inventory_rows.append(
+                f"| `sdk-manifest.json` | API index: {num_classes} classes, "
+                f"{num_functions} functions, plus a quick reference |"
+            )
+        if patterns is not None:
+            inventory_rows.append(
+                f"| `usage-patterns.json` | {num_patterns} usage pattern(s) "
+                "extracted from the package's examples |"
+            )
+        if examples is not None:
+            inventory_rows.append(
+                f"| `examples-index.json` | Index of {num_examples} example "
+                "file(s) shipped with the package |"
+            )
+        for basename, description in (
+            ("lifecycle.json", "Support status, advisory sources, update check"),
+            ("migration-guide.json", "Changes from the prior release line"),
+            ("api-graph.json", "Declared relationships between API components"),
+        ):
+            if (self.output_dir / basename).exists():
+                inventory_rows.append(f"| `{basename}` | {description} |")
+        inventory = "\n".join(inventory_rows) if inventory_rows else "_(none yet)_"
 
-                with open(manifest_path) as f:
-                    manifest_data = json.load(f)
-                    package_info = manifest_data.get("package_info", package_info)
-            except Exception:
-                pass
+        readme_content = f"""# {package_name} agent metadata
 
-        # Count available content
-        num_patterns = 0
-        num_examples = 0
-        num_functions = 0
-        num_classes = 0
+MIRI Standard metadata for `{package_name}` (version {version}), generated
+from the package source. The JSON files in this `agent-metadata/` directory
+are machine-readable descriptions of the package; each declares its schema
+in a `$schema` field.
 
-        if patterns_path.exists():
-            try:
-                import json
+## Files in this directory
 
-                with open(patterns_path) as f:
-                    patterns_data = json.load(f)
-                    num_patterns = len(patterns_data.get("patterns", []))
-            except Exception:
-                pass
+| File | Contents |
+|------|----------|
+{inventory}
 
-        if examples_path.exists():
-            try:
-                import json
+## Reading the manifest
 
-                with open(examples_path) as f:
-                    examples_data = json.load(f)
-                    num_examples = len(examples_data.get("examples", []))
-            except Exception:
-                pass
+`sdk-manifest.json`'s `api_index` is a flat mapping of public names to
+entries. Each entry carries `type` ("class" or "function"), `purpose` (the
+first docstring line, possibly empty), `file` (source location), and for
+classes a `methods` mapping. `quick_reference` lists `primary_classes`,
+`key_methods`, `common_imports`, and `typical_workflow`.
 
-        if manifest_path.exists():
-            try:
-                import json
-
-                with open(manifest_path) as f:
-                    manifest_data = json.load(f)
-                    api_index = manifest_data.get("api_index", {})
-
-                    # Count functions and classes from the actual MIRI format
-                    for _name, item in api_index.items():
-                        if isinstance(item, dict):
-                            item_type = item.get("type", "")
-                            if item_type == "function":
-                                num_functions += 1
-                            elif item_type == "class":
-                                num_classes += 1
-
-                    # Also get package info from manifest if available
-                    if (
-                        package_info.get("version") == "unknown"
-                        and "sdk_version" in manifest_data
-                    ):
-                        package_info["version"] = manifest_data.get(
-                            "sdk_version", "unknown"
-                        )
-            except Exception:
-                pass
-
-        # Generate the README content with proper line breaks
-        package_name = package_info["name"]
-        package_version = package_info["version"]
-        package_desc = package_info.get(
-            "description", "Python package with MIRI metadata support"
-        )
-
-        readme_content = f"""# {package_name} - MIRI Agent Integration Guide
-
-## 🤖 **For AI Agents and Autonomous Systems**
-
-This directory contains **MIRI Standard** metadata for the `{package_name}` package,
-designed specifically for AI agents to understand and integrate this Python package
-autonomously.
-
-**Package Version**: {package_version}
-**Description**: {package_desc}
-
----
-
-## 🎯 **Quick Start Prompt for Agents**
-
-```
-I need to use the Python package '{package_info["name"]}' in my implementation.
-
-Please:
-1. Read the MIRI metadata files in this directory
-2. Start with sdk-manifest.json to understand the {num_functions} functions and
-   {num_classes} classes available
-3. Review the {num_patterns} usage patterns in usage-patterns.json for working
-   code examples
-4. Check the {num_examples} examples in examples-index.json for detailed tutorials
-5. Implement the functionality following the documented patterns
-
-My specific requirement: [DESCRIBE YOUR TASK HERE]
-```
-
----
-
-## 📋 **Available Metadata Files**
-
-This directory contains the following MIRI metadata files:
-
-### 🔧 **Core API Documentation**
-- **[`sdk-manifest.json`](./sdk-manifest.json)** - Complete API reference
-  - {num_functions} documented functions with signatures and parameters
-  - {num_classes} documented classes with methods and properties
-  - Type annotations and return value descriptions
-  - Error handling and exception information
-
-### ⚡ **Usage Examples**
-- **[`usage-patterns.json`](./usage-patterns.json)** - Executable code patterns
-  - {num_patterns} working code examples you can copy and adapt
-  - Patterns organized by complexity level (beginner → advanced)
-  - Real-world usage scenarios with expected outputs
-
-### 📚 **Learning Resources**
-- **[`examples-index.json`](./examples-index.json)** - Tutorial catalog
-  - {num_examples} available examples and tutorials
-  - Examples organized by difficulty and concepts covered
-  - Step-by-step guides for complex implementations
-
----
-
-## 🚀 **Agent Implementation Workflow**
-
-### **Step 1: Understand the Package API**
 ```python
-# Load the SDK manifest to understand available functionality
 import json
-from pathlib import Path
+from importlib.resources import files
 
-def load_package_api(package_name):
-    try:
-        package = __import__(package_name)
-        base_path = Path(package.__file__).parent
-        manifest_path = base_path / 'miri-metadata' / 'sdk-manifest.json'
+metadata_dir = files("{import_name}") / "agent-metadata"
+manifest = json.loads((metadata_dir / "sdk-manifest.json").read_text())
 
-        if manifest_path.exists():
-            with open(manifest_path) as f:
-                return json.load(f)
-    except Exception as e:
-        print(f"Could not load MIRI metadata: {{e}}")
-    return None
+for name, entry in manifest["api_index"].items():
+    print(name, entry["type"], entry.get("purpose", ""))
 
-# Usage
-api_info = load_package_api('{package_info["name"]}')
-if api_info:
-    print(f"Package has {{len(api_info['api_index']['functions'])}} functions")
-    print(f"Most used functions: {{api_info['quick_reference']['most_used']}}")
+print(manifest["quick_reference"]["primary_classes"])
 ```
 
-### **Step 2: Find Relevant Code Patterns**
-```python
-def find_pattern_for_task(task_description, patterns_file='usage-patterns.json'):
-    with open(patterns_file) as f:
-        patterns_data = json.load(f)
-
-    # Find patterns matching your task
-    relevant_patterns = []
-    for pattern in patterns_data.get('patterns', []):
-        if task_description.lower() in pattern.get('description', '').lower():
-            relevant_patterns.append(pattern)
-        elif any(tag in task_description.lower() for tag in pattern.get('tags', [])):
-            relevant_patterns.append(pattern)
-
-    return relevant_patterns
-
-# Usage
-patterns = find_pattern_for_task("basic usage")
-for pattern in patterns:
-    print(f"Pattern: {{pattern['name']}}")
-    print(f"Code: {{pattern['code']}}")
-```
-
-### **Step 3: Implement Following the Patterns**
-```python
-# Use the code from patterns as your starting point
-# The patterns contain working, tested code you can adapt
-
-import {package_info["name"]}
-
-# Example implementation based on patterns
-def implement_functionality():
-    # Copy relevant pattern code here
-    # Adapt parameters for your specific use case
-    # Follow error handling shown in patterns
-    pass
-```
+The optional `configuration` and `error_handling` sections appear only when
+the source evidences them (environment variables the code reads, exceptions
+it raises); their absence means no such evidence was found, not that the
+package has none.
 
 ---
 
-## 📖 **File Format Specifications**
-
-### **SDK Manifest Structure**
-The `sdk-manifest.json` follows this structure:
-```json
-{{
-  "schema_version": "1.0",
-  "package_info": {{
-    "name": "{package_info["name"]}",
-    "version": "{package_info["version"]}",
-    "description": "Package description"
-  }},
-  "api_index": {{
-    "functions": [/* {num_functions} documented functions */],
-    "classes": [/* {num_classes} documented classes */],
-    "constants": [/* Available constants */]
-  }},
-  "quick_reference": {{
-    "most_used": [/* Most commonly used functions */],
-    "entry_points": [/* Main entry functions */],
-    "common_patterns": [/* Typical usage patterns */]
-  }},
-  "error_handling": {{
-    "exceptions": [/* List of exceptions this package can raise */]
-  }}
-}}
-```
-
-### **Usage Patterns Structure**
-The `usage-patterns.json` contains:
-```json
-{{
-  "schema_version": "1.0",
-  "patterns": [
-    {{
-      "name": "Pattern name",
-      "description": "What this pattern does",
-      "code": "# Working Python code you can execute",
-      "complexity": "beginner|intermediate|advanced",
-      "tags": ["quickstart", "basic", "example"],
-      "expected_output": "What you should see when running this code"
-    }}
-  ]
-}}
-```
-
-### **Examples Index Structure**
-The `examples-index.json` catalogs:
-```json
-{{
-  "schema_version": "1.0",
-  "examples": [
-    {{
-      "name": "Tutorial name",
-      "path": "examples/tutorial.py",
-      "description": "What you'll learn",
-      "difficulty": "beginner|intermediate|advanced",
-      "concepts": ["list", "of", "concepts"],
-      "estimated_time": "Time to complete"
-    }}
-  ]
-}}
-```
-
----
-
-## 🔍 **Agent Usage Examples**
-
-### **Example 1: Basic Function Call**
-```python
-# 1. Load API information
-api_info = load_package_api('{package_info["name"]}')
-
-# 2. Find the function you need
-target_function = None
-for func in api_info['api_index']['functions']:
-    if 'your_keyword' in func['description'].lower():
-        target_function = func
-        break
-
-# 3. Use the function according to its signature
-if target_function:
-    print(f"Function: {{target_function['name']}}")
-    print(f"Signature: {{target_function['signature']}}")
-    # Implement based on signature and description
-```
-
-### **Example 2: Error Handling**
-```python
-# Always check error_handling section for exceptions
-import {package_info["name"]}
-
-try:
-    # Your implementation here
-    result = {package_info["name"]}.some_function()
-except Exception as e:
-    # Handle according to documented exceptions
-    error_info = api_info['error_handling']['exceptions']
-    for exc in error_info:
-        if exc['name'] in str(type(e)):
-            print(f"Handling {{exc['name']}}: {{exc['handling']}}")
-```
-
----
-
-## ✅ **Success Checklist for Agents**
-
-Your implementation is successful when:
-
-- [ ] You can load and parse all MIRI metadata files
-- [ ] Your code follows patterns from `usage-patterns.json`
-- [ ] You handle exceptions listed in `sdk-manifest.json`
-- [ ] Your implementation matches function signatures in the API documentation
-- [ ] Your output matches expected results from the patterns
-- [ ] You've tested edge cases mentioned in the error handling section
-
----
-
-## 🆘 **Troubleshooting for Agents**
-
-### **Common Issues**
-
-1. **Cannot find MIRI metadata**
-   ```python
-   # Check if package has MIRI metadata
-   import package_name
-   metadata_path = Path(package_name.__file__).parent / 'miri-metadata'
-   if not metadata_path.exists():
-       print("This package doesn't have MIRI metadata - use standard discovery")
-   ```
-
-2. **Function signature mismatch**
-   - Always check the `signature` field in `sdk-manifest.json`
-   - Verify parameter types and return types
-   - Check for optional parameters with default values
-
-3. **Unexpected exceptions**
-   - Review `error_handling.exceptions` in the manifest
-   - Implement try-catch blocks for documented exceptions
-   - Check parameter validation requirements
-
-4. **Pattern code not working**
-   - Verify you have the correct package version
-   - Check if you've imported all required modules
-   - Ensure you're using the exact pattern code first, then adapt
-
----
-
-## 📊 **Package Statistics**
-
-- **API Surface**: {num_functions} functions, {num_classes} classes
-- **Documentation**: Complete API reference with type annotations
-- **Examples**: {num_patterns} usage patterns, {num_examples} tutorials
-- **Error Handling**: Comprehensive exception documentation
-- **Schema Version**: 1.0 (current MIRI standard)
-
----
-
-## 🔗 **Additional Resources**
-
-- **Package Homepage**: [Add if available in package_info]
-- **MIRI Standard**: [https://github.com/miri-standard/miri-standard](https://github.com/miri-standard/miri-standard)
-- **MIRI-py Tools**: [https://github.com/miri-standard/miri-py](https://github.com/miri-standard/miri-py)
-
----
-
-**Generated by MIRI-py**: This file was automatically generated from the package
-source code using MIRI metadata generation tools. The metadata is designed specifically
-for AI agents and autonomous systems to understand and integrate this Python package
-effectively.
-
-*Last updated: Generated with package analysis*
+Generated by miri-py from the package source. Counts reflect the files
+present at generation time; verify against the installed package rather
+than assuming completeness.
 """
 
-        # Write the README file
         with open(readme_path, "w", encoding="utf-8") as f:
             f.write(readme_content)
 

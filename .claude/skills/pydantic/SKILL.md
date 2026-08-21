@@ -83,6 +83,31 @@ def full_name(self) -> str:
     return f"{self.first_name} {self.last_name}"
 ```
 
+### Rule 11: Minimize `Any` — Type the Slice You Consume
+When a component reads only part of a larger structure, model that slice
+as a frozen model instead of passing `dict[str, Any]` around:
+
+```python
+# ❌ BAD: whole analyzer dict flows through untyped
+def build_graph(self, classes: dict[str, dict[str, Any]]) -> ...
+
+# ✅ GOOD: model the fields this component actually reads
+class AnalyzedClass(BaseModel):
+    model_config = ConfigDict(frozen=True)   # extra="ignore" by default
+    bases: list[str] = Field(default_factory=list)
+    methods: dict[str, AnalyzedMethod] = Field(default_factory=dict)
+
+def build_graph(self, classes: Mapping[str, AnalyzedClass | dict[str, Any]]) -> ...
+    typed = {k: AnalyzedClass.model_validate(v) for k, v in classes.items()}
+```
+
+- `extra="allow"` when unknown fields must pass through to the output
+  (e.g. extracted patterns re-emitted to JSON); default ignore otherwise.
+- `Model | dict[str, Any]` unions appear ONLY at the parse point; every
+  function past it takes the model.
+- Residual `Any` is legitimate only for true boundaries: wheel/metadata
+  JSON, index API responses, subprocess output, click's result callback.
+
 ---
 
 ## Checklist
@@ -94,6 +119,8 @@ def full_name(self) -> str:
 - [ ] Calculations in model methods
 - [ ] `Final[type]` constants for magic values
 - [ ] `@computed_field` for derived fields in responses
+- [ ] No `dict[str, Any]` past the parse point — slice models instead
+- [ ] Every remaining `Any` names a true external boundary
 
 ---
 

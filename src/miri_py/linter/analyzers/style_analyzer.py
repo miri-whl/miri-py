@@ -1,9 +1,8 @@
 """Code style analysis using flake8, black, and isort."""
 
 import json
-import tempfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -20,7 +19,7 @@ class StyleAnalyzer(BaseAnalyzer):
         return "style-tools"
 
     @property
-    def required_commands(self) -> List[str]:
+    def required_commands(self) -> list[str]:
         return ["flake8"]  # Minimum requirement
 
     def get_installation_instructions(self) -> str:
@@ -142,7 +141,7 @@ class StyleAnalyzer(BaseAnalyzer):
             }
         )
 
-    def _find_python_files(self, package_path: Path) -> List[Path]:
+    def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze.
 
         Args:
@@ -174,8 +173,8 @@ class StyleAnalyzer(BaseAnalyzer):
         return python_files
 
     def _run_flake8_analysis(
-        self, package_path: Path, python_files: List[Path]
-    ) -> Dict[str, Any]:
+        self, package_path: Path, python_files: list[Path]
+    ) -> dict[str, Any]:
         """Run flake8 analysis.
 
         Args:
@@ -258,8 +257,8 @@ class StyleAnalyzer(BaseAnalyzer):
             }
 
     def _run_black_analysis(
-        self, package_path: Path, python_files: List[Path]
-    ) -> Dict[str, Any]:
+        self, package_path: Path, python_files: list[Path]
+    ) -> dict[str, Any]:
         """Run black formatting check.
 
         Args:
@@ -305,8 +304,8 @@ class StyleAnalyzer(BaseAnalyzer):
             return {"compliance": None, "error": str(e)}
 
     def _run_isort_analysis(
-        self, package_path: Path, python_files: List[Path]
-    ) -> Dict[str, Any]:
+        self, package_path: Path, python_files: list[Path]
+    ) -> dict[str, Any]:
         """Run isort import sorting check.
 
         Args:
@@ -356,7 +355,7 @@ class StyleAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["black", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False
 
     def _has_isort(self) -> bool:
@@ -364,5 +363,5 @@ class StyleAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["isort", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False

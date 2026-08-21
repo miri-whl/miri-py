@@ -24,7 +24,7 @@ added without deciding its disposition.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Final, Optional
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 

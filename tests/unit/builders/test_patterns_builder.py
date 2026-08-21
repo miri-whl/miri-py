@@ -140,7 +140,11 @@ class TestPatternsBuilder:
 
     def test_build_categories_single_category(self):
         """Test building categories with single category."""
-        patterns = [{"id": "test1", "category": "testing", "name": "Test Pattern 1"}]
+        from miri_py.builders.patterns_builder import ExtractedPattern
+
+        patterns = [
+            ExtractedPattern(id="test1", category="testing", name="Test Pattern 1")
+        ]
 
         categories = self.builder._build_categories(patterns)
 
@@ -149,9 +153,13 @@ class TestPatternsBuilder:
 
     def test_build_categories_multiple_categories(self):
         """Test building categories with multiple categories."""
+        from miri_py.builders.patterns_builder import ExtractedPattern
+
         patterns = [
-            {"id": "test1", "category": "testing", "name": "Test Pattern 1"},
-            {"id": "auth1", "category": "authentication", "name": "Auth Pattern 1"},
+            ExtractedPattern(id="test1", category="testing", name="Test Pattern 1"),
+            ExtractedPattern(
+                id="auth1", category="authentication", name="Auth Pattern 1"
+            ),
         ]
 
         categories = self.builder._build_categories(patterns)

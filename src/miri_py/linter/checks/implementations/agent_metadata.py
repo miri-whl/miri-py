@@ -68,23 +68,115 @@ def check_usage_patterns(
 def check_migration_guide(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-009: migration-guide.json for non-initial releases (conditional).
+    """MIRI-PY-009: migration-guide.json for non-initial releases (network).
 
-    Whether this release is non-initial cannot be determined offline; when the
-    file is absent the condition is treated as not applicable (full weight,
-    normative per the check-requirements response §2), and when present it
-    must validate.
+    The "non-initial release" trigger is resolved against the declared
+    registry's PEP 691 versions list — the reason this check carries the
+    network requirement. A release with published priors that ships no guide
+    fails; a first release without one is condition-not-applicable. When the
+    document is present it must validate, its to_version must equal the wheel
+    version, and its from_version must name a published prior release line.
+
+    Without the network capability the committee's offline fallback applies
+    (check-requirements response §2): an absent guide is condition-not-
+    applicable and a present one is schema-validated; the registry is never
+    contacted.
 
     Args:
         context: The wheel under analysis.
         definition: The committee definition of this check.
 
     Returns:
-        The check outcome (validated, or condition-not-applicable skip).
+        The check outcome (pass, fail with violations, or skip).
     """
+    from packaging.version import InvalidVersion, Version
+
+    from . import network as _network
+
+    if not context.network_allowed:
+        if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
+            return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+        return _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+
+    published = _network.fetch_published_versions(context)
+    if published is None:
+        return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
+
+    wheel_version = context.declared_version
+
+    def _parses(value: str) -> Version | None:
+        try:
+            return Version(value)
+        except InvalidVersion:
+            return None
+
+    current = _parses(wheel_version) if wheel_version else None
+    prior_versions = [
+        v
+        for v in published
+        if v != wheel_version
+        and (
+            current is None or _parses(v) is None or _parses(v) < current  # type: ignore[operator]
+        )
+    ]
+
     if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
-        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    return _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+        if not prior_versions:
+            return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+        return _single_violation(
+            definition,
+            context,
+            [
+                f"non-initial release ({len(prior_versions)} published prior "
+                "version(s)) ships no agent-metadata/migration-guide.json"
+            ],
+        )
+
+    outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+    if outcome.status is not OutcomeStatus.PASSED:
+        return outcome
+
+    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
+    if not isinstance(document, dict):
+        return outcome
+    violations: list[Violation] = []
+    to_version = str(document.get("to_version") or "")
+    if wheel_version and to_version:
+        to_parsed, wheel_parsed = _parses(to_version), _parses(wheel_version)
+        matches = (
+            to_parsed == wheel_parsed
+            if to_parsed is not None and wheel_parsed is not None
+            else to_version == wheel_version
+        )
+        if not matches:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"to_version {to_version!r} != wheel version {wheel_version!r}",
+                    location=FILE_MIGRATION_GUIDE,
+                )
+            )
+    from_version = str(document.get("from_version") or "")
+    if from_version and prior_versions:
+        # A release line like "2.0.x" matches any published 2.0.* version;
+        # an exact from_version must itself be published.
+        line_prefix = from_version[: -len("x")] if from_version.endswith(".x") else None
+        named = any(
+            v == from_version or (line_prefix and v.startswith(line_prefix))
+            for v in prior_versions
+        )
+        if not named:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"from_version {from_version!r} names no published prior "
+                    "release line",
+                    location=FILE_MIGRATION_GUIDE,
+                )
+            )
+    if violations:
+        return CheckOutcome.failed(definition, violations)
+    return outcome
 
 
 def check_api_graph(context: WheelContext, definition: CheckDefinition) -> CheckOutcome:
@@ -175,9 +267,13 @@ def check_build_time_generation(
 ) -> CheckOutcome:
     """MIRI-PY-011: generated_at timestamps sit within the build window.
 
-    Offline determination: every metadata document's generated_at must parse
-    and must not postdate the newest archive member beyond clock-skew
-    tolerance — metadata edited after packaging cannot predate its archive.
+    Implements all four committee firing clauses: generated_at absent or
+    unparsable in any metadata document; generated_at predating the build
+    beyond tolerance (stale metadata copied into a fresh build); the stamps
+    across files spreading wider than one build run's tolerance; and
+    generated_at postdating the build (file edited after packaging). All
+    comparisons are UTC-normalized. For reproducible builds (fixed archive
+    timestamps) only the parse, spread, and not-in-the-future clauses apply.
 
     Args:
         context: The wheel under analysis.
@@ -188,19 +284,35 @@ def check_build_time_generation(
     """
     import datetime as _datetime
 
-    newest = context.newest_member_timestamp
-    if newest is None and context.archive is None:
+    def _to_naive_utc(stamp: _datetime.datetime) -> _datetime.datetime:
+        if stamp.tzinfo is not None:
+            return stamp.astimezone(_datetime.UTC).replace(tzinfo=None)
+        return stamp
+
+    if context.archive is None:
         return _single_violation(definition, context, ["unreadable archive"])
-    if newest is None:
-        # Reproducible build: archive timestamps are fixed, so only sanity
-        # applies — generated_at must parse and not sit in the future.
-        newest = _datetime.datetime.now(_datetime.timezone.utc).replace(tzinfo=None)
+    build_reference = context.newest_member_timestamp
+    reproducible = build_reference is None
+    if reproducible:
+        # Reproducible build: archive timestamps are fixed, so the build
+        # moment is unknowable — sanity bound is "not in the future".
+        build_reference = _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
     violations: list[Violation] = []
+    parsed_stamps: dict[str, _datetime.datetime] = {}
     for basename in sorted(context.agent_metadata_files):
         if not basename.endswith(FILE_EXT_JSON):
             continue
         document, _error = context.agent_metadata_json(basename)
-        if not isinstance(document, dict) or FIELD_GENERATED_AT not in document:
+        if not isinstance(document, dict):
+            continue
+        if FIELD_GENERATED_AT not in document:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    "generated_at is absent",
+                    location=basename,
+                )
+            )
             continue
         raw = str(document[FIELD_GENERATED_AT])
         try:
@@ -214,14 +326,37 @@ def check_build_time_generation(
                 )
             )
             continue
-        naive = stamp.replace(tzinfo=None)
-        skew = (naive - newest).total_seconds()
+        naive = _to_naive_utc(stamp)
+        parsed_stamps[basename] = naive
+        skew = (naive - build_reference).total_seconds()
         if skew > BUILD_WINDOW_TOLERANCE_SECONDS:
             violations.append(
                 Violation.for_check(
                     definition,
                     f"generated_at {raw!r} postdates packaging by {skew:.0f}s",
                     location=basename,
+                )
+            )
+        elif not reproducible and -skew > BUILD_WINDOW_TOLERANCE_SECONDS:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"generated_at {raw!r} predates packaging by {-skew:.0f}s "
+                    "(stale metadata copied into this build)",
+                    location=basename,
+                )
+            )
+    if len(parsed_stamps) > 1:
+        oldest = min(parsed_stamps, key=parsed_stamps.get)  # type: ignore[arg-type]
+        newest_doc = max(parsed_stamps, key=parsed_stamps.get)  # type: ignore[arg-type]
+        spread = (parsed_stamps[newest_doc] - parsed_stamps[oldest]).total_seconds()
+        if spread > BUILD_WINDOW_TOLERANCE_SECONDS:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"generated_at stamps spread {spread:.0f}s across files "
+                    f"({oldest} … {newest_doc}) — wider than one build run",
+                    location=context.wheel_path.name,
                 )
             )
     if violations:

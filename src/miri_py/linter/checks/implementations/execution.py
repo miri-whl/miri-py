@@ -1,6 +1,7 @@
 """Execution-required checks (MIRI-PY-015, 035, 036, 040).
 
-These run wheel code in the subprocess sandbox and therefore execute only
+These run wheel code in a child process (NOT a security boundary; see
+subprocess_runner) and therefore execute only
 when the run has the ``execution`` capability; otherwise the runner skips
 them with ``execution_disabled`` per the committee's requirements field.
 """
@@ -14,11 +15,10 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from ..constants import FILE_EXT_PY
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition
-from ..sandbox import extract_wheel, run_in_sandbox
+from ..subprocess_runner import extract_wheel, run_untrusted_code
 from ._shared import _single_violation
 from .deprecation import _wheel_deprecation_markers
 
@@ -76,7 +76,7 @@ def _top_level_package(context: WheelContext) -> str | None:
 def check_examples_runnable(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-015: every example compiles and executes in the sandbox.
+    """MIRI-PY-015: every example compiles and executes in the child process.
 
     Credential-requiring examples are compile-checked but exempt from
     execution, per the check's wording.
@@ -95,7 +95,7 @@ def check_examples_runnable(
     if not examples:
         return _single_violation(definition, context, ["no examples to execute"])
     violations: list[Violation] = []
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         for member in examples:
             source = context.read_text(member) or ""
@@ -110,7 +110,7 @@ def check_examples_runnable(
                 continue
             if _CREDENTIAL_PATTERN.search(source):
                 continue  # external-credentials exemption: compile-only
-            result = run_in_sandbox(
+            result = run_untrusted_code(
                 f"import runpy; runpy.run_path({str(wheel_root / member)!r})",
                 wheel_root,
             )
@@ -160,25 +160,48 @@ import warnings
 
 silent = []
 for qualified in {targets!r}:
-    module_name, _, attribute = qualified.rpartition(".")
-    try:
-        target = getattr(importlib.import_module(module_name), attribute)
-    except Exception as exc:
-        silent.append([qualified, f"unresolvable: {{exc}}"])
+    # Resolve the longest importable module prefix, then walk the remaining
+    # attributes: 'pkg.mod.Class.method' imports 'pkg.mod' and walks
+    # Class.method (rpartition would try to import 'pkg.mod.Class').
+    parts = qualified.split(".")
+    module = None
+    attributes = []
+    for cut in range(len(parts), 0, -1):
+        try:
+            module = importlib.import_module(".".join(parts[:cut]))
+            attributes = parts[cut:]
+            break
+        except Exception:
+            continue
+    if module is None:
+        silent.append([qualified, "unresolvable: no importable module prefix"])
         continue
+    # Attribute access happens inside the recording context: PEP 702
+    # deprecations on module attributes and properties warn at access time,
+    # not call time.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        resolution_error = None
+        target = module
         try:
-            target()
-        except Exception:
-            pass  # the warning fires before the body; call errors are fine
-    if not any(issubclass(w.category, DeprecationWarning) for w in caught):
+            for attribute in attributes:
+                target = getattr(target, attribute)
+        except Exception as exc:
+            resolution_error = f"unresolvable: {{exc}}"
+        if resolution_error is None and callable(target):
+            try:
+                target()
+            except Exception:
+                pass  # the warning fires before the body; call errors are fine
+    if resolution_error is not None:
+        silent.append([qualified, resolution_error])
+    elif not any(issubclass(w.category, DeprecationWarning) for w in caught):
         silent.append([qualified, "no DeprecationWarning emitted"])
 print(json.dumps(silent))
 """
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_in_sandbox(payload, wheel_root)
+        result = run_untrusted_code(payload, wheel_root)
     if not result.ok:
         return _single_violation(
             definition,
@@ -200,6 +223,12 @@ def check_discovery_apis(
 ) -> CheckOutcome:
     """MIRI-PY-036: discovery functions importable and returning coherent data.
 
+    Also implements the v0.2 manifest↔surface clause: every sdk-manifest
+    api_index entry must resolve against the installed package, and listed
+    method parameters must agree with the object's actual
+    ``inspect.signature`` — the manifest may not describe an API the wheel
+    does not ship.
+
     Args:
         context: The wheel under analysis.
         definition: The committee definition of this check.
@@ -212,9 +241,48 @@ def check_discovery_apis(
         return _single_violation(definition, context, ["no importable package found"])
     payload = f"""
 import importlib
+import inspect
 import json
+import pathlib
 
 problems = []
+
+
+def _resolve(package, entry_name, entry):
+    module = package
+    file_path = entry.get("file", "")
+    if file_path.endswith(".py"):
+        dotted = file_path[:-3].replace("/", ".")
+        if dotted.endswith(".__init__"):
+            dotted = dotted[: -len(".__init__")]
+        candidate = package.__name__ + ("." + dotted if dotted else "")
+        try:
+            module = importlib.import_module(candidate)
+        except Exception:
+            module = package
+    return getattr(module, entry_name, getattr(package, entry_name, None))
+
+
+def _signature_names(target):
+    try:
+        return set(inspect.signature(target).parameters)
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_parameters(owner_label, declared, target):
+    actual = _signature_names(target)
+    if actual is None:
+        return
+    for parameter in declared or []:
+        declared_name = parameter.get("name")
+        if declared_name and declared_name not in actual and declared_name != "self":
+            problems.append(
+                f"{{owner_label}}: declared parameter "
+                f"{{declared_name!r}} not in actual signature"
+            )
+
+
 try:
     package = importlib.import_module({package!r})
 except Exception as exc:
@@ -232,11 +300,48 @@ else:
                 problems.append("list_examples() did not return a list")
         except Exception as exc:
             problems.append(f"discovery call failed: {{exc}}")
+
+    # v0.2 manifest↔surface verification: api_index entries must exist.
+    manifest_path = (
+        pathlib.Path(package.__file__).parent / "agent-metadata" / "sdk-manifest.json"
+    )
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except ValueError:
+            manifest = None
+            problems.append("sdk-manifest.json unreadable in installed package")
+        for entry_name, entry in ((manifest or {{}}).get("api_index") or {{}}).items():
+            if not isinstance(entry, dict):
+                continue
+            target = _resolve(package, entry_name, entry)
+            if target is None:
+                problems.append(
+                    f"api_index entry {{entry_name!r}} does not resolve "
+                    "against the installed package"
+                )
+                continue
+            if entry.get("type") == "function":
+                _check_parameters(entry_name, entry.get("parameters"), target)
+            elif entry.get("type") == "class":
+                for method_name, method in (entry.get("methods") or {{}}).items():
+                    method_target = getattr(target, method_name, None)
+                    if method_target is None:
+                        problems.append(
+                            f"api_index {{entry_name}}.{{method_name}} not "
+                            "present on the installed class"
+                        )
+                        continue
+                    _check_parameters(
+                        f"{{entry_name}}.{{method_name}}",
+                        (method or {{}}).get("parameters"),
+                        method_target,
+                    )
 print(json.dumps(problems))
 """
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_in_sandbox(payload, wheel_root)
+        result = run_untrusted_code(payload, wheel_root)
     if not result.ok:
         return _single_violation(
             definition,
@@ -264,7 +369,7 @@ def check_graceful_degradation(
     package = _top_level_package(context)
     if package is None:
         return _single_violation(definition, context, ["no importable package found"])
-    with tempfile.TemporaryDirectory(prefix="miri-sandbox-") as staging:
+    with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         for path in list(wheel_root.rglob(AGENT_METADATA_DIR)):
             if path.is_dir():
@@ -277,7 +382,7 @@ def check_graceful_degradation(
         for basename in _MIRI_DIST_INFO_FILES:
             for path in wheel_root.rglob(basename):
                 path.unlink(missing_ok=True)
-        result = run_in_sandbox(f"import {package}", wheel_root)
+        result = run_untrusted_code(f"import {package}", wheel_root)
     if not result.ok:
         detail = (
             result.stderr.strip().splitlines()[-1]

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 import click
 from rich.console import Console
@@ -28,10 +29,7 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
-
-FORMAT_RICH: Final[str] = "rich"
-FORMAT_JSON: Final[str] = "json"
-FORMAT_PDF: Final[str] = "pdf"
+from ..output import OutputFormat, json_output_option
 
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
@@ -75,8 +73,8 @@ def _render_summary(console: Console, report: dict, registry: CheckRegistry) -> 
         report: The lint-report-v1 document.
         registry: The vendored definitions (names for the MUST failures).
     """
-    conformance = report["scores"]["conformance"]
-    health = report["scores"]["health"]
+    conformance = report["scores"]["conformance_detail"]
+    health = report["scores"]["health_detail"]
     band = conformance["band"]
     band_style = _BAND_STYLES.get(band, "bold")
     verdict = "CONFORMING" if conformance["is_conforming"] else "NON-CONFORMING"
@@ -209,7 +207,7 @@ def _render_footer(console: Console, report: dict) -> None:
     """
     checklist = report["checklist"]
     console.print(
-        f"[dim]Checklist {checklist['version']} @ "
+        f"[dim]Checklist {checklist['checklist_version']} @ "
         f"{checklist['checks_commit_sha'][:12]} · "
         f"{report['linter']['name']} {report['linter']['version']} · "
         f"run {report['generated_at']}[/dim]"
@@ -236,9 +234,11 @@ def _render_footer(console: Console, report: dict) -> None:
 @click.option(
     "--format",
     "output_format",
-    default=FORMAT_RICH,
+    default=OutputFormat.RICH.value,
     show_default=True,
-    type=click.Choice([FORMAT_RICH, FORMAT_JSON, FORMAT_PDF]),
+    type=click.Choice(
+        [OutputFormat.RICH.value, OutputFormat.JSON.value, OutputFormat.PDF.value]
+    ),
     help="rich console, lint-report-v1 JSON, or a branded PDF report.",
 )
 @click.option(
@@ -261,8 +261,17 @@ def _render_footer(console: Console, report: dict) -> None:
     "--execute",
     is_flag=True,
     default=False,
-    help="Enable the execution capability: run examples, probe discovery "
-    "APIs, and test degradation in the subprocess sandbox.",
+    help="RUNS THE WHEEL'S CODE with your privileges, filesystem, and "
+    "environment in a child process — not a sandbox; the network block is "
+    "best-effort and bypassable. Use a disposable container for untrusted "
+    "wheels. Prompts for confirmation on a terminal (--yes skips).",
+)
+@click.option(
+    "--yes",
+    "assume_yes",
+    is_flag=True,
+    default=False,
+    help="Skip the --execute confirmation prompt (for scripts and CI).",
 )
 @click.option(
     "--output",
@@ -271,6 +280,7 @@ def _render_footer(console: Console, report: dict) -> None:
     default=None,
     help="Write the JSON report to a file instead of stdout.",
 )
+@json_output_option
 @click.pass_context
 def score(
     ctx: click.Context,
@@ -281,6 +291,7 @@ def score(
     previous_releases: tuple,
     network: bool,
     execute: bool,
+    assume_yes: bool,
     output: Path | None,
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
@@ -302,6 +313,29 @@ def score(
     miri_ctx = ctx.obj
     console: Console = miri_ctx.console
 
+    # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
+    selected = OutputFormat(output_format)
+    if miri_ctx.json_output and selected is OutputFormat.RICH:
+        selected = OutputFormat.JSON
+
+    # --execute runs the wheel's code with the caller's privileges; on a
+    # terminal that requires an explicit yes. Non-interactive runs proceed
+    # (CI opts in by passing the flag) but the warning still lands on
+    # stderr so it cannot corrupt a JSON payload.
+    if execute and not assume_yes:
+        warning = (
+            f"--execute will RUN CODE FROM {wheel_path.name} with your "
+            "privileges, filesystem, and environment. The network block is "
+            "best-effort and bypassable; use a disposable container for "
+            "untrusted wheels."
+        )
+        if sys.stdin.isatty():
+            click.echo(warning, err=True)
+            if not click.confirm("Execute the wheel's code?", err=True):
+                ctx.exit(2)
+        else:
+            click.echo(f"warning: {warning}", err=True)
+
     registry = get_registry()
     outcomes = run_checks(
         wheel_path,
@@ -314,22 +348,26 @@ def score(
         outcomes, registry, name, version, profile=profile, method=method
     )
 
-    if output_format == FORMAT_PDF:
+    if selected is OutputFormat.PDF:
         from ...linter.checks.pdf_report import PdfRenderError, render_pdf
 
         target = output or Path(f"{name}-{version}-miri-report.pdf")
         try:
             render_pdf(report, registry, target)
         except PdfRenderError as exc:
+            if miri_ctx.json_output:
+                from ..output import ErrorCode, emit_error
+
+                emit_error(ErrorCode.RENDER_FAILED, str(exc), exit_code=2)
             console.print(f"[red]{exc}[/red]")
             ctx.exit(2)
         if not miri_ctx.quiet:
             console.print(f"PDF report written to [green]{target}[/green]")
-    elif output_format == FORMAT_JSON:
+    elif selected is OutputFormat.JSON:
         document = json.dumps(report, indent=2)
         if output is not None:
             output.write_text(document + "\n")
-            if not miri_ctx.quiet:
+            if not miri_ctx.quiet and not miri_ctx.json_output:
                 console.print(f"Report written to [green]{output}[/green]")
         else:
             click.echo(document)
@@ -340,5 +378,5 @@ def score(
             _render_checks_table(console, registry, outcomes)
             _render_footer(console, report)
 
-    if not report["scores"]["conformance"]["is_conforming"]:
+    if not report["scores"]["is_conforming"]:
         ctx.exit(1)

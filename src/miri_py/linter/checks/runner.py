@@ -46,7 +46,8 @@ class LinterCapabilities(BaseModel):
     Attributes:
         network: Live external endpoints may be contacted.
         previous_release: The prior release's artifact/metadata is available.
-        execution: Artifact code may be executed (sandboxed).
+        execution: Artifact code may be executed (child process with the
+            caller's privileges — not a security boundary).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -104,7 +105,11 @@ def run_checks(
     previous_chain: WheelContext | None = None
     for chain_path in reversed(chain_paths):
         previous_chain = WheelContext(chain_path, previous_wheel=previous_chain)
-    context = WheelContext(wheel_path, previous_wheel=previous_chain)
+    context = WheelContext(
+        wheel_path,
+        previous_wheel=previous_chain,
+        network_allowed=capabilities.network,
+    )
     bindings = get_bindings(registry)
     outcomes: list[CheckOutcome] = []
     for definition in registry.active():

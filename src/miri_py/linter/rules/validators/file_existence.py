@@ -5,7 +5,7 @@ Validates that required files exist in packages.
 
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from ..models import ValidationIssue
 
@@ -13,7 +13,7 @@ from ..models import ValidationIssue
 class FileExistenceValidator:
     """Validates the existence of required files in packages."""
 
-    def __init__(self, config: Dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] = None) -> None:
         """Initialize the file existence validator.
 
         Args:
@@ -24,9 +24,9 @@ class FileExistenceValidator:
     def validate(
         self,
         package_path: Path,
-        package_info: Dict[str, Any],
-        config: Dict[str, Any] = None,
-    ) -> List[ValidationIssue]:
+        package_info: dict[str, Any],
+        config: dict[str, Any] = None,
+    ) -> list[ValidationIssue]:
         """Validate file existence in a package.
 
         Args:
@@ -52,8 +52,8 @@ class FileExistenceValidator:
         return issues
 
     def _validate_wheel_files(
-        self, wheel_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate files in a wheel archive.
 
         Args:
@@ -141,8 +141,8 @@ class FileExistenceValidator:
         return issues
 
     def _validate_directory_files(
-        self, dir_path: Path, config: Dict[str, Any]
-    ) -> List[ValidationIssue]:
+        self, dir_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
         """Validate files in a directory.
 
         Args:
@@ -171,22 +171,22 @@ class FileExistenceValidator:
 
         return issues
 
-    def _should_check_readme(self, config: Dict[str, Any]) -> bool:
+    def _should_check_readme(self, config: dict[str, Any]) -> bool:
         """Check if README validation should be performed."""
         rule_code = config.get("rule_code", "")
         return rule_code == "FILE-001" or "readme" in config.get("check_files", [])
 
-    def _should_check_license(self, config: Dict[str, Any]) -> bool:
+    def _should_check_license(self, config: dict[str, Any]) -> bool:
         """Check if LICENSE validation should be performed."""
         rule_code = config.get("rule_code", "")
         return rule_code == "FILE-002" or "license" in config.get("check_files", [])
 
-    def _should_check_changelog(self, config: Dict[str, Any]) -> bool:
+    def _should_check_changelog(self, config: dict[str, Any]) -> bool:
         """Check if CHANGELOG validation should be performed."""
         rule_code = config.get("rule_code", "")
         return rule_code == "FILE-003" or "changelog" in config.get("check_files", [])
 
-    def _has_readme_file(self, file_list: List[str]) -> bool:
+    def _has_readme_file(self, file_list: list[str]) -> bool:
         """Check if README file exists in file list."""
         readme_patterns = ["readme", "README", "Readme"]
         readme_extensions = [".md", ".rst", ".txt", ""]
@@ -198,7 +198,7 @@ class FileExistenceValidator:
                         return True
         return False
 
-    def _has_license_file(self, file_list: List[str]) -> bool:
+    def _has_license_file(self, file_list: list[str]) -> bool:
         """Check if LICENSE file exists in file list."""
         license_patterns = ["license", "LICENSE", "License", "licence", "LICENCE"]
         license_extensions = [".txt", ".md", ".rst", ""]
@@ -210,7 +210,7 @@ class FileExistenceValidator:
                         return True
         return False
 
-    def _has_changelog_file(self, file_list: List[str]) -> bool:
+    def _has_changelog_file(self, file_list: list[str]) -> bool:
         """Check if CHANGELOG file exists in file list."""
         changelog_patterns = [
             "changelog",

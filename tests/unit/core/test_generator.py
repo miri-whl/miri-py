@@ -112,12 +112,13 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         class_info = {
-            "type": "class",
             "methods": {f"method_{i}": {} for i in range(12)},  # 12 methods = advanced
         }
 
-        complexity = generator._analyze_complexity(class_info)
+        complexity = generator._analyze_complexity(class_info, ApiComponentType.CLASS)
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
@@ -129,12 +130,13 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         func_info = {
-            "type": "function",
             "parameters": [f"param_{i}" for i in range(6)],  # 6 params = advanced
         }
 
-        complexity = generator._analyze_complexity(func_info)
+        complexity = generator._analyze_complexity(func_info, ApiComponentType.FUNCTION)
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
@@ -241,3 +243,80 @@ class TestMetadataGenerator:
         assert isinstance(result, dict)
         # Should still call the method that fails
         mock_manifest.assert_called_once()
+
+
+class TestHonestGeneration:
+    """The generated README and API graph report only real facts."""
+
+    def _make_project(self, tmp_path):
+        """A minimal src-layout project with one class hierarchy."""
+        pkg = tmp_path / "src" / "demo_pkg"
+        pkg.mkdir(parents=True)
+        (pkg / "__init__.py").write_text('"""Demo."""\n')
+        (pkg / "api.py").write_text(
+            '"""API module."""\n\n\n'
+            "class Base:\n"
+            '    """Base."""\n\n\n'
+            "class Client(Base):\n"
+            '    """Client."""\n\n'
+            "    def clone(self) -> 'Base':\n"
+            '        """Clone."""\n'
+            "        return Base()\n\n\n"
+            "def make_client() -> 'Client':\n"
+            '    """Factory."""\n'
+            "    return Client()\n"
+        )
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n'
+        )
+        return tmp_path
+
+    def test_api_graph_has_real_nodes_and_edges(self, tmp_path):
+        """generate_api_graph derives nodes/edges from the source."""
+        import json
+
+        project = self._make_project(tmp_path)
+        output = tmp_path / "out"
+        generator = MetadataGenerator(project_path=project, output_dir=output)
+        generator.generate_api_graph()
+
+        graph = json.loads((output / "api-graph.json").read_text())
+        assert graph["nodes"]["Client"] == {"type": "class"}
+        assert graph["nodes"]["make_client"] == {"type": "function"}
+        assert {
+            "from": "Client",
+            "to": "Base",
+            "relationship": "extends",
+        } in graph["edges"]
+
+    def test_agent_readme_documents_only_real_structures(self, tmp_path):
+        """The README names the real layout and makes no invented claims."""
+        project = self._make_project(tmp_path)
+        output = tmp_path / "out"
+        generator = MetadataGenerator(project_path=project, output_dir=output)
+        generator.generate_sdk_manifest()
+        generator.generate_agent_readme()
+
+        readme = (output / "README.md").read_text()
+        assert "agent-metadata" in readme
+        assert "miri-metadata" not in readme
+        # Real quick_reference keys, not the fictional ones.
+        assert "primary_classes" in readme
+        assert "most_used" not in readme
+        # No unconditional capability claims, no embedded agent prompt.
+        assert "Complete API reference" not in readme
+        assert "Comprehensive" not in readme
+        assert "Quick Start Prompt" not in readme
+
+    def test_agent_readme_inventories_only_existing_files(self, tmp_path):
+        """Files absent from disk do not appear in the README inventory."""
+        project = self._make_project(tmp_path)
+        output = tmp_path / "out"
+        generator = MetadataGenerator(project_path=project, output_dir=output)
+        generator.generate_sdk_manifest()
+        generator.generate_agent_readme()
+
+        readme = (output / "README.md").read_text()
+        assert "`sdk-manifest.json`" in readme
+        assert "`usage-patterns.json`" not in readme
+        assert "`migration-guide.json`" not in readme
