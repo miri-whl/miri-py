@@ -120,17 +120,18 @@ class TestUnifiedCLICommands:
         result = self.runner.invoke(miri, ["init", "--help"])
         assert result.exit_code == 0  # This should work as init is implemented
 
-    def test_compare_agents_help(self):
-        """Test compare-agents command help."""
-        result = self.runner.invoke(miri, ["compare-agents", "--help"])
-        assert result.exit_code in [0, 1]  # May fail but shouldn't crash
-        assert "No such command" not in result.output
+    def test_stub_commands_are_gone(self):
+        """The coming-soon stubs are removed, not advertised (MIRI-CLI-037).
 
-    def test_quality_report_help(self):
-        """Test quality-report command help."""
-        result = self.runner.invoke(miri, ["quality-report", "--help"])
-        assert result.exit_code in [0, 1]  # May fail but shouldn't crash
-        assert "No such command" not in result.output
+        A CLI must not advertise commands that do nothing; compare-agents
+        and quality-report printed "coming soon!" while --help listed them.
+        """
+        result = self.runner.invoke(miri, ["--help"])
+        assert "compare-agents" not in result.output
+        assert "quality-report" not in result.output
+        for removed in ("compare-agents", "quality-report"):
+            result = self.runner.invoke(miri, [removed, "--help"])
+            assert result.exit_code != 0
 
     def test_upgrade_metadata_help(self):
         """Test upgrade-metadata command help."""
@@ -144,9 +145,8 @@ class TestUnifiedCLICommands:
             "lint",
             "validate",
             "check",
+            "score",
             "analyze-code",
-            "compare-agents",
-            "quality-report",
             "generate",
             "build",
             "init",
@@ -202,12 +202,10 @@ class TestUnifiedCLICommands:
                 2,
             ]  # May fail due to missing tools, but shouldn't crash
 
-    def test_placeholder_commands_show_coming_soon(self):
-        """Test that placeholder commands don't crash."""
+    def test_remaining_commands_run_without_crashing(self):
+        """Registered commands run; the coming-soon stubs are gone."""
         placeholder_commands = [
             ["check", "."],
-            ["compare-agents"],
-            ["quality-report", "."],
             ["upgrade-metadata", "."],
         ]
 

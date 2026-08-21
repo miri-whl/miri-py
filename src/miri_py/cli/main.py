@@ -60,7 +60,7 @@ def miri(
     \b
     Categories:
         🔍 Validation:    lint, validate, check, score
-        📊 Quality:       analyze-code, compare-agents, quality-report
+        📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
         🔧 Maintenance:   upgrade-metadata, doctor, version
     """
@@ -121,8 +121,8 @@ def show_enhanced_help(console: Console) -> None:
     )
     table.add_row(
         "📊 Quality Analysis",
-        "[bold]analyze-code[/bold], compare-agents, quality-report",
-        "Code quality analysis and AI agent performance comparison",
+        "[bold]analyze-code[/bold]",
+        "Code quality analysis with external tool integration",
     )
     table.add_row(
         "🛠️ Generation",
@@ -143,7 +143,6 @@ def show_enhanced_help(console: Console) -> None:
     examples = [
         ("miri lint ./my-package", "Validate package MIRI compliance"),
         ("miri analyze-code ./src", "Analyze code quality with multiple tools"),
-        ("miri compare-agents --help", "See agent comparison options"),
         ("miri doctor", "Check MIRI system health"),
         ("miri --help", "Show detailed command help"),
     ]
@@ -163,12 +162,10 @@ def register_commands() -> None:
     from .commands import (
         analyze_cmd,
         check_cmd,
-        compare_cmd,
         doctor_cmd,
         generate_cmd,
         init_cmd,
         lint_cmd,
-        report_cmd,
         score_cmd,
         upgrade_cmd,
         validate_cmd,
@@ -186,8 +183,6 @@ def register_commands() -> None:
 
     # Quality analysis commands
     miri.add_command(analyze_cmd.analyze_code)
-    miri.add_command(compare_cmd.compare_agents)
-    miri.add_command(report_cmd.quality_report)
 
     # Generation commands
     miri.add_command(generate_cmd.generate)
