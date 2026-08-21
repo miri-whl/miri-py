@@ -3,13 +3,30 @@
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Dict
 
 import click
+from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...core.version_manager import VersionManager
+from ..output import ErrorCode, emit_error, emit_success, json_output_option
+
+
+class DoctorPayload(BaseModel):
+    """Machine payload for `miri doctor`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="doctor")
+    is_healthy: bool = Field(default=False)
+    checks: Dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    fixes_applied: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
 
 
 @click.command("doctor")
@@ -17,6 +34,7 @@ from ...core.version_manager import VersionManager
 @click.option(
     "--verbose", "-v", is_flag=True, help="Show detailed diagnostic information"
 )
+@json_output_option
 @click.pass_context
 def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
     """🏥 Check MIRI system health and configuration.
@@ -51,9 +69,14 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         miri doctor --fix              # Attempt to fix issues
     """
     miri_ctx = ctx.obj
-    console = miri_ctx.console
+    # In JSON mode stdout is the payload channel, so any incidental Rich
+    # output from the diagnostics goes to stderr instead.
+    if miri_ctx.json_output:
+        console = Console(stderr=True)
+    else:
+        console = miri_ctx.console
 
-    if not miri_ctx.quiet:
+    if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
             Panel(
                 "🏥 [bold cyan]MIRI System Diagnostics[/bold cyan]\n"
@@ -71,7 +94,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
         console=console,
-        disable=miri_ctx.quiet,
+        disable=miri_ctx.quiet or miri_ctx.json_output,
     ) as progress:
         task = progress.add_task("Running diagnostics...", total=None)
 
@@ -80,10 +103,24 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
             progress.update(task, description="✅ Diagnostics complete")
         except Exception as e:
             progress.update(task, description="❌ Diagnostics failed")
-            console.print(f"❌ [red]Diagnostic error: {e}[/red]")
             if miri_ctx.verbose:
                 console.print_exception()
+            if miri_ctx.json_output:
+                emit_error(ErrorCode.DIAGNOSTICS_FAILED, str(e))
+            console.print(f"❌ [red]Diagnostic error: {e}[/red]")
             return False
+
+    if miri_ctx.json_output:
+        emit_success(
+            DoctorPayload(
+                is_healthy=results.is_healthy,
+                checks=results.checks,
+                issues=list(results.issues),
+                fixes_applied=list(results.fixes_applied),
+                recommendations=list(results.recommendations),
+            )
+        )
+        return results.is_healthy
 
     # Display results
     diagnostics.display_results(results)
@@ -104,20 +141,28 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
 class DiagnosticResult:
     """Result of a diagnostic check."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize diagnostic result."""
         self.is_healthy = True
-        self.checks = {}
-        self.issues = []
-        self.fixes_applied = []
-        self.recommendations = []
+        self.checks: Dict[str, Any] = {}
+        self.issues: list[str] = []
+        self.fixes_applied: list[str] = []
+        self.recommendations: list[str] = []
 
 
 class SystemDiagnostics:
     """Comprehensive MIRI system diagnostics."""
 
-    def __init__(self, console, verbose: bool = False, fix: bool = False):
-        """Initialize system diagnostics."""
+    def __init__(
+        self, console: Console, verbose: bool = False, fix: bool = False
+    ) -> None:
+        """Initialize system diagnostics.
+
+        Args:
+            console: The Rich console diagnostics report to.
+            verbose: Whether to show detailed diagnostic information.
+            fix: Whether to attempt automatic repairs.
+        """
         self.console = console
         self.verbose = verbose
         self.fix = fix

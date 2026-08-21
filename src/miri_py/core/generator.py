@@ -10,7 +10,7 @@ Generates agent-friendly metadata from source code including:
 
 import ast
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -289,12 +289,13 @@ class MetadataGenerator:
         api_index = {}
         if not self.package_dir:
             raise ValueError("Package directory not found")
-        source_files = list(self.package_dir.rglob("*.py"))
+        source_files = [
+            source_file
+            for source_file in self.package_dir.rglob("*.py")
+            if not self._should_skip_file(source_file)
+        ]
 
         for source_file in source_files:
-            if self._should_skip_file(source_file):
-                continue
-
             try:
                 file_analysis = self.ast_parser.analyze_file(source_file)
 
@@ -313,11 +314,15 @@ class MetadataGenerator:
             except Exception as e:
                 print(f"Warning: Could not analyze {source_file}: {e}")
 
-        # Build manifest
+        # Build manifest; configuration/error sections come only from
+        # AST-evidenced facts in the same source files.
+        from ..builders.manifest_builder import collect_source_evidence
+
         manifest = self.manifest_builder.build_manifest(
             package_info=package_info.model_dump(),
             api_index=api_index,
             include_complexity=include_complexity,
+            evidence=collect_source_evidence(source_files, root=self.package_dir),
         )
 
         # Write manifest
@@ -398,7 +403,7 @@ class MetadataGenerator:
         examples_index: Dict[str, Any] = {
             "$schema": "https://miri-standard.org/schemas/examples-index-v1.json",
             "version": "1.0",
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "examples": [],
         }
 
@@ -452,7 +457,7 @@ class MetadataGenerator:
         # In a full implementation, this would analyze imports, inheritance, etc.
         api_graph = {
             "version": "1.0",
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "nodes": {},
             "edges": [],
             "workflows": [],

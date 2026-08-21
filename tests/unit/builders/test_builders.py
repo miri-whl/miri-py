@@ -38,7 +38,10 @@ class TestManifestBuilder:
 
         assert "api_index" in result
         assert "quick_reference" in result
-        assert "error_handling" in result
+        # Without source evidence the error_handling and configuration
+        # sections are omitted entirely rather than fabricated.
+        assert "error_handling" not in result
+        assert "configuration" not in result
 
     def test_infer_package_name_from_api(self):
         """Test inferring package name from API index."""

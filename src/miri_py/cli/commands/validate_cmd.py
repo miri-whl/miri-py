@@ -7,15 +7,24 @@ import click
 from rich.panel import Panel
 
 from ...cli.validate import validate_command as original_validate
+from ..output import json_output_option
 
 
 @click.command("validate")
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--strict", is_flag=True, help="Use strict validation mode")
 @click.option("--output", "-o", type=click.Path(path_type=Path), help="Output file")
+@click.option(
+    "--fix-auto", is_flag=True, help="Automatically fix issues where possible"
+)
+@json_output_option
 @click.pass_context
 def validate(
-    ctx: click.Context, package_path: Path, strict: bool, output: Optional[Path]
+    ctx: click.Context,
+    package_path: Path,
+    strict: bool,
+    output: Optional[Path],
+    fix_auto: bool,
 ) -> bool:
     """✅ Validate package structure and metadata.
 
@@ -25,11 +34,13 @@ def validate(
     Examples:
         miri validate ./my-package
         miri validate ./pkg --strict
+        miri validate ./pkg --fix-auto
     """
     miri_ctx = ctx.obj
     console = miri_ctx.console
+    json_mode = miri_ctx.json_output
 
-    if not miri_ctx.quiet:
+    if not miri_ctx.quiet and not json_mode:
         console.print(
             Panel(
                 f"✅ [bold cyan]Package Validation[/bold cyan]\n"
@@ -39,28 +50,35 @@ def validate(
             )
         )
 
-    # Use existing validate functionality
+    # Use existing validate functionality. ctx.exit must stay outside the
+    # try block: click's Exit is an Exception subclass and would be caught
+    # and re-reported as a validation error.
     try:
         # Call original validate function with appropriate parameters
         exit_code = original_validate(
             strict=strict,
-            output="text",
+            output="json" if json_mode else "text",
+            fix_auto=fix_auto,
             project_path=package_path,
             verbose=miri_ctx.verbose,
-            quiet=miri_ctx.quiet,
+            quiet=miri_ctx.quiet or json_mode,
         )
-        success = exit_code == 0
-
-        if not miri_ctx.quiet:
-            if success:
-                console.print("✅ [green]Validation passed![/green]")
-            else:
-                console.print("❌ [red]Validation failed[/red]")
-
-        ctx.exit(0 if success else 1)
-
     except Exception as e:
-        console.print(f"❌ [red]Validation error: {e}[/red]")
         if miri_ctx.verbose:
             console.print_exception()
+        if json_mode:
+            from ..output import ErrorCode, emit_error
+
+            emit_error(ErrorCode.VALIDATION_ERROR, str(e))
+        console.print(f"❌ [red]Validation error: {e}[/red]")
         ctx.exit(1)
+
+    success = exit_code == 0
+
+    if not miri_ctx.quiet and not json_mode:
+        if success:
+            console.print("✅ [green]Validation passed![/green]")
+        else:
+            console.print("❌ [red]Validation failed[/red]")
+
+    ctx.exit(0 if success else 1)

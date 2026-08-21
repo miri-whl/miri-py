@@ -229,3 +229,6 @@ rich-analysis.json
 
 # Generated reports and local artifacts
 .generated/
+
+# Internal working notes — not for the public repo
+memory-bank/

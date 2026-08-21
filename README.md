@@ -341,6 +341,56 @@ The unified CLI provides:
 - **Professional Feel**: Matches quality of major development tools
 - **Helpful Errors**: Clear error messages with suggestions and next steps
 
+### 🤖 **Machine Output (`--json`)**
+
+Every core command accepts the same `--json` flag — on the command or at the
+root (`miri --json <command>`). In JSON mode stdout carries only the payload;
+human prose and diagnostics go to stderr.
+
+```bash
+miri version --json
+miri check ./pkg --json
+miri validate ./pkg --json
+miri doctor --json
+miri lint package.whl --json          # same as --format json
+miri score package.whl --json         # same as --format json (lint-report-v1)
+```
+
+Every JSON payload carries a top-level `schema_version` (currently `"1.0"`,
+versioned independently of the release) and an `ok` boolean. Failures emit a
+structured error envelope instead of prose:
+
+```json
+{"schema_version": "1.0", "ok": false,
+ "error": {"code": "INVALID_PACKAGE_PATH", "message": "..."}}
+```
+
+Error codes are a closed, documented set — codes are added, never renamed —
+so agents and scripts can branch on `error.code` while the human-facing
+`message` stays free to change:
+
+| Code | Meaning |
+|------|---------|
+| `INVALID_PACKAGE_PATH` | Target is not a lintable package (.whl or project dir) |
+| `VALIDATION_ERROR` | Validation run failed before producing a result |
+| `INIT_FAILED` | Project initialization could not complete |
+| `DIAGNOSTICS_FAILED` | `doctor` could not complete its checks |
+| `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
+| `NOT_IMPLEMENTED` | Command or mode is not available in this build |
+| `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
+
+### 🚦 **Exit Codes**
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Success — command completed; validation/score targets conform |
+| `1` | Failure — non-conforming target, failed validation, unhealthy system, or command error |
+| `2` | Usage or rendering error — bad flags/arguments, or a report renderer failed |
+| `130` | Interrupted by the user (Ctrl-C) |
+
+`miri lint`, `miri score`, `miri check`, and `miri validate` use exit `1` to
+gate CI on non-conformance; parse the JSON payload for the details.
+
 ## Library Usage
 
 ```python

@@ -5,6 +5,7 @@
   "description": "Cross-language report format for Miri-conformance linters: per-check outcomes with graded violations, both scores (conformance + health with its scoring declaration), and the provenance that makes the numbers reproducible. Serves every target suite identically; nothing here is language-specific. Population rules (per the count-normalization response): where a check definition declares a population_unit, the outcome MUST carry population; where it does not, population MUST be omitted - implementations never invent denominators. violation_density is derived (count/population) and is never an input to any score.",
   "type": "object",
   "required": [
+    "schema_version",
     "report_version",
     "target",
     "artifact",
@@ -15,6 +16,10 @@
     "outcomes"
   ],
   "properties": {
+    "schema_version": {
+      "description": "Version of this report format, in the standard's MIRI-CLI-010 spelling. Always equal to report_version, which is retained for early lint-report-v1 consumers.",
+      "const": "1.0"
+    },
     "report_version": {
       "description": "Version of this report format.",
       "const": "1.0"

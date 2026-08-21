@@ -73,7 +73,7 @@ class TestCLIIntegration:
         """Test build command help."""
         result = self.runner.invoke(miri, ["build", "--help"])
         assert result.exit_code == 0
-        assert "Build MIRI-enhanced wheels" in result.output
+        assert "Build MIRI-enhanced wheel packages" in result.output
         assert "--output-dir" in result.output
 
     def test_serve_help(self):

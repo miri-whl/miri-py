@@ -18,17 +18,26 @@ import urllib.request
 from typing import Final, Optional
 
 from ..context import WheelContext, normalize_name
-from ..findings import CheckOutcome
+from ..findings import CheckOutcome, SkipReason
 from ..models import CheckDefinition
-from ._shared import _lifecycle_document, _single_violation
+from ._shared import (
+    DISTRIBUTION_PRIVATE,
+    _declared_identity,
+    _declared_registry_base,
+    _lifecycle_document,
+    _single_violation,
+)
 
 HTTP_TIMEOUT_SECONDS: Final[float] = 10.0
 USER_AGENT: Final[str] = "miri-py-linter"
 
-# PyPI integrity API for PEP 740 attestations (404 = none published).
-PYPI_PROVENANCE_URL: Final[str] = (
-    "https://pypi.org/integrity/{name}/{version}/{filename}/provenance"
-)
+# Registry integrity API for PEP 740 attestations (404 = none published).
+# Relative to the declared registry base (identity.registry), PyPI by default.
+PROVENANCE_PATH: Final[str] = "/integrity/{name}/{version}/{filename}/provenance"
+
+# PEP 691 simple index, used to enumerate a project's published versions.
+SIMPLE_INDEX_PATH: Final[str] = "/simple/{name}/"
+SIMPLE_INDEX_ACCEPT: Final[str] = "application/vnd.pypi.simple.v1+json"
 
 # Markers identifying a VEX document in either supported format.
 OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
@@ -54,7 +63,7 @@ class FetchResult:
         self.body = body
 
 
-def http_fetch(url: str) -> FetchResult:
+def http_fetch(url: str, accept: str | None = None) -> FetchResult:
     """Fetch a URL with a hard timeout.
 
     Tests monkeypatch this single seam; implementations never touch urllib
@@ -62,6 +71,7 @@ def http_fetch(url: str) -> FetchResult:
 
     Args:
         url: The URL to GET.
+        accept: Optional Accept header (e.g. the PEP 691 JSON content type).
 
     Returns:
         The status/body pair; failures yield status 0 (network error) or the
@@ -71,7 +81,10 @@ def http_fetch(url: str) -> FetchResult:
     if scheme not in ("http", "https"):
         # Metadata-supplied URLs must never open local files or custom schemes.
         return FetchResult(0, "")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
+    headers = {"User-Agent": USER_AGENT}
+    if accept:
+        headers["Accept"] = accept
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310
     try:
         with urllib.request.urlopen(  # noqa: S310 — scheme validated above
             request, timeout=HTTP_TIMEOUT_SECONDS
@@ -85,10 +98,43 @@ def http_fetch(url: str) -> FetchResult:
         return FetchResult(0, "")
 
 
+def fetch_published_versions(context: WheelContext) -> list | None:
+    """The project's published versions per its declared registry (PEP 691).
+
+    Args:
+        context: The wheel under analysis (declared name + registry).
+
+    Returns:
+        The version list ([] when the project is unknown to the index, i.e.
+        never published), or None when the index could not be queried.
+    """
+    name = context.declared_name
+    if not name:
+        return None
+    url = _declared_registry_base(context) + SIMPLE_INDEX_PATH.format(
+        name=normalize_name(name)
+    )
+    result = http_fetch(url, accept=SIMPLE_INDEX_ACCEPT)
+    if result.status == 404:
+        return []
+    if result.status != 200:
+        return None
+    try:
+        body = json.loads(result.body)
+    except ValueError:
+        return None
+    versions = body.get("versions")
+    return [str(v) for v in versions] if isinstance(versions, list) else None
+
+
 def check_publish_attestations(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
     """MIRI-PY-005: the release carries index-hosted PEP 740 attestations.
+
+    Consults the wheel's own identity block: private distributions are out
+    of scope (no public index to host attestations), and a declared registry
+    replaces the pypi.org default rather than being ignored.
 
     Args:
         context: The wheel under analysis.
@@ -97,13 +143,16 @@ def check_publish_attestations(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
+    identity = _declared_identity(context)
+    if identity.get("distribution") == DISTRIBUTION_PRIVATE:
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     name = context.declared_name
     version = context.declared_version
     if not name or not version:
         return _single_violation(
             definition, context, ["no name/version to query the index with"]
         )
-    url = PYPI_PROVENANCE_URL.format(
+    url = _declared_registry_base(context) + PROVENANCE_PATH.format(
         name=normalize_name(name),
         version=version,
         filename=context.wheel_path.name,

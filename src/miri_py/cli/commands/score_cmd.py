@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 import click
 from rich.console import Console
@@ -28,10 +28,7 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
-
-FORMAT_RICH: Final[str] = "rich"
-FORMAT_JSON: Final[str] = "json"
-FORMAT_PDF: Final[str] = "pdf"
+from ..output import OutputFormat, json_output_option
 
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
@@ -236,9 +233,11 @@ def _render_footer(console: Console, report: dict) -> None:
 @click.option(
     "--format",
     "output_format",
-    default=FORMAT_RICH,
+    default=OutputFormat.RICH.value,
     show_default=True,
-    type=click.Choice([FORMAT_RICH, FORMAT_JSON, FORMAT_PDF]),
+    type=click.Choice(
+        [OutputFormat.RICH.value, OutputFormat.JSON.value, OutputFormat.PDF.value]
+    ),
     help="rich console, lint-report-v1 JSON, or a branded PDF report.",
 )
 @click.option(
@@ -271,6 +270,7 @@ def _render_footer(console: Console, report: dict) -> None:
     default=None,
     help="Write the JSON report to a file instead of stdout.",
 )
+@json_output_option
 @click.pass_context
 def score(
     ctx: click.Context,
@@ -302,6 +302,11 @@ def score(
     miri_ctx = ctx.obj
     console: Console = miri_ctx.console
 
+    # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
+    selected = OutputFormat(output_format)
+    if miri_ctx.json_output and selected is OutputFormat.RICH:
+        selected = OutputFormat.JSON
+
     registry = get_registry()
     outcomes = run_checks(
         wheel_path,
@@ -314,22 +319,26 @@ def score(
         outcomes, registry, name, version, profile=profile, method=method
     )
 
-    if output_format == FORMAT_PDF:
+    if selected is OutputFormat.PDF:
         from ...linter.checks.pdf_report import PdfRenderError, render_pdf
 
         target = output or Path(f"{name}-{version}-miri-report.pdf")
         try:
             render_pdf(report, registry, target)
         except PdfRenderError as exc:
+            if miri_ctx.json_output:
+                from ..output import ErrorCode, emit_error
+
+                emit_error(ErrorCode.RENDER_FAILED, str(exc), exit_code=2)
             console.print(f"[red]{exc}[/red]")
             ctx.exit(2)
         if not miri_ctx.quiet:
             console.print(f"PDF report written to [green]{target}[/green]")
-    elif output_format == FORMAT_JSON:
+    elif selected is OutputFormat.JSON:
         document = json.dumps(report, indent=2)
         if output is not None:
             output.write_text(document + "\n")
-            if not miri_ctx.quiet:
+            if not miri_ctx.quiet and not miri_ctx.json_output:
                 console.print(f"Report written to [green]{output}[/green]")
         else:
             click.echo(document)

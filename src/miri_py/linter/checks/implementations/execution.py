@@ -160,19 +160,42 @@ import warnings
 
 silent = []
 for qualified in {targets!r}:
-    module_name, _, attribute = qualified.rpartition(".")
-    try:
-        target = getattr(importlib.import_module(module_name), attribute)
-    except Exception as exc:
-        silent.append([qualified, f"unresolvable: {{exc}}"])
+    # Resolve the longest importable module prefix, then walk the remaining
+    # attributes: 'pkg.mod.Class.method' imports 'pkg.mod' and walks
+    # Class.method (rpartition would try to import 'pkg.mod.Class').
+    parts = qualified.split(".")
+    module = None
+    attributes = []
+    for cut in range(len(parts), 0, -1):
+        try:
+            module = importlib.import_module(".".join(parts[:cut]))
+            attributes = parts[cut:]
+            break
+        except Exception:
+            continue
+    if module is None:
+        silent.append([qualified, "unresolvable: no importable module prefix"])
         continue
+    # Attribute access happens inside the recording context: PEP 702
+    # deprecations on module attributes and properties warn at access time,
+    # not call time.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        resolution_error = None
+        target = module
         try:
-            target()
-        except Exception:
-            pass  # the warning fires before the body; call errors are fine
-    if not any(issubclass(w.category, DeprecationWarning) for w in caught):
+            for attribute in attributes:
+                target = getattr(target, attribute)
+        except Exception as exc:
+            resolution_error = f"unresolvable: {{exc}}"
+        if resolution_error is None and callable(target):
+            try:
+                target()
+            except Exception:
+                pass  # the warning fires before the body; call errors are fine
+    if resolution_error is not None:
+        silent.append([qualified, resolution_error])
+    elif not any(issubclass(w.category, DeprecationWarning) for w in caught):
         silent.append([qualified, "no DeprecationWarning emitted"])
 print(json.dumps(silent))
 """

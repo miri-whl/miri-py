@@ -4,7 +4,7 @@ Usage patterns builder for MIRI Standard
 Builds usage-patterns.json files from extracted code patterns.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 
@@ -30,7 +30,7 @@ class PatternsBuilder:
         usage_patterns = {
             "$schema": "https://miri-standard.org/schemas/usage-patterns-v1.json",
             "version": "1.0",
-            "generated_at": datetime.now().isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "patterns": patterns,
             "categories": self._build_categories(patterns),
             "learning_paths": self._build_learning_paths(patterns),

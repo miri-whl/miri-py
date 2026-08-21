@@ -459,8 +459,10 @@ Repository = "https://github.com/example/package"
         assert "$schema" in result
         assert "api_index" in result
         assert "quick_reference" in result
-        assert "error_handling" in result
-        assert "configuration" in result
+        # Without source evidence, error_handling and configuration are
+        # omitted (never fabricated from the package name).
+        assert "error_handling" not in result
+        assert "configuration" not in result
 
         # Check that quick reference was built
         quick_ref = result["quick_reference"]

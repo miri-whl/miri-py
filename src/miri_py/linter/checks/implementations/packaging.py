@@ -47,11 +47,13 @@ def check_wheel_structure(
                 problems.append(f"missing {context.dist_info}/{required}")
         record = context.record_paths
         if record is not None:
+            # RECORD itself plus its PEP 427 signature companions (RECORD.jws,
+            # RECORD.p) are legitimately absent from RECORD's own listing.
             unrecorded = [
                 name
                 for name in context.names
                 if name not in record
-                and not name.endswith("/RECORD")
+                and not name.endswith(("/RECORD", "/RECORD.jws", "/RECORD.p"))
                 and not name.endswith("/")
             ]
             if unrecorded:

@@ -63,16 +63,25 @@ def normalize_name(name: str) -> str:
 class WheelContext:
     """Read-only, cached view over one wheel archive."""
 
-    def __init__(self, wheel_path: Path, previous_wheel: WheelContext | None = None):
+    def __init__(
+        self,
+        wheel_path: Path,
+        previous_wheel: WheelContext | None = None,
+        network_allowed: bool = False,
+    ):
         """Bind the context to one wheel file; nothing is read until asked.
 
         Args:
             wheel_path: The wheel archive to analyze.
             previous_wheel: Context over the prior release's wheel, when the
                 run has the previous-release capability.
+            network_allowed: Whether this run holds the network capability.
+                Checks with a normative offline fallback (MIRI-PY-009) branch
+                on it; they must never touch the network when it is False.
         """
         self.wheel_path = wheel_path
         self.previous_wheel = previous_wheel
+        self.network_allowed = network_allowed
 
     @cached_property
     def archive(self) -> zipfile.ZipFile | None:

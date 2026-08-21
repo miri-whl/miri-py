@@ -124,6 +124,9 @@ def build_report(
     if purl is not None:
         artifact["purl"] = purl
     return {
+        # schema_version is the standard's spelling (MIRI-CLI-010);
+        # report_version is kept for lint-report-v1 consumers. Same value.
+        "schema_version": REPORT_VERSION,
         "report_version": REPORT_VERSION,
         "target": TARGET_PYTHON_WHEEL,
         "artifact": artifact,

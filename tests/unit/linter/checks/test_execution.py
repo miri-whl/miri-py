@@ -222,3 +222,26 @@ class TestDiscoveryAndDegradation:
         outcome = outcomes["MIRI-PY-040"]
         assert outcome.status is OutcomeStatus.FAILED
         assert "stripped" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestMethodMarkerResolution:
+    """MIRI-PY-035 must resolve module.Class.method names via prefix import."""
+
+    def test_deprecated_method_resolves_and_warns(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A @deprecated method must not be reported 'unresolvable'."""
+        overrides = dict(EXECUTION_OVERRIDES)
+        overrides["example_pkg/api.py"] = (
+            "from typing_extensions import deprecated\n\n\n"
+            "class Client:\n"
+            '    """Client."""\n\n'
+            '    @deprecated("Use query instead; removed in 2.0")\n'
+            "    def old_method(self):\n"
+            '        """Old."""\n'
+        )
+        wheel = build_wheel(tmp_path, overrides)
+        outcome = outcome_map_exec(wheel, registry)["MIRI-PY-035"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations

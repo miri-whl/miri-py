@@ -24,6 +24,7 @@ class MIRIContext:
         self.console = Console()
         self.verbose = False
         self.quiet = False
+        self.json_output = False
         self.config: Dict[str, Any] = {}
 
 
@@ -31,8 +32,16 @@ class MIRIContext:
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
 @click.option("--quiet", "-q", is_flag=True, help="Suppress non-essential output")
 @click.option("--version", is_flag=True, help="Show version information")
+@click.option(
+    "--json",
+    "json_output",
+    is_flag=True,
+    help="Emit machine-readable JSON on stdout (inherited by every command).",
+)
 @click.pass_context
-def miri(ctx: click.Context, verbose: bool, quiet: bool, version: bool) -> None:
+def miri(
+    ctx: click.Context, verbose: bool, quiet: bool, version: bool, json_output: bool
+) -> None:
     """🤖 MIRI - Machine-Readable Interface for Python Packages
 
     Unified toolkit for AI-ready Python package development and validation.
@@ -60,10 +69,18 @@ def miri(ctx: click.Context, verbose: bool, quiet: bool, version: bool) -> None:
     miri_ctx = ctx.obj
     miri_ctx.verbose = verbose
     miri_ctx.quiet = quiet
+    if json_output:
+        miri_ctx.json_output = True
 
-    # Handle version flag
+    # Handle version flag.
+    # MIRI-CLI-003: a single parseable `<name> <version>` line on stdout,
+    # exit 0, offline. Rich component detail lives in `miri version --detailed`.
     if version:
-        show_version_info(miri_ctx.console)
+        try:
+            miri_version = VersionManager.get_version()
+        except Exception:
+            miri_version = "unknown"
+        click.echo(f"miri {miri_version}")
         sys.exit(0)
 
     # Show enhanced help if no command provided
@@ -71,46 +88,12 @@ def miri(ctx: click.Context, verbose: bool, quiet: bool, version: bool) -> None:
         show_enhanced_help(miri_ctx.console)
 
 
-def show_version_info(console: Console) -> None:
-    """Display comprehensive version information."""
-    try:
-        miri_version = VersionManager.get_version()
-    except Exception:
-        miri_version = "unknown"
-
-    # Create version info panel
-    version_text = Text()
-    version_text.append("MIRI ", style="bold cyan")
-    version_text.append(f"v{miri_version}", style="bold green")
-    version_text.append("\n")
-    version_text.append("Machine-Readable Interface for Python Packages", style="dim")
-
-    panel = Panel(
-        version_text,
-        title="🤖 Version Information",
-        title_align="left",
-        border_style="cyan",
-    )
-
-    console.print(panel)
-
-    # Show component versions
-    components_table = Table(show_header=True, header_style="bold magenta")
-    components_table.add_column("Component", style="cyan", no_wrap=True)
-    components_table.add_column("Version", style="green")
-    components_table.add_column("Status", style="white")
-
-    components_table.add_row("MIRI Core", miri_version, "✅ Active")
-    components_table.add_row("CLI Interface", "2.0", "✅ Unified")
-    components_table.add_row("Validation Engine", "6-Layer", "✅ Enhanced")
-    components_table.add_row("Quality Analysis", "Multi-Tool", "✅ Integrated")
-
-    console.print("\n")
-    console.print(components_table)
-
-
 def show_enhanced_help(console: Console) -> None:
-    """Display enhanced help with categorized commands."""
+    """Display enhanced help with categorized commands.
+
+    Args:
+        console: The Rich console to print the help tables to.
+    """
     # Main title
     title_text = Text()
     title_text.append("🤖 ", style="bold cyan")
@@ -219,29 +202,41 @@ def register_commands() -> None:
     miri.add_command(version_cmd.version)
 
 
-# Register commands when module is imported (for testing)
-try:
-    register_commands()
-except ImportError:
-    # Commands will be registered later if imports fail
-    pass
+# Register commands when module is imported (for testing).
+# Registration must fail loudly: swallowing an ImportError here silently
+# removes most of the CLI while --help still advertises every command.
+register_commands()
 
 
 # Error handling
 @miri.result_callback()
 @click.pass_context
 def handle_result(ctx: click.Context, result: Any, **kwargs) -> None:
-    """Handle command results and provide consistent error reporting."""
+    """Handle command results and provide consistent error reporting.
+
+    Args:
+        ctx: The click context carrying the shared MIRIContext.
+        result: The invoked command's return value (bool success flag or
+            int exit code; anything else is treated as success).
+        **kwargs: The group-level options click forwards (unused).
+    """
     miri_ctx = ctx.obj
 
-    if isinstance(result, bool) and not result:
-        # Command failed
-        if not miri_ctx.quiet:
-            miri_ctx.console.print("❌ [red]Command failed[/red]")
-        sys.exit(1)
+    # In JSON mode stdout is the machine channel: commands emit their own
+    # error envelopes, so no prose may be added here (MIRI-CLI-011/013).
+    prose_allowed = not miri_ctx.quiet and not miri_ctx.json_output
+
+    # bool must be handled before int: True/False are int instances, so a
+    # successful `return True` would otherwise fall into the exit-code branch.
+    if isinstance(result, bool):
+        if not result:
+            # Command failed
+            if prose_allowed:
+                miri_ctx.console.print("❌ [red]Command failed[/red]")
+            sys.exit(1)
     elif isinstance(result, int) and result != 0:
         # Command returned error code
-        if not miri_ctx.quiet:
+        if prose_allowed:
             miri_ctx.console.print(
                 f"❌ [red]Command failed with exit code {result}[/red]"
             )
@@ -259,14 +254,21 @@ def main() -> None:
         miri()
 
     except KeyboardInterrupt:
-        console = Console()
+        console = Console(stderr=True)
         console.print("\n❌ [yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        console = Console()
-        console.print(f"❌ [red]Unexpected error: {e}[/red]")
+        # Diagnostics go to stderr so they never corrupt a JSON payload;
+        # in JSON mode the failure itself is reported as an error envelope.
+        console = Console(stderr=True)
         if "--verbose" in sys.argv or "-v" in sys.argv:
             console.print_exception()
+        else:
+            console.print(f"❌ [red]Unexpected error: {e}[/red]")
+        if "--json" in sys.argv:
+            from .output import ErrorCode, emit_error
+
+            emit_error(ErrorCode.INTERNAL_ERROR, str(e))
         sys.exit(1)
 
 

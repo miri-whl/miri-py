@@ -291,3 +291,144 @@ class TestDeclarativeBuild:
         )
         outcomes = outcome_map(wheel, registry)
         assert outcomes["MIRI-PY-004"].status is OutcomeStatus.FAILED
+
+
+@pytest.mark.unit
+class TestSignedWheel:
+    """MIRI-PY-001 must not flag PEP 427 signature companions of RECORD."""
+
+    def test_record_signatures_are_not_unrecorded_members(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """RECORD.jws / RECORD.p are legitimately absent from RECORD."""
+        wheel = build_wheel(tmp_path)
+        with zipfile.ZipFile(wheel, "a") as archive:
+            archive.writestr(f"{DIST_INFO}/RECORD.jws", '{"payload": "signature"}')
+            archive.writestr(f"{DIST_INFO}/RECORD.p", "signature")
+        outcome = outcome_map(wheel, registry)["MIRI-PY-001"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
+
+@pytest.mark.unit
+class TestTwoComponentVersion:
+    """MIRI-PY-007 and 012 must both pass a two-component PEP 440 release."""
+
+    def test_manifest_schema_and_coherence_accept_2_1(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A wheel versioned 2.1 passes 007 (schema) and 012 (coherence)."""
+        manifest = dict(VALID_MANIFEST, sdk_version="2.1")
+        wheel = build_wheel(
+            tmp_path,
+            {
+                "example_pkg/agent-metadata/sdk-manifest.json": json.dumps(manifest),
+                f"{DIST_INFO}/METADATA": (
+                    "Metadata-Version: 2.1\nName: example-pkg\nVersion: 2.1\n"
+                ),
+            },
+        )
+        outcomes = outcome_map(wheel, registry)
+        assert (
+            outcomes["MIRI-PY-007"].status is OutcomeStatus.PASSED
+        ), outcomes["MIRI-PY-007"].violations
+        assert (
+            outcomes["MIRI-PY-012"].status is OutcomeStatus.PASSED
+        ), outcomes["MIRI-PY-012"].violations
+
+
+def _rewrite_member_times(
+    wheel_path: Path, times: dict, default: tuple = (2026, 8, 18, 12, 0, 0)
+) -> None:
+    """Rewrite a wheel so members carry explicit (non-reproducible) timestamps."""
+    with zipfile.ZipFile(wheel_path) as source:
+        contents = {info.filename: source.read(info.filename) for info in source.infolist()}
+    with zipfile.ZipFile(wheel_path, "w") as target:
+        for name, data in contents.items():
+            info = zipfile.ZipInfo(name, date_time=times.get(name, default))
+            target.writestr(info, data)
+
+
+@pytest.mark.unit
+class TestBuildWindow:
+    """MIRI-PY-011's four committee firing clauses."""
+
+    MANIFEST_MEMBER = "example_pkg/agent-metadata/sdk-manifest.json"
+    PATTERNS_MEMBER = "example_pkg/agent-metadata/usage-patterns.json"
+
+    def test_absent_generated_at_fires(self, tmp_path: Path, registry: CheckRegistry):
+        """Clause 1: a metadata document without generated_at is a violation."""
+        manifest = {k: v for k, v in VALID_MANIFEST.items() if k != "generated_at"}
+        wheel = build_wheel(tmp_path, {self.MANIFEST_MEMBER: json.dumps(manifest)})
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("absent" in v.message for v in outcome.violations)
+
+    def test_cross_file_spread_fires(self, tmp_path: Path, registry: CheckRegistry):
+        """Clause 3: stamps from different generator runs (weeks apart) fire."""
+        manifest = dict(VALID_MANIFEST, generated_at="2026-07-01T12:00:00Z")
+        patterns = dict(VALID_PATTERNS, generated_at="2026-08-18T12:00:00Z")
+        wheel = build_wheel(
+            tmp_path,
+            {
+                self.MANIFEST_MEMBER: json.dumps(manifest),
+                self.PATTERNS_MEMBER: json.dumps(patterns),
+            },
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("spread" in v.message for v in outcome.violations)
+
+    def test_timezone_offsets_are_normalized(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Offset-carrying stamps of the same instant must not read as spread."""
+        manifest = dict(VALID_MANIFEST, generated_at="2026-08-18T17:00:00+05:00")
+        patterns = dict(VALID_PATTERNS, generated_at="2026-08-18T12:00:00Z")
+        wheel = build_wheel(
+            tmp_path,
+            {
+                self.MANIFEST_MEMBER: json.dumps(manifest),
+                self.PATTERNS_MEMBER: json.dumps(patterns),
+            },
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
+    def test_stale_metadata_predating_build_fires(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Clause 2: the committee's own example — metadata three weeks older
+        than the build — must fail."""
+        manifest = dict(VALID_MANIFEST, generated_at="2026-07-28T12:00:00Z")
+        patterns = dict(VALID_PATTERNS, generated_at="2026-07-28T12:00:00Z")
+        wheel = build_wheel(
+            tmp_path,
+            {
+                self.MANIFEST_MEMBER: json.dumps(manifest),
+                self.PATTERNS_MEMBER: json.dumps(patterns),
+            },
+        )
+        _rewrite_member_times(
+            wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)}
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("predates" in v.message for v in outcome.violations)
+
+    def test_postdated_metadata_fires(self, tmp_path: Path, registry: CheckRegistry):
+        """Clause 4: metadata stamped after packaging fails."""
+        manifest = dict(VALID_MANIFEST, generated_at="2026-09-30T12:00:00Z")
+        patterns = dict(VALID_PATTERNS, generated_at="2026-09-30T12:00:00Z")
+        wheel = build_wheel(
+            tmp_path,
+            {
+                self.MANIFEST_MEMBER: json.dumps(manifest),
+                self.PATTERNS_MEMBER: json.dumps(patterns),
+            },
+        )
+        _rewrite_member_times(
+            wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)}
+        )
+        outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert any("postdates" in v.message for v in outcome.violations)

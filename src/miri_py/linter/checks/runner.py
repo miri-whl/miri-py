@@ -104,7 +104,11 @@ def run_checks(
     previous_chain: WheelContext | None = None
     for chain_path in reversed(chain_paths):
         previous_chain = WheelContext(chain_path, previous_wheel=previous_chain)
-    context = WheelContext(wheel_path, previous_wheel=previous_chain)
+    context = WheelContext(
+        wheel_path,
+        previous_wheel=previous_chain,
+        network_allowed=capabilities.network,
+    )
     bindings = get_bindings(registry)
     outcomes: list[CheckOutcome] = []
     for definition in registry.active():

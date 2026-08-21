@@ -31,11 +31,14 @@ class TestUnifiedCLICommands:
         assert "🔧 Maintenance" in result.output
 
     def test_miri_version_flag(self):
-        """Test MIRI version flag shows version info."""
+        """Test --version prints a single parseable line (MIRI-CLI-003)."""
         result = self.runner.invoke(miri, ["--version"])
         assert result.exit_code == 0
-        assert "MIRI v" in result.output
-        assert "Component" in result.output
+        lines = result.output.strip().splitlines()
+        assert len(lines) == 1
+        name, version = lines[0].split(" ")
+        assert name == "miri"
+        assert version[0].isdigit()
 
     def test_version_command(self):
         """Test version command basic functionality."""

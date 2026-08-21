@@ -1,103 +1,333 @@
-"""
-SDK manifest builder for MIRI Standard
+"""SDK manifest builder for the MIRI Standard.
 
-Builds sdk-manifest.json files from analyzed source code.
+Builds sdk-manifest.json files from analyzed source code. Every emitted
+value is evidenced: the API index comes from the AST analyzer, environment
+variables are the ones the source actually reads, and error entries name
+exceptions the source actually raises. Nothing is inferred from the package
+name alone; sections without evidence are omitted rather than invented.
 """
 
-from datetime import datetime
-from typing import Any, Dict, Optional, Union
+from __future__ import annotations
+
+import ast
+import contextlib
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Final, Iterable
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.models import PackageInfo
 
+SDK_MANIFEST_SCHEMA_URL: Final[str] = (
+    "https://miri-standard.org/schemas/sdk-manifest-v1.json"
+)
+MIRI_VERSION: Final[str] = "1.0"
+DEFAULT_SDK_VERSION: Final[str] = "unknown"
+
+# How much of the API surface the quick reference samples.
+PRIMARY_CLASS_COUNT: Final[int] = 3
+KEY_METHODS_PER_CLASS: Final[int] = 3
+
+# Environment-variable names the sdk-manifest schema accepts.
+_ENV_NAME_PATTERN: Final[str] = r"^[A-Z_][A-Z0-9_]*$"
+
+
+class QuickReference(BaseModel):
+    """The manifest's quick_reference section."""
+
+    model_config = ConfigDict(frozen=True)
+
+    primary_classes: list[str] = Field(default_factory=list)
+    key_methods: list[str] = Field(default_factory=list)
+    common_imports: list[str] = Field(default_factory=list)
+    typical_workflow: list[str] = Field(default_factory=list)
+
+
+class ErrorInfo(BaseModel):
+    """One error_handling entry (schema definition error_info)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    when: str = Field(default="")
+    common_causes: list[str] = Field(default_factory=list)
+    solutions: list[str] | None = Field(default=None)
+
+
+class SdkConfiguration(BaseModel):
+    """The manifest's configuration section."""
+
+    model_config = ConfigDict(frozen=True)
+
+    environment_variables: dict[str, str] = Field(default_factory=dict)
+    config_files: dict[str, str] | None = Field(default=None)
+
+
+class SourceEvidence(BaseModel):
+    """Facts extracted from the package source by AST inspection.
+
+    The builder emits configuration and error-handling sections only from
+    this evidence — never from naming conventions.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    environment_variables: dict[str, str] = Field(default_factory=dict)
+    raised_exceptions: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class SdkManifest(BaseModel):
+    """The full sdk-manifest-v1 document."""
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_url: str = Field(default=SDK_MANIFEST_SCHEMA_URL, alias="$schema")
+    sdk_version: str = Field(default=DEFAULT_SDK_VERSION)
+    generated_at: str = Field(default="")
+    miri_version: str = Field(default=MIRI_VERSION)
+    quick_reference: QuickReference = Field(default_factory=QuickReference)
+    api_index: dict[str, Any] = Field(default_factory=dict)
+    error_handling: dict[str, ErrorInfo] | None = Field(default=None)
+    configuration: SdkConfiguration | None = Field(default=None)
+
+
+class _EvidenceVisitor(ast.NodeVisitor):
+    """Collect env-var reads and raised exceptions from one module.
+
+    Records `os.environ[...]`, `os.environ.get(...)`, and `os.getenv(...)`
+    reads, plus every `raise X(...)` site with its enclosing scope.
+    """
+
+    def __init__(self, file_label: str) -> None:
+        """Bind the visitor to one source file.
+
+        Args:
+            file_label: Display label for the file (relative path).
+        """
+        self.file_label = file_label
+        self.environment_variables: dict[str, str] = {}
+        self.raised_exceptions: dict[str, list[str]] = {}
+        self._scope: list[str] = []
+
+    def _location(self) -> str:
+        """The current source location label.
+
+        Returns:
+            file label plus the enclosing function/class path, if any.
+        """
+        if self._scope:
+            return f"{self.file_label}:{'.'.join(self._scope)}"
+        return self.file_label
+
+    def _record_env(self, name: object, how: str) -> None:
+        """Record one evidenced environment-variable read.
+
+        Args:
+            name: The candidate variable name (kept only for str values
+                matching the schema's env-name pattern).
+            how: The access spelling, e.g. "os.getenv".
+        """
+        import re
+
+        if isinstance(name, str) and re.match(_ENV_NAME_PATTERN, name):
+            self.environment_variables.setdefault(
+                name, f"Read via {how} in {self._location()}"
+            )
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        """Track the enclosing function name while visiting its body.
+
+        Args:
+            node: The function definition being entered.
+        """
+        self._scope.append(node.name)
+        self.generic_visit(node)
+        self._scope.pop()
+
+    visit_AsyncFunctionDef = visit_FunctionDef  # same scope handling
+    visit_ClassDef = visit_FunctionDef  # type: ignore[assignment]
+
+    def visit_Call(self, node: ast.Call) -> None:
+        """Record os.getenv / os.environ.get calls.
+
+        Args:
+            node: The call expression being visited.
+        """
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "getenv"
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "os"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+        ):
+            self._record_env(node.args[0].value, "os.getenv")
+        elif (
+            isinstance(func, ast.Attribute)
+            and func.attr == "get"
+            and isinstance(func.value, ast.Attribute)
+            and func.value.attr == "environ"
+            and isinstance(func.value.value, ast.Name)
+            and func.value.value.id == "os"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+        ):
+            self._record_env(node.args[0].value, "os.environ.get")
+        self.generic_visit(node)
+
+    def visit_Subscript(self, node: ast.Subscript) -> None:
+        """Record os.environ["NAME"] subscript reads.
+
+        Args:
+            node: The subscript expression being visited.
+        """
+        value = node.value
+        if (
+            isinstance(value, ast.Attribute)
+            and value.attr == "environ"
+            and isinstance(value.value, ast.Name)
+            and value.value.id == "os"
+            and isinstance(node.slice, ast.Constant)
+        ):
+            self._record_env(node.slice.value, "os.environ[]")
+        self.generic_visit(node)
+
+    def visit_Raise(self, node: ast.Raise) -> None:
+        """Record explicitly raised exception names.
+
+        Args:
+            node: The raise statement being visited.
+        """
+        exception = node.exc
+        name: str | None = None
+        if isinstance(exception, ast.Call):
+            if isinstance(exception.func, ast.Name):
+                name = exception.func.id
+            elif isinstance(exception.func, ast.Attribute):
+                name = exception.func.attr
+        elif isinstance(exception, ast.Name):
+            name = exception.id
+        if name:
+            self.raised_exceptions.setdefault(name, []).append(self._location())
+        self.generic_visit(node)
+
+
+def collect_source_evidence(
+    source_files: Iterable[Path], root: Path | None = None
+) -> SourceEvidence:
+    """Extract manifest evidence from the package's source files.
+
+    Args:
+        source_files: The .py files to inspect.
+        root: Base directory for display labels; file names are used when
+            a file is not under it.
+
+    Returns:
+        The evidenced environment variables and raised exceptions.
+    """
+    environment_variables: dict[str, str] = {}
+    raised_exceptions: dict[str, list[str]] = {}
+    for path in source_files:
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+            continue
+        label = path.name
+        if root is not None:
+            with contextlib.suppress(ValueError):
+                label = str(path.relative_to(root))
+        visitor = _EvidenceVisitor(label)
+        visitor.visit(tree)
+        for name, description in visitor.environment_variables.items():
+            environment_variables.setdefault(name, description)
+        for name, locations in visitor.raised_exceptions.items():
+            raised_exceptions.setdefault(name, []).extend(locations)
+    return SourceEvidence(
+        environment_variables=environment_variables,
+        raised_exceptions=raised_exceptions,
+    )
+
 
 class ManifestBuilder:
-    """Build SDK manifest from analyzed source code."""
-
-    def __init__(self) -> None:
-        """Initialize manifest builder."""
-        pass
+    """Build the SDK manifest from analyzed source code and evidence."""
 
     def build_manifest(
         self,
-        package_info: Union[PackageInfo, Dict[str, Any]],
-        api_index: Dict[str, Any],
+        package_info: PackageInfo | dict[str, Any],
+        api_index: dict[str, Any],
         include_complexity: bool = True,
-    ) -> Dict[str, Any]:
-        """Build complete SDK manifest.
+        evidence: SourceEvidence | None = None,
+    ) -> dict[str, Any]:
+        """Build the complete SDK manifest document.
 
         Args:
-            package_info: Package information (name, version, etc.)
-            api_index: Analyzed API structure
-            include_complexity: Include complexity analysis
+            package_info: Package information (name, version, etc.).
+            api_index: Analyzed API structure from the AST parser.
+            include_complexity: Kept for caller compatibility; complexity
+                data arrives already embedded in api_index entries.
+            evidence: AST-extracted source facts; without it the
+                configuration and error_handling sections are omitted
+                entirely rather than fabricated.
 
         Returns:
-            Complete SDK manifest
+            The manifest as a JSON-ready dict (boundary output).
         """
-        # Convert PackageInfo to dict if needed
         if isinstance(package_info, PackageInfo):
             pkg_dict = package_info.model_dump()
         else:
             pkg_dict = package_info
 
-        manifest = {
-            "$schema": "https://miri-standard.org/schemas/sdk-manifest-v1.json",
-            "sdk_version": pkg_dict.get("version", "unknown"),
-            "generated_at": datetime.now().isoformat(),
-            "miri_version": "1.0",
-            "quick_reference": self._build_quick_reference(api_index),
-            "api_index": api_index,
-            "error_handling": self._build_error_handling(api_index),
-            "configuration": self._build_configuration(pkg_dict),
-        }
+        manifest = SdkManifest(
+            sdk_version=str(pkg_dict.get("version", DEFAULT_SDK_VERSION)),
+            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            quick_reference=self._build_quick_reference(api_index),
+            api_index=api_index,
+            error_handling=self._build_error_handling(evidence),
+            configuration=self._build_configuration(evidence),
+        )
+        return manifest.model_dump(by_alias=True, exclude_none=True, mode="json")
 
-        return manifest
+    def _build_quick_reference(self, api_index: dict[str, Any]) -> QuickReference:
+        """Build the quick reference from the analyzed API surface.
 
-    def _build_quick_reference(self, api_index: Dict[str, Any]) -> Dict[str, Any]:
-        """Build quick reference section."""
-        quick_ref: Dict[str, Any] = {
-            "primary_classes": [],
-            "key_methods": [],
-            "common_imports": [],
-            "typical_workflow": [],
-        }
+        Args:
+            api_index: Analyzed API structure from the AST parser.
 
-        # Extract primary classes (classes with most methods)
+        Returns:
+            The quick_reference section.
+        """
         class_items = [
             (name, info)
             for name, info in api_index.items()
             if info.get("type") == "class"
         ]
+        class_items.sort(key=lambda item: len(item[1].get("methods", {})), reverse=True)
+        primary = class_items[:PRIMARY_CLASS_COUNT]
+        primary_classes = [name for name, _ in primary]
 
-        # Sort by method count
-        class_items.sort(key=lambda x: len(x[1].get("methods", {})), reverse=True)
-
-        # Take top 3 classes
-        quick_ref["primary_classes"] = [name for name, _ in class_items[:3]]
-
-        # Extract key methods from primary classes
-        for class_name, class_info in class_items[:3]:
+        key_methods: list[str] = []
+        for _class_name, class_info in primary:
             methods = class_info.get("methods", {})
             public_methods = [
                 name
                 for name in methods
                 if not name.startswith("_") or name == "__init__"
             ]
-            quick_ref["key_methods"].extend(
-                public_methods[:3]
-            )  # Top 3 methods per class
+            key_methods.extend(public_methods[:KEY_METHODS_PER_CLASS])
 
-        # Generate common imports
+        common_imports: list[str] = []
         package_name = self._infer_package_name(api_index)
         if package_name:
-            for class_name in quick_ref["primary_classes"]:
-                quick_ref["common_imports"].append(
-                    f"from {package_name} import {class_name}"
-                )
+            common_imports = [
+                f"from {package_name} import {class_name}"
+                for class_name in primary_classes
+            ]
 
-        # Generate typical workflow (simplified)
-        if quick_ref["primary_classes"]:
-            main_class = quick_ref["primary_classes"][0]
-            quick_ref["typical_workflow"] = [
+        typical_workflow: list[str] = []
+        if primary_classes:
+            main_class = primary_classes[0]
+            typical_workflow = [
                 f"# Initialize {main_class}",
                 f"client = {main_class}()",
                 "# Use the client",
@@ -106,69 +336,69 @@ class ManifestBuilder:
                 "print(result)",
             ]
 
-        return quick_ref
+        return QuickReference(
+            primary_classes=primary_classes,
+            key_methods=key_methods,
+            common_imports=common_imports,
+            typical_workflow=typical_workflow,
+        )
 
-    def _build_error_handling(self, api_index: Dict[str, Any]) -> Dict[str, Any]:
-        """Build error handling section."""
-        error_handling = {}
+    def _build_error_handling(
+        self, evidence: SourceEvidence | None
+    ) -> dict[str, ErrorInfo] | None:
+        """Build error entries from exceptions the source actually raises.
 
-        # Look for exception classes in API index
-        for name, info in api_index.items():
-            if info.get("type") == "class" and "error" in name.lower():
-                error_handling[name] = {
-                    "when": f"When using {name.replace('Error', '').lower()} functionality",
-                    "common_causes": [
-                        "Invalid input",
-                        "Network issues",
-                        "Configuration error",
-                    ],
-                    "solutions": [
-                        "Check input parameters",
-                        "Verify connectivity",
-                        "Review configuration",
-                    ],
-                }
+        Args:
+            evidence: AST-extracted source facts, when available.
 
-        # Add common generic errors if no specific ones found
-        if not error_handling:
-            error_handling["ValueError"] = {
-                "when": "Invalid parameter values provided",
-                "common_causes": ["Wrong parameter type", "Out of range values"],
-                "solutions": ["Check parameter documentation", "Validate input values"],
-            }
+        Returns:
+            One entry per evidenced exception, or None (section omitted)
+            when there is no evidence to report.
+        """
+        if evidence is None or not evidence.raised_exceptions:
+            return None
+        entries: dict[str, ErrorInfo] = {}
+        for name, locations in sorted(evidence.raised_exceptions.items()):
+            unique_locations = sorted(set(locations))
+            entries[name] = ErrorInfo(
+                when=f"Raised explicitly by {', '.join(unique_locations[:3])}",
+                common_causes=[
+                    f"raise {name} in {location}" for location in unique_locations
+                ],
+            )
+        return entries
 
-        return error_handling
+    def _build_configuration(
+        self, evidence: SourceEvidence | None
+    ) -> SdkConfiguration | None:
+        """Build the configuration section from evidenced env-var reads.
 
-    def _build_configuration(self, package_info: Dict[str, Any]) -> Dict[str, Any]:
-        """Build configuration section."""
-        config: Dict[str, Any] = {"environment_variables": {}, "config_files": {}}
+        Args:
+            evidence: AST-extracted source facts, when available.
 
-        # Infer common environment variables from package name
-        package_name = package_info.get("name", "package")
-        env_prefix = package_name.upper().replace("-", "_")
+        Returns:
+            The configuration section, or None (section omitted) when the
+            source reads no environment variables.
+        """
+        if evidence is None or not evidence.environment_variables:
+            return None
+        return SdkConfiguration(
+            environment_variables=dict(sorted(evidence.environment_variables.items()))
+        )
 
-        config["environment_variables"] = {
-            f"{env_prefix}_API_KEY": "API key for authentication",
-            f"{env_prefix}_BASE_URL": "Base URL for API endpoints",
-            f"{env_prefix}_TIMEOUT": "Request timeout in seconds",
-        }
+    def _infer_package_name(self, api_index: dict[str, Any]) -> str | None:
+        """Infer the package name from analyzed file paths.
 
-        config["config_files"] = {
-            "config.yaml": "YAML configuration file",
-            ".env": "Environment variables file",
-        }
+        Args:
+            api_index: Analyzed API structure from the AST parser.
 
-        return config
-
-    def _infer_package_name(self, api_index: Dict[str, Any]) -> Optional[str]:
-        """Infer package name from API structure."""
-        # Look at file paths in API index to infer package name
+        Returns:
+            The first path component of any analyzed file, or None.
+        """
         for info in api_index.values():
             file_path = info.get("file", "")
             if file_path:
-                # Extract first directory component
                 parts = file_path.split("/")
                 if parts and parts[0]:
                     return str(parts[0])
-
         return None
