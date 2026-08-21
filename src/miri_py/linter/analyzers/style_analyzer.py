@@ -1,7 +1,6 @@
 """Code style analysis using flake8, black, and isort."""
 
 import json
-import tempfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -356,7 +355,7 @@ class StyleAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["black", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False
 
     def _has_isort(self) -> bool:
@@ -364,5 +363,5 @@ class StyleAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["isort", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False

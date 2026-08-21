@@ -1087,7 +1087,7 @@ class WheelStructureValidator:
                                 break
 
                     if potentially_misplaced:
-                        descriptions = set(desc for _, desc in potentially_misplaced)
+                        descriptions = {desc for _, desc in potentially_misplaced}
                         issues.append(
                             ValidationIssue(
                                 rule_code=config.get("rule_code", "PEP427-053"),

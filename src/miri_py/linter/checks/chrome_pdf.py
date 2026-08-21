@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 CHROME_ENV_OVERRIDE: Final[str] = "MIRI_CHROME"
 

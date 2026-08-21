@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
-from typing import Any, Final, Optional
+from typing import Any, Final
 
 from .constants import (
     CHECK_DOCS_BASE_URL,

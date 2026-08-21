@@ -15,7 +15,7 @@ references did.
 from __future__ import annotations
 
 from importlib import import_module, resources
-from typing import Callable, Dict, Final, Optional
+from typing import Callable, Final
 
 import yaml
 

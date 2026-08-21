@@ -5,14 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+# The workflow only reads the repository; no job needs write access.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Lint and test with coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Third-party actions are pinned to commit SHAs (tag comments track
+      # the human-readable version) so a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
@@ -20,7 +26,7 @@ jobs:
         run: pipx install poetry
 
       - name: Cache Poetry virtualenv
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .venv
           key: venv-${{ runner.os }}-py3.11-${{ hashFiles('poetry.lock') }}
@@ -30,12 +36,15 @@ jobs:
           poetry config virtualenvs.in-project true
           poetry install --with dev
 
+      # Lint config lives in pyproject.toml (single source of truth);
+      # the tracked style-debt ignores are documented there.
       - name: Lint (ruff)
         run: |
           poetry run ruff format --check src/
-          poetry run ruff check --ignore E501,ANN001,ANN204,ANN003,ANN401,SIM102,F401,F821,F841,B007,E722,W293,SIM118,SIM105,SIM108,C414,ANN201,SIM101,C401 src/
+          poetry run ruff check src/
 
       # Full suite with the coverage gate — moved here from pre-commit,
-      # which now runs only fast unit tests.
+      # which now runs only fast unit tests. The mirror-integrity tests
+      # fail this job on any hand-edit of the vendored check definitions.
       - name: Test with coverage
-        run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=50 --cov-report=term --tb=short -q
+        run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q

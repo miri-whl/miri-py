@@ -8,9 +8,10 @@ invariants at load time so a corrupted or hand-edited mirror fails loudly.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from importlib import resources
-from typing import Dict, Iterator, List, Optional
+from typing import Iterator
 
 import yaml
 
@@ -19,12 +20,37 @@ from .constants import (
     EXPECTED_ACTIVE_CHECKS,
     EXPECTED_TOTAL_WEIGHT,
     PROVENANCE_FILENAME,
+    SCHEMA_FILENAME,
 )
 from .models import CheckDefinition, CheckProvenance
 
 
 class CheckRegistryError(Exception):
     """The vendored check mirror is missing, invalid, or violates invariants."""
+
+
+def _mirror_content_hash(data_dir) -> str:
+    """Recompute the provenance content hash over the vendored mirror.
+
+    Mirrors scripts/sync_checks.py exactly: sha256 over the check schema
+    text, then each definition's filename and content in sorted order.
+
+    Args:
+        data_dir: The vendored data directory (importlib resources traversable).
+
+    Returns:
+        The hex digest of the mirror content.
+    """
+    digest = hashlib.sha256()
+    digest.update((data_dir / SCHEMA_FILENAME).read_text().encode("utf-8"))
+    entries = sorted(
+        (entry for entry in data_dir.iterdir() if entry.name.endswith(".yaml")),
+        key=lambda item: item.name,
+    )
+    for entry in entries:
+        digest.update(entry.name.encode("utf-8"))
+        digest.update(entry.read_text().encode("utf-8"))
+    return digest.hexdigest()
 
 
 class CheckRegistry:
@@ -64,6 +90,20 @@ class CheckRegistry:
 
         provenance_text = (data_dir / PROVENANCE_FILENAME).read_text()
         provenance = CheckProvenance.model_validate(json.loads(provenance_text))
+
+        # The mirror is written only by scripts/sync_checks.py; any local
+        # edit breaks the recorded content hash and must fail loudly here
+        # rather than silently linting against definitions the committee
+        # never published.
+        actual_hash = _mirror_content_hash(data_dir)
+        if actual_hash != provenance.content_sha256:
+            raise CheckRegistryError(
+                "vendored check mirror does not match its provenance record "
+                f"(content sha256 {actual_hash[:12]}… != recorded "
+                f"{provenance.content_sha256[:12]}…); the mirror is written "
+                "only by scripts/sync_checks.py — re-run the sync instead of "
+                "editing data/ by hand"
+            )
 
         registry = cls(checks, provenance)
         errors = registry.verify_invariants()

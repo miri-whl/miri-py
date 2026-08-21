@@ -225,9 +225,7 @@ class TestAttestationScope:
         self, tmp_path: Path, registry: CheckRegistry, monkeypatch
     ):
         """identity.registry is queried instead of the hardcoded pypi.org."""
-        fetched = stub_fetch(
-            monkeypatch, {"pypi.acme.example/integrity/": (200, "{}")}
-        )
+        fetched = stub_fetch(monkeypatch, {"pypi.acme.example/integrity/": (200, "{}")})
         lifecycle = json.loads(json.dumps(VALID_LIFECYCLE))
         lifecycle["identity"]["registry"] = "https://pypi.acme.example/simple/"
         wheel = build_wheel(tmp_path, {LIFECYCLE_MEMBER: json.dumps(lifecycle)})

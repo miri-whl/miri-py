@@ -17,7 +17,7 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 

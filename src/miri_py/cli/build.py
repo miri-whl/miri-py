@@ -301,7 +301,7 @@ def build(
         console.print("\n[yellow]⏹️ Build cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj.get(CLI_CONTEXT_VERBOSE):
+        if ctx.obj is not None and ctx.obj.verbose:
             console.print_exception()
         else:
             console.print(f"[red]❌ Build error: {e}[/red]")

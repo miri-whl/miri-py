@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
 from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
 from .scoring import ScoringFactory
+from .scoring.base import ScoringMethod
 
 
 class LinterConfig(BaseModel):
@@ -53,7 +54,7 @@ class LinterConfig(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    def get_scoring_method(self):
+    def get_scoring_method(self) -> ScoringMethod:
         """Get configured scoring method instance.
 
         Returns:

@@ -135,3 +135,49 @@ class TestPopulationUnits:
             if check.severity.population_unit is not None
         ]
         assert len(with_population) == 15
+
+
+@pytest.mark.unit
+class TestMirrorIntegrity:
+    """The provenance content hash gates every load (CI inherits this)."""
+
+    def test_vendored_mirror_matches_provenance_hash(self):
+        """Recomputing the mirror hash reproduces the recorded value."""
+        from importlib import resources
+
+        from miri_py.linter.checks import constants as checks_constants
+        from miri_py.linter.checks.registry import _mirror_content_hash
+
+        data_dir = (
+            resources.files("miri_py.linter.checks") / checks_constants.DATA_DIR_NAME
+        )
+        registry = CheckRegistry.load()
+        assert _mirror_content_hash(data_dir) == registry.provenance.content_sha256
+
+    def test_tampered_mirror_fails_load(self, monkeypatch):
+        """A mirror whose content diverges from provenance must not load."""
+        from miri_py.linter.checks import registry as registry_module
+
+        monkeypatch.setattr(
+            registry_module, "_mirror_content_hash", lambda data_dir: "0" * 64
+        )
+        with pytest.raises(registry_module.CheckRegistryError, match="provenance"):
+            CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestEnrichedDefinitions:
+    """The re-synced mirror carries the committee's normative fields."""
+
+    def test_every_definition_carries_firing_clauses(self, registry: CheckRegistry):
+        """rationale, fires_when, remediation, and urls are populated."""
+        for check in registry:
+            assert check.rationale, check.id
+            assert check.fires_when, check.id
+            assert check.remediation, check.id
+            assert check.urls.definition.startswith("https://"), check.id
+            assert check.urls.html.startswith("https://"), check.id
+
+    def test_011_defines_four_firing_clauses(self, registry: CheckRegistry):
+        """The four MIRI-PY-011 clauses the implementation covers are normative."""
+        assert len(registry.get("MIRI-PY-011").fires_when) == 4

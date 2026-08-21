@@ -112,12 +112,13 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         class_info = {
-            "type": "class",
             "methods": {f"method_{i}": {} for i in range(12)},  # 12 methods = advanced
         }
 
-        complexity = generator._analyze_complexity(class_info)
+        complexity = generator._analyze_complexity(class_info, ApiComponentType.CLASS)
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
@@ -129,12 +130,13 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         func_info = {
-            "type": "function",
             "parameters": [f"param_{i}" for i in range(6)],  # 6 params = advanced
         }
 
-        complexity = generator._analyze_complexity(func_info)
+        complexity = generator._analyze_complexity(func_info, ApiComponentType.FUNCTION)
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")

@@ -6,11 +6,14 @@ the committee-owned check definitions (standards/python/checks/*.yaml) and their
 schema (schemas/check-v1.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
 
-Requires the `gh` CLI (authenticated) for repository access.
+Requires the `gh` CLI (authenticated) for repository access, or a local
+clone of the upstream repository via --local-repo (files are read with
+`git show <sha>:<path>`, so the working tree state is irrelevant).
 
 Usage:
     poetry run python scripts/sync_checks.py            # sync at PINNED_SHA
     poetry run python scripts/sync_checks.py --sha ...  # sync at another commit
+    poetry run python scripts/sync_checks.py --local-repo ../miri-standard
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ UPSTREAM_LIFECYCLE_SCHEMA_PATH: Final[str] = "schemas/lifecycle-v1.json"
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "f4def2903c69253abfe3f8fc4ceb2404ff5fd78e"
+PINNED_SHA: Final[str] = "13b200eb7f611d1d61d9af64dcd34273b516b7db"
 
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
@@ -47,8 +50,19 @@ SCHEMAS_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "schemas"
 PROVENANCE_FILE: Final[Path] = DATA_DIR / "PROVENANCE.json"
 
 
+# Set by main() when --local-repo is given; None means fetch via gh.
+LOCAL_REPO: Path | None = None
+
+
 def gh_api(endpoint: str) -> Any:
-    """Call the GitHub API via the authenticated gh CLI."""
+    """Call the GitHub API via the authenticated gh CLI.
+
+    Args:
+        endpoint: The API endpoint path.
+
+    Returns:
+        The decoded JSON response.
+    """
     result = subprocess.run(
         ["gh", "api", endpoint],
         capture_output=True,
@@ -59,21 +73,66 @@ def gh_api(endpoint: str) -> Any:
 
 
 def fetch_file(path: str, sha: str) -> str:
-    """Fetch one file's content from the upstream repo at the given commit."""
+    """Fetch one file's content from the upstream repo at the given commit.
+
+    Args:
+        path: Repository-relative file path.
+        sha: The upstream commit to read at.
+
+    Returns:
+        The file content.
+    """
+    if LOCAL_REPO is not None:
+        result = subprocess.run(
+            ["git", "-C", str(LOCAL_REPO), "show", f"{sha}:{path}"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout
     payload = gh_api(f"repos/{UPSTREAM_REPO}/contents/{path}?ref={sha}")
     return base64.b64decode(payload["content"]).decode("utf-8")
 
 
 def fetch_check_files(sha: str) -> dict[str, str]:
-    """Fetch every check YAML at the given commit, keyed by filename."""
-    listing = gh_api(f"repos/{UPSTREAM_REPO}/contents/{UPSTREAM_CHECKS_PATH}?ref={sha}")
-    files: dict[str, str] = {}
-    for entry in listing:
-        name = entry["name"]
-        if not name.endswith(".yaml"):
-            continue
-        files[name] = fetch_file(f"{UPSTREAM_CHECKS_PATH}/{name}", sha)
-    return files
+    """Fetch every check YAML at the given commit, keyed by filename.
+
+    Args:
+        sha: The upstream commit to read at.
+
+    Returns:
+        Mapping of definition filename to file content.
+    """
+    if LOCAL_REPO is not None:
+        listing_output = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(LOCAL_REPO),
+                "ls-tree",
+                "--name-only",
+                sha,
+                f"{UPSTREAM_CHECKS_PATH}/",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        names = [
+            Path(line).name
+            for line in listing_output.splitlines()
+            if line.endswith(".yaml")
+        ]
+    else:
+        listing = gh_api(
+            f"repos/{UPSTREAM_REPO}/contents/{UPSTREAM_CHECKS_PATH}?ref={sha}"
+        )
+        names = [
+            entry["name"] for entry in listing if entry["name"].endswith(".yaml")
+        ]
+    return {
+        name: fetch_file(f"{UPSTREAM_CHECKS_PATH}/{name}", sha) for name in names
+    }
 
 
 def validate(files: dict[str, str], schema: dict[str, Any]) -> list[str]:
@@ -152,11 +211,27 @@ def write_mirror(files: dict[str, str], schema_text: str, sha: str) -> None:
 
 
 def main() -> int:
+    """Run the sync.
+
+    Returns:
+        Process exit code: 0 on success, 1 on validation failure.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha", default=PINNED_SHA, help="upstream commit to sync at")
+    parser.add_argument(
+        "--local-repo",
+        type=Path,
+        default=None,
+        help="path to a local clone of the upstream repo; files are read "
+        "with `git show` at --sha instead of the GitHub API",
+    )
     args = parser.parse_args()
 
-    print(f"Syncing {UPSTREAM_REPO}@{args.sha[:12]} ...")
+    global LOCAL_REPO
+    LOCAL_REPO = args.local_repo
+
+    source = f"local clone {args.local_repo}" if args.local_repo else "GitHub API"
+    print(f"Syncing {UPSTREAM_REPO}@{args.sha[:12]} via {source} ...")
     schema_text = fetch_file(UPSTREAM_SCHEMA_PATH, args.sha)
     schema = json.loads(schema_text)
     files = fetch_check_files(args.sha)

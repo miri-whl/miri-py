@@ -15,7 +15,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Final, Optional
+from typing import Final
 
 from ..context import WheelContext, normalize_name
 from ..findings import CheckOutcome, SkipReason

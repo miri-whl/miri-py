@@ -17,6 +17,7 @@ from typing import Any, Final, Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.models import PackageInfo
 
 SDK_MANIFEST_SCHEMA_URL: Final[str] = (
@@ -86,7 +87,7 @@ class SdkManifest(BaseModel):
     generated_at: str = Field(default="")
     miri_version: str = Field(default=MIRI_VERSION)
     quick_reference: QuickReference = Field(default_factory=QuickReference)
-    api_index: dict[str, Any] = Field(default_factory=dict)
+    api_index: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     error_handling: dict[str, ErrorInfo] | None = Field(default=None)
     configuration: SdkConfiguration | None = Field(default=None)
 
@@ -255,7 +256,7 @@ class ManifestBuilder:
     def build_manifest(
         self,
         package_info: PackageInfo | dict[str, Any],
-        api_index: dict[str, Any],
+        api_index: dict[str, ApiIndexEntry] | dict[str, Any],
         include_complexity: bool = True,
         evidence: SourceEvidence | None = None,
     ) -> dict[str, Any]:
@@ -263,7 +264,8 @@ class ManifestBuilder:
 
         Args:
             package_info: Package information (name, version, etc.).
-            api_index: Analyzed API structure from the AST parser.
+            api_index: The generated API index; raw dicts are parsed into
+                typed entries at this boundary.
             include_complexity: Kept for caller compatibility; complexity
                 data arrives already embedded in api_index entries.
             evidence: AST-extracted source facts; without it the
@@ -278,40 +280,40 @@ class ManifestBuilder:
         else:
             pkg_dict = package_info
 
+        entries = parse_api_index(api_index)
         manifest = SdkManifest(
             sdk_version=str(pkg_dict.get("version", DEFAULT_SDK_VERSION)),
             generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            quick_reference=self._build_quick_reference(api_index),
-            api_index=api_index,
+            quick_reference=self._build_quick_reference(entries),
+            api_index=entries,
             error_handling=self._build_error_handling(evidence),
             configuration=self._build_configuration(evidence),
         )
         return manifest.model_dump(by_alias=True, exclude_none=True, mode="json")
 
-    def _build_quick_reference(self, api_index: dict[str, Any]) -> QuickReference:
+    def _build_quick_reference(
+        self, api_index: dict[str, ApiIndexEntry]
+    ) -> QuickReference:
         """Build the quick reference from the analyzed API surface.
 
         Args:
-            api_index: Analyzed API structure from the AST parser.
+            api_index: The typed API index entries.
 
         Returns:
             The quick_reference section.
         """
         class_items = [
-            (name, info)
-            for name, info in api_index.items()
-            if info.get("type") == "class"
+            (name, entry) for name, entry in api_index.items() if entry.is_class
         ]
-        class_items.sort(key=lambda item: len(item[1].get("methods", {})), reverse=True)
+        class_items.sort(key=lambda item: len(item[1].methods), reverse=True)
         primary = class_items[:PRIMARY_CLASS_COUNT]
         primary_classes = [name for name, _ in primary]
 
         key_methods: list[str] = []
-        for _class_name, class_info in primary:
-            methods = class_info.get("methods", {})
+        for _class_name, entry in primary:
             public_methods = [
                 name
-                for name in methods
+                for name in entry.methods
                 if not name.startswith("_") or name == "__init__"
             ]
             key_methods.extend(public_methods[:KEY_METHODS_PER_CLASS])
@@ -386,19 +388,18 @@ class ManifestBuilder:
             environment_variables=dict(sorted(evidence.environment_variables.items()))
         )
 
-    def _infer_package_name(self, api_index: dict[str, Any]) -> str | None:
+    def _infer_package_name(self, api_index: dict[str, ApiIndexEntry]) -> str | None:
         """Infer the package name from analyzed file paths.
 
         Args:
-            api_index: Analyzed API structure from the AST parser.
+            api_index: The typed API index entries.
 
         Returns:
             The first path component of any analyzed file, or None.
         """
-        for info in api_index.values():
-            file_path = info.get("file", "")
-            if file_path:
-                parts = file_path.split("/")
+        for entry in api_index.values():
+            if entry.file:
+                parts = entry.file.split("/")
                 if parts and parts[0]:
-                    return str(parts[0])
+                    return parts[0]
         return None

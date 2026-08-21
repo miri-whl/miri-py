@@ -157,9 +157,11 @@ enabled = true
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         # Simple function
         simple = {"parameters": [], "returns": "str"}
-        result = generator._analyze_complexity(simple)
+        result = generator._analyze_complexity(simple, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Complex function
@@ -167,7 +169,7 @@ enabled = true
             "parameters": [{"name": f"param{i}"} for i in range(5)],
             "returns": "Dict[str, List[Any]]",
         }
-        result = generator._analyze_complexity(complex_func)
+        result = generator._analyze_complexity(complex_func, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_generator_extract_example_metadata_basic(self, tmp_path):
@@ -410,9 +412,11 @@ Repository = "https://github.com/example/package"
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
+        from miri_py.core.api_index import ApiComponentType
+
         # Empty function info
         empty = {}
-        result = generator._analyze_complexity(empty)
+        result = generator._analyze_complexity(empty, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Function with many parameters
@@ -420,7 +424,7 @@ Repository = "https://github.com/example/package"
             "parameters": [{"name": f"param{i}"} for i in range(10)],
             "returns": "ComplexType[Dict[str, List[Tuple[int, str]]]]",
         }
-        result = generator._analyze_complexity(many_params)
+        result = generator._analyze_complexity(many_params, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_manifest_builder_comprehensive(self):

@@ -180,7 +180,5 @@ class TestSourceEvidence:
             api_index={},
             evidence=evidence,
         )
-        schema = json.loads(
-            open("src/miri_py/schemas/sdk-manifest-v1.json").read()
-        )
+        schema = json.loads(open("src/miri_py/schemas/sdk-manifest-v1.json").read())
         jsonschema.validate(result, schema)

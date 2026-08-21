@@ -17,7 +17,7 @@ import json
 import re
 from datetime import datetime, timezone
 from importlib import resources
-from typing import Any, Final, Optional
+from typing import Any, Final
 
 import jsonschema
 

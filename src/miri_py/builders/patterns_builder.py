@@ -1,151 +1,229 @@
-"""
-Usage patterns builder for MIRI Standard
+"""Usage patterns builder for the MIRI Standard.
 
-Builds usage-patterns.json files from extracted code patterns.
+Builds usage-patterns.json files from extracted code patterns. Learning-path
+time totals aggregate only the estimates the patterns themselves declare;
+nothing is defaulted or invented for patterns that declare none.
 """
 
+from __future__ import annotations
+
+import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Final, Mapping
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..core.api_index import ComplexityLevel
+
+USAGE_PATTERNS_SCHEMA_URL: Final[str] = (
+    "https://miri-standard.org/schemas/usage-patterns-v1.json"
+)
+USAGE_PATTERNS_VERSION: Final[str] = "1.0"
+
+DEFAULT_CATEGORY: Final[str] = "general"
+MINUTES_PER_HOUR: Final[int] = 60
+
+# Matches the leading number of a declared "NN minutes" estimate.
+_MINUTES_PATTERN: Final[re.Pattern] = re.compile(r"(\d+)\s*minute")
+
+
+class ExtractedPattern(BaseModel):
+    """The slice of one extracted pattern this builder reads.
+
+    Extractor fields the builder does not consume (code, description,
+    expected output, …) are preserved via extra="allow" and pass through
+    to the document untouched.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    id: str = Field(default="")
+    category: str = Field(default=DEFAULT_CATEGORY)
+    complexity: str = Field(default="")
+    estimated_time: str = Field(default="")
+
+
+class PatternCategory(BaseModel):
+    """One category grouping (schema definition category)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    description: str = Field(default="")
+    patterns: list[str] = Field(default_factory=list)
+
+
+class LearningPath(BaseModel):
+    """One learning progression (schema definition learning_path).
+
+    estimated_total_time is present only when at least one pattern in the
+    path declares its own estimate — totals are never invented.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    description: str = Field(default="")
+    patterns: list[str] = Field(default_factory=list)
+    estimated_total_time: str | None = Field(default=None)
+
+
+class UsagePatternsDocument(BaseModel):
+    """The full usage-patterns-v1 document.
+
+    The patterns list is boundary data from the example extractor and is
+    passed through untouched.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_url: str = Field(default=USAGE_PATTERNS_SCHEMA_URL, alias="$schema")
+    version: str = Field(default=USAGE_PATTERNS_VERSION)
+    generated_at: str = Field(default="")
+    patterns: list[ExtractedPattern] = Field(default_factory=list)
+    categories: dict[str, PatternCategory] = Field(default_factory=dict)
+    learning_paths: dict[str, LearningPath] = Field(default_factory=dict)
 
 
 class PatternsBuilder:
     """Build usage patterns from extracted code patterns."""
 
-    def __init__(self) -> None:
-        """Initialize patterns builder."""
-        pass
-
     def build_patterns(
-        self, patterns: List[Dict[str, Any]], include_complexity: bool = True
-    ) -> Dict[str, Any]:
-        """Build complete usage patterns document.
+        self,
+        patterns: list[ExtractedPattern] | list[Mapping[str, Any]],
+        include_complexity: bool = True,
+    ) -> dict[str, Any]:
+        """Build the complete usage patterns document.
 
         Args:
-            patterns: List of extracted patterns
-            include_complexity: Include complexity analysis
+            patterns: Extracted patterns; raw extractor dicts are parsed
+                into the typed slice at this boundary (unused extractor
+                fields pass through untouched).
+            include_complexity: Kept for caller compatibility; complexity
+                labels arrive already embedded in the patterns.
 
         Returns:
-            Complete usage patterns document
+            The document as a JSON-ready dict (boundary output).
         """
-        usage_patterns = {
-            "$schema": "https://miri-standard.org/schemas/usage-patterns-v1.json",
-            "version": "1.0",
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "patterns": patterns,
-            "categories": self._build_categories(patterns),
-            "learning_paths": self._build_learning_paths(patterns),
+        typed = [
+            p if isinstance(p, ExtractedPattern) else ExtractedPattern.model_validate(p)
+            for p in patterns
+        ]
+        document = UsagePatternsDocument(
+            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            patterns=typed,
+            categories=self._build_categories(typed),
+            learning_paths=self._build_learning_paths(typed),
+        )
+        return document.model_dump(by_alias=True, exclude_none=True, mode="json")
+
+    def _build_categories(
+        self, patterns: list[ExtractedPattern]
+    ) -> dict[str, PatternCategory]:
+        """Group patterns into categories by their declared category field.
+
+        Args:
+            patterns: Extracted patterns.
+
+        Returns:
+            Categories keyed by category id; patterns without a category
+            fall into the default one.
+        """
+        grouped: dict[str, list[str]] = {}
+        for pattern in patterns:
+            grouped.setdefault(pattern.category, []).append(pattern.id)
+
+        return {
+            category: PatternCategory(
+                name=category.replace("_", " ").title(),
+                description=f"Patterns for {category.replace('_', ' ')} operations",
+                patterns=pattern_ids,
+            )
+            for category, pattern_ids in grouped.items()
         }
 
-        return usage_patterns
+    def _build_learning_paths(
+        self, patterns: list[ExtractedPattern]
+    ) -> dict[str, LearningPath]:
+        """Build learning progressions from the patterns' complexity labels.
 
-    def _build_categories(self, patterns: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Build categories from patterns."""
-        categories = {}
+        Args:
+            patterns: Extracted patterns.
 
-        # Group patterns by category
-        for pattern in patterns:
-            category = pattern.get("category", "general")
+        Returns:
+            Learning paths keyed by path id; only non-empty paths appear.
+        """
+        by_complexity = {
+            level: [p for p in patterns if p.complexity == level]
+            for level in ComplexityLevel
+        }
+        beginner = by_complexity[ComplexityLevel.BEGINNER]
+        production = (
+            by_complexity[ComplexityLevel.INTERMEDIATE]
+            + by_complexity[ComplexityLevel.ADVANCED]
+        )
+        complete = beginner + production
 
-            if category not in categories:
-                categories[category] = {
-                    "name": category.replace("_", " ").title(),
-                    "description": f"Patterns for {category.replace('_', ' ')} operations",
-                    "patterns": [],
-                }
+        paths: dict[str, LearningPath] = {}
+        if beginner:
+            paths["beginner"] = LearningPath(
+                name="Beginner Path",
+                description="Essential patterns for getting started",
+                patterns=[p.id for p in beginner],
+                estimated_total_time=self._declared_total_time(beginner),
+            )
+        if complete:
+            paths["complete"] = LearningPath(
+                name="Complete Guide",
+                description="Full progression from basics to advanced usage",
+                patterns=[p.id for p in complete],
+                estimated_total_time=self._declared_total_time(complete),
+            )
+        if production:
+            paths["production"] = LearningPath(
+                name="Production Ready",
+                description="Patterns for production deployment",
+                patterns=[p.id for p in production],
+                estimated_total_time=self._declared_total_time(production),
+            )
+        return paths
 
-            categories[category]["patterns"].append(pattern["id"])
+    def _declared_total_time(self, patterns: list[ExtractedPattern]) -> str | None:
+        """Sum the time estimates the patterns themselves declare.
 
-        # Add default categories if none found
-        if not categories:
-            categories["getting_started"] = {
-                "name": "Getting Started",
-                "description": "Essential patterns for new users",
-                "patterns": [
-                    p["id"] for p in patterns if p.get("complexity") == "beginner"
-                ],
-            }
+        Patterns without a parseable "NN minutes" estimate contribute
+        nothing — no default minutes are invented for them.
 
-            categories["advanced"] = {
-                "name": "Advanced Usage",
-                "description": "Complex workflows and patterns",
-                "patterns": [
-                    p["id"] for p in patterns if p.get("complexity") == "advanced"
-                ],
-            }
+        Args:
+            patterns: The patterns of one learning path.
 
-        return categories
-
-    def _build_learning_paths(self, patterns: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Build learning paths from patterns."""
-        learning_paths = {}
-
-        # Group patterns by complexity
-        beginner_patterns = [p for p in patterns if p.get("complexity") == "beginner"]
-        intermediate_patterns = [
-            p for p in patterns if p.get("complexity") == "intermediate"
-        ]
-        advanced_patterns = [p for p in patterns if p.get("complexity") == "advanced"]
-
-        # Create beginner path
-        if beginner_patterns:
-            learning_paths["beginner"] = {
-                "name": "Beginner Path",
-                "description": "Essential patterns for getting started",
-                "patterns": [p["id"] for p in beginner_patterns],
-                "estimated_total_time": self._calculate_total_time(beginner_patterns),
-            }
-
-        # Create complete path
-        all_patterns = beginner_patterns + intermediate_patterns + advanced_patterns
-        if all_patterns:
-            learning_paths["complete"] = {
-                "name": "Complete Guide",
-                "description": "Full progression from basics to advanced usage",
-                "patterns": [p["id"] for p in all_patterns],
-                "estimated_total_time": self._calculate_total_time(all_patterns),
-            }
-
-        # Create production path (intermediate + advanced)
-        production_patterns = intermediate_patterns + advanced_patterns
-        if production_patterns:
-            learning_paths["production"] = {
-                "name": "Production Ready",
-                "description": "Patterns for production deployment",
-                "patterns": [p["id"] for p in production_patterns],
-                "estimated_total_time": self._calculate_total_time(production_patterns),
-            }
-
-        return learning_paths
-
-    def _calculate_total_time(self, patterns: List[Dict[str, Any]]) -> str:
-        """Calculate total estimated time for a set of patterns."""
+        Returns:
+            The formatted total, or None when no pattern declares one.
+        """
         total_minutes = 0
-
+        declared = False
         for pattern in patterns:
-            time_str = pattern.get("estimated_time", "5 minutes")
+            match = _MINUTES_PATTERN.search(pattern.estimated_time)
+            if match:
+                total_minutes += int(match.group(1))
+                declared = True
+        if not declared:
+            return None
+        return self._format_minutes(total_minutes)
 
-            # Extract minutes from time string
-            if "minute" in time_str:
-                try:
-                    # Extract number before "minute"
-                    import re
+    def _format_minutes(self, total_minutes: int) -> str:
+        """Format a minute total as a human-readable duration.
 
-                    match = re.search(r"(\d+)", time_str)
-                    if match:
-                        total_minutes += int(match.group(1))
-                    else:
-                        total_minutes += 5  # Default
-                except:
-                    total_minutes += 5  # Default
-            else:
-                total_minutes += 5  # Default
+        Args:
+            total_minutes: The total in minutes.
 
-        if total_minutes < 60:
+        Returns:
+            "N minutes", "H hour(s)", or "H hour(s) M minutes".
+        """
+        if total_minutes < MINUTES_PER_HOUR:
             return f"{total_minutes} minutes"
-        else:
-            hours = total_minutes // 60
-            minutes = total_minutes % 60
-            if minutes == 0:
-                return f"{hours} hour{'s' if hours > 1 else ''}"
-            else:
-                return f"{hours} hour{'s' if hours > 1 else ''} {minutes} minutes"
+        hours, minutes = divmod(total_minutes, MINUTES_PER_HOUR)
+        hours_label = f"{hours} hour{'s' if hours > 1 else ''}"
+        if minutes == 0:
+            return hours_label
+        return f"{hours_label} {minutes} minutes"

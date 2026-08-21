@@ -6,7 +6,10 @@ layers and produces comprehensive validation reports.
 
 import logging
 from pathlib import Path
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
+
+if TYPE_CHECKING:
+    from .rules.models import Rule, ValidationIssue
 
 from ..core.models import AppConfig
 from .constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME

@@ -14,7 +14,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
-from typing import Final, Optional
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 

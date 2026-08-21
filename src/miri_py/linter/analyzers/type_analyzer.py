@@ -3,7 +3,7 @@
 import ast
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List
 
 from .base import AnalysisResult, BaseAnalyzer
 

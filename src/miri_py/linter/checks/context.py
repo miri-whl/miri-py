@@ -7,6 +7,7 @@ the vendored definitions only — never on each other.
 
 from __future__ import annotations
 
+import datetime
 import email
 import email.message
 import json
@@ -14,7 +15,7 @@ import re
 import zipfile
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Final, Optional
+from typing import Any, Final
 
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
@@ -283,14 +284,12 @@ class WheelContext:
             meaningless. Zip timestamps carry no timezone; callers must
             apply tolerance.
         """
-        import datetime as _datetime
-
         if self.archive is None:
             return None
         stamps = set()
         for info in self.archive.infolist():
             try:
-                stamps.add(_datetime.datetime(*info.date_time))
+                stamps.add(datetime.datetime(*info.date_time))
             except ValueError:
                 continue
         if not stamps:

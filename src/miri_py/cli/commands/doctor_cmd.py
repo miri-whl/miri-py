@@ -16,14 +16,28 @@ from ...core.version_manager import VersionManager
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
 
+class DiagnosticCheck(BaseModel):
+    """One diagnostic finding (status glyph, observed value, guidance)."""
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    status: str = Field(default="")
+    value: str = Field(default="")
+    message: str = Field(default="")
+
+
 class DoctorPayload(BaseModel):
-    """Machine payload for `miri doctor`."""
+    """Machine payload for `miri doctor`.
+
+    Checks are grouped by diagnostic section (python_environment,
+    dependencies, …), each holding named findings.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     command: str = Field(default="doctor")
     is_healthy: bool = Field(default=False)
-    checks: Dict[str, Any] = Field(default_factory=dict)
+    checks: Dict[str, Dict[str, DiagnosticCheck]] = Field(default_factory=dict)
     issues: list[str] = Field(default_factory=list)
     fixes_applied: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
@@ -71,10 +85,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
     miri_ctx = ctx.obj
     # In JSON mode stdout is the payload channel, so any incidental Rich
     # output from the diagnostics goes to stderr instead.
-    if miri_ctx.json_output:
-        console = Console(stderr=True)
-    else:
-        console = miri_ctx.console
+    console = Console(stderr=True) if miri_ctx.json_output else miri_ctx.console
 
     if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(

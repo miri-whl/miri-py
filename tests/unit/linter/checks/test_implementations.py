@@ -328,12 +328,12 @@ class TestTwoComponentVersion:
             },
         )
         outcomes = outcome_map(wheel, registry)
-        assert (
-            outcomes["MIRI-PY-007"].status is OutcomeStatus.PASSED
-        ), outcomes["MIRI-PY-007"].violations
-        assert (
-            outcomes["MIRI-PY-012"].status is OutcomeStatus.PASSED
-        ), outcomes["MIRI-PY-012"].violations
+        assert outcomes["MIRI-PY-007"].status is OutcomeStatus.PASSED, outcomes[
+            "MIRI-PY-007"
+        ].violations
+        assert outcomes["MIRI-PY-012"].status is OutcomeStatus.PASSED, outcomes[
+            "MIRI-PY-012"
+        ].violations
 
 
 def _rewrite_member_times(
@@ -341,7 +341,9 @@ def _rewrite_member_times(
 ) -> None:
     """Rewrite a wheel so members carry explicit (non-reproducible) timestamps."""
     with zipfile.ZipFile(wheel_path) as source:
-        contents = {info.filename: source.read(info.filename) for info in source.infolist()}
+        contents = {
+            info.filename: source.read(info.filename) for info in source.infolist()
+        }
     with zipfile.ZipFile(wheel_path, "w") as target:
         for name, data in contents.items():
             info = zipfile.ZipInfo(name, date_time=times.get(name, default))
@@ -408,9 +410,7 @@ class TestBuildWindow:
                 self.PATTERNS_MEMBER: json.dumps(patterns),
             },
         )
-        _rewrite_member_times(
-            wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)}
-        )
+        _rewrite_member_times(wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)})
         outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
         assert outcome.status is OutcomeStatus.FAILED
         assert any("predates" in v.message for v in outcome.violations)
@@ -426,9 +426,7 @@ class TestBuildWindow:
                 self.PATTERNS_MEMBER: json.dumps(patterns),
             },
         )
-        _rewrite_member_times(
-            wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)}
-        )
+        _rewrite_member_times(wheel, {f"{DIST_INFO}/RECORD": (2026, 8, 18, 12, 0, 30)})
         outcome = outcome_map(wheel, registry)["MIRI-PY-011"]
         assert outcome.status is OutcomeStatus.FAILED
         assert any("postdates" in v.message for v in outcome.violations)

@@ -20,7 +20,20 @@ from ..builders.patterns_builder import PatternsBuilder
 from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
+from .api_index import (
+    ApiComponentType,
+    ApiIndexEntry,
+    ApiMethodEntry,
+    ComplexityLevel,
+    parse_api_index,
+)
 from .models import PackageInfo
+
+# Complexity heuristic thresholds (methods for classes, params for functions).
+ADVANCED_METHOD_COUNT = 10
+INTERMEDIATE_METHOD_COUNT = 5
+ADVANCED_PARAMETER_COUNT = 5
+INTERMEDIATE_PARAMETER_COUNT = 2
 
 DISCOVERY_MODULE_TEMPLATE = '''"""MIRI Standard discovery APIs (wheel-extensions spec §6.1).
 
@@ -286,7 +299,7 @@ class MetadataGenerator:
         package_info = self._get_package_info()
 
         # Analyze source files
-        api_index = {}
+        api_index: Dict[str, ApiIndexEntry] = {}
         if not self.package_dir:
             raise ValueError("Package directory not found")
         source_files = [
@@ -637,90 +650,122 @@ class MetadataGenerator:
         # Skip if in a test directory
         return "tests/" in str(file_path) or "/test/" in str(file_path)
 
+    def _first_docstring_line(self, info: Dict[str, Any]) -> str:
+        """The first line of an analyzed item's docstring.
+
+        Args:
+            info: AST analysis of a class, function, or method.
+
+        Returns:
+            The first docstring line, or "" when undocumented.
+        """
+        docstring = info.get("docstring")
+        return docstring.split("\n")[0] if docstring else ""
+
+    def _relative_source_path(self, source_file: Path) -> str:
+        """The source path as recorded in API index entries.
+
+        Args:
+            source_file: The analyzed file.
+
+        Returns:
+            The path relative to the package directory when known.
+        """
+        if self.package_dir:
+            return str(source_file.relative_to(self.package_dir))
+        return str(source_file)
+
     def _build_class_entry(
         self, class_info: Dict[str, Any], source_file: Path, include_complexity: bool
-    ) -> Dict[str, Any]:
-        """Build API index entry for a class."""
-        entry: Dict[str, Any] = {
-            "type": "class",
-            "purpose": (
-                class_info.get("docstring", "").split("\n")[0]
-                if class_info.get("docstring")
-                else ""
-            ),
-            "file": (
-                str(source_file.relative_to(self.package_dir))
-                if self.package_dir
-                else str(source_file)
-            ),
-            "methods": {},
-        }
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a class.
 
-        if include_complexity:
-            entry["complexity"] = self._analyze_complexity(class_info)
+        Args:
+            class_info: AST analysis of the class.
+            source_file: File the class was found in.
+            include_complexity: Whether to attach the complexity label.
 
-        # Add methods
+        Returns:
+            The typed entry with its public methods.
+        """
+        methods: Dict[str, ApiMethodEntry] = {}
         for method_name, method_info in class_info.get("methods", {}).items():
             if not method_name.startswith("_") or method_name in [
                 "__init__",
                 "__call__",
             ]:
-                entry["methods"][method_name] = {
-                    "purpose": (
-                        method_info.get("docstring", "").split("\n")[0]
-                        if method_info.get("docstring")
-                        else ""
-                    ),
-                    "parameters": method_info.get("parameters", []),
-                    "returns": method_info.get("return_type", "Any"),
-                }
-
-        return entry
+                methods[method_name] = ApiMethodEntry(
+                    purpose=self._first_docstring_line(method_info),
+                    parameters=method_info.get("parameters", []),
+                    returns=method_info.get("return_type") or "Any",
+                )
+        return ApiIndexEntry(
+            type=ApiComponentType.CLASS,
+            purpose=self._first_docstring_line(class_info),
+            file=self._relative_source_path(source_file),
+            methods=methods,
+            complexity=(
+                self._analyze_complexity(class_info, ApiComponentType.CLASS)
+                if include_complexity
+                else None
+            ),
+        )
 
     def _build_function_entry(
         self, func_info: Dict[str, Any], source_file: Path, include_complexity: bool
-    ) -> Dict[str, Any]:
-        """Build API index entry for a function."""
-        entry: Dict[str, Any] = {
-            "type": "function",
-            "purpose": (
-                func_info.get("docstring", "").split("\n")[0]
-                if func_info.get("docstring")
-                else ""
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a function.
+
+        Args:
+            func_info: AST analysis of the function.
+            source_file: File the function was found in.
+            include_complexity: Whether to attach the complexity label.
+
+        Returns:
+            The typed entry with parameters and return type.
+        """
+        return ApiIndexEntry(
+            type=ApiComponentType.FUNCTION,
+            purpose=self._first_docstring_line(func_info),
+            file=self._relative_source_path(source_file),
+            parameters=func_info.get("parameters", []),
+            returns=func_info.get("return_type") or "Any",
+            complexity=(
+                self._analyze_complexity(func_info, ApiComponentType.FUNCTION)
+                if include_complexity
+                else None
             ),
-            "file": (
-                str(source_file.relative_to(self.package_dir))
-                if self.package_dir
-                else str(source_file)
-            ),
-            "parameters": func_info.get("parameters", []),
-            "returns": func_info.get("return_type", "Any"),
-        }
+        )
 
-        if include_complexity:
-            entry["complexity"] = self._analyze_complexity(func_info)
+    def _analyze_complexity(
+        self, item_info: Dict[str, Any], component_type: ApiComponentType
+    ) -> ComplexityLevel:
+        """Classify a code item's complexity from its analyzed surface.
 
-        return entry
+        The component type is passed explicitly: raw AST analyses carry no
+        "type" key, so the previous key-based branch silently classified
+        every class by the function heuristic.
 
-    def _analyze_complexity(self, item_info: Dict[str, Any]) -> str:
-        """Analyze complexity of a code item."""
-        # Simple heuristic based on number of parameters and methods
-        if item_info.get("type") == "class":
+        Args:
+            item_info: AST analysis of the item.
+            component_type: Whether the item is a class or a function.
+
+        Returns:
+            The complexity label.
+        """
+        if component_type is ApiComponentType.CLASS:
             method_count = len(item_info.get("methods", {}))
-            if method_count > 10:
-                return "advanced"
-            elif method_count > 5:
-                return "intermediate"
-            else:
-                return "beginner"
-        else:
-            param_count = len(item_info.get("parameters", []))
-            if param_count > 5:
-                return "advanced"
-            elif param_count > 2:
-                return "intermediate"
-            else:
-                return "beginner"
+            if method_count > ADVANCED_METHOD_COUNT:
+                return ComplexityLevel.ADVANCED
+            if method_count > INTERMEDIATE_METHOD_COUNT:
+                return ComplexityLevel.INTERMEDIATE
+            return ComplexityLevel.BEGINNER
+        param_count = len(item_info.get("parameters", []))
+        if param_count > ADVANCED_PARAMETER_COUNT:
+            return ComplexityLevel.ADVANCED
+        if param_count > INTERMEDIATE_PARAMETER_COUNT:
+            return ComplexityLevel.INTERMEDIATE
+        return ComplexityLevel.BEGINNER
 
     def _extract_example_metadata(self, example_file: Path) -> Dict[str, Any]:
         """Extract metadata from example file docstring."""
@@ -802,17 +847,9 @@ class MetadataGenerator:
         import_name = self.package_dir.name if self.package_dir else package_name
         version = str((manifest or {}).get("sdk_version", "unknown"))
 
-        api_index = (manifest or {}).get("api_index", {})
-        num_classes = sum(
-            1
-            for item in api_index.values()
-            if isinstance(item, dict) and item.get("type") == "class"
-        )
-        num_functions = sum(
-            1
-            for item in api_index.values()
-            if isinstance(item, dict) and item.get("type") == "function"
-        )
+        api_entries = parse_api_index((manifest or {}).get("api_index", {}))
+        num_classes = sum(1 for entry in api_entries.values() if entry.is_class)
+        num_functions = sum(1 for entry in api_entries.values() if entry.is_function)
         num_patterns = len((patterns or {}).get("patterns", []))
         num_examples = len((examples or {}).get("examples", []))
 

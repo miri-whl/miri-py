@@ -45,9 +45,7 @@ class TestApiGraphBuilder:
         """Annotated return types naming package classes create edges."""
         result = self.builder.build_graph(
             classes={
-                "Client": _class(
-                    methods={"clone": {"return_type": "Client"}}
-                ),
+                "Client": _class(methods={"clone": {"return_type": "Client"}}),
                 "Session": _class(
                     methods={
                         "client": {"return_type": "Client"},
@@ -91,7 +89,5 @@ class TestApiGraphBuilder:
             },
             functions={"build": {"return_type": "Child"}},
         )
-        schema = json.loads(
-            open("src/miri_py/schemas/api-graph-v1.json").read()
-        )
+        schema = json.loads(open("src/miri_py/schemas/api-graph-v1.json").read())
         jsonschema.validate(result, schema)

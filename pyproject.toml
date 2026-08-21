@@ -233,6 +233,15 @@ ignore = [
     "S106",    # possible hardcoded password (FastAPI bearer token type)
     "S110",    # try-except-pass (acceptable in robust metadata parsing)
     "S112",    # try-except-continue (we use this pattern in parsers)
+    # ── Tracked style debt (burn down; do NOT add new violations) ──
+    # Previously hidden by a 19-class CI-only ignore list; the dangerous
+    # classes (F821, F401, E722, F841, B007) are now clean and enforced.
+    "E501",    # line-too-long: 124 legacy occurrences
+    "ANN001",  # missing arg annotations: legacy CLI/linter code
+    "ANN003",  # missing **kwargs annotations
+    "ANN204",  # missing __init__ return annotations
+    "ANN401",  # typing.Any in signatures: legacy boundaries
+    "SIM102",  # collapsible-if: legacy validator code
 ]
 exclude = [
     ".git",
@@ -245,6 +254,10 @@ exclude = [
     "test_*.py",
     "*_test.py",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Package __init__ files re-export their public API.
+"__init__.py" = ["F401"]
 
 [tool.ruff.format]
 quote-style = "double"

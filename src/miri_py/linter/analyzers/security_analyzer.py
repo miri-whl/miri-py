@@ -178,7 +178,7 @@ class SecurityAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["bandit", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False
 
 
@@ -423,7 +423,7 @@ class ComplexityAnalyzer(BaseAnalyzer):
             if result.stdout:
                 try:
                     cc_data = json.loads(result.stdout)
-                    for file_path, functions in cc_data.items():
+                    for _file_path, functions in cc_data.items():
                         for func in functions:
                             complexity = func.get("complexity", 1)
                             complexities.append(complexity)

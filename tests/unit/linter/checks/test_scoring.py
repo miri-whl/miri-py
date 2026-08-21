@@ -302,9 +302,7 @@ class TestSectionScores:
         for index, check in enumerate(registry.active()):
             if index % 3 == 0:
                 outcomes.append(
-                    CheckOutcome.failed(
-                        check, [Violation.for_check(check, "broken")]
-                    )
+                    CheckOutcome.failed(check, [Violation.for_check(check, "broken")])
                 )
             elif index % 3 == 1:
                 outcomes.append(
@@ -318,9 +316,7 @@ class TestSectionScores:
         assert sum(section.failed for section in sections) == 14
         assert sum(section.skipped for section in sections) == 13
 
-    def test_condition_not_applicable_counts_as_earned(
-        self, registry: CheckRegistry
-    ):
+    def test_condition_not_applicable_counts_as_earned(self, registry: CheckRegistry):
         """A non-forfeiting skip earns its category the full weight."""
         active = registry.active()
         outcomes = [CheckOutcome.passed(check) for check in active[1:]]

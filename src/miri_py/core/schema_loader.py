@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 try:
-    import jsonschema  # type: ignore
     from jsonschema import Draft7Validator
 
     HAS_JSONSCHEMA = True

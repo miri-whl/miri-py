@@ -4,6 +4,7 @@ Coordinates the execution of validation rules and collects results
 into structured validation issues.
 """
 
+import contextlib
 import importlib
 import logging
 from pathlib import Path
@@ -242,11 +243,9 @@ class RuleExecutor:
         # Format message with context
         message = issue_data.get("message", rule.short_message)
         if "context" in issue_data:
-            try:
+            # If formatting fails, the original message stands.
+            with contextlib.suppress(KeyError, ValueError):
                 message = message.format(**issue_data["context"])
-            except (KeyError, ValueError):
-                # If formatting fails, use original message
-                pass
 
         return ValidationIssue(
             rule_code=rule.code,

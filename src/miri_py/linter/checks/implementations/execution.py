@@ -14,7 +14,6 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from ..constants import FILE_EXT_PY
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition

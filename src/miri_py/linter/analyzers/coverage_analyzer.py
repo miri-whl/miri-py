@@ -3,7 +3,7 @@
 import json
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import List
 
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -301,5 +301,5 @@ class CoverageAnalyzer(BaseAnalyzer):
         try:
             result = self.run_command(["pytest", "--version"], timeout=10)
             return result.returncode == 0
-        except:
+        except Exception:
             return False

@@ -45,7 +45,11 @@ class TestManifestBuilder:
 
     def test_infer_package_name_from_api(self):
         """Test inferring package name from API index."""
-        api_index = {"TestClass": {"file": "test_package/module.py"}}
+        from miri_py.core.api_index import parse_api_index
+
+        api_index = parse_api_index(
+            {"TestClass": {"type": "class", "file": "test_package/module.py"}}
+        )
 
         result = self.builder._infer_package_name(api_index)
 
@@ -53,7 +57,9 @@ class TestManifestBuilder:
 
     def test_infer_package_name_no_files(self):
         """Test inferring package name when no files in API index."""
-        api_index = {"TestClass": {}}
+        from miri_py.core.api_index import parse_api_index
+
+        api_index = parse_api_index({"TestClass": {"type": "class"}})
 
         result = self.builder._infer_package_name(api_index)
 

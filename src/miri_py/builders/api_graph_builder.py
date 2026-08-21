@@ -11,11 +11,40 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field
 
 API_GRAPH_VERSION: Final[str] = "1.0"
+
+
+class AnalyzedMethod(BaseModel):
+    """The slice of one method's AST analysis the graph consumes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    return_type: str | None = Field(default=None)
+
+
+class AnalyzedClass(BaseModel):
+    """The slice of one class's AST analysis the graph consumes.
+
+    Extra analyzer keys (docstring, line numbers, …) are ignored; the
+    graph only reads declared bases and method return types.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    bases: list[str] = Field(default_factory=list)
+    methods: dict[str, AnalyzedMethod] = Field(default_factory=dict)
+
+
+class AnalyzedFunction(BaseModel):
+    """The slice of one function's AST analysis the graph consumes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    return_type: str | None = Field(default=None)
 
 
 class NodeType(StrEnum):
@@ -78,27 +107,36 @@ class ApiGraphBuilder:
 
     def build_graph(
         self,
-        classes: dict[str, dict[str, Any]],
-        functions: dict[str, dict[str, Any]],
+        classes: Mapping[str, AnalyzedClass | dict[str, Any]],
+        functions: Mapping[str, AnalyzedFunction | dict[str, Any]],
     ) -> dict[str, Any]:
         """Build the complete API graph document.
 
         Args:
-            classes: AST class analyses keyed by class name (each carrying
-                `bases` and `methods` with `return_type`).
-            functions: AST function analyses keyed by function name (each
-                carrying `return_type`).
+            classes: AST class analyses keyed by class name; raw analyzer
+                dicts are parsed into the typed slice at this boundary.
+            functions: AST function analyses keyed by function name.
 
         Returns:
             The graph as a JSON-ready dict (boundary output).
         """
+        typed_classes = {
+            name: AnalyzedClass.model_validate(value) for name, value in classes.items()
+        }
+        typed_functions = {
+            name: AnalyzedFunction.model_validate(value)
+            for name, value in functions.items()
+        }
+
         nodes: dict[str, GraphNode] = {}
-        for class_name in classes:
+        for class_name in typed_classes:
             nodes[class_name] = GraphNode(type=NodeType.CLASS)
-        for function_name in functions:
+        for function_name in typed_functions:
             nodes[function_name] = GraphNode(type=NodeType.FUNCTION)
 
-        edges = self._extends_edges(classes) + self._returns_edges(classes, functions)
+        edges = self._extends_edges(typed_classes) + self._returns_edges(
+            typed_classes, typed_functions
+        )
 
         graph = ApiGraph(
             generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -107,21 +145,21 @@ class ApiGraphBuilder:
         )
         return graph.model_dump(by_alias=True, exclude_none=True, mode="json")
 
-    def _extends_edges(self, classes: dict[str, dict[str, Any]]) -> list[GraphEdge]:
+    def _extends_edges(self, classes: dict[str, AnalyzedClass]) -> list[GraphEdge]:
         """Inheritance edges between classes of this package.
 
         Bases outside the package (e.g. pydantic.BaseModel) are not graph
         nodes and therefore produce no edge.
 
         Args:
-            classes: AST class analyses keyed by class name.
+            classes: Typed class analyses keyed by class name.
 
         Returns:
             One `extends` edge per declared in-package base.
         """
         edges: list[GraphEdge] = []
-        for class_name, class_info in sorted(classes.items()):
-            for base in class_info.get("bases", []):
+        for class_name, analyzed in sorted(classes.items()):
+            for base in analyzed.bases:
                 if base in classes and base != class_name:
                     edges.append(
                         GraphEdge(
@@ -134,8 +172,8 @@ class ApiGraphBuilder:
 
     def _returns_edges(
         self,
-        classes: dict[str, dict[str, Any]],
-        functions: dict[str, dict[str, Any]],
+        classes: dict[str, AnalyzedClass],
+        functions: dict[str, AnalyzedFunction],
     ) -> list[GraphEdge]:
         """Edges for annotated return types naming a package class.
 
@@ -144,30 +182,30 @@ class ApiGraphBuilder:
         overstate what the source declares.
 
         Args:
-            classes: AST class analyses keyed by class name.
-            functions: AST function analyses keyed by function name.
+            classes: Typed class analyses keyed by class name.
+            functions: Typed function analyses keyed by function name.
 
         Returns:
             `returns` edges from functions and classes to package classes;
             class-level edges aggregate the returning methods.
         """
         edges: list[GraphEdge] = []
-        for function_name, function_info in sorted(functions.items()):
-            returned = function_info.get("return_type")
-            if returned in classes:
+        for function_name, analyzed in sorted(functions.items()):
+            if analyzed.return_type in classes:
                 edges.append(
                     GraphEdge(
                         source=function_name,
-                        to=str(returned),
+                        to=str(analyzed.return_type),
                         relationship=EdgeRelationship.RETURNS,
                     )
                 )
-        for class_name, class_info in sorted(classes.items()):
+        for class_name, analyzed in sorted(classes.items()):
             returning_methods: dict[str, list[str]] = {}
-            for method_name, method_info in class_info.get("methods", {}).items():
-                returned = method_info.get("return_type")
-                if returned in classes and returned != class_name:
-                    returning_methods.setdefault(str(returned), []).append(method_name)
+            for method_name, method in analyzed.methods.items():
+                if method.return_type in classes and method.return_type != class_name:
+                    returning_methods.setdefault(str(method.return_type), []).append(
+                        method_name
+                    )
             for target, methods in sorted(returning_methods.items()):
                 edges.append(
                     GraphEdge(
