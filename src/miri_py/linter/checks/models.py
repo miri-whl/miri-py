@@ -1,4 +1,4 @@
-"""Typed models for the committee-owned MIRI Standard check definitions.
+"""Typed models for the canonical MIRI Standard check definitions.
 
 These model the check-v1.json schema. The definitions themselves are vendored
 verbatim under data/ by scripts/sync_checks.py and MUST NOT be edited locally:
@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class Severity(str, Enum):
-    """Committee-assigned severity of one violation of a check."""
+    """Standard-assigned severity of one violation of a check."""
 
     LOW = "LOW"
     MINOR = "MINOR"
@@ -59,7 +59,7 @@ class CheckStatus(str, Enum):
 class Requirement(str, Enum):
     """Operating capability a check needs beyond the target's baseline mode.
 
-    Committee-assigned in the definitions. A linter lacking a listed
+    Standard-assigned in the definitions. A linter lacking a listed
     capability MUST skip the check (forfeited, reported) with the fixed
     reason; a linter satisfying them MUST NOT skip. Absent/empty means the
     check is computable from the artifact alone.
@@ -74,9 +74,9 @@ class SeveritySpec(BaseModel):
     """Severity block of a check definition.
 
     Attributes:
-        default: Committee-assigned severity of each violation of the check.
+        default: Standard-assigned severity of each violation of the check.
         violation_unit: What counts as ONE violation (the countable unit).
-        population_unit: Committee-defined countable population for
+        population_unit: Standard-defined countable population for
             per-instance checks; None for per-artifact singletons.
     """
 
@@ -84,7 +84,7 @@ class SeveritySpec(BaseModel):
 
     default: Severity
     violation_unit: str
-    # Committee-defined countable population for per-instance checks (e.g.
+    # Standard-defined countable population for per-instance checks (e.g.
     # "all example files listed in AGENT_EXAMPLES.json" for MIRI-PY-015).
     # When present, a conforming report MUST carry `population` for the
     # check's outcome; when absent, it MUST be omitted — denominators are
@@ -126,10 +126,10 @@ class CheckUrls(BaseModel):
     """Canonical locations of a check definition.
 
     Embedded in the definition so linter reports can link both the
-    committee-owned YAML and the published HTML page without deriving them.
+    canonical YAML and the published HTML page without deriving them.
 
     Attributes:
-        definition: The committee-owned YAML definition on GitHub.
+        definition: The canonical YAML definition on GitHub.
         html: The published HTML page for the check.
     """
 
@@ -140,7 +140,7 @@ class CheckUrls(BaseModel):
 
 
 class CheckDefinition(BaseModel):
-    """One committee-owned check definition (check-v1.json).
+    """One canonical check definition (check-v1.json).
 
     Attributes:
         id: Stable check ID (MIRI-PY-NNN); never renumbered.
@@ -154,10 +154,10 @@ class CheckDefinition(BaseModel):
         weight: Conformance points (all active weights sum to 100).
         conditional: Whether an absent trigger scores full weight.
         requirements: Capabilities needed beyond static analysis.
-        severity: Committee severity, violation unit, population unit.
+        severity: Standard severity, violation unit, population unit.
         short_description: One-line statement of what is verified.
         long_description: Rationale and full definition.
-        rationale: Why the committee considers the check load-bearing.
+        rationale: Why the standard considers the check load-bearing.
         fires_when: Concrete trigger conditions a conforming linter raises
             this check for — the normative firing clauses.
         remediation: Ordered steps to resolve violations.

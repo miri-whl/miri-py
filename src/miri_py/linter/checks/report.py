@@ -6,7 +6,7 @@ declaration (no naked scores), and the provenance that makes the numbers
 reproducible (checklist version + pinned checks commit).
 
 Population rules per the count-normalization response: ``population`` appears
-only when the outcome carries one (committee-defined ``population_unit``
+only when the outcome carries one (standard-defined ``population_unit``
 denominators; never invented), and ``violation_density`` is derived, never an
 input to any score.
 """

@@ -3,7 +3,7 @@
 These run wheel code in a child process (NOT a security boundary; see
 subprocess_runner) and therefore execute only
 when the run has the ``execution`` capability; otherwise the runner skips
-them with ``execution_disabled`` per the committee's requirements field.
+them with ``execution_disabled`` per the standard's requirements field.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def check_examples_runnable(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -141,7 +141,7 @@ def check_runtime_warnings(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -231,7 +231,7 @@ def check_discovery_apis(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -361,7 +361,7 @@ def check_graceful_degradation(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

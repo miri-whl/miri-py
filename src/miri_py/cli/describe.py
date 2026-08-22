@@ -32,13 +32,13 @@ DEPRECATED_COMMANDS: Final[dict[str, str]] = {
 # once the vendored cli-describe-v1 schema declares the fields (it is
 # additionalProperties:false today) — feature-detected at build time so
 # the upstream schema change lights them up with no code change here.
-DANGEROUS_FLAGS: Final[frozenset] = frozenset({"--execute"})
+DESTRUCTIVE_FLAGS: Final[frozenset] = frozenset({"--execute"})
 MUTATING_FLAGS: Final[frozenset] = frozenset({"--fix-auto"})
 MUTATING_COMMANDS: Final[frozenset] = frozenset(
     {"init", "generate", "build", "upgrade-metadata"}
 )
-FIELD_DANGER: Final[str] = "danger"
-FIELD_MUTATES: Final[str] = "mutates"
+FIELD_DESTRUCTIVE: Final[str] = "destructive"
+FIELD_MUTATING: Final[str] = "mutating"
 
 
 class FlagLifecycle(BaseModel):
@@ -54,24 +54,24 @@ class DescribeFlag(BaseModel):
     """One flag of a described command (schema definition flag).
 
     Attributes:
-        danger: The flag runs artifact code with the caller's privileges.
-        mutates: The flag makes the command modify project files.
+        destructive: The flag runs artifact code with the caller's privileges.
+        mutating: The flag makes the command modify project files.
     """
 
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(default="")
     description: str = Field(default="")
-    danger: bool = Field(default=False)
-    mutates: bool = Field(default=False)
+    destructive: bool = Field(default=False)
+    mutating: bool = Field(default=False)
 
 
 class DescribeCommand(BaseModel):
     """One command of the described surface (schema definition command).
 
     Attributes:
-        danger: Some flag of the command runs artifact code.
-        mutates: The command's primary action writes project files.
+        destructive: Some flag of the command runs artifact code.
+        mutating: The command's primary action writes project files.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -80,8 +80,8 @@ class DescribeCommand(BaseModel):
     description: str = Field(default="")
     flags: list[DescribeFlag] = Field(default_factory=list)
     lifecycle: FlagLifecycle | None = Field(default=None)
-    danger: bool = Field(default=False)
-    mutates: bool = Field(default=False)
+    destructive: bool = Field(default=False)
+    mutating: bool = Field(default=False)
 
 
 class DescribeIdentity(BaseModel):
@@ -147,15 +147,15 @@ def _command_flags(command: click.Command) -> list[DescribeFlag]:
             DescribeFlag(
                 name=name,
                 description=(parameter.help or ""),
-                danger=name in DANGEROUS_FLAGS,
-                mutates=name in MUTATING_FLAGS,
+                destructive=name in DESTRUCTIVE_FLAGS,
+                mutating=name in MUTATING_FLAGS,
             )
         )
     return flags
 
 
 def _schema_declares_safety_fields() -> bool:
-    """Whether the vendored cli-describe-v1 schema declares danger/mutates.
+    """Whether the vendored cli-describe-v1 schema declares destructive/mutating.
 
     Returns:
         True once the upstream schema's flag definition carries the
@@ -174,12 +174,29 @@ def _schema_declares_safety_fields() -> bool:
         )
     except (OSError, ValueError):
         return False
-    flag_properties = schema.get("$defs", {}).get("flag", {}).get("properties", {})
-    return FIELD_DANGER in flag_properties
+    return _declares_safety_fields(schema)
+
+
+def _declares_safety_fields(schema: dict) -> bool:
+    """Whether a cli-describe schema declares the destructive field on flags.
+
+    Draft-07 spells the definition block ``definitions``; newer drafts
+    use ``$defs``. Both are read — reading only ``$defs`` left the
+    detector dead against the real Draft-07 schema (round-4, CLI Author).
+
+    Args:
+        schema: The parsed cli-describe-v1 schema document.
+
+    Returns:
+        True when the flag definition declares the destructive field.
+    """
+    definitions = schema.get("definitions", {}) or schema.get("$defs", {})
+    flag_properties = definitions.get("flag", {}).get("properties", {})
+    return FIELD_DESTRUCTIVE in flag_properties
 
 
 def _strip_safety_fields(document: dict) -> dict:
-    """Remove danger/mutates from a document the schema cannot accept.
+    """Remove destructive/mutating from a document the schema cannot accept.
 
     Args:
         document: The dumped cli-describe-v1 document.
@@ -189,11 +206,11 @@ def _strip_safety_fields(document: dict) -> dict:
         command and flag entry.
     """
     for command in document.get("commands", []):
-        command.pop(FIELD_DANGER, None)
-        command.pop(FIELD_MUTATES, None)
+        command.pop(FIELD_DESTRUCTIVE, None)
+        command.pop(FIELD_MUTATING, None)
         for flag in command.get("flags", []):
-            flag.pop(FIELD_DANGER, None)
-            flag.pop(FIELD_MUTATES, None)
+            flag.pop(FIELD_DESTRUCTIVE, None)
+            flag.pop(FIELD_MUTATING, None)
     return document
 
 
@@ -226,8 +243,8 @@ def build_describe_document(group: click.Group) -> dict:
                 description=command.get_short_help_str(limit=120),
                 flags=flags,
                 lifecycle=lifecycle,
-                danger=any(flag.danger for flag in flags),
-                mutates=name in MUTATING_COMMANDS,
+                destructive=any(flag.destructive for flag in flags),
+                mutating=name in MUTATING_COMMANDS,
             )
         )
 

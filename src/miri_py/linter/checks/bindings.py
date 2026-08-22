@@ -1,6 +1,6 @@
 """Loader for the check-implementation bindings (bindings.yaml).
 
-The committee's check definitions are vendored verbatim and cannot carry
+The standard's check definitions are vendored verbatim and cannot carry
 implementation details (their schema forbids extra keys, and the mirror is
 content-hashed). The binding between a check ID and the callable implementing
 it is therefore miri-py's own data, declared in ``bindings.yaml`` next to this

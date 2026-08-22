@@ -46,7 +46,7 @@ def check_no_silent_removals(
 
     Args:
         context: The wheel under analysis (must carry ``previous_wheel``).
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -94,7 +94,7 @@ def check_grace_period(
     Args:
         context: The wheel under analysis (must carry a two-deep
             ``previous_wheel`` chain).
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

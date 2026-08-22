@@ -62,8 +62,8 @@ class TestCheckLookup:
         assert check.weight == 3
         assert check.status is CheckStatus.ACTIVE
 
-    def test_committee_severity_is_authoritative(self, registry: CheckRegistry):
-        """Severity and violation unit come from the committee definition."""
+    def test_standard_severity_is_authoritative(self, registry: CheckRegistry):
+        """Severity and violation unit come from the standard definition."""
         # The Wheel A/B worked example depends on exactly this assignment:
         # MIRI-PY-015 is MEDIUM per failing example.
         check = registry.get("MIRI-PY-015")
@@ -114,10 +114,10 @@ class TestSeverityNumeric:
 
 @pytest.mark.unit
 class TestPopulationUnits:
-    """Committee-defined population denominators (count-normalization response §2)."""
+    """Standard-defined population denominators (count-normalization response §2)."""
 
     def test_examples_check_defines_population_unit(self, registry: CheckRegistry):
-        """MIRI-PY-015's denominator is the committee's, not ours."""
+        """MIRI-PY-015's denominator is the standard's, not ours."""
         spec = registry.get("MIRI-PY-015").severity
         assert spec.population_unit is not None
         assert "AGENT_EXAMPLES.json" in spec.population_unit
@@ -167,7 +167,7 @@ class TestMirrorIntegrity:
 
 @pytest.mark.unit
 class TestEnrichedDefinitions:
-    """The re-synced mirror carries the committee's normative fields."""
+    """The re-synced mirror carries the standard's normative fields."""
 
     def test_every_definition_carries_firing_clauses(self, registry: CheckRegistry):
         """rationale, fires_when, remediation, and urls are populated."""

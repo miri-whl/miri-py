@@ -268,7 +268,7 @@ class TestRequirementsDrivenSkips:
         )
 
     def test_static_checks_carry_no_requirements(self, registry: CheckRegistry):
-        """The committee's static/dynamic split matches our implementations."""
+        """The standard's static/dynamic split matches our implementations."""
         for check_id in ("MIRI-PY-001", "MIRI-PY-013", "MIRI-PY-021"):
             assert registry.get(check_id).requirements == []
         assert len(registry.get("MIRI-PY-030").requirements) == 1
@@ -352,7 +352,7 @@ def _rewrite_member_times(
 
 @pytest.mark.unit
 class TestBuildWindow:
-    """MIRI-PY-011's four committee firing clauses."""
+    """MIRI-PY-011's four standard firing clauses."""
 
     MANIFEST_MEMBER = "example_pkg/agent-metadata/sdk-manifest.json"
     PATTERNS_MEMBER = "example_pkg/agent-metadata/usage-patterns.json"
@@ -399,7 +399,7 @@ class TestBuildWindow:
     def test_stale_metadata_predating_build_fires(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """Clause 2: the committee's own example — metadata three weeks older
+        """Clause 2: the standard's own example — metadata three weeks older
         than the build — must fail."""
         manifest = dict(VALID_MANIFEST, generated_at="2026-07-28T12:00:00Z")
         patterns = dict(VALID_PATTERNS, generated_at="2026-07-28T12:00:00Z")

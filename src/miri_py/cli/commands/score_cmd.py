@@ -298,7 +298,7 @@ def score(
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
 
-    Runs all 40 committee-defined checks (MIRI-PY-001…040) and reports the
+    Runs all 40 standard-defined checks (MIRI-PY-001…040) and reports the
     two scores: Conformance (additive checklist weights, MUST-gated,
     Gold/Silver/Bronze) and Health (severity-graded violations under a
     versioned profile). Checks needing capabilities this run lacks are

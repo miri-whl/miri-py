@@ -25,7 +25,7 @@ def check_agent_metadata_present(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -42,7 +42,7 @@ def check_sdk_manifest(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -57,7 +57,7 @@ def check_usage_patterns(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -77,14 +77,14 @@ def check_migration_guide(
     document is present it must validate, its to_version must equal the wheel
     version, and its from_version must name a published prior release line.
 
-    Without the network capability the committee's offline fallback applies
+    Without the network capability the standard's offline fallback applies
     (check-requirements response §2): an absent guide is condition-not-
     applicable and a present one is schema-validated; the registry is never
     contacted.
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -184,7 +184,7 @@ def check_api_graph(context: WheelContext, definition: CheckDefinition) -> Check
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (absent counts as a pass for this SHOULD check).
@@ -199,7 +199,7 @@ def check_version_coherence(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -235,7 +235,7 @@ def check_json_hygiene(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -267,7 +267,7 @@ def check_build_time_generation(
 ) -> CheckOutcome:
     """MIRI-PY-011: generated_at timestamps sit within the build window.
 
-    Implements all four committee firing clauses: generated_at absent or
+    Implements all four standard firing clauses: generated_at absent or
     unparsable in any metadata document; generated_at predating the build
     beyond tolerance (stale metadata copied into a fresh build); the stamps
     across files spreading wider than one build run's tolerance; and
@@ -277,7 +277,7 @@ def check_build_time_generation(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

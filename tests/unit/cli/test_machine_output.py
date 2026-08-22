@@ -104,3 +104,51 @@ class TestErrorEnvelope:
         # "Invalid package path" guidance must not precede or follow it.
         parse_payload(result.stdout)
         assert "Invalid package path" not in result.stdout
+
+
+class TestParseErrorEnvelope:
+    """MIRI-CLI-013, the parse half (round-4): argument-parse failures
+    must route through the envelope, not Click's standalone prose."""
+
+    def _run_main(self, argv, monkeypatch, capsys):
+        """Invoke the real entry point with a patched argv."""
+        import sys as sys_module
+
+        from miri_py.cli.main import main
+
+        monkeypatch.setattr(sys_module, "argv", ["miri", *argv])
+        with pytest.raises(SystemExit) as excinfo:
+            main()
+        out, err = capsys.readouterr()
+        code = excinfo.value.code
+        return (0 if code is None else code), out, err
+
+    def test_unknown_flag_json_gets_envelope(self, monkeypatch, capsys):
+        """`miri --json score --bogus` emits USAGE_ERROR on stdout, exit 2."""
+        code, out, err = self._run_main(
+            ["--json", "score", "--bogus-flag"], monkeypatch, capsys
+        )
+        assert code == 2
+        payload = json.loads(out)
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "USAGE_ERROR"
+        assert "No such option" in payload["error"]["message"]
+
+    def test_missing_argument_json_gets_envelope(self, monkeypatch, capsys):
+        """A missing required argument is a usage error in the envelope."""
+        code, out, err = self._run_main(["--json", "score"], monkeypatch, capsys)
+        assert code == 2
+        assert json.loads(out)["error"]["code"] == "USAGE_ERROR"
+
+    def test_unknown_flag_human_stays_prose(self, monkeypatch, capsys):
+        """Without --json the failure stays human prose on stderr."""
+        code, out, err = self._run_main(["score", "--bogus-flag"], monkeypatch, capsys)
+        assert code == 2
+        assert out == ""
+        assert "No such option" in err
+
+    def test_help_still_exits_zero(self, monkeypatch, capsys):
+        """Non-standalone mode must not break --help."""
+        code, out, err = self._run_main(["--help"], monkeypatch, capsys)
+        assert code == 0
+        assert "Usage" in out or "MIRI" in out

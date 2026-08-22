@@ -114,7 +114,7 @@ DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
 DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
 FILE_EXT_PY: Final[str] = ".py"
 
-# Build-time generation (MIRI-PY-011): the committee-defined 24-hour
+# Build-time generation (MIRI-PY-011): the standard-defined 24-hour
 # build-window tolerance (MIRI-PY-011.yaml fires_when) — the vendored
 # check definition is the authority, never a local choice.
 FIELD_GENERATED_AT: Final[str] = "generated_at"
@@ -145,7 +145,7 @@ SECTION_TIER_CRITICAL: Final[str] = "critical"
 
 # Docs-site URL convention for per-check deep explanations. The page names
 # derive from the stable check IDs (lowercased), so links never go stale as
-# long as the convention holds; a committee-declared canonical field in the
+# long as the convention holds; a standard-declared canonical field in the
 # checklist metadata is the intended long-term source (upstream ask pending).
 CHECK_DOCS_BASE_URL: Final[str] = "https://miri-whl.github.io/checks/python/"
 CHECK_DOCS_PAGE_SUFFIX: Final[str] = ".html"

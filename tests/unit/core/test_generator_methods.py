@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from miri_py.core.generator import MetadataGenerator
 
 
@@ -284,3 +286,74 @@ description = "A test package"
                 # All operations should fail but return False
                 assert result["sdk-manifest.json"] == False
                 assert result["usage-patterns.json"] == False
+
+
+class TestPackageDirectoryResolution:
+    """Round-4 S3-7: build metadata must not defeat package discovery."""
+
+    def _project(self, tmp_path):
+        """A src-layout project with an egg-info sibling (post-build state)."""
+        project = tmp_path / "demo"
+        (project / "src" / "demopkg").mkdir(parents=True)
+        (project / "src" / "demopkg" / "__init__.py").write_text("")
+        (project / "src" / "demopkg.egg-info").mkdir()
+        (project / "pyproject.toml").write_text('[project]\nname="demopkg"\n')
+        return project
+
+    def test_egg_info_does_not_defeat_src_layout(self, tmp_path):
+        """src/<pkg>.egg-info must not push metadata to src/agent-metadata."""
+        project = self._project(tmp_path)
+        generator = MetadataGenerator(project_path=project)
+        assert generator.package_dir == project / "src" / "demopkg"
+        assert generator.output_dir == (project / "src" / "demopkg" / "agent-metadata")
+
+    def test_src_itself_is_never_the_package(self, tmp_path):
+        """With no importable package under src/, resolution fails loudly."""
+        project = tmp_path / "empty"
+        (project / "src" / "notapkg.egg-info").mkdir(parents=True)
+        with pytest.raises(ValueError, match="package directory"):
+            MetadataGenerator(project_path=project)
+
+    def test_string_output_dir_is_coerced(self, tmp_path):
+        """Round-4 S3-6: a str output_dir must not crash path joins."""
+        project = self._project(tmp_path)
+        generator = MetadataGenerator(
+            project_path=project, output_dir=str(tmp_path / "out")
+        )
+        assert generator.output_dir / "x.json" == tmp_path / "out" / "x.json"
+
+
+class TestMigrationGuidePreservation:
+    """Round-4 S3-8: regen preserves the guide but refreshes its stamp."""
+
+    def test_hand_authored_guide_survives_regeneration(self, tmp_path):
+        project = tmp_path / "demo"
+        package = project / "src" / "demopkg"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text('"""Demo."""\n')
+        (package / "core.py").write_text(
+            '"""Core."""\n\n\ndef fn() -> int:\n    """Answer.\n\n'
+            '    Returns:\n        The answer.\n    """\n    return 1\n'
+        )
+        (project / "pyproject.toml").write_text(
+            '[project]\nname="demopkg"\nversion="1.0.0"\n'
+        )
+        metadata_dir = package / "agent-metadata"
+        metadata_dir.mkdir()
+        guide_path = metadata_dir / "migration-guide.json"
+        guide_path.write_text(
+            json.dumps(
+                {
+                    "generated_at": "2020-01-01T00:00:00+00:00",
+                    "hand_authored_note": "keep me",
+                }
+            )
+        )
+
+        generator = MetadataGenerator(project_path=project, force=True)
+        results = generator.generate_all_metadata()
+
+        assert results["migration-guide.json"] is True
+        refreshed = json.loads(guide_path.read_text())
+        assert refreshed["hand_authored_note"] == "keep me"
+        assert refreshed["generated_at"] != "2020-01-01T00:00:00+00:00"

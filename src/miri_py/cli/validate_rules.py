@@ -60,7 +60,7 @@ def validate_rules(
         miri validate-rules --schema-version
 
     Note: this validates the LEGACY rule engine's definitions. The MIRI
-    Standard checks live in the vendored committee mirror and are verified
+    Standard checks live in the vendored canonical mirror and are verified
     at every load; prefer `miri score`.
     """
     console = getattr(ctx.obj, "console", None) or Console()

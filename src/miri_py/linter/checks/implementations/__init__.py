@@ -5,7 +5,7 @@ ID maps to which implementation is declared in ``bindings.yaml`` (loaded by
 :mod:`..bindings`), never hardcoded — this package only re-exports the
 callables so binding paths stay stable across module reshuffles.
 
-Severity always comes from the committee definition; implementations decide
+Severity always comes from the standard definition; implementations decide
 only pass/fail/skip and count violations in the definition's violation_unit.
 Checks not yet implemented are reported as skipped — weight forfeited, never
 silently passed.
