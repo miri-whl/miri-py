@@ -79,3 +79,8 @@ DEFAULT_PORT: Final[int] = 8080
 DEFAULT_TEMPLATE: Final[str] = CLI_TEMPLATE_BASIC
 DEFAULT_COMPLIANCE_LEVEL: Final[str] = CLI_COMPLIANCE_PARTIAL
 DEFAULT_OUTPUT_FORMAT: Final[str] = CLI_OUTPUT_TEXT
+
+# Environment opt-in for the --execute confirmation gate (non-interactive
+# runs must consent explicitly; a stderr warning is not consent).
+ENV_MIRI_EXECUTE: Final[str] = "MIRI_EXECUTE"
+ENV_FLAG_ENABLED: Final[str] = "1"

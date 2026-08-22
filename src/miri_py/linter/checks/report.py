@@ -160,10 +160,9 @@ def build_report(
     if purl is not None:
         artifact["purl"] = purl
     return {
-        # schema_version is the standard's spelling (MIRI-CLI-010);
-        # report_version is kept for lint-report-v1 consumers. Same value.
+        # schema_version is the standard's spelling (MIRI-CLI-010); the
+        # schema requires nothing else — no duplicate report_version.
         "schema_version": REPORT_VERSION,
-        "report_version": REPORT_VERSION,
         "target": TARGET_PYTHON_WHEEL,
         # Top-level mirror per lint-report-v1: non-empty means non-conforming.
         "must_failures": result.conformance.must_failures,

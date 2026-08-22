@@ -92,18 +92,22 @@ class TestChangelog:
 class TestCheckUpdate:
     """MIRI-CLI-025: release-manifest comparison."""
 
-    def test_manifest_unreachable_is_structured(self, runner, monkeypatch):
-        """No manifest (offline/unpublished) → error envelope, exit 1."""
+    def test_manifest_unreachable_is_tristate_null(self, runner, monkeypatch):
+        """Offline/unpublished → update_available null + exit 0 (CLI-027).
+
+        Not knowing is a successful answer, never an error envelope.
+        """
         from miri_py.linter.checks.implementations import network
 
         monkeypatch.setattr(
             network, "http_fetch", lambda url, accept=None: network.FetchResult(0, "")
         )
         result = runner.invoke(miri, ["check-update", "--json"])
-        assert result.exit_code == 1
+        assert result.exit_code == 0
         payload = json.loads(result.stdout)
-        assert payload["ok"] is False
-        assert payload["error"]["code"] == "UPDATE_CHECK_UNAVAILABLE"
+        assert payload["ok"] is True
+        assert payload["update_available"] is None
+        assert payload["urgency"] == "none"
 
     def test_newer_release_reports_update(self, runner, monkeypatch):
         """A newer manifest version reports update_available with hint."""
@@ -138,3 +142,38 @@ class TestCheckUpdate:
         payload = json.loads(result.stdout)
         assert payload["update_available"] is False
         assert payload["urgency"] == "none"
+
+
+class TestDescribeSafetyFields:
+    """MIRI-CLI-040/041: machine-readable danger/mutates annotations.
+
+    Feature-detected: the vendored cli-describe-v1 schema is
+    additionalProperties:false without the fields today, so they are
+    stripped; the moment the upstream schema declares them they appear
+    with no code change.
+    """
+
+    def test_stripped_while_schema_is_strict(self, runner):
+        """Today's document carries no safety fields and stays valid."""
+        result = runner.invoke(miri, ["--describe"])
+        document = json.loads(result.stdout)
+        for command in document["commands"]:
+            assert "danger" not in command
+            assert "mutates" not in command
+
+    def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
+        """With a declaring schema, score --execute is flagged dangerous."""
+        from miri_py.cli import describe
+        from miri_py.cli.main import miri as group
+
+        monkeypatch.setattr(describe, "_schema_declares_safety_fields", lambda: True)
+        document = describe.build_describe_document(group)
+
+        by_name = {command["name"]: command for command in document["commands"]}
+        assert by_name["score"]["danger"] is True
+        execute_flag = next(
+            flag for flag in by_name["score"]["flags"] if flag["name"] == "--execute"
+        )
+        assert execute_flag["danger"] is True
+        assert by_name["build"]["mutates"] is True
+        assert by_name["version"]["danger"] is False

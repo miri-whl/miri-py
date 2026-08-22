@@ -124,7 +124,8 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `INIT_FAILED` | Project initialization could not complete |
 | `DIAGNOSTICS_FAILED` | `doctor` could not complete its checks |
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
-| `UPDATE_CHECK_UNAVAILABLE` | The release manifest could not be consulted (offline, or not yet published) |
+| `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
+| `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 
