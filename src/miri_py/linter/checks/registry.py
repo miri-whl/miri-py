@@ -54,7 +54,7 @@ def _mirror_content_hash(data_dir) -> str:
 
 
 class CheckRegistry:
-    """Immutable lookup of committee-owned check definitions by stable ID."""
+    """Immutable lookup of canonical check definitions by stable ID."""
 
     def __init__(self, checks: dict[str, CheckDefinition], provenance: CheckProvenance):
         """Hold verified definitions and their provenance; use load() to build."""
@@ -93,7 +93,7 @@ class CheckRegistry:
 
         # The mirror is written only by scripts/sync_checks.py; any local
         # edit breaks the recorded content hash and must fail loudly here
-        # rather than silently linting against definitions the committee
+        # rather than silently linting against definitions the standard
         # never published.
         actual_hash = _mirror_content_hash(data_dir)
         if actual_hash != provenance.content_sha256:
@@ -121,7 +121,7 @@ class CheckRegistry:
             check_id: A MIRI-PY check ID.
 
         Returns:
-            The committee definition.
+            The standard definition.
 
         Raises:
             CheckRegistryError: When the ID is not in the mirror.

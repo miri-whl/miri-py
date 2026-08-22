@@ -94,7 +94,7 @@ def check_pep702_markers(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -142,7 +142,7 @@ def check_inventory_derived(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -209,7 +209,7 @@ def check_replacements_resolve(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -244,7 +244,7 @@ def check_removal_versions(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -296,7 +296,7 @@ def check_support_status(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

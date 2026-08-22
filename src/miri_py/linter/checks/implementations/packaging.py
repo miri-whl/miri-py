@@ -26,7 +26,7 @@ def check_wheel_structure(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -72,7 +72,7 @@ def check_core_metadata(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -110,7 +110,7 @@ def check_version_scheme(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -155,7 +155,7 @@ def check_declarative_build(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

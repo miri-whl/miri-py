@@ -11,7 +11,11 @@ from ...cli.generate import generate_command as original_generate
 @click.command("generate")
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--template", type=str, help="Template to use for generation")
-@click.option("--output-dir", type=click.Path(), help="Output directory")
+@click.option(
+    "--output-dir",
+    type=click.Path(path_type=Path),
+    help="Output directory (default: the package's agent-metadata/)",
+)
 @click.pass_context
 def generate(
     ctx: click.Context, package_path: Path, template: str, output_dir: Path

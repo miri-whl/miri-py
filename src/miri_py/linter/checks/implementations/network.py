@@ -2,7 +2,7 @@
 
 These contact live endpoints and therefore run only when the linter has the
 ``network`` capability; otherwise the runner skips them with
-``network_unavailable`` per the committee's requirements field.
+``network_unavailable`` per the standard's requirements field.
 
 HTTP access goes through :func:`http_fetch` so tests can stub the wire. The
 checks fetch package-declared URLs, so the fetcher is hardened against
@@ -238,7 +238,7 @@ def check_publish_attestations(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -280,7 +280,7 @@ def check_vex_wellformed(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -321,7 +321,7 @@ def check_security_policy(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

@@ -177,3 +177,42 @@ class TestDescribeSafetyFields:
         assert execute_flag["danger"] is True
         assert by_name["build"]["mutates"] is True
         assert by_name["version"]["danger"] is False
+
+
+class TestSafetyFieldDetector:
+    """Round-4 regression: the detector must read Draft-07 `definitions`."""
+
+    def test_reads_draft07_definitions(self):
+        from miri_py.cli.describe import _declares_safety_fields
+
+        schema = {"definitions": {"flag": {"properties": {"danger": {}}}}}
+        assert _declares_safety_fields(schema) is True
+
+    def test_reads_newer_defs_spelling(self):
+        from miri_py.cli.describe import _declares_safety_fields
+
+        schema = {"$defs": {"flag": {"properties": {"danger": {}}}}}
+        assert _declares_safety_fields(schema) is True
+
+    def test_real_vendored_schema_is_read_not_missed(self):
+        """Against the real schema the answer reflects its content — and
+        flips to True the moment upstream declares the field (no code
+        change at that re-pin)."""
+        import json as json_module
+        from importlib import resources
+
+        from miri_py.cli.describe import (
+            _declares_safety_fields,
+            _schema_declares_safety_fields,
+        )
+
+        schema = json_module.loads(
+            (
+                resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
+            ).read_text()
+        )
+        declared = "danger" in schema.get("definitions", {}).get("flag", {}).get(
+            "properties", {}
+        )
+        assert _declares_safety_fields(schema) is declared
+        assert _schema_declares_safety_fields() is declared

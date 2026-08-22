@@ -4,6 +4,7 @@ Unit tests for CLI main module.
 
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner
 
 from miri_py.cli.main import main, miri
@@ -28,10 +29,12 @@ class TestCLIMain:
         assert result.exit_code == 0
 
     def test_main_function(self):
-        """Test main entry point function."""
+        """Test main entry point function (exits 0 on success)."""
         with patch("miri_py.cli.main.miri") as mock_miri:
-            main()
+            with pytest.raises(SystemExit) as excinfo:
+                main()
             mock_miri.assert_called_once()
+            assert excinfo.value.code == 0
 
     def test_main_function_with_exception(self):
         """Test main function with exception handling."""

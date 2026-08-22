@@ -34,7 +34,7 @@ def check_lifecycle_valid(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -49,7 +49,7 @@ def check_purl_coherence(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -89,7 +89,7 @@ def check_distribution_registry(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -118,7 +118,7 @@ def check_advisory_sources(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -153,7 +153,7 @@ def check_private_source_rule(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -191,7 +191,7 @@ def check_update_check(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -226,7 +226,7 @@ def check_sbom_presence(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -273,7 +273,7 @@ def check_sbom_purls(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

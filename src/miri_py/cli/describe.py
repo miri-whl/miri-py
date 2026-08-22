@@ -174,7 +174,24 @@ def _schema_declares_safety_fields() -> bool:
         )
     except (OSError, ValueError):
         return False
-    flag_properties = schema.get("$defs", {}).get("flag", {}).get("properties", {})
+    return _declares_safety_fields(schema)
+
+
+def _declares_safety_fields(schema: dict) -> bool:
+    """Whether a cli-describe schema declares the danger field on flags.
+
+    Draft-07 spells the definition block ``definitions``; newer drafts
+    use ``$defs``. Both are read — reading only ``$defs`` left the
+    detector dead against the real Draft-07 schema (round-4, CLI Author).
+
+    Args:
+        schema: The parsed cli-describe-v1 schema document.
+
+    Returns:
+        True when the flag definition declares the danger field.
+    """
+    definitions = schema.get("definitions", {}) or schema.get("$defs", {})
+    flag_properties = definitions.get("flag", {}).get("properties", {})
     return FIELD_DANGER in flag_properties
 
 

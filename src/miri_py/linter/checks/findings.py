@@ -1,9 +1,9 @@
 """Finding model for standard-conformant check results.
 
 Vocabulary per the MIRI Standard: a *check* (MIRI-PY-NNN) verifies a
-requirement; each failure instance, counted in the check's committee-defined
+requirement; each failure instance, counted in the check's standard-defined
 ``violation_unit``, is a *violation*. Every violation carries the check ID it
-was found under, the committee-assigned severity, and a location — severity is
+was found under, the standard-assigned severity, and a location — severity is
 never assigned by this implementation.
 """
 
@@ -49,11 +49,11 @@ class OutcomeStatus(str, Enum):
 
 
 class Violation(BaseModel):
-    """One violation instance, in the check's committee-defined unit.
+    """One violation instance, in the check's standard-defined unit.
 
     Attributes:
         check_id: Stable ID of the check the violation was found under.
-        severity: Committee-assigned severity (never assigned locally).
+        severity: Standard-assigned severity (never assigned locally).
         message: What was found, in the violation_unit's terms.
         location: Where in the artifact (path, member, interface), if known.
     """
@@ -72,7 +72,7 @@ class Violation(BaseModel):
         message: str,
         location: str | None = None,
     ) -> Violation:
-        """Build a violation stamped with the definition's committee severity.
+        """Build a violation stamped with the definition's standard severity.
 
         Args:
             definition: The check the violation was found under.
@@ -98,7 +98,7 @@ class CheckOutcome(BaseModel):
         status: passed, failed, or skipped.
         skip_reason: Why the check did not execute, when skipped.
         violations: Graded violations, when failed.
-        population: Size of the committee-defined population_unit, when
+        population: Size of the standard-defined population_unit, when
             the check declares one; report data, never a score input.
     """
 

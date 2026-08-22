@@ -1,7 +1,7 @@
 """Branded PDF rendering of a lint-report-v1 document.
 
 The JSON report is the single data source — this module is a pure renderer
-over it (plus committee presentation strings: check names, categories, and
+over it (plus standard presentation strings: check names, categories, and
 suggested fixes looked up by check ID). It can never show different numbers
 than the JSON.
 
@@ -47,7 +47,7 @@ PDF_UNAVAILABLE_HINT: Final[str] = (
 # Presentation-only cascade map: a failed check whose prerequisite ALSO
 # failed is a cascade child — creating the parent's artifact is the real
 # fix, and the child re-evaluates once it exists. This encodes check
-# semantics (which file each check reads), not committee policy.
+# semantics (which file each check reads), not standard policy.
 CHECK_PREREQUISITE: Final[dict[str, str]] = {
     "MIRI-PY-007": "MIRI-PY-006",
     "MIRI-PY-008": "MIRI-PY-006",
@@ -76,13 +76,17 @@ METADATA_ARTIFACT_CHECKS: Final[frozenset] = frozenset(
     {"MIRI-PY-006", "MIRI-PY-011", "MIRI-PY-016", "MIRI-PY-018"}
 )
 
-# Example-identity tokens that appear in committee check examples. Cards
+# Example-identity tokens that appear in standard check examples. Cards
 # substitute the scored wheel's real identity so a developer never has to
 # translate stranger packages ({{...}} placeholders are the standard's
 # template-ready convention; the named tokens cover current YAML copy).
 _VERSION_SUFFIX: Final[str] = r"(?:[-@=]=?\d[\w.!+-]*)?"
 _EXAMPLE_NAME_PATTERN: Final[re.Pattern] = re.compile(
-    r"\b(?:example[-_]sdk|acme[-_]billing|weather[-_]sdk(?:[-_]ng)?)" + _VERSION_SUFFIX
+    # Upstream standardized on example-internal / example-sdk(-ng) at
+    # 58b44cd; the acme/weather tokens are kept defensively for older
+    # check text.
+    r"\b(?:example[-_]sdk(?:[-_]ng)?|example[-_]internal"
+    r"|acme[-_]billing|weather[-_]sdk(?:[-_]ng)?)" + _VERSION_SUFFIX
 )
 _EXAMPLE_PURL_PATTERN: Final[re.Pattern] = re.compile(
     r"pkg:pypi/[A-Za-z0-9._-]+@[A-Za-z0-9.!+_-]+"
@@ -151,7 +155,7 @@ def _outcome_detail(entry: dict[str, Any]) -> str:
 
 
 def _localize(text: str, artifact: dict[str, Any]) -> str:
-    """Substitute the scored wheel's identity into committee example text.
+    """Substitute the scored wheel's identity into standard example text.
 
     Args:
         text: Example or fix copy from a check definition.
@@ -223,7 +227,7 @@ def _first_move(
 
     Args:
         report: The lint-report-v1 document.
-        registry: Committee definitions for names.
+        registry: Canonical definitions for names.
         failed_ids: All failed check ids in this report.
 
     Returns:
@@ -344,7 +348,7 @@ def _presentation_rows(
 
     Args:
         report: The lint-report-v1 document.
-        registry: Committee definitions for names, categories, and fixes.
+        registry: Canonical definitions for names, categories, and fixes.
 
     Returns:
         (categories, failures): category-grouped row lists in checklist
@@ -430,7 +434,7 @@ def render_pdf(
 
     Args:
         report: The lint-report-v1 document (the single data source).
-        registry: Committee definitions for presentation strings.
+        registry: Canonical definitions for presentation strings.
         output_path: Where to write the PDF.
 
     Raises:

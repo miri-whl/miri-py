@@ -10,7 +10,7 @@ proposal and the maintainers' response:
   skipped for other reasons forfeit their weight (reported).
 - **Health** ("how bad is what's wrong?"): baseline weighted-linear deduction
   over graded violations, ``max(0, 100 − Σ(weight(severity) × count))``, with
-  committee-assigned severities and a versioned named profile. No naked
+  standard-assigned severities and a versioned named profile. No naked
   scores: a health score always carries its method and profile.
 """
 
@@ -129,7 +129,7 @@ class SectionScore(BaseModel):
     sum to the raw conformance score, and possible values sum to 100).
 
     Attributes:
-        category: The checklist category name (committee-owned).
+        category: The checklist category name (canonical).
         earned: Conformance points earned by this category's checks.
         possible: Sum of the category's active check weights.
         passed: Number of checks counted at full weight.

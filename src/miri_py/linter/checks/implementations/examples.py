@@ -18,7 +18,7 @@ def check_quickstart_exists(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -63,7 +63,7 @@ def check_example_index_coherent(
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).
@@ -109,11 +109,11 @@ def check_error_handling_shown(
     """MIRI-PY-017: examples demonstrate error/exception handling.
 
     Passes when at least one example handles errors; otherwise one violation
-    per example lacking handling, in the committee's violation unit.
+    per example lacking handling, in the standard's violation unit.
 
     Args:
         context: The wheel under analysis.
-        definition: The committee definition of this check.
+        definition: The standard definition of this check.
 
     Returns:
         The check outcome (pass, fail with violations, or skip).

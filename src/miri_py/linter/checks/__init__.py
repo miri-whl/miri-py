@@ -2,7 +2,7 @@
 
 Vocabulary (per the standard): a requirement in a spec is verified by a
 *check* (one YAML per check, `MIRI-PY-NNN`); each failure instance is a
-*violation*. Severity and violation units are committee-assigned — this
+*violation*. Severity and violation units are standard-assigned — this
 package only loads them, never defines them.
 """
 

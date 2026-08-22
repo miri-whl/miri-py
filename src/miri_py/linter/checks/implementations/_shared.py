@@ -1,6 +1,6 @@
 """Shared helpers for the check implementations.
 
-Severity always comes from the committee definition; implementations decide
+Severity always comes from the standard definition; implementations decide
 only pass/fail/skip and count violations in the definition's violation_unit.
 """
 

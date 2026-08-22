@@ -56,6 +56,7 @@ class ErrorCode(StrEnum):
     README error-code table.
     """
 
+    USAGE_ERROR = "USAGE_ERROR"
     INVALID_PACKAGE_PATH = "INVALID_PACKAGE_PATH"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     INIT_FAILED = "INIT_FAILED"

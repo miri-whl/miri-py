@@ -44,10 +44,10 @@ def fail_with_violations(
 
 @pytest.mark.unit
 class TestFindingModel:
-    """Violations carry standard IDs and committee severities."""
+    """Violations carry standard IDs and standard severities."""
 
     def test_violation_stamped_from_definition(self, registry: CheckRegistry):
-        """Violation.for_check copies the committee severity, never local."""
+        """Violation.for_check copies the standard severity, never local."""
         definition = registry.get("MIRI-PY-015")
         violation = Violation.for_check(definition, "examples/advanced.py fails")
         assert violation.check_id == "MIRI-PY-015"

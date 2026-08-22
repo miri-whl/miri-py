@@ -265,16 +265,51 @@ def handle_result(ctx: click.Context, result: Any, **kwargs) -> None:
 
 
 def main() -> None:
-    """Main entry point for the MIRI CLI."""
+    """Main entry point for the MIRI CLI.
+
+    Runs click non-standalone so argument-parse failures (unknown flag,
+    missing argument, bad choice) can be routed through the machine
+    envelope in ``--json`` mode (MIRI-CLI-013) — standalone click would
+    print prose and exit 2 before any command code runs.
+    """
     try:
         # Ensure commands are registered (may already be done at import time)
         if not miri.commands:
             register_commands()
 
-        # Run the CLI
-        miri()
+        # click 8 RETURNS the Exit code in non-standalone mode (ctx.exit,
+        # --help); bool is excluded because it is an int subclass and a
+        # command's `return True` must not become exit code 1.
+        result = miri(standalone_mode=False)
+        exit_code = (
+            result if isinstance(result, int) and not isinstance(result, bool) else 0
+        )
+        sys.exit(exit_code)
 
-    except KeyboardInterrupt:
+    except click.exceptions.Exit as exc:
+        # Older click raises Exit through in non-standalone mode.
+        sys.exit(exc.exit_code)
+    except click.UsageError as exc:
+        # Human-facing prose stays on stderr; machine callers get the
+        # envelope on stdout (MIRI-CLI-013).
+        exc.show()
+        if "--json" in sys.argv:
+            from .output import ErrorCode, emit_error
+
+            emit_error(
+                ErrorCode.USAGE_ERROR, exc.format_message(), exit_code=exc.exit_code
+            )
+        sys.exit(exc.exit_code)
+    except click.ClickException as exc:
+        exc.show()
+        if "--json" in sys.argv:
+            from .output import ErrorCode, emit_error
+
+            emit_error(
+                ErrorCode.INTERNAL_ERROR, exc.format_message(), exit_code=exc.exit_code
+            )
+        sys.exit(exc.exit_code)
+    except (KeyboardInterrupt, click.exceptions.Abort):
         console = Console(stderr=True)
         console.print("\n❌ [yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)

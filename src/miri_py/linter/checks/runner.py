@@ -1,6 +1,6 @@
 """Run all active checks against a wheel, producing a full outcome set.
 
-Skip semantics are data-driven from the committee definitions' `requirements`
+Skip semantics are data-driven from the canonical definitions' `requirements`
 field (never hardcoded): a capability the linter lacks skips the check with
 the standard's fixed reason — network → network_unavailable, previous-release
 → previous_release_unavailable, execution → execution_disabled — forfeited and
@@ -32,7 +32,7 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
 
 # Checks whose offline behavior is normatively defined by the standard rather
 # than a blanket requirement skip: MIRI-PY-009's implementation applies the
-# committee's fallback (absent guide offline → condition-not-applicable) per
+# standard's fallback (absent guide offline → condition-not-applicable) per
 # the check-requirements response §2, so it runs even without network.
 NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset({CHECK_ID_MIGRATION_GUIDE})
 
@@ -60,7 +60,7 @@ class LinterCapabilities(BaseModel):
         """Whether this run provides the given capability.
 
         Args:
-            requirement: A committee-declared requirement.
+            requirement: A standard-declared requirement.
 
         Returns:
             True when the corresponding capability is enabled.

@@ -53,7 +53,7 @@ class TestPresentationRows:
         assert row_count == 40
         assert categories[0][0] == "Packaging Baseline"
 
-    def test_failures_carry_committee_fixes(
+    def test_failures_carry_standard_fixes(
         self, tmp_path: Path, registry: CheckRegistry
     ):
         """Failed checks pair their violations with suggested_fix."""
@@ -171,7 +171,7 @@ class TestFirstMoveTriage:
 
 @pytest.mark.unit
 class TestIdentityLocalization:
-    """Committee example copy is rewritten to the scored wheel."""
+    """Standard example copy is rewritten to the scored wheel."""
 
     ARTIFACT = {
         "name": "patitur-sdk",
