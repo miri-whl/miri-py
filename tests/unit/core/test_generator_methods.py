@@ -2,7 +2,7 @@
 Unit tests for MetadataGenerator individual generation methods.
 
 Tests the actual implementation of generate_sdk_manifest, generate_usage_patterns,
-and generate_examples_index methods that were recently fixed.
+methods that were recently fixed.
 """
 
 import json
@@ -231,98 +231,6 @@ description = "A test package"
             declared = {p.get("category", "general") for p in patterns["patterns"]}
             assert set(categories) == (declared if patterns["patterns"] else set())
 
-    def test_generate_examples_index_creates_directory(self):
-        """Test that generate_examples_index creates the output directory."""
-        output_dir = self.temp_dir / "output"
-
-        with patch.object(MetadataGenerator, "_find_package_directory") as mock_find:
-            mock_find.return_value = self.package_dir
-
-            generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
-            )
-
-            # Output directory should not exist initially
-            assert not output_dir.exists()
-
-            # Generate examples index (will handle missing examples directory gracefully)
-            generator.generate_examples_index()
-
-            # Output directory should now exist
-            assert output_dir.exists()
-
-            # Examples index file should exist
-            index_path = output_dir / "examples-index.json"
-            assert index_path.exists()
-
-    def test_generate_examples_index_no_examples_directory(self):
-        """Test generate_examples_index when no examples directory exists."""
-        output_dir = self.temp_dir / "output"
-
-        with patch.object(MetadataGenerator, "_find_package_directory") as mock_find:
-            mock_find.return_value = self.package_dir
-
-            generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
-            )
-
-            generator.generate_examples_index()
-
-            # Read and validate index content
-            index_path = output_dir / "examples-index.json"
-            with open(index_path) as f:
-                index = json.load(f)
-
-            # Should have basic structure even without examples
-            assert "$schema" in index
-            assert "version" in index
-            assert "generated_at" in index
-            assert "examples" in index
-
-            # Examples should be empty list
-            assert index["examples"] == []
-
-    def test_generate_examples_index_with_examples_directory(self):
-        """Test generate_examples_index with examples directory."""
-        output_dir = self.temp_dir / "output"
-
-        # Create examples directory with a sample file
-        examples_dir = self.package_dir / "examples"
-        examples_dir.mkdir()
-        (examples_dir / "basic_usage.py").write_text(
-            '''
-"""Basic usage example."""
-
-from test_package import TestClass
-
-def main():
-    """Example usage."""
-    obj = TestClass()
-    result = obj.test_method("hello")
-    print(result)
-
-if __name__ == "__main__":
-    main()
-'''
-        )
-
-        with patch.object(MetadataGenerator, "_find_package_directory") as mock_find:
-            mock_find.return_value = self.package_dir
-
-            generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
-            )
-
-            generator.generate_examples_index()
-
-            # Read and validate index content
-            index_path = output_dir / "examples-index.json"
-            with open(index_path) as f:
-                index = json.load(f)
-
-            # Should have examples from the directory
-            assert len(index["examples"]) > 0
-
     def test_generate_all_methods_work_together(self):
         """Test that all generation methods work together."""
         output_dir = self.temp_dir / "output"
@@ -341,18 +249,15 @@ if __name__ == "__main__":
             assert isinstance(result, dict)
             assert "sdk-manifest.json" in result
             assert "usage-patterns.json" in result
-            assert "examples-index.json" in result
 
             # All files should exist
             assert (output_dir / "sdk-manifest.json").exists()
             assert (output_dir / "usage-patterns.json").exists()
-            assert (output_dir / "examples-index.json").exists()
 
             # All files should contain valid JSON
             for filename in [
                 "sdk-manifest.json",
                 "usage-patterns.json",
-                "examples-index.json",
             ]:
                 with open(output_dir / filename) as f:
                     data = json.load(f)  # Should not raise exception
@@ -379,4 +284,3 @@ if __name__ == "__main__":
                 # All operations should fail but return False
                 assert result["sdk-manifest.json"] == False
                 assert result["usage-patterns.json"] == False
-                assert result["examples-index.json"] == False

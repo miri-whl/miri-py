@@ -180,23 +180,6 @@ enabled = true
         result = generator._analyze_complexity(complex_func, ApiComponentType.FUNCTION)
         assert result in ["beginner", "intermediate", "advanced"]
 
-    def test_generator_extract_example_metadata_basic(self, tmp_path):
-        """Test generator _extract_example_metadata method."""
-        generator = MetadataGenerator(
-            project_path=self.project_path, output_dir=tmp_path / "metadata"
-        )
-
-        # Create example file
-        example_file = generator.package_dir / "example.py"
-        example_file.write_text(
-            '"""Example: Basic usage\n\nThis shows basic usage.\n"""\n\ndef main():\n    pass'
-        )
-
-        result = generator._extract_example_metadata(example_file)
-
-        assert isinstance(result, dict)
-        assert "description" in result
-
     def test_generator_generate_all_metadata_basic(self, tmp_path):
         """Test generator generate_all_metadata method."""
         generator = MetadataGenerator(
@@ -209,7 +192,6 @@ enabled = true
         with (
             patch.object(generator, "generate_sdk_manifest"),
             patch.object(generator, "generate_usage_patterns"),
-            patch.object(generator, "generate_examples_index"),
             patch.object(generator, "generate_api_graph"),
         ):
             # Should not raise an exception

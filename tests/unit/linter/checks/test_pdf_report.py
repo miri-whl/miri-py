@@ -107,3 +107,169 @@ class TestGracefulDegradation:
         monkeypatch.setattr(chrome_pdf, "find_chrome", lambda: None)
         with pytest.raises(PdfRenderError, match="Chrome"):
             render_pdf(silver_report(tmp_path, registry), registry, tmp_path / "x.pdf")
+
+
+@pytest.mark.unit
+class TestFirstMoveTriage:
+    """Root-cause aggregation: N MUST failures → M root artifacts."""
+
+    def _report(self) -> dict:
+        """A minimal report shaped like the Patitur non-conforming run."""
+        must = [
+            "MIRI-PY-006",
+            "MIRI-PY-007",
+            "MIRI-PY-016",
+            "MIRI-PY-018",
+            "MIRI-PY-019",
+        ]
+        return {
+            "must_failures": must,
+            "outcomes": [{"check_id": check_id, "status": "fail"} for check_id in must],
+            "scores": {"conformance_detail": {}, "core_conforming": False},
+        }
+
+    def test_cascade_root_walks_to_the_ultimate_parent(self):
+        """019 → 018 → 006 when the whole chain failed."""
+        from miri_py.linter.checks.pdf_report import _cascade_root
+
+        failed = {"MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"}
+        assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-006"
+
+    def test_cascade_root_stops_at_a_passing_parent(self):
+        """019 roots at 018 when the directory (006) exists."""
+        from miri_py.linter.checks.pdf_report import _cascade_root
+
+        failed = {"MIRI-PY-018", "MIRI-PY-019"}
+        assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-018"
+
+    def test_first_move_groups_by_root(self, registry: CheckRegistry):
+        """Five MUST failures collapse to two roots; 006 clears three."""
+        from miri_py.linter.checks.pdf_report import _first_move
+
+        report = self._report()
+        failed = {entry["check_id"] for entry in report["outcomes"]}
+        block = _first_move(report, registry, failed)
+
+        assert block is not None
+        assert block["total"] == 5
+        roots = {group["root"]: group["clears"] for group in block["groups"]}
+        assert set(roots) == {"MIRI-PY-006", "MIRI-PY-016"}
+        assert set(roots["MIRI-PY-006"]) == {
+            "MIRI-PY-007",
+            "MIRI-PY-018",
+            "MIRI-PY-019",
+        }
+        assert block["command"]
+
+    def test_no_must_failures_means_no_block(self, registry: CheckRegistry):
+        """A conforming wheel renders no first-move banner."""
+        from miri_py.linter.checks.pdf_report import _first_move
+
+        report = {"must_failures": [], "outcomes": []}
+        assert _first_move(report, registry, set()) is None
+
+
+@pytest.mark.unit
+class TestIdentityLocalization:
+    """Committee example copy is rewritten to the scored wheel."""
+
+    ARTIFACT = {
+        "name": "patitur-sdk",
+        "version": "0.10.7",
+        "purl": "pkg:pypi/patitur-sdk@0.10.7",
+    }
+
+    def test_placeholders_substitute(self):
+        from miri_py.linter.checks.pdf_report import _localize
+
+        text = "add {{package}} at {{version}} ({{purl}})"
+        assert (
+            _localize(text, self.ARTIFACT)
+            == "add patitur-sdk at 0.10.7 (pkg:pypi/patitur-sdk@0.10.7)"
+        )
+
+    def test_stranger_purls_become_the_wheel_purl(self):
+        from miri_py.linter.checks.pdf_report import _localize
+
+        text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
+        assert _localize(text, self.ARTIFACT) == (
+            '"purl": "pkg:pypi/patitur-sdk@0.10.7"'
+        )
+
+    def test_stranger_names_become_the_wheel_name(self):
+        from miri_py.linter.checks.pdf_report import _localize
+
+        assert (
+            _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
+            == "install patitur-sdk@0.10.7 now"
+        )
+        assert _localize("the weather-sdk-ng wheel", self.ARTIFACT) == (
+            "the patitur-sdk wheel"
+        )
+
+    def test_unknown_text_unchanged(self):
+        from miri_py.linter.checks.pdf_report import _localize
+
+        assert _localize("no strangers here", self.ARTIFACT) == "no strangers here"
+
+
+@pytest.mark.unit
+class TestSkipAndVerdictPresentation:
+    """Environmental skips and the verdict/core lines."""
+
+    def test_skip_summary_separates_environmental_from_not_applicable(self):
+        from miri_py.linter.checks.pdf_report import _skip_summary
+
+        report = {
+            "outcomes": [
+                {
+                    "check_id": "MIRI-PY-005",
+                    "status": "skipped",
+                    "skip_reason": "network_unavailable",
+                },
+                {
+                    "check_id": "MIRI-PY-009",
+                    "status": "skipped",
+                    "skip_reason": "condition_not_applicable",
+                },
+                {"check_id": "MIRI-PY-001", "status": "pass"},
+            ]
+        }
+        summary = _skip_summary(report)
+
+        assert summary is not None
+        assert summary["not_applicable"] == 1
+        assert summary["environmental"] == [
+            {"flag": "--network", "count": 1, "ids": ["MIRI-PY-005"]}
+        ]
+
+    def test_verdict_line_never_repeats_the_band(self):
+        """The round-3 DX garble: band printed twice when non-conforming."""
+        from miri_py.linter.checks.pdf_report import _verdict_line
+
+        report = {
+            "scores": {
+                "conformance_detail": {"is_conforming": False, "band": "non-conforming"}
+            },
+            "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
+        }
+        line = _verdict_line(report)
+
+        assert line.count("CONFORMING") == 1
+        assert "2 MUST check(s) failing" in line
+
+    def test_core_line_counts_the_on_ramp_distance(self):
+        from miri_py.linter.checks.pdf_report import _core_line
+
+        report = {
+            "scores": {"core_conforming": False},
+            "must_failures": ["MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"],
+        }
+        # 018 and 019 are Core; 006 is not.
+        assert "2 Core check(s) from conforming" in _core_line(report)
+
+    def test_core_line_conforming(self):
+        from miri_py.linter.checks.pdf_report import _core_line
+
+        report = {"scores": {"core_conforming": True}}
+        assert _core_line(report) == "Miri Core profile: CONFORMING"

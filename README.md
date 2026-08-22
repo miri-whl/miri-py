@@ -124,7 +124,8 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `INIT_FAILED` | Project initialization could not complete |
 | `DIAGNOSTICS_FAILED` | `doctor` could not complete its checks |
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
-| `UPDATE_CHECK_UNAVAILABLE` | The release manifest could not be consulted (offline, or not yet published) |
+| `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
+| `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 
@@ -139,6 +140,32 @@ so agents and scripts can branch on `error.code` while the human-facing
 
 `miri lint`, `miri score`, `miri check`, and `miri validate` use exit `1` to
 gate CI on non-conformance; parse the JSON payload for the details.
+
+### 🚧 **Gating a CI pipeline — what to gate on**
+
+Gate on the **booleans, not the composite number**:
+
+```bash
+miri score dist/*.whl --json > report.json
+jq -e '.scores.core_conforming' report.json           # the Miri Core gate
+jq -e '.scores.health_detail != null' report.json
+```
+
+- **Gate on `core_conforming`** (or `is_conforming` for the full profile) plus
+  the presence/coherence of `lifecycle.json`'s advisory sources. These are the
+  security-relevant facts.
+- **Treat the 0–100 scores as dashboards, not gates.** The composite conflates
+  security-relevant gaps with legibility gaps — a safe, well-maintained wheel
+  can score 47 simply by shipping no agent metadata. Track the number over
+  time; don't fail builds on it.
+- **The MUST-failure count is the actionable signal** when a gate trips:
+  `.must_failures` lists exactly what to fix, and the report's First-move
+  section groups them by root artifact.
+- **Never run `--execute` inside a gate.** It runs the wheel's code with the
+  runner's privileges; the offline default forfeits execution checks honestly
+  and still gates conformance. Reserve `--execute` for wheels you built
+  yourself in that same pipeline (as miri-py's own CI does, with explicit
+  `--yes` consent).
 
 ## Library Usage
 

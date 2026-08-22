@@ -114,10 +114,11 @@ DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
 DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
 FILE_EXT_PY: Final[str] = ".py"
 
-# Build-time generation (MIRI-PY-011): generated_at may not postdate
-# packaging by more than clock-skew tolerance.
+# Build-time generation (MIRI-PY-011): the committee-defined 24-hour
+# build-window tolerance (MIRI-PY-011.yaml fires_when) — the vendored
+# check definition is the authority, never a local choice.
 FIELD_GENERATED_AT: Final[str] = "generated_at"
-BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 26 * 3600
+BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 24 * 3600
 
 # Deprecation coherence (category E static checks).
 FIELD_DEPRECATIONS: Final[str] = "deprecations"

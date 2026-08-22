@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...core.version_manager import VersionManager
 from ..describe import PYPI_JSON_URL
-from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from ..output import emit_success, json_output_option
 
 INSTALL_HINT: Final[str] = "pip install --upgrade miri-py"
 
@@ -27,14 +27,20 @@ class UpdateUrgency(StrEnum):
 
 
 class UpdatePayload(BaseModel):
-    """Machine payload for `miri check-update` (CLI Spec §5.1 shape)."""
+    """Machine payload for `miri check-update` (CLI Spec §5.1 shape).
+
+    Attributes:
+        update_available: Tri-state per MIRI-CLI-027 — True/False when the
+            manifest answered, None (wire ``null``) when it is unreachable:
+            "not knowable right now" is a successful answer, not an error.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     command: str = Field(default="check-update")
     current: str = Field(default="")
     latest: str = Field(default="")
-    update_available: bool = Field(default=False)
+    update_available: bool | None = Field(default=None)
     urgency: UpdateUrgency = Field(default=UpdateUrgency.NONE)
     manifest: str = Field(default=PYPI_JSON_URL)
     install_hint: str = Field(default=INSTALL_HINT)
@@ -59,26 +65,34 @@ def check_update(ctx: click.Context) -> bool:
     miri_ctx = ctx.obj
     current = VersionManager.get_version()
 
+    # An unreachable or unparsable manifest is the tri-state "unknown"
+    # (MIRI-CLI-027): update_available null, exit 0 — being offline is a
+    # successful answer, never an error envelope.
+    latest = ""
+    unknown_reason = ""
     result = http_fetch(PYPI_JSON_URL)
     if result.status != 200:
-        message = (
+        unknown_reason = (
             f"release manifest unreachable ({PYPI_JSON_URL}, "
             f"HTTP {result.status or 'error'}) — offline, or miri-py is "
             "not yet published"
         )
-        if miri_ctx.json_output:
-            emit_error(ErrorCode.UPDATE_CHECK_UNAVAILABLE, message)
-        click.echo(f"warning: {message}", err=True)
-        ctx.exit(1)
+    else:
+        try:
+            latest = str(_json.loads(result.body)["info"]["version"])
+        except (ValueError, KeyError, TypeError):
+            unknown_reason = "release manifest returned an unparsable document"
 
-    try:
-        latest = str(_json.loads(result.body)["info"]["version"])
-    except (ValueError, KeyError, TypeError):
-        message = "release manifest returned an unparsable document"
+    if unknown_reason:
+        payload = UpdatePayload(current=current)
+        click.echo(f"warning: {unknown_reason}", err=True)
         if miri_ctx.json_output:
-            emit_error(ErrorCode.UPDATE_CHECK_UNAVAILABLE, message)
-        click.echo(f"warning: {message}", err=True)
-        ctx.exit(1)
+            emit_success(payload)
+        else:
+            click.echo(
+                f"miri-py {current} — update status unknown " "(manifest unreachable)"
+            )
+        return True
 
     try:
         update_available = Version(latest) > Version(current)

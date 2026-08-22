@@ -26,6 +26,20 @@ DEPRECATED_COMMANDS: Final[dict[str, str]] = {
     "lint": "score",
 }
 
+# Machine-readable safety annotations (MIRI-CLI-040/041): flags that run
+# artifact code with the caller's privileges, flags that modify the
+# project, and commands whose primary action writes files. Emitted only
+# once the vendored cli-describe-v1 schema declares the fields (it is
+# additionalProperties:false today) — feature-detected at build time so
+# the upstream schema change lights them up with no code change here.
+DANGEROUS_FLAGS: Final[frozenset] = frozenset({"--execute"})
+MUTATING_FLAGS: Final[frozenset] = frozenset({"--fix-auto"})
+MUTATING_COMMANDS: Final[frozenset] = frozenset(
+    {"init", "generate", "build", "upgrade-metadata"}
+)
+FIELD_DANGER: Final[str] = "danger"
+FIELD_MUTATES: Final[str] = "mutates"
+
 
 class FlagLifecycle(BaseModel):
     """Lifecycle block for a deprecated command or flag."""
@@ -37,16 +51,28 @@ class FlagLifecycle(BaseModel):
 
 
 class DescribeFlag(BaseModel):
-    """One flag of a described command (schema definition flag)."""
+    """One flag of a described command (schema definition flag).
+
+    Attributes:
+        danger: The flag runs artifact code with the caller's privileges.
+        mutates: The flag makes the command modify project files.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(default="")
     description: str = Field(default="")
+    danger: bool = Field(default=False)
+    mutates: bool = Field(default=False)
 
 
 class DescribeCommand(BaseModel):
-    """One command of the described surface (schema definition command)."""
+    """One command of the described surface (schema definition command).
+
+    Attributes:
+        danger: Some flag of the command runs artifact code.
+        mutates: The command's primary action writes project files.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -54,6 +80,8 @@ class DescribeCommand(BaseModel):
     description: str = Field(default="")
     flags: list[DescribeFlag] = Field(default_factory=list)
     lifecycle: FlagLifecycle | None = Field(default=None)
+    danger: bool = Field(default=False)
+    mutates: bool = Field(default=False)
 
 
 class DescribeIdentity(BaseModel):
@@ -115,8 +143,58 @@ def _command_flags(command: click.Command) -> list[DescribeFlag]:
         if not isinstance(parameter, click.Option):
             continue
         name = max(parameter.opts, key=len)
-        flags.append(DescribeFlag(name=name, description=(parameter.help or "")))
+        flags.append(
+            DescribeFlag(
+                name=name,
+                description=(parameter.help or ""),
+                danger=name in DANGEROUS_FLAGS,
+                mutates=name in MUTATING_FLAGS,
+            )
+        )
     return flags
+
+
+def _schema_declares_safety_fields() -> bool:
+    """Whether the vendored cli-describe-v1 schema declares danger/mutates.
+
+    Returns:
+        True once the upstream schema's flag definition carries the
+        safety fields; False while it is additionalProperties:false
+        without them (emitting the fields then would fail our own
+        validation gate).
+    """
+    import json
+    from importlib import resources
+
+    try:
+        schema = json.loads(
+            (
+                resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
+            ).read_text()
+        )
+    except (OSError, ValueError):
+        return False
+    flag_properties = schema.get("$defs", {}).get("flag", {}).get("properties", {})
+    return FIELD_DANGER in flag_properties
+
+
+def _strip_safety_fields(document: dict) -> dict:
+    """Remove danger/mutates from a document the schema cannot accept.
+
+    Args:
+        document: The dumped cli-describe-v1 document.
+
+    Returns:
+        The same document with safety annotations removed from every
+        command and flag entry.
+    """
+    for command in document.get("commands", []):
+        command.pop(FIELD_DANGER, None)
+        command.pop(FIELD_MUTATES, None)
+        for flag in command.get("flags", []):
+            flag.pop(FIELD_DANGER, None)
+            flag.pop(FIELD_MUTATES, None)
+    return document
 
 
 def build_describe_document(group: click.Group) -> dict:
@@ -141,12 +219,15 @@ def build_describe_document(group: click.Group) -> dict:
             lifecycle = FlagLifecycle(
                 status="deprecated", replacement=DEPRECATED_COMMANDS[name]
             )
+        flags = _command_flags(command)
         commands.append(
             DescribeCommand(
                 name=name,
                 description=command.get_short_help_str(limit=120),
-                flags=_command_flags(command),
+                flags=flags,
                 lifecycle=lifecycle,
+                danger=any(flag.danger for flag in flags),
+                mutates=name in MUTATING_COMMANDS,
             )
         )
 
@@ -157,4 +238,7 @@ def build_describe_document(group: click.Group) -> dict:
         ),
         commands=commands,
     )
-    return document.model_dump(mode="json", exclude_none=True)
+    dumped = document.model_dump(mode="json", exclude_none=True)
+    if not _schema_declares_safety_fields():
+        dumped = _strip_safety_fields(dumped)
+    return dumped

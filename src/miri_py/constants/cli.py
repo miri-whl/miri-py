@@ -30,7 +30,6 @@ CLI_OPTION_SCHEMAS_ONLY: Final[str] = "--schemas-only"
 CLI_OPTION_EXAMPLES_ONLY: Final[str] = "--examples-only"
 CLI_OPTION_MANIFEST_ONLY: Final[str] = "--manifest-only"
 CLI_OPTION_PATTERNS_ONLY: Final[str] = "--patterns-only"
-CLI_OPTION_EXAMPLES_INDEX: Final[str] = "--examples-index"
 CLI_OPTION_FROM_TESTS: Final[str] = "--from-tests"
 CLI_OPTION_INCLUDE_API_GRAPH: Final[str] = "--include-api-graph"
 CLI_OPTION_ANALYZE_COMPLEXITY: Final[str] = "--analyze-complexity"
@@ -80,3 +79,8 @@ DEFAULT_PORT: Final[int] = 8080
 DEFAULT_TEMPLATE: Final[str] = CLI_TEMPLATE_BASIC
 DEFAULT_COMPLIANCE_LEVEL: Final[str] = CLI_COMPLIANCE_PARTIAL
 DEFAULT_OUTPUT_FORMAT: Final[str] = CLI_OUTPUT_TEXT
+
+# Environment opt-in for the --execute confirmation gate (non-interactive
+# runs must consent explicitly; a stderr warning is not consent).
+ENV_MIRI_EXECUTE: Final[str] = "MIRI_EXECUTE"
+ENV_FLAG_ENABLED: Final[str] = "1"

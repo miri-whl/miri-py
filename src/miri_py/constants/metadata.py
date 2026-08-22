@@ -8,7 +8,6 @@ MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
 MIRI_PROMPT_TEMPLATES_FILE: Final[str] = "prompt-templates.md"
-MIRI_EXAMPLES_INDEX_FILE: Final[str] = "examples-index.json"
 
 # Common Field Names
 FIELD_NAME: Final[str] = "name"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Final
@@ -12,6 +13,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
 from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
@@ -29,7 +31,7 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
-from ..output import OutputFormat, json_output_option
+from ..output import ErrorCode, OutputFormat, emit_error, json_output_option
 
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
@@ -215,7 +217,7 @@ def _render_footer(console: Console, report: dict) -> None:
 
 
 @click.command("score")
-@click.argument("wheel_path", type=click.Path(exists=True, path_type=Path))
+@click.argument("wheel_path", type=click.Path(path_type=Path))
 @click.option(
     "--profile",
     default=DEFAULT_HEALTH_PROFILE,
@@ -244,7 +246,7 @@ def _render_footer(console: Console, report: dict) -> None:
 @click.option(
     "--previous-release",
     "previous_releases",
-    type=click.Path(exists=True, path_type=Path),
+    type=click.Path(path_type=Path),
     multiple=True,
     help="Prior release wheel(s), newest first; one enables silent-removal "
     "detection (MIRI-PY-030), two or more enable the grace-period check "
@@ -318,11 +320,23 @@ def score(
     if miri_ctx.json_output and selected is OutputFormat.RICH:
         selected = OutputFormat.JSON
 
-    # --execute runs the wheel's code with the caller's privileges; on a
-    # terminal that requires an explicit yes. Non-interactive runs proceed
-    # (CI opts in by passing the flag) but the warning still lands on
-    # stderr so it cannot corrupt a JSON payload.
-    if execute and not assume_yes:
+    # Argument validation happens here, not in click's Path(exists=True),
+    # so machine callers get the MIRI-CLI-013 error envelope instead of
+    # Click prose on stderr.
+    missing = [path for path in (wheel_path, *previous_releases) if not path.is_file()]
+    if missing:
+        message = f"not a wheel file: {missing[0]}"
+        if selected.is_machine():
+            emit_error(ErrorCode.INVALID_PACKAGE_PATH, message, exit_code=2)
+        console.print(f"[red]✗ {message}[/red]")
+        ctx.exit(2)
+
+    # --execute runs the wheel's code with the caller's privileges; that
+    # requires explicit consent on EVERY path: an interactive yes on a
+    # terminal, or --yes / MIRI_EXECUTE=1 elsewhere. A non-interactive run
+    # without opt-in ABORTS — a stderr warning is not consent.
+    env_consent = os.environ.get(ENV_MIRI_EXECUTE) == ENV_FLAG_ENABLED
+    if execute and not assume_yes and not env_consent:
         warning = (
             f"--execute will RUN CODE FROM {wheel_path.name} with your "
             "privileges, filesystem, and environment. The network block is "
@@ -334,7 +348,15 @@ def score(
             if not click.confirm("Execute the wheel's code?", err=True):
                 ctx.exit(2)
         else:
-            click.echo(f"warning: {warning}", err=True)
+            message = (
+                "refusing --execute on a non-interactive run without "
+                f"explicit consent: pass --yes or set {ENV_MIRI_EXECUTE}="
+                f"{ENV_FLAG_ENABLED}. {warning}"
+            )
+            if selected.is_machine():
+                emit_error(ErrorCode.EXECUTE_NOT_CONFIRMED, message, exit_code=2)
+            click.echo(f"error: {message}", err=True)
+            ctx.exit(2)
 
     registry = get_registry()
     outcomes = run_checks(
@@ -356,8 +378,6 @@ def score(
             render_pdf(report, registry, target)
         except PdfRenderError as exc:
             if miri_ctx.json_output:
-                from ..output import ErrorCode, emit_error
-
                 emit_error(ErrorCode.RENDER_FAILED, str(exc), exit_code=2)
             console.print(f"[red]{exc}[/red]")
             ctx.exit(2)

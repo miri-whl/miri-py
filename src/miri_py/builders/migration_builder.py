@@ -15,7 +15,7 @@ from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field
 
 MIGRATION_GUIDE_SCHEMA_URL: Final[str] = (
-    "https://miri-standard.org/schemas/migration-guide-v1.json"
+    "https://miri-whl.github.io/schemas/migration-guide-v1.json"
 )
 
 CHANGES_KEY_BREAKING: Final[str] = "breaking_changes"

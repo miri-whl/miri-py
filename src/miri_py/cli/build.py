@@ -56,7 +56,9 @@ from miri_py.core.validator import MiriValidator
     "--generate-metadata",
     is_flag=True,
     default=True,
-    help="Generate MIRI metadata before building",
+    help="Regenerate MIRI metadata before building (always fresh: stale "
+    "generated_at stamps in a built wheel fail MIRI-PY-011). Use "
+    "--no-generate-metadata to build with existing metadata untouched.",
     show_default=True,
 )
 @click.option(
@@ -65,12 +67,6 @@ from miri_py.core.validator import MiriValidator
     default=True,
     help="Build wheel only (skip sdist)",
     show_default=True,
-)
-@click.option(
-    "--force",
-    is_flag=True,
-    default=False,
-    help="Force rebuild even if files exist",
 )
 @click.pass_context
 def build(
@@ -81,7 +77,6 @@ def build(
     validate_first: bool,
     generate_metadata: bool,
     wheel_only: bool,
-    force: bool,
 ) -> None:
     """🏗️ Build MIRI-enhanced wheel packages.
 
@@ -159,11 +154,13 @@ def build(
 
                 progress.update(task, description="✅ Validation passed")
 
-            # Step 2: Generate MIRI metadata
+            # Step 2: Generate MIRI metadata. Always force: build-time
+            # metadata must carry build-time generated_at stamps, or the
+            # built wheel fails MIRI-PY-011 (build-time freshness).
             if generate_metadata:
                 task = progress.add_task("📋 Generating MIRI metadata...", total=None)
                 try:
-                    generator = MetadataGenerator(project_path, force=force)
+                    generator = MetadataGenerator(project_path, force=True)
                     generator.generate_all_metadata()
                     progress.update(task, description="✅ MIRI metadata generated")
                 except Exception as e:
@@ -282,12 +279,12 @@ def build(
             console.print(
                 Panel(
                     "🎯 **Next Steps:**\n\n"
-                    "1. Test your MIRI-enhanced wheel:\n"
-                    f"   `miri lint {output_dir}/*.whl --enhanced`\n\n"
+                    "1. Score your MIRI-enhanced wheel:\n"
+                    f"   `miri score {output_dir}/*.whl`\n\n"
                     "2. Install and validate:\n"
-                    f"   `pip install {output_dir}/*-miri-*.whl`\n\n"
+                    f"   `pip install {output_dir}/*.whl`\n\n"
                     "3. Publish to PyPI:\n"
-                    f"   `twine upload {output_dir}/*-miri-*.whl`",
+                    f"   `twine upload {output_dir}/*.whl`",
                     title="✨ Success!",
                     border_style="green",
                 )

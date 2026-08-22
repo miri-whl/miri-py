@@ -49,19 +49,31 @@ jobs:
       - name: Test with coverage
         run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
 
-      # Dogfood gate: miri-py's own wheel must stay CONFORMING under its
-      # own scorer (miri score exits 1 on non-conformance). Metadata is
-      # generated at build time, never tracked; --execute runs our own
-      # code; network/previous-release checks forfeit until publication.
-      - name: Dogfood — score our own wheel
+      # Dogfood gate (round-3 A3): the DOCUMENTED pipeline — miri build,
+      # miri score — must reproduce the cited numbers from a cold rebuild:
+      # 79/Silver by default, 89/Silver with --execute, conforming + Core
+      # on both, zero MUST failures, Health 100. Metadata is regenerated
+      # at build time (fresh generated_at; MIRI-PY-011); --execute runs
+      # our own code; network/previous-release checks forfeit until
+      # publication. These pins move ONLY together with every "89"/"79"
+      # citation, e.g. when the vendored checklist is re-pinned.
+      - name: Dogfood — rebuild and score our own wheel (pinned grades)
         run: |
-          poetry run python -c "
-          from pathlib import Path
-          from miri_py.core.generator import MetadataGenerator
-          MetadataGenerator(project_path=Path('.'), force=True).generate_all_metadata(include_api_graph=True)"
-          poetry build -q
-          poetry run python -c "
-          from pathlib import Path
-          from miri_py.core.wheel_enhancer import enhance_wheel
-          enhance_wheel(next(Path('dist').glob('*.whl')))"
-          poetry run miri score dist/*.whl --execute --yes
+          poetry run miri build --project-path . --output-dir dist
+          poetry run miri score dist/*.whl --json > report-default.json
+          poetry run miri score dist/*.whl --execute --yes --json > report-execute.json
+          poetry run python - <<'EOF'
+          import json
+          PINS = {"report-default.json": 79, "report-execute.json": 89}
+          for path, conformance in PINS.items():
+              with open(path, encoding="utf-8") as handle:
+                  report = json.load(handle)
+              scores = report["scores"]
+              assert scores["conformance"] == conformance, (path, scores["conformance"])
+              assert scores["grade"] == "silver", (path, scores["grade"])
+              assert scores["health"] == 100.0, (path, scores["health"])
+              assert scores["is_conforming"], path
+              assert scores["core_conforming"], path
+              assert report["must_failures"] == [], (path, report["must_failures"])
+          print("dogfood pins hold: 79/Silver default, 89/Silver with --execute")
+          EOF

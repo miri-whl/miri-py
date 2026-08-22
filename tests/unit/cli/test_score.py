@@ -67,7 +67,11 @@ class TestScoreCommand:
             ],
         )
         assert result.exit_code == 0, result.output
-        assert json.loads(target.read_text())["report_version"] == "1.0"
+        written = json.loads(target.read_text())
+        assert written["schema_version"] == "1.0"
+        # The schema requires only schema_version; the redundant
+        # report_version duplicate is gone (round-3 C4).
+        assert "report_version" not in written
 
     def test_unknown_profile_rejected(self, tmp_path: Path):
         """An unknown profile is a usage error from click's choice type."""
@@ -106,3 +110,119 @@ class TestPreviousReleaseFlag:
         )
         assert outcome["status"] == "fail"
         assert "doomed" in outcome["violation_detail"][0]["message"]
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestArgumentEnvelope:
+    """MIRI-CLI-013: argument failures route through the JSON envelope."""
+
+    def test_missing_wheel_json_emits_envelope(self):
+        """A nonexistent path yields the error envelope, not Click prose."""
+        result = CliRunner().invoke(miri, ["score", "/nope.whl", "--json"])
+        assert result.exit_code == 2
+        payload = json.loads(result.stdout)
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "INVALID_PACKAGE_PATH"
+
+    def test_missing_wheel_rich_stays_human(self):
+        """Without --json the failure is a plain human message, exit 2."""
+        result = CliRunner().invoke(miri, ["score", "/nope.whl"])
+        assert result.exit_code == 2
+        assert "not a wheel file" in result.output
+
+    def test_missing_previous_release_is_validated_too(self, tmp_path: Path):
+        """--previous-release paths go through the same envelope."""
+        result = CliRunner().invoke(
+            miri,
+            [
+                "score",
+                str(silver_wheel(tmp_path)),
+                "--previous-release",
+                "/gone.whl",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 2
+        assert json.loads(result.stdout)["error"]["code"] == "INVALID_PACKAGE_PATH"
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestExecuteConfirmationGate:
+    """The --execute consent gate: every path requires explicit opt-in."""
+
+    def _invoke(self, tmp_path, args, monkeypatch, **kwargs):
+        """Run score with run_checks stubbed to mark gate passage."""
+        from unittest.mock import MagicMock
+
+        from miri_py.cli.commands import score_cmd
+
+        gate_passed = MagicMock(side_effect=SystemExit(0))
+        monkeypatch.setattr(score_cmd, "run_checks", gate_passed)
+        wheel = silver_wheel(tmp_path)
+        result = CliRunner().invoke(miri, ["score", str(wheel), *args], **kwargs)
+        return result, gate_passed
+
+    def test_non_tty_without_consent_aborts(self, tmp_path, monkeypatch):
+        """Non-interactive --execute without --yes/env REFUSES (exit 2)."""
+        monkeypatch.delenv("MIRI_EXECUTE", raising=False)
+        result, gate = self._invoke(tmp_path, ["--execute"], monkeypatch)
+        assert result.exit_code == 2
+        assert not gate.called
+        assert "refusing --execute" in result.output
+
+    def test_non_tty_json_refusal_is_enveloped(self, tmp_path, monkeypatch):
+        """The machine channel gets the refusal as an error envelope."""
+        monkeypatch.delenv("MIRI_EXECUTE", raising=False)
+        result, gate = self._invoke(tmp_path, ["--execute", "--json"], monkeypatch)
+        assert result.exit_code == 2
+        assert not gate.called
+        payload = json.loads(result.stdout)
+        assert payload["error"]["code"] == "EXECUTE_NOT_CONFIRMED"
+
+    def test_yes_flag_is_consent(self, tmp_path, monkeypatch):
+        """--yes passes the gate (run_checks is reached)."""
+        monkeypatch.delenv("MIRI_EXECUTE", raising=False)
+        result, gate = self._invoke(tmp_path, ["--execute", "--yes"], monkeypatch)
+        assert result.exit_code == 0
+        assert gate.called
+
+    def test_env_var_is_consent(self, tmp_path, monkeypatch):
+        """MIRI_EXECUTE=1 passes the gate for CI environments."""
+        monkeypatch.setenv("MIRI_EXECUTE", "1")
+        result, gate = self._invoke(tmp_path, ["--execute"], monkeypatch)
+        assert result.exit_code == 0
+        assert gate.called
+
+    def test_tty_decline_aborts(self, tmp_path, monkeypatch):
+        """On a terminal, answering no aborts before any execution."""
+        from types import SimpleNamespace
+
+        from miri_py.cli.commands import score_cmd
+
+        monkeypatch.delenv("MIRI_EXECUTE", raising=False)
+        monkeypatch.setattr(
+            score_cmd,
+            "sys",
+            SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)),
+        )
+        result, gate = self._invoke(tmp_path, ["--execute"], monkeypatch, input="n\n")
+        assert result.exit_code == 2
+        assert not gate.called
+
+    def test_tty_accept_proceeds(self, tmp_path, monkeypatch):
+        """On a terminal, answering yes passes the gate."""
+        from types import SimpleNamespace
+
+        from miri_py.cli.commands import score_cmd
+
+        monkeypatch.delenv("MIRI_EXECUTE", raising=False)
+        monkeypatch.setattr(
+            score_cmd,
+            "sys",
+            SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)),
+        )
+        result, gate = self._invoke(tmp_path, ["--execute"], monkeypatch, input="y\n")
+        assert result.exit_code == 0
+        assert gate.called

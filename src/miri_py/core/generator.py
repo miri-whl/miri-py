@@ -8,9 +8,7 @@ Generates agent-friendly metadata from source code including:
 - API relationship graphs
 """
 
-import ast
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -196,16 +194,17 @@ class MetadataGenerator:
             print(f"Failed to generate usage patterns: {e}")
             results["usage-patterns.json"] = False
 
-        # Generate examples index
-        try:
-            self.generate_examples_index()
-            results["examples-index.json"] = True
-        except Exception as e:
-            print(f"Failed to generate examples index: {e}")
-            results["examples-index.json"] = False
+        # Note: no examples-index.json here — the runnable-example index
+        # is AGENT_EXAMPLES.json, injected into dist-info by the wheel
+        # enhancer (the surface MIRI-PY-016 checks). The former
+        # generator-side examples-index.json cited a schema that exists
+        # nowhere and no check reads it (round-3 B2).
 
-        # Generate API graph if requested
-        if include_api_graph:
+        # Generate API graph if requested — or if the project already
+        # ships one: an existing api-graph.json is part of the metadata
+        # set, and leaving it stale while the rest refreshes produces the
+        # cross-file stamp spread MIRI-PY-011 rejects.
+        if include_api_graph or (self.output_dir / "api-graph.json").exists():
             try:
                 self.generate_api_graph()
                 results["api-graph.json"] = True
@@ -400,66 +399,6 @@ class MetadataGenerator:
             json.dump(usage_patterns, f, indent=2)
 
         print(f"✓ Usage patterns generated: {patterns_path}")
-
-    def generate_examples_index(self) -> None:
-        """Generate examples index for package distribution."""
-        # Ensure output directory exists
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-
-        index_path = self.output_dir / "examples-index.json"
-
-        if index_path.exists() and not self.force:
-            print(f"Examples index already exists: {index_path}")
-            return
-
-        print("Generating examples index...")
-
-        if not self.package_dir:
-            raise ValueError("Package directory not found")
-        examples_dir = self.package_dir / "examples"
-
-        examples_index: dict[str, Any] = {
-            "$schema": "https://miri-standard.org/schemas/examples-index-v1.json",
-            "version": "1.0",
-            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "examples": [],
-        }
-
-        if not examples_dir.exists():
-            print("No examples directory found")
-            # Still create an empty index file
-            with open(index_path, "w") as f:
-                json.dump(examples_index, f, indent=2)
-            print(f"✓ Empty examples index generated: {index_path}")
-            return
-
-        # Scan example files
-        for example_file in examples_dir.rglob("*.py"):
-            if example_file.name == "__init__.py":
-                continue
-
-            rel_path = example_file.relative_to(examples_dir)
-            example_id = str(rel_path.with_suffix(""))
-
-            # Extract metadata from file
-            metadata = self._extract_example_metadata(example_file)
-
-            examples_index["examples"].append(
-                {
-                    "id": example_id,
-                    "file": f"examples/{rel_path}",
-                    "description": metadata.get("description", "No description"),
-                    "complexity": metadata.get("complexity", "beginner"),
-                    "tags": metadata.get("tags", []),
-                    "estimated_time": metadata.get("estimated_time", "unknown"),
-                }
-            )
-
-        # Write index
-        with open(index_path, "w") as f:
-            json.dump(examples_index, f, indent=2)
-
-        print(f"✓ Examples index generated: {index_path}")
 
     def generate_api_graph(self) -> None:
         """Generate the API relationship graph from AST analysis.
@@ -807,42 +746,6 @@ class MetadataGenerator:
             return ComplexityLevel.INTERMEDIATE
         return ComplexityLevel.BEGINNER
 
-    def _extract_example_metadata(self, example_file: Path) -> dict[str, Any]:
-        """Extract metadata from example file docstring."""
-        try:
-            content = example_file.read_text()
-
-            # Parse AST to get docstring
-            tree = ast.parse(content)
-            docstring = ast.get_docstring(tree)
-
-            if not docstring:
-                return {}
-
-            # Parse metadata from docstring
-            metadata: dict[str, Any] = {}
-            lines = docstring.split("\n")
-
-            for line in lines:
-                line = line.strip()
-                if line.startswith("Complexity:"):
-                    metadata["complexity"] = line.split(":", 1)[1].strip().lower()
-                elif line.startswith("Tags:"):
-                    tags_str = line.split(":", 1)[1].strip()
-                    metadata["tags"] = [t.strip() for t in tags_str.split(",")]
-                elif line.startswith("Estimated time:"):
-                    metadata["estimated_time"] = line.split(":", 1)[1].strip()
-
-            # Use first line as description if no specific description found
-            if "description" not in metadata and lines:
-                metadata["description"] = lines[0].strip()
-
-            return metadata
-
-        except Exception as e:
-            print(f"Warning: Could not extract metadata from {example_file}: {e}")
-            return {}
-
     def _load_metadata_json(self, basename: str) -> dict[str, Any] | None:
         """Load one generated metadata document from the output directory.
 
@@ -881,7 +784,6 @@ class MetadataGenerator:
 
         manifest = self._load_metadata_json("sdk-manifest.json")
         patterns = self._load_metadata_json("usage-patterns.json")
-        examples = self._load_metadata_json("examples-index.json")
 
         package_name = self.project_path.name
         import_name = self.package_dir.name if self.package_dir else package_name
@@ -891,7 +793,6 @@ class MetadataGenerator:
         num_classes = sum(1 for entry in api_entries.values() if entry.is_class)
         num_functions = sum(1 for entry in api_entries.values() if entry.is_function)
         num_patterns = len((patterns or {}).get("patterns", []))
-        num_examples = len((examples or {}).get("examples", []))
 
         # Inventory only the files actually present in the directory.
         inventory_rows = []
@@ -904,11 +805,6 @@ class MetadataGenerator:
             inventory_rows.append(
                 f"| `usage-patterns.json` | {num_patterns} usage pattern(s) "
                 "extracted from the package's examples |"
-            )
-        if examples is not None:
-            inventory_rows.append(
-                f"| `examples-index.json` | Index of {num_examples} example "
-                "file(s) shipped with the package |"
             )
         for basename, description in (
             ("lifecycle.json", "Support status, advisory sources, update check"),

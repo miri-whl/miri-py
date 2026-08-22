@@ -143,7 +143,7 @@ class LifecycleBuilder:
             identity["source_repository"] = source_repository
 
         document: dict[str, Any] = {
-            "$schema": "https://miri-standard.org/schemas/lifecycle-v1.json",
+            "$schema": "https://miri-whl.github.io/schemas/lifecycle-v1.json",
             "miri_lifecycle_version": MIRI_LIFECYCLE_VERSION,
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "identity": identity,

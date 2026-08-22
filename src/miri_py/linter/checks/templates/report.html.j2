@@ -5,24 +5,46 @@
 <style>
   @page { size: A4; margin: 18mm 15mm; }
   body { font-family: Helvetica, Arial, sans-serif; color: #1c2b23; font-size: 10pt; }
+  a { color: #1e7a46; }
   .header { display: flex; align-items: center; border-bottom: 3px solid #1e7a46; padding-bottom: 10px; }
   .header img { height: 52px; margin-right: 16px; }
   .header h1 { font-size: 19pt; margin: 0; color: #1e7a46; }
   .header .artifact { font-size: 11pt; color: #4a5a51; margin-top: 2px; }
   .header .generated { font-size: 8.5pt; color: #67776d; margin-top: 2px; }
-  .scores { display: flex; gap: 12px; margin: 16px 0; }
+  .scores { display: flex; gap: 12px; margin: 14px 0 6px; }
   .card { flex: 1; border: 1px solid #cfd9d2; border-radius: 6px; padding: 12px 16px; }
   .card .label { font-size: 8pt; text-transform: uppercase; letter-spacing: 1px; color: #67776d; }
   .card .value { font-size: 22pt; font-weight: bold; }
-  .card .sub { font-size: 8.5pt; color: #4a5a51; }
+  .card .sub { font-size: 8.5pt; color: #4a5a51; margin-top: 3px; }
+  .card .core-sub { font-size: 8.5pt; color: #1e7a46; margin-top: 2px; font-weight: bold; }
   .band-gold { color: #b8860b; } .band-silver { color: #64748b; }
   .band-bronze { color: #a0522d; } .band-non-conforming { color: #b3423a; }
-  .must-banner { background: #fbeae9; border: 1px solid #b3423a; color: #b3423a;
-                 border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 9.5pt; }
-  .must-banner ul { margin: 5px 0 0; padding-left: 18px; columns: 2; column-gap: 24px; }
-  .must-banner li { margin: 1px 0; break-inside: avoid; }
+  /* Banded score scale: segment widths follow the committee cutoffs; the
+     caret marks where this wheel lands. */
+  .scale { position: relative; display: flex; height: 7px; border-radius: 3px;
+           overflow: hidden; margin-top: 8px; }
+  .scale .seg-non { background: #f3c8c5; }
+  .scale .seg-bronze { background: #ffd9b3; }
+  .scale .seg-silver { background: #dbe2ea; }
+  .scale .seg-gold { background: #f0e0ac; }
+  .scale-wrap { position: relative; }
+  .scale-marker { position: absolute; top: -3px; width: 2px; height: 13px;
+                  background: #1c2b23; }
+  .scale-labels { display: flex; font-size: 6.5pt; color: #8a988f; margin-top: 2px; }
+  .gloss { font-size: 8pt; color: #67776d; margin: 4px 0 10px; }
+  .skips { font-size: 8.5pt; color: #4a5a51; background: #f2f6f3;
+           border: 1px solid #cfd9d2; border-radius: 6px; padding: 7px 12px; margin-bottom: 12px; }
+  .must-banner { background: #fbeae9; border: 1px solid #b3423a; color: #7c2f2a;
+                 border-radius: 6px; padding: 9px 12px; margin-bottom: 14px; font-size: 9.5pt; }
+  .must-banner strong { color: #b3423a; }
+  .must-banner ul { margin: 5px 0 0; padding-left: 18px; }
+  .must-banner li { margin: 2px 0; break-inside: avoid; }
+  .fm-cmd { margin-top: 6px; font-size: 9pt; }
+  .fm-cmd code { background: #fff; border: 1px solid #e4b7b3; border-radius: 3px;
+                 padding: 1px 6px; font-size: 8.5pt; }
   h2 { font-size: 11pt; color: #1e7a46; border-bottom: 1px solid #cfd9d2;
        padding-bottom: 3px; margin: 18px 0 6px; }
+  .legend { font-size: 7.5pt; color: #67776d; margin: 2px 0 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
   th { text-align: left; color: #67776d; font-size: 7.5pt; text-transform: uppercase;
        letter-spacing: 0.5px; border-bottom: 1.5px solid #1c2b23; padding: 3px 6px; }
@@ -30,6 +52,7 @@
   .status-passed { color: #1e7a46; font-weight: bold; }
   .status-failed { color: #b3423a; font-weight: bold; }
   .status-skipped { color: #a07d1a; }
+  .core-dot { color: #1e7a46; font-weight: bold; }
   .sections { margin: 4px 0 6px; }
   .section-row { display: flex; align-items: center; margin: 3px 0; font-size: 8.5pt; }
   .section-row .sec-name { width: 30%; color: #1c2b23; }
@@ -53,6 +76,8 @@
   .violation.sev-medium { border-color: #ffbd2d; }
   .violation.sev-minor { border-color: #01c761; }
   .violation.sev-low { border-color: #6ab4fa; }
+  .violation.blocked { padding: 5px 10px; margin: 4px 0; background: #fbfcfb;
+                       border-style: dashed; font-size: 8.5pt; }
   .violation .check { font-weight: bold; color: #1c2b23; }
   .violation .meta { margin: 3px 0 5px; }
   .pill { display: inline-block; border-radius: 8px; padding: 1px 8px;
@@ -66,16 +91,20 @@
   .pill.sev-medium { background: #ffbd2d; color: #1c2b23; }
   .pill.sev-minor { background: #01c761; }
   .pill.sev-low { background: #6ab4fa; color: #1c2b23; }
+  .pill.core { background: #1e7a46; }
   .violation .why { color: #37463d; margin: 4px 0; font-style: italic; }
   .violation .fix { color: #1e7a46; margin-top: 4px; }
-  .violation .target { color: #4a5a51; margin-top: 2px; }
+  .violation .target-label { color: #4a5a51; margin-top: 4px; font-weight: bold; }
+  pre.code { background: #eef3ef; border: 1px solid #d5dfd8; border-radius: 3px;
+             padding: 6px 8px; margin: 3px 0; font-size: 7.5pt;
+             font-family: Menlo, Consolas, monospace; white-space: pre-wrap;
+             word-break: break-word; }
   .violation .docs { margin-top: 3px; font-size: 8pt; }
-  .violation .docs a { color: #1e7a46; }
   .footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #cfd9d2;
             font-size: 7.5pt; color: #67776d; }
   /* Page-break hygiene: never slice a card, banner, bar row, or table row
      in half, and keep every heading attached to what follows it. */
-  .violation, .must-banner, .section-row, .scores, .card { break-inside: avoid; page-break-inside: avoid; }
+  .violation, .must-banner, .section-row, .scores, .card, .skips { break-inside: avoid; page-break-inside: avoid; }
   tr { break-inside: avoid; page-break-inside: avoid; }
   h2 { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
   thead { display: table-header-group; }
@@ -94,19 +123,67 @@
 
   <div class="scores">
     <div class="card">
-      <div class="label">Conformance</div>
+      <div class="label">Conformance — the MUST gate</div>
       <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">/100</span></div>
-      <div class="sub">{{ report.scores.conformance_detail.band | upper }} ·
-        {{ "CONFORMING" if report.scores.conformance_detail.is_conforming else "NON-CONFORMING" }}
-        {%- if report.scores.conformance_detail.forfeited %} · {{ report.scores.conformance_detail.forfeited | length }} check(s) forfeited{% endif %}</div>
+      <div class="scale-wrap">
+        <div class="scale">
+          <div class="seg-non" style="width: {{ bronze_threshold }}%"></div>
+          <div class="seg-bronze" style="width: {{ silver_threshold - bronze_threshold }}%"></div>
+          <div class="seg-silver" style="width: {{ gold_threshold - silver_threshold }}%"></div>
+          <div class="seg-gold" style="width: {{ 100 - gold_threshold }}%"></div>
+        </div>
+        <div class="scale-marker" style="left: {{ report.scores.conformance_detail.score }}%"></div>
+        <div class="scale-labels">
+          <span style="width: {{ bronze_threshold }}%">0</span>
+          <span style="width: {{ silver_threshold - bronze_threshold }}%">{{ bronze_threshold }} Bronze</span>
+          <span style="width: {{ gold_threshold - silver_threshold }}%">{{ silver_threshold }} Silver</span>
+          <span>{{ gold_threshold }} Gold</span>
+        </div>
+      </div>
+      <div class="sub">{{ verdict_line }}</div>
+      <div class="core-sub">{{ core_line }}</div>
     </div>
     <div class="card">
-      <div class="label">Health</div>
+      <div class="label">Health — weighted quality (not a gate)</div>
       <div class="value">{{ report.scores.health_detail.score }}<span style="font-size:11pt">/100</span></div>
-      <div class="sub">{{ report.scores.health_detail.method }} / {{ report.scores.health_detail.profile }}
-        · {{ report.scores.health_detail.violation_count }} violation(s)</div>
+      <div class="scale-wrap">
+        <div class="scale"><div class="seg-silver" style="width: 100%"></div></div>
+        <div class="scale-marker" style="left: {{ report.scores.health_detail.score }}%"></div>
+      </div>
+      <div class="sub">{{ report.scores.health_detail.violation_count }} violation(s)
+        across {{ report.outcomes | length }} checks, weighted by severity</div>
     </div>
   </div>
+  <div class="gloss">Conformance is pass/fail: one failed MUST check makes the wheel
+    non-conforming regardless of the number. Health grades violation severity — a quality
+    dashboard, never a gate. Scoring method and profile are pinned in the footer.</div>
+
+  {% if first_move %}
+  <div class="must-banner">
+    <strong>First move</strong> — {{ first_move.total }} MUST failure(s) trace to
+    {{ first_move.groups | length }} root artifact(s). Fix the root(s); the rest re-evaluate:
+    <ul>
+      {% for group in first_move.groups %}
+      <li><a href="#chk-{{ group.root }}">{{ group.root }}</a> — {{ group.name }}
+        {%- if group.clears %} — fixing it also clears {{ group.clears | join(", ") }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% if first_move.command %}
+    <div class="fm-cmd">One command creates these artifacts at build time:
+      <code>{{ first_move.command }}</code></div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if skip_summary %}
+  <div class="skips"><strong>Not assessed in this run</strong> (environmental — recoverable
+    with a re-run, zero wheel changes):
+    {% for group in skip_summary.environmental -%}
+      {{ group.count }} with <code>{{ group.flag }}</code>{{ " · " if not loop.last }}
+    {%- endfor %}{% if skip_summary.not_applicable %}.
+    Skipped as not applicable to this wheel: {{ skip_summary.not_applicable }}.{% endif %}
+  </div>
+  {% endif %}
 
   {% if sections %}
   <h2>Section Scores</h2>
@@ -123,17 +200,6 @@
   </div>
   {% endif %}
 
-  {% if must_failures %}
-  <div class="must-banner">
-    <strong>MUST failures</strong> — non-conforming regardless of score:
-    <ul>
-      {% for failure in must_failures %}
-      <li>{{ failure.check_id }} — {{ failure.name }}</li>
-      {% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-
   {% for category, rows in categories %}
   <h2>{{ category }}
     {%- if category in section_by_category %}
@@ -147,19 +213,32 @@
     </thead>
     {% for row in rows %}
     <tr>
-      <td>{{ row.check_id }}</td><td>{{ row.name }}</td>
+      <td>{% if row.failed %}<a href="#chk-{{ row.check_id }}">{{ row.check_id }}</a>{% else %}{{ row.check_id }}{% endif %}{% if row.core %} <span class="core-dot" title="Miri Core">●</span>{% endif %}</td>
+      <td>{{ row.name }}</td>
       <td>{{ row.level }}</td><td>{{ row.weight }}</td>
       <td class="status-{{ row.status }}">{{ row.status }}</td>
       <td>{{ row.detail }}</td>
     </tr>
     {% endfor %}
   </table>
+  {% if loop.first %}<div class="legend">● = Miri Core profile check (the conformance
+    on-ramp). Failed check ids link to their fix card.</div>{% endif %}
   {% endfor %}
 
   {% if failures %}
   <h2>Violations &amp; Suggested Fixes</h2>
+  <div class="legend">LVL = requirement level: a failed MUST gates conformance, a SHOULD
+    only costs weight. Severity = the violation's health impact (CRITICAL→LOW) under the
+    profile in the footer. Cascade failures render collapsed under their root cause.</div>
   {% for failure in failures %}
-  <div class="violation sev-{{ failure.severity | lower }}">
+  {% if failure.blocked_by %}
+  <div class="violation blocked" id="chk-{{ failure.check_id }}">
+    <span class="check">{{ failure.check_id }} — {{ failure.name }}</span> —
+    blocked by <a href="#chk-{{ failure.blocked_by }}">{{ failure.blocked_by }}</a>:
+    fix that first; this check re-evaluates once its artifact exists.
+  </div>
+  {% else %}
+  <div class="violation sev-{{ failure.severity | lower }}" id="chk-{{ failure.check_id }}">
     <div class="check">{{ failure.check_id }} — {{ failure.name }}</div>
     <div class="meta">
       <span class="pill level-{{ failure.level | lower }}">{{ failure.level }}</span>
@@ -170,15 +249,18 @@
     <div>• {{ violation.message }}{% if violation.location %} <em>({{ violation.location }})</em>{% endif %}</div>
     {% endfor %}
     <div class="fix">Fix: {{ failure.suggested_fix }}</div>
-    <div class="target">Target state: {{ failure.compliant }}</div>
+    <div class="target-label">Target state (for this wheel):</div>
+    <pre class="code">{{ failure.compliant }}</pre>
     <div class="docs">Full write-up: <a href="{{ failure.docs_url }}">{{ failure.docs_url }}</a></div>
   </div>
+  {% endif %}
   {% endfor %}
   {% endif %}
 
   <div class="footer">
     Checklist {{ report.checklist.version }} @ {{ report.checklist.checks_commit_sha[:12] }}
     · {{ report.linter.name }} {{ report.linter.version }}
+    · health method {{ report.scores.health_detail.method }}
     · profile {{ report.scores.health_detail.profile }}
     · generated {{ report.generated_at }}
   </div>
