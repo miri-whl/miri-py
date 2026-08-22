@@ -145,7 +145,7 @@ class TestCheckUpdate:
 
 
 class TestDescribeSafetyFields:
-    """MIRI-CLI-040/041: machine-readable danger/mutates annotations.
+    """MIRI-CLI-040/041: machine-readable destructive/mutating annotations.
 
     Feature-detected: the vendored cli-describe-v1 schema is
     additionalProperties:false without the fields today, so they are
@@ -158,11 +158,11 @@ class TestDescribeSafetyFields:
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
         for command in document["commands"]:
-            assert "danger" not in command
-            assert "mutates" not in command
+            assert "destructive" not in command
+            assert "mutating" not in command
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
-        """With a declaring schema, score --execute is flagged dangerous."""
+        """With a declaring schema, score --execute is flagged destructive."""
         from miri_py.cli import describe
         from miri_py.cli.main import miri as group
 
@@ -170,13 +170,13 @@ class TestDescribeSafetyFields:
         document = describe.build_describe_document(group)
 
         by_name = {command["name"]: command for command in document["commands"]}
-        assert by_name["score"]["danger"] is True
+        assert by_name["score"]["destructive"] is True
         execute_flag = next(
             flag for flag in by_name["score"]["flags"] if flag["name"] == "--execute"
         )
-        assert execute_flag["danger"] is True
-        assert by_name["build"]["mutates"] is True
-        assert by_name["version"]["danger"] is False
+        assert execute_flag["destructive"] is True
+        assert by_name["build"]["mutating"] is True
+        assert by_name["version"]["destructive"] is False
 
 
 class TestSafetyFieldDetector:
@@ -185,13 +185,13 @@ class TestSafetyFieldDetector:
     def test_reads_draft07_definitions(self):
         from miri_py.cli.describe import _declares_safety_fields
 
-        schema = {"definitions": {"flag": {"properties": {"danger": {}}}}}
+        schema = {"definitions": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
 
     def test_reads_newer_defs_spelling(self):
         from miri_py.cli.describe import _declares_safety_fields
 
-        schema = {"$defs": {"flag": {"properties": {"danger": {}}}}}
+        schema = {"$defs": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
 
     def test_real_vendored_schema_is_read_not_missed(self):
@@ -211,7 +211,7 @@ class TestSafetyFieldDetector:
                 resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
             ).read_text()
         )
-        declared = "danger" in schema.get("definitions", {}).get("flag", {}).get(
+        declared = "destructive" in schema.get("definitions", {}).get("flag", {}).get(
             "properties", {}
         )
         assert _declares_safety_fields(schema) is declared
