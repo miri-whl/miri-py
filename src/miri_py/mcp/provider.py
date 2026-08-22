@@ -1,10 +1,11 @@
-"""Metadata lookup over the installed environment.
+"""Metadata lookup over the installed environment (Discovery Contract §3/§5).
 
 Locates `agent-metadata/` directories for installed packages WITHOUT
 importing them: `importlib.util.find_spec` resolves a package's location
 from path finders alone, so a hostile or broken package never executes
-during discovery. Documents are parsed at this boundary and returned as
-dicts for the wire.
+during discovery (§5). Every public operation returns a typed §4
+envelope model; raw dicts exist only at the true boundaries (publisher
+JSON, importlib metadata).
 """
 
 from __future__ import annotations
@@ -15,55 +16,108 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .envelope import (
+    MAX_INDEX_ENTRIES,
+    MAX_LIST_ENTRIES,
+    AbsentEnvelope,
+    ApiIndexEntry,
+    ApiIndexEnvelope,
+    DiscoveryError,
+    DiscoveryErrorCode,
+    DocumentEnvelope,
+    Envelope,
+    ErrorEnvelope,
+    ListEnvelope,
+    PackageRow,
+)
 
 AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 
-FILE_LIFECYCLE: Final[str] = "lifecycle.json"
-FILE_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
-FILE_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
+DOC_LIFECYCLE: Final[str] = "lifecycle.json"
+DOC_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
+DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
+DOC_README: Final[str] = "agent-metadata/README.md"
+DOC_AGENT_EXAMPLES: Final[str] = "AGENT_EXAMPLES.json"
 
-# api_index answers are routing hints, not documentation dumps; cap them so
-# a large surface cannot crowd out the agent's task context (the panel's
-# token-bloat failure mode).
-MAX_INDEX_ENTRIES: Final[int] = 25
+# The served-document whitelist (§3.2). prompt-templates.md is NEVER
+# servable (highest-risk injection surface, §9); anything not listed here
+# returns DOCUMENT_NOT_SERVABLE — never a filesystem error.
+SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
+    {
+        DOC_LIFECYCLE,
+        DOC_MIGRATION_GUIDE,
+        DOC_SDK_MANIFEST,
+        "usage-patterns.json",
+        "api-graph.json",
+        DOC_README,
+        DOC_AGENT_EXAMPLES,
+    }
+)
+
+VERSION_UNKNOWN: Final[str] = "unknown"
+JSON_SUFFIX: Final[str] = ".json"
 
 
-class PackageMetadata(BaseModel):
-    """One installed package's discovered MIRI metadata."""
+class ResolvedPackage(BaseModel):
+    """One import package resolved import-free to its installed identity."""
 
     model_config = ConfigDict(frozen=True)
 
     package: str = Field(default="")
-    distribution: str = Field(default="")
-    version: str = Field(default="")
-    documents: list[str] = Field(default_factory=list)
+    distribution_name: str = Field(default="")
+    version: str = Field(default=VERSION_UNKNOWN)
+    purl: str = Field(default="")
+    metadata_dir: Path | None = Field(default=None)
 
-
-class MetadataProvider:
-    """Read-only view of MIRI metadata across the installed environment."""
-
-    def _metadata_dir(self, package: str) -> Path | None:
-        """The package's agent-metadata directory, when it ships one.
+    @classmethod
+    def build(
+        cls, package: str, distribution_name: str, metadata_dir: Path | None
+    ) -> ResolvedPackage:
+        """Resolve version and provenance for one (import, distribution).
 
         Args:
             package: Top-level import name.
+            distribution_name: The providing distribution.
+            metadata_dir: The located agent-metadata directory, if any.
 
         Returns:
-            The directory path, or None (also for namespace packages and
-            packages that cannot be located).
+            The frozen identity with its purl (§9 provenance).
         """
         try:
-            spec = importlib.util.find_spec(package)
-        except (ImportError, ValueError):
-            return None
-        if spec is None or spec.origin is None:
-            return None
-        candidate = Path(spec.origin).parent / AGENT_METADATA_DIR
-        return candidate if candidate.is_dir() else None
+            version = importlib_metadata.version(distribution_name)
+        except importlib_metadata.PackageNotFoundError:
+            version = VERSION_UNKNOWN
+        normalized = distribution_name.lower().replace("_", "-")
+        purl = (
+            f"pkg:pypi/{normalized}@{version}"
+            if version != VERSION_UNKNOWN
+            else f"pkg:pypi/{normalized}"
+        )
+        return cls(
+            package=package,
+            distribution_name=distribution_name,
+            version=version,
+            purl=purl,
+            metadata_dir=metadata_dir,
+        )
 
-    def _installed_candidates(self) -> dict[str, str]:
-        """Import-name → distribution-name candidates to probe.
+
+class InstalledInventory(BaseModel):
+    """The import-name → distributions inventory, resolved import-free.
+
+    Encapsulates candidate lookup so call sites never index raw
+    mappings; ambiguity (§3.1) is answered here, not at call sites.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    candidates: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+
+    @classmethod
+    def scan(cls) -> InstalledInventory:
+        """Scan the installed environment (a true importlib boundary).
 
         `packages_distributions()` covers normal installs; editable
         installs are invisible to it, so every distribution's normalized
@@ -71,130 +125,375 @@ class MetadataProvider:
         probing is cheap and import-free.
 
         Returns:
-            Candidate mapping of top-level import name to distribution.
+            The frozen inventory.
         """
-        candidates: dict[str, str] = {}
+        candidates: dict[str, tuple[str, ...]] = {}
         for (
             package,
             distributions,
         ) in importlib_metadata.packages_distributions().items():
             if not package.startswith("_") and distributions:
-                candidates.setdefault(package, distributions[0])
+                candidates[package] = tuple(sorted(set(distributions)))
         for distribution in importlib_metadata.distributions():
             name = distribution.metadata.get("Name")
             if not name:
                 continue
             guessed = name.replace("-", "_")
-            candidates.setdefault(guessed, name)
-        return candidates
+            candidates.setdefault(guessed, (name,))
+        return cls(candidates=candidates)
 
-    def list_packages(self) -> list[PackageMetadata]:
-        """Installed packages that ship MIRI agent metadata.
-
-        Returns:
-            One entry per import name whose package directory carries an
-            agent-metadata/ directory, with the documents present.
-        """
-        results: list[PackageMetadata] = []
-        for package, distribution in sorted(self._installed_candidates().items()):
-            directory = self._metadata_dir(package)
-            if directory is None:
-                continue
-            try:
-                version = importlib_metadata.version(distribution)
-            except importlib_metadata.PackageNotFoundError:
-                version = "unknown"
-            results.append(
-                PackageMetadata(
-                    package=package,
-                    distribution=distribution,
-                    version=version,
-                    documents=sorted(entry.name for entry in directory.glob("*.json")),
-                )
-            )
-        return results
-
-    def _load_document(self, package: str, basename: str) -> dict[str, Any] | None:
-        """Load one metadata document for a package.
+    def resolve_distribution(self, package: str) -> str:
+        """The single distribution providing one import name (§3.1).
 
         Args:
             package: Top-level import name.
-            basename: Document file name inside agent-metadata/.
 
         Returns:
-            The parsed document, or None when absent or unparsable.
+            The distribution name.
+
+        Raises:
+            DiscoveryError: PACKAGE_NOT_INSTALLED when nothing provides
+                the name; AMBIGUOUS_PACKAGE when several do (never a
+                silent pick).
         """
-        directory = self._metadata_dir(package)
-        if directory is None:
+        distributions = self.candidates.get(package, ())
+        if not distributions:
+            raise DiscoveryError(DiscoveryErrorCode.PACKAGE_NOT_INSTALLED)
+        if len(distributions) > 1:
+            raise DiscoveryError(DiscoveryErrorCode.AMBIGUOUS_PACKAGE)
+        return distributions[0]
+
+    def pairs(self) -> list[tuple[str, str]]:
+        """Every (import name, distribution) pair, sorted.
+
+        Returns:
+            One pair per candidate — an import name provided by several
+            distributions yields one pair each (list surfaces every
+            candidate rather than silently picking).
+        """
+        return [
+            (package, distribution)
+            for package in sorted(self.candidates)
+            for distribution in self.candidates[package]
+        ]
+
+
+class _RawIndexEntry(BaseModel):
+    """The slice of one producer api_index entry this surface reads.
+
+    Parsed tolerantly at the publisher boundary: unknown fields are
+    ignored, and the optional fields stay None when the producer omits
+    them (§3.5: never synthesize).
+    """
+
+    type: str = Field(default="")
+    purpose: str = Field(default="")
+    signature: str | None = Field(default=None)
+    file: str | None = Field(default=None)
+
+
+class _ManifestSlice(BaseModel):
+    """The slice of sdk-manifest.json the api-index operation reads."""
+
+    api_index: dict[str, Any] | None = Field(default=None)
+
+
+class MetadataProvider:
+    """Read-only §3 operations over the installed environment."""
+
+    def _inventory(self) -> InstalledInventory:
+        """Scan the installed environment.
+
+        Returns:
+            The current inventory (rescanned per call: installs can
+            change between queries in a long-lived session).
+        """
+        return InstalledInventory.scan()
+
+    def _metadata_dir(self, package: str) -> Path | None:
+        """The package's agent-metadata directory, resolved import-free.
+
+        Args:
+            package: Top-level import name.
+
+        Returns:
+            The directory path, or None when the package ships none.
+
+        Raises:
+            DiscoveryError: NOT_DISCOVERABLE when the package cannot be
+                resolved without importing it (§5).
+        """
+        try:
+            spec = importlib.util.find_spec(package)
+        except (ImportError, ValueError) as exc:
+            raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE) from exc
+        if spec is None or spec.origin is None:
+            raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE)
+        candidate = Path(spec.origin).parent / AGENT_METADATA_DIR
+        return candidate if candidate.is_dir() else None
+
+    def _resolve(self, package: str) -> ResolvedPackage:
+        """Resolve one import name to its installed identity (§3.1, §5).
+
+        Args:
+            package: Top-level import name.
+
+        Returns:
+            The resolved identity (its metadata_dir may be None —
+            shipping no metadata is absence, not failure).
+
+        Raises:
+            DiscoveryError: PACKAGE_NOT_INSTALLED, AMBIGUOUS_PACKAGE, or
+                NOT_DISCOVERABLE.
+        """
+        distribution_name = self._inventory().resolve_distribution(package)
+        return ResolvedPackage.build(
+            package, distribution_name, self._metadata_dir(package)
+        )
+
+    def _documents_of(self, resolved: ResolvedPackage) -> list[str]:
+        """The servable documents a resolved package actually ships.
+
+        Args:
+            resolved: The resolved package identity.
+
+        Returns:
+            Sorted document names — the input domain for `document`.
+        """
+        documents: set[str] = set()
+        directory = resolved.metadata_dir
+        if directory is not None:
+            for entry in directory.glob(f"*{JSON_SUFFIX}"):
+                if entry.name in SERVABLE_DOCUMENTS:
+                    documents.add(entry.name)
+            if (directory / "README.md").is_file():
+                documents.add(DOC_README)
+        if self._dist_info_text(resolved, DOC_AGENT_EXAMPLES) is not None:
+            documents.add(DOC_AGENT_EXAMPLES)
+        return sorted(documents)
+
+    def _dist_info_text(self, resolved: ResolvedPackage, filename: str) -> str | None:
+        """Read a dist-info file of the resolved distribution.
+
+        Args:
+            resolved: The resolved package identity.
+            filename: The dist-info member name.
+
+        Returns:
+            The text, or None when the distribution does not ship it.
+        """
+        try:
+            distribution = importlib_metadata.distribution(resolved.distribution_name)
+        except importlib_metadata.PackageNotFoundError:
             return None
-        path = directory / basename
+        try:
+            return distribution.read_text(filename)
+        except OSError:
+            return None
+
+    # ------------------------------------------------------------------
+    # §3 operations — every return value is a typed §4 envelope.
+    # ------------------------------------------------------------------
+
+    def list_packages(self, query: str | None = None) -> Envelope:
+        """§3.1 `list`: installed packages that ship agent metadata.
+
+        Args:
+            query: Optional case-insensitive substring filter on the
+                package name.
+
+        Returns:
+            The list envelope with one identified row per (import,
+            distribution) pair, capped and truncation-flagged.
+        """
+        needle = (query or "").lower()
+        rows: list[PackageRow] = []
+        for package, distribution_name in self._inventory().pairs():
+            if needle and needle not in package.lower():
+                continue
+            try:
+                directory = self._metadata_dir(package)
+            except DiscoveryError:
+                continue
+            if directory is None:
+                continue
+            resolved = ResolvedPackage.build(package, distribution_name, directory)
+            rows.append(
+                PackageRow(
+                    package=resolved.package,
+                    distribution_name=resolved.distribution_name,
+                    version=resolved.version,
+                    purl=resolved.purl,
+                    documents=self._documents_of(resolved),
+                )
+            )
+        return ListEnvelope(
+            truncated=len(rows) > MAX_LIST_ENTRIES,
+            cap=MAX_LIST_ENTRIES,
+            packages=rows[:MAX_LIST_ENTRIES],
+        )
+
+    def document(self, package: str, name: str) -> Envelope:
+        """§3.2 `document`: one whitelisted document, verbatim.
+
+        Args:
+            package: Top-level import name.
+            name: A document name from the §3.2 servable whitelist.
+
+        Returns:
+            A document envelope, an absent envelope when the package
+            ships no such document, or an error envelope
+            (DOCUMENT_NOT_SERVABLE for any name off the whitelist —
+            never a filesystem error, never the file).
+        """
+        if name not in SERVABLE_DOCUMENTS:
+            return ErrorEnvelope.from_code(
+                DiscoveryErrorCode.DOCUMENT_NOT_SERVABLE, package=package
+            )
+        try:
+            resolved = self._resolve(package)
+        except DiscoveryError as exc:
+            return ErrorEnvelope.from_code(exc.code, package=package)
+
+        text = self._document_text(resolved, name)
+        if text is None:
+            return AbsentEnvelope(
+                package=resolved.package,
+                purl=resolved.purl,
+                name=name,
+                reason=f"package ships no {name}",
+            )
+
+        if name.endswith(JSON_SUFFIX):
+            try:
+                payload: Any = json.loads(text)
+            except ValueError:
+                # Never repair, re-serialize, partially serve, or report
+                # a malformed document as absent (§4.3).
+                return ErrorEnvelope.from_code(
+                    DiscoveryErrorCode.METADATA_UNREADABLE, package=package
+                )
+        else:
+            payload = text
+
+        return DocumentEnvelope(
+            package=resolved.package,
+            purl=resolved.purl,
+            name=name,
+            document=payload,
+        )
+
+    def _document_text(self, resolved: ResolvedPackage, name: str) -> str | None:
+        """Raw bytes of one whitelisted document, from its real home.
+
+        Args:
+            resolved: The resolved package identity.
+            name: A whitelisted document name.
+
+        Returns:
+            The text, or None when the package ships no such document.
+        """
+        if name == DOC_AGENT_EXAMPLES:
+            return self._dist_info_text(resolved, DOC_AGENT_EXAMPLES)
+        if resolved.metadata_dir is None:
+            return None
+        relative = "README.md" if name == DOC_README else name
+        path = resolved.metadata_dir / relative
         if not path.is_file():
             return None
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            return path.read_text(encoding="utf-8")
+        except OSError:
             return None
-        return document if isinstance(document, dict) else None
 
-    def lifecycle(self, package: str) -> dict[str, Any] | None:
-        """The package's lifecycle document (support, advisories, updates).
-
-        Args:
-            package: Top-level import name.
-
-        Returns:
-            lifecycle.json as a dict, or None.
-        """
-        return self._load_document(package, FILE_LIFECYCLE)
-
-    def migration_guide(self, package: str) -> dict[str, Any] | None:
-        """The package's migration guide (breaking changes, deprecations).
+    def lifecycle(self, package: str) -> Envelope:
+        """§3.3 `lifecycle`: named shorthand for `document`.
 
         Args:
             package: Top-level import name.
 
         Returns:
-            migration-guide.json as a dict, or None.
+            Exactly what `document(package, "lifecycle.json")` returns.
         """
-        return self._load_document(package, FILE_MIGRATION_GUIDE)
+        return self.document(package, DOC_LIFECYCLE)
 
-    def api_index(
-        self, package: str, query: str | None = None
-    ) -> dict[str, Any] | None:
-        """Routing hints from the package's SDK manifest api_index.
+    def migration_guide(self, package: str) -> Envelope:
+        """§3.4 `migration-guide`: named shorthand for `document`.
 
-        Results are name→{type, purpose, file} hints capped at
-        MAX_INDEX_ENTRIES — pointers into the real source, never a
-        substitute for reading it.
+        Args:
+            package: Top-level import name.
+
+        Returns:
+            Exactly what `document(package, "migration-guide.json")` returns.
+        """
+        return self.document(package, DOC_MIGRATION_GUIDE)
+
+    def api_index(self, package: str, query: str | None = None) -> Envelope:
+        """§3.5 `api-index`: a capped routing view of the SDK manifest.
+
+        api-index confirms presence; it can never prove absence — a
+        symbol may be missing because it was capped or query-filtered.
+        Existence is settled by introspecting the installed package.
 
         Args:
             package: Top-level import name.
             query: Case-insensitive substring filter over names/purposes.
 
         Returns:
-            {"entries": {...}, "truncated": bool}, or None when the
-            package ships no manifest.
+            An api-index envelope (entries carry type and purpose;
+            signature and file only where the producer supplies them),
+            an absent envelope when the package ships no manifest
+            api_index, or an error envelope.
         """
-        manifest = self._load_document(package, FILE_SDK_MANIFEST)
-        if manifest is None:
-            return None
-        index = manifest.get("api_index")
-        if not isinstance(index, dict):
-            return None
+        manifest_envelope = self.document(package, DOC_SDK_MANIFEST)
+        if isinstance(manifest_envelope, ErrorEnvelope):
+            return manifest_envelope
+        if isinstance(manifest_envelope, AbsentEnvelope):
+            return manifest_envelope
+        if not isinstance(manifest_envelope, DocumentEnvelope):
+            return ErrorEnvelope.from_code(
+                DiscoveryErrorCode.METADATA_UNREADABLE, package=package
+            )
+
+        # Parse the publisher slice at the boundary; tolerate anything.
+        try:
+            manifest = _ManifestSlice.model_validate(manifest_envelope.document)
+        except ValidationError:
+            manifest = _ManifestSlice()
+        if manifest.api_index is None:
+            return AbsentEnvelope(
+                package=manifest_envelope.package,
+                purl=manifest_envelope.purl,
+                name=DOC_SDK_MANIFEST,
+                reason="sdk-manifest.json declares no api_index",
+            )
+
         needle = (query or "").lower()
-        matches: dict[str, Any] = {}
-        for name, entry in sorted(index.items()):
-            if not isinstance(entry, dict):
+        entries: dict[str, ApiIndexEntry] = {}
+        for symbol, raw in sorted(manifest.api_index.items()):
+            try:
+                candidate = _RawIndexEntry.model_validate(raw)
+            except ValidationError:
                 continue
-            purpose = str(entry.get("purpose", ""))
-            if needle and needle not in name.lower() and needle not in purpose.lower():
+            if (
+                needle
+                and needle not in symbol.lower()
+                and needle not in candidate.purpose.lower()
+            ):
                 continue
-            matches[name] = {
-                "type": entry.get("type", ""),
-                "purpose": purpose,
-                "file": entry.get("file", ""),
-            }
-        truncated = len(matches) > MAX_INDEX_ENTRIES
+            entries[symbol] = ApiIndexEntry(
+                type=candidate.type,
+                purpose=candidate.purpose,
+                signature=candidate.signature or None,
+                file=candidate.file or None,
+            )
+        truncated = len(entries) > MAX_INDEX_ENTRIES
         if truncated:
-            matches = dict(list(matches.items())[:MAX_INDEX_ENTRIES])
-        return {"entries": matches, "truncated": truncated}
+            entries = dict(list(entries.items())[:MAX_INDEX_ENTRIES])
+        return ApiIndexEnvelope(
+            package=manifest_envelope.package,
+            purl=manifest_envelope.purl,
+            truncated=truncated,
+            cap=MAX_INDEX_ENTRIES,
+            entries=entries,
+        )

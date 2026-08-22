@@ -20,10 +20,11 @@ import click
 def mcp(ctx: click.Context, log_path: Path | None) -> None:
     """🔌 Serve MIRI metadata to agents over MCP (stdio).
 
-    Exposes lifecycle, migration-guide, and api-index tools for every
-    installed package that ships agent-metadata/ — the harness-side
-    consumer that surfaces the standard's highest-value slice at agent
-    decision time instead of hoping agents find it inside wheels.
+    The first binding of the Discovery Contract: five read-only
+    operations (list, document, lifecycle, migration-guide, api-index)
+    over every installed package that ships agent-metadata/, each
+    response wrapped in the surface-owned envelope with structured
+    absence-vs-error signals. Read-only, import-free, executes nothing.
 
     Register with an MCP client, e.g. Claude Code:
         claude mcp add miri-context -- miri mcp

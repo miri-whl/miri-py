@@ -1,10 +1,11 @@
-"""Tests for the MCP context provider: protocol handling and lookup."""
+"""Tests for the MCP binding of the Discovery Contract (§3–§6, §8)."""
 
 import json
 from pathlib import Path
 
 import pytest
 
+from miri_py.mcp.envelope import SURFACE_VERSION
 from miri_py.mcp.provider import MetadataProvider
 from miri_py.mcp.server import TOOLS, InvocationLog, MiriContextServer
 
@@ -24,14 +25,22 @@ def _request(server: MiriContextServer, method: str, params=None, request_id=1):
     return server.handle(message)
 
 
+def _tool(server: MiriContextServer, name: str, arguments: dict) -> dict:
+    """Call one tool and decode its §4 envelope."""
+    response = _request(server, "tools/call", {"name": name, "arguments": arguments})
+    return json.loads(response["result"]["content"][0]["text"])
+
+
 class TestProtocol:
     """The JSON-RPC surface an MCP client depends on."""
 
-    def test_initialize_reports_tools_capability(self, server):
-        """initialize answers with protocol version and tools capability."""
+    def test_initialize_advertises_surface_version(self, server):
+        """§6.3: the contract version travels at capabilities.miri."""
         response = _request(server, "initialize", {})
-        assert response["result"]["serverInfo"]["name"] == "miri-context"
-        assert "tools" in response["result"]["capabilities"]
+        result = response["result"]
+        assert result["serverInfo"]["name"] == "miri-context"
+        assert "tools" in result["capabilities"]
+        assert result["capabilities"]["miri"]["surface_version"] == SURFACE_VERSION
 
     def test_notifications_get_no_response(self, server):
         """Messages without an id are notifications; nothing is written."""
@@ -40,11 +49,12 @@ class TestProtocol:
             is None
         )
 
-    def test_tools_list_advertises_all_tools(self, server):
-        """tools/list returns every tool with an input schema."""
+    def test_tools_list_advertises_all_five_operations(self, server):
+        """tools/list returns every §3 operation with an input schema."""
         response = _request(server, "tools/list")
         tools = response["result"]["tools"]
         assert {tool["name"] for tool in tools} == {t.name for t in TOOLS}
+        assert len(tools) == 5
         assert all("inputSchema" in tool for tool in tools)
 
     def test_unknown_method_is_a_jsonrpc_error(self, server):
@@ -52,23 +62,22 @@ class TestProtocol:
         response = _request(server, "no/such/method")
         assert response["error"]["code"] == -32601
 
-    def test_unknown_tool_is_invalid_params(self, server):
-        """tools/call with a bad name returns invalid-params."""
+    def test_unknown_tool_is_a_protocol_error(self, server):
+        """§6.1: protocol errors are reserved for malformed requests."""
         response = _request(server, "tools/call", {"name": "nope", "arguments": {}})
         assert response["error"]["code"] == -32602
 
 
 FAKE_PACKAGE = "mirifake"
-FAKE_INDEX_SIZE = 30  # above MAX_INDEX_ENTRIES so the cap is exercised
+FAKE_INDEX_SIZE = 30  # above the api-index cap so truncation is exercised
 
 
 @pytest.fixture()
 def fake_env(tmp_path: Path, monkeypatch) -> str:
     """A hermetic installed package that ships agent-metadata/.
 
-    The tests must not depend on miri_py's own metadata: it is generated
-    at build time and untracked, so a fresh CI checkout does not have it
-    (the exact environment split that broke CI on 2026-08-21).
+    The tests must not depend on miri_py's own metadata: it is build-time
+    generated and untracked, so a fresh CI checkout does not have it.
     """
     import importlib
 
@@ -84,7 +93,9 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
             }
         )
     )
-    (metadata_dir / "migration-guide.json").write_text(json.dumps({"changes": []}))
+    (metadata_dir / "README.md").write_text("# fake agent metadata\n")
+    (metadata_dir / "usage-patterns.json").write_text(json.dumps({"patterns": []}))
+    (metadata_dir / "broken.json").write_text("{not json")
     (metadata_dir / "sdk-manifest.json").write_text(
         json.dumps(
             {
@@ -92,7 +103,9 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
                     f"Symbol{i:02d}": {
                         "type": "class",
                         "purpose": f"registry item {i}",
-                        "file": "mod.py",
+                        # file/signature deliberately absent on even
+                        # entries: optional fields are never synthesized.
+                        **({"file": "mod.py"} if i % 2 else {}),
                     }
                     for i in range(FAKE_INDEX_SIZE)
                 }
@@ -101,78 +114,200 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
     )
     monkeypatch.syspath_prepend(str(tmp_path / "site"))
     importlib.invalidate_caches()
+    from miri_py.mcp.provider import InstalledInventory
+
     monkeypatch.setattr(
         MetadataProvider,
-        "_installed_candidates",
-        lambda self: {FAKE_PACKAGE: FAKE_PACKAGE},
+        "_inventory",
+        lambda self: InstalledInventory(candidates={FAKE_PACKAGE: (FAKE_PACKAGE,)}),
     )
     return FAKE_PACKAGE
 
 
-class TestTools:
-    """Tool behavior over a hermetic environment (no repo-state deps)."""
+class TestEnvelope:
+    """§4: the surface-owned envelope on every response."""
 
-    def test_list_packages_finds_shipping_package(self, server, fake_env):
-        """A package shipping agent-metadata appears in the listing."""
-        response = _request(
-            server, "tools/call", {"name": "miri_list_packages", "arguments": {}}
+    def test_served_document_is_nested_not_merged(self, server, fake_env):
+        """Publisher bytes appear only under the payload key."""
+        envelope = _tool(server, "miri_lifecycle", {"package": fake_env})
+        assert envelope["schema_version"] == "1"
+        assert envelope["ok"] is True
+        assert envelope["present"] is True
+        assert envelope["package"] == fake_env
+        assert envelope["purl"].startswith("pkg:pypi/")
+        assert envelope["name"] == "lifecycle.json"
+        # The producer document is intact under `document` — its own
+        # fields are not hoisted into the envelope.
+        assert envelope["document"]["identity"]["purl"] == (
+            f"pkg:pypi/{fake_env}@1.0.0"
         )
-        listing = json.loads(response["result"]["content"][0]["text"])
-        entry = next(item for item in listing if item["package"] == fake_env)
-        assert "lifecycle.json" in entry["documents"]
+        assert "identity" not in envelope
 
-    def test_lifecycle_returns_document(self, server, fake_env):
-        """The lifecycle tool returns the package's real document."""
-        response = _request(
+    def test_absence_is_not_error(self, server, fake_env):
+        """§4.2: a missing document is ok:true, present:false."""
+        envelope = _tool(server, "miri_migration_guide", {"package": fake_env})
+        assert envelope["ok"] is True
+        assert envelope["present"] is False
+        assert "document" not in envelope
+        assert "error" not in envelope
+        assert isinstance(envelope["reason"], str)
+
+    def test_uninstalled_package_is_a_coded_error(self, server):
+        """§4.3: failures carry a machine code and retryable flag."""
+        envelope = _tool(server, "miri_lifecycle", {"package": "no_such_pkg"})
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "PACKAGE_NOT_INSTALLED"
+        assert envelope["error"]["retryable"] is False
+        assert "present" not in envelope
+
+    def test_malformed_document_is_unreadable_never_repaired(self, server, fake_env):
+        """§4.3: METADATA_UNREADABLE, never repair or report-as-absent."""
+        envelope = _tool(
+            server, "miri_document", {"package": fake_env, "name": "broken.json"}
+        )
+        # broken.json is off the whitelist, so this is NOT_SERVABLE —
+        # prove UNREADABLE via a whitelisted name instead.
+        assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+
+    def test_whitelisted_but_malformed_is_unreadable(self, server, fake_env, tmp_path):
+        """A whitelisted document that fails to parse is UNREADABLE."""
+        broken = tmp_path / "site" / fake_env / "agent-metadata" / "api-graph.json"
+        broken.write_text("{not json")
+        envelope = _tool(
+            server, "miri_document", {"package": fake_env, "name": "api-graph.json"}
+        )
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "METADATA_UNREADABLE"
+
+
+class TestDocumentTool:
+    """§3.2: the fifth tool and its servable whitelist."""
+
+    def test_serves_whitelisted_documents(self, server, fake_env):
+        """usage-patterns.json is reachable via miri_document."""
+        envelope = _tool(
             server,
-            "tools/call",
-            {"name": "miri_lifecycle", "arguments": {"package": fake_env}},
+            "miri_document",
+            {"package": fake_env, "name": "usage-patterns.json"},
         )
-        document = json.loads(response["result"]["content"][0]["text"])
-        assert "identity" in document
-        assert "advisory_sources" in document
+        assert envelope["ok"] is True and envelope["present"] is True
+        assert envelope["document"] == {"patterns": []}
 
-    def test_missing_package_is_a_structured_answer(self, server):
-        """A package without metadata gets an explanation, not a crash."""
-        response = _request(
+    def test_serves_the_readme_as_text(self, server, fake_env):
+        """agent-metadata/README.md is served verbatim as text."""
+        envelope = _tool(
             server,
-            "tools/call",
-            {"name": "miri_lifecycle", "arguments": {"package": "no_such_pkg"}},
+            "miri_document",
+            {"package": fake_env, "name": "agent-metadata/README.md"},
         )
-        document = json.loads(response["result"]["content"][0]["text"])
-        assert "error" in document
+        assert envelope["present"] is True
+        assert envelope["document"].startswith("# fake agent metadata")
 
-    def test_api_index_query_filters_and_caps(self, server, fake_env):
-        """The api_index tool filters by query and enforces the cap."""
+    def test_prompt_templates_never_servable(self, server, fake_env):
+        """§9: the injection surface is excluded — DOCUMENT_NOT_SERVABLE."""
+        envelope = _tool(
+            server,
+            "miri_document",
+            {"package": fake_env, "name": "prompt-templates.md"},
+        )
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+
+    def test_path_escapes_never_servable(self, server, fake_env):
+        """Traversal names are off the whitelist — never a filesystem error."""
+        for name in ("../secrets.txt", "/etc/passwd", "agent-metadata/../x"):
+            envelope = _tool(
+                server, "miri_document", {"package": fake_env, "name": name}
+            )
+            assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+
+    def test_shorthands_equal_document(self, server, fake_env):
+        """§3.3/§3.4: lifecycle is exactly document(lifecycle.json)."""
+        shorthand = _tool(server, "miri_lifecycle", {"package": fake_env})
+        longhand = _tool(
+            server, "miri_document", {"package": fake_env, "name": "lifecycle.json"}
+        )
+        assert shorthand == longhand
+
+
+class TestListOperation:
+    """§3.1: wrapped, capped, identified."""
+
+    def test_list_is_wrapped_and_identified(self, server, fake_env):
+        """Rows carry package/distribution_name/version/purl/documents."""
+        envelope = _tool(server, "miri_list_packages", {})
+        assert envelope["ok"] is True
+        assert envelope["cap"] == 100
+        assert isinstance(envelope["truncated"], bool)
+        row = next(row for row in envelope["packages"] if row["package"] == fake_env)
+        assert row["distribution_name"] == fake_env
+        assert row["purl"].startswith("pkg:pypi/")
+        assert "lifecycle.json" in row["documents"]
+        assert "agent-metadata/README.md" in row["documents"]
+
+    def test_list_query_filters(self, server, fake_env):
+        """The optional query narrows by package name."""
+        envelope = _tool(server, "miri_list_packages", {"query": "no_match_zz"})
+        assert envelope["ok"] is True
+        assert envelope["packages"] == []
+
+
+class TestApiIndexOperation:
+    """§3.5: presence only, cap on the wire, no synthesized fields."""
+
+    def test_cap_is_on_the_wire(self, server, fake_env):
+        """All 30 fixture entries match — the declared cap must bite."""
         from miri_py.mcp.provider import MAX_INDEX_ENTRIES
 
-        response = _request(
-            server,
-            "tools/call",
-            {
-                "name": "miri_api_index",
-                "arguments": {"package": fake_env, "query": "registry"},
-            },
+        envelope = _tool(
+            server, "miri_api_index", {"package": fake_env, "query": "registry"}
         )
-        payload = json.loads(response["result"]["content"][0]["text"])
-        # All 30 fixture entries match "registry" — the cap must bite.
-        assert len(payload["entries"]) == MAX_INDEX_ENTRIES
-        assert payload["truncated"] is True
-        for entry in payload["entries"].values():
-            assert set(entry) == {"type", "purpose", "file"}
+        assert envelope["cap"] == MAX_INDEX_ENTRIES
+        assert envelope["truncated"] is True
+        assert len(envelope["entries"]) == MAX_INDEX_ENTRIES
 
-    def test_invocations_are_logged_even_for_misses(self, server, tmp_path):
-        """Every tool call lands in the H5 discovery log, hits or not."""
-        _request(
-            server,
-            "tools/call",
-            {"name": "miri_lifecycle", "arguments": {"package": "no_such_pkg"}},
-        )
-        log_lines = (tmp_path / "invocations.jsonl").read_text().strip().splitlines()
-        assert len(log_lines) == 1
-        entry = json.loads(log_lines[0])
-        assert entry["tool"] == "miri_lifecycle"
-        assert entry["arguments"]["package"] == "no_such_pkg"
+    def test_optional_fields_never_synthesized(self, server, fake_env):
+        """Entries carry file/signature only where the producer did."""
+        envelope = _tool(server, "miri_api_index", {"package": fake_env})
+        with_file = [e for e in envelope["entries"].values() if "file" in e]
+        without_file = [e for e in envelope["entries"].values() if "file" not in e]
+        assert with_file and without_file  # both shapes present, none faked
+        for entry in envelope["entries"].values():
+            assert entry["type"] and "purpose" in entry
+            assert "signature" not in entry  # producer supplied none
+
+
+class TestInvocationLog:
+    """§8: analysis-ready fields, logged for hits, misses, and errors."""
+
+    def _entries(self, tmp_path: Path) -> list[dict]:
+        lines = (tmp_path / "invocations.jsonl").read_text().strip().splitlines()
+        return [json.loads(line) for line in lines]
+
+    def test_operations_and_outcomes_are_contract_named(
+        self, server, fake_env, tmp_path
+    ):
+        """operation is the contract name; outcome is the §4 class."""
+        _tool(server, "miri_lifecycle", {"package": fake_env})  # served
+        _tool(server, "miri_migration_guide", {"package": fake_env})  # absent
+        _tool(server, "miri_lifecycle", {"package": "no_such_pkg"})  # error
+        entries = self._entries(tmp_path)
+        assert [e["operation"] for e in entries] == [
+            "lifecycle",
+            "migration-guide",
+            "lifecycle",
+        ]
+        assert [e["outcome"] for e in entries] == ["served", "absent", "error"]
+        assert all("timestamp" in e for e in entries)
+
+    def test_session_correlates_entries(self, server, fake_env, tmp_path):
+        """Every entry in one server session shares one opaque id."""
+        _tool(server, "miri_lifecycle", {"package": fake_env})
+        _tool(server, "miri_list_packages", {})
+        entries = self._entries(tmp_path)
+        sessions = {e["session"] for e in entries}
+        assert len(sessions) == 1
+        assert sessions.pop()
 
 
 class TestRealEnvironmentSmoke:
@@ -187,8 +322,6 @@ class TestRealEnvironmentSmoke:
     )
     def test_miri_py_is_discoverable_when_metadata_exists(self, server):
         """With generated metadata on disk, miri_py itself is listed."""
-        response = _request(
-            server, "tools/call", {"name": "miri_list_packages", "arguments": {}}
-        )
-        listing = json.loads(response["result"]["content"][0]["text"])
-        assert any(item["package"] == "miri_py" for item in listing)
+        envelope = _tool(server, "miri_list_packages", {"query": "miri_py"})
+        assert envelope["ok"] is True
+        assert any(row["package"] == "miri_py" for row in envelope["packages"])

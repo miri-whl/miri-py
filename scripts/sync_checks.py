@@ -2,7 +2,7 @@
 """Sync the vendored MIRI Standard check definitions from miri-whl/miri-standard.
 
 This script is the ONLY writer of src/miri_py/linter/checks/data/. It fetches
-the committee-owned check definitions (standards/python/checks/*.yaml) and their
+the canonical check definitions (standards/python/checks/*.yaml) and their
 schema (schemas/check-v1.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
 
@@ -22,9 +22,10 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -50,7 +51,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "58b44cd56870304f9ea3f2a68f70dacfa488abb5"
+PINNED_SHA: Final[str] = "607f339d3d9d80c3bd3d728fede25f9d37dd5fe8"
 
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
@@ -139,12 +140,8 @@ def fetch_check_files(sha: str) -> dict[str, str]:
         listing = gh_api(
             f"repos/{UPSTREAM_REPO}/contents/{UPSTREAM_CHECKS_PATH}?ref={sha}"
         )
-        names = [
-            entry["name"] for entry in listing if entry["name"].endswith(".yaml")
-        ]
-    return {
-        name: fetch_file(f"{UPSTREAM_CHECKS_PATH}/{name}", sha) for name in names
-    }
+        names = [entry["name"] for entry in listing if entry["name"].endswith(".yaml")]
+    return {name: fetch_file(f"{UPSTREAM_CHECKS_PATH}/{name}", sha) for name in names}
 
 
 def validate(files: dict[str, str], schema: dict[str, Any]) -> list[str]:
@@ -196,13 +193,37 @@ def content_hash(files: dict[str, str], schema_text: str) -> str:
     return digest.hexdigest()
 
 
-def checklist_version(files: dict[str, str]) -> str:
-    """The checklist version, taken from the definitions' added_in field."""
+CHECKLIST_DOC_PATH: Final[str] = "standards/python/linter-checklist.md"
+_SPEC_VERSION_PATTERN: Final = re.compile(r"\*Specification Version:\s*([\w.+-]+)\*")
+
+
+def checklist_version(files: dict[str, str], checklist_doc: str) -> str:
+    """The standard's CURRENT checklist version.
+
+    Read from the checklist document's ``*Specification Version: ...*``
+    stamp — the per-check ``added_in`` fields are historical records of
+    when each check entered the standard and stay at their original
+    values across version bumps (they must never drive the reported
+    version). Falls back to the newest ``added_in`` when the stamp is
+    absent.
+
+    Args:
+        files: Mapping of definition filename to YAML content.
+        checklist_doc: The linter-checklist.md content at the pin.
+
+    Returns:
+        The version string (e.g. ``0.2-draft``).
+    """
+    match = _SPEC_VERSION_PATTERN.search(checklist_doc)
+    if match:
+        return match.group(1)
     versions = {yaml.safe_load(content)["added_in"] for content in files.values()}
     return max(versions)
 
 
-def write_mirror(files: dict[str, str], schema_text: str, sha: str) -> None:
+def write_mirror(
+    files: dict[str, str], schema_text: str, sha: str, checklist_doc: str
+) -> None:
     """Write the vendored mirror and its provenance record."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     for stale in DATA_DIR.glob("MIRI-*.yaml"):
@@ -214,8 +235,8 @@ def write_mirror(files: dict[str, str], schema_text: str, sha: str) -> None:
         "upstream_repo": UPSTREAM_REPO,
         "upstream_path": UPSTREAM_CHECKS_PATH,
         "commit_sha": sha,
-        "checklist_version": checklist_version(files),
-        "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "checklist_version": checklist_version(files, checklist_doc),
+        "synced_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "content_sha256": content_hash(files, schema_text),
         "check_count": len(files),
     }
@@ -256,7 +277,8 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
 
-    write_mirror(files, schema_text, args.sha)
+    checklist_doc = fetch_file(CHECKLIST_DOC_PATH, args.sha)
+    write_mirror(files, schema_text, args.sha, checklist_doc)
     for schema_name in UPSTREAM_SHARED_SCHEMAS:
         shared_schema = fetch_file(f"schemas/{schema_name}", args.sha)
         json.loads(shared_schema)  # must parse before we write it

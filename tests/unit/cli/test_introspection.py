@@ -147,19 +147,23 @@ class TestCheckUpdate:
 class TestDescribeSafetyFields:
     """MIRI-CLI-040/041: machine-readable destructive/mutating annotations.
 
-    Feature-detected: the vendored cli-describe-v1 schema is
-    additionalProperties:false without the fields today, so they are
-    stripped; the moment the upstream schema declares them they appear
-    with no code change.
+    Feature-detected against the vendored cli-describe-v1 schema: the
+    fields were stripped while the schema was additionalProperties:false
+    without them, and emit since the 0.2-draft re-pin declared them.
     """
 
-    def test_stripped_while_schema_is_strict(self, runner):
-        """Today's document carries no safety fields and stays valid."""
+    def test_fields_track_the_vendored_schema(self, runner):
+        """Safety fields appear exactly when the schema declares them,
+        and the document validates either way."""
+        from miri_py.cli.describe import _schema_declares_safety_fields
+
+        declared = _schema_declares_safety_fields()
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
         for command in document["commands"]:
-            assert "destructive" not in command
-            assert "mutating" not in command
+            assert ("destructive" in command) is declared
+            assert ("mutating" in command) is declared
+        jsonschema.validate(document, DESCRIBE_SCHEMA)
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
         """With a declaring schema, score --execute is flagged destructive."""
