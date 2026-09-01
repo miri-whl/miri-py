@@ -47,11 +47,14 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     "cli-describe-v1.json",
     "lint-report-v1.json",
     "scoring-v1.json",
+    # The Discovery Contract §4 envelope, schema-governed since 0.3.1 —
+    # our MCP surface validates its own responses against it.
+    "discovery-envelope-v1.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "72d17c1f52addcdd0395ecdaf54c850b4bb26574"
+PINNED_SHA: Final[str] = "36d5a9c43b5ba437dd9ad5ac4b7238fe6f8216a5"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.

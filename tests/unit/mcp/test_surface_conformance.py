@@ -11,6 +11,7 @@ All 18 surface checks are MUST: one miss caps the family below Silver.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -334,3 +335,49 @@ class TestAgainstGoldens:
         for field, expected in expectation["envelope"].items():
             assert wire[field] == expected, f"{trace}: envelope.{field}"
         assert expectation["payload_key"] in wire
+
+
+class TestAgainstTheVendoredEnvelopeSchema:
+    """Every response validates against the standard's own envelope schema.
+
+    Schema-governed since 0.3.1. Before that, every MIRI-SURFACE check
+    validated a shape that existed only in prose; now the shape is data,
+    so drift is a test failure here rather than a reading difference
+    discovered by the next implementer.
+    """
+
+    ENVELOPE_SCHEMA = json.loads(
+        (
+            Path(__file__).resolve().parents[3]
+            / "src"
+            / "miri_py"
+            / "schemas"
+            / "discovery-envelope-v1.json"
+        ).read_text()
+    )
+
+    @pytest.mark.conformance("MIRI-SURFACE-001", "MIRI-SURFACE-003")
+    def test_every_outcome_class_validates(self, provider, install_variant):
+        """Served, absent, and every error code produce a valid envelope."""
+        import jsonschema
+
+        served = install_variant("miri")
+        bare = install_variant("bare")
+        malformed = install_variant("malformed")
+        symlinked = install_variant("symlinked")
+
+        responses = [
+            provider.lifecycle(served),
+            provider.lifecycle(bare),
+            provider.lifecycle(malformed),
+            provider.lifecycle("definitely_not_installed"),
+            provider.lifecycle("hostile.sub"),
+            provider.document(served, "prompt-templates.md"),
+            provider.document(symlinked, "usage-patterns.json"),
+            provider.api_index(served),
+            provider.api_index(served, cursor="anything"),
+            provider.api_index(bare),
+            provider.list_packages(),
+        ]
+        for envelope in responses:
+            jsonschema.validate(envelope.to_wire(), self.ENVELOPE_SCHEMA)
