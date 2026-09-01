@@ -9,9 +9,40 @@ file, not patched here.
 
 from __future__ import annotations
 
+import json
 from enum import Enum
+from importlib import resources
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .constants import DATA_DIR_NAME, SCHEMA_FILENAME
+
+# The id grammar belongs to the standard, not to us: read it from the
+# vendored check-v1 schema so a new family (SURFACE and CONSUMER were
+# added in 0.3-draft) can never be rejected by a stale local copy. The
+# fallback covers only the case where package data is unreadable.
+_FALLBACK_ID_PATTERN: Final[str] = r"^MIRI-[A-Z]+-\d{3}$"
+
+
+def _check_id_pattern() -> str:
+    """The check-id pattern the vendored schema declares.
+
+    Returns:
+        The schema's ``id`` pattern, or a permissive fallback when the
+        vendored schema cannot be read.
+    """
+    try:
+        schema_text = (
+            resources.files(__package__) / DATA_DIR_NAME / SCHEMA_FILENAME
+        ).read_text()
+        pattern = json.loads(schema_text)["properties"]["id"].get("pattern")
+    except (OSError, ValueError, KeyError):
+        return _FALLBACK_ID_PATTERN
+    return pattern or _FALLBACK_ID_PATTERN
+
+
+CHECK_ID_PATTERN: Final[str] = _check_id_pattern()
 
 
 class Severity(str, Enum):
@@ -169,7 +200,7 @@ class CheckDefinition(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    id: str = Field(pattern=r"^MIRI-(PY|CLI|PYX|CLIX)-\d{3}$")
+    id: str = Field(pattern=CHECK_ID_PATTERN)
     name: str
     target: str
     status: CheckStatus

@@ -1,0 +1,10 @@
+{
+  "upstream_repo": "miri-whl/miri-standard",
+  "upstream_path": "standards/consumption/checks",
+  "target": "surface",
+  "commit_sha": "72d17c1f52addcdd0395ecdaf54c850b4bb26574",
+  "checklist_version": "0.3-draft",
+  "synced_at": "2026-08-31T21:05:13+00:00",
+  "content_sha256": "a068f2f748b828321391c93746211a535aabc46b9d6ee0418f3a9f4ee4023f17",
+  "check_count": 18
+}
