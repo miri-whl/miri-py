@@ -48,7 +48,11 @@ def _core_conforming(must_failures: list[str]) -> bool:
     return not any(check_id in CORE_PROFILE_CHECK_IDS for check_id in must_failures)
 
 
-REPORT_VERSION: Final[str] = "1.0"
+# An INTEGER string, matching the CLI and Discovery envelopes. The
+# ecosystem pins `schema_version` as `^[0-9]+$`: a dotted spelling
+# invites a consumer to range-compare a field whose only conformant
+# read is exact equality.
+REPORT_VERSION: Final[str] = "1"
 LINTER_NAME: Final[str] = "miri-py"
 TARGET_PYTHON_WHEEL: Final[str] = "python-wheel"
 

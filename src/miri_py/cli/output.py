@@ -18,7 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field
 # Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
 # Versioned independently of the release: bump only on breaking payload
 # changes, never in lockstep with the package version.
-SCHEMA_VERSION: Final[str] = "1.0"
+#
+# An INTEGER string, not "1.0". The ecosystem pins this as `^[0-9]+$`:
+# a dotted spelling invites consumers to compare it as a semver-ish
+# range when the only conformant read is exact equality, and two
+# implementations had already diverged ("1.0" here vs "1" elsewhere)
+# while both satisfied a bare `type: string`.
+SCHEMA_VERSION: Final[str] = "1"
 
 ENVELOPE_FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
 ENVELOPE_FIELD_OK: Final[str] = "ok"

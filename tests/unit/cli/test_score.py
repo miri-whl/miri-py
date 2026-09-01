@@ -68,7 +68,7 @@ class TestScoreCommand:
         )
         assert result.exit_code == 0, result.output
         written = json.loads(target.read_text())
-        assert written["schema_version"] == "1.0"
+        assert written["schema_version"] == "1"
         # The schema requires only schema_version; the redundant
         # report_version duplicate is gone (round-3 C4).
         assert "report_version" not in written
