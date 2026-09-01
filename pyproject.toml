@@ -211,6 +211,12 @@ exclude_lines = [
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+# Vendored upstream trees are mirrors, never ours to edit or restyle —
+# the same no-hand-edits rule the check mirror carries.
+extend-exclude = [
+    "tests/fixtures/consumption",
+    "src/miri_py/linter/checks/data",
+]
 
 [tool.ruff.lint]
 select = [

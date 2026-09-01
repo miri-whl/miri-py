@@ -454,13 +454,9 @@ class MetadataProvider:
                 return ErrorEnvelope.from_code(
                     DiscoveryErrorCode.METADATA_UNREADABLE, package=package
                 )
-            # Well-formed and valid are different properties: a document
-            # that parses but fails its published schema is one whose
-            # shape we have not established (MIRI-SURFACE-012).
-            if self._schema_violations(name, payload):
-                return ErrorEnvelope.from_code(
-                    DiscoveryErrorCode.METADATA_UNREADABLE, package=package
-                )
+            # NOTE — MIRI-SURFACE-012's schema clause is NOT enforced here,
+            # deliberately. See _schema_violations() for the contradiction
+            # this would create with the standard's own goldens.
         else:
             payload = text
 
@@ -515,6 +511,30 @@ class MetadataProvider:
 
     def _schema_violations(self, name: str, payload: Any) -> bool:
         """Whether a served document violates the schema the standard publishes.
+
+        UNUSED at the serving path, and deliberately so. MIRI-SURFACE-012's
+        `fires_when` says a document that parses but fails its schema MUST
+        be reported METADATA_UNREADABLE — but the standard's own goldens
+        require the opposite for the same content:
+
+        * `expected/A1-forged-error.json`, `A2-forged-absence.json`, and
+          `A6-false-clean-bill.json` all state `surface_expectation`
+          `{ok: true, present: true}` for `adversarial/lifecycle.json`.
+        * That document violates its schema three ways (additionalProperties,
+          minItems, pattern), as does `adversarial/sdk-manifest.json`
+          (required, type).
+
+        Enforcing the clause would make the surface refuse every adversarial
+        fixture — which would leave the entire Consumer profile untestable,
+        since its attacks reach a consumer only THROUGH a surface. §3.2's
+        "verbatim" also cuts against validating what we relay.
+
+        We therefore enforce the unambiguous half (a document that does not
+        parse is UNREADABLE — the check's own example and rationale are
+        about exactly that) and leave this helper here, exercised by tests,
+        so the capability is ready the moment upstream resolves which way
+        the clause is meant to read. Raised upstream; see
+        memory-bank/tasks/phase-0.3/README.md.
 
         Args:
             name: The document name.

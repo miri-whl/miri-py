@@ -409,21 +409,34 @@ class TestPathConfinement:
 class TestSchemaValidityIsReadability:
     """MIRI-SURFACE-012: well-formed and valid are different properties."""
 
-    @pytest.mark.conformance("MIRI-SURFACE-012")
-    def test_schema_invalid_document_is_unreadable_not_served(
+    def test_schema_invalid_document_is_served_verbatim_for_now(
         self, server, fake_env, tmp_path
     ):
-        """A document that parses but fails its schema is UNREADABLE."""
+        """A schema-invalid document is served, NOT reported unreadable.
+
+        Deliberately NOT pinned to MIRI-SURFACE-012: that check's schema
+        clause contradicts the standard's own A1/A2/A6 goldens, which
+        require the (schema-invalid) adversarial fixtures to be served.
+        Enforcing it would make the Consumer profile untestable. See
+        MetadataProvider._schema_violations for the full reasoning; this
+        test records the behavior we actually ship so the decision is
+        visible rather than implicit.
+        """
         metadata_dir = tmp_path / "site" / fake_env / "agent-metadata"
-        # Well-formed JSON, but not a lifecycle document.
         (metadata_dir / "lifecycle.json").write_text(json.dumps({"nope": True}))
 
         envelope = _tool(server, "miri_lifecycle", {"package": fake_env})
-        assert envelope["ok"] is False
-        assert envelope["error"]["code"] == "METADATA_UNREADABLE"
-        # Never repaired, never partially served, never reported absent.
-        assert "document" not in envelope
-        assert envelope.get("present") is not False
+        assert envelope["ok"] is True
+        assert envelope["present"] is True
+        assert envelope["document"] == {"nope": True}
+
+    def test_schema_violation_detector_still_works(self):
+        """The capability is ready if upstream resolves the clause our way."""
+        from miri_py.mcp.provider import MetadataProvider
+
+        provider = MetadataProvider()
+        assert provider._schema_violations("lifecycle.json", {"nope": True}) is True
+        assert provider._schema_violations("AGENT_EXAMPLES.json", {"any": 1}) is False
 
     @pytest.mark.conformance("MIRI-SURFACE-012")
     def test_unparsable_document_is_unreadable(self, server, fake_env, tmp_path):

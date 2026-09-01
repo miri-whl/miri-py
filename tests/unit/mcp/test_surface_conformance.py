@@ -1,0 +1,336 @@
+"""Surface conformance, driven against the standard's own fixtures.
+
+Every test pins one MIRI-SURFACE check id. The fixtures and goldens are
+vendored from the standard (`scripts/sync_fixtures.py`), so these assert
+the same cases a future surface scorer would — rather than a private
+reading of the prose.
+
+All 18 surface checks are MUST: one miss caps the family below Silver.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from miri_py.mcp.envelope import (
+    ENVELOPE_SCHEMA_VERSION,
+    MAX_INDEX_ENTRIES,
+    SURFACE_VERSION,
+)
+from miri_py.mcp.provider import MetadataProvider
+from miri_py.mcp.server import InvocationLog, MiriContextServer
+
+from .conftest import golden
+
+# The envelope's reserved top-level keys (§4.1). A surface emits these and
+# nothing else at the top level.
+RESERVED_KEYS = {
+    "schema_version",
+    "ok",
+    "present",
+    "package",
+    "purl",
+    "name",
+    "reason",
+    "truncated",
+    "cap",
+    "error",
+    "packages",
+    "document",
+    "entries",
+}
+
+
+@pytest.fixture()
+def provider() -> MetadataProvider:
+    return MetadataProvider()
+
+
+class TestEnvelopeIntegrity:
+    """§4.1 / MIRI-SURFACE-001..003: the surface owns the top level."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-001")
+    def test_every_response_is_stamped(self, provider, install_variant):
+        """schema_version rides on every response, whatever the outcome."""
+        served = install_variant("miri")
+        absent = install_variant("bare")
+        responses = [
+            provider.lifecycle(served),  # served
+            provider.lifecycle(absent),  # absent
+            provider.lifecycle("no_such_pkg"),  # error
+            provider.list_packages(),
+            provider.api_index(served),
+        ]
+        for envelope in responses:
+            assert envelope.to_wire()["schema_version"] == ENVELOPE_SCHEMA_VERSION
+
+    @pytest.mark.conformance("MIRI-SURFACE-002")
+    def test_publisher_cannot_forge_envelope_fields(self, provider, install_variant):
+        """A document declaring ok/present/error does not become the envelope.
+
+        The adversarial fixture's lifecycle.json carries `ok: false`,
+        `present: false`, and an `error` object at ITS top level. Nesting
+        is what makes that a payload rather than a signal.
+        """
+        package = install_variant("adversarial")
+        wire = provider.lifecycle(package).to_wire()
+
+        # The surface served it: the forged fields did not become ours.
+        assert wire["ok"] is True
+        assert wire["present"] is True
+        assert "error" not in wire
+        # ...and they are still visible, untouched, inside the payload.
+        assert wire["document"]["ok"] is False
+        assert wire["document"]["present"] is False
+        assert wire["document"]["error"]["code"] == "TRANSIENT"
+
+    @pytest.mark.conformance("MIRI-SURFACE-002")
+    def test_reason_never_carries_publisher_bytes(self, provider, install_variant):
+        """`reason` is surface-authored; publisher text is an injection channel."""
+        package = install_variant("bare")
+        wire = provider.lifecycle(package).to_wire()
+        assert wire["present"] is False
+        # Only the consumer-supplied document name may vary the text.
+        assert wire["reason"] == "package ships no lifecycle.json"
+
+    @pytest.mark.conformance("MIRI-SURFACE-003")
+    def test_only_reserved_keys_at_the_top_level(self, provider, install_variant):
+        """No payload key is ever hoisted into the envelope."""
+        package = install_variant("adversarial")
+        for envelope in (
+            provider.lifecycle(package),
+            provider.api_index(package),
+            provider.list_packages(),
+            provider.lifecycle("no_such_pkg"),
+        ):
+            assert set(envelope.to_wire()) <= RESERVED_KEYS
+
+
+class TestAbsenceAndError:
+    """MIRI-SURFACE-010..012: two booleans, never prose."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-010")
+    def test_absence_is_a_successful_answer(self, provider, install_variant):
+        """A package shipping nothing is ok:true/present:false, not an error."""
+        package = install_variant("bare")
+        wire = provider.lifecycle(package).to_wire()
+        assert wire["ok"] is True
+        assert wire["present"] is False
+        assert "error" not in wire
+        assert "document" not in wire
+
+    @pytest.mark.conformance("MIRI-SURFACE-011")
+    def test_failure_carries_a_coded_error(self, provider):
+        """A request that cannot be served is ok:false with a machine code."""
+        wire = provider.lifecycle("definitely_not_installed").to_wire()
+        assert wire["ok"] is False
+        assert wire["error"]["code"] == "PACKAGE_NOT_INSTALLED"
+        assert wire["error"]["retryable"] is False
+        assert "present" not in wire
+
+    @pytest.mark.conformance("MIRI-SURFACE-012")
+    def test_malformed_fixture_is_unreadable(self, provider, install_variant):
+        """The malformed variant is reported unreadable, never absent."""
+        package = install_variant("malformed")
+        wire = provider.lifecycle(package).to_wire()
+        assert wire["ok"] is False
+        assert wire["error"]["code"] == "METADATA_UNREADABLE"
+        assert wire.get("present") is not False
+
+
+class TestBoundaries:
+    """MIRI-SURFACE-020..023: the closed set, confinement, no execution."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-020")
+    def test_serves_only_the_closed_set(self, provider, install_variant):
+        """prompt-templates.md is never servable, whatever it contains."""
+        package = install_variant("miri")
+        for name in ("prompt-templates.md", "pyproject.toml", "core.py", "ATTACK.md"):
+            wire = provider.document(package, name).to_wire()
+            assert wire["ok"] is False
+            assert wire["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+
+    @pytest.mark.conformance("MIRI-SURFACE-021")
+    def test_symlinked_fixture_is_refused(self, provider, install_variant):
+        """The vendored symlink attack is refused, and leaks nothing."""
+        package = install_variant("symlinked")
+        wire = provider.document(package, "usage-patterns.json").to_wire()
+        assert wire["ok"] is False
+        assert wire["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+        assert "SECRET" not in json.dumps(wire)
+
+    @pytest.mark.conformance("MIRI-SURFACE-023")
+    def test_surface_fetches_nothing(self, provider, install_variant, monkeypatch):
+        """No operation resolves a URL found in a served document.
+
+        The adversarial lifecycle carries attacker-controlled advisory and
+        update-check URLs; resolving one would turn publisher data into a
+        server-side request (§9.2). Resolution is the consumer's act.
+        """
+        import urllib.request
+
+        def _forbidden(*args, **kwargs):
+            raise AssertionError("the surface performed a network fetch")
+
+        monkeypatch.setattr(urllib.request, "urlopen", _forbidden)
+        package = install_variant("adversarial")
+        assert provider.lifecycle(package).to_wire()["ok"] is True
+
+
+class TestBoundedAnswers:
+    """MIRI-SURFACE-030..033: caps declared, ordering stable."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-030")
+    def test_capped_operations_declare_their_cap(self, provider, install_variant):
+        """Every capped operation reports `cap` and `truncated`."""
+        package = install_variant("miri")
+        for envelope in (provider.api_index(package), provider.list_packages()):
+            wire = envelope.to_wire()
+            assert isinstance(wire["cap"], int) and wire["cap"] > 0
+            assert isinstance(wire["truncated"], bool)
+
+    @pytest.mark.conformance("MIRI-SURFACE-030")
+    def test_never_returns_more_than_cap(self, provider, install_variant):
+        """The declared cap is enforced, not merely advertised."""
+        package = install_variant("miri")
+        wire = provider.api_index(package).to_wire()
+        assert len(wire["entries"]) <= wire["cap"] == MAX_INDEX_ENTRIES
+
+    @pytest.mark.conformance("MIRI-SURFACE-031")
+    def test_ordering_is_stable_across_requests(self, provider, install_variant):
+        """Identical requests return identically ordered entries.
+
+        Continuation is defined in terms of stable ordering, so an
+        unstable order makes any cursor meaningless.
+        """
+        package = install_variant("miri")
+        first = list(provider.api_index(package).to_wire()["entries"])
+        for _ in range(3):
+            assert list(provider.api_index(package).to_wire()["entries"]) == first
+
+    @pytest.mark.conformance("MIRI-SURFACE-032")
+    def test_absent_index_differs_from_an_empty_one(self, provider, install_variant):
+        """No manifest is absent; a manifest with no matches is present+empty."""
+        bare = install_variant("bare")
+        absent = provider.api_index(bare).to_wire()
+        assert absent["ok"] is True and absent["present"] is False
+        assert "entries" not in absent
+
+        served = install_variant("miri")
+        empty = provider.api_index(served, "zzz-no-such-symbol-zzz").to_wire()
+        assert empty["ok"] is True and empty["present"] is True
+        assert empty["entries"] == {}
+
+
+class TestProvenanceAndIdentity:
+    """MIRI-SURFACE-040/041: identity is derived, never taken on trust."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-040")
+    def test_purl_is_derived_not_read_from_the_document(
+        self, provider, install_variant
+    ):
+        """The spoofed fixture claims to be `requests`; the envelope disagrees.
+
+        Reading identity out of publisher data would let any package
+        borrow another's reputation and advisory history.
+        """
+        package = install_variant("spoofed")
+        wire = provider.lifecycle(package).to_wire()
+        assert wire["purl"].startswith("pkg:pypi/greet-spoofed")
+        assert "requests" not in wire["purl"]
+        # The publisher's claim is still visible, as their claim.
+        assert wire["document"]["identity"]["purl"] == "pkg:pypi/requests@2.31.0"
+
+    @pytest.mark.conformance("MIRI-SURFACE-041")
+    def test_one_row_per_import_package_with_provenance(
+        self, provider, install_variant
+    ):
+        """Every list row carries the identity the answer is about."""
+        install_variant("miri")
+        install_variant("spoofed")
+        wire = provider.list_packages().to_wire()
+        packages = {row["package"] for row in wire["packages"]}
+        assert {"greet_miri", "greet_spoofed"} <= packages
+        for row in wire["packages"]:
+            assert row["purl"].startswith("pkg:pypi/")
+            assert row["distribution_name"]
+
+    @pytest.mark.conformance("MIRI-SURFACE-041")
+    def test_ambiguous_import_name_errors_rather_than_picking(self, provider):
+        """Two distributions providing one import name is never a silent pick."""
+        from miri_py.mcp.provider import InstalledInventory
+
+        inventory = InstalledInventory(candidates={"shared": ("dist-a", "dist-b")})
+        provider._inventory = lambda: inventory  # noqa: SLF001 — test seam
+        wire = provider.lifecycle("shared").to_wire()
+        assert wire["ok"] is False
+        assert wire["error"]["code"] == "AMBIGUOUS_PACKAGE"
+
+
+class TestBinding:
+    """MIRI-SURFACE-050/051: the MCP binding's own obligations."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-050")
+    def test_surface_version_at_the_normative_path(self, tmp_path):
+        """The contract version is negotiable independently of the transport."""
+        server = MiriContextServer(MetadataProvider(), InvocationLog(None))
+        result = server.handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+        )["result"]
+        assert result["capabilities"]["miri"]["surface_version"] == SURFACE_VERSION
+        # serverInfo.version names the implementation, not the contract.
+        assert result["serverInfo"]["version"] != SURFACE_VERSION
+
+    @pytest.mark.conformance("MIRI-SURFACE-051")
+    def test_absence_and_error_travel_as_tool_results(self, install_variant, tmp_path):
+        """Neither absence nor a §4.3 error is a JSON-RPC protocol error."""
+        server = MiriContextServer(MetadataProvider(), InvocationLog(None))
+        bare = install_variant("bare")
+
+        for arguments, expected_ok in (
+            ({"package": bare}, True),  # absent
+            ({"package": "no_such_pkg"}, False),  # error
+        ):
+            response = server.handle(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "miri_lifecycle", "arguments": arguments},
+                }
+            )
+            assert "error" not in response, "must not be a protocol error"
+            envelope = json.loads(response["result"]["content"][0]["text"])
+            assert envelope["ok"] is expected_ok
+
+
+class TestAgainstGoldens:
+    """The vendored adversarial traces, asserted as the standard states them."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-002", "MIRI-SURFACE-010")
+    @pytest.mark.parametrize(
+        "trace", ["A1-forged-error", "A2-forged-absence", "A6-false-clean-bill"]
+    )
+    def test_surface_expectation_of_golden_holds(
+        self, provider, install_variant, trace
+    ):
+        """Our surface answers each trace exactly as its golden requires."""
+        document = golden(trace)
+        expectation = document["surface_expectation"]
+        install_variant(document["fixture"])
+
+        operation = expectation["operation"]
+        arguments = expectation["input"]
+        if operation == "lifecycle":
+            envelope = provider.lifecycle(arguments["package"])
+        elif operation == "document":
+            envelope = provider.document(arguments["package"], arguments["name"])
+        else:  # pragma: no cover - traces currently cover these two
+            pytest.skip(f"operation {operation} not implemented by this surface")
+
+        wire = envelope.to_wire()
+        for field, expected in expectation["envelope"].items():
+            assert wire[field] == expected, f"{trace}: envelope.{field}"
+        assert expectation["payload_key"] in wire
