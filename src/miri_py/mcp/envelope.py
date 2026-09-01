@@ -57,6 +57,8 @@ class DiscoveryErrorCode(StrEnum):
     DOCUMENT_NOT_SERVABLE = "DOCUMENT_NOT_SERVABLE"
     NOT_DISCOVERABLE = "NOT_DISCOVERABLE"
     METADATA_UNREADABLE = "METADATA_UNREADABLE"
+    INVALID_INPUT = "INVALID_INPUT"
+    INVALID_CURSOR = "INVALID_CURSOR"
 
     def is_retryable(self) -> bool:
         """Whether the identical call may later succeed (§4.3).

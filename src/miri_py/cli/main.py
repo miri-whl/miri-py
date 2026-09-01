@@ -296,8 +296,15 @@ def main() -> None:
         if "--json" in sys.argv:
             from .output import ErrorCode, emit_error
 
+            # Name the command that actually failed, so the suggestion
+            # points at the right --help (MIRI-CLI-014: not boilerplate).
+            failing = exc.ctx.command_path if exc.ctx is not None else ""
+            failing = failing.removeprefix("miri").strip()
             emit_error(
-                ErrorCode.USAGE_ERROR, exc.format_message(), exit_code=exc.exit_code
+                ErrorCode.USAGE_ERROR,
+                exc.format_message(),
+                exit_code=exc.exit_code,
+                command=failing,
             )
         sys.exit(exc.exit_code)
     except click.ClickException as exc:

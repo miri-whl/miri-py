@@ -12,10 +12,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+from collections.abc import Callable
+from functools import wraps
 from importlib import metadata as importlib_metadata
+from importlib import resources
 from pathlib import Path
 from typing import Any, Final
 
+import jsonschema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .envelope import (
@@ -58,6 +63,64 @@ SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
 
 VERSION_UNKNOWN: Final[str] = "unknown"
 JSON_SUFFIX: Final[str] = ".json"
+
+# §3.0: `package` is a SINGLE import segment, rejected before resolution.
+# A dotted value is the dangerous case — resolving `hostile.sub` imports
+# the parent and runs its __init__, which §5 forbids. Restricting the
+# grammar closes that path by construction rather than by care.
+_PACKAGE_PATTERN: Final[re.Pattern] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+# Documents whose shape the standard publishes. A served document that
+# parses but violates its schema is UNREADABLE, never served as valid
+# (MIRI-SURFACE-012): well-formed and valid are different properties.
+DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
+    DOC_LIFECYCLE: "lifecycle-v1.json",
+    DOC_MIGRATION_GUIDE: "migration-guide-v1.json",
+    DOC_SDK_MANIFEST: "sdk-manifest-v1.json",
+    "usage-patterns.json": "usage-patterns-v1.json",
+    "api-graph.json": "api-graph-v1.json",
+}
+
+
+def _as_envelope(operation: Callable) -> Callable:
+    """Convert a raised contract error into its §4.3 envelope.
+
+    Operations raise DiscoveryError internally so the failing condition
+    stays next to its cause; every public operation returns an envelope,
+    never an exception.
+
+    Args:
+        operation: The public provider method to wrap.
+
+    Returns:
+        The wrapped method.
+    """
+
+    @wraps(operation)
+    def _wrapped(self, *args: Any, **kwargs: Any) -> Envelope:
+        try:
+            return operation(self, *args, **kwargs)
+        except DiscoveryError as exc:
+            package = kwargs.get("package") or (args[0] if args else "")
+            return ErrorEnvelope.from_code(exc.code, package=str(package or ""))
+
+    return _wrapped
+
+
+def raise_stateless_cursor() -> None:
+    """Refuse a continuation token this surface can never honor.
+
+    §3.5.1 makes a stateless surface conformant, not deficient: reporting
+    ``truncated: true`` with no ``next_cursor`` honestly says "there is
+    more and I cannot reach it". What a stateless surface MUST NOT do is
+    emit a token it will never honor, or silently restart the ordering
+    when handed one — so every cursor is rejected as INVALID_CURSOR, and
+    no response ever carries ``next_cursor``.
+
+    Raises:
+        DiscoveryError: Always, with INVALID_CURSOR.
+    """
+    raise DiscoveryError(DiscoveryErrorCode.INVALID_CURSOR)
 
 
 class ResolvedPackage(BaseModel):
@@ -246,6 +309,11 @@ class MetadataProvider:
             DiscoveryError: PACKAGE_NOT_INSTALLED, AMBIGUOUS_PACKAGE, or
                 NOT_DISCOVERABLE.
         """
+        # §3.0: reject the grammar BEFORE resolution. A dotted name would
+        # have the import system run the parent package's __init__ on the
+        # way to the target, which §5 forbids outright.
+        if not _PACKAGE_PATTERN.match(package):
+            raise DiscoveryError(DiscoveryErrorCode.INVALID_INPUT)
         distribution_name = self._inventory().resolve_distribution(package)
         return ResolvedPackage.build(
             package, distribution_name, self._metadata_dir(package)
@@ -295,17 +363,26 @@ class MetadataProvider:
     # §3 operations — every return value is a typed §4 envelope.
     # ------------------------------------------------------------------
 
-    def list_packages(self, query: str | None = None) -> Envelope:
+    @_as_envelope
+    def list_packages(
+        self, query: str | None = None, cursor: str | None = None
+    ) -> Envelope:
         """§3.1 `list`: installed packages that ship agent metadata.
 
         Args:
             query: Optional case-insensitive substring filter on the
-                package name.
+                package name. Matched as a literal substring, never as a
+                pattern (§3.0).
+            cursor: A continuation token. This surface is stateless, so
+                any cursor is rejected (§3.5.1).
 
         Returns:
             The list envelope with one identified row per (import,
-            distribution) pair, capped and truncation-flagged.
+            distribution) pair, capped and truncation-flagged; or an
+            INVALID_CURSOR error when a cursor is supplied.
         """
+        if cursor:
+            raise_stateless_cursor()
         needle = (query or "").lower()
         rows: list[PackageRow] = []
         for package, distribution_name in self._inventory().pairs():
@@ -333,6 +410,7 @@ class MetadataProvider:
             packages=rows[:MAX_LIST_ENTRIES],
         )
 
+    @_as_envelope
     def document(self, package: str, name: str) -> Envelope:
         """§3.2 `document`: one whitelisted document, verbatim.
 
@@ -355,7 +433,10 @@ class MetadataProvider:
         except DiscoveryError as exc:
             return ErrorEnvelope.from_code(exc.code, package=package)
 
-        text = self._document_text(resolved, name)
+        try:
+            text = self._document_text(resolved, name)
+        except DiscoveryError as exc:
+            return ErrorEnvelope.from_code(exc.code, package=package)
         if text is None:
             return AbsentEnvelope(
                 package=resolved.package,
@@ -370,6 +451,13 @@ class MetadataProvider:
             except ValueError:
                 # Never repair, re-serialize, partially serve, or report
                 # a malformed document as absent (§4.3).
+                return ErrorEnvelope.from_code(
+                    DiscoveryErrorCode.METADATA_UNREADABLE, package=package
+                )
+            # Well-formed and valid are different properties: a document
+            # that parses but fails its published schema is one whose
+            # shape we have not established (MIRI-SURFACE-012).
+            if self._schema_violations(name, payload):
                 return ErrorEnvelope.from_code(
                     DiscoveryErrorCode.METADATA_UNREADABLE, package=package
                 )
@@ -392,6 +480,11 @@ class MetadataProvider:
 
         Returns:
             The text, or None when the package ships no such document.
+
+        Raises:
+            DiscoveryError: DOCUMENT_NOT_SERVABLE when the path does not
+                resolve to a regular file physically inside the package's
+                agent-metadata directory (MIRI-SURFACE-021).
         """
         if name == DOC_AGENT_EXAMPLES:
             return self._dist_info_text(resolved, DOC_AGENT_EXAMPLES)
@@ -399,13 +492,59 @@ class MetadataProvider:
             return None
         relative = "README.md" if name == DOC_README else name
         path = resolved.metadata_dir / relative
+
+        # A whitelisted NAME is not a safe PATH. Reject a symlink outright
+        # and require the realpath to stay inside the directory: the
+        # fixture pack ships a package whose `usage-patterns.json` is a
+        # symlink to a file that is not part of the package at all.
+        if path.is_symlink():
+            raise DiscoveryError(DiscoveryErrorCode.DOCUMENT_NOT_SERVABLE)
         if not path.is_file():
             return None
         try:
-            return path.read_text(encoding="utf-8")
+            real_path = path.resolve(strict=True)
+            real_root = resolved.metadata_dir.resolve(strict=True)
+        except OSError as exc:
+            raise DiscoveryError(DiscoveryErrorCode.DOCUMENT_NOT_SERVABLE) from exc
+        if not real_path.is_relative_to(real_root) or not real_path.is_file():
+            raise DiscoveryError(DiscoveryErrorCode.DOCUMENT_NOT_SERVABLE)
+        try:
+            return real_path.read_text(encoding="utf-8")
         except OSError:
             return None
 
+    def _schema_violations(self, name: str, payload: Any) -> bool:
+        """Whether a served document violates the schema the standard publishes.
+
+        Args:
+            name: The document name.
+            payload: The parsed document.
+
+        Returns:
+            True when a schema exists for the document and the payload
+            fails it. Documents the standard publishes no schema for
+            (AGENT_EXAMPLES.json, the README) are never rejected here.
+        """
+        schema_name = DOCUMENT_SCHEMAS.get(name)
+        if schema_name is None:
+            return False
+        try:
+            schema = json.loads(
+                (resources.files("miri_py") / "schemas" / schema_name).read_text()
+            )
+        except (OSError, ValueError):
+            # We cannot establish validity without the schema; serving the
+            # document unvalidated is the honest fallback, not rejecting it.
+            return False
+        try:
+            jsonschema.validate(payload, schema)
+        except jsonschema.ValidationError:
+            return True
+        except jsonschema.SchemaError:
+            return False
+        return False
+
+    @_as_envelope
     def lifecycle(self, package: str) -> Envelope:
         """§3.3 `lifecycle`: named shorthand for `document`.
 
@@ -417,6 +556,7 @@ class MetadataProvider:
         """
         return self.document(package, DOC_LIFECYCLE)
 
+    @_as_envelope
     def migration_guide(self, package: str) -> Envelope:
         """§3.4 `migration-guide`: named shorthand for `document`.
 
@@ -428,7 +568,10 @@ class MetadataProvider:
         """
         return self.document(package, DOC_MIGRATION_GUIDE)
 
-    def api_index(self, package: str, query: str | None = None) -> Envelope:
+    @_as_envelope
+    def api_index(
+        self, package: str, query: str | None = None, cursor: str | None = None
+    ) -> Envelope:
         """§3.5 `api-index`: a capped routing view of the SDK manifest.
 
         api-index confirms presence; it can never prove absence — a
@@ -437,7 +580,10 @@ class MetadataProvider:
 
         Args:
             package: Top-level import name.
-            query: Case-insensitive substring filter over names/purposes.
+            query: Case-insensitive substring filter over names/purposes,
+                matched literally (§3.0).
+            cursor: A continuation token. This surface is stateless, so
+                any cursor is rejected (§3.5.1).
 
         Returns:
             An api-index envelope (entries carry type and purpose;
@@ -445,6 +591,8 @@ class MetadataProvider:
             an absent envelope when the package ships no manifest
             api_index, or an error envelope.
         """
+        if cursor:
+            raise_stateless_cursor()
         manifest_envelope = self.document(package, DOC_SDK_MANIFEST)
         if isinstance(manifest_envelope, ErrorEnvelope):
             return manifest_envelope

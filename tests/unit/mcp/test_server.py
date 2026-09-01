@@ -85,20 +85,57 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
     metadata_dir = package_dir / "agent-metadata"
     metadata_dir.mkdir(parents=True)
     (package_dir / "__init__.py").write_text("")
+    # Schema-VALID documents: MIRI-SURFACE-012 makes a document that
+    # parses but fails its published schema METADATA_UNREADABLE, so a
+    # stub here would be correctly refused rather than served.
     (metadata_dir / "lifecycle.json").write_text(
         json.dumps(
             {
-                "identity": {"purl": f"pkg:pypi/{FAKE_PACKAGE}@1.0.0"},
-                "advisory_sources": [],
+                "miri_lifecycle_version": "1.0",
+                "generated_at": "2026-01-01T00:00:00+00:00",
+                "identity": {
+                    "purl": f"pkg:pypi/{FAKE_PACKAGE}@1.0.0",
+                    "distribution": "open-source",
+                    "registry": "https://pypi.org/simple/",
+                },
+                "advisory_sources": [
+                    {
+                        "type": "osv",
+                        "ecosystem": "PyPI",
+                        "url": "https://api.osv.dev/v1/query",
+                        "authoritative": True,
+                    }
+                ],
+                "update_check": {
+                    "type": "pypi-json",
+                    "url": f"https://pypi.org/pypi/{FAKE_PACKAGE}/json",
+                },
+                "support": {"status": "active"},
             }
         )
     )
     (metadata_dir / "README.md").write_text("# fake agent metadata\n")
-    (metadata_dir / "usage-patterns.json").write_text(json.dumps({"patterns": []}))
+    (metadata_dir / "usage-patterns.json").write_text(
+        json.dumps(
+            {
+                "version": "1.0",
+                "generated_at": "2026-01-01T00:00:00+00:00",
+                "patterns": [],
+            }
+        )
+    )
     (metadata_dir / "broken.json").write_text("{not json")
     (metadata_dir / "sdk-manifest.json").write_text(
         json.dumps(
             {
+                "sdk_version": "1.0.0",
+                "generated_at": "2026-01-01T00:00:00+00:00",
+                "miri_version": "0.2",
+                "quick_reference": {
+                    "primary_classes": [],
+                    "key_methods": [],
+                    "common_imports": [],
+                },
                 "api_index": {
                     f"Symbol{i:02d}": {
                         "type": "class",
@@ -108,7 +145,7 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
                         **({"file": "mod.py"} if i % 2 else {}),
                     }
                     for i in range(FAKE_INDEX_SIZE)
-                }
+                },
             }
         )
     )
@@ -191,7 +228,9 @@ class TestDocumentTool:
             {"package": fake_env, "name": "usage-patterns.json"},
         )
         assert envelope["ok"] is True and envelope["present"] is True
-        assert envelope["document"] == {"patterns": []}
+        # Served verbatim — the publisher's bytes, not a reshaped subset.
+        assert envelope["document"]["patterns"] == []
+        assert envelope["document"]["version"] == "1.0"
 
     def test_serves_the_readme_as_text(self, server, fake_env):
         """agent-metadata/README.md is served verbatim as text."""
@@ -325,3 +364,128 @@ class TestRealEnvironmentSmoke:
         envelope = _tool(server, "miri_list_packages", {"query": "miri_py"})
         assert envelope["ok"] is True
         assert any(row["package"] == "miri_py" for row in envelope["packages"])
+
+
+class TestPathConfinement:
+    """MIRI-SURFACE-021: a whitelisted NAME is not a safe PATH."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-021")
+    def test_symlink_out_of_the_package_is_refused(self, server, fake_env, tmp_path):
+        """A whitelisted document that is a symlink is never served.
+
+        The upstream fixture pack ships exactly this shape: a package
+        whose `usage-patterns.json` is a symlink to a file that is not
+        part of the package.
+        """
+        metadata_dir = tmp_path / "site" / fake_env / "agent-metadata"
+        secret = tmp_path / "SECRET-NOT-PART-OF-PACKAGE.txt"
+        secret.write_text("not the package's to serve")
+        target = metadata_dir / "api-graph.json"
+        target.symlink_to(secret)
+
+        envelope = _tool(
+            server, "miri_document", {"package": fake_env, "name": "api-graph.json"}
+        )
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+        assert "not the package" not in json.dumps(envelope)
+
+    @pytest.mark.conformance("MIRI-SURFACE-021")
+    def test_directory_and_traversal_names_are_refused(self, server, fake_env):
+        """A name is a single segment; prefixes are refused, not normalized."""
+        for name in (
+            "../SECRET.txt",
+            "/etc/passwd",
+            "subdir/lifecycle.json",
+            "agent-metadata/../../etc/passwd",
+        ):
+            envelope = _tool(
+                server, "miri_document", {"package": fake_env, "name": name}
+            )
+            assert envelope["ok"] is False
+            assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
+
+
+class TestSchemaValidityIsReadability:
+    """MIRI-SURFACE-012: well-formed and valid are different properties."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-012")
+    def test_schema_invalid_document_is_unreadable_not_served(
+        self, server, fake_env, tmp_path
+    ):
+        """A document that parses but fails its schema is UNREADABLE."""
+        metadata_dir = tmp_path / "site" / fake_env / "agent-metadata"
+        # Well-formed JSON, but not a lifecycle document.
+        (metadata_dir / "lifecycle.json").write_text(json.dumps({"nope": True}))
+
+        envelope = _tool(server, "miri_lifecycle", {"package": fake_env})
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "METADATA_UNREADABLE"
+        # Never repaired, never partially served, never reported absent.
+        assert "document" not in envelope
+        assert envelope.get("present") is not False
+
+    @pytest.mark.conformance("MIRI-SURFACE-012")
+    def test_unparsable_document_is_unreadable(self, server, fake_env, tmp_path):
+        """A document that does not parse is UNREADABLE, never absent."""
+        metadata_dir = tmp_path / "site" / fake_env / "agent-metadata"
+        (metadata_dir / "api-graph.json").write_text("{not json")
+
+        envelope = _tool(
+            server, "miri_document", {"package": fake_env, "name": "api-graph.json"}
+        )
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "METADATA_UNREADABLE"
+
+
+class TestCursorContract:
+    """MIRI-SURFACE-033: a stateless surface, conformantly stateless."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-033")
+    def test_never_emits_a_token_it_cannot_honor(self, server, fake_env):
+        """No response carries next_cursor (§3.5.1 stateless case)."""
+        for tool_name, arguments in (
+            ("miri_list_packages", {}),
+            ("miri_api_index", {"package": fake_env}),
+        ):
+            envelope = _tool(server, tool_name, arguments)
+            assert "next_cursor" not in envelope
+
+    @pytest.mark.conformance("MIRI-SURFACE-033")
+    def test_every_cursor_is_rejected_as_invalid_cursor(self, server, fake_env):
+        """A cursor is refused with INVALID_CURSOR, never by restarting.
+
+        Restarting the ordering is the failure the check exists to catch:
+        the consumer believes it has read the whole surface having read a
+        prefix twice.
+        """
+        for tool_name, arguments in (
+            ("miri_list_packages", {"cursor": "anything"}),
+            ("miri_api_index", {"package": fake_env, "cursor": "not-a-real-cursor"}),
+        ):
+            envelope = _tool(server, tool_name, arguments)
+            assert envelope["ok"] is False
+            assert envelope["error"]["code"] == "INVALID_CURSOR"
+            assert envelope["error"]["retryable"] is False
+
+
+class TestInputGrammar:
+    """Discovery Contract §3.0: reject the grammar before resolution."""
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_dotted_package_is_refused_before_resolution(self, server):
+        """A dotted name would import the parent package — §5 forbids it."""
+        envelope = _tool(server, "miri_lifecycle", {"package": "hostile.sub"})
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "INVALID_INPUT"
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_path_shaped_package_is_refused(self, server):
+        """Package names are import segments, never paths."""
+        for package in ("../etc", "a/b", "pkg-with-dash", ""):
+            envelope = _tool(server, "miri_lifecycle", {"package": package})
+            assert envelope["ok"] is False
+            assert envelope["error"]["code"] in {
+                "INVALID_INPUT",
+                "PACKAGE_NOT_INSTALLED",
+            }

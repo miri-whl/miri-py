@@ -12,17 +12,8 @@ import click
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..deprecations import DeprecatedSurface, deprecations_in
 from ..output import emit_success, json_output_option
-
-
-class DeprecatedSurface(BaseModel):
-    """One deprecated surface: what, when it goes, what replaces it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    surface: str = Field(default="")
-    removed_in: str | None = Field(default=None)
-    replacement: str = Field(default="")
 
 
 class Release(BaseModel):
@@ -74,13 +65,9 @@ RELEASES: tuple[Release, ...] = (
             "lint-report-v1: flattened scores (conformance/health numbers, "
             "grade, profile), outcome ids and pass/fail statuses",
         ],
-        deprecated=[
-            DeprecatedSurface(
-                surface="lint",
-                removed_in=None,
-                replacement="score",
-            ),
-        ],
+        # Sourced from the canonical record so a deprecation can never be
+        # announced in --describe and missing here (MIRI-CLI-036).
+        deprecated=list(deprecations_in("0.2.0")),
         removed=[
             "serve (never implemented)",
             "compare-agents (was an advertised stub)",

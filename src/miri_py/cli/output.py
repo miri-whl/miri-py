@@ -67,6 +67,65 @@ class ErrorCode(StrEnum):
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
+    def is_retryable(self) -> bool:
+        """Whether the identical invocation may later succeed.
+
+        MIRI-CLI-014 exists so a transient failure (a network fetch that
+        did not answer) is machine-distinguishable from a permanent one
+        (a bad flag, a missing file). Only genuinely transient codes are
+        retryable; everything else needs the caller to change something.
+
+        Returns:
+            True for transient failures only.
+        """
+        return self is ErrorCode.UPDATE_CHECK_UNAVAILABLE
+
+    def suggestions_for(self, message: str, command: str = "") -> list[str]:
+        """Next actions derived from THIS failure, not boilerplate.
+
+        MIRI-CLI-014 fires on suggestions that are "static boilerplate not
+        derived from the failing context", so every branch here reads the
+        actual code, message, or command.
+
+        Args:
+            message: The failure's human-facing message.
+            command: The invoked command, when known.
+
+        Returns:
+            Ordered, concrete next actions; empty when nothing honest can
+            be suggested.
+        """
+        scope = f"miri {command}".strip() or "miri"
+        if self is ErrorCode.USAGE_ERROR:
+            return [f"run `{scope} --help` for the accepted options and arguments"]
+        if self is ErrorCode.INVALID_PACKAGE_PATH:
+            return [
+                "pass the path to an existing .whl file",
+                "build one first with `miri build`, then score `dist/*.whl`",
+            ]
+        if self is ErrorCode.EXECUTE_NOT_CONFIRMED:
+            return [
+                "re-run with `--yes` to consent explicitly, or set MIRI_EXECUTE=1",
+                "run untrusted wheels in a disposable container",
+            ]
+        if self is ErrorCode.UPDATE_CHECK_UNAVAILABLE:
+            return [
+                "retry when the network is available — this failure is transient",
+                "the release manifest could not be reached; nothing is wrong "
+                "with the installed package",
+            ]
+        if self is ErrorCode.RENDER_FAILED:
+            return [
+                "install Chrome, Chromium, or Edge (or set MIRI_CHROME) for "
+                "PDF rendering",
+                "use `--format json` to get the same data without a browser",
+            ]
+        if self is ErrorCode.VALIDATION_ERROR:
+            return [f"address the reported problem: {message}"]
+        if self is ErrorCode.NOT_IMPLEMENTED:
+            return [f"`{scope}` is not implemented in this release"]
+        return []
+
 
 class MachineError(BaseModel):
     """The `error` object of a failure envelope (MIRI-CLI-013)."""
@@ -75,15 +134,23 @@ class MachineError(BaseModel):
 
     code: ErrorCode = Field(default=ErrorCode.INTERNAL_ERROR)
     message: str = Field(default="")
+    retryable: bool = Field(default=False)
+    suggestions: list[str] = Field(default_factory=list)
     details: dict[str, Any] = Field(default_factory=dict)
 
     def to_wire(self) -> dict[str, Any]:
         """Serialize for the wire, omitting empty details.
 
         Returns:
-            The JSON-ready error object.
+            The JSON-ready error object: code, message, retryable, and
+            suggestions (MIRI-CLI-013/014).
         """
-        wire: dict[str, Any] = {"code": self.code, "message": self.message}
+        wire: dict[str, Any] = {
+            "code": self.code,
+            "message": self.message,
+            "retryable": self.retryable,
+            "suggestions": list(self.suggestions),
+        }
         if self.details:
             wire["details"] = self.details
         return wire
@@ -162,22 +229,40 @@ def emit_error(
     message: str,
     exit_code: int = 1,
     details: dict[str, Any] | None = None,
+    suggestions: list[str] | None = None,
+    command: str = "",
 ) -> NoReturn:
     """Print a failure envelope on the machine channel and exit.
 
-    Shape per MIRI-CLI-013: {"ok": false, "error": {"code", "message"}} with
-    the top-level schema_version stamp.
+    Shape per MIRI-CLI-013/014: {"ok": false, "error": {"code", "message",
+    "retryable", "suggestions"}} with the top-level schema_version stamp.
+    Retryability comes from the code; suggestions are derived from this
+    failure unless the caller supplies better ones.
 
     Args:
         code: The stable machine error code.
         message: Human-facing explanation; free to change between releases.
         exit_code: Process exit code to terminate with.
         details: Optional structured context for the error.
+        suggestions: Caller-supplied next actions; when omitted they are
+            derived from the code and message.
+        command: The invoked command, used to make derived suggestions
+            name the real surface.
 
     Returns:
         Never returns; the process exits.
     """
-    error = MachineError(code=code, message=message, details=details or {})
+    error = MachineError(
+        code=code,
+        message=message,
+        retryable=code.is_retryable(),
+        suggestions=(
+            suggestions
+            if suggestions is not None
+            else code.suggestions_for(message, command)
+        ),
+        details=details or {},
+    )
     document = {
         ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         ENVELOPE_FIELD_OK: False,

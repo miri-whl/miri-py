@@ -152,3 +152,60 @@ class TestParseErrorEnvelope:
         code, out, err = self._run_main(["--help"], monkeypatch, capsys)
         assert code == 0
         assert "Usage" in out or "MIRI" in out
+
+
+class TestErrorEnvelopeRichness:
+    """MIRI-CLI-014: failures carry retryable and contextual suggestions."""
+
+    def _error(self, argv, monkeypatch, capsys):
+        """Invoke the real entry point and return the error object."""
+        import sys as sys_module
+
+        from miri_py.cli.main import main
+
+        monkeypatch.setattr(sys_module, "argv", ["miri", *argv])
+        with pytest.raises(SystemExit):
+            main()
+        out, _ = capsys.readouterr()
+        return json.loads(out)["error"]
+
+    @pytest.mark.conformance("MIRI-CLI-014")
+    def test_every_error_carries_retryable_and_suggestions(self, monkeypatch, capsys):
+        """The two fields are always present on a failure envelope."""
+        error = self._error(["--json", "score", "/nope.whl"], monkeypatch, capsys)
+        assert error["retryable"] is False
+        assert error["suggestions"]
+        assert all(isinstance(item, str) and item for item in error["suggestions"])
+
+    @pytest.mark.conformance("MIRI-CLI-014")
+    def test_suggestions_are_derived_from_the_failure(self, monkeypatch, capsys):
+        """A usage error names the command that actually failed.
+
+        The check fires on "static boilerplate not derived from the
+        failing context", so the same code on a different command must
+        produce a different suggestion.
+        """
+        score_error = self._error(
+            ["--json", "score", "--bogus-flag"], monkeypatch, capsys
+        )
+        generate_error = self._error(
+            ["--json", "generate", "--bogus-flag"], monkeypatch, capsys
+        )
+        assert score_error["code"] == generate_error["code"] == "USAGE_ERROR"
+        assert "miri score --help" in score_error["suggestions"][0]
+        assert "miri generate --help" in generate_error["suggestions"][0]
+        assert score_error["suggestions"] != generate_error["suggestions"]
+
+    @pytest.mark.conformance("MIRI-CLI-014")
+    def test_transient_and_permanent_failures_are_distinguishable(self):
+        """Only genuinely transient codes are retryable."""
+        from miri_py.cli.output import ErrorCode
+
+        assert ErrorCode.UPDATE_CHECK_UNAVAILABLE.is_retryable() is True
+        for code in (
+            ErrorCode.USAGE_ERROR,
+            ErrorCode.INVALID_PACKAGE_PATH,
+            ErrorCode.VALIDATION_ERROR,
+            ErrorCode.EXECUTE_NOT_CONFIRMED,
+        ):
+            assert code.is_retryable() is False

@@ -177,6 +177,7 @@ markers = [
     "integration: marks tests as integration tests",
     "cli: marks tests as CLI tests",
     "unit: marks tests as unit tests",
+    "conformance(*check_ids): the standard check ids this test pins (any id must exist in a vendored family)",
 ]
 python_files = [
     "test_*.py",

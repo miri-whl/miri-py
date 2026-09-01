@@ -90,7 +90,12 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
                 "query": {
                     "type": "string",
                     "description": "Optional case-insensitive package-name filter",
-                }
+                },
+                "cursor": {
+                    "type": "string",
+                    "description": "Continuation token; this surface is "
+                    "stateless and rejects any cursor (INVALID_CURSOR)",
+                },
             },
         },
     ),
@@ -156,6 +161,11 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
                     "type": "string",
                     "description": "Optional substring filter",
                 },
+                "cursor": {
+                    "type": "string",
+                    "description": "Continuation token; this surface is "
+                    "stateless and rejects any cursor (INVALID_CURSOR)",
+                },
             },
             "required": ["package"],
         },
@@ -200,6 +210,7 @@ class ToolArguments(BaseModel):
     package: str = Field(default="")
     name: str = Field(default="")
     query: str = Field(default="")
+    cursor: str = Field(default="")
 
 
 class JsonRpcErrorBody(BaseModel):
@@ -293,14 +304,18 @@ class MiriContextServer:
             The typed §4 envelope.
         """
         if tool.operation is Operation.LIST:
-            return self.provider.list_packages(arguments.query or None)
+            return self.provider.list_packages(
+                arguments.query or None, arguments.cursor or None
+            )
         if tool.operation is Operation.DOCUMENT:
             return self.provider.document(arguments.package, arguments.name)
         if tool.operation is Operation.LIFECYCLE:
             return self.provider.lifecycle(arguments.package)
         if tool.operation is Operation.MIGRATION_GUIDE:
             return self.provider.migration_guide(arguments.package)
-        return self.provider.api_index(arguments.package, arguments.query or None)
+        return self.provider.api_index(
+            arguments.package, arguments.query or None, arguments.cursor or None
+        )
 
     def _call_tool(self, params: ToolCallParams) -> Envelope:
         """Dispatch one tool call and log it (§8).
