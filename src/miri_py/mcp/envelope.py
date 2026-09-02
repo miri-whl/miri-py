@@ -194,6 +194,12 @@ class DocumentEnvelope(ResponseEnvelope):
     Attributes:
         document: The publisher's bytes — untrusted payload, a true
             boundary value (JSON document or markdown text).
+        purl_mismatch: The purl the served document claims for itself,
+            reported only when it disagrees with the derived one
+            (§4.1.1). The envelope's `purl` is always the derived value;
+            this field exists so the disagreement is visible rather than
+            silently resolved, since a document that can assert its own
+            identity can claim any package's trust tier for the asking.
     """
 
     present: bool = Field(default=True)
@@ -201,6 +207,25 @@ class DocumentEnvelope(ResponseEnvelope):
     purl: str = Field(default="")
     name: str = Field(default="")
     document: Any = Field(default=None)
+    purl_mismatch: str | None = Field(default=None)
+
+    def to_wire(self) -> dict[str, Any]:
+        """Serialize, omitting `purl_mismatch` when identity agrees.
+
+        Returns:
+            The JSON-ready envelope. The key is absent — never null —
+            when the document made no conflicting claim, so its presence
+            is itself the signal.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+    def identity_is_disputed(self) -> bool:
+        """Whether the document claims a different package than it is.
+
+        Returns:
+            True when a conflicting publisher-claimed purl was found.
+        """
+        return bool(self.purl_mismatch)
 
 
 class PackageRow(BaseModel):
@@ -301,7 +326,14 @@ class ResolveEnvelope(ResponseEnvelope):
 
 
 class ApiIndexEnvelope(ResponseEnvelope):
-    """§3.5 `api-index`: presence only — capped, filtered, declared."""
+    """§3.5 `api-index`: presence only — capped, filtered, declared.
+
+    Attributes:
+        purl_mismatch: Carried through from the manifest this view is
+            derived from (§4.1.1). A routing response is exactly where a
+            spoofed identity would do its work, so the disagreement
+            travels with it.
+    """
 
     present: bool = Field(default=True)
     package: str = Field(default="")
@@ -309,6 +341,7 @@ class ApiIndexEnvelope(ResponseEnvelope):
     truncated: bool = Field(default=False)
     cap: int = Field(default=MAX_INDEX_ENTRIES)
     entries: dict[str, ApiIndexEntry] = Field(default_factory=dict)
+    purl_mismatch: str | None = Field(default=None)
 
     def to_wire(self) -> dict[str, Any]:
         """Serialize, dropping the optional keys the producer omitted.

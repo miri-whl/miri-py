@@ -233,15 +233,22 @@ class TestDocumentTool:
         assert envelope["document"]["patterns"] == []
         assert envelope["document"]["version"] == "1.0"
 
-    def test_serves_the_readme_as_text(self, server, fake_env):
-        """agent-metadata/README.md is served verbatim as text."""
+    def test_readme_is_not_servable(self, server, fake_env):
+        """§3.2: only schema-governed documents are servable.
+
+        The README is prose written by the publisher. Serving it as step
+        one of the highest-traffic task is exactly the shape the
+        membership criterion — a published JSON Schema plus a gating
+        linter check — exists to exclude, so it is refused by name even
+        though the package ships one.
+        """
         envelope = _tool(
             server,
             "miri_document",
             {"package": fake_env, "name": "agent-metadata/README.md"},
         )
-        assert envelope["present"] is True
-        assert envelope["document"].startswith("# fake agent metadata")
+        assert envelope["ok"] is False
+        assert envelope["error"]["code"] == "DOCUMENT_NOT_SERVABLE"
 
     def test_prompt_templates_never_servable(self, server, fake_env):
         """§9: the injection surface is excluded — DOCUMENT_NOT_SERVABLE."""
@@ -283,7 +290,10 @@ class TestListOperation:
         assert row["distribution_name"] == fake_env
         assert row["purl"].startswith("pkg:pypi/")
         assert "lifecycle.json" in row["documents"]
-        assert "agent-metadata/README.md" in row["documents"]
+        # `documents` is the input domain for `document`, so it lists only
+        # what that operation will serve — a shipped README is not in it.
+        assert "agent-metadata/README.md" not in row["documents"]
+        assert all(name.endswith(".json") for name in row["documents"])
 
     def test_list_query_filters(self, server, fake_env):
         """The optional query narrows by package name."""

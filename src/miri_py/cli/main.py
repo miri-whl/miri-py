@@ -186,6 +186,7 @@ def register_commands() -> None:
         analyze_cmd,
         changelog_cmd,
         check_cmd,
+        consume_cmd,
         doctor_cmd,
         generate_cmd,
         init_cmd,
@@ -209,6 +210,9 @@ def register_commands() -> None:
 
     # Quality analysis commands
     miri.add_command(analyze_cmd.analyze_code)
+
+    # Consumption commands
+    miri.add_command(consume_cmd.consume)
 
     # Generation commands
     miri.add_command(generate_cmd.generate)

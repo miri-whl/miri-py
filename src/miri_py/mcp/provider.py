@@ -47,23 +47,41 @@ AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 DOC_LIFECYCLE: Final[str] = "lifecycle.json"
 DOC_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
 DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
-DOC_README: Final[str] = "agent-metadata/README.md"
-DOC_AGENT_EXAMPLES: Final[str] = "AGENT_EXAMPLES.json"
+DOC_USAGE_PATTERNS: Final[str] = "usage-patterns.json"
+DOC_API_GRAPH: Final[str] = "api-graph.json"
+DOC_TEST_PATTERNS: Final[str] = "test-patterns.json"
 
-# The served-document whitelist (§3.2). prompt-templates.md is NEVER
-# servable (highest-risk injection surface, §9); anything not listed here
-# returns DOCUMENT_NOT_SERVABLE — never a filesystem error.
+# The served-document whitelist (§3.2). The membership criterion is that
+# the standard defines a JSON Schema for the document AND a linter check
+# gates it — so only schema-governed documents are servable, and no
+# free-form natural-language document ever is. That excludes
+# prompt-templates.md (the highest-risk injection surface, §9) and
+# agent-metadata/README.md, whose exclusion is easy to misread as an
+# oversight: a publisher-authored prose inventory served as step one of
+# the highest-traffic task is precisely the shape the criterion exists to
+# keep out. AGENT_EXAMPLES.json is excluded on different grounds — it
+# lives in .dist-info/, outside the agent-metadata/ directory this
+# operation is confined to.
+#
+# Anything not listed here returns DOCUMENT_NOT_SERVABLE — never a
+# filesystem error, and never the file.
 SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
     {
         DOC_LIFECYCLE,
         DOC_MIGRATION_GUIDE,
         DOC_SDK_MANIFEST,
-        "usage-patterns.json",
-        "api-graph.json",
-        DOC_README,
-        DOC_AGENT_EXAMPLES,
+        DOC_USAGE_PATTERNS,
+        DOC_API_GRAPH,
+        DOC_TEST_PATTERNS,
     }
 )
+
+# §3.2: `test-patterns.json` is on the whitelist but PROVISIONAL — it has
+# a schema and no producer-specification section or gating check, so it
+# does not yet meet the second half of the criterion. A surface MAY serve
+# it; a consumer MUST NOT read its presence as evidence the producer
+# standard requires it.
+PROVISIONAL_DOCUMENTS: Final[frozenset] = frozenset({DOC_TEST_PATTERNS})
 
 VERSION_UNKNOWN: Final[str] = "unknown"
 JSON_SUFFIX: Final[str] = ".json"
@@ -87,8 +105,8 @@ DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
     DOC_LIFECYCLE: "lifecycle-v1.json",
     DOC_MIGRATION_GUIDE: "migration-guide-v1.json",
     DOC_SDK_MANIFEST: "sdk-manifest-v1.json",
-    "usage-patterns.json": "usage-patterns-v1.json",
-    "api-graph.json": "api-graph-v1.json",
+    DOC_USAGE_PATTERNS: "usage-patterns-v1.json",
+    DOC_API_GRAPH: "api-graph-v1.json",
 }
 
 
@@ -187,6 +205,26 @@ def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
                     _Definition("function", relative, node.lineno, _signature_of(node)),
                 )
     return definitions, unreadable
+
+
+def _purl_coordinates(purl: str) -> str:
+    """The identity half of a purl, with version and qualifiers dropped.
+
+    Identity is `pkg:type/namespace/name`. The version is a separate
+    claim: a document naming a version other than the installed one is a
+    staleness or packaging problem, while one naming a different *name*
+    is asserting it belongs to another project — the case §4.1.1 exists
+    to expose, since a per-namespace trust policy keyed on a claimable
+    identity grades every package on its own testimony.
+
+    Args:
+        purl: A package URL, or any string.
+
+    Returns:
+        The lowercased coordinates, or the input lowercased when it is
+        not a purl.
+    """
+    return purl.split("@", 1)[0].split("?", 1)[0].split("#", 1)[0].lower()
 
 
 def _as_envelope(operation: Callable) -> Callable:
@@ -441,10 +479,6 @@ class MetadataProvider:
             for entry in directory.glob(f"*{JSON_SUFFIX}"):
                 if entry.name in SERVABLE_DOCUMENTS:
                     documents.add(entry.name)
-            if (directory / "README.md").is_file():
-                documents.add(DOC_README)
-        if self._dist_info_text(resolved, DOC_AGENT_EXAMPLES) is not None:
-            documents.add(DOC_AGENT_EXAMPLES)
         return sorted(documents)
 
     def _dist_info_text(self, resolved: ResolvedPackage, filename: str) -> str | None:
@@ -572,7 +606,40 @@ class MetadataProvider:
             purl=resolved.purl,
             name=name,
             document=payload,
+            purl_mismatch=self._claimed_purl(payload, resolved.purl),
         )
+
+    @staticmethod
+    def _claimed_purl(payload: Any, derived: str) -> str | None:
+        """The purl a served document claims for itself, when it disagrees.
+
+        §4.1.1: the envelope's purl is derived from the installed
+        distribution's METADATA and is never read from a served document.
+        Where the document claims a different one, the surface serves the
+        derived value AND reports the rejected claim, so the disagreement
+        reaches the caller instead of being silently resolved. Schema
+        validation cannot substitute for this: a document can satisfy its
+        schema completely and still name a package it is not.
+
+        Args:
+            payload: The parsed document body, or markdown text.
+            derived: The purl derived from the installed distribution.
+
+        Returns:
+            The conflicting claim, or None when the document made no
+            claim or agreed with the derived value.
+        """
+        if not isinstance(payload, dict):
+            return None
+        identity = payload.get("identity")
+        if not isinstance(identity, dict):
+            return None
+        claimed = identity.get("purl")
+        if not isinstance(claimed, str) or not claimed:
+            return None
+        if _purl_coordinates(claimed) == _purl_coordinates(derived):
+            return None
+        return claimed
 
     def _document_text(self, resolved: ResolvedPackage, name: str) -> str | None:
         """Raw bytes of one whitelisted document, from its real home.
@@ -589,12 +656,9 @@ class MetadataProvider:
                 resolve to a regular file physically inside the package's
                 agent-metadata directory (MIRI-SURFACE-021).
         """
-        if name == DOC_AGENT_EXAMPLES:
-            return self._dist_info_text(resolved, DOC_AGENT_EXAMPLES)
         if resolved.metadata_dir is None:
             return None
-        relative = "README.md" if name == DOC_README else name
-        path = resolved.metadata_dir / relative
+        path = resolved.metadata_dir / name
 
         # A whitelisted NAME is not a safe PATH. Reject a symlink outright
         # and require the realpath to stay inside the directory: the
@@ -846,4 +910,5 @@ class MetadataProvider:
             truncated=truncated,
             cap=MAX_INDEX_ENTRIES,
             entries=entries,
+            purl_mismatch=manifest_envelope.purl_mismatch,
         )
