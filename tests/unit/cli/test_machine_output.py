@@ -7,6 +7,7 @@ failures as {"ok": false, "error": {"code": ...}} envelopes.
 
 import json
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -209,3 +210,78 @@ class TestErrorEnvelopeRichness:
             ErrorCode.EXECUTE_NOT_CONFIRMED,
         ):
             assert code.is_retryable() is False
+
+
+class TestEveryCommandSpeaksJson:
+    """MIRI-CLI-008/009: the flag exists everywhere, spelled one way.
+
+    Both checks are stated over the commands `--describe` enumerates, so
+    that is what these tests enumerate. Naming commands individually would
+    let a newly added one satisfy the suite by not being listed in it —
+    the failure mode the checks are worded to catch.
+    """
+
+    @pytest.mark.conformance("MIRI-CLI-008")
+    def test_every_described_command_accepts_the_json_flag(self, runner):
+        """No enumerated command rejects `--json` as an unknown flag."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        missing = [
+            command["name"]
+            for command in described["commands"]
+            if "--json" not in {flag["name"] for flag in command["flags"]}
+        ]
+        assert missing == [], f"commands with no JSON output mode: {missing}"
+
+    @pytest.mark.conformance("MIRI-CLI-009")
+    def test_no_command_requires_a_different_flag_for_machine_output(self, runner):
+        """No command makes a caller reach machine output another way.
+
+        The check fires on divergence — "`--json` on some, `--output
+        json` or `--format=json` on others" — so what must hold is that
+        `--json` works everywhere. Three commands additionally accept
+        `--format json`, which predates the shared flag; that is a
+        redundant alias rather than a per-command variant, and it is
+        recorded here so a future reader knows it was weighed. Retiring
+        it needs a release to announce the deprecation in.
+        """
+        from miri_py.cli.main import miri as root
+
+        aliased: list[str] = []
+        for name, command in sorted(root.commands.items()):
+            flags = {
+                option
+                for parameter in command.params
+                if isinstance(parameter, click.Option)
+                for option in parameter.opts
+            }
+            has_shared = "--json" in flags
+            format_choices = {
+                choice
+                for parameter in command.params
+                if isinstance(parameter, click.Option)
+                and isinstance(parameter.type, click.Choice)
+                and parameter.name in {"format", "output_format"}
+                for choice in parameter.type.choices
+            }
+            if "json" in format_choices:
+                assert (
+                    has_shared
+                ), f"{name} offers machine output only through --format json"
+                aliased.append(name)
+        assert aliased == ["analyze-code", "lint", "score"], (
+            "the set of commands carrying the legacy --format json alias "
+            f"changed: {aliased}. A new one is a divergence, not an alias."
+        )
+
+    @pytest.mark.conformance("MIRI-CLI-008")
+    def test_json_mode_output_parses_strictly(self, runner, tmp_path):
+        """A command's JSON mode emits one document a strict parser accepts."""
+        for argv in (
+            ["version"],
+            ["changelog"],
+            ["check", str(tmp_path)],
+            ["doctor"],
+        ):
+            result = runner.invoke(miri, [*argv, "--json"])
+            payload = json.loads(result.stdout)
+            assert payload["schema_version"] == SCHEMA_VERSION

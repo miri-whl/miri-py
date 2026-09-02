@@ -12,13 +12,69 @@ from pathlib import Path
 
 import click
 import rich_click as rich_click
+from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from miri_py.core.generator import MetadataGenerator
+from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
+
+from .output import ErrorCode, emit_error, emit_success, json_output_option
+
+
+class BuildPlan(BaseModel):
+    """Every decision a build run makes, settled before it makes any.
+
+    The executor reads its branches from here rather than re-deriving
+    them, so `--dry-run` reporting this plan is reporting the run itself
+    — not a parallel description of it that can drift (MIRI-CLI-039).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    project_path: str = Field(default="")
+    output_dir: str = Field(default="")
+    validate_first: bool = Field(default=False)
+    generate_metadata: bool = Field(default=False)
+    metadata_documents: list[PlannedDocument] = Field(default_factory=list)
+    build_command: list[str] = Field(default_factory=list)
+    enhance_dist_info: bool = Field(default=True)
+    miri_suffix: bool = Field(default=False)
+    existing_artifacts: list[str] = Field(default_factory=list)
+
+    def steps(self) -> list[str]:
+        """The run's steps in order, for a human reading a dry run.
+
+        Returns:
+            One line per step this build would perform.
+        """
+        lines: list[str] = []
+        if self.validate_first:
+            lines.append("validate MIRI compliance; abort the build if it fails")
+        if self.generate_metadata:
+            lines.append(
+                f"regenerate {len(self.metadata_documents)} metadata document(s) "
+                "with build-time stamps"
+            )
+        lines.append(f"run: {' '.join(self.build_command)}")
+        if self.enhance_dist_info:
+            lines.append("inject AGENT_EXAMPLES.json into the new wheel's dist-info")
+        if self.miri_suffix:
+            lines.append("copy each new wheel to a '-miri-' suffixed name")
+        return lines
+
+
+class BuildPayload(BaseModel):
+    """Machine payload for `miri build`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="build")
+    dry_run: bool = Field(default=False)
+    plan: BuildPlan = Field(default_factory=BuildPlan)
+    artifacts: list[str] = Field(default_factory=list)
 
 
 @rich_click.command()
@@ -68,6 +124,13 @@ from miri_py.core.validator import MiriValidator
     help="Build wheel only (skip sdist)",
     show_default=True,
 )
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Report the build plan without validating, generating, or building.",
+)
+@json_output_option
 @click.pass_context
 def build(
     ctx: click.Context,
@@ -77,6 +140,7 @@ def build(
     validate_first: bool,
     generate_metadata: bool,
     wheel_only: bool,
+    dry_run: bool,
 ) -> None:
     """🏗️ Build MIRI-enhanced wheel packages.
 
@@ -99,11 +163,24 @@ def build(
     try:
         console: Console = getattr(ctx.obj, "console", None) or Console()
         verbose: bool = getattr(ctx.obj, "verbose", False)
-        quiet: bool = getattr(ctx.obj, "quiet", False)
+        machine: bool = getattr(ctx.obj, "json_output", False)
+        quiet: bool = getattr(ctx.obj, "quiet", False) or machine
 
         # Set default output directory
         if output_dir is None:
             output_dir = project_path / "dist"
+
+        plan = _plan_build(
+            project_path=project_path,
+            output_dir=output_dir,
+            miri_suffix=miri_suffix,
+            validate_first=validate_first,
+            generate_metadata=generate_metadata,
+            wheel_only=wheel_only,
+        )
+        if dry_run:
+            _report_build_plan(console, plan, machine)
+            return
 
         # Show build configuration
         if not quiet:
@@ -129,7 +206,7 @@ def build(
             disable=quiet,
         ) as progress:
             # Step 1: Optional validation
-            if validate_first:
+            if plan.validate_first:
                 task = progress.add_task("🔍 Validating MIRI compliance...", total=None)
                 validator = MiriValidator()
                 result = validator.validate_project(project_path)
@@ -157,7 +234,7 @@ def build(
             # Step 2: Generate MIRI metadata. Always force: build-time
             # metadata must carry build-time generated_at stamps, or the
             # built wheel fails MIRI-PY-011 (build-time freshness).
-            if generate_metadata:
+            if plan.generate_metadata:
                 task = progress.add_task("📋 Generating MIRI metadata...", total=None)
                 try:
                     generator = MetadataGenerator(project_path, force=True)
@@ -176,33 +253,36 @@ def build(
             # Ensure output directory exists
             output_dir.mkdir(parents=True, exist_ok=True)
 
-            # Build command
-            if wheel_only:
-                cmd = [
-                    sys.executable,
-                    "-m",
-                    "build",
-                    "--wheel",
-                    "--outdir",
-                    str(output_dir),
-                ]
-            else:
-                cmd = [sys.executable, "-m", "build", "--outdir", str(output_dir)]
-
+            # The command the plan named, verbatim: a dry run that
+            # reported one invocation and a real run that made another
+            # would be the divergence MIRI-CLI-039 rejects.
             build_result = subprocess.run(
-                cmd, cwd=project_path, capture_output=True, text=True
+                plan.build_command, cwd=project_path, capture_output=True, text=True
             )
 
             if build_result.returncode != 0:
                 progress.stop()
+                if machine:
+                    emit_error(
+                        ErrorCode.BUILD_FAILED,
+                        f"build exited {build_result.returncode}",
+                        command="build",
+                    )
                 console.print("[red]❌ Build failed[/red]")
                 console.print(build_result.stderr)
                 sys.exit(1)
 
             progress.update(task, description="✅ Package built")
 
-            # Step 3b: Inject Miri dist-info metadata (AGENT_EXAMPLES.json)
-            built_wheels = list(output_dir.glob("*.whl"))
+            # Step 3b: Inject Miri dist-info metadata (AGENT_EXAMPLES.json).
+            # Only into wheels THIS run produced. Globbing the output
+            # directory would rewrite artifacts from earlier builds that
+            # this invocation was never asked to touch.
+            built_wheels = [
+                wheel
+                for wheel in output_dir.glob("*.whl")
+                if str(wheel) not in set(plan.existing_artifacts)
+            ]
             task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
             try:
                 from ..core.wheel_enhancer import enhance_wheel
@@ -218,7 +298,7 @@ def build(
             # Step 4: Rename wheel with MIRI suffix if requested
             miri_wheels = []
 
-            if miri_suffix and built_wheels:
+            if plan.miri_suffix and built_wheels:
                 task = progress.add_task("🏷️ Adding MIRI suffix...", total=None)
 
                 for wheel_path in built_wheels:
@@ -251,6 +331,18 @@ def build(
             progress.stop()
 
         # Step 5: Show build results
+        if machine:
+            emit_success(
+                BuildPayload(
+                    dry_run=False,
+                    plan=plan,
+                    artifacts=sorted(
+                        str(path) for path in [*built_wheels, *miri_wheels]
+                    ),
+                )
+            )
+            return
+
         if not quiet:
             result_table = Table(title="🎉 Build Results", show_header=True)
             result_table.add_column("File", style="cyan")
@@ -306,3 +398,91 @@ def build(
 
 # Make command available for import
 build_command = build
+
+
+def _plan_build(
+    project_path: Path,
+    output_dir: Path,
+    miri_suffix: bool,
+    validate_first: bool,
+    generate_metadata: bool,
+    wheel_only: bool,
+) -> BuildPlan:
+    """Settle every decision this build will make.
+
+    Args:
+        project_path: The project to build.
+        output_dir: Where artifacts land.
+        miri_suffix: Whether to also emit `-miri-` named copies.
+        validate_first: Whether to validate before building.
+        generate_metadata: Whether to regenerate metadata first.
+        wheel_only: Whether to skip the sdist.
+
+    Returns:
+        The plan. The metadata step borrows the generator's own plan
+        rather than guessing at it, so a dry run names the documents the
+        generator would actually write.
+    """
+    command = [sys.executable, "-m", "build"]
+    if wheel_only:
+        command.append("--wheel")
+    command.extend(["--outdir", str(output_dir)])
+
+    documents: list[PlannedDocument] = []
+    if generate_metadata:
+        try:
+            documents = list(
+                MetadataGenerator(project_path, force=True).plan_metadata()
+            )
+        except Exception:
+            # A project the generator cannot read is a real build
+            # failure, but it is not this function's to report: the run
+            # raises it with context. An empty list here says only that
+            # the plan could not be enumerated.
+            documents = []
+
+    return BuildPlan(
+        project_path=str(project_path),
+        output_dir=str(output_dir),
+        validate_first=validate_first,
+        generate_metadata=generate_metadata,
+        metadata_documents=documents,
+        build_command=command,
+        miri_suffix=miri_suffix,
+        existing_artifacts=sorted(str(path) for path in output_dir.glob("*.whl"))
+        if output_dir.is_dir()
+        else [],
+    )
+
+
+def _report_build_plan(console: Console, plan: BuildPlan, machine: bool) -> None:
+    """Print the plan, having built nothing.
+
+    Args:
+        console: The Rich console.
+        plan: The settled build plan.
+        machine: Whether to emit the machine payload instead.
+    """
+    if machine:
+        emit_success(BuildPayload(dry_run=True, plan=plan))
+        return
+
+    console.print(
+        Panel(
+            f"[bold]Would build[/bold] {plan.project_path}\n"
+            f"[bold]Into[/bold] {plan.output_dir}",
+            title="🏗️ Build plan — nothing will be written",
+            border_style="yellow",
+        )
+    )
+    for index, step in enumerate(plan.steps(), start=1):
+        console.print(f"  {index}. {step}")
+    if plan.metadata_documents:
+        console.print("\n[dim]Metadata documents that would be regenerated:[/dim]")
+        for document in plan.metadata_documents:
+            console.print(f"  [dim]· {document.name} ({document.action.value})[/dim]")
+    if plan.existing_artifacts:
+        console.print(
+            f"\n[dim]{len(plan.existing_artifacts)} wheel(s) already in the output "
+            "directory would be left untouched.[/dim]"
+        )

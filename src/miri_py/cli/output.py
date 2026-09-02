@@ -71,6 +71,9 @@ class ErrorCode(StrEnum):
     RENDER_FAILED = "RENDER_FAILED"
     UPDATE_CHECK_UNAVAILABLE = "UPDATE_CHECK_UNAVAILABLE"
     EXECUTE_NOT_CONFIRMED = "EXECUTE_NOT_CONFIRMED"
+    ANALYSIS_FAILED = "ANALYSIS_FAILED"
+    GENERATION_FAILED = "GENERATION_FAILED"
+    BUILD_FAILED = "BUILD_FAILED"
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -134,6 +137,21 @@ class ErrorCode(StrEnum):
             ]
         if self is ErrorCode.VALIDATION_ERROR:
             return [f"address the reported problem: {message}"]
+        if self is ErrorCode.ANALYSIS_FAILED:
+            return [
+                f"the analysis did not complete: {message}",
+                "run `miri doctor` to see which external tools are installed",
+            ]
+        if self is ErrorCode.GENERATION_FAILED:
+            return [
+                f"generation stopped before writing anything: {message}",
+                "re-run with `--dry-run` to see the plan without writing",
+            ]
+        if self is ErrorCode.BUILD_FAILED:
+            return [
+                f"the build did not produce an artifact: {message}",
+                "re-run with `--dry-run` to see what would be built",
+            ]
         if self is ErrorCode.NOT_IMPLEMENTED:
             return [f"`{scope}` is not implemented in this release"]
         return []
@@ -207,6 +225,30 @@ def json_output_option(command: Callable) -> Callable:
         callback=_record,
         help="Emit machine-readable JSON on stdout.",
     )(command)
+
+
+def resolve_output_format(requested: str, json_flag: bool) -> OutputFormat:
+    """Settle which format a command renders in.
+
+    Two flags can select machine output — the shared `--json` and, on the
+    commands that grew one first, `--format json`. `--json` is the
+    spelling MIRI-CLI-009 names and the one every command accepts;
+    `--format json` remains as a redundant alias on the three commands
+    that had it, which is why resolution happens in one place rather than
+    being re-derived per command.
+
+    Args:
+        requested: The `--format` value as given.
+        json_flag: Whether the shared `--json` flag was passed.
+
+    Returns:
+        The format to render in. `--json` wins when both are given: it is
+        the spelling the standard names, so it is the one a caller
+        passing both most likely means.
+    """
+    if json_flag:
+        return OutputFormat.JSON
+    return OutputFormat(requested)
 
 
 def build_success_envelope(payload: BaseModel) -> dict[str, Any]:

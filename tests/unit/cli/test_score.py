@@ -45,7 +45,7 @@ class TestScoreCommand:
         import jsonschema
 
         result = CliRunner().invoke(
-            miri, ["score", str(silver_wheel(tmp_path)), "--format", "json"]
+            miri, ["score", str(silver_wheel(tmp_path)), "--json"]
         )
         assert result.exit_code == 0, result.output
         report = json.loads(result.output)
@@ -100,8 +100,7 @@ class TestPreviousReleaseFlag:
                 str(current),
                 "--previous-release",
                 str(previous),
-                "--format",
-                "json",
+                "--json",
             ],
         )
         report = json.loads(result.output)

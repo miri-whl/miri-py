@@ -19,6 +19,7 @@ from ..output import (
     emit_error,
     emit_success,
     json_output_option,
+    resolve_output_format,
 )
 
 
@@ -198,11 +199,7 @@ def lint(
     """
     miri_ctx = ctx.obj
     console = miri_ctx.console
-    selected = OutputFormat(output_format)
-
-    # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
-    if miri_ctx.json_output:
-        selected = OutputFormat.JSON
+    selected = resolve_output_format(output_format, miri_ctx.json_output)
 
     # The 6-layer engine predates the MIRI Standard checklist and does not
     # produce conformance scores. Deprecation goes to stderr so it can

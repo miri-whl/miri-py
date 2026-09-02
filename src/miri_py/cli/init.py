@@ -4,14 +4,54 @@ Init command implementation for miri-py CLI
 Handles project initialization and MIRI Standard setup using Rich for output.
 """
 
+from enum import StrEnum
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ..core.templates import ProjectTemplates
+
+
+class InitEntryKind(StrEnum):
+    """What an init plan entry creates."""
+
+    DIRECTORY = "directory"
+    FILE = "file"
+
+
+class InitPlan(BaseModel):
+    """One thing `miri init` would create.
+
+    Attributes:
+        skipped_if_present: True for entries init leaves alone when they
+            already exist. A preview that showed these as unconditional
+            writes would overstate what the run does to a project that is
+            already partly set up.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(default="")
+    kind: InitEntryKind = Field(default=InitEntryKind.FILE)
+    exists: bool = Field(default=False)
+    skipped_if_present: bool = Field(default=False)
+
+    def action(self) -> str:
+        """What would happen to this entry.
+
+        Returns:
+            A short verb for a reader of the preview.
+        """
+        if self.exists and self.skipped_if_present:
+            return "keep"
+        if self.exists:
+            return "overwrite"
+        return "create"
+
 
 console = Console()
 
@@ -188,6 +228,95 @@ def _has_miri_config(project_path: Path) -> bool:
         return False
 
 
+def plan_init(
+    project_path: Path, package_name: str, template: str
+) -> tuple[InitPlan, ...]:
+    """Everything `init` would create, in the order it would create them.
+
+    The directory and file creators read this plan rather than each
+    re-deriving the template branching, so a preview and a real run
+    cannot describe different work (MIRI-CLI-039).
+
+    Args:
+        project_path: The project root.
+        package_name: The package being initialized.
+        template: The chosen project template.
+
+    Returns:
+        The planned directories and files.
+    """
+    package_dir = _find_package_directory(project_path, package_name)
+    if package_dir is None:
+        return ()
+
+    planned: list[InitPlan] = []
+    for directory in _planned_directories(package_dir, template):
+        planned.append(
+            InitPlan(
+                path=str(directory),
+                kind=InitEntryKind.DIRECTORY,
+                exists=directory.exists(),
+            )
+        )
+        if directory.name in ("examples", "docs", "templates"):
+            marker = directory / "__init__.py"
+            planned.append(
+                InitPlan(
+                    path=str(marker),
+                    kind=InitEntryKind.FILE,
+                    exists=marker.exists(),
+                    skipped_if_present=True,
+                )
+            )
+
+    files: list[tuple[Path, bool]] = [
+        (package_dir / "examples" / "quickstart.py", False),
+        (package_dir / "examples" / "__init__.py", False),
+        (package_dir / "__init__.py", False),
+        (package_dir / "docs" / "api_reference.md", True),
+        (package_dir / "docs" / "troubleshooting.md", True),
+    ]
+    if template in ("advanced", "sdk"):
+        files.append((package_dir / "examples" / "authentication.py", False))
+    for path, skip_if_present in files:
+        planned.append(
+            InitPlan(
+                path=str(path),
+                kind=InitEntryKind.FILE,
+                exists=path.exists(),
+                skipped_if_present=skip_if_present,
+            )
+        )
+    return tuple(planned)
+
+
+def _planned_directories(package_dir: Path, template: str) -> list[Path]:
+    """The directories a template calls for.
+
+    Args:
+        package_dir: The package root.
+        template: The chosen project template.
+
+    Returns:
+        Directory paths, in creation order.
+    """
+    directories = [
+        package_dir / "examples",
+        package_dir / "examples" / "use_cases",
+        package_dir / "docs",
+        package_dir / "templates",
+    ]
+    if template in ("advanced", "sdk"):
+        directories.extend(
+            [
+                package_dir / "agent-metadata",
+                package_dir / "examples" / "tutorials",
+                package_dir / "templates" / "projects",
+            ]
+        )
+    return directories
+
+
 def _create_directory_structure(
     project_path: Path, package_name: str, template: str
 ) -> None:
@@ -197,24 +326,9 @@ def _create_directory_structure(
     if not package_dir:
         raise ValueError(f"Could not find package directory for {package_name}")
 
-    # Create required directories
-    directories = [
-        package_dir / "examples",
-        package_dir / "examples" / "use_cases",
-        package_dir / "docs",
-        package_dir / "templates",
-    ]
-
-    if template in ["advanced", "sdk"]:
-        directories.extend(
-            [
-                package_dir / "agent-metadata",
-                package_dir / "examples" / "tutorials",
-                package_dir / "templates" / "projects",
-            ]
-        )
-
-    for directory in directories:
+    # The same list the plan reports — one source, so a preview cannot
+    # promise a directory the run does not make.
+    for directory in _planned_directories(package_dir, template):
         directory.mkdir(parents=True, exist_ok=True)
 
         # Create __init__.py for Python directories

@@ -23,6 +23,26 @@ class LifecycleStatus(StrEnum):
     REMOVED = "removed"
 
 
+class SurfaceKind(StrEnum):
+    """What kind of surface a lifecycle record is about.
+
+    `--describe` carries a lifecycle block on commands and on flags, so a
+    deprecation must say which it is or it cannot be rendered in the
+    right place.
+
+    A third case exists that cli-describe-v1 cannot express: a single
+    *choice* of an enumerated flag. `--format json` duplicates what
+    `--json` already does and should retire while `--format` itself
+    stays, and the schema has no slot for that — hence `carrier`, which
+    names the flag a choice-level deprecation hangs on. Nothing occupies
+    it yet: announcing the deprecation needs a release to announce it in,
+    and the release number is not settled. Raised upstream.
+    """
+
+    COMMAND = "command"
+    FLAG = "flag"
+
+
 class DeprecatedSurface(BaseModel):
     """One deprecated surface: what, when, until when, and what replaces it.
 
@@ -34,7 +54,11 @@ class DeprecatedSurface(BaseModel):
             a consumer can plan; the standard requires at least one minor
             release of overlap (MIRI-CLI-035).
         replacement: The surface to use instead. Must name a surface that
-            still exists in `--describe` (MIRI-CLI-038).
+            still exists in `--describe` (MIRI-CLI-038) — a command or a
+            flag, since both are surfaces a caller invokes.
+        kind: Whether this record is about a command or a flag.
+        carrier: For a FLAG record, the flag the deprecation attaches to
+            in `--describe`. Empty for a command.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -43,6 +67,33 @@ class DeprecatedSurface(BaseModel):
     deprecated_since: str = Field(default="")
     removed_in: str = Field(default="")
     replacement: str = Field(default="")
+    kind: SurfaceKind = Field(default=SurfaceKind.COMMAND)
+    carrier: str = Field(default="")
+
+    def is_command(self) -> bool:
+        """Whether this deprecation is about a whole command.
+
+        Returns:
+            True for a command record.
+        """
+        return self.kind is SurfaceKind.COMMAND
+
+    def to_wire(self) -> dict[str, str]:
+        """The contract fields, and only those.
+
+        Returns:
+            What `changelog` publishes: the four fields MIRI-CLI-032
+            requires. `kind` and `carrier` steer where `--describe`
+            renders the block and are ours, not the caller's — putting
+            them on the wire would invite a consumer to branch on an
+            internal that carries no promise.
+        """
+        return {
+            "surface": self.surface,
+            "deprecated_since": self.deprecated_since,
+            "removed_in": self.removed_in,
+            "replacement": self.replacement,
+        }
 
 
 # Every currently-deprecated surface. `lint` was superseded by `score` in
@@ -60,6 +111,22 @@ DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
 DEPRECATIONS_BY_SURFACE: Final[dict[str, DeprecatedSurface]] = {
     entry.surface: entry for entry in DEPRECATIONS
 }
+
+DEPRECATIONS_BY_CARRIER: Final[dict[str, DeprecatedSurface]] = {
+    entry.carrier: entry for entry in DEPRECATIONS if entry.carrier
+}
+
+
+def deprecation_on_flag(flag: str) -> DeprecatedSurface | None:
+    """The deprecation a flag carries, if any.
+
+    Args:
+        flag: The flag name as invoked, e.g. ``"--format"``.
+
+    Returns:
+        Its record, or None when nothing about the flag is retiring.
+    """
+    return DEPRECATIONS_BY_CARRIER.get(flag)
 
 
 class RemovedSurface(BaseModel):
@@ -153,3 +220,13 @@ def deprecations_in(release: str) -> tuple[DeprecatedSurface, ...]:
         ``changelog --since`` must report for it (MIRI-CLI-036).
     """
     return tuple(entry for entry in DEPRECATIONS if entry.deprecated_since == release)
+
+
+def command_deprecations() -> tuple[DeprecatedSurface, ...]:
+    """Deprecations that name a whole command.
+
+    Returns:
+        Only the command records — the ones `--describe` renders as a
+        command lifecycle block.
+    """
+    return tuple(entry for entry in DEPRECATIONS if entry.is_command())

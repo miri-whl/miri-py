@@ -80,7 +80,9 @@ Generated documents include `sdk-manifest.json` (API index derived from the AST)
 | `miri lint PATH` | Legacy 6-layer validation (deprecated — prefer `miri score`) |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Migrate metadata to the latest format |
+| `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
+| `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task) |
+| `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
@@ -104,12 +106,19 @@ miri lint package.whl --json          # same as --format json
 miri score package.whl --json         # same as --format json (lint-report-v1)
 ```
 
-Every JSON payload carries a top-level `schema_version` (currently `"1.0"`,
-versioned independently of the release) and an `ok` boolean. Failures emit a
-structured error envelope instead of prose:
+`--json` works on every command, including `generate`, `build`, `mcp`,
+`analyze-code`, and `validate-rules`. Mutating commands (`init`, `generate`,
+`build`, `upgrade-metadata`) also accept `--dry-run`, which reports the plan
+the real run executes and writes nothing.
+
+Every JSON payload carries a top-level `schema_version` (currently `"1"`,
+versioned independently of the release) and an `ok` boolean. The value is an
+integer string compared by exact equality — not `"1.0"`, which invites callers
+to read it as a semver-ish range. Failures emit a structured error envelope
+instead of prose:
 
 ```json
-{"schema_version": "1.0", "ok": false,
+{"schema_version": "1", "ok": false,
  "error": {"code": "INVALID_PACKAGE_PATH", "message": "..."}}
 ```
 
@@ -119,6 +128,8 @@ so agents and scripts can branch on `error.code` while the human-facing
 
 | Code | Meaning |
 |------|---------|
+| `USAGE_ERROR` | Bad flags or arguments — the invocation itself was malformed |
+| `SURFACE_REMOVED` | The command existed in an earlier release and was removed; the payload names the replacement, so this is distinguishable from a typo |
 | `INVALID_PACKAGE_PATH` | Target is not a lintable package (.whl or project dir) |
 | `VALIDATION_ERROR` | Validation run failed before producing a result |
 | `INIT_FAILED` | Project initialization could not complete |
@@ -126,6 +137,9 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
 | `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
 | `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
+| `ANALYSIS_FAILED` | `analyze-code` did not complete — reported instead of an empty result, which would read as "analyzed and found nothing" |
+| `GENERATION_FAILED` | `generate` stopped before or during writing metadata |
+| `BUILD_FAILED` | `build` did not produce an artifact |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 

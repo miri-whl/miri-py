@@ -9,8 +9,11 @@ Generates agent-friendly metadata from source code including:
 """
 
 import json
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
@@ -125,6 +128,40 @@ DISCOVERY_IMPORT_BLOCK = (
 )
 
 
+class PlannedAction(StrEnum):
+    """What a generation run would do to one document."""
+
+    WRITE = "write"
+    REFRESH_STAMP = "refresh-stamp"
+
+
+class PlannedDocument(BaseModel):
+    """One document a generation run would touch.
+
+    Attributes:
+        reason: Why this document is in the plan. Present because two of
+            them are conditional, and a caller reading a dry run needs to
+            know whether api-graph.json appears because they asked for it
+            or because the project already ships one.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    path: str = Field(default="")
+    action: PlannedAction = Field(default=PlannedAction.WRITE)
+    reason: str = Field(default="")
+    exists: bool = Field(default=False)
+
+    def is_overwrite(self) -> bool:
+        """Whether this would replace a file already on disk.
+
+        Returns:
+            True when the target exists and would be written.
+        """
+        return self.exists and self.action is PlannedAction.WRITE
+
+
 class MetadataGenerator:
     """Generate agent metadata from source code."""
 
@@ -165,6 +202,93 @@ class MetadataGenerator:
         self.patterns_builder = PatternsBuilder()
         self.lifecycle_builder = LifecycleBuilder()
 
+    def plan_metadata(
+        self,
+        from_tests: bool = False,
+        include_api_graph: bool = False,
+        include_complexity: bool = True,
+    ) -> tuple[PlannedDocument, ...]:
+        """Every document this run would touch, in the order it would.
+
+        This is the single place the decision lives. `generate_all_metadata`
+        executes exactly this plan and a dry run reports exactly this plan,
+        so the two cannot describe different work — the divergence
+        MIRI-CLI-039 fires on when a preview is implemented separately
+        from the thing it previews.
+
+        Args:
+            from_tests: Extract patterns from test files.
+            include_api_graph: Generate the API relationship graph.
+            include_complexity: Include complexity analysis.
+
+        Returns:
+            The planned documents.
+        """
+        planned: list[PlannedDocument] = []
+
+        def add(name: str, action: PlannedAction, reason: str) -> None:
+            """Record one planned document.
+
+            Args:
+                name: The file name.
+                action: What would happen to it.
+                reason: Why it is in the plan.
+            """
+            target = self._planned_path(name)
+            planned.append(
+                PlannedDocument(
+                    name=name,
+                    path=str(target),
+                    action=action,
+                    reason=reason,
+                    exists=target.exists(),
+                )
+            )
+
+        add("sdk-manifest.json", PlannedAction.WRITE, "always regenerated")
+        add("usage-patterns.json", PlannedAction.WRITE, "always regenerated")
+
+        # An existing api-graph.json is part of the metadata set, and
+        # leaving it stale while the rest refreshes produces the
+        # cross-file stamp spread MIRI-PY-011 rejects.
+        if include_api_graph:
+            add("api-graph.json", PlannedAction.WRITE, "requested")
+        elif (self.output_dir / "api-graph.json").exists():
+            add("api-graph.json", PlannedAction.WRITE, "already shipped; kept fresh")
+
+        add("lifecycle.json", PlannedAction.WRITE, "always regenerated")
+
+        # A shipped migration guide is NOT derivable from a single
+        # version's source, so regeneration must never rewrite it — but
+        # its stamp must move with this run (MIRI-PY-011).
+        if (self.output_dir / "migration-guide.json").exists():
+            add(
+                "migration-guide.json",
+                PlannedAction.REFRESH_STAMP,
+                "hand-authored content preserved; only generated_at moves",
+            )
+
+        add("_miri.py", PlannedAction.WRITE, "package discovery APIs (§6.1)")
+        add("README.md", PlannedAction.WRITE, "always regenerated")
+        return tuple(planned)
+
+    def _planned_path(self, name: str) -> Path:
+        """Where one planned document lands.
+
+        Args:
+            name: The file name from the plan.
+
+        Returns:
+            Its absolute path. `_miri.py` is the exception: it goes into
+            the package directory itself, not the metadata directory —
+            which is exactly the kind of detail a dry run has to get
+            right to be worth reading.
+        """
+        if name == "_miri.py":
+            base = self.package_dir or self.project_path
+            return base / name
+        return self.output_dir / name
+
     def generate_all_metadata(
         self,
         from_tests: bool = False,
@@ -172,6 +296,9 @@ class MetadataGenerator:
         include_complexity: bool = True,
     ) -> dict[str, bool]:
         """Generate all metadata files.
+
+        Executes the plan from :meth:`plan_metadata` and nothing else, so
+        a dry run of the same arguments names exactly this work.
 
         Args:
             from_tests: Extract patterns from test files
@@ -181,85 +308,39 @@ class MetadataGenerator:
         Returns:
             Dict mapping file types to success status
         """
-        results = {}
+        plan = self.plan_metadata(
+            from_tests=from_tests,
+            include_api_graph=include_api_graph,
+            include_complexity=include_complexity,
+        )
 
         # Ensure output directory exists
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate SDK manifest
-        try:
-            self.generate_sdk_manifest(include_complexity=include_complexity)
-            results["sdk-manifest.json"] = True
-        except Exception as e:
-            print(f"Failed to generate SDK manifest: {e}")
-            results["sdk-manifest.json"] = False
-
-        # Generate usage patterns
-        try:
-            self.generate_usage_patterns(
+        executors: dict[str, Any] = {
+            "sdk-manifest.json": lambda: self.generate_sdk_manifest(
+                include_complexity=include_complexity
+            ),
+            "usage-patterns.json": lambda: self.generate_usage_patterns(
                 from_tests=from_tests, include_complexity=include_complexity
-            )
-            results["usage-patterns.json"] = True
-        except Exception as e:
-            print(f"Failed to generate usage patterns: {e}")
-            results["usage-patterns.json"] = False
+            ),
+            "api-graph.json": self.generate_api_graph,
+            "lifecycle.json": self.generate_lifecycle,
+            "migration-guide.json": lambda: self._refresh_document_stamp(
+                self.output_dir / "migration-guide.json"
+            ),
+            "_miri.py": self.generate_discovery_module,
+            "README.md": self.generate_agent_readme,
+        }
 
-        # Note: no examples-index.json here — the runnable-example index
-        # is AGENT_EXAMPLES.json, injected into dist-info by the wheel
-        # enhancer (the surface MIRI-PY-016 checks). The former
-        # generator-side examples-index.json cited a schema that exists
-        # nowhere and no check reads it (round-3 B2).
-
-        # Generate API graph if requested — or if the project already
-        # ships one: an existing api-graph.json is part of the metadata
-        # set, and leaving it stale while the rest refreshes produces the
-        # cross-file stamp spread MIRI-PY-011 rejects.
-        if include_api_graph or (self.output_dir / "api-graph.json").exists():
+        results: dict[str, bool] = {}
+        for entry in plan:
             try:
-                self.generate_api_graph()
-                results["api-graph.json"] = True
+                executors[entry.name]()
+                results[entry.name] = True
             except Exception as e:
-                print(f"Failed to generate API graph: {e}")
-                results["api-graph.json"] = False
-
-        # Generate lifecycle metadata (required by the MIRI Standard)
-        try:
-            self.generate_lifecycle()
-            results["lifecycle.json"] = True
-        except Exception as e:
-            print(f"Failed to generate lifecycle metadata: {e}")
-            results["lifecycle.json"] = False
-
-        # Preserve a shipped migration guide: its content is NOT derivable
-        # from a single version's source (hand-authored, or built with
-        # prior-release context), so regeneration must never rewrite or
-        # drop it — but its generated_at must move with this run, or the
-        # cross-file stamp spread trips MIRI-PY-011 (round-4 S3-8).
-        guide_path = self.output_dir / "migration-guide.json"
-        if guide_path.exists():
-            try:
-                self._refresh_document_stamp(guide_path)
-                results["migration-guide.json"] = True
-            except Exception as e:
-                print(f"Failed to refresh migration-guide stamp: {e}")
-                results["migration-guide.json"] = False
-
-        # Generate package-level discovery APIs
-        try:
-            self.generate_discovery_module()
-            results["_miri.py"] = True
-        except Exception as e:
-            print(f"Failed to generate discovery module: {e}")
-            results["_miri.py"] = False
-
-        # Generate README for agents
-        try:
-            self.generate_agent_readme()
-            results["README.md"] = True
-        except Exception as e:
-            print(f"Failed to generate agent README: {e}")
-            results["README.md"] = False
-
+                print(f"Failed to generate {entry.name}: {e}")
+                results[entry.name] = False
         return results
 
     def generate_discovery_module(self) -> None:

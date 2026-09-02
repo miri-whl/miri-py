@@ -243,15 +243,20 @@ class TestDeprecationCoherence:
 
     @pytest.mark.conformance("MIRI-CLI-031", "MIRI-CLI-032")
     def test_describe_lifecycle_is_fully_populated(self, runner):
-        """Every deprecated command carries a complete lifecycle block."""
+        """Every deprecated surface carries a complete lifecycle block.
+
+        Commands and flags are both surfaces a caller invokes and both
+        carry a lifecycle in cli-describe-v1, so a deprecation is checked
+        wherever it lives rather than only on commands.
+        """
         from miri_py.cli.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
-        by_name = {command["name"]: command for command in document["commands"]}
 
         for entry in DEPRECATIONS:
-            lifecycle = by_name[entry.surface]["lifecycle"]
+            lifecycle = _lifecycle_of(document, entry)
+            assert lifecycle is not None, f"{entry.surface} has no lifecycle block"
             assert lifecycle["status"] == "deprecated"
             # MIRI-CLI-032 fires when deprecated_since is absent, or when
             # neither removed_in nor replacement is populated.
@@ -260,15 +265,25 @@ class TestDeprecationCoherence:
 
     @pytest.mark.conformance("MIRI-CLI-038")
     def test_every_replacement_names_a_live_surface(self, runner):
-        """A replacement must name a command --describe still advertises."""
+        """A replacement must name a surface --describe still advertises.
+
+        Resolved against commands AND flags: `--json` is as real a
+        surface to be sent to as a command name is, and a check that
+        looked only at command names would reject a correct pointer.
+        """
         from miri_py.cli.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
-        names = {command["name"] for command in document["commands"]}
+        live = {command["name"] for command in document["commands"]}
+        for command in document["commands"]:
+            live.update(flag["name"] for flag in command["flags"])
 
         for entry in DEPRECATIONS:
-            assert entry.replacement in names
+            assert entry.replacement in live, (
+                f"{entry.surface} points at {entry.replacement}, which "
+                "--describe does not advertise"
+            )
 
     @pytest.mark.conformance("MIRI-CLI-035")
     def test_grace_period_spans_at_least_one_minor(self):
@@ -295,6 +310,18 @@ class TestDeprecationCoherence:
             for command in described["commands"]
             if (command.get("lifecycle") or {}).get("status") == "deprecated"
         }
+        # A flag-scoped deprecation is announced under the surface name
+        # the changelog uses (`--format json`), while the lifecycle block
+        # hangs on the carrier flag — cli-describe-v1 has no slot for a
+        # retiring CHOICE. Resolve through the record so the two surfaces
+        # are compared on the same key.
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        for entry in DEPRECATIONS:
+            if entry.is_command():
+                continue
+            if _lifecycle_of(described, entry) is not None:
+                deprecated_in_describe.add(entry.surface)
         changelog = json.loads(runner.invoke(miri, ["changelog", "--json"]).stdout)
         announced = {
             entry["surface"]
@@ -305,3 +332,25 @@ class TestDeprecationCoherence:
         expected = {entry.surface for entry in DEPRECATIONS}
         assert deprecated_in_describe == expected
         assert announced == expected
+
+
+def _lifecycle_of(document: dict, entry) -> dict | None:
+    """The lifecycle block --describe carries for one deprecation record.
+
+    Args:
+        document: The parsed --describe document.
+        entry: The canonical deprecation record.
+
+    Returns:
+        The block, from the command for a command record or from the
+        carrier flag for a flag record; None when nothing carries it.
+    """
+    for command in document["commands"]:
+        if entry.is_command():
+            if command["name"] == entry.surface:
+                return command.get("lifecycle")
+            continue
+        for flag in command["flags"]:
+            if flag["name"] == entry.carrier and flag.get("lifecycle"):
+                return flag["lifecycle"]
+    return None
