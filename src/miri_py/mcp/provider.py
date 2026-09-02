@@ -10,6 +10,7 @@ JSON, importlib metadata).
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import re
@@ -18,7 +19,7 @@ from functools import wraps
 from importlib import metadata as importlib_metadata
 from importlib import resources
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import jsonschema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -36,6 +37,9 @@ from .envelope import (
     ErrorEnvelope,
     ListEnvelope,
     PackageRow,
+    Resolution,
+    ResolutionEvidence,
+    ResolveEnvelope,
 )
 
 AGENT_METADATA_DIR: Final[str] = "agent-metadata"
@@ -70,6 +74,12 @@ JSON_SUFFIX: Final[str] = ".json"
 # grammar closes that path by construction rather than by care.
 _PACKAGE_PATTERN: Final[re.Pattern] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
+# §3.0: `symbol` is a dotted qualified name, at most 8 segments.
+_SYMBOL_PATTERN: Final[re.Pattern] = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
+)
+MAX_SYMBOL_SEGMENTS: Final[int] = 8
+
 # Documents whose shape the standard publishes. A served document that
 # parses but violates its schema is UNREADABLE, never served as valid
 # (MIRI-SURFACE-012): well-formed and valid are different properties.
@@ -80,6 +90,103 @@ DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
     "usage-patterns.json": "usage-patterns-v1.json",
     "api-graph.json": "api-graph-v1.json",
 }
+
+
+class _Definition(NamedTuple):
+    """One statically-located definition.
+
+    Attributes:
+        kind: class / function / method.
+        file: Package-relative module path.
+        line: 1-indexed definition line.
+        signature: Reconstructed call signature, or None for a class.
+    """
+
+    kind: str
+    file: str
+    line: int
+    signature: str | None
+
+
+def _signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """Reconstruct a readable call signature from the AST.
+
+    Args:
+        node: The function or method definition.
+
+    Returns:
+        ``name(arg: ann = default, ...) -> ret``, annotations included
+        where the source carries them.
+    """
+    arguments = node.args
+    rendered: list[str] = []
+    positional = list(arguments.posonlyargs) + list(arguments.args)
+    defaults = list(arguments.defaults)
+    offset = len(positional) - len(defaults)
+    for index, argument in enumerate(positional):
+        if argument.arg in {"self", "cls"} and index == 0:
+            continue
+        text = argument.arg
+        if argument.annotation is not None:
+            text += f": {ast.unparse(argument.annotation)}"
+        if index >= offset:
+            text += f" = {ast.unparse(defaults[index - offset])}"
+        rendered.append(text)
+    if arguments.vararg is not None:
+        rendered.append(f"*{arguments.vararg.arg}")
+    if arguments.kwarg is not None:
+        rendered.append(f"**{arguments.kwarg.arg}")
+    returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
+    return f"{node.name}({', '.join(rendered)}){returns}"
+
+
+def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
+    """Every qualified name the package defines, by static parse.
+
+    Reads and parses; never imports (§5). Keys are the qualified names
+    `api_index` and api-graph nodes use — ``Greeter``, ``Greeter.greet``.
+
+    Args:
+        root: The installed package directory.
+
+    Returns:
+        (definitions, any_unreadable) — the second flag distinguishes
+        "parsed everything and did not find it" from "could not read
+        some of it", which the caller must not collapse.
+    """
+    definitions: dict[str, _Definition] = {}
+    unreadable = False
+    for module in sorted(root.rglob("*.py")):
+        if "__pycache__" in module.parts:
+            continue
+        try:
+            tree = ast.parse(module.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            unreadable = True
+            continue
+        relative = str(module.relative_to(root))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                definitions.setdefault(
+                    node.name, _Definition("class", relative, node.lineno, None)
+                )
+                for member in node.body:
+                    if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+                        definitions.setdefault(
+                            f"{node.name}.{member.name}",
+                            _Definition(
+                                "method",
+                                relative,
+                                member.lineno,
+                                _signature_of(member),
+                            ),
+                        )
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                definitions.setdefault(
+                    node.name,
+                    _Definition("function", relative, node.lineno, _signature_of(node)),
+                )
+    return definitions, unreadable
 
 
 def _as_envelope(operation: Callable) -> Callable:
@@ -565,6 +672,81 @@ class MetadataProvider:
         return False
 
     @_as_envelope
+    def _package_root(self, package: str) -> Path | None:
+        """The installed package directory, resolved import-free.
+
+        Args:
+            package: Top-level import name.
+
+        Returns:
+            The package directory, or None when it cannot be located.
+        """
+        try:
+            spec = importlib.util.find_spec(package)
+        except (ImportError, ValueError):
+            return None
+        if spec is None or spec.origin is None:
+            return None
+        return Path(spec.origin).parent
+
+    @_as_envelope
+    def resolve(self, package: str, symbol: str) -> Envelope:
+        """§3.6 `resolve`: does this symbol exist in the installed source?
+
+        Determined by PARSING the installed package — never importing it
+        (§5, §3.6.1), so an unvetted package is read and never run.
+
+        The answer is deliberately asymmetric: found means defined here,
+        at this line; not-found means only "no static definition", since
+        a surface built at runtime is invisible to static analysis. The
+        two are reported distinctly rather than collapsed, because a
+        consumer must not read the second as proof of absence.
+
+        Args:
+            package: Top-level import name.
+            symbol: Dotted qualified name (e.g. ``Greeter.greet``).
+
+        Returns:
+            A resolve envelope, or an error envelope.
+        """
+        if not _SYMBOL_PATTERN.match(symbol or "") or (
+            symbol.count(".") + 1 > MAX_SYMBOL_SEGMENTS
+        ):
+            raise DiscoveryError(DiscoveryErrorCode.INVALID_INPUT)
+        resolved = self._resolve(package)
+        root = self._package_root(package)
+        if root is None:
+            raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE)
+
+        definitions, unreadable = _static_definitions(root)
+        hit = definitions.get(symbol)
+        if hit is not None:
+            resolution = Resolution(
+                found=True,
+                evidence=ResolutionEvidence.STATIC_SOURCE,
+                kind=hit.kind,
+                file=hit.file,
+                line=hit.line,
+                signature=hit.signature,
+            )
+        elif unreadable:
+            # Nothing is known either way when the source could not be
+            # parsed; saying "not found" here would be a claim we cannot
+            # support.
+            resolution = Resolution(
+                found=False, evidence=ResolutionEvidence.MODULE_UNREADABLE
+            )
+        else:
+            resolution = Resolution(
+                found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE
+            )
+        return ResolveEnvelope(
+            package=resolved.package,
+            purl=resolved.purl,
+            symbol=symbol,
+            resolution=resolution,
+        )
+
     def lifecycle(self, package: str) -> Envelope:
         """§3.3 `lifecycle`: named shorthand for `document`.
 

@@ -142,6 +142,32 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
         inputSchema=_PACKAGE_PARAM,
     ),
     ToolDefinition(
+        name="miri_resolve",
+        operation=Operation.RESOLVE,
+        description=(
+            "Does this symbol exist in the installed package's SOURCE? "
+            "Determined by parsing, never importing. found=true is strong "
+            "(defined at file:line); found=false means only 'no static "
+            "definition' — a runtime-built surface is invisible to static "
+            "analysis, so it is NEVER proof the symbol does not exist. "
+            "Use this to settle existence; api-index only reports a claim."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "package": {
+                    "type": "string",
+                    "description": "Top-level import name",
+                },
+                "symbol": {
+                    "type": "string",
+                    "description": "Dotted qualified name, e.g. Greeter.greet",
+                },
+            },
+            "required": ["package", "symbol"],
+        },
+    ),
+    ToolDefinition(
         name="miri_api_index",
         operation=Operation.API_INDEX,
         description=(
@@ -211,6 +237,7 @@ class ToolArguments(BaseModel):
     name: str = Field(default="")
     query: str = Field(default="")
     cursor: str = Field(default="")
+    symbol: str = Field(default="")
 
 
 class JsonRpcErrorBody(BaseModel):
@@ -313,6 +340,8 @@ class MiriContextServer:
             return self.provider.lifecycle(arguments.package)
         if tool.operation is Operation.MIGRATION_GUIDE:
             return self.provider.migration_guide(arguments.package)
+        if tool.operation is Operation.RESOLVE:
+            return self.provider.resolve(arguments.package, arguments.symbol)
         return self.provider.api_index(
             arguments.package, arguments.query or None, arguments.cursor or None
         )

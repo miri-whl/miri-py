@@ -49,12 +49,13 @@ class TestProtocol:
             is None
         )
 
-    def test_tools_list_advertises_all_five_operations(self, server):
-        """tools/list returns every §3 operation with an input schema."""
+    def test_tools_list_advertises_every_bound_operation(self, server):
+        """tools/list returns every §3 operation this binding implements."""
         response = _request(server, "tools/list")
         tools = response["result"]["tools"]
         assert {tool["name"] for tool in tools} == {t.name for t in TOOLS}
-        assert len(tools) == 5
+        # One tool per bound contract operation, no duplicates.
+        assert len(tools) == len({t.operation for t in TOOLS})
         assert all("inputSchema" in tool for tool in tools)
 
     def test_unknown_method_is_a_jsonrpc_error(self, server):

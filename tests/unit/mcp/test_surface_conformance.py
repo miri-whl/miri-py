@@ -381,3 +381,65 @@ class TestAgainstTheVendoredEnvelopeSchema:
         ]
         for envelope in responses:
             jsonschema.validate(envelope.to_wire(), self.ENVELOPE_SCHEMA)
+
+
+class TestResolveOperation:
+    """§3.6: existence settled from source, with honest asymmetry.
+
+    `resolve` exists because every other operation reports what the
+    publisher DECLARED; none can settle what the package CONTAINS.
+    """
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_found_is_strong_and_located(self, provider, install_variant):
+        """A statically-defined symbol is reported with its location."""
+        package = install_variant("miri")
+        wire = provider.resolve(package, "Greeter.greet").to_wire()
+        assert wire["ok"] is True
+        resolution = wire["resolution"]
+        assert resolution["found"] is True
+        assert resolution["evidence"] == "static-source"
+        assert resolution["file"] and resolution["line"] > 0
+        assert resolution["signature"]
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_runtime_surface_is_not_in_source_never_absent(
+        self, provider, install_variant
+    ):
+        """A __getattr__ surface is real but statically invisible.
+
+        The dynamic fixture exists for exactly this: `Client.get_weather`
+        works at runtime and no static parse can see it. Reporting it as
+        proof of non-existence is the failure §3.6.1 forbids.
+        """
+        package = install_variant("dynamic")
+
+        statically_visible = provider.resolve(package, "Client.close").to_wire()
+        assert statically_visible["resolution"]["found"] is True
+
+        runtime_only = provider.resolve(package, "Client.get_weather").to_wire()
+        resolution = runtime_only["resolution"]
+        assert resolution["found"] is False
+        # The distinction that matters: "not defined statically", never
+        # "does not exist".
+        assert resolution["evidence"] == "not-in-source"
+        assert "file" not in resolution and "line" not in resolution
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_resolve_never_imports_the_package(self, provider, install_variant):
+        """§5: a hostile package must not gain execution by being asked about."""
+        package = install_variant("hostile-import")
+        # The fixture's __init__ raises if imported; a static parse never
+        # runs it, so this must answer rather than blow up.
+        wire = provider.resolve(package, "anything").to_wire()
+        assert wire["ok"] is True
+        assert wire["resolution"]["found"] is False
+
+    @pytest.mark.conformance("MIRI-SURFACE-022")
+    def test_symbol_grammar_is_enforced(self, provider, install_variant):
+        """§3.0: a malformed symbol is INVALID_INPUT, not a lookup miss."""
+        package = install_variant("miri")
+        for symbol in ("../etc", "a-b", "", ".".join(["x"] * 9)):
+            wire = provider.resolve(package, symbol).to_wire()
+            assert wire["ok"] is False
+            assert wire["error"]["code"] == "INVALID_INPUT"

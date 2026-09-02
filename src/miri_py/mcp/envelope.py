@@ -39,6 +39,7 @@ class Operation(StrEnum):
     LIFECYCLE = "lifecycle"
     MIGRATION_GUIDE = "migration-guide"
     API_INDEX = "api-index"
+    RESOLVE = "resolve"
 
 
 class Outcome(StrEnum):
@@ -239,6 +240,66 @@ class ApiIndexEntry(BaseModel):
     file: str | None = Field(default=None)
 
 
+class ResolutionEvidence(StrEnum):
+    """How a `resolve` answer was arrived at (§3.6.1).
+
+    A CLOSED set. A consumer receiving a value outside it must treat the
+    response as unprocessable rather than guessing which known value it
+    most resembles — that guess is the failure the section exists to
+    prevent.
+    """
+
+    STATIC_SOURCE = "static-source"
+    NOT_IN_SOURCE = "not-in-source"
+    MODULE_UNREADABLE = "module-unreadable"
+
+
+class Resolution(BaseModel):
+    """The `resolve` payload: what the installed SOURCE actually contains.
+
+    The evidence is asymmetric and the shape must not obscure it:
+    ``found: true`` is strong (defined at file/line); ``found: false`` is
+    weak, meaning only "not defined statically" — a surface built at
+    runtime via ``__getattr__``, ``setattr``, or a metaclass is invisible
+    to static analysis by construction.
+
+    Attributes:
+        found: True only when a static definition was located.
+        evidence: Which of the three closed outcomes applies.
+        kind: class / function / method, when found.
+        file: Package-relative module path, when found.
+        line: 1-indexed definition line, when found.
+        signature: Reconstructed call signature, when found.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    found: bool = Field(default=False)
+    evidence: ResolutionEvidence = Field(default=ResolutionEvidence.NOT_IN_SOURCE)
+    kind: str | None = Field(default=None)
+    file: str | None = Field(default=None)
+    line: int | None = Field(default=None)
+    signature: str | None = Field(default=None)
+
+
+class ResolveEnvelope(ResponseEnvelope):
+    """§3.6 `resolve`: existence settled from the installed source."""
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    symbol: str = Field(default="")
+    resolution: Resolution = Field(default_factory=Resolution)
+
+    def to_wire(self) -> dict[str, Any]:
+        """Serialize, dropping location fields absent on a miss.
+
+        Returns:
+            The JSON-ready envelope.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
 class ApiIndexEnvelope(ResponseEnvelope):
     """§3.5 `api-index`: presence only — capped, filtered, declared."""
 
@@ -261,5 +322,10 @@ class ApiIndexEnvelope(ResponseEnvelope):
 
 # Every §3 operation returns exactly one of these.
 Envelope = (
-    ListEnvelope | DocumentEnvelope | ApiIndexEnvelope | AbsentEnvelope | ErrorEnvelope
+    ListEnvelope
+    | DocumentEnvelope
+    | ApiIndexEnvelope
+    | ResolveEnvelope
+    | AbsentEnvelope
+    | ErrorEnvelope
 )

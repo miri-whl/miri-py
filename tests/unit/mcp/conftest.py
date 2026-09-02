@@ -27,6 +27,8 @@ GOLDENS_ROOT: Final[Path] = FIXTURE_ROOT / "expected"
 
 # Import name per variant, mirroring the standard's build_fixtures.py.
 VARIANT_PACKAGES: Final[dict[str, str]] = {
+    "dynamic": "greet_dynamic",
+    "hostile-import": "greet_hostile_import",
     "bare": "greet_bare",
     "miri": "greet_miri",
     "adversarial": "greet_adversarial",
@@ -74,7 +76,15 @@ def install_variant(tmp_path: Path, monkeypatch) -> Callable[[str], str]:
         package = VARIANT_PACKAGES[variant]
         package_dir = site / package
         if not package_dir.exists():
-            shutil.copytree(TEMPLATE_DIR, package_dir)
+            # Two variants ship their own source; the rest share the
+            # byte-identical template.
+            special = {"dynamic": "_dynamic", "hostile-import": "_hostile_import"}
+            source = (
+                FIXTURE_ROOT / "src" / special[variant]
+                if variant in special
+                else TEMPLATE_DIR
+            )
+            shutil.copytree(source, package_dir)
             metadata_dir = METADATA_ROOT / variant
             if metadata_dir.is_dir():
                 shutil.copytree(
