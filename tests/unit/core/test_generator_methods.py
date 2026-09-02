@@ -357,3 +357,48 @@ class TestMigrationGuidePreservation:
         refreshed = json.loads(guide_path.read_text())
         assert refreshed["hand_authored_note"] == "keep me"
         assert refreshed["generated_at"] != "2020-01-01T00:00:00+00:00"
+
+
+class TestPackageInfoAcrossPyprojectDialects:
+    """Version detection must not depend on which table a project uses."""
+
+    def _project(self, tmp_path, pyproject: str):
+        """A src-layout project carrying the given pyproject."""
+        project = tmp_path / "demo"
+        (project / "src" / "demopkg").mkdir(parents=True)
+        (project / "src" / "demopkg" / "__init__.py").write_text("")
+        (project / "pyproject.toml").write_text(pyproject)
+        return project
+
+    def test_pep621_project_table(self, tmp_path):
+        project = self._project(
+            tmp_path,
+            '[project]\nname = "demopkg"\nversion = "2.5.1"\n',
+        )
+        info = MetadataGenerator(project_path=project)._get_package_info()
+        assert info.name == "demopkg"
+        assert info.version == "2.5.1"
+
+    def test_poetry_table(self, tmp_path):
+        """A Poetry project used to fall through to the 0.1.0 placeholder.
+
+        The invented version then failed MIRI-PY-012/019 as a mismatch the
+        author never made.
+        """
+        project = self._project(
+            tmp_path,
+            '[tool.poetry]\nname = "demopkg"\nversion = "0.10.7"\n',
+        )
+        info = MetadataGenerator(project_path=project)._get_package_info()
+        assert info.name == "demopkg"
+        assert info.version == "0.10.7"
+
+    def test_pep621_wins_when_both_are_present(self, tmp_path):
+        """PEP 621 is the standard table; Poetry's is the fallback."""
+        project = self._project(
+            tmp_path,
+            '[project]\nname = "demopkg"\nversion = "3.0.0"\n\n'
+            '[tool.poetry]\nname = "other"\nversion = "1.0.0"\n',
+        )
+        info = MetadataGenerator(project_path=project)._get_package_info()
+        assert info.version == "3.0.0"

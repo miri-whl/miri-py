@@ -166,7 +166,9 @@ _OPENER: Final[urllib.request.OpenerDirector] = urllib.request.build_opener(
 )
 
 
-def http_fetch(url: str, accept: str | None = None) -> FetchResult:
+def http_fetch(
+    url: str, accept: str | None = None, json_body: dict | None = None
+) -> FetchResult:
     """Fetch a URL with a hard timeout and SSRF safety rules.
 
     Tests monkeypatch this single seam; implementations never touch urllib
@@ -174,8 +176,13 @@ def http_fetch(url: str, accept: str | None = None) -> FetchResult:
     targets are re-validated per hop.
 
     Args:
-        url: The URL to GET.
+        url: The URL to request.
         accept: Optional Accept header (e.g. the PEP 691 JSON content type).
+        json_body: When given, the request becomes a POST carrying this
+            object as JSON. Query APIs that take a body (OSV's, for one)
+            need it, and routing them through this seam keeps them under
+            the same SSRF guard as every other fetch rather than growing
+            a second, unguarded path.
 
     Returns:
         The status/body pair; refusals and failures yield status 0, HTTP
@@ -186,7 +193,11 @@ def http_fetch(url: str, accept: str | None = None) -> FetchResult:
     headers = {"User-Agent": USER_AGENT}
     if accept:
         headers["Accept"] = accept
-    request = urllib.request.Request(url, headers=headers)  # noqa: S310
+    payload: bytes | None = None
+    if json_body is not None:
+        payload = json.dumps(json_body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=payload, headers=headers)  # noqa: S310
     try:
         with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             return FetchResult(

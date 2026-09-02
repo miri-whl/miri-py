@@ -148,3 +148,252 @@ class TestDeprecationChannel:
         """Documentation is not a warning; the surface stays discoverable."""
         result = runner.invoke(miri, ["lint", "--help"])
         assert "DEPRECATED" in result.stdout
+
+
+class TestIdentityAndIntrospection:
+    """MIRI-CLI-015..024: --describe as the machine-readable identity."""
+
+    @pytest.fixture()
+    def described(self, runner):
+        return json.loads(runner.invoke(miri, ["--describe"]).stdout)
+
+    @pytest.mark.conformance("MIRI-CLI-015")
+    def test_introspection_exists_and_is_valid(self, runner, described):
+        """--describe emits a schema-valid cli-describe-v1 document."""
+        import jsonschema
+
+        schema = json.loads(
+            (
+                REPO_ROOT / "src" / "miri_py" / "schemas" / "cli-describe-v1.json"
+            ).read_text()
+        )
+        jsonschema.validate(described, schema)
+        assert described["commands"]
+
+    @pytest.mark.conformance("MIRI-CLI-016")
+    def test_purl_is_well_formed_and_matches_the_channel(self, described):
+        """identity.purl names the distribution channel we actually ship on."""
+        purl = described["identity"]["purl"]
+        assert purl.startswith("pkg:pypi/")
+        name, _, version = purl.removeprefix("pkg:pypi/").partition("@")
+        assert name == name.lower() and "_" not in name  # PEP 503 normalized
+        assert version == described["identity"]["version"]
+
+    @pytest.mark.conformance("MIRI-CLI-017")
+    def test_identity_version_equals_version_flag(self, runner, described):
+        """The described version is the binary's real one, not a literal."""
+        line = runner.invoke(miri, ["--version"]).stdout.strip()
+        assert line == f"miri {described['identity']['version']}"
+
+    @pytest.mark.conformance("MIRI-CLI-018")
+    def test_schema_version_is_independent_of_the_release(self, described):
+        """The wire version does not track the package version."""
+        assert described["schema_version"] != described["identity"]["version"]
+        assert described["schema_version"].isdigit()  # integer string
+
+    @pytest.mark.conformance("MIRI-CLI-019")
+    def test_distribution_is_a_known_value(self, described):
+        assert described["identity"]["distribution"] in {"open-source", "private"}
+
+    @pytest.mark.conformance("MIRI-CLI-020")
+    def test_support_status_is_present_and_valid(self, described):
+        assert described["support"]["status"] in {
+            "active",
+            "maintenance",
+            "deprecated",
+            "eol",
+        }
+
+    @pytest.mark.conformance("MIRI-CLI-021")
+    def test_deprecated_or_eol_names_a_replacement(self, described):
+        """A tool declaring itself deprecated must say what supersedes it."""
+        support = described["support"]
+        if support["status"] in {"deprecated", "eol"}:
+            assert support.get("replacement")
+
+    @pytest.mark.conformance("MIRI-CLI-022")
+    def test_advisory_sources_are_valid_and_cover_the_artifact(self, described):
+        """At least one source, well-formed, authoritative for this artifact."""
+        sources = described["advisory_sources"]
+        assert sources
+        for source in sources:
+            assert source["type"] in {"osv", "osv-internal", "osv-local"}
+            assert source["url"]
+            if source["type"] == "osv":
+                assert source["ecosystem"]
+        # The clause that makes the others meaningful: something must
+        # cover the artifact itself, not only its dependency tree.
+        authoritative = [s for s in sources if s.get("authoritative")]
+        assert authoritative or described.get("advisory_coverage") == "none"
+
+    @pytest.mark.conformance("MIRI-CLI-023")
+    def test_private_distribution_does_not_rely_on_public_osv(self, described):
+        """Conditional: only binds a privately distributed tool."""
+        if described["identity"]["distribution"] != "private":
+            pytest.skip("miri is open-source; the private-source rule does not apply")
+        for source in described["advisory_sources"]:
+            assert source["type"] != "osv"
+
+
+class TestUpdateAndChangelog:
+    """MIRI-CLI-025..030: the currency surface."""
+
+    @pytest.mark.conformance("MIRI-CLI-025", "MIRI-CLI-027")
+    def test_check_update_shape_and_offline_tristate(self, runner, monkeypatch):
+        """The §5.1 shape, and 'not knowable' as a successful answer."""
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(
+            network,
+            "http_fetch",
+            lambda url, accept=None, json_body=None: network.FetchResult(0, ""),
+        )
+        result = runner.invoke(miri, ["check-update", "--json"])
+        assert result.exit_code == 0
+        payload = json.loads(result.stdout)
+        assert payload["ok"] is True
+        assert payload["update_available"] is None
+        for field in ("current", "latest", "urgency", "manifest", "install_hint"):
+            assert field in payload
+
+    @pytest.mark.conformance("MIRI-CLI-026")
+    def test_no_implicit_update_check_on_other_commands(self, runner, monkeypatch):
+        """Only check-update reaches the network, and only when invoked."""
+        from miri_py.linter.checks.implementations import network
+
+        calls = []
+        monkeypatch.setattr(
+            network,
+            "http_fetch",
+            lambda url, accept=None: calls.append(url) or network.FetchResult(0, ""),
+        )
+        for argv in (["version"], ["changelog", "--json"], ["--describe"]):
+            runner.invoke(miri, argv)
+        assert calls == []
+
+    @pytest.mark.conformance("MIRI-CLI-029", "MIRI-CLI-030")
+    def test_changelog_since_covers_the_required_surfaces(self, runner):
+        """--since is implemented and reports the surface classes."""
+        payload = json.loads(
+            runner.invoke(miri, ["changelog", "--since", "0.1.0", "--json"]).stdout
+        )
+        assert payload["ok"] is True
+        release = payload["releases"][0]
+        for field in ("version", "added", "changed", "deprecated", "removed"):
+            assert field in release
+        assert release["added"] or release["changed"]
+
+
+class TestRemovedSurfaces:
+    """MIRI-CLI-033: gone is not the same as mistyped."""
+
+    @pytest.mark.conformance("MIRI-CLI-033")
+    def test_removed_surface_yields_a_structured_error(self):
+        """An agent working from an older --describe learns what happened."""
+        from miri_py.cli.deprecations import REMOVALS
+
+        for record in REMOVALS:
+            completed = _run("--json", record.surface)
+            payload = json.loads(completed.stdout)
+            assert payload["ok"] is False
+            error = payload["error"]
+            assert error["code"] == "SURFACE_REMOVED"
+            assert error["retryable"] is False
+            assert error["suggestions"]
+            assert error["details"]["removed_in"] == record.removed_in
+
+    @pytest.mark.conformance("MIRI-CLI-033")
+    def test_a_typo_is_still_a_usage_error(self):
+        """The removal path must not swallow ordinary mistakes."""
+        payload = json.loads(_run("--json", "nonsense-command").stdout)
+        assert payload["error"]["code"] == "USAGE_ERROR"
+
+
+class TestSafetyAnnotations:
+    """MIRI-CLI-040/041: danger and read-vs-write, machine-readable."""
+
+    @pytest.fixture()
+    def described(self, runner):
+        return json.loads(runner.invoke(miri, ["--describe"]).stdout)
+
+    @pytest.mark.conformance("MIRI-CLI-040")
+    def test_destructive_operations_are_flagged(self, described):
+        """`score --execute` runs artifact code and says so in data."""
+        score = next(c for c in described["commands"] if c["name"] == "score")
+        assert score["destructive"] is True
+        execute = next(f for f in score["flags"] if f["name"] == "--execute")
+        assert execute["destructive"] is True
+
+    @pytest.mark.conformance("MIRI-CLI-041")
+    def test_read_versus_write_is_determinable(self, described):
+        """Every command declares whether it writes, without running it."""
+        by_name = {c["name"]: c for c in described["commands"]}
+        for command in described["commands"]:
+            assert isinstance(command["mutating"], bool)
+        assert by_name["build"]["mutating"] is True
+        assert by_name["score"]["mutating"] is False
+        assert by_name["version"]["mutating"] is False
+
+
+class TestSecurityUrgency:
+    """MIRI-CLI-028: urgency is computed, not assumed."""
+
+    def _patched(self, monkeypatch, manifest_version: str, vulns: list[dict]):
+        """Answer the manifest and the advisory source from fixtures."""
+        from miri_py.linter.checks.implementations import network
+
+        def _fetch(url, accept=None, json_body=None):
+            if json_body is not None:  # the advisory query
+                return network.FetchResult(200, json.dumps({"vulns": vulns}))
+            return network.FetchResult(
+                200, json.dumps({"info": {"version": manifest_version}})
+            )
+
+        monkeypatch.setattr(network, "http_fetch", _fetch)
+
+    @pytest.mark.conformance("MIRI-CLI-028")
+    def test_covering_advisory_sets_security_urgency(self, runner, monkeypatch):
+        """A record covering the running version outranks 'routine'."""
+        self._patched(monkeypatch, "99.0.0", [{"id": "GHSA-xxxx-yyyy-zzzz"}])
+        payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
+        assert payload["urgency"] == "security"
+        assert payload["advisories"] == ["GHSA-xxxx-yyyy-zzzz"]
+
+    @pytest.mark.conformance("MIRI-CLI-028")
+    def test_security_outranks_even_when_up_to_date(self, runner, monkeypatch):
+        """Being current does not clear an advisory against that version."""
+        from miri_py.core.version_manager import VersionManager
+
+        self._patched(
+            monkeypatch, VersionManager.get_version(), [{"id": "ACME-2026-0007"}]
+        )
+        payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
+        assert payload["update_available"] is False
+        assert payload["urgency"] == "security"
+        assert payload["advisories"] == ["ACME-2026-0007"]
+
+    @pytest.mark.conformance("MIRI-CLI-028")
+    def test_no_covering_record_leaves_urgency_routine(self, runner, monkeypatch):
+        """No advisory means routine — not a claim of safety."""
+        self._patched(monkeypatch, "99.0.0", [])
+        payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
+        assert payload["urgency"] == "routine"
+        assert payload["advisories"] == []
+
+    @pytest.mark.conformance("MIRI-CLI-028")
+    def test_unreachable_source_warns_and_never_claims_clean(self, runner, monkeypatch):
+        """Silence from the advisory source is not a clean bill of health."""
+        from miri_py.linter.checks.implementations import network
+
+        def _fetch(url, accept=None, json_body=None):
+            if json_body is not None:
+                return network.FetchResult(0, "")
+            return network.FetchResult(200, json.dumps({"info": {"version": "99.0.0"}}))
+
+        monkeypatch.setattr(network, "http_fetch", _fetch)
+        result = runner.invoke(miri, ["check-update", "--json"])
+        payload = json.loads(result.stdout)
+        assert payload["advisories"] == []
+        # The distinction between "none cover it" and "could not ask"
+        # lives on stderr, never in a silently-empty array.
+        assert "advisory source unreachable" in result.stderr

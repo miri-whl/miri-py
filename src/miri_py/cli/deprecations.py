@@ -62,6 +62,74 @@ DEPRECATIONS_BY_SURFACE: Final[dict[str, DeprecatedSurface]] = {
 }
 
 
+class RemovedSurface(BaseModel):
+    """A surface an earlier release advertised and this one does not.
+
+    Invoking one MUST yield a structured error naming what happened
+    (MIRI-CLI-033) — a generic "no such command" is indistinguishable
+    from a typo, so an agent working from an older release's
+    ``--describe`` cannot tell "I misspelled it" from "it is gone, and
+    here is what replaced it".
+
+    Attributes:
+        surface: The command as it used to be invoked.
+        removed_in: The release that removed it.
+        replacement: The surface to use instead; empty when the
+            capability was withdrawn rather than moved.
+        note: Why it went, for the human-facing message.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    surface: str = Field(default="")
+    removed_in: str = Field(default="")
+    replacement: str = Field(default="")
+    note: str = Field(default="")
+
+
+# Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all
+# three were advertised stubs that never did the thing they named, which
+# is why they went without a deprecation cycle. The grace period applies
+# to working surfaces from 0.2.0 onward (see DEPRECATIONS).
+REMOVALS: Final[tuple[RemovedSurface, ...]] = (
+    RemovedSurface(
+        surface="serve",
+        removed_in="0.2.0",
+        replacement="",
+        note="never implemented; it was an advertised stub",
+    ),
+    RemovedSurface(
+        surface="compare-agents",
+        removed_in="0.2.0",
+        replacement="",
+        note="was an advertised stub; the honest replacement is the "
+        "kill-or-validate experiment, which is not a CLI surface",
+    ),
+    RemovedSurface(
+        surface="quality-report",
+        removed_in="0.2.0",
+        replacement="analyze-code",
+        note="was an advertised stub",
+    ),
+)
+
+REMOVALS_BY_SURFACE: Final[dict[str, RemovedSurface]] = {
+    entry.surface: entry for entry in REMOVALS
+}
+
+
+def removal_for(surface: str) -> RemovedSurface | None:
+    """The removal record for a surface an earlier release advertised.
+
+    Args:
+        surface: The command name as invoked.
+
+    Returns:
+        Its record, or None when the name was never a surface here.
+    """
+    return REMOVALS_BY_SURFACE.get(surface)
+
+
 def deprecation_for(surface: str) -> DeprecatedSurface | None:
     """The deprecation record for one surface, if it has one.
 

@@ -661,11 +661,22 @@ class MetadataGenerator:
                             python_requires=None,
                         )
 
-                if "project" in data:
-                    project_data = data["project"]
-                    name = project_data.get("name", name)
-                    version = project_data.get("version", version)
-                    description = project_data.get("description", description)
+                # PEP 621 [project] first, then Poetry's [tool.poetry].
+                # Reading only [project] silently left every Poetry
+                # project on the placeholder version, which then failed
+                # MIRI-PY-012 and 019 as a version mismatch the author
+                # never made — the generator invented it.
+                for table in (
+                    data.get("project"),
+                    data.get("tool", {}).get("poetry"),
+                ):
+                    if not isinstance(table, dict):
+                        continue
+                    name = table.get("name", name)
+                    version = table.get("version", version)
+                    description = table.get("description", description)
+                    if table.get("name") and table.get("version"):
+                        break
 
             except Exception as e:
                 print(f"Warning: Could not parse pyproject.toml: {e}")

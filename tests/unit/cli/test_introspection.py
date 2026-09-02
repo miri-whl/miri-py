@@ -110,7 +110,9 @@ class TestCheckUpdate:
         from miri_py.linter.checks.implementations import network
 
         monkeypatch.setattr(
-            network, "http_fetch", lambda url, accept=None: network.FetchResult(0, "")
+            network,
+            "http_fetch",
+            lambda url, accept=None, json_body=None: network.FetchResult(0, ""),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -127,7 +129,9 @@ class TestCheckUpdate:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None: network.FetchResult(200, body),
+            lambda url, accept=None, json_body=None: network.FetchResult(
+                200, body if json_body is None else '{"vulns": []}'
+            ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -146,7 +150,9 @@ class TestCheckUpdate:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None: network.FetchResult(200, body),
+            lambda url, accept=None, json_body=None: network.FetchResult(
+                200, body if json_body is None else '{"vulns": []}'
+            ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)

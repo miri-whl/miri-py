@@ -5,7 +5,7 @@ consolidating all MIRI tools under a single, intuitive command structure.
 """
 
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 from rich.console import Console
@@ -14,6 +14,9 @@ from rich.table import Table
 from rich.text import Text
 
 from ..core.version_manager import VersionManager
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from .deprecations import RemovedSurface
 
 
 class MIRIContext:
@@ -264,6 +267,54 @@ def handle_result(ctx: click.Context, result: Any, **kwargs) -> None:
         sys.exit(result)
 
 
+def _removed_surface_in(argv: list[str]) -> "RemovedSurface | None":
+    """The removal record for a removed surface named on the command line.
+
+    Args:
+        argv: The process argument vector.
+
+    Returns:
+        The RemovedSurface, or None when no argument names one.
+    """
+    from .deprecations import removal_for
+
+    for argument in argv[1:]:
+        if argument.startswith("-"):
+            continue
+        record = removal_for(argument)
+        if record is not None:
+            return record
+    return None
+
+
+def _emit_removed_surface(record: "RemovedSurface") -> None:
+    """Report a removed surface on both channels and exit.
+
+    Args:
+        record: The surface's removal record.
+    """
+    from .output import ErrorCode, emit_error
+
+    detail = f"`{record.surface}` was removed in {record.removed_in}"
+    if record.note:
+        detail += f" — {record.note}"
+    suggestions = (
+        [f"use `miri {record.replacement}` instead"]
+        if record.replacement
+        else [f"there is no replacement: {record.note or 'the surface was withdrawn'}"]
+    )
+    Console(stderr=True).print(f"❌ [red]{detail}[/red]")
+    if "--json" in sys.argv:
+        emit_error(
+            ErrorCode.SURFACE_REMOVED,
+            detail,
+            exit_code=2,
+            details={"surface": record.surface, "removed_in": record.removed_in},
+            suggestions=suggestions,
+        )
+    sys.exit(2)
+
+
 def main() -> None:
     """Main entry point for the MIRI CLI.
 
@@ -290,6 +341,12 @@ def main() -> None:
         # Older click raises Exit through in non-standalone mode.
         sys.exit(exc.exit_code)
     except click.UsageError as exc:
+        # MIRI-CLI-033: a surface an earlier release advertised must not
+        # fail the same way a typo does. An agent working from the old
+        # --describe needs "it is gone, and here is what replaced it".
+        removed = _removed_surface_in(sys.argv)
+        if removed is not None:
+            _emit_removed_surface(removed)
         # Human-facing prose stays on stderr; machine callers get the
         # envelope on stdout (MIRI-CLI-013).
         exc.show()

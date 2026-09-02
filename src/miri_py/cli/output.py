@@ -63,6 +63,7 @@ class ErrorCode(StrEnum):
     """
 
     USAGE_ERROR = "USAGE_ERROR"
+    SURFACE_REMOVED = "SURFACE_REMOVED"
     INVALID_PACKAGE_PATH = "INVALID_PACKAGE_PATH"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     INIT_FAILED = "INIT_FAILED"
@@ -104,6 +105,11 @@ class ErrorCode(StrEnum):
         scope = f"miri {command}".strip() or "miri"
         if self is ErrorCode.USAGE_ERROR:
             return [f"run `{scope} --help` for the accepted options and arguments"]
+        if self is ErrorCode.SURFACE_REMOVED:
+            # Suggestions are supplied by the caller from the removal
+            # record; a generic line here would be the boilerplate
+            # MIRI-CLI-014 fires on.
+            return []
         if self is ErrorCode.INVALID_PACKAGE_PATH:
             return [
                 "pass the path to an existing .whl file",
