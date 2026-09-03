@@ -11,7 +11,7 @@ Generates agent-friendly metadata from source code including:
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -126,6 +126,35 @@ DISCOVERY_IMPORT_BLOCK = (
     "    show_quickstart,\n"
     ")\n"
 )
+
+
+# [project.urls] keys that conventionally name a repository or a security
+# policy. Matched case-insensitively as substrings because the table is
+# free-form: PEP 621 fixes no key names, so projects write "Repository",
+# "Source", "Source Code", "Security", "Security Policy", and more.
+REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
+SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
+
+
+def _url_named(urls: dict[str, Any], wanted: tuple[str, ...]) -> str | None:
+    """The first [project.urls] entry whose key names one of `wanted`.
+
+    Args:
+        urls: The project's URL table.
+        wanted: Lowercase substrings to look for in the keys.
+
+    Returns:
+        The URL, or None when no key matches. Keys are considered in
+        sorted order so two runs over the same table agree on which
+        entry wins when several match.
+    """
+    for key in sorted(urls):
+        if not isinstance(urls[key], str):
+            continue
+        lowered = key.lower()
+        if any(term in lowered for term in wanted):
+            return urls[key]
+    return None
 
 
 class PlannedAction(StrEnum):
@@ -369,10 +398,18 @@ class MetadataGenerator:
         by the builder before it is written.
         """
         package_info = self._get_package_info()
+        # A declared security policy is where an agent — or a human —
+        # is told to report a vulnerability. Omitting the key entirely is
+        # better than pointing at a dead URL, so it is passed only when
+        # the project actually names one (MIRI-PY-027).
+        support: dict[str, Any] = {"status": "active"}
+        if package_info.security_policy:
+            support["security_policy"] = package_info.security_policy
         document = self.lifecycle_builder.build(
             package_name=package_info.name,
             version=package_info.version,
             source_repository=package_info.repository,
+            support=support,
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
@@ -715,6 +752,8 @@ class MetadataGenerator:
         name = self.package_dir.name if self.package_dir else "unknown"
         version = "0.1.0"  # Default semantic version
         description = None
+        repository: str | None = None
+        security_policy: str | None = None
 
         if pyproject_path.exists():
             try:
@@ -739,6 +778,7 @@ class MetadataGenerator:
                             license=None,
                             homepage=None,
                             repository=None,
+                            security_policy=None,
                             python_requires=None,
                         )
 
@@ -756,6 +796,12 @@ class MetadataGenerator:
                     name = table.get("name", name)
                     version = table.get("version", version)
                     description = table.get("description", description)
+                    urls = table.get("urls")
+                    if isinstance(urls, dict):
+                        repository = repository or _url_named(urls, REPOSITORY_URL_KEYS)
+                        security_policy = security_policy or _url_named(
+                            urls, SECURITY_URL_KEYS
+                        )
                     if table.get("name") and table.get("version"):
                         break
 
@@ -769,7 +815,8 @@ class MetadataGenerator:
             author=None,
             license=None,
             homepage=None,
-            repository=None,
+            repository=repository,
+            security_policy=security_policy,
             python_requires=None,
         )
 

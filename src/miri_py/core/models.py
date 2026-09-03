@@ -68,6 +68,16 @@ class PackageInfo(BaseModel):
     repository: str | None = Field(
         None, description="Package repository URL", pattern=r"^https?://.*"
     )
+    security_policy: str | None = Field(
+        None,
+        description=(
+            "URL of the project's security policy, from a [project.urls] "
+            "entry naming one. Feeds support.security_policy in "
+            "lifecycle.json (MIRI-PY-027), which is how an agent finds "
+            "where to report a vulnerability without guessing."
+        ),
+        pattern=r"^https?://.*",
+    )
     keywords: list[str] = Field(
         default_factory=list, max_length=20, description="Package keywords"
     )
