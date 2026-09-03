@@ -278,8 +278,20 @@ description = "A test package"
                 project_path=self.project_path, output_dir=output_dir, force=True
             )
 
-            # Mock a file operation to fail
-            with patch("builtins.open", side_effect=PermissionError("Access denied")):
+            # Fail the write itself. Metadata is written atomically —
+            # temporary file, fsync, rename — so patching builtins.open
+            # no longer intercepts it; the double targets the helper every
+            # write goes through instead.
+            with (
+                patch(
+                    "miri_py.core.generator.atomic_write_text",
+                    side_effect=PermissionError("Access denied"),
+                ),
+                patch(
+                    "miri_py.core.generator.atomic_write_json",
+                    side_effect=PermissionError("Access denied"),
+                ),
+            ):
                 # This should not raise an exception but should print an error
                 result = generator.generate_all_metadata()
 

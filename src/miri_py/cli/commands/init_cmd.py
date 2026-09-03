@@ -7,7 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
 from ..init import InitPlan
-from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from ..output import (
+    ErrorCode,
+    emit_error,
+    emit_success,
+    expected_version_option,
+    guard_expected_version,
+    json_output_option,
+)
 
 
 class InitPayload(BaseModel):
@@ -38,6 +45,7 @@ class InitPayload(BaseModel):
     default=False,
     help="Report what would be created without creating anything.",
 )
+@expected_version_option
 @json_output_option
 @click.pass_context
 def init(
@@ -46,6 +54,7 @@ def init(
     template: str,
     force: bool,
     dry_run: bool,
+    expected_version: str,
 ) -> None:
     """🚀 Initialize MIRI in a Python project.
 
@@ -73,7 +82,22 @@ def init(
             )
         )
 
+    from ...core.generator import MetadataGenerator
     from ..init import init_command, plan_init
+
+    if expected_version:
+        try:
+            recorded = MetadataGenerator(
+                project_path=package_path.resolve()
+            ).recorded_version()
+        except Exception:
+            recorded = ""
+        guard_expected_version(
+            expected_version,
+            recorded,
+            command="init",
+            target=f"{package_path}'s agent metadata",
+        )
 
     if dry_run:
         _report_init_plan(ctx, package_path, template or "basic")

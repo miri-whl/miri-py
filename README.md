@@ -108,8 +108,19 @@ miri score package.whl --json         # same as --format json (lint-report-v1)
 
 `--json` works on every command, including `generate`, `build`, `mcp`,
 `analyze-code`, and `validate-rules`. Mutating commands (`init`, `generate`,
-`build`, `upgrade-metadata`) also accept `--dry-run`, which reports the plan
-the real run executes and writes nothing.
+`build`, `upgrade-metadata`) also accept:
+
+- **`--dry-run`** — reports the plan the real run executes, and writes nothing.
+  Preview and run read the same plan, so the preview cannot promise work the
+  run skips.
+- **`--expected-version VERSION`** — an optimistic lock. Proceeds only if the
+  metadata on disk was generated for that version; otherwise it exits `3` with
+  a `CONFLICT` payload naming both versions, having written nothing. A first
+  run, with nothing on disk, is never a conflict.
+
+Metadata files are written to a temporary and renamed, so an interrupted run
+leaves either the old document or the new one — never half of either, and no
+residue that blocks a re-run.
 
 Every JSON payload carries a top-level `schema_version` (currently `"1"`,
 versioned independently of the release) and an `ok` boolean. The value is an
@@ -137,6 +148,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
 | `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
 | `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
+| `CONFLICT` | `--expected-version` no longer holds — the metadata changed since you read it, and nothing was written. Exits `3` |
 | `ANALYSIS_FAILED` | `analyze-code` did not complete — reported instead of an empty result, which would read as "analyzed and found nothing" |
 | `GENERATION_FAILED` | `generate` stopped before or during writing metadata |
 | `BUILD_FAILED` | `build` did not produce an artifact |
@@ -150,6 +162,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `0` | Success — command completed; validation/score targets conform |
 | `1` | Failure — non-conforming target, failed validation, unhealthy system, or command error |
 | `2` | Usage or rendering error — bad flags/arguments, or a report renderer failed |
+| `3` | Conflict — an `--expected-version` guard no longer holds; the command did not run and nothing was written |
 | `130` | Interrupted by the user (Ctrl-C) |
 
 `miri lint`, `miri score`, `miri check`, and `miri validate` use exit `1` to

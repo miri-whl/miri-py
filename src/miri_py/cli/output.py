@@ -71,6 +71,7 @@ class ErrorCode(StrEnum):
     RENDER_FAILED = "RENDER_FAILED"
     UPDATE_CHECK_UNAVAILABLE = "UPDATE_CHECK_UNAVAILABLE"
     EXECUTE_NOT_CONFIRMED = "EXECUTE_NOT_CONFIRMED"
+    CONFLICT = "CONFLICT"
     ANALYSIS_FAILED = "ANALYSIS_FAILED"
     GENERATION_FAILED = "GENERATION_FAILED"
     BUILD_FAILED = "BUILD_FAILED"
@@ -137,6 +138,14 @@ class ErrorCode(StrEnum):
             ]
         if self is ErrorCode.VALIDATION_ERROR:
             return [f"address the reported problem: {message}"]
+        if self is ErrorCode.CONFLICT:
+            # The message already names both versions; repeating it here
+            # would be the padding MIRI-CLI-014 fires on. What a caller
+            # needs is the two ways forward.
+            return [
+                "re-read the current state and retry with the version it reports",
+                "or drop --expected-version to write unconditionally",
+            ]
         if self is ErrorCode.ANALYSIS_FAILED:
             return [
                 f"the analysis did not complete: {message}",
@@ -249,6 +258,69 @@ def resolve_output_format(requested: str, json_flag: bool) -> OutputFormat:
     if json_flag:
         return OutputFormat.JSON
     return OutputFormat(requested)
+
+
+# Exit status for a lost optimistic lock. Distinct from 1 (the command
+# ran and the answer was "no") because a conflict means the command did
+# NOT run: the caller re-reads and retries, which is a different action
+# from fixing a failure (MIRI-CLI-042).
+EXIT_CONFLICT: Final[int] = 3
+
+
+def expected_version_option(command: Callable) -> Callable:
+    """Attach the shared optimistic-lock flag to a mutating command.
+
+    Args:
+        command: The click command being decorated.
+
+    Returns:
+        The command with `--expected-version` attached.
+    """
+    return click.option(
+        "--expected-version",
+        default="",
+        help=(
+            "Optimistic lock: proceed only if the metadata on disk was "
+            "generated for this version. Refuses with a CONFLICT error "
+            "otherwise, so a concurrent regeneration is not silently "
+            "overwritten."
+        ),
+    )(command)
+
+
+def guard_expected_version(
+    expected: str, actual: str, command: str, target: str
+) -> None:
+    """Refuse to write when someone else moved the state first.
+
+    The guard is deliberately opt-in and silent when unused: a caller who
+    passes nothing gets the unconditional behaviour they had before. A
+    caller who passes a version is asserting what they believe they are
+    updating from, and that assertion is checked rather than assumed.
+
+    A first run — nothing on disk to conflict with — is never a conflict.
+
+    Args:
+        expected: The version the caller asserted, empty when unused.
+        actual: The version the state on disk records.
+        command: The invoked command, for the error payload.
+        target: What is being written, for the message.
+
+    Raises:
+        SystemExit: With EXIT_CONFLICT when the assertion does not hold.
+    """
+    if not expected or not actual or expected == actual:
+        return
+    emit_error(
+        ErrorCode.CONFLICT,
+        (
+            f"{target} records version {actual}, not the {expected} you "
+            "expected — it changed since you last read it, and nothing "
+            "was written"
+        ),
+        command=command,
+        exit_code=EXIT_CONFLICT,
+    )
 
 
 def build_success_envelope(payload: BaseModel) -> dict[str, Any]:

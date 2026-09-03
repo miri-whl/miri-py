@@ -22,6 +22,7 @@ import pytest
 from click.testing import CliRunner
 
 from miri_py.cli.main import miri
+from miri_py.cli.output import EXIT_CONFLICT
 
 # Commands `--describe` marks mutating; every one must offer a preview.
 MUTATING_COMMANDS = ("init", "generate", "build", "upgrade-metadata")
@@ -287,3 +288,157 @@ class TestTerminalDiscipline:
         text = stderr.decode(errors="replace")
         assert "Traceback" not in text, f"closed pipe produced a traceback: {text}"
         assert "BrokenPipeError" not in text
+
+
+class TestSafeRetries:
+    """MIRI-CLI-042: a mutation that can be repeated safely."""
+
+    @pytest.mark.conformance("MIRI-CLI-042")
+    def test_every_mutating_command_offers_a_version_guard(self, runner):
+        """A mutating command accepts an optimistic-lock guard."""
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        by_name = {command["name"]: command for command in described["commands"]}
+
+        missing = [
+            name
+            for name in MUTATING_COMMANDS
+            if "--expected-version"
+            not in {flag["name"] for flag in by_name[name]["flags"]}
+        ]
+        assert missing == [], f"mutating commands with no version guard: {missing}"
+
+    @pytest.mark.conformance("MIRI-CLI-042")
+    def test_a_stale_expectation_is_refused(self, runner, sample_project):
+        """A guard that no longer holds stops the write and says so."""
+        runner.invoke(miri, ["generate", str(sample_project), "--json"])
+
+        result = runner.invoke(
+            miri,
+            ["generate", str(sample_project), "--expected-version", "9.9.9", "--json"],
+        )
+        payload = json.loads(result.stdout)
+
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "CONFLICT"
+        assert payload["error"]["retryable"] is False
+        # A conflict is not a failure: the caller re-reads and retries,
+        # which is a different action from fixing something.
+        assert result.exit_code == EXIT_CONFLICT
+
+    @pytest.mark.conformance("MIRI-CLI-042")
+    def test_a_current_expectation_proceeds(self, runner, sample_project):
+        """The guard is a lock, not a blanket refusal."""
+        runner.invoke(miri, ["generate", str(sample_project), "--json"])
+
+        result = runner.invoke(
+            miri,
+            ["generate", str(sample_project), "--expected-version", "0.1.0", "--json"],
+        )
+        assert json.loads(result.stdout)["ok"] is True
+
+    @pytest.mark.conformance("MIRI-CLI-042")
+    def test_a_first_run_is_never_a_conflict(self, runner, sample_project):
+        """With nothing on disk there is nothing to have changed."""
+        result = runner.invoke(
+            miri,
+            ["generate", str(sample_project), "--expected-version", "9.9.9", "--json"],
+        )
+        assert json.loads(result.stdout)["ok"] is True
+
+    @pytest.mark.conformance("MIRI-CLI-042")
+    def test_repeating_a_generate_is_idempotent(self, runner, sample_project):
+        """Running the same generate twice yields one set of documents.
+
+        The check's behavioural clause is about an identical create
+        producing two resources. Metadata generation is a rewrite rather
+        than a create, so the property to hold is that the second run
+        leaves the same file set — only the `generated_at` stamps move,
+        which they must (MIRI-PY-011 requires build-time freshness).
+        """
+        runner.invoke(miri, ["generate", str(sample_project), "--json"])
+        first = {p for p in sample_project.rglob("*") if p.is_file()}
+        runner.invoke(miri, ["generate", str(sample_project), "--json"])
+        second = {p for p in sample_project.rglob("*") if p.is_file()}
+
+        assert first == second
+
+
+class TestGracefulCancellation:
+    """MIRI-CLI-043: an interrupt does not corrupt what it interrupts."""
+
+    @pytest.mark.conformance("MIRI-CLI-043")
+    def test_metadata_is_written_atomically(self, tmp_path):
+        """Static evidence: writes go to a temporary and are renamed.
+
+        The check names in-place rewriting (open, truncate, write) as
+        evidence that any interrupt window corrupts. `os.replace` closes
+        the window — a reader sees the old file or the new one.
+        """
+        from miri_py.core import generator
+
+        source = Path(generator.__file__).read_text()
+        assert "os.replace" in source
+        # No write path may bypass the helper.
+        assert ".write_text(" not in source
+        assert "json.dump(" not in source
+
+    @pytest.mark.conformance("MIRI-CLI-043")
+    def test_an_interrupt_leaves_the_original_intact(self, tmp_path):
+        """A cancelled write neither truncates the target nor leaves residue."""
+        from unittest.mock import patch
+
+        from miri_py.core.generator import atomic_write_text
+
+        target = tmp_path / "lifecycle.json"
+        target.write_text('{"original": true}')
+
+        with patch("os.fsync", side_effect=KeyboardInterrupt("ctrl-c")):
+            with pytest.raises(KeyboardInterrupt):
+                atomic_write_text(target, '{"replacement": "much longer content"}')
+
+        assert target.read_text() == '{"original": true}'
+        residue = [p.name for p in tmp_path.iterdir() if p.name != "lifecycle.json"]
+        assert residue == [], f"interrupt left residue that blocks re-runs: {residue}"
+
+    @pytest.mark.conformance("MIRI-CLI-043")
+    def test_a_rerun_after_an_interrupt_succeeds(self, tmp_path):
+        """Leftovers from a cancelled run do not change the next one."""
+        from unittest.mock import patch
+
+        from miri_py.core.generator import atomic_write_text
+
+        target = tmp_path / "doc.json"
+        target.write_text("{}")
+        with patch("os.fsync", side_effect=KeyboardInterrupt("ctrl-c")):
+            with pytest.raises(KeyboardInterrupt):
+                atomic_write_text(target, '{"a": 1}')
+
+        atomic_write_text(target, '{"a": 1}')
+        assert target.read_text() == '{"a": 1}'
+
+
+class TestMachineStreamPurity:
+    """MIRI-CLI-011, re-checked where it actually broke.
+
+    The first version of this sweep exercised only `--dry-run`, so it
+    never saw the generator's progress `print()` calls land on stdout
+    during a real run. Machine mode is checked here against commands that
+    genuinely mutate.
+    """
+
+    @pytest.mark.conformance("MIRI-CLI-011")
+    def test_a_real_mutation_keeps_stdout_pure(self, sample_project):
+        """`generate --json` emits one JSON document and nothing else."""
+        completed = _run("generate", str(sample_project), "--json")
+        payload = json.loads(completed.stdout)
+        assert payload["ok"] is True
+        assert "\x1b" not in completed.stdout
+
+    @pytest.mark.conformance("MIRI-CLI-011")
+    def test_diagnostics_go_to_stderr(self, sample_project):
+        """Progress chatter is diagnostics; it belongs on the other stream."""
+        completed = _run("generate", str(sample_project), "--json")
+        assert completed.stderr.strip(), (
+            "the generator reports progress; if stdout is clean and stderr "
+            "is empty the output went nowhere, which is a different bug"
+        )

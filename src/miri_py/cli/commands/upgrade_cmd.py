@@ -4,7 +4,12 @@ from pathlib import Path
 
 import click
 
-from ..output import ErrorCode, emit_error, json_output_option
+from ..output import (
+    ErrorCode,
+    emit_error,
+    expected_version_option,
+    json_output_option,
+)
 
 
 @click.command("upgrade-metadata")
@@ -17,6 +22,7 @@ from ..output import ErrorCode, emit_error, json_output_option
     default=False,
     help="Report what would change without changing anything.",
 )
+@expected_version_option
 @json_output_option
 @click.pass_context
 def upgrade_metadata(
@@ -25,6 +31,7 @@ def upgrade_metadata(
     target_version: str,
     backup: bool,
     dry_run: bool,
+    expected_version: str,
 ) -> None:
     """⬆️ Upgrade MIRI metadata to latest version.
 

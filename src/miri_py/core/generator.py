@@ -9,6 +9,9 @@ Generates agent-friendly metadata from source code including:
 """
 
 import json
+import os
+import sys
+import tempfile
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final
@@ -136,6 +139,55 @@ REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
 SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
 
 
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write a file so an interrupt cannot leave a partial one.
+
+    Open-truncate-write has a window in which the file on disk is neither
+    the old content nor the new one. For metadata that window is worse
+    than it sounds: a truncated `sdk-manifest.json` is not a failed run a
+    caller retries, it is a corrupt document the next `miri score` reads
+    and reports on. Writing to a sibling temporary and renaming closes
+    the window — `os.replace` is atomic within a filesystem, so a reader
+    sees the old file or the new one and never half of either
+    (MIRI-CLI-043).
+
+    The temporary is created in the destination directory rather than the
+    system temp area, because a rename across filesystems is a copy and
+    would reintroduce the window it exists to close.
+
+    Args:
+        path: The destination file.
+        text: Its complete new contents.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        # BaseException, not Exception: KeyboardInterrupt is the case this
+        # function exists for, and leaving the temporary behind would be
+        # the "temporary residue that blocks re-runs" the check names.
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_json(path: Path, document: Any) -> None:
+    """Serialize a document and write it atomically.
+
+    Args:
+        path: The destination file.
+        document: The JSON-serializable document.
+    """
+    atomic_write_text(path, json.dumps(document, indent=2))
+
+
 def _url_named(urls: dict[str, Any], wanted: tuple[str, ...]) -> str | None:
     """The first [project.urls] entry whose key names one of `wanted`.
 
@@ -230,6 +282,29 @@ class MetadataGenerator:
         self.manifest_builder = ManifestBuilder()
         self.patterns_builder = PatternsBuilder()
         self.lifecycle_builder = LifecycleBuilder()
+
+    def recorded_version(self) -> str:
+        """The package version the metadata on disk was generated for.
+
+        Args:
+            None.
+
+        Returns:
+            The version from the existing `lifecycle.json` purl, or an
+            empty string when no readable lifecycle document is present.
+            An empty result means "nothing to conflict with" — a first
+            run is never a conflict.
+        """
+        path = self.output_dir / "lifecycle.json"
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ""
+        identity = document.get("identity")
+        if not isinstance(identity, dict):
+            return ""
+        purl = str(identity.get("purl", ""))
+        return purl.rsplit("@", 1)[-1] if "@" in purl else ""
 
     def plan_metadata(
         self,
@@ -368,7 +443,7 @@ class MetadataGenerator:
                 executors[entry.name]()
                 results[entry.name] = True
             except Exception as e:
-                print(f"Failed to generate {entry.name}: {e}")
+                print(f"Failed to generate {entry.name}: {e}", file=sys.stderr)
                 results[entry.name] = False
         return results
 
@@ -383,11 +458,13 @@ class MetadataGenerator:
         if not self.package_dir:
             raise ValueError("Package directory not found")
         module_path = self.package_dir / "_miri.py"
-        module_path.write_text(DISCOVERY_MODULE_TEMPLATE)
+        atomic_write_text(module_path, DISCOVERY_MODULE_TEMPLATE)
         init_path = self.package_dir / "__init__.py"
         init_text = init_path.read_text() if init_path.exists() else ""
         if DISCOVERY_IMPORT_MARKER not in init_text:
-            init_path.write_text(init_text.rstrip("\n") + "\n" + DISCOVERY_IMPORT_BLOCK)
+            atomic_write_text(
+                init_path, init_text.rstrip("\n") + "\n" + DISCOVERY_IMPORT_BLOCK
+            )
 
     def generate_lifecycle(self) -> None:
         """Generate agent-metadata/lifecycle.json (lifecycle-v1).
@@ -413,8 +490,7 @@ class MetadataGenerator:
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
-        with open(output_path, "w") as f:
-            json.dump(document, f, indent=2)
+        atomic_write_json(output_path, document)
 
     def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
         """Generate SDK manifest from source code.
@@ -428,10 +504,10 @@ class MetadataGenerator:
         manifest_path = self.output_dir / "sdk-manifest.json"
 
         if manifest_path.exists() and not self.force:
-            print(f"SDK manifest already exists: {manifest_path}")
+            print(f"SDK manifest already exists: {manifest_path}", file=sys.stderr)
             return
 
-        print("Analyzing source code for SDK manifest...")
+        print("Analyzing source code for SDK manifest...", file=sys.stderr)
 
         # Get package info
         package_info = self._get_package_info()
@@ -472,7 +548,7 @@ class MetadataGenerator:
                     )
 
             except Exception as e:
-                print(f"Warning: Could not analyze {source_file}: {e}")
+                print(f"Warning: Could not analyze {source_file}: {e}", file=sys.stderr)
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.
@@ -486,10 +562,9 @@ class MetadataGenerator:
         )
 
         # Write manifest
-        with open(manifest_path, "w") as f:
-            json.dump(manifest, f, indent=2)
+        atomic_write_json(manifest_path, manifest)
 
-        print(f"✓ SDK manifest generated: {manifest_path}")
+        print(f"✓ SDK manifest generated: {manifest_path}", file=sys.stderr)
 
     def generate_usage_patterns(
         self, from_tests: bool = False, include_complexity: bool = True
@@ -506,10 +581,10 @@ class MetadataGenerator:
         patterns_path = self.output_dir / "usage-patterns.json"
 
         if patterns_path.exists() and not self.force:
-            print(f"Usage patterns already exist: {patterns_path}")
+            print(f"Usage patterns already exist: {patterns_path}", file=sys.stderr)
             return
 
-        print("Extracting usage patterns...")
+        print("Extracting usage patterns...", file=sys.stderr)
 
         patterns = []
 
@@ -538,10 +613,9 @@ class MetadataGenerator:
         )
 
         # Write patterns
-        with open(patterns_path, "w") as f:
-            json.dump(usage_patterns, f, indent=2)
+        atomic_write_json(patterns_path, usage_patterns)
 
-        print(f"✓ Usage patterns generated: {patterns_path}")
+        print(f"✓ Usage patterns generated: {patterns_path}", file=sys.stderr)
 
     def generate_api_graph(self) -> None:
         """Generate the API relationship graph from AST analysis.
@@ -554,10 +628,10 @@ class MetadataGenerator:
         graph_path = self.output_dir / "api-graph.json"
 
         if graph_path.exists() and not self.force:
-            print(f"API graph already exists: {graph_path}")
+            print(f"API graph already exists: {graph_path}", file=sys.stderr)
             return
 
-        print("Generating API relationship graph...")
+        print("Generating API relationship graph...", file=sys.stderr)
 
         if not self.package_dir:
             raise ValueError("Package directory not found")
@@ -570,7 +644,7 @@ class MetadataGenerator:
             try:
                 file_analysis = self.ast_parser.analyze_file(source_file)
             except Exception as e:
-                print(f"Warning: Could not analyze {source_file}: {e}")
+                print(f"Warning: Could not analyze {source_file}: {e}", file=sys.stderr)
                 continue
             classes.update(file_analysis.get("classes", {}))
             functions.update(
@@ -585,12 +659,12 @@ class MetadataGenerator:
 
         api_graph = ApiGraphBuilder().build_graph(classes, functions)
 
-        with open(graph_path, "w") as f:
-            json.dump(api_graph, f, indent=2)
+        atomic_write_json(graph_path, api_graph)
 
         print(
             f"✓ API graph generated: {graph_path} "
-            f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)"
+            f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)",
+            file=sys.stderr,
         )
 
     def _refresh_document_stamp(self, path: Path) -> None:
@@ -610,7 +684,7 @@ class MetadataGenerator:
         if not isinstance(document, dict):
             raise ValueError(f"{path.name} is not a JSON object")
         document["generated_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        path.write_text(json.dumps(document, indent=2), encoding="utf-8")
+        atomic_write_json(path, document)
 
     def _cli_module_prefixes(self) -> frozenset:
         """First-level package subtrees hosting the CLI surface (§5.4).
@@ -806,7 +880,7 @@ class MetadataGenerator:
                         break
 
             except Exception as e:
-                print(f"Warning: Could not parse pyproject.toml: {e}")
+                print(f"Warning: Could not parse pyproject.toml: {e}", file=sys.stderr)
 
         return PackageInfo(
             name=name,
@@ -1025,10 +1099,10 @@ class MetadataGenerator:
 
         readme_path = self.output_dir / "README.md"
         if readme_path.exists() and not self.force:
-            print(f"Agent README already exists: {readme_path}")
+            print(f"Agent README already exists: {readme_path}", file=sys.stderr)
             return
 
-        print("Generating agent README...")
+        print("Generating agent README...", file=sys.stderr)
 
         manifest = self._load_metadata_json("sdk-manifest.json")
         patterns = self._load_metadata_json("usage-patterns.json")
@@ -1109,7 +1183,6 @@ present at generation time; verify against the installed package rather
 than assuming completeness.
 """
 
-        with open(readme_path, "w", encoding="utf-8") as f:
-            f.write(readme_content)
+        atomic_write_text(readme_path, readme_content)
 
-        print(f"✓ Agent README generated: {readme_path}")
+        print(f"✓ Agent README generated: {readme_path}", file=sys.stderr)

@@ -21,7 +21,14 @@ from rich.table import Table
 from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
-from .output import ErrorCode, emit_error, emit_success, json_output_option
+from .output import (
+    ErrorCode,
+    emit_error,
+    emit_success,
+    expected_version_option,
+    guard_expected_version,
+    json_output_option,
+)
 
 
 class BuildPlan(BaseModel):
@@ -130,6 +137,7 @@ class BuildPayload(BaseModel):
     default=False,
     help="Report the build plan without validating, generating, or building.",
 )
+@expected_version_option
 @json_output_option
 @click.pass_context
 def build(
@@ -141,6 +149,7 @@ def build(
     generate_metadata: bool,
     wheel_only: bool,
     dry_run: bool,
+    expected_version: str,
 ) -> None:
     """🏗️ Build MIRI-enhanced wheel packages.
 
@@ -178,6 +187,14 @@ def build(
             generate_metadata=generate_metadata,
             wheel_only=wheel_only,
         )
+        if expected_version:
+            guard_expected_version(
+                expected_version,
+                MetadataGenerator(project_path).recorded_version(),
+                command="build",
+                target=f"{project_path}'s agent metadata",
+            )
+
         if dry_run:
             _report_build_plan(console, plan, machine)
             return

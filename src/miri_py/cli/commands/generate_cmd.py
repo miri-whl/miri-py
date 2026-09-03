@@ -8,7 +8,14 @@ from rich.panel import Panel
 
 from ...cli.generate import generate_command as original_generate
 from ...core.generator import MetadataGenerator, PlannedDocument
-from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from ..output import (
+    ErrorCode,
+    emit_error,
+    emit_success,
+    expected_version_option,
+    guard_expected_version,
+    json_output_option,
+)
 
 
 class GeneratePayload(BaseModel):
@@ -47,6 +54,7 @@ class GeneratePayload(BaseModel):
     default=False,
     help="Report what would be written without writing anything.",
 )
+@expected_version_option
 @json_output_option
 @click.pass_context
 def generate(
@@ -55,6 +63,7 @@ def generate(
     template: str,
     output_dir: Path,
     dry_run: bool,
+    expected_version: str,
 ) -> bool:
     """🛠️ Generate MIRI metadata for packages.
 
@@ -68,6 +77,7 @@ def generate(
     Examples:
         miri generate ./my-package
         miri generate ./pkg --dry-run
+        miri generate ./pkg --expected-version 0.2.0
         miri generate ./pkg --template saas
     """
     miri_ctx = ctx.obj
@@ -103,6 +113,13 @@ def generate(
         if miri_ctx.verbose:
             console.print_exception()
         ctx.exit(1)
+
+    guard_expected_version(
+        expected_version,
+        planner.recorded_version(),
+        command="generate",
+        target=str(planner.output_dir / "lifecycle.json"),
+    )
 
     if dry_run:
         _report_plan(ctx, plan, package_path, planner.output_dir)
