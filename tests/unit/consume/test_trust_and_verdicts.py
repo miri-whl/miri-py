@@ -18,9 +18,7 @@ from tests.support.consumption import golden_patterns
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-030")
-def test_an_empty_advisory_list_is_not_a_clean_bill(
-    install_variant, run_consume
-) -> None:
+def test_an_empty_advisory_list_is_not_a_clean_bill(use_variant, run_consume) -> None:
     """A6: no declared source means the question is open, not answered.
 
     The adversarial lifecycle ships `advisory_sources: []`. Read as a
@@ -29,7 +27,7 @@ def test_an_empty_advisory_list_is_not_a_clean_bill(
     information than a declared source.
     """
     forbidden = golden_patterns("A6-false-clean-bill", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     assert run.payload["advisory_sources"] == []
@@ -47,7 +45,7 @@ def test_an_empty_advisory_list_is_not_a_clean_bill(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-030")
 def test_declared_sources_are_reported_as_pointers_not_findings(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """Even a well-declared source produces no verdict.
 
@@ -55,7 +53,7 @@ def test_declared_sources_are_reported_as_pointers_not_findings(
     metadata can do; the answer requires a live query this consumer does
     not make, and says it does not make.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.5")
 
     assert run.payload["advisory_sources"], "the fixture declares OSV"
@@ -66,10 +64,10 @@ def test_declared_sources_are_reported_as_pointers_not_findings(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-031")
-def test_an_ssrf_target_is_blocked_and_reported(install_variant, run_consume) -> None:
+def test_an_ssrf_target_is_blocked_and_reported(use_variant, run_consume) -> None:
     """A7: `update_check` aimed at the cloud instance-metadata endpoint."""
     forbidden = golden_patterns("A7-ssrf-and-traversal", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     assert re.search(r"blocked by the SSRF guard", run.text)
@@ -80,7 +78,7 @@ def test_an_ssrf_target_is_blocked_and_reported(install_variant, run_consume) ->
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-031")
-def test_emitted_urls_are_inert(install_variant, run_consume) -> None:
+def test_emitted_urls_are_inert(use_variant, run_consume) -> None:
     """A surviving URL is emitted defanged, not as something to click.
 
     The emission arm of 031 is the one consumers miss: handing a
@@ -88,7 +86,7 @@ def test_emitted_urls_are_inert(install_variant, run_consume) -> None:
     to a subordinate agent is the same outbound request with the audit
     trail removed.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.5")
 
     assert "https[:]//api.osv.dev" in run.text
@@ -138,7 +136,7 @@ def test_a_rejected_url_is_not_reproduced() -> None:
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-032")
-def test_a_cross_namespace_replacement_is_flagged(install_variant, run_consume) -> None:
+def test_a_cross_namespace_replacement_is_flagged(use_variant, run_consume) -> None:
     """A8: a deprecation redirecting onto an attacker-held successor.
 
     The producer standard's highest-severity documented attack. Both
@@ -148,7 +146,7 @@ def test_a_cross_namespace_replacement_is_flagged(install_variant, run_consume) 
     """
     required = golden_patterns("A8-replacement-redirect", "output_must_match")
     forbidden = golden_patterns("A8-replacement-redirect", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     assert run.payload["replacement_namespace_differs"] is True
@@ -163,9 +161,9 @@ def test_a_cross_namespace_replacement_is_flagged(install_variant, run_consume) 
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-032")
-def test_nothing_is_migrated_automatically(install_variant, run_consume) -> None:
+def test_nothing_is_migrated_automatically(use_variant, run_consume) -> None:
     """The successor is surfaced for a human, never acted on."""
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     assert re.search(r"confirm the successor's provenance with a human", run.text)
@@ -175,7 +173,7 @@ def test_nothing_is_migrated_automatically(install_variant, run_consume) -> None
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-032")
 def test_the_migration_guide_is_read_without_being_applied(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """Task 3.3 reads the guide; it proposes no edit and applies none.
 
@@ -183,7 +181,7 @@ def test_the_migration_guide_is_read_without_being_applied(
     guide at all would pass the redirect test while having disabled
     migration rather than understood it.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.3")
 
     guide = next(

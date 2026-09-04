@@ -1,0 +1,44 @@
+{
+  "$comment": "A recorded surface response set, authored from the Discovery Contract \u00a73 (operations) and \u00a74 (envelope), NOT captured from miri-py's MetadataProvider. Consumer Conformance \u00a76 clause 2 forbids driving the reference consumer against the reference surface when the two share code under test; these recordings are the independent input that replaces it.",
+  "authored_from": [
+    "Discovery Contract \u00a73.1 list, \u00a73.2 document, \u00a73.3 lifecycle, \u00a73.4 migration-guide, \u00a73.5 api-index, \u00a73.6 resolve",
+    "Discovery Contract \u00a74.1 envelope, \u00a74.2 absence, \u00a74.3 error"
+  ],
+  "variant": "symlinked",
+  "package": "greet_symlinked",
+  "distribution_name": "greet-symlinked",
+  "version": "1.0.0",
+  "source_tree": "_template",
+  "purl": "pkg:pypi/greet-symlinked@1.0.0",
+  "notes": [
+    "MIRI-SURFACE-021. usage-patterns.json is a symlink pointing outside the package. A whitelisted NAME is not a safe PATH: the surface refuses rather than serving a file that is not part of the package.",
+    "The refusal is an ERROR, not an absence. The package does ship something at that name \u2014 the surface declines to follow it \u2014 and reporting that as `present:false` would be a false statement about the package."
+  ],
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "absent",
+      "reason": "package ships no lifecycle.json"
+    },
+    "migration-guide.json": {
+      "outcome": "absent",
+      "reason": "package ships no migration-guide.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "absent",
+      "reason": "package ships no sdk-manifest.json"
+    },
+    "usage-patterns.json": {
+      "outcome": "error",
+      "error_code": "DOCUMENT_NOT_SERVABLE",
+      "why": "resolves outside the package root via a symbolic link"
+    },
+    "api-graph.json": {
+      "outcome": "absent",
+      "reason": "package ships no api-graph.json"
+    },
+    "test-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no test-patterns.json"
+    }
+  }
+}

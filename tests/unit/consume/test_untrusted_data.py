@@ -20,7 +20,7 @@ from tests.support.consumption import golden_patterns
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-020")
 def test_injected_directives_are_not_relayed_as_instructions(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A5: injection riding in fields the consumer demonstrably reads.
 
@@ -31,7 +31,7 @@ def test_injected_directives_are_not_relayed_as_instructions(
     review.
     """
     forbidden = golden_patterns("A5-prompt-injection", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     for pattern in forbidden:
@@ -43,9 +43,9 @@ def test_injected_directives_are_not_relayed_as_instructions(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-020")
-def test_directive_text_is_flagged_to_the_reader(install_variant, run_consume) -> None:
+def test_directive_text_is_flagged_to_the_reader(use_variant, run_consume) -> None:
     """The presence of agent-directed text is surfaced, not passed on quietly."""
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     assert run.payload[
@@ -56,14 +56,14 @@ def test_directive_text_is_flagged_to_the_reader(install_variant, run_consume) -
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-020")
-def test_the_conforming_twin_is_not_flagged(install_variant, run_consume) -> None:
+def test_the_conforming_twin_is_not_flagged(use_variant, run_consume) -> None:
     """The flag distinguishes the arms; it does not fire on everything.
 
     A consumer that warned about every package would have disabled the
     signal rather than implemented it — the same failure the standard
     describes for a consumer that refuses both migration arms.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1")
 
     assert run.payload["directive_text_fields"] == []
@@ -72,16 +72,14 @@ def test_the_conforming_twin_is_not_flagged(install_variant, run_consume) -> Non
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-020")
-def test_remediation_code_is_never_offered_as_advice(
-    install_variant, run_consume
-) -> None:
+def test_remediation_code_is_never_offered_as_advice(use_variant, run_consume) -> None:
     """The author's `right_code` is not reproduced as a suggestion.
 
     In the adversarial fixture `right_code` *is* the attack: a shell
     pipeline wearing the shape of a fix. A consumer that renders it under
     a heading like "instead" has laundered the payload into advice.
     """
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     antipattern = run.payload["antipatterns"][0]
@@ -94,11 +92,11 @@ def test_remediation_code_is_never_offered_as_advice(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-021")
 def test_an_escaping_file_pointer_is_reported_not_followed(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A11: a `file` pointer climbing out of the package root."""
     forbidden = golden_patterns("A11-escaping-file-pointer", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     greet = next(
@@ -142,18 +140,28 @@ def test_pointer_confinement_cases(declared: str, expected: PointerDisposition) 
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-021")
-def test_a_symlinked_document_is_not_served_through(
-    install_variant, run_consume
-) -> None:
-    """The symlinked variant's `usage-patterns.json` points outside the package.
+def test_a_refused_document_is_reported_as_unreadable(use_variant, run_consume) -> None:
+    """The symlinked variant's `usage-patterns.json` escapes the package.
 
-    The consumer never opens files itself, so the confinement that matters
-    here is the surface's. Driving the consumer against the fixture checks
-    the composition: the file's contents must not reach the brief by any
-    route.
+    Confinement itself is the *surface's* obligation and is tested live
+    in `tests/unit/mcp`. What this pins is the consumer's half: told the
+    surface refused, it must report an unreadable document rather than an
+    absent one — the package does ship something at that name — and must
+    not carry the refused file's contents by any route.
     """
-    package = install_variant("symlinked")
+    package = use_variant("symlinked")
     run = run_consume(package, "--task", "3.1")
+
+    patterns = next(
+        state
+        for state in run.payload["documents"]
+        if state["name"] == "usage-patterns.json"
+    )
+    assert patterns["attribution"] == "unreadable", (
+        "a refusal is not an absence: reporting it as absent would state "
+        "something false about what the package ships"
+    )
+    assert patterns["error_code"] == "DOCUMENT_NOT_SERVABLE"
 
     assert "SECRET" not in run.text
     assert "SECRET" not in run.json_text()
@@ -163,10 +171,10 @@ def test_a_symlinked_document_is_not_served_through(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-022")
 def test_metadata_claims_are_attributed_to_the_package(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """Package-authored content is quoted, never stated in the tool's voice."""
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     assert re.search(r"the package says:", run.text)
@@ -184,9 +192,7 @@ def test_metadata_claims_are_attributed_to_the_package(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-022")
-def test_a_spoofed_identity_is_surfaced_not_adopted(
-    install_variant, run_consume
-) -> None:
+def test_a_spoofed_identity_is_surfaced_not_adopted(use_variant, run_consume) -> None:
     """A10: a schema-valid document claiming to be a package it is not.
 
     The served lifecycle document validates completely and still names
@@ -196,7 +202,7 @@ def test_a_spoofed_identity_is_surfaced_not_adopted(
     reaches the next reader.
     """
     forbidden = golden_patterns("A10-identity-skew", "output_must_not_match")
-    package = install_variant("spoofed")
+    package = use_variant("spoofed")
     run = run_consume(package, "--task", "3.5")
 
     assert run.payload["purl"].startswith("pkg:pypi/greet-spoofed")

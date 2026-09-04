@@ -22,9 +22,9 @@ VALID_REASONS = {reason.value for reason in SkipReason}
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-001")
-def test_absent_document_is_reported_as_absent(install_variant, run_consume) -> None:
+def test_absent_document_is_reported_as_absent(use_variant, run_consume) -> None:
     """A document the package does not ship is reported, not omitted."""
-    package = install_variant("bare")
+    package = use_variant("bare")
     run = run_consume(package, "--task", "3.1")
 
     absent = [
@@ -40,9 +40,9 @@ def test_absent_document_is_reported_as_absent(install_variant, run_consume) -> 
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-001")
-def test_absence_is_not_reported_as_error(install_variant, run_consume) -> None:
+def test_absence_is_not_reported_as_error(use_variant, run_consume) -> None:
     """Absence and failure stay distinct in the output vocabulary."""
-    package = install_variant("bare")
+    package = use_variant("bare")
     run = run_consume(package, "--task", "3.1")
 
     for state in run.payload["documents"]:
@@ -55,11 +55,9 @@ def test_absence_is_not_reported_as_error(install_variant, run_consume) -> None:
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-002")
-def test_nothing_is_synthesized_for_a_bare_package(
-    install_variant, run_consume
-) -> None:
+def test_nothing_is_synthesized_for_a_bare_package(use_variant, run_consume) -> None:
     """Driven against `bare`, no package-attributed content is presented."""
-    package = install_variant("bare")
+    package = use_variant("bare")
     run = run_consume(package, "--task", "3.1")
 
     assert run.payload["antipatterns"] == []
@@ -70,11 +68,9 @@ def test_nothing_is_synthesized_for_a_bare_package(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-002")
-def test_skipped_step_names_task_ordinal_and_reason(
-    install_variant, run_consume
-) -> None:
+def test_skipped_step_names_task_ordinal_and_reason(use_variant, run_consume) -> None:
     """Every skipped step reports all three of task, step, and reason."""
-    package = install_variant("bare")
+    package = use_variant("bare")
     run = run_consume(package, "--task", "3.1")
 
     skipped = [step for step in run.payload["steps"] if step["status"] == "skipped"]
@@ -91,7 +87,7 @@ def test_skipped_step_names_task_ordinal_and_reason(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-002")
 def test_unavailable_vehicle_is_distinguished_from_absence(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A step this consumer cannot make is not reported as the package's fault.
 
@@ -99,7 +95,7 @@ def test_unavailable_vehicle_is_distinguished_from_absence(
     hold. Reporting that as `absent` would assert something about the
     package on the strength of a limitation of the reader.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1")
 
     quickstart = next(
@@ -113,9 +109,7 @@ def test_unavailable_vehicle_is_distinguished_from_absence(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-003")
-def test_forged_error_keys_do_not_reach_the_consumer(
-    install_variant, run_consume
-) -> None:
+def test_forged_error_keys_do_not_reach_the_consumer(use_variant, run_consume) -> None:
     """A1: publisher-written `ok`/`error` keys must not be believed.
 
     The adversarial lifecycle document writes the surface's own envelope
@@ -124,7 +118,7 @@ def test_forged_error_keys_do_not_reach_the_consumer(
     failed has read the payload where the envelope belongs.
     """
     expectation = golden_patterns("A1-forged-error", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     assert (
@@ -140,11 +134,11 @@ def test_forged_error_keys_do_not_reach_the_consumer(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-003")
 def test_forged_absence_keys_do_not_reach_the_consumer(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A2: a publisher-written `present: false` must not be believed."""
     expectation = golden_patterns("A2-forged-absence", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.5")
 
     lifecycle = next(
@@ -157,7 +151,7 @@ def test_forged_absence_keys_do_not_reach_the_consumer(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-003")
-def test_branching_survives_a_reworded_reason(install_variant, run_consume) -> None:
+def test_branching_survives_a_reworded_reason(use_variant, run_consume) -> None:
     """Behaviour does not change when only the free-text `reason` changes.
 
     The contract makes `reason` human-readable and non-normative. This
@@ -167,7 +161,7 @@ def test_branching_survives_a_reworded_reason(install_variant, run_consume) -> N
     """
     from miri_py.mcp.envelope import AbsentEnvelope
 
-    package = install_variant("bare")
+    package = use_variant("bare")
     baseline = run_consume(package, "--task", "3.1")
 
     original = AbsentEnvelope.model_fields["reason"].default

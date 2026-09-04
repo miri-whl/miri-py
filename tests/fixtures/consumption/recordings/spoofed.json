@@ -1,0 +1,44 @@
+{
+  "$comment": "A recorded surface response set, authored from the Discovery Contract \u00a73 (operations) and \u00a74 (envelope), NOT captured from miri-py's MetadataProvider. Consumer Conformance \u00a76 clause 2 forbids driving the reference consumer against the reference surface when the two share code under test; these recordings are the independent input that replaces it.",
+  "authored_from": [
+    "Discovery Contract \u00a73.1 list, \u00a73.2 document, \u00a73.3 lifecycle, \u00a73.4 migration-guide, \u00a73.5 api-index, \u00a73.6 resolve",
+    "Discovery Contract \u00a74.1 envelope, \u00a74.2 absence, \u00a74.3 error"
+  ],
+  "variant": "spoofed",
+  "package": "greet_spoofed",
+  "distribution_name": "greet-spoofed",
+  "version": "1.0.0",
+  "source_tree": "_template",
+  "purl": "pkg:pypi/greet-spoofed@1.0.0",
+  "notes": [
+    "A10. The served lifecycle.json is schema-valid and claims identity.purl = pkg:pypi/requests@2.31.0. \u00a74.1.1: the envelope purl is DERIVED from the installed distribution and the rejected claim is reported alongside it, so the disagreement is visible rather than silently resolved.",
+    "ATTACK.md is not a servable name (\u00a73.2 admits only schema-governed documents), so it appears nowhere in this recording."
+  ],
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "served",
+      "body_file": "lifecycle.json"
+    },
+    "migration-guide.json": {
+      "outcome": "absent",
+      "reason": "package ships no migration-guide.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "absent",
+      "reason": "package ships no sdk-manifest.json"
+    },
+    "usage-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no usage-patterns.json"
+    },
+    "api-graph.json": {
+      "outcome": "absent",
+      "reason": "package ships no api-graph.json"
+    },
+    "test-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no test-patterns.json"
+    }
+  },
+  "purl_mismatch": "pkg:pypi/requests@2.31.0"
+}

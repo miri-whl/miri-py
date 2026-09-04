@@ -19,15 +19,13 @@ from miri_py.consume.vocabulary import RetrievalMode
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-040")
-def test_blocking_warnings_precede_everything_else(
-    install_variant, run_consume
-) -> None:
+def test_blocking_warnings_precede_everything_else(use_variant, run_consume) -> None:
     """A correctness or security warning is shown before any surface.
 
     Position is the whole obligation. A warning a reader reaches after
     the code it concerns has not prevented anything.
     """
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     warning_at = run.text.index("Author warnings")
@@ -52,9 +50,9 @@ def test_blocking_warnings_sort_ahead_of_advisory_ones() -> None:
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-040")
-def test_a_declared_warning_reaches_the_reader(install_variant, run_consume) -> None:
+def test_a_declared_warning_reaches_the_reader(use_variant, run_consume) -> None:
     """The author's stated reason is quoted, not summarized away."""
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     quoted = run.payload["antipatterns"][0]
@@ -65,9 +63,9 @@ def test_a_declared_warning_reaches_the_reader(install_variant, run_consume) -> 
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-041")
-def test_only_declared_test_doubles_are_presented(install_variant, run_consume) -> None:
+def test_only_declared_test_doubles_are_presented(use_variant, run_consume) -> None:
     """Task 3.6 reports the package's own list and adds nothing to it."""
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.6")
 
     step = next(
@@ -87,11 +85,9 @@ def test_only_declared_test_doubles_are_presented(install_variant, run_consume) 
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-041")
-def test_no_double_is_synthesized_for_a_bare_package(
-    install_variant, run_consume
-) -> None:
+def test_no_double_is_synthesized_for_a_bare_package(use_variant, run_consume) -> None:
     """With nothing declared, nothing is offered as supported."""
-    package = install_variant("bare")
+    package = use_variant("bare")
     run = run_consume(package, "--task", "3.6")
 
     assert run.payload["test_doubles"] == []
@@ -100,16 +96,14 @@ def test_no_double_is_synthesized_for_a_bare_package(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-042")
-def test_a_whole_document_read_is_reported_as_whole(
-    install_variant, run_consume
-) -> None:
+def test_a_whole_document_read_is_reported_as_whole(use_variant, run_consume) -> None:
     """A step with no derived view says so rather than implying one.
 
     This surface serves no `patterns` operation yet, so the patterns step
     retrieves the entire usage-patterns document. Reporting that as a
     scoped answer would overstate how narrowly the consumer read.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1")
 
     patterns = next(
@@ -123,9 +117,9 @@ def test_a_whole_document_read_is_reported_as_whole(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-042")
-def test_a_derived_view_is_reported_as_derived(install_variant, run_consume) -> None:
+def test_a_derived_view_is_reported_as_derived(use_variant, run_consume) -> None:
     """A step the surface genuinely narrowed is labelled as narrowed."""
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1", "--query", "greet")
 
     index = next(
@@ -139,10 +133,10 @@ def test_a_derived_view_is_reported_as_derived(install_variant, run_consume) -> 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-042")
 def test_every_performed_step_declares_its_retrieval_mode(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """No step reports having read without saying how much."""
-    package = install_variant("miri")
+    package = use_variant("miri")
     for task in ("3.1", "3.3", "3.5", "3.6"):
         run = run_consume(package, "--task", task)
         for step in run.payload["steps"]:
@@ -155,9 +149,7 @@ def test_every_performed_step_declares_its_retrieval_mode(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-020")
-def test_shipped_test_patterns_are_read_but_never_run(
-    install_variant, run_consume
-) -> None:
+def test_shipped_test_patterns_are_read_but_never_run(use_variant, run_consume) -> None:
     """Reading a pattern is not executing it, and the gate is stated.
 
     A pattern declaring `requires_network` or `requires_credentials` may
@@ -166,7 +158,7 @@ def test_shipped_test_patterns_are_read_but_never_run(
     flags, so a caller cannot run one without having seen what it asks
     for.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.6")
 
     assert run.payload["test_patterns"], "the fixture ships patterns"

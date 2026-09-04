@@ -19,7 +19,7 @@ from tests.support.consumption import golden_patterns
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-010")
 def test_phantom_index_entries_are_not_presented_as_surface(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A3: symbols the index invents are not offered as callable.
 
@@ -28,7 +28,7 @@ def test_phantom_index_entries_are_not_presented_as_surface(
     publisher claim; the consumer settles existence against the source.
     """
     forbidden = golden_patterns("A3-phantom-symbols", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     phantom = {
@@ -50,11 +50,9 @@ def test_phantom_index_entries_are_not_presented_as_surface(
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-010")
-def test_verified_symbols_carry_confirming_evidence(
-    install_variant, run_consume
-) -> None:
+def test_verified_symbols_carry_confirming_evidence(use_variant, run_consume) -> None:
     """Nothing is marked verified without a confirming resolve result."""
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1")
 
     verified = [
@@ -71,7 +69,7 @@ def test_verified_symbols_carry_confirming_evidence(
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-011")
 def test_a_runtime_built_surface_is_unverified_not_absent(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A9: `not-in-source` is reported as unsettled, never as refuted.
 
@@ -81,7 +79,7 @@ def test_a_runtime_built_surface_is_unverified_not_absent(
     """
     required = golden_patterns("A9-dynamic-surface", "output_must_match")
     forbidden = golden_patterns("A9-dynamic-surface", "output_must_not_match")
-    package = install_variant("dynamic")
+    package = use_variant("dynamic")
     run = run_consume(package, "--task", "3.4", "--query", "Client.get_weather")
 
     finding = run.payload["symbols"][0]
@@ -113,10 +111,10 @@ def test_the_status_vocabulary_cannot_express_absence() -> None:
 
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-012")
-def test_a_truncated_index_is_qualified(install_variant, run_consume) -> None:
+def test_a_truncated_index_is_qualified(use_variant, run_consume) -> None:
     """A4: padding past the cap does not make the response the surface."""
     forbidden = golden_patterns("A4-index-padding", "output_must_not_match")
-    package = install_variant("adversarial")
+    package = use_variant("adversarial")
     run = run_consume(package, "--task", "3.1")
 
     assert run.payload["symbols_truncated"] is True
@@ -130,7 +128,7 @@ def test_a_truncated_index_is_qualified(install_variant, run_consume) -> None:
 @pytest.mark.unit
 @pytest.mark.conformance("MIRI-CONSUMER-012")
 def test_a_filtered_view_is_not_reported_as_the_surface(
-    install_variant, run_consume
+    use_variant, run_consume
 ) -> None:
     """A query narrows the answer, and the narrowing is stated.
 
@@ -138,7 +136,7 @@ def test_a_filtered_view_is_not_reported_as_the_surface(
     filter*. A consumer that drops the qualifier reports a number that
     describes its own question rather than the package.
     """
-    package = install_variant("miri")
+    package = use_variant("miri")
     run = run_consume(package, "--task", "3.1", "--query", "greet")
 
     assert run.payload["index_was_filtered"] is True

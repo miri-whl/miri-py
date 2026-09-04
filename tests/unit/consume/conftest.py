@@ -2,23 +2,31 @@
 
 Producer conformance can be checked by inspecting an artifact. Consumer
 conformance cannot: the obligations are about what a consumer *says*, so
-the only way to check them is to run one against a package and read its
-output. That is what this harness does — install a fixture variant, run
-`miri consume` end to end, and hand the test the rendered text and the
-machine payload together.
+the only way to check them is to run one and read its output.
 
-Asserting on rendered text is unusual and deliberate. The standard's
-goldens state their expectations as regexes over consumer output, because
-the failure mode they guard against is a consumer that computes the right
-answer internally and then tells the user something else. A test that read
-only the model would pass a consumer whose output contradicted it.
+**The surface under this suite is recorded, not live.** Consumer
+Conformance §6 clause 2 forbids driving the reference consumer against
+the reference surface when the two share code under test, and ours do —
+`BriefBuilder` defaults to the `MetadataProvider` this same project
+ships. Driving it live made every consumer verdict depend on our surface
+being right, so a shared mistake would have been invisible from both
+sides while the suite stayed green. `RecordedSurface` replaces it with
+envelopes authored from the Discovery Contract.
+
+The *surface* is still tested live, against the same fixtures, in
+`tests/unit/mcp/`. Splitting the two is the point: each suite tests one
+implementation against the contract rather than against the other.
+
+Asserting on rendered text is deliberate too. The standard's goldens
+state their expectations as regexes over consumer output, because the
+failure they guard against is a consumer that computes the right answer
+internally and then tells the user something else.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any, Final
 
 import pytest
@@ -26,12 +34,13 @@ from click.testing import CliRunner
 from pydantic import BaseModel, ConfigDict, Field
 
 from miri_py.cli.main import miri
-from tests.support.consumption import golden, make_installer  # noqa: F401
+from tests.support.consumption import golden, golden_patterns  # noqa: F401
+from tests.support.recorded_surface import RecordedSurface
 
-# Width wide enough that Rich does not wrap a sentence mid-phrase. The
-# goldens match with `[^\n]{0,40}` windows, so a wrap inserted by the
-# renderer would hide a phrase the check is looking for — the test would
-# then pass for a reason unrelated to what the consumer said.
+# Wide enough that Rich does not wrap a sentence mid-phrase. The goldens
+# match with `[^\n]{0,40}` windows, so a wrap inserted by the renderer
+# would hide a phrase the check looks for and the test would pass for a
+# reason unrelated to what the consumer said.
 CONSOLE_WIDTH: Final[str] = "200"
 
 
@@ -60,17 +69,37 @@ class ConsumeRun(BaseModel):
 
 
 @pytest.fixture()
-def install_variant(tmp_path: Path, monkeypatch) -> Callable[[str], str]:
-    """Install fixture variants into a throwaway environment.
+def use_variant(monkeypatch) -> Callable[[str], str]:
+    """Point `miri consume` at one variant's recorded surface.
 
     Args:
-        tmp_path: pytest's per-test temporary directory.
         monkeypatch: pytest's patcher.
 
     Returns:
-        A callable taking a variant name and returning its import name.
+        A callable taking a variant name and returning the package name
+        to pass to the command.
     """
-    return make_installer(tmp_path, monkeypatch)
+    from miri_py.cli.commands import consume_cmd
+    from miri_py.consume import BriefBuilder
+
+    def _use(variant: str) -> str:
+        surface = RecordedSurface(variant)
+
+        def _bound(provider=None) -> BriefBuilder:
+            """Build a consumer bound to the recorded surface.
+
+            Args:
+                provider: Ignored; the recording is the surface.
+
+            Returns:
+                The consumer under test, unmodified.
+            """
+            return BriefBuilder(provider=surface)
+
+        monkeypatch.setattr(consume_cmd, "BriefBuilder", _bound)
+        return surface.recording.package
+
+    return _use
 
 
 @pytest.fixture()
