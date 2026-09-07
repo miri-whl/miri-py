@@ -1,0 +1,44 @@
+# Project-local RTK filters — commit this file with your repo.
+# Filters here override user-global and built-in filters.
+# Docs: https://github.com/rtk-ai/rtk#custom-filters
+schema_version = 1
+
+# ---------------------------------------------------------------------
+# Finding (2026-09-07): rtk does not see through `poetry run`.
+#
+# This project documents every command as `poetry run <tool>` (see
+# CLAUDE.md and make/*.mk), and that form is NOT optimized:
+#
+#   pytest tests/unit/consume              3 lines   (raw)
+#   rtk pytest tests/unit/consume          1 line    (filtered)
+#   rtk poetry run pytest tests/...        3 lines   (passed through)
+#
+# rtk ships wrappers for `pytest`, `pip` and `uv run` — including
+# "uv run with compact output while preserving uv-managed environment
+# semantics" — but has no `poetry` equivalent, so the inner tool is
+# never recognized. The Claude Code hook does not rewrite the wrapped
+# form either.
+#
+# We deliberately do NOT paper over this with a local filter. The
+# fields available here (strip_lines_matching / max_lines) are generic
+# line-dropping, so a hand-rolled `poetry run pytest` filter would be
+# strictly WORSE than rtk's built-in pytest summarizer: it would lose
+# the structured failure block, and a max_lines cap on test output can
+# silently hide a failure. A lossy filter over test results is a bad
+# trade for token savings.
+#
+# Use `rtk pytest ...` directly instead — the venv at .venv is what
+# `poetry run` would activate anyway. Verified safe: failures keep
+# their assertion text and the exit code is preserved.
+#
+# If rtk gains a `poetry run` wrapper upstream, delete this note.
+# ---------------------------------------------------------------------
+
+# Example: suppress build noise from a custom tool
+# [filters.my-tool]
+# description = "Compact my-tool output"
+# match_command = "^my-tool\\s+build"
+# strip_ansi = true
+# strip_lines_matching = ["^\\s*$", "^Downloading", "^Installing"]
+# max_lines = 30
+# on_empty = "my-tool: ok"
