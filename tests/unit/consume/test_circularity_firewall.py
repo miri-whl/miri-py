@@ -147,3 +147,45 @@ def test_the_goldens_are_upstreams_not_ours() -> None:
     )
     assert provenance["upstream_repo"] == "miri-whl/miri-standard"
     assert provenance["commit_sha"], "the fixture pack is pinned to a commit"
+
+
+@pytest.mark.unit
+def test_recordings_live_outside_the_vendored_tree() -> None:
+    """Authored recordings are not where a sync script can delete them.
+
+    `sync_fixtures.py` is the sole writer of the vendored fixture
+    directory and `rmtree`s it on every run. These recordings were
+    written inside it once and vanished on the next sync — silently,
+    because a deleted recording and an absent one are indistinguishable
+    until a test asks for one. They now live beside it, and this fails if
+    they are ever moved back.
+    """
+    from tests.support.consumption import FIXTURE_ROOT
+
+    assert RECORDINGS_ROOT.is_dir()
+    assert FIXTURE_ROOT not in RECORDINGS_ROOT.parents
+    assert RECORDINGS_ROOT != FIXTURE_ROOT
+
+
+@pytest.mark.unit
+def test_the_two_upstream_pins_agree() -> None:
+    """Checks and fixtures are vendored from the same upstream commit.
+
+    They are separate sync scripts writing separate PROVENANCE files, so
+    nothing forces them to agree — and they had drifted to different
+    commits. The content happened to be identical, which is exactly why
+    it went unnoticed: drift is only visible once it changes an answer.
+    """
+    import json
+    from pathlib import Path
+
+    checks = json.loads(
+        Path("src/miri_py/linter/checks/data/PROVENANCE.json").read_text()
+    )["commit_sha"]
+    fixtures = json.loads(
+        Path("tests/fixtures/consumption/PROVENANCE.json").read_text()
+    )["commit_sha"]
+    assert checks == fixtures, (
+        f"checks vendored at {checks[:12]}, fixtures at {fixtures[:12]} — "
+        "re-run scripts/sync_fixtures.py at the checks pin"
+    )

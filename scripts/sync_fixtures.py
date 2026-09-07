@@ -42,6 +42,10 @@ UPSTREAM_FIXTURES: Final[str] = "examples/fixtures"
 VENDORED_SUBDIRS: Final[tuple[str, ...]] = ("metadata", "src", "expected")
 
 
+# git's mode for a symbolic link entry in a tree listing.
+GIT_MODE_SYMLINK: Final[str] = "120000"
+
+
 def _pinned_sha() -> str:
     """The commit the check mirror is pinned to.
 
@@ -105,19 +109,30 @@ def main() -> int:
         return 1
 
     # Read the tree at the pinned commit, not the working tree.
+    #
+    # This USED to take the file list from `ls-tree` at the SHA and then
+    # copy the bytes from the working tree, which is only the same thing
+    # when the clone happens to be checked out at that commit. It vendored
+    # an unmerged branch while stamping the pinned SHA on it, and the
+    # content hash — computed over the copied bytes — agreed with itself
+    # and reported success. A gate that validates whatever it was handed
+    # is not a gate. Modes and blobs both come from the commit now.
     committed = subprocess.run(
-        ["git", "-C", str(args.local_repo), "ls-tree", "-r", "--name-only", sha],
+        ["git", "-C", str(args.local_repo), "ls-tree", "-r", sha],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.splitlines()
-    tracked = {
-        line
-        for line in committed
+    tracked: dict[str, str] = {}
+    for line in committed:
+        if not line.strip():
+            continue
+        meta, _, path = line.partition("\t")
+        mode = meta.split()[0]
         if any(
-            line.startswith(f"{UPSTREAM_FIXTURES}/{sub}/") for sub in VENDORED_SUBDIRS
-        )
-    }
+            path.startswith(f"{UPSTREAM_FIXTURES}/{sub}/") for sub in VENDORED_SUBDIRS
+        ):
+            tracked[path] = mode
     if not tracked:
         print(f"no fixture files tracked at {sha[:12]}", file=sys.stderr)
         return 1
@@ -131,12 +146,22 @@ def main() -> int:
         relative = Path(entry).relative_to(UPSTREAM_FIXTURES)
         if "__pycache__" in relative.parts:
             continue
-        source = source_root / relative
         destination = FIXTURES_DIR / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        # copy2 with follow_symlinks=False preserves the symlink itself,
-        # which IS the MIRI-SURFACE-021 fixture.
-        shutil.copy2(source, destination, follow_symlinks=False)
+        blob = subprocess.run(
+            ["git", "-C", str(args.local_repo), "show", f"{sha}:{entry}"],
+            capture_output=True,
+            check=True,
+        ).stdout
+        if tracked[entry] == GIT_MODE_SYMLINK:
+            # A symlink's blob content IS its target. Recreating the link
+            # rather than a file matters: the dangling symlink out of the
+            # package is the MIRI-SURFACE-021 fixture, and materializing
+            # it as a regular file would quietly delete the test case.
+            destination.unlink(missing_ok=True)
+            destination.symlink_to(blob.decode().strip())
+        else:
+            destination.write_bytes(blob)
         copied += 1
 
     provenance = {

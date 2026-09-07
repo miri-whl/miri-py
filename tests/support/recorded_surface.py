@@ -55,7 +55,12 @@ from miri_py.mcp.envelope import (
 FIXTURE_ROOT: Final[Path] = (
     Path(__file__).resolve().parents[1] / "fixtures" / "consumption"
 )
-RECORDINGS_ROOT: Final[Path] = FIXTURE_ROOT / "recordings"
+# Deliberately OUTSIDE the vendored fixture tree. `sync_fixtures.py` owns
+# that directory exclusively and rmtree's it on every sync — which
+# silently deleted these recordings the first time it ran after they were
+# written. Authored content does not live in a directory a sync script is
+# the sole writer of.
+RECORDINGS_ROOT: Final[Path] = FIXTURE_ROOT.parent / "recordings"
 METADATA_ROOT: Final[Path] = FIXTURE_ROOT / "metadata"
 SOURCE_ROOT: Final[Path] = FIXTURE_ROOT / "src"
 
