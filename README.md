@@ -13,6 +13,44 @@ The MIRI Standard defines machine-readable metadata that Python packages can shi
 - **`miri score`** — the reference conformance linter: runs the standard's 40 committee-defined checks (MIRI-PY-001…040) against a wheel and reports the two scores (Conformance and Health) with full provenance.
 - **`miri generate`** — metadata generators that derive `agent-metadata/` documents (SDK manifest, usage patterns, lifecycle, API graph) from your package's source code. Generated values are evidenced from the source, never invented.
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
+- **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
+- **`miri mcp`** — the Discovery Contract surface over MCP, so an agent can query installed packages' metadata without importing them.
+
+## Where miri-py stands against the standard
+
+The standard is four families, each scored on its own 100-point scale. We are
+in a different position for each, and the difference matters more than the
+numbers:
+
+| Family | Checks | What miri-py is here | Current state | What the claim rests on |
+| --- | --- | --- | --- | --- |
+| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **90/100, gold** (health 99, zero MUST failures) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-CLI-*` cli | 43 | the **subject** | 41/43 pinned | our own tests |
+| `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
+| `MIRI-CONSUMER-*` consumer | 15 | the **subject** | 15/15 pinned | our own tests, driven against upstream fixtures |
+
+**Read the third column before the fourth.** For `python-wheel` we implement
+the scorer, so the number is measured. For the other three families no scorer
+exists yet — the `miri-cli` conformance tool is not built — so miri-py is the
+thing being judged, and the only evidence is tests we wrote about ourselves.
+That is a weaker claim than a score, and labelling it as one would be the
+"grading its own homework" pattern these families exist to expose. Each pinned
+check names its id in a test (`@pytest.mark.conformance("MIRI-CLI-032")`), and
+`poetry run python scripts/conformance_map.py` lists exactly which ids are
+pinned and which are unclaimed. The unclaimed list is the remaining work.
+
+Two further honesties:
+
+- **The 90 needs capabilities.** It is 79 offline and 89 with `--execute`;
+  reaching 90 also needs `--network`. The difference is forfeited checks, not
+  failed ones — checks that cannot be evaluated without evidence the run was
+  not given. The remaining non-passes (005, 027, 030, 034) are gated on
+  publishing, not on code.
+- **The consumer suite does not drive our own surface.** Consumer Conformance
+  §6 forbids the reference consumer and reference surface sharing the code
+  under test, and ours did. It now runs against recordings authored from the
+  Discovery Contract, verified by breaking the surface and confirming the
+  consumer suite does not notice.
 
 ## Installation
 

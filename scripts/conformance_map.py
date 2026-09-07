@@ -79,7 +79,20 @@ def main() -> int:
 
     claims = collect_claims()
     if args.json:
-        print(json.dumps(claims, indent=2))
+        # Every check in every family, not only the pinned ones. The
+        # unclaimed list IS the remaining work, and a JSON view that
+        # omitted it could not answer the question a gate needs to ask:
+        # coverage as a fraction. Reporting 41 pinned is meaningless if
+        # the denominator moved because upstream added a check.
+        complete: dict[str, dict[str, object]] = {}
+        for target in CheckTarget:
+            for check_id in checks_for(target).ids():
+                claimed = claims.get(check_id)
+                complete[check_id] = {
+                    "target": target.value,
+                    "tests": claimed["tests"] if claimed else [],
+                }
+        print(json.dumps(dict(sorted(complete.items())), indent=2))
         return 0
 
     print("Conformance coverage — check ids pinned by our own tests\n")
