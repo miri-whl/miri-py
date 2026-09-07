@@ -8,7 +8,8 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "description": "Wire-schema version of this document, carried top-level per MIRI-CLI-010 and versioned independently of identity.version"
+      "pattern": "^[0-9]+$",
+      "description": "Wire-schema version of this document, carried top-level per MIRI-CLI-010 and versioned independently of identity.version. An integer string — \"1\", \"2\" — compared numerically. The format is pinned because it was stated only in prose and examples, and three surfaces had already diverged on it, two emitting \"1.0\" and one \"1\", all validating."
     },
     "identity": {
       "type": "object",
@@ -53,6 +54,11 @@
       "type": "array",
       "minItems": 1,
       "items": {"$ref": "#/definitions/advisory_source"}
+    },
+    "advisory_coverage": {
+      "type": "string",
+      "enum": ["authoritative", "none"],
+      "description": "Whether any listed advisory source is authoritative for the artifact ITSELF, as opposed to its dependency tree (CLI Spec §4.1). Defaults to \"authoritative\" when omitted. \"none\" declares that no machine-queryable source covers this artifact — the honest state for a git-installed or GitHub-release binary in no package ecosystem — and REQUIRES support.security_policy, so the human channel is named where the machine one does not reach. A consumer reading \"none\" MUST report \"no advisory source covers this artifact\" and MUST NOT report \"no known vulnerabilities\"."
     },
     "update_check": {
       "type": "object",
@@ -121,7 +127,9 @@
       "properties": {
         "name": {"type": "string"},
         "description": {"type": "string"},
-        "lifecycle": {"$ref": "#/definitions/lifecycle"}
+        "lifecycle": {"$ref": "#/definitions/lifecycle"},
+        "destructive": {"type": "boolean", "default": false, "description": "True when the flag makes the command destructive, irreversible, or run untrusted code (e.g. an --execute flag); a consumer should confirm before using it. Absent or false means not destructive (MIRI-CLI-040)."},
+        "mutating": {"type": "boolean", "default": false, "description": "True when the flag causes the command to write or change state rather than read only. Absent or false means read-only (MIRI-CLI-041)."}
       },
       "additionalProperties": false
     },
@@ -133,7 +141,9 @@
         "description": {"type": "string"},
         "lifecycle": {"$ref": "#/definitions/lifecycle"},
         "flags": {"type": "array", "items": {"$ref": "#/definitions/flag"}},
-        "subcommands": {"type": "array", "items": {"$ref": "#/definitions/command"}}
+        "subcommands": {"type": "array", "items": {"$ref": "#/definitions/command"}},
+        "destructive": {"type": "boolean", "default": false, "description": "True when the command is destructive or irreversible (deletes or overwrites data, or runs untrusted code); a consumer should confirm before invoking it. Absent or false means not destructive (MIRI-CLI-040)."},
+        "mutating": {"type": "boolean", "default": false, "description": "True when the command writes or changes state rather than reading only. Absent or false means read-only (MIRI-CLI-041)."}
       },
       "additionalProperties": false
     }

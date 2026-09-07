@@ -2,7 +2,7 @@
 """Sync the vendored MIRI Standard check definitions from miri-whl/miri-standard.
 
 This script is the ONLY writer of src/miri_py/linter/checks/data/. It fetches
-the committee-owned check definitions (standards/python/checks/*.yaml) and their
+the canonical check definitions (standards/python/checks/*.yaml) and their
 schema (schemas/check-v1.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
 
@@ -22,11 +22,12 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import jsonschema
 import yaml
@@ -46,20 +47,99 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     "cli-describe-v1.json",
     "lint-report-v1.json",
     "scoring-v1.json",
+    # The Discovery Contract §4 envelope, schema-governed since 0.3.1 —
+    # our MCP surface validates its own responses against it.
+    "discovery-envelope-v1.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "58b44cd56870304f9ea3f2a68f70dacfa488abb5"
+PINNED_SHA: Final[str] = "36d5a9c43b5ba437dd9ad5ac4b7238fe6f8216a5"
 
-EXPECTED_ACTIVE_CHECKS: Final[int] = 40
+# Every family carries its own 100-point scale, so the weight invariant is
+# per family and never global.
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
-CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 DATA_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "linter" / "checks" / "data"
 SCHEMAS_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "schemas"
 PROVENANCE_FILE: Final[Path] = DATA_DIR / "PROVENANCE.json"
+
+
+class CheckFamily(NamedTuple):
+    """One check family: a target, its upstream home, and its invariants.
+
+    The standard defines four independent families, each scored on its own
+    100-point scale. `python-wheel` vendors to the historical mirror root
+    (`data/`) so nothing downstream moves; the rest vendor to
+    `data/<target>/`.
+
+    Attributes:
+        target: The definitions' ``target`` value, and the data subdirectory.
+        checks_path: Upstream directory holding the family's YAML files.
+        id_prefix: Required prefix of every id in the family.
+        expected_count: Number of active checks the family must have.
+        version_doc: Upstream document carrying the family's
+            ``*Specification Version:*`` stamp — the CURRENT version, never
+            the per-check ``added_in`` (which is frozen history).
+        subdir: Mirror subdirectory; empty for the historical root.
+    """
+
+    target: str
+    checks_path: str
+    id_prefix: str
+    expected_count: int
+    version_doc: str
+    subdir: str
+
+    @property
+    def data_dir(self) -> Path:
+        """The family's vendored mirror directory.
+
+        Returns:
+            ``data/`` for python-wheel, ``data/<target>/`` otherwise.
+        """
+        return DATA_DIR / self.subdir if self.subdir else DATA_DIR
+
+
+CONSUMPTION_CHECKS: Final[str] = "standards/consumption/checks"
+
+# Surface and consumer share one upstream directory and are split by id
+# prefix, so a family is defined by its target, not by its path.
+FAMILIES: Final[tuple[CheckFamily, ...]] = (
+    CheckFamily(
+        target="python-wheel",
+        checks_path="standards/python/checks",
+        id_prefix="MIRI-PY-",
+        expected_count=40,
+        version_doc="standards/python/linter-checklist.md",
+        subdir="",
+    ),
+    CheckFamily(
+        target="cli",
+        checks_path="standards/cli/checks",
+        id_prefix="MIRI-CLI-",
+        expected_count=43,
+        version_doc="standards/cli/linter-checklist.md",
+        subdir="cli",
+    ),
+    CheckFamily(
+        target="surface",
+        checks_path=CONSUMPTION_CHECKS,
+        id_prefix="MIRI-SURFACE-",
+        expected_count=18,
+        version_doc="standards/consumption/surface-conformance.md",
+        subdir="surface",
+    ),
+    CheckFamily(
+        target="consumer",
+        checks_path=CONSUMPTION_CHECKS,
+        id_prefix="MIRI-CONSUMER-",
+        expected_count=15,
+        version_doc="standards/consumption/consumer-conformance.md",
+        subdir="consumer",
+    ),
+)
 
 
 # Set by main() when --local-repo is given; None means fetch via gh.
@@ -106,10 +186,11 @@ def fetch_file(path: str, sha: str) -> str:
     return base64.b64decode(payload["content"]).decode("utf-8")
 
 
-def fetch_check_files(sha: str) -> dict[str, str]:
-    """Fetch every check YAML at the given commit, keyed by filename.
+def fetch_check_files(checks_path: str, sha: str) -> dict[str, str]:
+    """Fetch every check YAML in one upstream directory, keyed by filename.
 
     Args:
+        checks_path: Upstream directory holding the YAML definitions.
         sha: The upstream commit to read at.
 
     Returns:
@@ -124,7 +205,7 @@ def fetch_check_files(sha: str) -> dict[str, str]:
                 "ls-tree",
                 "--name-only",
                 sha,
-                f"{UPSTREAM_CHECKS_PATH}/",
+                f"{checks_path}/",
             ],
             capture_output=True,
             text=True,
@@ -136,19 +217,24 @@ def fetch_check_files(sha: str) -> dict[str, str]:
             if line.endswith(".yaml")
         ]
     else:
-        listing = gh_api(
-            f"repos/{UPSTREAM_REPO}/contents/{UPSTREAM_CHECKS_PATH}?ref={sha}"
-        )
-        names = [
-            entry["name"] for entry in listing if entry["name"].endswith(".yaml")
-        ]
-    return {
-        name: fetch_file(f"{UPSTREAM_CHECKS_PATH}/{name}", sha) for name in names
-    }
+        listing = gh_api(f"repos/{UPSTREAM_REPO}/contents/{checks_path}?ref={sha}")
+        names = [entry["name"] for entry in listing if entry["name"].endswith(".yaml")]
+    return {name: fetch_file(f"{checks_path}/{name}", sha) for name in names}
 
 
-def validate(files: dict[str, str], schema: dict[str, Any]) -> list[str]:
-    """Validate the fetched definitions; return a list of error strings."""
+def validate(
+    files: dict[str, str], schema: dict[str, Any], family: CheckFamily
+) -> list[str]:
+    """Validate one family's definitions; return a list of error strings.
+
+    Args:
+        files: The family's definition files, keyed by filename.
+        schema: The parsed check-v1 schema.
+        family: The family being validated (supplies its own invariants).
+
+    Returns:
+        Human-readable error strings; empty when the family is valid.
+    """
     errors: list[str] = []
     active_ids: list[str] = []
     total_weight = 0
@@ -167,21 +253,28 @@ def validate(files: dict[str, str], schema: dict[str, Any]) -> list[str]:
         check_id = doc["id"]
         if f"{check_id}.yaml" != name:
             errors.append(f"{name}: filename does not match id {check_id}")
-        if not check_id.startswith(CHECK_ID_PREFIX):
-            errors.append(f"{name}: unexpected id prefix for python target")
+        if not check_id.startswith(family.id_prefix):
+            errors.append(f"{name}: unexpected id prefix for {family.target} target")
+        if doc["target"] != family.target:
+            errors.append(
+                f"{name}: target {doc['target']!r} does not match "
+                f"family {family.target!r}"
+            )
         if doc["status"] == "active":
             active_ids.append(check_id)
             total_weight += doc["weight"]
 
-    if len(active_ids) != EXPECTED_ACTIVE_CHECKS:
+    if len(active_ids) != family.expected_count:
         errors.append(
-            f"expected {EXPECTED_ACTIVE_CHECKS} active checks, found {len(active_ids)}"
+            f"{family.target}: expected {family.expected_count} active checks, "
+            f"found {len(active_ids)}"
         )
     if len(set(active_ids)) != len(active_ids):
         errors.append("duplicate check ids found")
     if total_weight != EXPECTED_TOTAL_WEIGHT:
         errors.append(
-            f"active check weights sum to {total_weight}, expected {EXPECTED_TOTAL_WEIGHT}"
+            f"{family.target}: active weights sum to {total_weight}, "
+            f"expected {EXPECTED_TOTAL_WEIGHT}"
         )
     return errors
 
@@ -196,30 +289,69 @@ def content_hash(files: dict[str, str], schema_text: str) -> str:
     return digest.hexdigest()
 
 
-def checklist_version(files: dict[str, str]) -> str:
-    """The checklist version, taken from the definitions' added_in field."""
+CHECKLIST_DOC_PATH: Final[str] = "standards/python/linter-checklist.md"
+_SPEC_VERSION_PATTERN: Final = re.compile(r"\*Specification Version:\s*([\w.+-]+)\*")
+
+
+def checklist_version(files: dict[str, str], checklist_doc: str) -> str:
+    """The standard's CURRENT checklist version.
+
+    Read from the checklist document's ``*Specification Version: ...*``
+    stamp — the per-check ``added_in`` fields are historical records of
+    when each check entered the standard and stay at their original
+    values across version bumps (they must never drive the reported
+    version). Falls back to the newest ``added_in`` when the stamp is
+    absent.
+
+    Args:
+        files: Mapping of definition filename to YAML content.
+        checklist_doc: The linter-checklist.md content at the pin.
+
+    Returns:
+        The version string (e.g. ``0.2-draft``).
+    """
+    match = _SPEC_VERSION_PATTERN.search(checklist_doc)
+    if match:
+        return match.group(1)
     versions = {yaml.safe_load(content)["added_in"] for content in files.values()}
     return max(versions)
 
 
-def write_mirror(files: dict[str, str], schema_text: str, sha: str) -> None:
-    """Write the vendored mirror and its provenance record."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    for stale in DATA_DIR.glob("MIRI-*.yaml"):
+def write_mirror(
+    family: CheckFamily,
+    files: dict[str, str],
+    schema_text: str,
+    sha: str,
+    version_doc: str,
+) -> None:
+    """Write one family's vendored mirror and its provenance record.
+
+    Args:
+        family: The family being written.
+        files: Its definition files, keyed by filename.
+        schema_text: The check-v1 schema text (vendored per family so each
+            mirror verifies standalone).
+        sha: The upstream commit synced at.
+        version_doc: Content of the family's specification document.
+    """
+    data_dir = family.data_dir
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for stale in data_dir.glob("MIRI-*.yaml"):
         stale.unlink()
     for name, content in files.items():
-        (DATA_DIR / name).write_text(content)
-    (DATA_DIR / "check-v1.json").write_text(schema_text)
+        (data_dir / name).write_text(content)
+    (data_dir / "check-v1.json").write_text(schema_text)
     provenance = {
         "upstream_repo": UPSTREAM_REPO,
-        "upstream_path": UPSTREAM_CHECKS_PATH,
+        "upstream_path": family.checks_path,
+        "target": family.target,
         "commit_sha": sha,
-        "checklist_version": checklist_version(files),
-        "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "checklist_version": checklist_version(files, version_doc),
+        "synced_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "content_sha256": content_hash(files, schema_text),
         "check_count": len(files),
     }
-    PROVENANCE_FILE.write_text(json.dumps(provenance, indent=2) + "\n")
+    (data_dir / "PROVENANCE.json").write_text(json.dumps(provenance, indent=2) + "\n")
 
 
 def main() -> int:
@@ -246,27 +378,48 @@ def main() -> int:
     print(f"Syncing {UPSTREAM_REPO}@{args.sha[:12]} via {source} ...")
     schema_text = fetch_file(UPSTREAM_SCHEMA_PATH, args.sha)
     schema = json.loads(schema_text)
-    files = fetch_check_files(args.sha)
-    print(f"Fetched {len(files)} check definitions + check-v1.json")
 
-    errors = validate(files, schema)
+    # Fetch each upstream directory once; families sharing a directory
+    # (surface and consumer) split it by id prefix.
+    directories: dict[str, dict[str, str]] = {}
+    for family in FAMILIES:
+        if family.checks_path not in directories:
+            directories[family.checks_path] = fetch_check_files(
+                family.checks_path, args.sha
+            )
+
+    per_family: dict[str, dict[str, str]] = {}
+    errors: list[str] = []
+    for family in FAMILIES:
+        files = {
+            name: content
+            for name, content in directories[family.checks_path].items()
+            if name.startswith(family.id_prefix)
+        }
+        per_family[family.target] = files
+        errors.extend(validate(files, schema, family))
+
     if errors:
         print("Validation FAILED — nothing written:", file=sys.stderr)
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
 
-    write_mirror(files, schema_text, args.sha)
+    for family in FAMILIES:
+        files = per_family[family.target]
+        version_doc = fetch_file(family.version_doc, args.sha)
+        write_mirror(family, files, schema_text, args.sha, version_doc)
+        location = family.data_dir.relative_to(REPO_ROOT)
+        print(f"  {family.target:<14} {len(files):>3} definitions -> {location}")
+
     for schema_name in UPSTREAM_SHARED_SCHEMAS:
         shared_schema = fetch_file(f"schemas/{schema_name}", args.sha)
         json.loads(shared_schema)  # must parse before we write it
         (SCHEMAS_DIR / schema_name).write_text(shared_schema)
-    print(f"Wrote {len(files)} definitions to {DATA_DIR.relative_to(REPO_ROOT)}")
     print(
         f"Vendored {len(UPSTREAM_SHARED_SCHEMAS)} shared schemas to "
         f"{SCHEMAS_DIR.relative_to(REPO_ROOT)}"
     )
-    print(f"Provenance: {PROVENANCE_FILE.relative_to(REPO_ROOT)}")
     return 0
 
 

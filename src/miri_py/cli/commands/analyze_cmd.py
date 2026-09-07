@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import click
+from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
@@ -14,6 +15,24 @@ from ...linter.integrations import (
     pyroma,
     twine_check,
 )
+from ..output import ErrorCode, emit_error, emit_success, json_output_option
+
+
+class AnalyzePayload(BaseModel):
+    """Machine payload for `miri analyze-code`.
+
+    The tool results arrive as nested dicts from a dozen external
+    programs with no shared shape, so `results` is a genuine boundary
+    value and stays typed as such rather than being forced into a model
+    that would misrepresent what those tools return.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="analyze-code")
+    package: str = Field(default="")
+    tools_requested: list[str] = Field(default_factory=list)
+    results: dict[str, Any] = Field(default_factory=dict)
 
 
 @click.command("analyze-code")
@@ -60,6 +79,7 @@ from ...linter.integrations import (
 @click.option(
     "--timeout", type=int, default=300, help="Timeout for each tool in seconds"
 )
+@json_output_option
 @click.pass_context
 def analyze_code(
     ctx: click.Context,
@@ -105,7 +125,7 @@ def analyze_code(
     miri_ctx = ctx.obj
     console = miri_ctx.console
 
-    if not miri_ctx.quiet:
+    if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
             Panel(
                 f"📊 [bold cyan]Code Quality Analysis[/bold cyan]\n"
@@ -117,8 +137,13 @@ def analyze_code(
         )
 
     # Initialize analyzer
+    # Machine mode silences decoration as well as prose: a progress bar
+    # is Rich writing cursor moves to stdout, which corrupts the payload
+    # just as surely as a banner would (MIRI-CLI-011).
     analyzer = CodeQualityAnalyzer(
-        console=console, verbose=miri_ctx.verbose, quiet=miri_ctx.quiet
+        console=console,
+        verbose=miri_ctx.verbose,
+        quiet=miri_ctx.quiet or miri_ctx.json_output,
     )
 
     # Run analysis
@@ -131,13 +156,33 @@ def analyze_code(
             timeout=timeout,
         )
     except Exception as e:
+        # A failure reported as an empty success is the exact shape
+        # MIRI-CLI-013 exists to stop: a caller cannot tell "analyzed and
+        # found nothing" from "did not analyze".
+        if miri_ctx.json_output:
+            emit_error(
+                ErrorCode.ANALYSIS_FAILED,
+                f"analysis failed for {package_path}: {e}",
+                command="analyze-code",
+            )
         console.print(f"❌ [red]Analysis error: {e}[/red]")
         if miri_ctx.verbose:
             console.print_exception()
-        return {}
+        raise click.exceptions.Exit(1) from e
 
     # Display results
-    if format == "rich":
+    if miri_ctx.json_output:
+        # The shared flag puts the payload on stdout. `--format json`
+        # keeps its own behaviour — it writes a file — which is why the
+        # two are not folded together here.
+        emit_success(
+            AnalyzePayload(
+                package=str(package_path),
+                tools_requested=sorted(tools) if tools else [],
+                results=results,
+            )
+        )
+    elif format == "rich":
         display_rich_analysis(console, results, miri_ctx.verbose)
     elif format == "json" or output:
         save_json_analysis(results, output or Path("code-analysis-results.json"))

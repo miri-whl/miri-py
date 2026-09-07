@@ -15,6 +15,7 @@ from ..describe import PYPI_JSON_URL
 from ..output import emit_success, json_output_option
 
 INSTALL_HINT: Final[str] = "pip install --upgrade miri-py"
+PACKAGE_NAME: Final[str] = "miri-py"
 
 
 class UpdateUrgency(StrEnum):
@@ -33,6 +34,11 @@ class UpdatePayload(BaseModel):
         update_available: Tri-state per MIRI-CLI-027 — True/False when the
             manifest answered, None (wire ``null``) when it is unreachable:
             "not knowable right now" is a successful answer, not an error.
+        advisories: Identifiers of advisory records covering the RUNNING
+            version (MIRI-CLI-028). Empty when none cover it, and equally
+            empty when no source could be reached — the two are
+            distinguished by the stderr warning, never by inventing a
+            verdict from silence.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -42,8 +48,64 @@ class UpdatePayload(BaseModel):
     latest: str = Field(default="")
     update_available: bool | None = Field(default=None)
     urgency: UpdateUrgency = Field(default=UpdateUrgency.NONE)
+    advisories: list[str] = Field(default_factory=list)
     manifest: str = Field(default=PYPI_JSON_URL)
     install_hint: str = Field(default=INSTALL_HINT)
+
+
+def _covering_advisories(version: str) -> tuple[list[str], str]:
+    """Advisory identifiers covering the running version (MIRI-CLI-028).
+
+    Queries only the sources `--describe` declares AUTHORITATIVE for this
+    artifact — a non-authoritative source covers the dependency tree, and
+    treating its records as covering the tool itself would raise urgency
+    on someone else's vulnerability.
+
+    An unreachable source yields no identifiers and a reason: absence of
+    an answer is never evidence of absence of an advisory, so the caller
+    warns rather than reporting a clean bill.
+
+    Args:
+        version: The running version to join against.
+
+    Returns:
+        (identifiers, reason) — reason is empty when a source answered.
+    """
+    from ...linter.checks.implementations.network import http_fetch
+    from ..describe import DescribeDocument
+
+    document = DescribeDocument()
+    sources = [source for source in document.advisory_sources if source.authoritative]
+    if not sources:
+        return [], "no advisory source is declared authoritative for this artifact"
+
+    identifiers: list[str] = []
+    unreachable: list[str] = []
+    for source in sources:
+        result = http_fetch(
+            source.url,
+            json_body={
+                "package": {"name": PACKAGE_NAME, "ecosystem": source.ecosystem},
+                "version": version,
+            },
+        )
+        if result.status != 200:
+            unreachable.append(source.url)
+            continue
+        try:
+            records = _json.loads(result.body).get("vulns") or []
+        except (ValueError, AttributeError):
+            unreachable.append(source.url)
+            continue
+        identifiers.extend(
+            str(record["id"])
+            for record in records
+            if isinstance(record, dict) and record.get("id")
+        )
+
+    if unreachable and not identifiers:
+        return [], f"advisory source unreachable ({', '.join(unreachable)})"
+    return sorted(set(identifiers)), ""
 
 
 @click.command("check-update")
@@ -99,17 +161,36 @@ def check_update(ctx: click.Context) -> bool:
     except InvalidVersion:
         update_available = latest != current
 
+    # MIRI-CLI-028: urgency is computed by joining the running version
+    # against the declared authoritative advisory sources. Fleet policy
+    # gates on this field, so reporting `routine` while a record covers
+    # the running version demotes a security release to one nobody
+    # prioritises.
+    advisories, advisory_reason = _covering_advisories(current)
+    if advisories:
+        urgency = UpdateUrgency.SECURITY
+    elif update_available:
+        urgency = UpdateUrgency.ROUTINE
+    else:
+        urgency = UpdateUrgency.NONE
+    if advisory_reason:
+        click.echo(f"warning: {advisory_reason}", err=True)
+
     payload = UpdatePayload(
         current=current,
         latest=latest,
         update_available=update_available,
-        # No advisory correlation yet, so an available update is at most
-        # routine; urgency never exceeds what the tool can actually verify.
-        urgency=UpdateUrgency.ROUTINE if update_available else UpdateUrgency.NONE,
+        urgency=urgency,
+        advisories=advisories,
     )
 
     if miri_ctx.json_output:
         emit_success(payload)
+    elif advisories:
+        click.echo(
+            f"SECURITY: miri-py {current} is covered by "
+            f"{', '.join(advisories)} — {INSTALL_HINT}"
+        )
     elif update_available:
         click.echo(
             f"miri-py {latest} is available (you have {current}): {INSTALL_HINT}"

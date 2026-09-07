@@ -30,7 +30,7 @@ from .constants import (
     SILVER_THRESHOLD,
 )
 from .registry import CheckRegistry
-from .report import docs_url_for
+from .report import docs_url_of
 from .scoring import section_tier
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
@@ -396,7 +396,7 @@ def _presentation_rows(
                     "compliant": _format_target(
                         _localize(definition.examples.compliant, artifact)
                     ),
-                    "docs_url": docs_url_for(definition.id),
+                    "docs_url": docs_url_of(definition),
                     "blocked_by": parent if parent in failed_ids else "",
                 }
             )

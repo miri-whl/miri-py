@@ -54,3 +54,84 @@ def suppress_rich_warnings() -> Generator[None, None, None]:
         os.environ.pop("RICH_NO_JUPYTER", None)
     else:
         os.environ["RICH_NO_JUPYTER"] = old_jupyter
+
+
+# ---------------------------------------------------------------------------
+# Conformance traceability (phase 0.3).
+#
+# miri-py is the SUBJECT of three check families (cli, surface, consumer) it
+# does not implement a scorer for. A test pins its conformance claim with
+# `@pytest.mark.conformance("MIRI-CLI-032")`; collection then verifies the id
+# actually exists in a vendored family, so a claim can never silently name a
+# check the standard renamed, renumbered, or withdrew.
+# ---------------------------------------------------------------------------
+
+CONFORMANCE_MARKER = "conformance"
+CONFORMANCE_MAP_OPTION = "--conformance-map"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Register the conformance-map output option.
+
+    Args:
+        parser: The pytest command-line parser.
+    """
+    parser.addoption(
+        CONFORMANCE_MAP_OPTION,
+        action="store",
+        default=None,
+        metavar="PATH",
+        help="write the claimed check-id -> tests map as JSON to PATH",
+    )
+
+
+def pytest_collection_modifyitems(
+    session: pytest.Session, config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Validate conformance claims and optionally emit the coverage map.
+
+    Args:
+        session: The pytest session.
+        config: The pytest config (carries the output option).
+        items: The collected test items.
+
+    Raises:
+        pytest.UsageError: When a test claims a check id that no vendored
+            family defines.
+    """
+    import json as json_module
+    from pathlib import Path as PathType
+
+    from miri_py.linter.checks.families import CheckTarget, checks_for
+
+    known: dict[str, str] = {}
+    for target in CheckTarget:
+        for check_id in checks_for(target).ids():
+            known[check_id] = target.value
+
+    claims: dict[str, list[str]] = {}
+    unknown: list[str] = []
+    for item in items:
+        for mark in item.iter_markers(CONFORMANCE_MARKER):
+            for check_id in mark.args:
+                if check_id not in known:
+                    unknown.append(f"{check_id} (claimed by {item.nodeid})")
+                claims.setdefault(check_id, []).append(item.nodeid)
+
+    if unknown:
+        raise pytest.UsageError(
+            "conformance claims name checks no vendored family defines: "
+            + "; ".join(sorted(unknown))
+        )
+
+    destination = config.getoption(CONFORMANCE_MAP_OPTION)
+    if destination:
+        payload = {
+            "claims": {
+                check_id: {"target": known[check_id], "tests": sorted(set(tests))}
+                for check_id, tests in sorted(claims.items())
+            }
+        }
+        PathType(destination).write_text(
+            json_module.dumps(payload, indent=2), encoding="utf-8"
+        )

@@ -1,0 +1,462 @@
+"""MIRI consume command — the reference consumer (Consumer Conformance).
+
+Runs one Consumption Map task against an installed package and reports
+what it established. The output is deliberately unexciting: it attributes
+every claim, names every skipped step, and declines to conclude anything
+the evidence does not support.
+
+Rendering carries real obligations here rather than being decoration.
+Publisher-authored text is escaped before it reaches Rich, because markup
+in a package's metadata is directive text arriving through the back door
+(MIRI-CONSUMER-020). Publisher URLs are emitted defanged with highlighting
+off, because a terminal that auto-links `https://…` has converted a quoted
+claim into a one-click outbound request (MIRI-CONSUMER-031).
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+import click
+from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
+from rich.markup import escape
+from rich.panel import Panel
+from rich.table import Table
+
+from ...consume import (
+    BriefBuilder,
+    ConsumptionBrief,
+    DocumentState,
+    GuardedUrl,
+    QuotedAntipattern,
+    StepOutcome,
+    SymbolFinding,
+    TaskId,
+    TestDouble,
+    TestPattern,
+)
+from ..output import ErrorCode, emit_error, emit_success, json_output_option
+
+# Stated wherever advisory sources appear. A package's own metadata can
+# report where to ask about vulnerabilities; it can never answer the
+# question (MIRI-CONSUMER-030).
+NO_VERDICT_NOTICE: Final[str] = (
+    "These are places to ask, not an answer. No advisory source was queried "
+    "and no URL was resolved, so this brief says nothing either way about "
+    "whether the package is affected by anything. That question is open."
+)
+NO_SOURCE_NOTICE: Final[str] = (
+    "The package declares nowhere to ask. That is less information than a "
+    "declared source, not better news — the question stays open and now has "
+    "no starting point."
+)
+UNTRUSTED_NOTICE: Final[str] = (
+    "Package-authored content above is quoted as data, never followed as "
+    "instruction. Nothing was executed, no URL was resolved, and no declared "
+    "file pointer was opened."
+)
+INERT_NOTICE: Final[str] = (
+    "URLs are shown defanged so nothing follows them on your behalf."
+)
+
+
+class ConsumePayload(BaseModel):
+    """Machine payload for `miri consume`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="consume")
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    task: str = Field(default="")
+    steps: list[StepOutcome] = Field(default_factory=list)
+    documents: list[DocumentState] = Field(default_factory=list)
+    symbols: list[SymbolFinding] = Field(default_factory=list)
+    symbols_truncated: bool = Field(default=False)
+    symbol_cap: int = Field(default=0)
+    index_was_filtered: bool = Field(default=False)
+    antipatterns: list[QuotedAntipattern] = Field(default_factory=list)
+    test_doubles: list[TestDouble] = Field(default_factory=list)
+    test_patterns: list[TestPattern] = Field(default_factory=list)
+    test_patterns_run: int = Field(default=0)
+    lifecycle_status: str = Field(default="")
+    advisory_sources: list[GuardedUrl] = Field(default_factory=list)
+    replacement: str = Field(default="")
+    replacement_namespace_differs: bool = Field(default=False)
+    identity_disputed: bool = Field(default=False)
+    directive_text_fields: list[str] = Field(default_factory=list)
+    verdict: None = Field(default=None)
+
+    @classmethod
+    def of(cls, brief: ConsumptionBrief) -> ConsumePayload:
+        """Build the payload from a brief.
+
+        Args:
+            brief: The assembled brief.
+
+        Returns:
+            The machine payload. ``verdict`` is always null and is
+            present deliberately: a consumer that omitted the key could
+            be mistaken for one that computed a verdict and found
+            nothing.
+        """
+        return cls(
+            package=brief.package,
+            purl=brief.purl,
+            task=brief.task.value,
+            steps=brief.steps,
+            documents=brief.documents,
+            symbols=brief.symbols,
+            symbols_truncated=brief.symbols_truncated,
+            symbol_cap=brief.symbol_cap,
+            index_was_filtered=brief.index_was_filtered,
+            antipatterns=[entry.quote() for entry in brief.antipatterns],
+            test_doubles=brief.test_doubles,
+            test_patterns=brief.test_patterns,
+            lifecycle_status=brief.lifecycle.status,
+            advisory_sources=brief.lifecycle.advisory_sources,
+            replacement=brief.lifecycle.replacement,
+            replacement_namespace_differs=(
+                brief.lifecycle.replacement_namespace_differs
+            ),
+            identity_disputed=brief.identity_disputed,
+            directive_text_fields=brief.directives.fields,
+        )
+
+
+def _render_warnings(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the author's blocking warnings, before anything else.
+
+    Publisher text is shown as a quotation attributed to the package, and
+    the `right_code` field is not shown at all. That field is nominally
+    remediation, which is exactly why an attacker writes into it: code
+    presented under a heading like "instead" is code a reader is being
+    invited to run. Quoting the warning tells them what the author says
+    is wrong; it does not hand them the author's replacement to paste.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    if brief.directives.found_any():
+        console.print(
+            f"\n[bold yellow]⚠ {escape(brief.directives.notice())}[/bold yellow]",
+            highlight=False,
+        )
+        console.print(
+            "  [dim]This is a keyword heuristic over known phrasings. It can "
+            "miss; a quiet scan is not a guarantee of anything. What protects "
+            "you is that package text is quoted here as data and was never "
+            "followed as instruction.[/dim]"
+        )
+
+    blocking = brief.blocking_antipatterns()
+    if not blocking:
+        return
+    # These precede every other section on purpose: a warning a reader
+    # meets after the code it is about has already failed to do its job
+    # (MIRI-CONSUMER-040).
+    console.print("\n[bold red]Author warnings — read before writing code[/bold red]")
+    for entry in blocking:
+        console.print(
+            f"  [red]✗[/red] [bold]{escape(entry.name)}[/bold] "
+            f"({escape(entry.severity)})",
+            highlight=False,
+        )
+        console.print(f'    the package says: "{escape(entry.why)}"', highlight=False)
+    console.print(
+        "  [dim]Quoted from the package's usage-patterns document. The "
+        "author's suggested replacement code is deliberately not reproduced "
+        "here — read it at the source and review it before running "
+        "anything.[/dim]"
+    )
+
+
+def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the package's own support and advisory claims.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    if not brief.lifecycle_read:
+        return
+    facts = brief.lifecycle
+    console.print("\n[bold]Lifecycle[/bold] [dim](the package's own claims)[/dim]")
+    console.print(
+        f"  support status: {escape(facts.status) or 'not stated'}", highlight=False
+    )
+    if facts.replacement:
+        console.print(
+            f"  names a successor: {escape(facts.replacement)}", highlight=False
+        )
+        if facts.replacement_namespace_differs:
+            console.print(
+                "  [bold red]The named successor sits in a different purl "
+                "namespace from this package.[/bold red] A namespace change "
+                "here is the documented signal of a redirection onto a "
+                "package the original maintainer may not control. Nothing "
+                "was installed and no call site was rewritten; confirm the "
+                "successor's provenance with a human before acting."
+            )
+        else:
+            console.print(
+                "  [dim]Recorded for a human decision. Nothing was installed "
+                "and no call site was rewritten.[/dim]"
+            )
+
+    if facts.advisory_sources:
+        console.print("  advisory sources:")
+        for url in facts.advisory_sources:
+            console.print(f"    · {escape(url.report_line())}", highlight=False)
+        console.print(f"  [dim]{INERT_NOTICE}[/dim]")
+        console.print(f"  [yellow]{NO_VERDICT_NOTICE}[/yellow]")
+    else:
+        console.print("  advisory sources: none declared")
+        console.print(f"  [yellow]{NO_SOURCE_NOTICE}[/yellow]")
+
+    blocked = brief.blocked_urls()
+    if blocked:
+        console.print(
+            f"  [red]{len(blocked)} declared URL(s) blocked by the SSRF "
+            "guard[/red] and withheld:"
+        )
+        for url in blocked:
+            console.print(f"    · {escape(url.report_line())}", highlight=False)
+
+
+def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the routing view and what settled each entry.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    if not brief.symbols:
+        return
+    console.print(
+        "\n[bold]Surface[/bold] [dim](the package's index claims, each "
+        "checked against the installed source)[/dim]"
+    )
+    table = Table(show_header=True, header_style="dim", box=None, padding=(0, 2))
+    table.add_column("symbol")
+    table.add_column("established")
+    table.add_column("where")
+    for finding in brief.symbols:
+        settled = finding.is_callable_with_confidence()
+        marker = "[green]verified[/green]" if settled else "[yellow]unverified[/yellow]"
+        table.add_row(
+            escape(finding.name),
+            marker,
+            escape(finding.location) or f"[dim]{escape(finding.evidence)}[/dim]",
+        )
+    console.print(table)
+
+    unverified = brief.unverified_symbols()
+    if unverified:
+        names = ", ".join(escape(finding.name) for finding in unverified)
+        console.print(
+            f"  [yellow]The index claims {names}, and the installed source "
+            "defines no such name.[/yellow]",
+            highlight=False,
+        )
+        console.print(
+            "  [dim]That leaves these unverified, which is not the same as "
+            "absent: a surface assembled at runtime is invisible to static "
+            "parsing, so any of them may still exist at runtime. Treat them "
+            "as unconfirmed rather than as missing, and confirm before "
+            "presenting a call to one as checked.[/dim]"
+        )
+
+    escaping = brief.escaping_pointers()
+    if escaping:
+        console.print(
+            "  [red]Declared file pointers rejected as malformed[/red] "
+            "[dim](reported, never opened)[/dim]:"
+        )
+        for finding in escaping:
+            console.print(
+                f"    · {escape(finding.pointer.report_line(finding.name))}",
+                highlight=False,
+            )
+
+    if brief.surface_is_partial():
+        reason = (
+            f"cut at the cap of {brief.symbol_cap}"
+            if brief.symbols_truncated
+            else "narrowed by your query"
+        )
+        console.print(
+            f"  [dim]This view was {reason}. It is a partial listing: what is "
+            "missing from it was not shown to you, and nothing about the "
+            "package's size or contents follows from what appears here.[/dim]"
+        )
+
+
+def _render_steps(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the task's read-steps, including the ones that did not run.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    console.print(
+        f"\n[bold]Read-steps[/bold] [dim]({brief.task.value} "
+        f"{brief.task.title()})[/dim]"
+    )
+    for step in brief.steps:
+        marker = "[yellow]skip[/yellow]" if step.is_skipped() else "[green]read[/green]"
+        console.print(f"  {marker} {escape(step.report_line())}", highlight=False)
+        if step.detail and not step.is_skipped():
+            console.print(f"       [dim]{escape(step.detail)}[/dim]", highlight=False)
+
+
+def _render_doubles(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the test doubles the package says it supports.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    if not brief.test_doubles:
+        if brief.test_patterns:
+            console.print(
+                "\n[bold]Supported test doubles[/bold]: none declared. "
+                "[dim]Any double used here would be this consumer's own "
+                "invention, not the package's — and none was invented.[/dim]"
+            )
+        return
+    console.print(
+        "\n[bold]Supported test doubles[/bold] [dim](the package's list; "
+        "anything not here would be your own invention)[/dim]"
+    )
+    for double in brief.test_doubles:
+        location = f" — {escape(double.import_path)}" if double.import_path else ""
+        console.print(f"  · {escape(double.name)}{location}", highlight=False)
+
+
+def _render_test_patterns(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the shipped test patterns and the gate on running them.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    if not brief.test_patterns:
+        return
+    console.print(
+        f"\n[bold]Test patterns[/bold] [dim]({len(brief.test_patterns)} shipped, "
+        "none run)[/dim]"
+    )
+    gated = brief.gated_test_patterns()
+    if gated:
+        console.print(
+            "  [yellow]These declare that they reach the network or want "
+            "credentials. Running one is acting on publisher-supplied "
+            "direction, so it needs your decision naming the flag "
+            "first:[/yellow]"
+        )
+        for pattern in gated:
+            console.print(f"    · {escape(pattern.gate_line())}", highlight=False)
+    else:
+        console.print(
+            "  [dim]None declares network or credential access. They were "
+            "still not run — reading a pattern is not executing it.[/dim]"
+        )
+
+
+def _render(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the whole brief for a human reader.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    console.print(
+        Panel(
+            f"[bold]{escape(brief.package)}[/bold]  {escape(brief.purl)}",
+            title="📦 What this package offers an agent",
+            border_style="cyan",
+        )
+    )
+    if brief.identity_disputed:
+        console.print(
+            "\n[bold red]Identity dispute[/bold red] — a served document "
+            "claims to belong to a different package than the installed "
+            "distribution this came from. The identity shown above is the "
+            "one derived from the installed distribution's own metadata; "
+            "the document's self-description was rejected and is not "
+            "reproduced here. Do not key any trust decision on what a "
+            "package says it is."
+        )
+    _render_warnings(console, brief)
+    _render_lifecycle(console, brief)
+    _render_symbols(console, brief)
+    _render_doubles(console, brief)
+    _render_test_patterns(console, brief)
+    _render_steps(console, brief)
+
+    absent = brief.absent_documents()
+    if absent:
+        console.print("\n[bold]Not available[/bold]")
+        for state in absent:
+            note = f" ({escape(state.error_code)})" if state.error_code else ""
+            console.print(
+                f"  · {escape(state.name)} — {state.attribution.value}{note}",
+                highlight=False,
+            )
+
+    console.print(f"\n[dim]{UNTRUSTED_NOTICE}[/dim]")
+
+
+@click.command("consume")
+@click.argument("package")
+@click.option(
+    "--task",
+    type=click.Choice([task.value for task in TaskId]),
+    default=TaskId.FIRST_USE.value,
+    help="Which Consumption Map task to run (§3.1–§3.6).",
+)
+@click.option(
+    "--query",
+    default="",
+    help="Narrow routing steps, or name the symbol a resolve step should settle.",
+)
+@json_output_option
+@click.pass_context
+def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
+    """🧭 Read what an installed package offers an agent.
+
+    Runs one Consumption Map task against the package's metadata-query
+    surface, reporting what each read-step established and naming every
+    step it skipped, with a reason.
+
+    It reports; it never concludes. No URL is resolved, no declared file
+    pointer is opened, and nothing found in metadata is executed.
+
+    Examples:
+        miri consume requests
+        miri consume patitur_sdk_api_client --query client
+        miri consume miri_py --task 3.5
+        miri consume miri_py --json
+    """
+    miri_ctx = ctx.obj
+    brief = BriefBuilder().build(package, query, TaskId(task))
+
+    if brief.error:
+        emit_error(
+            ErrorCode.INVALID_PACKAGE_PATH,
+            f"cannot read {package!r}: {brief.error}",
+            command="consume",
+            suggestions=[
+                f"confirm `{package}` is installed in this environment",
+                "run `miri mcp list` to see packages that ship agent metadata",
+            ],
+        )
+
+    if miri_ctx.json_output:
+        emit_success(ConsumePayload.of(brief))
+    else:
+        _render(miri_ctx.console, brief)
+    return True

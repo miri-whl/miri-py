@@ -171,129 +171,87 @@ def _generate_all_metadata(
     quiet: bool,
     verbose: bool,
 ) -> int:
-    """Generate all metadata files."""
+    """Generate all metadata files.
+
+    Drives `MetadataGenerator.generate_all_metadata`, which executes the
+    plan `plan_metadata` produces — the same plan `--dry-run` reports.
+    This function used to re-list the generation steps itself with its
+    own progress bar, which is how it came to omit the agent README that
+    the generator writes and a preview would have promised: two copies of
+    a sequence diverge, and MIRI-CLI-039 fires on exactly that.
+
+    Args:
+        generator: The bound metadata generator.
+        from_tests: Extract patterns from test files.
+        include_api_graph: Generate the API relationship graph.
+        analyze_complexity: Include complexity analysis.
+        quiet: Suppress non-error output.
+        verbose: Enable verbose output.
+
+    Returns:
+        Exit code (0 for success, 1 when any document failed).
+    """
     try:
+        plan = generator.plan_metadata(
+            from_tests=from_tests,
+            include_api_graph=include_api_graph,
+            include_complexity=analyze_complexity,
+        )
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
             BarColumn(),
             console=console,
             transient=quiet and not verbose,
+            disable=quiet,
         ) as progress:
-            # Calculate total tasks
-            total_tasks = 2  # manifest, patterns
-            if include_api_graph:
-                total_tasks += 1
+            task = progress.add_task("Generating metadata...", total=len(plan))
+            results = generator.generate_all_metadata(
+                from_tests=from_tests,
+                include_api_graph=include_api_graph,
+                include_complexity=analyze_complexity,
+            )
+            progress.update(task, completed=len(plan))
 
-            main_task = progress.add_task("Generating metadata...", total=total_tasks)
-
-            # Generate SDK manifest
-            task = progress.add_task("SDK manifest...", total=None)
-            try:
-                generator.generate_sdk_manifest(include_complexity=analyze_complexity)
-                progress.update(task, description="✅ SDK manifest")
-                progress.advance(main_task)
-            except Exception as e:
-                progress.update(task, description="❌ SDK manifest failed")
-                if verbose:
-                    console.print(f"[red]SDK manifest error: {e}[/red]")
-
-            # Generate usage patterns
-            task = progress.add_task("Usage patterns...", total=None)
-            try:
-                generator.generate_usage_patterns(
-                    from_tests=from_tests, include_complexity=analyze_complexity
-                )
-                progress.update(task, description="✅ Usage patterns")
-                progress.advance(main_task)
-            except Exception as e:
-                progress.update(task, description="❌ Usage patterns failed")
-                if verbose:
-                    console.print(f"[red]Usage patterns error: {e}[/red]")
-
-            # Generate lifecycle metadata (required by the MIRI Standard)
-            task = progress.add_task("Lifecycle metadata...", total=None)
-            try:
-                generator.generate_lifecycle()
-                progress.update(task, description="✅ Lifecycle metadata")
-                progress.advance(main_task)
-            except Exception as e:
-                progress.update(task, description="❌ Lifecycle metadata failed")
-                if verbose:
-                    console.print(f"[red]Lifecycle metadata error: {e}[/red]")
-
-            # Generate package-level discovery APIs
-            task = progress.add_task("Discovery APIs...", total=None)
-            try:
-                generator.generate_discovery_module()
-                progress.update(task, description="✅ Discovery APIs")
-                progress.advance(main_task)
-            except Exception as e:
-                progress.update(task, description="❌ Discovery APIs failed")
-                if verbose:
-                    console.print(f"[red]Discovery APIs error: {e}[/red]")
-
-            # Generate API graph if requested
-            if include_api_graph:
-                task = progress.add_task("API graph...", total=None)
-                try:
-                    generator.generate_api_graph()
-                    progress.update(task, description="✅ API graph")
-                    progress.advance(main_task)
-                except Exception as e:
-                    progress.update(task, description="❌ API graph failed")
-                    if verbose:
-                        console.print(f"[red]API graph error: {e}[/red]")
-
-        # Show results
         if not quiet:
-            results_table = Table(title="Generation Results")
-            results_table.add_column("File", style="bold")
-            results_table.add_column("Status", justify="center")
-
-            # Check which files were generated
-            output_dir = generator.output_dir
-
-            files_to_check = [
-                ("sdk-manifest.json", "SDK Manifest"),
-                ("usage-patterns.json", "Usage Patterns"),
-                ("lifecycle.json", "Lifecycle Metadata"),
-                ("../_miri.py", "Discovery APIs"),
-                ("README.md", "Agent README"),
-            ]
-
-            if include_api_graph:
-                files_to_check.append(("api-graph.json", "API Graph"))
-
-            success_count = 0
-            for filename, display_name in files_to_check:
-                file_path = output_dir / filename
-                if file_path.exists():
-                    results_table.add_row(display_name, "[green]✅ Generated[/green]")
-                    success_count += 1
-                else:
-                    results_table.add_row(display_name, "[red]❌ Failed[/red]")
-
-            console.print(results_table)
-
-            if success_count == len(files_to_check):
-                console.print(
-                    f"\n[green]🎉 All {len(files_to_check)} metadata files "
-                    f"generated successfully![/green]"
-                )
-            else:
-                console.print(
-                    f"\n[yellow]⚠ {success_count}/{len(files_to_check)} metadata "
-                    f"files generated[/yellow]"
-                )
-
+            _show_results(plan, results)
             _show_next_steps()
 
-        return 0
+        return 0 if all(results.values()) else 1
 
     except Exception as e:
         console.print(f"[red]❌ Generation failed: {e}[/red]")
         return 1
+
+
+def _show_results(plan, results: dict[str, bool]) -> None:
+    """Render what the run did, item by item.
+
+    Args:
+        plan: The planned documents this run executed.
+        results: Per-document success, keyed by file name.
+    """
+    table = Table(title="Generation Results")
+    table.add_column("File", style="bold")
+    table.add_column("Status", justify="center")
+    for entry in plan:
+        succeeded = results.get(entry.name, False)
+        table.add_row(
+            entry.name,
+            "[green]✅ Generated[/green]" if succeeded else "[red]❌ Failed[/red]",
+        )
+    console.print(table)
+
+    written = sum(1 for value in results.values() if value)
+    if written == len(plan):
+        console.print(
+            f"\n[green]🎉 All {len(plan)} metadata files generated "
+            "successfully![/green]"
+        )
+    else:
+        console.print(
+            f"\n[yellow]⚠ {written}/{len(plan)} metadata files generated[/yellow]"
+        )
 
 
 def _show_next_steps() -> None:

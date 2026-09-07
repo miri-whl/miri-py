@@ -8,10 +8,36 @@ import sys
 from pathlib import Path
 
 import rich_click as click
+from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
 
 from miri_py.linter.rules.schema_validator import RuleSchemaValidator
+
+from .output import ErrorCode, emit_error, emit_success, json_output_option
+
+
+class RuleFileResult(BaseModel):
+    """One rule definition file, checked against the rule-set schema."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(default="")
+    valid: bool = Field(default=False)
+    errors: list[str] = Field(default_factory=list)
+
+
+class ValidateRulesPayload(BaseModel):
+    """Machine payload for `miri validate-rules`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    command: str = Field(default="validate-rules")
+    rules_path: str = Field(default="")
+    schema_version: str = Field(default="")
+    files: list[RuleFileResult] = Field(default_factory=list)
+    valid_count: int = Field(default=0)
+    invalid_count: int = Field(default=0)
 
 
 @click.command("validate-rules")
@@ -26,6 +52,7 @@ from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 @click.option(
     "--verbose", "-v", is_flag=True, help="Show detailed validation information"
 )
+@json_output_option
 @click.pass_context
 def validate_rules(
     ctx: click.Context,
@@ -64,17 +91,27 @@ def validate_rules(
     at every load; prefer `miri score`.
     """
     console = getattr(ctx.obj, "console", None) or Console()
+    machine = getattr(ctx.obj, "json_output", False)
+    quiet = quiet or machine
 
     # Handle schema version request
     if schema_version:
         validator = RuleSchemaValidator()
-        if validator.is_available():
-            version = validator.get_schema_version()
-            console.print(f"📋 Rule Set Schema Version: {version or 'Unknown'}")
-        else:
+        if not validator.is_available():
+            if machine:
+                emit_error(
+                    ErrorCode.VALIDATION_ERROR,
+                    "schema validation is unavailable; jsonschema is not installed",
+                    command="validate-rules",
+                )
             console.print("❌ Schema validation not available")
             console.print("Install jsonschema: pip install jsonschema")
             sys.exit(1)
+        version = validator.get_schema_version() or ""
+        if machine:
+            emit_success(ValidateRulesPayload(schema_version=version))
+            return
+        console.print(f"📋 Rule Set Schema Version: {version or 'Unknown'}")
         return
 
     # Set up console output level
@@ -102,9 +139,19 @@ def validate_rules(
     validator = RuleSchemaValidator()
 
     if not validator.is_available():
+        if machine:
+            emit_error(
+                ErrorCode.VALIDATION_ERROR,
+                "schema validation is unavailable; jsonschema is not installed",
+                command="validate-rules",
+            )
         console.print("❌ Schema validation not available", style="red")
         console.print("Install jsonschema: pip install jsonschema")
         sys.exit(1)
+
+    if machine:
+        _emit_machine_report(validator, rules_path)
+        return
 
     # Validate rules
     if rules_path.is_file():
@@ -207,3 +254,47 @@ def _display_validation_results(
         )
     else:
         console.print("\n✅ All rule files are valid!", style="green bold")
+
+
+def _emit_machine_report(validator: RuleSchemaValidator, rules_path: Path) -> None:
+    """Emit the validation result as one JSON document.
+
+    Args:
+        validator: The bound schema validator.
+        rules_path: A rule file, or a directory of them.
+
+    Note:
+        Files are reported in sorted path order so two runs over the same
+        tree emit the same array in the same sequence, rather than
+        whatever order the directory read happened to yield
+        (MIRI-CLI-012).
+    """
+    if rules_path.is_file():
+        valid, errors = validator.validate_rule_file(rules_path)
+        results = [
+            RuleFileResult(path=str(rules_path), valid=valid, errors=list(errors))
+        ]
+    else:
+        raw = validator.validate_rule_directory(rules_path)
+        results = [
+            RuleFileResult(path=str(path), valid=valid, errors=list(errors))
+            for path, (valid, errors) in sorted(raw.items())
+        ]
+
+    invalid = [entry for entry in results if not entry.valid]
+    if invalid:
+        emit_error(
+            ErrorCode.VALIDATION_ERROR,
+            f"{len(invalid)} rule definition file(s) do not match the schema",
+            command="validate-rules",
+            details={"invalid": [entry.path for entry in invalid]},
+        )
+    emit_success(
+        ValidateRulesPayload(
+            rules_path=str(rules_path),
+            schema_version=validator.get_schema_version() or "",
+            files=results,
+            valid_count=len(results) - len(invalid),
+            invalid_count=len(invalid),
+        )
+    )

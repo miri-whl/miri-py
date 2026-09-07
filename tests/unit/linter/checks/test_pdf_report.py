@@ -65,8 +65,10 @@ class TestPresentationRows:
         assert all(failure["suggested_fix"] for failure in failures)
         assert all(failure["why"] for failure in failures)
         assert all(failure["compliant"] for failure in failures)
+        # The definitions declare their own canonical page URLs; the
+        # earlier lower-cased construction 404s on the real site.
         assert all(
-            failure["docs_url"].endswith(f"{failure['check_id'].lower()}.html")
+            failure["docs_url"].endswith(f"{failure['check_id']}.html")
             for failure in failures
         )
 

@@ -1,0 +1,10 @@
+{
+  "name": "miri",
+  "description": "Reads MIRI agent-metadata from your installed packages at the moments it matters: what a dependency says about itself before you upgrade it, and what it says after you add it.",
+  "version": "0.1.0",
+  "author": {
+    "name": "the miri-py implementation team"
+  },
+  "homepage": "https://miri-whl.github.io",
+  "license": "MIT"
+}

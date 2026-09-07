@@ -31,7 +31,13 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
-from ..output import ErrorCode, OutputFormat, emit_error, json_output_option
+from ..output import (
+    ErrorCode,
+    OutputFormat,
+    emit_error,
+    json_output_option,
+    resolve_output_format,
+)
 
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
@@ -316,7 +322,7 @@ def score(
     console: Console = miri_ctx.console
 
     # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
-    selected = OutputFormat(output_format)
+    selected = resolve_output_format(output_format, miri_ctx.json_output)
     if miri_ctx.json_output and selected is OutputFormat.RICH:
         selected = OutputFormat.JSON
 

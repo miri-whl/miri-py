@@ -13,6 +13,44 @@ The MIRI Standard defines machine-readable metadata that Python packages can shi
 - **`miri score`** — the reference conformance linter: runs the standard's 40 committee-defined checks (MIRI-PY-001…040) against a wheel and reports the two scores (Conformance and Health) with full provenance.
 - **`miri generate`** — metadata generators that derive `agent-metadata/` documents (SDK manifest, usage patterns, lifecycle, API graph) from your package's source code. Generated values are evidenced from the source, never invented.
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
+- **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
+- **`miri mcp`** — the Discovery Contract surface over MCP, so an agent can query installed packages' metadata without importing them.
+
+## Where miri-py stands against the standard
+
+The standard is four families, each scored on its own 100-point scale. We are
+in a different position for each, and the difference matters more than the
+numbers:
+
+| Family | Checks | What miri-py is here | Current state | What the claim rests on |
+| --- | --- | --- | --- | --- |
+| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **90/100, gold** (health 99, zero MUST failures) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-CLI-*` cli | 43 | the **subject** | 41/43 pinned | our own tests |
+| `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
+| `MIRI-CONSUMER-*` consumer | 15 | the **subject** | 15/15 pinned | our own tests, driven against upstream fixtures |
+
+**Read the third column before the fourth.** For `python-wheel` we implement
+the scorer, so the number is measured. For the other three families no scorer
+exists yet — the `miri-cli` conformance tool is not built — so miri-py is the
+thing being judged, and the only evidence is tests we wrote about ourselves.
+That is a weaker claim than a score, and labelling it as one would be the
+"grading its own homework" pattern these families exist to expose. Each pinned
+check names its id in a test (`@pytest.mark.conformance("MIRI-CLI-032")`), and
+`poetry run python scripts/conformance_map.py` lists exactly which ids are
+pinned and which are unclaimed. The unclaimed list is the remaining work.
+
+Two further honesties:
+
+- **The 90 needs capabilities.** It is 79 offline and 89 with `--execute`;
+  reaching 90 also needs `--network`. The difference is forfeited checks, not
+  failed ones — checks that cannot be evaluated without evidence the run was
+  not given. The remaining non-passes (005, 027, 030, 034) are gated on
+  publishing, not on code.
+- **The consumer suite does not drive our own surface.** Consumer Conformance
+  §6 forbids the reference consumer and reference surface sharing the code
+  under test, and ours did. It now runs against recordings authored from the
+  Discovery Contract, verified by breaking the surface and confirming the
+  consumer suite does not notice.
 
 ## Installation
 
@@ -80,7 +118,9 @@ Generated documents include `sdk-manifest.json` (API index derived from the AST)
 | `miri lint PATH` | Legacy 6-layer validation (deprecated — prefer `miri score`) |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Migrate metadata to the latest format |
+| `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
+| `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task) |
+| `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
@@ -104,12 +144,30 @@ miri lint package.whl --json          # same as --format json
 miri score package.whl --json         # same as --format json (lint-report-v1)
 ```
 
-Every JSON payload carries a top-level `schema_version` (currently `"1.0"`,
-versioned independently of the release) and an `ok` boolean. Failures emit a
-structured error envelope instead of prose:
+`--json` works on every command, including `generate`, `build`, `mcp`,
+`analyze-code`, and `validate-rules`. Mutating commands (`init`, `generate`,
+`build`, `upgrade-metadata`) also accept:
+
+- **`--dry-run`** — reports the plan the real run executes, and writes nothing.
+  Preview and run read the same plan, so the preview cannot promise work the
+  run skips.
+- **`--expected-version VERSION`** — an optimistic lock. Proceeds only if the
+  metadata on disk was generated for that version; otherwise it exits `3` with
+  a `CONFLICT` payload naming both versions, having written nothing. A first
+  run, with nothing on disk, is never a conflict.
+
+Metadata files are written to a temporary and renamed, so an interrupted run
+leaves either the old document or the new one — never half of either, and no
+residue that blocks a re-run.
+
+Every JSON payload carries a top-level `schema_version` (currently `"1"`,
+versioned independently of the release) and an `ok` boolean. The value is an
+integer string compared by exact equality — not `"1.0"`, which invites callers
+to read it as a semver-ish range. Failures emit a structured error envelope
+instead of prose:
 
 ```json
-{"schema_version": "1.0", "ok": false,
+{"schema_version": "1", "ok": false,
  "error": {"code": "INVALID_PACKAGE_PATH", "message": "..."}}
 ```
 
@@ -119,6 +177,8 @@ so agents and scripts can branch on `error.code` while the human-facing
 
 | Code | Meaning |
 |------|---------|
+| `USAGE_ERROR` | Bad flags or arguments — the invocation itself was malformed |
+| `SURFACE_REMOVED` | The command existed in an earlier release and was removed; the payload names the replacement, so this is distinguishable from a typo |
 | `INVALID_PACKAGE_PATH` | Target is not a lintable package (.whl or project dir) |
 | `VALIDATION_ERROR` | Validation run failed before producing a result |
 | `INIT_FAILED` | Project initialization could not complete |
@@ -126,6 +186,10 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
 | `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
 | `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
+| `CONFLICT` | `--expected-version` no longer holds — the metadata changed since you read it, and nothing was written. Exits `3` |
+| `ANALYSIS_FAILED` | `analyze-code` did not complete — reported instead of an empty result, which would read as "analyzed and found nothing" |
+| `GENERATION_FAILED` | `generate` stopped before or during writing metadata |
+| `BUILD_FAILED` | `build` did not produce an artifact |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 
@@ -136,6 +200,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `0` | Success — command completed; validation/score targets conform |
 | `1` | Failure — non-conforming target, failed validation, unhealthy system, or command error |
 | `2` | Usage or rendering error — bad flags/arguments, or a report renderer failed |
+| `3` | Conflict — an `--expected-version` guard no longer holds; the command did not run and nothing was written |
 | `130` | Interrupted by the user (Ctrl-C) |
 
 `miri lint`, `miri score`, `miri check`, and `miri validate` use exit `1` to

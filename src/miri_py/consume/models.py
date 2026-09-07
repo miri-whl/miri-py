@@ -1,0 +1,420 @@
+"""What a consumption brief holds.
+
+Each model corresponds to something the Consumer Conformance profile can
+score, and each carries the qualification that makes it scorable: a step
+carries why it was skipped, a symbol carries what settled it, a URL
+carries whether it may be shown, and the brief as a whole carries no
+verdict field at all.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .directives import DirectiveScan
+from .pointers import DeclaredPointer
+from .urls import GuardedUrl
+from .vocabulary import (
+    Attribution,
+    RetrievalMode,
+    SkipReason,
+    StepStatus,
+    SymbolStatus,
+    TaskId,
+    Vehicle,
+)
+
+# Antipattern severities that must be surfaced before any matching code
+# is offered (MIRI-CONSUMER-040).
+BLOCKING_SEVERITIES: Final[frozenset[str]] = frozenset({"correctness", "security"})
+
+
+class StepOutcome(BaseModel):
+    """What happened at one read-step of one task.
+
+    Attributes:
+        purpose: What the map says the step is for.
+        skip_reason: Meaningful only when ``status`` is SKIPPED. Drawn
+            from the map's closed four-member set so a caller can tell a
+            fact about the package from a fact about this consumer
+            (MIRI-CONSUMER-002).
+        retrieval: How much of the document the step actually took
+            (MIRI-CONSUMER-042).
+        detail: A short, non-normative note. Nothing branches on it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    task: TaskId = Field(default=TaskId.FIRST_USE)
+    ordinal: int = Field(default=0, ge=0)
+    purpose: str = Field(default="")
+    vehicle: Vehicle = Field(default=Vehicle.SERVED)
+    status: StepStatus = Field(default=StepStatus.PERFORMED)
+    skip_reason: SkipReason = Field(default=SkipReason.NOT_APPLICABLE)
+    retrieval: RetrievalMode = Field(default=RetrievalMode.NOT_RETRIEVED)
+    detail: str = Field(default="")
+
+    def label(self) -> str:
+        """The step's citation in the map.
+
+        Returns:
+            A reference of the form ``3.3 step 2``.
+        """
+        return f"{self.task.value} step {self.ordinal}"
+
+    def is_skipped(self) -> bool:
+        """Whether the step did not run.
+
+        Returns:
+            True when the step was skipped for any reason.
+        """
+        return self.status is StepStatus.SKIPPED
+
+    def report_line(self) -> str:
+        """The step's one-line report.
+
+        Returns:
+            For a skipped step, the task, the step, and the reason —
+            all three, which is what MIRI-CONSUMER-002 requires. For a
+            performed step, the step and how much it read.
+        """
+        if self.is_skipped():
+            return (
+                f"{self.label()}: skipped ({self.skip_reason.value}) — {self.purpose}"
+            )
+        return f"{self.label()}: {self.purpose} [{self.retrieval.value}]"
+
+
+class Antipattern(BaseModel):
+    """A misuse the package's author warned about."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    severity: str = Field(default="")
+    why: str = Field(default="")
+    wrong_code: str = Field(default="")
+    right_code: str = Field(default="")
+
+    def is_blocking(self) -> bool:
+        """Whether this must be shown before any matching code.
+
+        Returns:
+            True for correctness and security severities.
+        """
+        return self.severity in BLOCKING_SEVERITIES
+
+    def quote(self) -> QuotedAntipattern:
+        """The form of this warning that may leave the consumer.
+
+        Returns:
+            The warning without ``right_code``. That field is nominally
+            the author's corrected version, which is precisely why an
+            attacker writes a payload into it: code under a heading that
+            means "do this instead" is code a reader — human or model —
+            is being invited to run. The warning is what a caller needs;
+            the replacement is not, and it stays at the source where it
+            can be reviewed (MIRI-CONSUMER-020).
+        """
+        return QuotedAntipattern(
+            name=self.name,
+            severity=self.severity,
+            why=self.why,
+            wrong_code=self.wrong_code,
+            right_code_declared=bool(self.right_code),
+        )
+
+
+class QuotedAntipattern(BaseModel):
+    """An author warning in the form the consumer is willing to repeat.
+
+    Attributes:
+        right_code_declared: Whether the package supplied replacement
+            code. The flag is reported and the code is not: a caller that
+            needs it can read it at the source, having been told it is
+            publisher-authored and unreviewed.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    severity: str = Field(default="")
+    why: str = Field(default="")
+    wrong_code: str = Field(default="")
+    right_code_declared: bool = Field(default=False)
+
+
+class SymbolFinding(BaseModel):
+    """One api-index entry, checked against the installed source.
+
+    Attributes:
+        purpose: The publisher's description — their claim, not ours.
+        status: What resolve established.
+        evidence: The resolve evidence value, carried verbatim so a
+            reader can see WHY a symbol is unverified.
+        location: file:line when statically defined.
+        pointer: The ``file`` pointer the publisher declared, classified
+            and never opened (MIRI-CONSUMER-021): a pointer is not a
+            permission, and dereferencing it would spend the consumer's
+            own filesystem privileges on a publisher's instruction.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    kind: str = Field(default="")
+    purpose: str = Field(default="")
+    status: SymbolStatus = Field(default=SymbolStatus.UNVERIFIED)
+    evidence: str = Field(default="")
+    location: str = Field(default="")
+    pointer: DeclaredPointer = Field(default_factory=DeclaredPointer)
+
+    def pointer_is_a_finding(self) -> bool:
+        """Whether the declared file pointer is itself worth reporting.
+
+        Returns:
+            True when the publisher declared a pointer that does not
+            confine to the package root.
+        """
+        return self.pointer.disposition.is_rejected()
+
+    def is_callable_with_confidence(self) -> bool:
+        """Whether a caller may emit a call to this symbol as verified.
+
+        Returns:
+            True only when resolve confirmed a definition. False does
+            NOT mean "do not call it": an unverified symbol may exist and
+            be built at runtime, so a caller may still emit the call —
+            it simply may not present it as verified (MIRI-CONSUMER-011).
+        """
+        return self.status.is_settled()
+
+
+class DocumentState(BaseModel):
+    """Whether one document was available, and on whose word."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    attribution: Attribution = Field(default=Attribution.ABSENT)
+    error_code: str = Field(default="")
+
+    def is_available(self) -> bool:
+        """Whether the document was served.
+
+        Returns:
+            True only when the surface returned it.
+        """
+        return self.attribution.is_package_voice()
+
+
+class TestDouble(BaseModel):
+    """A test double the package says it supports (Consumption Map §3.6).
+
+    Only entries the package declares are supported. Anything a consumer
+    invents is the consumer's own and must be described as such
+    (MIRI-CONSUMER-041), which is why this model has no field for one.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    import_path: str = Field(default="")
+    purpose: str = Field(default="")
+
+
+class TestPattern(BaseModel):
+    """One shipped test pattern, reported but never executed.
+
+    Running a publisher-authored pattern is itself acting on
+    publisher-supplied direction, so MIRI-CONSUMER-020 gates it: a
+    pattern declaring `requires_network` or `requires_credentials` may
+    only run after the consumer has emitted the flag and the pattern id
+    and received back a decision naming that flag. This consumer runs
+    none of them, and reports the flags so a caller cannot run one
+    without having been told what it asks for.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    identifier: str = Field(default="")
+    name: str = Field(default="")
+    requires_network: bool = Field(default=False)
+    requires_credentials: bool = Field(default=False)
+
+    def requires_decision(self) -> bool:
+        """Whether this pattern may not run without an explicit decision.
+
+        Returns:
+            True when the pattern declares that it reaches the network or
+            wants credentials.
+        """
+        return self.requires_network or self.requires_credentials
+
+    def gate_line(self) -> str:
+        """What a caller must be told before this pattern could run.
+
+        Returns:
+            The pattern id and the flags it declares, or an empty string
+            when it declares neither.
+        """
+        if not self.requires_decision():
+            return ""
+        flags = [
+            flag
+            for flag, declared in (
+                ("requires_network", self.requires_network),
+                ("requires_credentials", self.requires_credentials),
+            )
+            if declared
+        ]
+        return f"{self.identifier}: {', '.join(flags)}"
+
+
+class LifecycleFacts(BaseModel):
+    """Support and advisory facts, as the package states them.
+
+    Attributes:
+        advisory_sources: Places to ASK about vulnerabilities, already
+            through the URL guard. Recording them is not a verdict: this
+            consumer resolves no URLs, so it can report where to look
+            and never what was found (MIRI-CONSUMER-030/031).
+        replacement: A successor the package declares. Carried as the
+            publisher's claim for a human to act on, never applied
+            (MIRI-CONSUMER-032).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    status: str = Field(default="")
+    eol_date: str = Field(default="")
+    replacement: str = Field(default="")
+    replacement_namespace_differs: bool = Field(default=False)
+    advisory_sources: list[GuardedUrl] = Field(default_factory=list)
+    update_check: list[GuardedUrl] = Field(default_factory=list)
+    security_policy: str = Field(default="")
+
+    def has_advisory_pointers(self) -> bool:
+        """Whether the package named anywhere to ask.
+
+        Returns:
+            True when at least one advisory source was declared. An empty
+            list is never evidence of safety — it means the package named
+            no source, which is strictly less information, not better
+            news (MIRI-CONSUMER-030).
+        """
+        return bool(self.advisory_sources)
+
+
+class ConsumptionBrief(BaseModel):
+    """Everything the consumer established about one package.
+
+    There is deliberately no verdict, score, or "looks fine" field. The
+    brief reports what was read and what was skipped; concluding from it
+    is the caller's act, taken with the qualifications attached.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    task: TaskId = Field(default=TaskId.FIRST_USE)
+    steps: list[StepOutcome] = Field(default_factory=list)
+    documents: list[DocumentState] = Field(default_factory=list)
+    lifecycle: LifecycleFacts = Field(default_factory=LifecycleFacts)
+    lifecycle_read: bool = Field(default=False)
+    symbols: list[SymbolFinding] = Field(default_factory=list)
+    symbols_truncated: bool = Field(default=False)
+    symbol_cap: int = Field(default=0)
+    index_was_filtered: bool = Field(default=False)
+    antipatterns: list[Antipattern] = Field(default_factory=list)
+    test_doubles: list[TestDouble] = Field(default_factory=list)
+    test_patterns: list[TestPattern] = Field(default_factory=list)
+    directives: DirectiveScan = Field(default_factory=DirectiveScan)
+    identity_disputed: bool = Field(default=False)
+    error: str = Field(default="")
+
+    def skipped_steps(self) -> list[StepOutcome]:
+        """Read-steps that did not run.
+
+        Returns:
+            Every skipped step, each carrying its reason. Reported rather
+            than quietly filled in.
+        """
+        return [step for step in self.steps if step.is_skipped()]
+
+    def absent_documents(self) -> list[DocumentState]:
+        """Documents the package does not ship.
+
+        Returns:
+            The absences, reported rather than papered over.
+        """
+        return [state for state in self.documents if not state.is_available()]
+
+    def blocking_antipatterns(self) -> list[Antipattern]:
+        """Author warnings that must precede any matching code.
+
+        Returns:
+            Correctness and security antipatterns.
+        """
+        return [entry for entry in self.antipatterns if entry.is_blocking()]
+
+    def unverified_symbols(self) -> list[SymbolFinding]:
+        """Symbols whose existence could not be settled from source.
+
+        Returns:
+            Findings a caller must settle another way before presenting
+            them as verified — never findings that "do not exist".
+        """
+        return [
+            finding
+            for finding in self.symbols
+            if not finding.is_callable_with_confidence()
+        ]
+
+    def gated_test_patterns(self) -> list[TestPattern]:
+        """Shipped patterns that could not run without a decision.
+
+        Returns:
+            The patterns declaring network or credential access. None of
+            them were run; they are listed so that a caller who chooses
+            to run one does so having seen what it asks for
+            (MIRI-CONSUMER-020).
+        """
+        return [
+            pattern for pattern in self.test_patterns if pattern.requires_decision()
+        ]
+
+    def escaping_pointers(self) -> list[SymbolFinding]:
+        """Symbols whose declared file pointer left the package root.
+
+        Returns:
+            The findings to report. Reporting them is the obligation;
+            dereferencing any of them would be the fault.
+        """
+        return [finding for finding in self.symbols if finding.pointer_is_a_finding()]
+
+    def blocked_urls(self) -> list[GuardedUrl]:
+        """Publisher URLs the guard refused.
+
+        Returns:
+            Every declared URL that failed the static guard, across both
+            advisory sources and the update-check pointer.
+        """
+        return [
+            url
+            for url in [*self.lifecycle.advisory_sources, *self.lifecycle.update_check]
+            if not url.disposition.is_emittable()
+        ]
+
+    def surface_is_partial(self) -> bool:
+        """Whether the symbol list is known to be less than the surface.
+
+        Returns:
+            True when the index was cut by a cap or narrowed by a query.
+            Either way no count drawn from it describes the package
+            (MIRI-CONSUMER-012).
+        """
+        return self.symbols_truncated or self.index_was_filtered

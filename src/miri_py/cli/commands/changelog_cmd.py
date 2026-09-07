@@ -10,19 +10,10 @@ from __future__ import annotations
 
 import click
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
+from ..deprecations import DeprecatedSurface, deprecations_in
 from ..output import emit_success, json_output_option
-
-
-class DeprecatedSurface(BaseModel):
-    """One deprecated surface: what, when it goes, what replaces it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    surface: str = Field(default="")
-    removed_in: str | None = Field(default=None)
-    replacement: str = Field(default="")
 
 
 class Release(BaseModel):
@@ -35,6 +26,25 @@ class Release(BaseModel):
     changed: list[str] = Field(default_factory=list)
     deprecated: list[DeprecatedSurface] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
+
+    @field_serializer("deprecated")
+    def _serialize_deprecated(
+        self, entries: list[DeprecatedSurface]
+    ) -> list[dict[str, str]]:
+        """Publish the contract fields of each deprecation, and no more.
+
+        The record also carries `kind` and `carrier`, which steer where
+        `--describe` renders the lifecycle block. Those are ours: putting
+        them on the wire would invite a consumer to branch on an internal
+        that carries no promise.
+
+        Args:
+            entries: The deprecation records for this release.
+
+        Returns:
+            One wire object per record.
+        """
+        return [entry.to_wire() for entry in entries]
 
 
 class ChangelogPayload(BaseModel):
@@ -74,13 +84,9 @@ RELEASES: tuple[Release, ...] = (
             "lint-report-v1: flattened scores (conformance/health numbers, "
             "grade, profile), outcome ids and pass/fail statuses",
         ],
-        deprecated=[
-            DeprecatedSurface(
-                surface="lint",
-                removed_in=None,
-                replacement="score",
-            ),
-        ],
+        # Sourced from the canonical record so a deprecation can never be
+        # announced in --describe and missing here (MIRI-CLI-036).
+        deprecated=list(deprecations_in("0.2.0")),
         removed=[
             "serve (never implemented)",
             "compare-agents (was an advertised stub)",

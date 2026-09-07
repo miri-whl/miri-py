@@ -25,6 +25,7 @@ from .constants import (
     DEFAULT_HEALTH_PROFILE,
 )
 from .findings import CheckOutcome
+from .models import CheckDefinition
 from .registry import CheckRegistry
 from .scoring import score, section_scores
 
@@ -47,7 +48,11 @@ def _core_conforming(must_failures: list[str]) -> bool:
     return not any(check_id in CORE_PROFILE_CHECK_IDS for check_id in must_failures)
 
 
-REPORT_VERSION: Final[str] = "1.0"
+# An INTEGER string, matching the CLI and Discovery envelopes. The
+# ecosystem pins `schema_version` as `^[0-9]+$`: a dotted spelling
+# invites a consumer to range-compare a field whose only conformant
+# read is exact equality.
+REPORT_VERSION: Final[str] = "1"
 LINTER_NAME: Final[str] = "miri-py"
 TARGET_PYTHON_WHEEL: Final[str] = "python-wheel"
 
@@ -67,13 +72,43 @@ def _linter_version() -> str:
 def docs_url_for(check_id: str) -> str:
     """Deep-explanation page URL for a check, by the docs-site convention.
 
+    Prefer :func:`docs_url_of` wherever a definition is in hand — every
+    vendored definition ships its own canonical URL. This constructor is
+    the last-resort fallback only.
+
+    The site serves pages under the check's id verbatim
+    (``…/checks/python/MIRI-PY-015.html``); the earlier lower-cased
+    spelling 404s, which is why constructing links is a last resort at
+    all.
+
     Args:
         check_id: A stable check ID (e.g. ``MIRI-PY-015``).
 
     Returns:
         The check's page URL under the MIRI docs site.
     """
-    return f"{CHECK_DOCS_BASE_URL}{check_id.lower()}{CHECK_DOCS_PAGE_SUFFIX}"
+    return f"{CHECK_DOCS_BASE_URL}{check_id}{CHECK_DOCS_PAGE_SUFFIX}"
+
+
+def docs_url_of(definition: CheckDefinition) -> str:
+    """The canonical page URL a check definition declares.
+
+    Args:
+        definition: The vendored check definition.
+
+    Returns:
+        The definition's own ``urls.html`` — the standard's canonical
+        location — then its ``urls.definition`` (the YAML on GitHub), and
+        only then the constructed convention, for a definition predating
+        the urls block.
+    """
+    urls = definition.urls
+    if urls:
+        if urls.html:
+            return urls.html
+        if urls.definition:
+            return urls.definition
+    return docs_url_for(definition.id)
 
 
 # lint-report-v1 wire values for outcome statuses.

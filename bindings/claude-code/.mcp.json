@@ -1,0 +1,6 @@
+{
+  "miri-context": {
+    "command": "miri",
+    "args": ["mcp"]
+  }
+}

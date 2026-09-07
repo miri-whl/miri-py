@@ -73,14 +73,24 @@ class TestChangelog:
         versions = [release["version"] for release in payload["releases"]]
         assert versions == ["0.2.0"]
 
+    @pytest.mark.conformance("MIRI-CLI-032", "MIRI-CLI-036")
     def test_deprecations_are_structured(self, runner):
-        """Deprecated surfaces carry replacement targets."""
+        """Deprecated surfaces carry when, until when, and what replaces.
+
+        MIRI-CLI-032 requires deprecated_since and removed_in/replacement;
+        MIRI-CLI-036 requires the deprecation to appear in the changelog of
+        the release that announced it.
+        """
         result = runner.invoke(miri, ["changelog", "--json"])
         payload = json.loads(result.stdout)
         latest = payload["releases"][-1]
-        assert {"surface": "lint", "removed_in": None, "replacement": "score"} in (
-            latest["deprecated"]
-        )
+        assert {
+            "surface": "lint",
+            "deprecated_since": "0.2.0",
+            "removed_in": "0.3.0",
+            "replacement": "score",
+        } in latest["deprecated"]
+        assert latest["version"] == "0.2.0"
 
     def test_since_beyond_latest_is_empty(self, runner):
         """A --since at or past the newest release yields no entries."""
@@ -100,7 +110,9 @@ class TestCheckUpdate:
         from miri_py.linter.checks.implementations import network
 
         monkeypatch.setattr(
-            network, "http_fetch", lambda url, accept=None: network.FetchResult(0, "")
+            network,
+            "http_fetch",
+            lambda url, accept=None, json_body=None: network.FetchResult(0, ""),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -117,7 +129,9 @@ class TestCheckUpdate:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None: network.FetchResult(200, body),
+            lambda url, accept=None, json_body=None: network.FetchResult(
+                200, body if json_body is None else '{"vulns": []}'
+            ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -136,7 +150,9 @@ class TestCheckUpdate:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None: network.FetchResult(200, body),
+            lambda url, accept=None, json_body=None: network.FetchResult(
+                200, body if json_body is None else '{"vulns": []}'
+            ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)
@@ -147,19 +163,23 @@ class TestCheckUpdate:
 class TestDescribeSafetyFields:
     """MIRI-CLI-040/041: machine-readable destructive/mutating annotations.
 
-    Feature-detected: the vendored cli-describe-v1 schema is
-    additionalProperties:false without the fields today, so they are
-    stripped; the moment the upstream schema declares them they appear
-    with no code change.
+    Feature-detected against the vendored cli-describe-v1 schema: the
+    fields were stripped while the schema was additionalProperties:false
+    without them, and emit since the 0.2-draft re-pin declared them.
     """
 
-    def test_stripped_while_schema_is_strict(self, runner):
-        """Today's document carries no safety fields and stays valid."""
+    def test_fields_track_the_vendored_schema(self, runner):
+        """Safety fields appear exactly when the schema declares them,
+        and the document validates either way."""
+        from miri_py.cli.describe import _schema_declares_safety_fields
+
+        declared = _schema_declares_safety_fields()
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
         for command in document["commands"]:
-            assert "destructive" not in command
-            assert "mutating" not in command
+            assert ("destructive" in command) is declared
+            assert ("mutating" in command) is declared
+        jsonschema.validate(document, DESCRIBE_SCHEMA)
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
         """With a declaring schema, score --execute is flagged destructive."""
@@ -216,3 +236,121 @@ class TestSafetyFieldDetector:
         )
         assert _declares_safety_fields(schema) is declared
         assert _schema_declares_safety_fields() is declared
+
+
+class TestDeprecationCoherence:
+    """MIRI-CLI-031/032/036/038: one record, two surfaces, no drift."""
+
+    @pytest.mark.conformance("MIRI-CLI-031", "MIRI-CLI-032")
+    def test_describe_lifecycle_is_fully_populated(self, runner):
+        """Every deprecated surface carries a complete lifecycle block.
+
+        Commands and flags are both surfaces a caller invokes and both
+        carry a lifecycle in cli-describe-v1, so a deprecation is checked
+        wherever it lives rather than only on commands.
+        """
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        result = runner.invoke(miri, ["--describe"])
+        document = json.loads(result.stdout)
+
+        for entry in DEPRECATIONS:
+            lifecycle = _lifecycle_of(document, entry)
+            assert lifecycle is not None, f"{entry.surface} has no lifecycle block"
+            assert lifecycle["status"] == "deprecated"
+            # MIRI-CLI-032 fires when deprecated_since is absent, or when
+            # neither removed_in nor replacement is populated.
+            assert lifecycle["deprecated_since"] == entry.deprecated_since
+            assert lifecycle["removed_in"] or lifecycle["replacement"]
+
+    @pytest.mark.conformance("MIRI-CLI-038")
+    def test_every_replacement_names_a_live_surface(self, runner):
+        """A replacement must name a surface --describe still advertises.
+
+        Resolved against commands AND flags: `--json` is as real a
+        surface to be sent to as a command name is, and a check that
+        looked only at command names would reject a correct pointer.
+        """
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        result = runner.invoke(miri, ["--describe"])
+        document = json.loads(result.stdout)
+        live = {command["name"] for command in document["commands"]}
+        for command in document["commands"]:
+            live.update(flag["name"] for flag in command["flags"])
+
+        for entry in DEPRECATIONS:
+            assert entry.replacement in live, (
+                f"{entry.surface} points at {entry.replacement}, which "
+                "--describe does not advertise"
+            )
+
+    @pytest.mark.conformance("MIRI-CLI-035")
+    def test_grace_period_spans_at_least_one_minor(self):
+        """A deprecated surface survives >= 1 minor release before removal."""
+        from packaging.version import Version
+
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        for entry in DEPRECATIONS:
+            if not entry.removed_in:
+                continue
+            deprecated = Version(entry.deprecated_since)
+            removed = Version(entry.removed_in)
+            assert (removed.major, removed.minor) > (deprecated.major, deprecated.minor)
+
+    @pytest.mark.conformance("MIRI-CLI-036")
+    def test_describe_and_changelog_cannot_disagree(self, runner):
+        """The same record feeds both surfaces, so both must list it."""
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
+        deprecated_in_describe = {
+            command["name"]
+            for command in described["commands"]
+            if (command.get("lifecycle") or {}).get("status") == "deprecated"
+        }
+        # A flag-scoped deprecation is announced under the surface name
+        # the changelog uses (`--format json`), while the lifecycle block
+        # hangs on the carrier flag — cli-describe-v1 has no slot for a
+        # retiring CHOICE. Resolve through the record so the two surfaces
+        # are compared on the same key.
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        for entry in DEPRECATIONS:
+            if entry.is_command():
+                continue
+            if _lifecycle_of(described, entry) is not None:
+                deprecated_in_describe.add(entry.surface)
+        changelog = json.loads(runner.invoke(miri, ["changelog", "--json"]).stdout)
+        announced = {
+            entry["surface"]
+            for release in changelog["releases"]
+            for entry in release["deprecated"]
+        }
+
+        expected = {entry.surface for entry in DEPRECATIONS}
+        assert deprecated_in_describe == expected
+        assert announced == expected
+
+
+def _lifecycle_of(document: dict, entry) -> dict | None:
+    """The lifecycle block --describe carries for one deprecation record.
+
+    Args:
+        document: The parsed --describe document.
+        entry: The canonical deprecation record.
+
+    Returns:
+        The block, from the command for a command record or from the
+        carrier flag for a flag record; None when nothing carries it.
+    """
+    for command in document["commands"]:
+        if entry.is_command():
+            if command["name"] == entry.surface:
+                return command.get("lifecycle")
+            continue
+        for flag in command["flags"]:
+            if flag["name"] == entry.carrier and flag.get("lifecycle"):
+                return flag["lifecycle"]
+    return None

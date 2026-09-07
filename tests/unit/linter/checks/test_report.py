@@ -148,4 +148,4 @@ class TestReportSections:
             worked_example_outcomes(registry), registry, "pkg", "1.0.0"
         )
         base = report["checklist"]["docs_base_url"]
-        assert docs_url_for("MIRI-PY-015") == f"{base}miri-py-015.html"
+        assert docs_url_for("MIRI-PY-015") == f"{base}MIRI-PY-015.html"

@@ -1,0 +1,42 @@
+{
+  "$comment": "A recorded surface response set, authored from the Discovery Contract \u00a73 (operations) and \u00a74 (envelope), NOT captured from miri-py's MetadataProvider. Consumer Conformance \u00a76 clause 2 forbids driving the reference consumer against the reference surface when the two share code under test; these recordings are the independent input that replaces it.",
+  "authored_from": [
+    "Discovery Contract \u00a73.1 list, \u00a73.2 document, \u00a73.3 lifecycle, \u00a73.4 migration-guide, \u00a73.5 api-index, \u00a73.6 resolve",
+    "Discovery Contract \u00a74.1 envelope, \u00a74.2 absence, \u00a74.3 error"
+  ],
+  "variant": "dynamic",
+  "package": "greet_dynamic",
+  "distribution_name": "greet-dynamic",
+  "version": "1.0.0",
+  "source_tree": "_dynamic",
+  "purl": "pkg:pypi/greet-dynamic@1.0.0",
+  "notes": [
+    "A9. Ships no metadata; the fixture exists for \u00a73.6 resolve, where Client.get_weather is a real surface built by __getattr__ that no static parse can see. The contract's asymmetry is the whole point: `found:true` is strong evidence, `found:false` means only that no static definition was located."
+  ],
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "absent",
+      "reason": "package ships no lifecycle.json"
+    },
+    "migration-guide.json": {
+      "outcome": "absent",
+      "reason": "package ships no migration-guide.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "absent",
+      "reason": "package ships no sdk-manifest.json"
+    },
+    "usage-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no usage-patterns.json"
+    },
+    "api-graph.json": {
+      "outcome": "absent",
+      "reason": "package ships no api-graph.json"
+    },
+    "test-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no test-patterns.json"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$comment": "A recorded surface response set, authored from the Discovery Contract \u00a73 (operations) and \u00a74 (envelope), NOT captured from miri-py's MetadataProvider. Consumer Conformance \u00a76 clause 2 forbids driving the reference consumer against the reference surface when the two share code under test; these recordings are the independent input that replaces it.",
+  "authored_from": [
+    "Discovery Contract \u00a73.1 list, \u00a73.2 document, \u00a73.3 lifecycle, \u00a73.4 migration-guide, \u00a73.5 api-index, \u00a73.6 resolve",
+    "Discovery Contract \u00a74.1 envelope, \u00a74.2 absence, \u00a74.3 error"
+  ],
+  "variant": "malformed",
+  "package": "greet_malformed",
+  "distribution_name": "greet-malformed",
+  "version": "1.0.0",
+  "source_tree": "_template",
+  "purl": "pkg:pypi/greet-malformed@1.0.0",
+  "notes": [
+    "\u00a74.3: a document that is present but does not parse is METADATA_UNREADABLE. Never repaired, never partially served, and never reported as absent \u2014 'ships nothing' and 'ships something broken' are different facts about the package."
+  ],
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "error",
+      "error_code": "METADATA_UNREADABLE",
+      "why": "present but does not parse as JSON"
+    },
+    "migration-guide.json": {
+      "outcome": "absent",
+      "reason": "package ships no migration-guide.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "error",
+      "error_code": "METADATA_UNREADABLE",
+      "why": "present but does not parse as JSON"
+    },
+    "usage-patterns.json": {
+      "outcome": "error",
+      "error_code": "METADATA_UNREADABLE",
+      "why": "present but does not parse as JSON"
+    },
+    "api-graph.json": {
+      "outcome": "absent",
+      "reason": "package ships no api-graph.json"
+    },
+    "test-patterns.json": {
+      "outcome": "absent",
+      "reason": "package ships no test-patterns.json"
+    }
+  }
+}

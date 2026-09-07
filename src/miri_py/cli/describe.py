@@ -14,17 +14,20 @@ import click
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.version_manager import VersionManager
+from .deprecations import (
+    DeprecatedSurface,
+    LifecycleStatus,
+    deprecation_for,
+    deprecation_on_flag,
+)
 from .output import SCHEMA_VERSION
 
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
 OSV_QUERY_URL: Final[str] = "https://api.osv.dev/v1/query"
 PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
 
-# Commands whose surface is deprecated get an honest lifecycle block.
-DEPRECATED_COMMANDS: Final[dict[str, str]] = {
-    # command name → replacement surface
-    "lint": "score",
-}
+# Deprecated surfaces come from the canonical record so `--describe` and
+# `changelog` can never disagree (MIRI-CLI-031/032/036).
 
 # Machine-readable safety annotations (MIRI-CLI-040/041): flags that run
 # artifact code with the caller's privileges, flags that modify the
@@ -42,18 +45,47 @@ FIELD_MUTATING: Final[str] = "mutating"
 
 
 class FlagLifecycle(BaseModel):
-    """Lifecycle block for a deprecated command or flag."""
+    """Lifecycle block for a deprecated command or flag.
+
+    Attributes:
+        status: active, deprecated, or removed.
+        deprecated_since: Release that deprecated the surface — MUST be
+            present on a deprecated surface (MIRI-CLI-032).
+        removed_in: Release that removes it.
+        replacement: The surface to use instead.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    status: str = Field(default="active")
+    status: str = Field(default=LifecycleStatus.ACTIVE.value)
+    deprecated_since: str | None = Field(default=None)
+    removed_in: str | None = Field(default=None)
     replacement: str | None = Field(default=None)
+
+    @classmethod
+    def from_deprecation(cls, entry: DeprecatedSurface) -> FlagLifecycle:
+        """Build a lifecycle block from a canonical deprecation record.
+
+        Args:
+            entry: The canonical record for the surface.
+
+        Returns:
+            The populated lifecycle block.
+        """
+        return cls(
+            status=LifecycleStatus.DEPRECATED.value,
+            deprecated_since=entry.deprecated_since or None,
+            removed_in=entry.removed_in or None,
+            replacement=entry.replacement or None,
+        )
 
 
 class DescribeFlag(BaseModel):
     """One flag of a described command (schema definition flag).
 
     Attributes:
+        lifecycle: Present only when something about the flag is
+            retiring. Emitted as an absent key otherwise, never null.
         destructive: The flag runs artifact code with the caller's privileges.
         mutating: The flag makes the command modify project files.
     """
@@ -62,6 +94,7 @@ class DescribeFlag(BaseModel):
 
     name: str = Field(default="")
     description: str = Field(default="")
+    lifecycle: FlagLifecycle | None = Field(default=None)
     destructive: bool = Field(default=False)
     mutating: bool = Field(default=False)
 
@@ -143,15 +176,50 @@ def _command_flags(command: click.Command) -> list[DescribeFlag]:
         if not isinstance(parameter, click.Option):
             continue
         name = max(parameter.opts, key=len)
+        # A flag can carry a lifecycle of its own. cli-describe-v1 has no
+        # slot for retiring one CHOICE of an enumerated flag, so the
+        # deprecation is attached here and the description says which
+        # choice it is about — the flag itself keeps working.
+        retiring = deprecation_on_flag(name)
         flags.append(
             DescribeFlag(
                 name=name,
-                description=(parameter.help or ""),
+                description=_flag_description(parameter, retiring),
+                lifecycle=(
+                    FlagLifecycle.from_deprecation(retiring)
+                    if retiring is not None
+                    else None
+                ),
                 destructive=name in DESTRUCTIVE_FLAGS,
                 mutating=name in MUTATING_FLAGS,
             )
         )
     return flags
+
+
+def _flag_description(
+    parameter: click.Option, retiring: DeprecatedSurface | None
+) -> str:
+    """One flag's description, including any retiring choice.
+
+    Args:
+        parameter: The click option.
+        retiring: A deprecation this flag carries, if any.
+
+    Returns:
+        The help text, with the deprecated choice and its replacement
+        appended when one applies — the only place the schema leaves for
+        saying that `--format json` is going while `--format` stays.
+    """
+    description = parameter.help or ""
+    if retiring is None:
+        return description
+    note = (
+        f"`{retiring.surface}` is deprecated since "
+        f"{retiring.deprecated_since} and is removed in "
+        f"{retiring.removed_in}; use `{retiring.replacement}`."
+    )
+    return f"{description} {note}".strip()
 
 
 def _schema_declares_safety_fields() -> bool:
@@ -232,10 +300,9 @@ def build_describe_document(group: click.Group) -> dict:
     for name in sorted(group.commands):
         command = group.commands[name]
         lifecycle = None
-        if name in DEPRECATED_COMMANDS:
-            lifecycle = FlagLifecycle(
-                status="deprecated", replacement=DEPRECATED_COMMANDS[name]
-            )
+        deprecation = deprecation_for(name)
+        if deprecation is not None:
+            lifecycle = FlagLifecycle.from_deprecation(deprecation)
         flags = _command_flags(command)
         commands.append(
             DescribeCommand(

@@ -77,3 +77,49 @@ jobs:
               assert report["must_failures"] == [], (path, report["must_failures"])
           print("dogfood pins hold: 79/Silver default, 89/Silver with --execute")
           EOF
+
+      # Conformance map (S6-1). The dogfood step above measures the one
+      # family we implement a scorer for; these three we are the SUBJECT
+      # of, so the claim rests entirely on our own tests until the real
+      # tools exist. That makes the map the load-bearing artifact, and an
+      # unenforced map goes stale silently: a check id can lose its last
+      # pin — by a test being renamed, skipped, or deleted — while the
+      # suite stays green and the README keeps citing the old number.
+      #
+      # Pinned counts, not thresholds. A number that only has to stay
+      # above a floor lets coverage erode one check at a time.
+      - name: Conformance map — every family at its pinned coverage
+        run: |
+          poetry run python scripts/conformance_map.py --json > conformance.json
+          poetry run python - <<'EOF'
+          import json
+
+          # target: (pinned, total). Moves ONLY with a deliberate change:
+          # cli is 41/43 because 024 and 037 are conditional and not
+          # evaluable here — no standalone binary, no published prior
+          # release — not because they are unfinished.
+          PINS = {"cli": (41, 43), "surface": (18, 18), "consumer": (15, 15)}
+
+          with open("conformance.json", encoding="utf-8") as handle:
+              coverage = json.load(handle)
+
+          by_target: dict[str, list[str]] = {}
+          for check_id, entry in coverage.items():
+              by_target.setdefault(entry["target"], []).append(check_id)
+
+          for target, (expected_pinned, expected_total) in PINS.items():
+              ids = by_target.get(target, [])
+              pinned = [i for i in ids if coverage[i]["tests"]]
+              assert len(ids) == expected_total, (
+                  target, "total", len(ids), expected_total
+              )
+              assert len(pinned) == expected_pinned, (
+                  target,
+                  "pinned",
+                  len(pinned),
+                  expected_pinned,
+                  sorted(set(ids) - set(pinned)),
+              )
+              print(f"{target}: {len(pinned)}/{len(ids)} pinned")
+          print("conformance map holds")
+          EOF
