@@ -133,6 +133,33 @@ class ResponseEnvelope(BaseModel):
         """
         return self.model_dump(mode="json")
 
+    def identity(self) -> str:
+        """The derived purl this envelope carries.
+
+        Every §4 response is one of several envelope types and only some
+        carry a purl, so a caller holding the union used to reach for the
+        field with `getattr(envelope, "purl", "")` — asking whether an
+        attribute exists rather than asking the object a question. The
+        union answers here instead.
+
+        Returns:
+            The purl, or an empty string for an envelope that identifies
+            no package. A §4.3 error is the case: it failed before
+            identity was established, and inventing one would be worse
+            than saying nothing.
+        """
+        return ""
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this envelope rejected (§4.1.1).
+
+        Returns:
+            The claim, or an empty string when the document made none or
+            agreed with the derived value. Only responses that carry a
+            served document can disagree.
+        """
+        return ""
+
 
 class ErrorEnvelope(ResponseEnvelope):
     """§4.3: the request could not be served."""
@@ -187,6 +214,15 @@ class AbsentEnvelope(ResponseEnvelope):
         """
         return Outcome.ABSENT
 
+    def identity(self) -> str:
+        """The purl of the package whose document is absent.
+
+        Returns:
+            The derived purl. An absence is still an identified answer:
+            the surface knows which package it is answering about.
+        """
+        return self.purl
+
 
 class DocumentEnvelope(ResponseEnvelope):
     """§3.2–§3.4: one whitelisted document, verbatim under `document`.
@@ -226,6 +262,22 @@ class DocumentEnvelope(ResponseEnvelope):
             True when a conflicting publisher-claimed purl was found.
         """
         return bool(self.purl_mismatch)
+
+    def identity(self) -> str:
+        """The derived purl, never the document's claim about itself.
+
+        Returns:
+            The purl derived from the installed distribution (§4.1.1).
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this response rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
 
 
 class PackageRow(BaseModel):
@@ -313,6 +365,15 @@ class ResolveEnvelope(ResponseEnvelope):
     present: bool = Field(default=True)
     package: str = Field(default="")
     purl: str = Field(default="")
+
+    def identity(self) -> str:
+        """The derived purl of the package resolved against.
+
+        Returns:
+            The purl.
+        """
+        return self.purl
+
     symbol: str = Field(default="")
     resolution: Resolution = Field(default_factory=Resolution)
 
@@ -342,6 +403,25 @@ class ApiIndexEnvelope(ResponseEnvelope):
     cap: int = Field(default=MAX_INDEX_ENTRIES)
     entries: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     purl_mismatch: str | None = Field(default=None)
+
+    def identity(self) -> str:
+        """The derived purl, never the manifest's claim about itself.
+
+        Returns:
+            The purl derived from the installed distribution (§4.1.1).
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this routing view rejected.
+
+        Returns:
+            The claim, carried through from the manifest, or an empty
+            string when there was none. A routing response is exactly
+            where a spoofed identity would do its work, so the
+            disagreement travels with it.
+        """
+        return self.purl_mismatch or ""
 
     def to_wire(self) -> dict[str, Any]:
         """Serialize, dropping the optional keys the producer omitted.

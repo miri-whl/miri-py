@@ -340,6 +340,51 @@ class _Draft:
         self.directives = DirectiveScanner().result()
         self.identity_disputed = False
 
+    def record_document(self, state: DocumentState) -> None:
+        """Note what one document request answered with.
+
+        Args:
+            state: The document's state.
+
+        Note:
+            Callers used to append to `self.documents` directly, from six
+            places. Reaching into another object's list is how two of
+            them end up disagreeing about what belongs in it — and here
+            the list is the evidence the brief's honesty rests on.
+        """
+        self.documents.append(state)
+
+    def record_symbols(
+        self, symbols: list[SymbolFinding], truncated: bool, cap: int, filtered: bool
+    ) -> None:
+        """Note the routing view and how partial it is.
+
+        Args:
+            symbols: The findings, already settled against source.
+            truncated: Whether the index was cut by its cap.
+            cap: The cap the surface declared.
+            filtered: Whether a query narrowed the view.
+
+        Note:
+            The four move together. Recording symbols without the
+            truncation flag would produce a brief that reports a partial
+            surface as a whole one, which is what MIRI-CONSUMER-012
+            forbids — so they are set by one call rather than four
+            assignments a caller could do three of.
+        """
+        self.symbols = symbols
+        self.symbols_truncated = truncated
+        self.symbol_cap = cap
+        self.index_was_filtered = filtered
+
+    def note_identity_dispute(self, claimed: str) -> None:
+        """Record that a served document claimed a different identity.
+
+        Args:
+            claimed: The publisher-claimed purl, or an empty string.
+        """
+        self.identity_disputed = self.identity_disputed or bool(claimed)
+
     def freeze(self) -> ConsumptionBrief:
         """Close the draft into the immutable brief.
 
@@ -404,12 +449,18 @@ class BriefBuilder:
                 task=task,
                 error=identity.to_wire()["error"]["code"],
             )
-        draft.purl = getattr(identity, "purl", "")
         # §4.1.1: trust is keyed on the envelope's derived purl. Where the
         # served document claimed a different one, the surface reports the
         # claim it rejected, and the consumer surfaces the disagreement
         # rather than resolving it silently (MIRI-CONSUMER-022).
-        draft.identity_disputed = bool(getattr(identity, "purl_mismatch", None))
+        #
+        # Asked, not inspected. Only some envelope types carry these
+        # fields, and reaching for them with `getattr` asks whether an
+        # attribute exists rather than asking the object a question —
+        # which also means a renamed field degrades to a silent empty
+        # string instead of failing.
+        draft.purl = identity.identity()
+        draft.note_identity_dispute(identity.disputed_identity())
 
         for spec in TASK_STEPS:
             if spec.task is not task:
@@ -516,7 +567,7 @@ class BriefBuilder:
         """
         envelope = self.provider.document(draft.package, name)
         if isinstance(envelope, ErrorEnvelope):
-            draft.documents.append(
+            draft.record_document(
                 DocumentState(
                     name=name,
                     attribution=Attribution.UNREADABLE,
@@ -525,11 +576,11 @@ class BriefBuilder:
             )
             return envelope
         if isinstance(envelope, AbsentEnvelope):
-            draft.documents.append(
+            draft.record_document(
                 DocumentState(name=name, attribution=Attribution.ABSENT)
             )
             return envelope
-        draft.documents.append(
+        draft.record_document(
             DocumentState(name=name, attribution=Attribution.PACKAGE_CLAIMS)
         )
         assert isinstance(envelope, DocumentEnvelope)
@@ -685,7 +736,7 @@ class BriefBuilder:
         """
         envelope = self.provider.lifecycle(draft.package)
         if isinstance(envelope, AbsentEnvelope):
-            draft.documents.append(
+            draft.record_document(
                 DocumentState(name="lifecycle.json", attribution=Attribution.ABSENT)
             )
             return self._skip(spec, SkipReason.ABSENT)
@@ -773,16 +824,18 @@ class BriefBuilder:
             return self._skip(spec, SkipReason.ABSENT)
         if not isinstance(envelope, ApiIndexEnvelope):
             return self._skip(spec, SkipReason.ERROR)
-        draft.identity_disputed = draft.identity_disputed or bool(
-            envelope.purl_mismatch
+        draft.note_identity_dispute(envelope.disputed_identity())
+        draft.record_symbols(
+            [
+                self._verify_symbol(
+                    draft.package, name, entry.purpose, entry.file or ""
+                )
+                for name, entry in list(envelope.entries.items())[:MAX_VERIFIED_SYMBOLS]
+            ],
+            truncated=envelope.truncated,
+            cap=envelope.cap,
+            filtered=bool(query),
         )
-        draft.symbols_truncated = envelope.truncated
-        draft.symbol_cap = envelope.cap
-        draft.index_was_filtered = bool(query)
-        draft.symbols = [
-            self._verify_symbol(draft.package, name, entry.purpose, entry.file or "")
-            for name, entry in list(envelope.entries.items())[:MAX_VERIFIED_SYMBOLS]
-        ]
         return self._performed(
             spec,
             RetrievalMode.DERIVED_VIEW if query else RetrievalMode.WHOLE_DOCUMENT,

@@ -1165,17 +1165,7 @@ class MIRILinter:
 
             if category in ["metadata", "wheel", "files", "pyproject"]:
                 # Add to standard WHL layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        standard_whl_result.errors.append(issue.message)
-                        standard_whl_result.is_valid = False
-                    else:
-                        standard_whl_result.warnings.append(issue.message)
+                standard_whl_result.record_issues(issues)
 
             elif category in [
                 "external_tools",
@@ -1185,31 +1175,11 @@ class MIRILinter:
                 "pyroma",
             ]:
                 # Add to external tools layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        external_tools_result.errors.append(issue.message)
-                        external_tools_result.is_valid = False
-                    else:
-                        external_tools_result.warnings.append(issue.message)
+                external_tools_result.record_issues(issues)
 
             elif category in ["miri-metadata", "miri-api", "miri-patterns", "miri"]:
                 # Add to MIRI compliance layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        miri_compliance_result.errors.append(issue.message)
-                        miri_compliance_result.is_valid = False
-                    else:
-                        miri_compliance_result.warnings.append(issue.message)
+                miri_compliance_result.record_issues(issues)
 
             elif category in [
                 "performance",
@@ -1221,29 +1191,17 @@ class MIRILinter:
                 "documentation",
             ]:
                 # Add to quality assessment layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        quality_assessment_result.errors.append(issue.message)
-                    else:
-                        quality_assessment_result.warnings.append(issue.message)
+                # This layer never invalidated on its own errors. Preserved
+                # rather than corrected: changing it moves scores.
+                quality_assessment_result.record_issues(
+                    issues, invalidates_on_error=False
+                )
 
             elif category in ["security", "best_practices"]:
                 # Add to best practices layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        best_practices_result.errors.append(issue.message)
-                    else:
-                        best_practices_result.warnings.append(issue.message)
+                # This layer never invalidated on its own errors. Preserved
+                # rather than corrected: changing it moves scores.
+                best_practices_result.record_issues(issues, invalidates_on_error=False)
 
             elif category in [
                 "changelog",
@@ -1253,17 +1211,7 @@ class MIRILinter:
                 "maintenance",
             ]:
                 # Add to changelog validation layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        changelog_result.errors.append(issue.message)
-                        changelog_result.is_valid = False
-                    else:
-                        changelog_result.warnings.append(issue.message)
+                changelog_result.record_issues(issues)
 
         logger.info("Rule issue integration completed")
 

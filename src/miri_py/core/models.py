@@ -235,6 +235,15 @@ class AppConfig(BaseSettings):
     )
 
 
+class LabelledMessages(BaseModel):
+    """Validation messages tagged with the source that produced them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class ValidationResult(BaseModel):
     """Result of MIRI compliance validation.
 
@@ -260,6 +269,45 @@ class ValidationResult(BaseModel):
     suggestions: list[str] = Field(
         default_factory=list, description="List of suggestions for improving compliance"
     )
+
+    def labelled(
+        self, source: str, *, errors_as_warnings: bool = False
+    ) -> LabelledMessages:
+        """This result's messages, each prefixed with where it came from.
+
+        Callers were doing this by hand: three loops over `errors`,
+        `warnings` and `suggestions`, prefixing each with a filename and
+        folding them into their own lists. It was written twice in
+        `validator.py`, and the two copies had already diverged — one
+        put schema errors into the caller's errors, the other into its
+        warnings, because an optional file's schema failure is not fatal.
+
+        That divergence was correct and invisible. Making it a named
+        argument puts it in the signature where a reader meets it,
+        instead of in the difference between two blocks forty lines
+        apart.
+
+        Args:
+            source: What produced these messages — a filename, usually.
+            errors_as_warnings: Downgrade errors to warnings, for a
+                source whose failure is not fatal.
+
+        Returns:
+            The labelled messages. Suggestions always arrive as
+            warnings: they are advice, and no caller has ever wanted
+            them separately.
+        """
+        labelled_errors = [f"{source}: {message}" for message in self.errors]
+        labelled_warnings = [f"{source}: {message}" for message in self.warnings]
+        labelled_warnings.extend(
+            f"{source} suggestion: {message}" for message in self.suggestions
+        )
+        if errors_as_warnings:
+            return LabelledMessages(
+                errors=[], warnings=labelled_errors + labelled_warnings
+            )
+        return LabelledMessages(errors=labelled_errors, warnings=labelled_warnings)
+
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional validation metadata"
     )

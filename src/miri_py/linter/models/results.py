@@ -4,10 +4,11 @@ This module defines comprehensive Pydantic models for all validation results,
 providing type safety and structured data for the linter system.
 """
 
+from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -66,6 +67,11 @@ class ValidationProfile(BaseModel):
     target_score: float | None = Field(None, description="Target validation score")
 
 
+# Severities that make an issue an error rather than a warning. Was a
+# bare list literal repeated in six copies of the same loop.
+ERROR_SEVERITIES: Final[frozenset[str]] = frozenset({"critical", "error"})
+
+
 class ValidationResult(BaseModel):
     """Base validation result model."""
 
@@ -97,6 +103,44 @@ class ValidationResult(BaseModel):
     def add_suggestion(self, message: str) -> None:
         """Add an improvement suggestion."""
         self.suggestions.append(message)
+
+    def record_issues(
+        self, issues: Iterable[Any], *, invalidates_on_error: bool = True
+    ) -> None:
+        """Fold a validator's issues into this layer's result.
+
+        `add_error` and `add_warning` already existed and were bypassed
+        at twelve call sites, which hand-rolled the same severity sort
+        into `errors.append` / `warnings.append`. A method nobody routes
+        through protects nothing: four of those copies set `is_valid`
+        alongside the append and two did not, so two layers silently
+        stopped being invalidated by their own errors.
+
+        That divergence is preserved rather than corrected here — see
+        `invalidates_on_error`. Changing which layers invalidate would
+        move scores, and a refactor is the wrong place to do it.
+
+        Args:
+            issues: The validator's issues. Each carries a `severity`
+                that may be a string or an enum, which every copy of
+                this loop was normalizing for itself.
+            invalidates_on_error: Whether an error marks the layer
+                invalid. True is the behaviour `add_error` documents;
+                False preserves the two layers that never did it.
+        """
+        for issue in issues:
+            severity = (
+                issue.severity
+                if isinstance(issue.severity, str)
+                else issue.severity.value
+            )
+            if severity in ERROR_SEVERITIES:
+                if invalidates_on_error:
+                    self.add_error(issue.message)
+                else:
+                    self.errors.append(issue.message)
+            else:
+                self.add_warning(issue.message)
 
 
 class PackageInfo(BaseModel):

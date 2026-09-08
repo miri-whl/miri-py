@@ -316,19 +316,9 @@ class MiriValidator:
                         data, schema_name
                     )
 
-                    if not validation_result.is_compliant:
-                        # Add schema validation errors with context
-                        for error in validation_result.errors:
-                            errors.append(f"{filename}: {error}")
-
-                        # Add schema validation warnings
-                        for warning in validation_result.warnings:
-                            warnings.append(f"{filename}: {warning}")
-
-                    # Add suggestions for improvement
-                    if validation_result.suggestions:
-                        for suggestion in validation_result.suggestions:
-                            warnings.append(f"{filename} suggestion: {suggestion}")
+                    labelled = validation_result.labelled(filename)
+                    errors.extend(labelled.errors)
+                    warnings.extend(labelled.warnings)
 
                 except json.JSONDecodeError as e:
                     errors.append(f"Invalid JSON in {filename}: {e}")
@@ -350,19 +340,13 @@ class MiriValidator:
                         data, schema_name
                     )
 
-                    if not validation_result.is_compliant:
-                        # For optional files, treat schema errors as warnings
-                        for error in validation_result.errors:
-                            warnings.append(f"{filename}: {error}")
-
-                        # Add schema validation warnings
-                        for warning in validation_result.warnings:
-                            warnings.append(f"{filename}: {warning}")
-
-                    # Add suggestions for improvement
-                    if validation_result.suggestions:
-                        for suggestion in validation_result.suggestions:
-                            warnings.append(f"{filename} suggestion: {suggestion}")
+                    # An optional file's schema failure is not fatal, so its
+                    # errors arrive as warnings. Named rather than implied by
+                    # a second copy of the loop.
+                    labelled = validation_result.labelled(
+                        filename, errors_as_warnings=True
+                    )
+                    warnings.extend(labelled.warnings)
 
                 except json.JSONDecodeError as e:
                     warnings.append(f"Invalid JSON in {filename}: {e}")

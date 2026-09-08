@@ -23,6 +23,7 @@ this repo.
 | [`dependency-injection`](docs/dependency-injection.mdc) | Dependency Injection - Inject dependencies, don't hard-code them |
 | [`dependency-management`](docs/dependency-management.mdc) | Dependency Management - ALWAYS use Poetry (NEVER pip) |
 | [`dict-boundaries`](docs/dict-boundaries.mdc) | Data Boundary Types - TypeAlias guidelines and dict[str, Any] usage |
+| [`tell-dont-ask`](docs/tell-dont-ask.mdc) | Encapsulation - put the derivation on the owner; never walk another object's data |
 | [`structured-data-types`](docs/structured-data-types.mdc) | Bulk data is numpy columns (never an object per row); everything else is a frozen dataclass or Pydantic model; a bare list/dict/set is the justified exception |
 | [`error-handling`](docs/error-handling.mdc) | (see doc) |
 | [`factory-pattern-shared-infrastructure`](docs/factory-pattern-shared-infrastructure.mdc) | Factory Pattern - Centralize object creation in infrastructure |
