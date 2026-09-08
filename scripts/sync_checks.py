@@ -50,6 +50,13 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     # The Discovery Contract §4 envelope, schema-governed since 0.3.1 —
     # our MCP surface validates its own responses against it.
     "discovery-envelope-v1.json",
+    # The Agent Integration Contract §3.2 event, new in 0.4.0. Vendored
+    # so our binding's events are checked against the standard's own
+    # rules rather than against our reading of them: the constraint that
+    # `subject.package` is an import name is exactly what made
+    # `dependency.add` unimplementable from a manifest edit, and we
+    # found that by validating rather than by reading.
+    "agent-event-v1.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review

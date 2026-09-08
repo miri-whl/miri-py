@@ -214,6 +214,11 @@ def register_commands() -> None:
     # Consumption commands
     miri.add_command(consume_cmd.consume)
 
+    # Agent Integration Contract: event in, envelope out
+    from .commands import trigger_cmd
+
+    miri.add_command(trigger_cmd.trigger)
+
     # Generation commands
     miri.add_command(generate_cmd.generate)
     from . import build as build_module
