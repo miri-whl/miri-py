@@ -443,3 +443,75 @@ class TestResolveOperation:
             wire = provider.resolve(package, symbol).to_wire()
             assert wire["ok"] is False
             assert wire["error"]["code"] == "INVALID_INPUT"
+
+
+class TestEnvelopeSerializationAgrees:
+    """Every envelope omits absent fields — including inherited ones.
+
+    `ResponseEnvelope.to_wire` was `model_dump(mode="json")` while five
+    subclasses each overrode it with `exclude_none=True`. So the base
+    emitted nulls for any subclass that did not override — latent while
+    none of them declared an optional field, and live the moment one did
+    or a new envelope was added without the boilerplate.
+
+    §4.1 makes this a contract rather than a preference: a key present
+    with a null value says something different from a key that is absent.
+    An identity dispute that did not happen is not `"purl_mismatch": null`.
+    """
+
+    @pytest.mark.unit
+    def test_an_absent_optional_field_is_omitted_not_nulled(self) -> None:
+        from miri_py.mcp.envelope import DocumentEnvelope
+
+        wire = DocumentEnvelope(
+            package="p", name="lifecycle.json", purl_mismatch=None
+        ).to_wire()
+
+        assert "purl_mismatch" not in wire
+
+    @pytest.mark.unit
+    def test_a_present_optional_field_survives(self) -> None:
+        """Omitting absent fields must not omit present ones."""
+        from miri_py.mcp.envelope import DocumentEnvelope
+
+        wire = DocumentEnvelope(
+            package="p", name="lifecycle.json", purl_mismatch="pkg:pypi/other"
+        ).to_wire()
+
+        assert wire["purl_mismatch"] == "pkg:pypi/other"
+
+    @pytest.mark.unit
+    def test_no_envelope_emits_a_null(self) -> None:
+        """The property, across every envelope kind.
+
+        Checked on the class rather than on one instance, so an envelope
+        added later without an override is covered by construction.
+        """
+        from miri_py.mcp.envelope import (
+            AbsentEnvelope,
+            ApiIndexEnvelope,
+            DiscoveryErrorCode,
+            DocumentEnvelope,
+            ErrorEnvelope,
+            GraphEnvelope,
+            ListEnvelope,
+            PatternsEnvelope,
+            ResolveEnvelope,
+        )
+
+        envelopes = (
+            ListEnvelope(package="p"),
+            AbsentEnvelope(package="p", name="x", reason="r"),
+            ErrorEnvelope.from_code(DiscoveryErrorCode.INVALID_INPUT, package="p"),
+            DocumentEnvelope(package="p", name="x"),
+            ResolveEnvelope(package="p", symbol="S"),
+            ApiIndexEnvelope(package="p"),
+            PatternsEnvelope(package="p"),
+            GraphEnvelope(package="p", symbol="S"),
+        )
+
+        for envelope in envelopes:
+            nulls = [key for key, value in envelope.to_wire().items() if value is None]
+            assert (
+                nulls == []
+            ), f"{type(envelope).__name__} put null values on the wire: {nulls}"

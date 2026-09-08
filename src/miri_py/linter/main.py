@@ -28,7 +28,10 @@ from .constants.validation import (
     VALIDATION_LAYER_MIRI,
     VALIDATION_LAYER_QUALITY,
     VALIDATION_LAYER_STANDARD,
+    PackageType,
+    WheelDiscoveryMode,
 )
+from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
 from .models.results import (
     BestPracticesResult,
     ComplianceLevel,
@@ -50,6 +53,7 @@ from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
+from .wheel_path import is_readable_wheel, names_a_wheel
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +139,7 @@ class MIRILinter:
         self,
         package_path: Path,
         scoring_method: str | None = None,
-        wheel_mode: str = "auto",
+        wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
     ) -> LinterReport:
@@ -148,7 +152,8 @@ class MIRILinter:
         Args:
             package_path: Path to package file (.whl) or source directory
             scoring_method: Optional scoring method override
-            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            wheel_mode: How hard to try to find a wheel for an installed
+                package. See `WheelDiscoveryMode`.
             download_wheel: Whether to download wheel if not found locally
             wheel_cache_dir: Custom cache directory for downloaded wheels
 
@@ -176,60 +181,41 @@ class MIRILinter:
         # Determine validation approach based on package type
         wheel_discovery_result = None
 
-        if package_info.package_type == PACKAGE_TYPE_INSTALLED and wheel_mode != "skip":
-            # Use enhanced validator with wheel discovery for installed packages
-            download_enabled = download_wheel or wheel_mode == "download"
+        # The four questions below were assembled here from three
+        # parameters that only ever travel together. They are the
+        # policy's to answer.
+        policy = WheelDiscoveryPolicy(
+            mode=wheel_mode,
+            download_requested=download_wheel,
+            cache_dir=wheel_cache_dir,
+        )
+
+        if policy.applies_to(package_info):
             (
                 standard_whl_result,
                 wheel_discovery_result,
             ) = self.enhanced_wheel_validator.validate_with_discovery(
-                package_path, package_info, download_enabled, wheel_cache_dir
+                package_path, package_info, policy.allows_download, policy.cache_dir
             )
 
-            # Handle wheel_mode requirements
-            if wheel_mode == "required" and (
-                not wheel_discovery_result or not wheel_discovery_result.wheel_path
-            ):
-                error_msg = (
-                    wheel_discovery_result.error
-                    if wheel_discovery_result
-                    else "Wheel discovery failed"
-                )
+            if policy.is_unsatisfied_by(wheel_discovery_result):
                 raise ValueError(
                     f"Wheel required but not available for {package_info.name}. "
-                    f"Error: {error_msg}"
+                    f"Error: {policy.failure_reason(wheel_discovery_result)}"
                 )
-        elif package_info.package_type == PACKAGE_TYPE_WHEEL:
+        elif package_info.is_wheel:
             # For direct wheel files, populate wheel path info and use standard validator
             standard_whl_result = self.standard_whl_validator.validate(
                 package_path, package_info
             )
 
-            # Create wheel discovery result for direct wheel files to show path
-            wheel_discovery_result = type(
-                "WheelDiscoveryResult",
-                (),
-                {
-                    "wheel_path": str(package_path),
-                    "source": "provided",
-                    "package_name": package_info.name,
-                    "package_version": package_info.version,
-                    "error": None,
-                    "cleanup_needed": False,
-                    "dist_info_missing": False,
-                    "dist_info_path": None,
-                },
-            )()
+            # Nothing was discovered — the caller handed us the wheel —
+            # but the report still shows the path.
+            provided = ProvidedWheel.at(package_path, package_info)
+            wheel_discovery_result = provided
 
-            # Update standard result with wheel discovery info
-            standard_whl_result.wheel_source = "provided"
-            standard_whl_result.wheel_discovery_result = {
-                "wheel_path": str(package_path),
-                "source": "provided",
-                "package_name": package_info.name,
-                "package_version": package_info.version,
-                "dist_info_missing": False,
-            }
+            standard_whl_result.wheel_source = provided.source
+            standard_whl_result.wheel_discovery_result = provided.summary()
         else:
             # Use standard validator without discovery for other package types
             standard_whl_result = self.standard_whl_validator.validate(
@@ -329,7 +315,7 @@ class MIRILinter:
         self,
         package_path: Path,
         scoring_method: str | None = None,
-        wheel_mode: str = "auto",
+        wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
         **kwargs,
@@ -341,7 +327,8 @@ class MIRILinter:
         Args:
             package_path: Path to package file (.whl) or source directory
             scoring_method: Optional scoring method override
-            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            wheel_mode: How hard to try to find a wheel for an installed
+                package. See `WheelDiscoveryMode`.
             download_wheel: Whether to download wheel if not found locally
             wheel_cache_dir: Optional cache directory for downloaded wheels
             **kwargs: Additional arguments (ignored for compatibility)
@@ -392,7 +379,7 @@ class MIRILinter:
             >>> report = linter.validate_wheel(Path("package-1.0.0-py3-none-any.whl"))
             >>> print(f"Wheel score: {report.overall_score}/100")
         """
-        if not wheel_path.suffix == ".whl":
+        if not names_a_wheel(wheel_path):
             raise ValueError(f"File is not a wheel: {wheel_path}")
 
         return self.validate(wheel_path)
@@ -532,7 +519,7 @@ class MIRILinter:
             name=package_path.name,
             version="0.0.0",
             path=package_path,
-            package_type="error",
+            package_type=PackageType.ERROR,
             size_bytes=0,
         )
 
@@ -626,7 +613,7 @@ class MIRILinter:
         Returns:
             Package information with proper type classification
         """
-        if package_path.is_file() and package_path.suffix == ".whl":
+        if is_readable_wheel(package_path):
             return self._detect_wheel_info(package_path)
         elif package_path.is_dir():
             # Enhanced directory type detection
@@ -953,7 +940,7 @@ class MIRILinter:
                     f"Checking rule {rule.code}: applies_to={rule.applies_to}, package_type={package_info.package_type}"
                 )
 
-                if package_info.package_type not in rule.applies_to:
+                if not package_info.matches(rule.applies_to):
                     logger.debug(
                         f"Skipping rule {rule.code} - doesn't apply to {package_info.package_type}"
                     )

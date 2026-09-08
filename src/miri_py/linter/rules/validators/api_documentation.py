@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 
 
@@ -45,7 +46,7 @@ class ApiDocumentationValidator:
         check_type = rule_config.get("check_type", "")
 
         if check_type == "docstring_quality":
-            if package_path.suffix == ".whl":
+            if names_a_wheel(package_path):
                 issues.extend(
                     self._check_docstrings_in_wheel(package_path, rule_config)
                 )

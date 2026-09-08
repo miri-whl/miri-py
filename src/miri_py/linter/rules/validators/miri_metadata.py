@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 from .identity import CheckIdentity
 
@@ -94,7 +95,7 @@ class MiriMetadataValidator:
         """
         required_file = config.get("required_file", default_name)
 
-        if package_path.suffix == ".whl":
+        if names_a_wheel(package_path):
             return self._check_file_in_wheel(package_path, required_file, config)
         if package_path.is_dir():
             return self._check_file_in_directory(package_path, required_file, config)
@@ -118,7 +119,7 @@ class MiriMetadataValidator:
             if package_major >= min_major:
                 required_file = config.get("required_file", "migration-guide.json")
 
-                if package_path.suffix == ".whl":
+                if names_a_wheel(package_path):
                     issues.extend(
                         self._check_file_in_wheel(package_path, required_file, config)
                     )

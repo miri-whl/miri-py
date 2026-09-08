@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
 
 
@@ -38,7 +39,7 @@ class TypeAnalyzer(BaseAnalyzer):
         """
         try:
             # Handle wheel files vs source directories
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_types(package_path)
             else:
                 return self._analyze_source_types(package_path)

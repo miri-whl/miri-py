@@ -138,12 +138,23 @@ class ResponseEnvelope(BaseModel):
         return Outcome.SERVED if self.ok else Outcome.ERROR
 
     def to_wire(self) -> dict[str, Any]:
-        """Serialize for the wire — the single dict boundary.
+        """Serialize for the wire, omitting fields that carry nothing.
+
+        `exclude_none` is the contract, not a preference: §4.1 gives the
+        envelope a fixed shape, and a key present with a null value says
+        something different from a key that is absent — an identity
+        dispute that did not happen is not `"purl_mismatch": null`.
+
+        This used to omit it, and seven subclasses each restated the
+        correct form in an override. That left the base emitting nulls
+        for any subclass that did not override — latent while none of
+        them declared an optional field, and live the moment one did or
+        a new envelope was added without the boilerplate.
 
         Returns:
             The JSON-ready envelope.
         """
-        return self.model_dump(mode="json")
+        return self.model_dump(mode="json", exclude_none=True)
 
     def identity(self) -> str:
         """The derived purl this envelope carries.
@@ -256,16 +267,6 @@ class DocumentEnvelope(ResponseEnvelope):
     name: str = Field(default="")
     document: Any = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
-
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, omitting `purl_mismatch` when identity agrees.
-
-        Returns:
-            The JSON-ready envelope. The key is absent — never null —
-            when the document made no conflicting claim, so its presence
-            is itself the signal.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
     def identity_is_disputed(self) -> bool:
         """Whether the document claims a different package than it is.
@@ -410,14 +411,6 @@ class ResolveEnvelope(ResponseEnvelope):
     symbol: str = Field(default="")
     resolution: Resolution = Field(default_factory=Resolution)
 
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, dropping location fields absent on a miss.
-
-        Returns:
-            The JSON-ready envelope.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
-
 
 class ApiIndexEnvelope(ResponseEnvelope):
     """§3.5 `api-index`: presence only — capped, filtered, declared.
@@ -456,15 +449,6 @@ class ApiIndexEnvelope(ResponseEnvelope):
         """
         return self.purl_mismatch or ""
 
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, dropping the optional keys the producer omitted.
-
-        Returns:
-            The JSON-ready envelope — a missing signature/file is an
-            absent key, never null (§3.5: never synthesize).
-        """
-        return self.model_dump(mode="json", exclude_none=True)
-
 
 class PatternsEnvelope(ResponseEnvelope):
     """§3.7 `patterns`: a filtered view of the usage-patterns array.
@@ -499,14 +483,6 @@ class PatternsEnvelope(ResponseEnvelope):
             The claim, or an empty string when there was none.
         """
         return self.purl_mismatch or ""
-
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, omitting an absent identity dispute.
-
-        Returns:
-            The JSON-ready envelope.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
 
 class GraphEnvelope(ResponseEnvelope):
@@ -549,14 +525,6 @@ class GraphEnvelope(ResponseEnvelope):
             The claim, or an empty string when there was none.
         """
         return self.purl_mismatch or ""
-
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, omitting an absent identity dispute.
-
-        Returns:
-            The JSON-ready envelope.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
 
 # Every §3 operation returns exactly one of these.

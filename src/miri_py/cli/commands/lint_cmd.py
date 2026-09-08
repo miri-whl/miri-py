@@ -12,6 +12,7 @@ from rich.table import Table
 
 from ...linter.main import MIRILinter
 from ...linter.models.results import LinterReport
+from ...linter.wheel_path import names_a_wheel
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -102,7 +103,7 @@ def _is_valid_package_path(package_path: Path) -> bool:
     """
     if package_path.is_file():
         # Must be a wheel file
-        return package_path.suffix == ".whl"
+        return names_a_wheel(package_path)
 
     if package_path.is_dir():
         # Must contain pyproject.toml or setup.py

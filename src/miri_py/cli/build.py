@@ -22,6 +22,7 @@ from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
+from ..linter.wheel_path import names_a_wheel
 from .main import MIRIContext
 from .output import (
     ErrorCode,
@@ -375,9 +376,9 @@ def build(
                     size_mb = file_path.stat().st_size / (1024 * 1024)
                     file_type = (
                         "MIRI Wheel"
-                        if "-miri-" in file_path.name and file_path.suffix == ".whl"
+                        if "-miri-" in file_path.name and names_a_wheel(file_path)
                         else "Standard Wheel"
-                        if file_path.suffix == ".whl"
+                        if names_a_wheel(file_path)
                         else "Source Distribution"
                         if file_path.suffix == ".gz"
                         else "Other"

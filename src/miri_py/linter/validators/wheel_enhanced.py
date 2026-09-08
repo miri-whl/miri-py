@@ -11,6 +11,7 @@ from ..constants.messages import (
 )
 from ..models.results import PackageInfo, StandardWHLResult
 from ..wheel_discovery import WheelDiscoveryEngine, WheelDiscoveryResult
+from ..wheel_path import names_a_wheel
 from .standard_whl import StandardWHLValidator
 
 
@@ -53,7 +54,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
         wheel_discovery_result = None
 
         # If it's already a wheel file, validate directly
-        if package_path.suffix == ".whl":
+        if names_a_wheel(package_path):
             self.logger.info(f"Direct wheel validation: {package_path}")
             validation_result = self.validate(package_path, package_info)
             return validation_result, None

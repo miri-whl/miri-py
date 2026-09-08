@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..constants.validation import PackageType
+
 if TYPE_CHECKING:
     from ..scoring import ViolationCount
     from ..validators.changelog_validator import ChangelogValidationResult
@@ -231,9 +233,57 @@ class PackageInfo(BaseModel):
     name: str = Field(..., description="Package name")
     version: str = Field(..., description="Package version")
     path: Path = Field(..., description="Path to package file or directory")
-    package_type: str = Field(..., description="Package type (wheel, source, etc.)")
+    package_type: PackageType = Field(..., description="What kind of thing this is")
     size_bytes: int = Field(..., ge=0, description="Package size in bytes")
     created_at: datetime | None = Field(None, description="Package creation time")
+
+    @property
+    def is_wheel(self) -> bool:
+        """Whether this is a built wheel.
+
+        Callers compared `package_type == "wheel"` at the call site. A
+        classification spelled at call sites is eventually spelled
+        differently at call sites — which is how the detector and the
+        rules came to disagree about what "installed" is called.
+
+        Returns:
+            True for a wheel.
+        """
+        return self.package_type is PackageType.WHEEL
+
+    @property
+    def is_source(self) -> bool:
+        """Whether this is a source tree.
+
+        Returns:
+            True for a source checkout.
+        """
+        return self.package_type is PackageType.SOURCE
+
+    @property
+    def is_installed(self) -> bool:
+        """Whether this is an installed distribution.
+
+        Returns:
+            True for a package found in site-packages.
+        """
+        return self.package_type is PackageType.INSTALLED
+
+    def matches(self, applies_to: list[str]) -> bool:
+        """Whether a rule declaring `applies_to` covers this package.
+
+        The one place the two vocabularies meet. It was
+        `if package_info.package_type not in rule.applies_to` at the call
+        site, comparing a detector string against a rule-definition
+        string with nothing holding them to the same spelling.
+
+        Args:
+            applies_to: The rule's declared package kinds.
+
+        Returns:
+            True when the rule applies.
+        """
+        return self.package_type.value in applies_to
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

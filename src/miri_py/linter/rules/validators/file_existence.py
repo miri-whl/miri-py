@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 from .identity import CheckIdentity
 
@@ -45,7 +46,7 @@ class FileExistenceValidator:
 
         # This is a simple implementation - in practice, each rule would
         # specify what files to check via rule configuration
-        if package_path.suffix == ".whl":
+        if names_a_wheel(package_path):
             issues.extend(self._validate_wheel_files(package_path, rule_config))
         elif package_path.is_dir():
             issues.extend(self._validate_directory_files(package_path, rule_config))
