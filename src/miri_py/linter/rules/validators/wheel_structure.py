@@ -3,11 +3,105 @@
 Validates wheel file structure, integrity, and content.
 """
 
+import logging
 import zipfile
+from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-from ..models import ValidationIssue
+from ..models import RuleCategory, ValidationIssue
+
+
+class WheelStructureCheck(StrEnum):
+    """Which PEP 427 structural check a rule is asking for.
+
+    A rule names one of these in `validator_config["check_type"]`. The
+    values were spelled as literals in a 26-arm `if/elif` chain, matched
+    against a string read with a `"unknown"` default — so a `check_type`
+    nobody had written an arm for fell through to `return issues` and
+    reported the wheel clean. A check that never ran is indistinguishable
+    from a check that passed, which is the confusion this project exists
+    to remove.
+
+    The dispatch table below is keyed by these members and verified
+    complete at import, so adding a member without a method is an error
+    at load rather than a silent pass at runtime.
+    """
+
+    ZIP_INTEGRITY = "zip_integrity"
+    DIST_INFO_DIRECTORY = "dist_info_directory"
+    PYTHON_CODE_PRESENT = "python_code_present"
+    FILE_SIZE = "file_size"
+    DATA_DIRECTORY_STRUCTURE = "data_directory_structure"
+    DATA_SCRIPTS_VALIDATION = "data_scripts_validation"
+    DATA_DIRECTORY_EMPTY = "data_directory_empty"
+    DATA_DIRECTORY_NAMING = "data_directory_naming"
+    DATA_FILE_PERMISSIONS = "data_file_permissions"
+    RECORD_FILE_VALIDATION = "record_file_validation"
+    INSTALLER_FILE_VALIDATION = "installer_file_validation"
+    REQUESTED_FILE_VALIDATION = "requested_file_validation"
+    ENTRY_POINTS_VALIDATION = "entry_points_validation"
+    TOP_LEVEL_VALIDATION = "top_level_validation"
+    DIST_INFO_NAMING = "dist_info_naming"
+    MULTIPLE_DIST_INFO = "multiple_dist_info"
+    PACKAGE_DATA_STRUCTURE = "package_data_structure"
+    MIXED_DATA_APPROACHES = "mixed_data_approaches"
+    PACKAGE_DATA_FILE_TYPES = "package_data_file_types"
+    DATA_DIRECTORY_PURPOSE = "data_directory_purpose"
+    DOCUMENTATION_LOCATION_CONSISTENCY = "documentation_location_consistency"
+    RECORD_DATA_TRACKING = "record_data_tracking"
+    RECORD_COMPLETENESS = "record_completeness"
+    RECORD_FORMAT_VALIDATION = "record_format_validation"
+    RECORD_DATA_METADATA = "record_data_metadata"
+    RECORD_CHECKSUM_VALIDATION = "record_checksum_validation"
+
+
+# Which method answers each check. Explicit rather than derived from
+# the member name: `getattr(self, f"_check_{check_type}")` would work
+# today because the names happen to line up, but it turns a typo into a
+# runtime AttributeError instead of an import-time failure, and it hides
+# from every tool that looks for callers.
+logger = logging.getLogger(__name__)
+
+WHEEL_SUFFIX: Final[str] = ".whl"
+
+_CHECK_METHODS: Final[dict[WheelStructureCheck, str]] = {
+    WheelStructureCheck.ZIP_INTEGRITY: "_check_zip_integrity",
+    WheelStructureCheck.DIST_INFO_DIRECTORY: "_check_dist_info_directory",
+    WheelStructureCheck.PYTHON_CODE_PRESENT: "_check_python_code_present",
+    WheelStructureCheck.FILE_SIZE: "_check_file_size",
+    WheelStructureCheck.DATA_DIRECTORY_STRUCTURE: "_check_data_directory_structure",
+    WheelStructureCheck.DATA_SCRIPTS_VALIDATION: "_check_data_scripts_validation",
+    WheelStructureCheck.DATA_DIRECTORY_EMPTY: "_check_data_directory_empty",
+    WheelStructureCheck.DATA_DIRECTORY_NAMING: "_check_data_directory_naming",
+    WheelStructureCheck.DATA_FILE_PERMISSIONS: "_check_data_file_permissions",
+    WheelStructureCheck.RECORD_FILE_VALIDATION: "_check_record_file_validation",
+    WheelStructureCheck.INSTALLER_FILE_VALIDATION: "_check_installer_file_validation",
+    WheelStructureCheck.REQUESTED_FILE_VALIDATION: "_check_requested_file_validation",
+    WheelStructureCheck.ENTRY_POINTS_VALIDATION: "_check_entry_points_validation",
+    WheelStructureCheck.TOP_LEVEL_VALIDATION: "_check_top_level_validation",
+    WheelStructureCheck.DIST_INFO_NAMING: "_check_dist_info_naming",
+    WheelStructureCheck.MULTIPLE_DIST_INFO: "_check_multiple_dist_info",
+    WheelStructureCheck.PACKAGE_DATA_STRUCTURE: "_check_package_data_structure",
+    WheelStructureCheck.MIXED_DATA_APPROACHES: "_check_mixed_data_approaches",
+    WheelStructureCheck.PACKAGE_DATA_FILE_TYPES: "_check_package_data_file_types",
+    WheelStructureCheck.DATA_DIRECTORY_PURPOSE: "_check_data_directory_purpose",
+    WheelStructureCheck.DOCUMENTATION_LOCATION_CONSISTENCY: "_check_documentation_location_consistency",
+    WheelStructureCheck.RECORD_DATA_TRACKING: "_check_record_data_tracking",
+    WheelStructureCheck.RECORD_COMPLETENESS: "_check_record_completeness",
+    WheelStructureCheck.RECORD_FORMAT_VALIDATION: "_check_record_format_validation",
+    WheelStructureCheck.RECORD_DATA_METADATA: "_check_record_data_metadata",
+    WheelStructureCheck.RECORD_CHECKSUM_VALIDATION: "_check_record_checksum_validation",
+}
+
+_UNIMPLEMENTED: Final[frozenset[WheelStructureCheck]] = frozenset(
+    check for check in WheelStructureCheck if check not in _CHECK_METHODS
+)
+if _UNIMPLEMENTED:  # pragma: no cover - import-time completeness guard
+    raise RuntimeError(
+        "every WheelStructureCheck needs a method; missing: "
+        + ", ".join(sorted(c.value for c in _UNIMPLEMENTED))
+    )
 
 
 class WheelStructureValidator:
@@ -37,91 +131,24 @@ class WheelStructureValidator:
         Returns:
             List of validation issues
         """
-        issues = []
         rule_config = {**self.config, **(config or {})}
-        check_type = rule_config.get("check_type", "unknown")
+        check_type = rule_config.get("check_type", "")
 
-        if package_path.suffix != ".whl":
-            return issues  # Only validate wheel files
+        if package_path.suffix != WHEEL_SUFFIX:
+            return []  # Only wheel files have a wheel structure
 
-        if check_type == "zip_integrity":
-            issues.extend(self._check_zip_integrity(package_path, rule_config))
-        elif check_type == "dist_info_directory":
-            issues.extend(self._check_dist_info_directory(package_path, rule_config))
-        elif check_type == "python_code_present":
-            issues.extend(self._check_python_code_present(package_path, rule_config))
-        elif check_type == "file_size":
-            issues.extend(self._check_file_size(package_path, rule_config))
-        # New .data directory validation methods
-        elif check_type == "data_directory_structure":
-            issues.extend(
-                self._check_data_directory_structure(package_path, rule_config)
+        try:
+            check = WheelStructureCheck(check_type)
+        except ValueError:
+            # Loud. This used to fall through the chain and return an
+            # empty list, reporting the wheel clean for a check that
+            # never ran.
+            logger.warning(
+                f"Unknown wheel-structure check {check_type!r}; no check ran"
             )
-        elif check_type == "data_scripts_validation":
-            issues.extend(
-                self._check_data_scripts_validation(package_path, rule_config)
-            )
-        elif check_type == "data_directory_empty":
-            issues.extend(self._check_data_directory_empty(package_path, rule_config))
-        elif check_type == "data_directory_naming":
-            issues.extend(self._check_data_directory_naming(package_path, rule_config))
-        elif check_type == "data_file_permissions":
-            issues.extend(self._check_data_file_permissions(package_path, rule_config))
-        # Enhanced .dist-info validation methods
-        elif check_type == "record_file_validation":
-            issues.extend(self._check_record_file_validation(package_path, rule_config))
-        elif check_type == "installer_file_validation":
-            issues.extend(
-                self._check_installer_file_validation(package_path, rule_config)
-            )
-        elif check_type == "requested_file_validation":
-            issues.extend(
-                self._check_requested_file_validation(package_path, rule_config)
-            )
-        elif check_type == "entry_points_validation":
-            issues.extend(
-                self._check_entry_points_validation(package_path, rule_config)
-            )
-        elif check_type == "top_level_validation":
-            issues.extend(self._check_top_level_validation(package_path, rule_config))
-        elif check_type == "dist_info_naming":
-            issues.extend(self._check_dist_info_naming(package_path, rule_config))
-        elif check_type == "multiple_dist_info":
-            issues.extend(self._check_multiple_dist_info(package_path, rule_config))
-        # Package data validation methods
-        elif check_type == "package_data_structure":
-            issues.extend(self._check_package_data_structure(package_path, rule_config))
-        elif check_type == "mixed_data_approaches":
-            issues.extend(self._check_mixed_data_approaches(package_path, rule_config))
-        elif check_type == "package_data_file_types":
-            issues.extend(
-                self._check_package_data_file_types(package_path, rule_config)
-            )
-        elif check_type == "data_directory_purpose":
-            issues.extend(self._check_data_directory_purpose(package_path, rule_config))
-        elif check_type == "documentation_location_consistency":
-            issues.extend(
-                self._check_documentation_location_consistency(
-                    package_path, rule_config
-                )
-            )
-        # RECORD file content validation methods
-        elif check_type == "record_data_tracking":
-            issues.extend(self._check_record_data_tracking(package_path, rule_config))
-        elif check_type == "record_completeness":
-            issues.extend(self._check_record_completeness(package_path, rule_config))
-        elif check_type == "record_format_validation":
-            issues.extend(
-                self._check_record_format_validation(package_path, rule_config)
-            )
-        elif check_type == "record_data_metadata":
-            issues.extend(self._check_record_data_metadata(package_path, rule_config))
-        elif check_type == "record_checksum_validation":
-            issues.extend(
-                self._check_record_checksum_validation(package_path, rule_config)
-            )
+            return []
 
-        return issues
+        return list(getattr(self, _CHECK_METHODS[check])(package_path, rule_config))
 
     def _check_zip_integrity(
         self, wheel_path: Path, config: dict[str, Any]
@@ -140,7 +167,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Valid Wheel ZIP Structure"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "critical"),
                             message="Wheel file is empty (no files in ZIP archive)",
                             file_path=str(wheel_path),
@@ -154,7 +183,7 @@ class WheelStructureValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "WHL-001"),
                     rule_name=config.get("rule_name", "Valid Wheel ZIP Structure"),
-                    category=config.get("category", "wheel"),
+                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
                     severity=config.get("severity", "critical"),
                     message="Wheel file is not a valid ZIP archive and cannot be read",
                     file_path=str(wheel_path),
@@ -168,7 +197,7 @@ class WheelStructureValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "WHL-001"),
                     rule_name=config.get("rule_name", "Valid Wheel ZIP Structure"),
-                    category=config.get("category", "wheel"),
+                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
                     severity=config.get("severity", "critical"),
                     message=f"Failed to read wheel file: {e}",
                     file_path=str(wheel_path),
@@ -200,7 +229,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Wheel Metadata Directory Present"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "error"),
                             message="Wheel file is missing required .dist-info directory",
                             file_path=str(wheel_path),
@@ -238,7 +269,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Wheel Contains Python Code"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "warning"),
                             message="Wheel contains no Python code files (.py) - may be a data-only package",
                             file_path=str(wheel_path),
@@ -271,7 +304,7 @@ class WheelStructureValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "WHL-004"),
                     rule_name=config.get("rule_name", "Reasonable Wheel Size"),
-                    category=config.get("category", "wheel"),
+                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
                     severity=config.get("severity", "warning"),
                     message=f"Wheel file is very large ({file_size_mb:.1f}MB > {max_size_mb}MB) - may contain unnecessary files",
                     file_path=str(wheel_path),
@@ -285,7 +318,7 @@ class WheelStructureValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "WHL-004"),
                     rule_name=config.get("rule_name", "Reasonable Wheel Size"),
-                    category=config.get("category", "wheel"),
+                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
                     severity="info",
                     message=f"Wheel file is large ({file_size_mb:.1f}MB) - consider reviewing contents",
                     file_path=str(wheel_path),
@@ -334,7 +367,9 @@ class WheelStructureValidator:
                                         rule_name=config.get(
                                             "rule_name", "Data Directory Structure"
                                         ),
-                                        category=config.get("category", "wheel"),
+                                        category=config.get(
+                                            "category", RuleCategory.WHEEL_STRUCTURE
+                                        ),
                                         severity=config.get("severity", "warning"),
                                         message=f"Invalid subdirectory '{subdir_name}' in .data directory. Valid subdirectories: {', '.join(valid_subdirs)}",
                                         file_path=str(wheel_path),
@@ -388,7 +423,9 @@ class WheelStructureValidator:
                                             "rule_name",
                                             "Data Directory Scripts Validation",
                                         ),
-                                        category=config.get("category", "wheel"),
+                                        category=config.get(
+                                            "category", RuleCategory.WHEEL_STRUCTURE
+                                        ),
                                         severity=config.get("severity", "warning"),
                                         message=f"Script '{script_file}' should start with '#!python' or '#!pythonw' for proper installation",
                                         file_path=str(wheel_path),
@@ -444,7 +481,9 @@ class WheelStructureValidator:
                                 rule_name=config.get(
                                     "rule_name", "Data Directory Content Validation"
                                 ),
-                                category=config.get("category", "wheel"),
+                                category=config.get(
+                                    "category", RuleCategory.WHEEL_STRUCTURE
+                                ),
                                 severity=config.get("severity", "info"),
                                 message=f"Empty .data directory '{data_dir}' should be omitted from wheel",
                                 file_path=str(wheel_path),
@@ -494,7 +533,9 @@ class WheelStructureValidator:
                                     rule_name=config.get(
                                         "rule_name", "Data Directory Naming Convention"
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "error"),
                                     message=f"Data directory '{actual_data_dir}' should be named '{expected_data_dir}'",
                                     file_path=str(wheel_path),
@@ -537,7 +578,9 @@ class WheelStructureValidator:
                                             "rule_name",
                                             "Data Directory File Permissions",
                                         ),
-                                        category=config.get("category", "wheel"),
+                                        category=config.get(
+                                            "category", RuleCategory.WHEEL_STRUCTURE
+                                        ),
                                         severity=config.get("severity", "warning"),
                                         message=f"Script '{info.filename}' may need executable permissions",
                                         file_path=str(wheel_path),
@@ -611,7 +654,7 @@ class WheelStructureValidator:
                     ValidationIssue(
                         rule_code=config.get("rule_code", default_rule_code),
                         rule_name=config.get("rule_name", default_rule_name),
-                        category=config.get("category", "wheel"),
+                        category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
                         severity=config.get("severity", default_severity),
                         message=message,
                         file_path=str(wheel_path),
@@ -712,7 +755,9 @@ class WheelStructureValidator:
                                         rule_name=config.get(
                                             "rule_name", "Entry Points File Validation"
                                         ),
-                                        category=config.get("category", "wheel"),
+                                        category=config.get(
+                                            "category", RuleCategory.WHEEL_STRUCTURE
+                                        ),
                                         severity=config.get("severity", "warning"),
                                         message="entry_points.txt should follow INI format with section headers",
                                         file_path=str(wheel_path),
@@ -730,7 +775,9 @@ class WheelStructureValidator:
                                 rule_name=config.get(
                                     "rule_name", "Entry Points File Validation"
                                 ),
-                                category=config.get("category", "wheel"),
+                                category=config.get(
+                                    "category", RuleCategory.WHEEL_STRUCTURE
+                                ),
                                 severity=config.get("severity", "warning"),
                                 message="entry_points.txt file cannot be read or is corrupted",
                                 file_path=str(wheel_path),
@@ -798,7 +845,9 @@ class WheelStructureValidator:
                                     rule_name=config.get(
                                         "rule_name", "Dist-Info Directory Naming"
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "error"),
                                     message=f"Dist-info directory '{actual_dist_info}' should be named '{expected_dist_info}'",
                                     file_path=str(wheel_path),
@@ -836,7 +885,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Multiple Dist-Info Directories"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "error"),
                             message=f"Wheel contains {len(dist_info_dirs)} .dist-info directories, should have exactly one",
                             file_path=str(wheel_path),
@@ -894,7 +945,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Package Data Structure Validation"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "info"),
                             message=f"Found {len(package_data_files)} package data files in package directories (setuptools package_data approach)",
                             file_path=str(wheel_path),
@@ -954,7 +1007,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Mixed Data Approaches Detection"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "warning"),
                             message="Package uses both setuptools package_data and PEP 427 .data directory - consider consolidating",
                             file_path=str(wheel_path),
@@ -1049,7 +1104,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Package Data File Types"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "warning"),
                             message=f"Found {total_files} non-Python files ({file_types}) in package directories - ensure they're declared in package_data",
                             file_path=str(wheel_path),
@@ -1112,7 +1169,9 @@ class WheelStructureValidator:
                                 rule_name=config.get(
                                     "rule_name", "Data Directory Purpose Validation"
                                 ),
-                                category=config.get("category", "wheel"),
+                                category=config.get(
+                                    "category", RuleCategory.WHEEL_STRUCTURE
+                                ),
                                 severity=config.get("severity", "info"),
                                 message=f"Found {len(potentially_misplaced)} package-specific files in .data directory ({', '.join(descriptions)}) - consider using package_data instead",
                                 file_path=str(wheel_path),
@@ -1182,7 +1241,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "Documentation Location Consistency"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "warning"),
                             message=f"Documentation found in both package directories ({len(package_docs)} files) and .data directory ({len(data_docs)} files) - choose one consistent location",
                             file_path=str(wheel_path),
@@ -1259,7 +1320,9 @@ class WheelStructureValidator:
                                         "rule_name",
                                         "RECORD File Data Directory Tracking",
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "error"),
                                     message=f"RECORD file missing {len(missing_data_files)} .data directory entries - all wheel files must be tracked",
                                     file_path=str(wheel_path),
@@ -1336,7 +1399,9 @@ class WheelStructureValidator:
                                     rule_name=config.get(
                                         "rule_name", "RECORD File Completeness"
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "error"),
                                     message=f"RECORD file missing {len(missing_files)} wheel file entries - all files must be tracked",
                                     file_path=str(wheel_path),
@@ -1403,7 +1468,9 @@ class WheelStructureValidator:
                                     rule_name=config.get(
                                         "rule_name", "RECORD File Format Validation"
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "error"),
                                     message=f"RECORD file has {len(invalid_lines)} invalid CSV format lines",
                                     file_path=str(wheel_path),
@@ -1423,7 +1490,9 @@ class WheelStructureValidator:
                             rule_name=config.get(
                                 "rule_name", "RECORD File Format Validation"
                             ),
-                            category=config.get("category", "wheel"),
+                            category=config.get(
+                                "category", RuleCategory.WHEEL_STRUCTURE
+                            ),
                             severity=config.get("severity", "error"),
                             message=f"RECORD file cannot be read or parsed: {str(e)}",
                             file_path=str(wheel_path),
@@ -1490,7 +1559,9 @@ class WheelStructureValidator:
                                         "rule_name",
                                         "RECORD File Data Directory Metadata",
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "info"),
                                     message=f"RECORD tracks {len(data_entries)} .data directory files: {categories_str}",
                                     file_path=str(wheel_path),
@@ -1590,7 +1661,9 @@ class WheelStructureValidator:
                                     rule_name=config.get(
                                         "rule_name", "RECORD File Checksum Validation"
                                     ),
-                                    category=config.get("category", "wheel"),
+                                    category=config.get(
+                                        "category", RuleCategory.WHEEL_STRUCTURE
+                                    ),
                                     severity=config.get("severity", "warning"),
                                     message=f"RECORD file has checksum issues: {', '.join(issue_details)}",
                                     file_path=str(wheel_path),

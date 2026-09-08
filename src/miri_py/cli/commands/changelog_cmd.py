@@ -13,6 +13,7 @@ from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from ..deprecations import DeprecatedSurface, deprecations_in
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -125,7 +126,7 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
         miri changelog --since 0.1.0 --json
         miri changelog
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
 
     releases = list(RELEASES)
     if since_version is not None:

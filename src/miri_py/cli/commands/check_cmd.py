@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
 from ...core.validator import MiriValidator
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -37,7 +38,7 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         miri check ./my-package
         miri check ./my-package --json
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
 
     if not miri_ctx.quiet and not miri_ctx.json_output:

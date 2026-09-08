@@ -6,6 +6,7 @@ import click
 from rich.panel import Panel
 
 from ...cli.validate import validate_command as original_validate
+from ..main import MIRIContext
 from ..output import json_output_option
 
 
@@ -35,7 +36,7 @@ def validate(
         miri validate ./pkg --strict
         miri validate ./pkg --fix-auto
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     json_mode = miri_ctx.json_output
 

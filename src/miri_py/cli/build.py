@@ -22,6 +22,7 @@ from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
+from .main import MIRIContext
 from .output import (
     ErrorCode,
     emit_error,
@@ -171,10 +172,11 @@ def build(
         `miri build --output-dir ./pkg` Custom output directory
     """
     try:
-        console: Console = getattr(ctx.obj, "console", None) or Console()
-        verbose: bool = getattr(ctx.obj, "verbose", False)
-        machine: bool = getattr(ctx.obj, "json_output", False)
-        quiet: bool = getattr(ctx.obj, "quiet", False) or machine
+        settings = MIRIContext.of(ctx)
+        console: Console = settings.console
+        verbose: bool = settings.verbose
+        machine: bool = settings.json_output
+        quiet: bool = settings.quiet or machine
 
         # Set default output directory
         if output_dir is None:
@@ -407,7 +409,7 @@ def build(
         console.print("\n[yellow]⏹️ Build cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj is not None and ctx.obj.verbose:
+        if MIRIContext.of(ctx).verbose:
             console.print_exception()
         else:
             console.print(f"[red]❌ Build error: {e}[/red]")

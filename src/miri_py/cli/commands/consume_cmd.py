@@ -36,6 +36,7 @@ from ...consume import (
     TestDouble,
     TestPattern,
 )
+from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
 # Stated wherever advisory sources appear. A package's own metadata can
@@ -441,7 +442,7 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
         miri consume miri_py --task 3.5
         miri consume miri_py --json
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     brief = BriefBuilder().build(package, query, TaskId(task))
 
     if brief.error:

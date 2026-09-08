@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...core.version_manager import VersionManager
 from ..describe import PYPI_JSON_URL
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 INSTALL_HINT: Final[str] = "pip install --upgrade miri-py"
@@ -124,7 +125,7 @@ def check_update(ctx: click.Context) -> bool:
     """
     from ...linter.checks.implementations.network import http_fetch
 
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     current = VersionManager.get_version()
 
     # An unreachable or unparsable manifest is the tri-state "unknown"

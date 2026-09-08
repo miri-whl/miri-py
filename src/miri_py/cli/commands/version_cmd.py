@@ -7,6 +7,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ...core.version_manager import VersionManager
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -34,7 +35,7 @@ def version(ctx: click.Context, detailed: bool) -> bool:
         miri version                 # Basic version info
         miri version --detailed      # Detailed component versions
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
 
     # Get MIRI version

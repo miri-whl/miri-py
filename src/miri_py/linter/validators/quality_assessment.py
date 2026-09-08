@@ -14,6 +14,7 @@ from ..analyzers import (
     StyleAnalyzer,
     TypeAnalyzer,
 )
+from ..constants.metrics import AnalyzerMetric
 from ..models.results import CodeQualityMetrics, PackageInfo, QualityAssessmentResult
 from .base import BaseValidator
 
@@ -77,32 +78,24 @@ class QualityAssessmentValidator(BaseValidator):
         self.logger.info("Running complexity analysis...")
         complexity_result = self.complexity_analyzer.analyze(package_path)
 
-        # Extract real metrics from analysis results
-        test_coverage = 0.0
-        if coverage_result.success and coverage_result.metrics:
-            test_coverage = coverage_result.metrics.get("line_coverage", 0.0) or 0.0
-
-        pep8_compliance = 0.0
-        if style_result.success and style_result.metrics:
-            pep8_compliance = style_result.metrics.get("pep8_compliance", 0.0) or 0.0
-
-        type_annotation_coverage = 0.0
-        if type_result.success and type_result.metrics:
-            type_annotation_coverage = (
-                type_result.metrics.get("annotation_coverage", 0.0) or 0.0
-            )
-
-        docstring_coverage = 0.0
-        if docs_result.success and docs_result.metrics:
-            docstring_coverage = (
-                docs_result.metrics.get("docstring_coverage", 0.0) or 0.0
-            )
-
-        complexity_score = 0.0
-        if complexity_result.success and complexity_result.metrics:
-            complexity_score = (
-                complexity_result.metrics.get("complexity_score", 0.0) or 0.0
-            )
+        # Metric names come from `AnalyzerMetric`, not from a string
+        # retyped here. The producer writes these keys in
+        # `linter/analyzers/`; a rename or typo on either side used to
+        # yield the fallback silently, and the fallback is 0.0 — so a
+        # spelling mismatch graded the package as though the check had
+        # run and found the worst possible result. Five reads, five
+        # chances, none of them loud.
+        test_coverage = _read_metric(coverage_result, AnalyzerMetric.LINE_COVERAGE)
+        pep8_compliance = _read_metric(style_result, AnalyzerMetric.PEP8_COMPLIANCE)
+        type_annotation_coverage = _read_metric(
+            type_result, AnalyzerMetric.ANNOTATION_COVERAGE
+        )
+        docstring_coverage = _read_metric(
+            docs_result, AnalyzerMetric.DOCSTRING_COVERAGE
+        )
+        complexity_score = _read_metric(
+            complexity_result, AnalyzerMetric.COMPLEXITY_SCORE
+        )
 
         # Create code quality metrics with REAL values
         code_quality = CodeQualityMetrics(
@@ -135,3 +128,28 @@ class QualityAssessmentValidator(BaseValidator):
         self.logger.info(f"  - Docstring Coverage: {docstring_coverage:.1f}%")
 
         return result
+
+
+def _read_metric(result: object, metric: AnalyzerMetric) -> float:
+    """One analyzer metric, or zero when the analyzer produced nothing.
+
+    The gate was written out five times — `if x.success and x.metrics:`
+    then `.get(key, 0.0) or 0.0` — once per metric. One implementation
+    means the `or 0.0` coercion, which turns a `None` from an unavailable
+    tool into a zero, happens in a single place a reader can find.
+
+    That coercion is preserved rather than corrected: `pep8_compliance`
+    carries 0.15 of the quality score, so distinguishing "not measured"
+    from "measured zero" moves every score and is a decision, not a
+    cleanup.
+
+    Args:
+        result: The analyzer's result object.
+        metric: Which metric to read.
+
+    Returns:
+        The value, or 0.0 when the analyzer failed or omitted it.
+    """
+    if not (getattr(result, "success", False) and getattr(result, "metrics", None)):
+        return 0.0
+    return result.metrics.get(metric, 0.0) or 0.0

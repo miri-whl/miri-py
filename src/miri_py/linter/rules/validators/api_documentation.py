@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import ValidationIssue
+from ..models import RuleCategory, ValidationIssue
 
 
 class ApiDocumentationValidator:
@@ -140,7 +140,7 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
+                    category=config.get("category", RuleCategory.MIRI_API),
                     severity=config.get("severity", "warning"),
                     message=f'Public {_node_kind(node)} "{node.name}" is missing a docstring',
                     file_path=file_path,
@@ -157,7 +157,7 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
+                    category=config.get("category", RuleCategory.MIRI_API),
                     severity="info",
                     message=f'Public {_node_kind(node)} "{node.name}" has a short docstring ({len(docstring)} chars)',
                     file_path=file_path,
@@ -175,7 +175,7 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
+                    category=config.get("category", RuleCategory.MIRI_API),
                     severity="info",
                     message=f'Public {_node_kind(node)} "{node.name}" docstring lacks usage examples',
                     file_path=file_path,

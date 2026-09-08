@@ -16,6 +16,7 @@ this repo.
 |---|---|
 | [`api-contracts`](docs/api-contracts.mdc) | API Contracts - Field naming, type consistency, and response patterns |
 | [`arrow-anti-pattern`](docs/arrow-anti-pattern.mdc) | Arrow Anti-Pattern - Deeply nested conditionals code smell |
+| [`dispatch-tables`](docs/dispatch-tables.mdc) | Long if/elif chains on one value are a table keyed by an enum, checked complete at import |
 | [`constants-rules`](docs/constants-rules.mdc) | Constants Rules - NO magic strings/numbers |
 | [`coupling-patterns`](docs/coupling-patterns.mdc) | Tight vs Loose Coupling - Minimize dependencies |
 | [`ddd-layers`](docs/ddd-layers.mdc) | DDD Layer Boundaries - Keep concerns separated |

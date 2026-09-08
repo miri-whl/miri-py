@@ -31,6 +31,7 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
+from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     OutputFormat,
@@ -318,7 +319,7 @@ def score(
         miri score pkg.whl --format pdf -o report.pdf
         miri score pkg.whl --profile strict@1
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console: Console = miri_ctx.console
 
     # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.

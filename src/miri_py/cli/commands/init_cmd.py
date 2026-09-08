@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
 from ..init import InitPlan
+from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     emit_error,
@@ -67,7 +68,7 @@ def init(
         miri init --dry-run          # Show what would be created
         miri init --template saas    # Use SAAS template
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     json_mode = miri_ctx.json_output
 
@@ -163,7 +164,7 @@ def _report_init_plan(ctx: click.Context, package_path: Path, template: str) -> 
     """
     from ..init import plan_init
 
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     resolved = package_path.resolve()
     package_name = _package_name_for(resolved)
     plan = list(plan_init(resolved, package_name, template))

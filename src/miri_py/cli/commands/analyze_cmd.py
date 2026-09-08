@@ -15,6 +15,7 @@ from ...linter.integrations import (
     pyroma,
     twine_check,
 )
+from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
 
@@ -122,7 +123,7 @@ def analyze_code(
         csv     - Spreadsheet-compatible CSV format
         table   - Simple table format
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
 
     if not miri_ctx.quiet and not miri_ctx.json_output:

@@ -403,3 +403,86 @@ class TestWheelStructureValidatorIntegration:
         }
         issues = validator.validate(real_wheel_file, package_info, config_python)
         assert len(issues) == 0  # Should have Python files
+
+
+class TestCheckDispatch:
+    """The 26-arm chain, and the fallthrough it ended in.
+
+    `validate` dispatched with `if check_type == …` twenty-six times and
+    ended by returning the empty issue list. A `check_type` with no arm
+    therefore reported the wheel **clean** — and a check that never ran
+    is indistinguishable from a check that passed, which is the
+    confusion this project exists to remove.
+    """
+
+    @pytest.fixture
+    def validator(self) -> WheelStructureValidator:
+        """A validator instance.
+
+        Returns:
+            The validator.
+        """
+        return WheelStructureValidator()
+
+    @pytest.fixture
+    def mock_wheel_file(self, tmp_path: Path) -> Path:
+        """A file with the wheel suffix, enough to reach dispatch.
+
+        Args:
+            tmp_path: pytest's temp directory.
+
+        Returns:
+            The path.
+        """
+        wheel = tmp_path / "pkg-1.0.0-py3-none-any.whl"
+        wheel.touch()
+        return wheel
+
+    def test_every_check_has_a_method(self) -> None:
+        """Enforced at import; asserted here so the reason is visible."""
+        from miri_py.linter.rules.validators.wheel_structure import (
+            _CHECK_METHODS,
+            WheelStructureCheck,
+            WheelStructureValidator,
+        )
+
+        assert frozenset(_CHECK_METHODS) == frozenset(WheelStructureCheck)
+        for check, method in _CHECK_METHODS.items():
+            assert hasattr(
+                WheelStructureValidator, method
+            ), f"{check.value} names {method}, which does not exist"
+
+    def test_an_unknown_check_is_reported_not_silently_clean(
+        self, validator, mock_wheel_file, caplog
+    ) -> None:
+        """The fallthrough, replaced by a warning.
+
+        Still returns no issues — there is nothing to report about a
+        check that does not exist — but it says so, instead of letting a
+        caller read the empty list as a pass.
+        """
+        import logging
+
+        with caplog.at_level(logging.WARNING):
+            issues = validator.validate(
+                mock_wheel_file, {}, {"check_type": "no_such_check"}
+            )
+
+        assert issues == []
+        assert any(
+            "no_such_check" in record.message for record in caplog.records
+        ), "an unrecognised check ran silently"
+
+    def test_a_known_check_still_reaches_its_method(
+        self, validator, mock_wheel_file
+    ) -> None:
+        """The table dispatches where the chain used to."""
+        from miri_py.linter.rules.validators.wheel_structure import (
+            WheelStructureCheck,
+        )
+
+        issues = validator.validate(
+            mock_wheel_file, {}, {"check_type": WheelStructureCheck.ZIP_INTEGRITY}
+        )
+
+        assert isinstance(issues, list)

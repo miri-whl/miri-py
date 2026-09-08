@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import ValidationIssue
+from ..models import RuleCategory, ValidationIssue
 
 
 class FileExistenceValidator:
@@ -77,7 +77,9 @@ class FileExistenceValidator:
                         ValidationIssue(
                             rule_code=config.get("rule_code", "FILE-001"),
                             rule_name=config.get("rule_name", "Missing README File"),
-                            category=config.get("category", "files"),
+                            category=config.get(
+                                "category", RuleCategory.FILE_STRUCTURE
+                            ),
                             severity=config.get("severity", "error"),
                             message="Package is missing a README file",
                             file_path=str(wheel_path),
@@ -96,7 +98,9 @@ class FileExistenceValidator:
                                 rule_name=config.get(
                                     "rule_name", "Missing LICENSE File"
                                 ),
-                                category=config.get("category", "files"),
+                                category=config.get(
+                                    "category", RuleCategory.FILE_STRUCTURE
+                                ),
                                 severity=config.get("severity", "error"),
                                 message="Package is missing a LICENSE file",
                                 file_path=str(wheel_path),
@@ -115,7 +119,9 @@ class FileExistenceValidator:
                                 rule_name=config.get(
                                     "rule_name", "Missing CHANGELOG File"
                                 ),
-                                category=config.get("category", "files"),
+                                category=config.get(
+                                    "category", RuleCategory.FILE_STRUCTURE
+                                ),
                                 severity=config.get("severity", "warning"),
                                 message="Package is missing a CHANGELOG file",
                                 file_path=str(wheel_path),
@@ -130,7 +136,7 @@ class FileExistenceValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "FILE-000"),
                     rule_name=config.get("rule_name", "Unreadable wheel archive"),
-                    category=config.get("category", "files"),
+                    category=config.get("category", RuleCategory.FILE_STRUCTURE),
                     severity="critical",
                     message="Cannot read wheel file: invalid ZIP format",
                     file_path=str(wheel_path),
@@ -163,7 +169,7 @@ class FileExistenceValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "FILE-001"),
                     rule_name=config.get("rule_name", "Missing README File"),
-                    category=config.get("category", "files"),
+                    category=config.get("category", RuleCategory.FILE_STRUCTURE),
                     severity=config.get("severity", "error"),
                     message="Package is missing a README file",
                     file_path=str(dir_path),

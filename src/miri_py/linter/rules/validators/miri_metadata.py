@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import ValidationIssue
+from ..models import RuleCategory, ValidationIssue
 
 
 class MiriMetadataValidator:
@@ -150,7 +150,7 @@ class MiriMetadataValidator:
                         ValidationIssue(
                             rule_code=config.get("rule_code", "MIRI-001"),
                             rule_name=config.get("rule_name", "MIRI File Present"),
-                            category=config.get("category", "miri_metadata"),
+                            category=config.get("category", RuleCategory.MIRI_METADATA),
                             severity=config.get("severity", "error"),
                             message=f"Package is missing required MIRI file: {filename}",
                             file_path=str(wheel_path),
@@ -188,7 +188,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity=config.get("severity", "error"),
                     message=f"Package is missing required MIRI file: {filename}",
                     file_path=str(dir_path),
@@ -227,7 +227,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="warning",
                     message=f"Failed to validate {filename} content: {e}",
                     file_path=(
@@ -258,7 +258,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="warning",
                     message=f"Failed to validate {file_path.name} content: {e}",
                     file_path=str(file_path),
@@ -293,7 +293,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="error",
                     message=f"{filename} contains invalid JSON: {e}",
                     file_path=filename,
@@ -324,7 +324,7 @@ class MiriMetadataValidator:
                     ValidationIssue(
                         rule_code=config.get("rule_code", "MIRI-001"),
                         rule_name=config.get("rule_name", "MIRI Manifest Present"),
-                        category=config.get("category", "miri_metadata"),
+                        category=config.get("category", RuleCategory.MIRI_METADATA),
                         severity="warning",
                         message=f"sdk-manifest.json is missing required field: {field}",
                         file_path="sdk-manifest.json",
@@ -347,7 +347,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-002"),
                     rule_name=config.get("rule_name", "Usage Patterns Documented"),
-                    category=config.get("category", "miri_patterns"),
+                    category=config.get("category", RuleCategory.MIRI_PATTERNS),
                     severity="warning",
                     message='usage-patterns.json is missing "patterns" field',
                     file_path="usage-patterns.json",
@@ -372,7 +372,7 @@ class MiriMetadataValidator:
                     ValidationIssue(
                         rule_code=config.get("rule_code", "MIRI-004"),
                         rule_name=config.get("rule_name", "Migration Guide Available"),
-                        category=config.get("category", "miri_metadata"),
+                        category=config.get("category", RuleCategory.MIRI_METADATA),
                         severity="warning",
                         message=f"migration-guide.json is missing required field: {field}",
                         file_path="migration-guide.json",
