@@ -56,10 +56,35 @@ kind is indistinguishable from one where the kind never fired.
 | `package.first_reference` | Claude Code exposes no event for "a symbol was referenced". The nearest signal is an `Edit` whose content adds an import, which fires on any edit that happens to add one and misses every reference to an already-imported package. That is a different event. |
 | `integration.begin` | "New code is about to be written against a package" has no observable boundary in this host. It is inferable from a sequence of edits, and §3.1 excludes inference. |
 | `runtime.error` | Not yet implemented. The map's §3.4 read-order needs the failing surface named, which this binding does not yet extract from a traceback. |
-| `test.author` | Not yet implemented. Waits on the `patterns` derived view, so the trigger routes rather than inlining `usage-patterns.json` whole — which is the context tax §4.1 exists to prevent. |
 
-The first three are **host limitations**; the last two are **unfinished work**. The
-distinction matters: one will not change, the other will.
+`package.first_reference` and `integration.begin` are **host limitations** and will not
+change: the host has no event that means what the contract means. `dependency.add` and
+`runtime.error` are **unfinished work**. The distinction matters, because one of them is
+a backlog item and the other is an answer.
+
+`test.author` was on this list until the §3.7 `patterns` derived view existed; it is
+implemented now, and §5 item 3 cuts both ways — a kind that works must not go on
+claiming it does not.
+
+## 3a. `test.author`
+
+Fires **before** a test file is written against a package, and reports two things from
+task 3.6:
+
+- **Gated patterns**, naming the flag each asks for. MIRI-CONSUMER-020 permits running a
+  shipped pattern only after the consumer has emitted the flag and the pattern id and
+  received a decision naming that flag — so a finding that said only "this one is gated"
+  would give the caller nothing to decide with.
+- **Declared test doubles**, so a test uses one the package named rather than inventing
+  a shape the package never promised (MIRI-CONSUMER-041).
+
+Task 3.6's read-order is `test-patterns → api-index → patterns`; it never reads
+`lifecycle`. An agent writing tests against a deprecated package, or one whose successor
+sits in a foreign purl namespace, would therefore be told nothing by a consumer
+following 3.6 exactly. This is the **same shape** as the §3.3 gap we reported upstream,
+and the engine handles it the same way — reading 3.5 alongside the task's own steps,
+recorded in `LIFECYCLE_BLIND_TASKS` so the departure is visible rather than inherited.
+Both should revert the moment the Map gains the step.
 
 ## 4. How output reaches the agent
 

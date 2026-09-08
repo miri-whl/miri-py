@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from ..consume import BriefBuilder, ConsumptionBrief, TaskId
 from .events import AgentEvent, EventKind
 from .findings import Finding, FindingLevel, TriggerResponse, unsupported
@@ -40,17 +42,52 @@ UNSUPPORTED_KINDS: Final[dict[EventKind, str]] = {
         "not yet implemented; the map's 3.4 read-order needs the failing "
         "surface named, which this binding does not yet extract"
     ),
-    EventKind.TEST_AUTHOR: (
-        "not yet implemented; waits on the `patterns` derived view so the "
-        "trigger routes rather than inlining usage-patterns.json whole"
-    ),
 }
+
+# Map tasks whose read-order never reaches `lifecycle`, so a brief built
+# from them cannot see a deprecation, a foreign-namespace successor, or an
+# identity dispute.
+#
+# 3.3 was the first: its read-order omits `lifecycle` while its own
+# must-not block prohibits exactly the thing that omission hides. We
+# reported it upstream. 3.6 is the second and has the same shape — an
+# agent writing tests against a deprecated package is told nothing —
+# which is worth reporting as a pattern rather than a one-off.
+#
+# Both are handled the same way: read the task's own steps for what only
+# they can answer, and read 3.5 as well for the lifecycle facts. Revert
+# the moment the Map gains the step; recorded here so the departure is
+# visible rather than inherited.
+LIFECYCLE_BLIND_TASKS: Final[frozenset[TaskId]] = frozenset(
+    {TaskId.UPGRADING, TaskId.TESTING}
+)
 
 # What a silent trigger says. Deliberately uninformative about the
 # package: §4.1 forbids reading a trigger's absence as evidence of what
 # a package ships, so the reason describes the trigger's result and not
 # the package's contents.
 NOTHING_TO_REPORT: Final[str] = "no finding for this event"
+
+
+class _Reading(BaseModel):
+    """What the consumer established for one event.
+
+    Two briefs rather than one because some Map tasks cannot see the
+    lifecycle facts a trigger needs (see `LIFECYCLE_BLIND_TASKS`). For a
+    task that reads `lifecycle` itself, both fields are the same brief.
+
+    Attributes:
+        task: The brief for the event's own Map task — the only one that
+            can answer task-specific questions.
+        facts: The brief carrying the lifecycle facts. Deprecation, a
+            foreign-namespace successor and an identity dispute all come
+            from here regardless of which task fired.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    task: ConsumptionBrief = Field(default_factory=ConsumptionBrief)
+    facts: ConsumptionBrief = Field(default_factory=ConsumptionBrief)
 
 
 class TriggerEngine:
@@ -85,44 +122,49 @@ class TriggerEngine:
         if why is not None:
             return unsupported(event, why)
 
-        brief = self._read(event)
-        if brief is None:
+        reading = self._read(event)
+        if reading is None:
             return TriggerResponse.silent(NOTHING_TO_REPORT)
 
-        findings = self._findings(event, brief)
+        findings = self._findings(event, reading)
         if not findings:
             return TriggerResponse.silent(NOTHING_TO_REPORT)
         return TriggerResponse.reporting(findings)
 
-    def _read(self, event: AgentEvent) -> ConsumptionBrief | None:
+    def _read(self, event: AgentEvent) -> _Reading | None:
         """Run the map task this event makes actionable.
 
-        Both REQUIRED kinds read task **3.5**, including
-        `dependency.version_change`, whose map task is 3.3. That is a
-        deliberate departure and the reason is a finding we reported
-        upstream: the Map's 3.3 read-order never reads `lifecycle`, so a
-        consumer following it exactly can move onto a foreign-namespace
-        successor without being told — the facts live in 3.5, while 3.3's
-        own must-not block prohibits the very thing its read-order cannot
-        see. Every finding this engine raises comes from lifecycle, so
-        routing 3.3 through the 3.5 read-order is what makes the REQUIRED
-        trigger carry its weight. Revert this the moment the Map gains
-        the step; the departure is recorded here so it is visible rather
-        than inherited.
+        A task in `LIFECYCLE_BLIND_TASKS` is read twice: once for its own
+        steps, and once through 3.5 for the lifecycle facts its own
+        read-order cannot reach. Every other task answers both from one
+        brief.
 
         Args:
             event: The observable moment.
 
         Returns:
-            The brief, or None when the package could not be read at all.
+            The reading, or None when the package could not be read at
+            all.
         """
         package = event.subject.package
         if not package:
             return None
-        brief = self.builder.build(package, task=TaskId.SECURITY)
-        return None if brief.error else brief
 
-    def _findings(self, event: AgentEvent, brief: ConsumptionBrief) -> list[Finding]:
+        task = event.kind.task()
+        if task not in LIFECYCLE_BLIND_TASKS:
+            brief = self.builder.build(package, task=task)
+            return None if brief.error else _Reading(task=brief, facts=brief)
+
+        facts = self.builder.build(package, task=TaskId.SECURITY)
+        if facts.error:
+            return None
+        # The task's own steps answer what 3.5 cannot: for 3.6 that is
+        # the declared doubles and the gated patterns. 3.3 has no such
+        # findings today, so a failure there is not fatal to the answer.
+        own = self.builder.build(package, task=task)
+        return _Reading(task=own if not own.error else facts, facts=facts)
+
+    def _findings(self, event: AgentEvent, reading: _Reading) -> list[Finding]:
         """What in this brief bears on the action being taken.
 
         Silence by default lives here rather than in the renderer: an
@@ -135,12 +177,13 @@ class TriggerEngine:
 
         Args:
             event: The observable moment.
-            brief: What the consumer established.
+            reading: What the consumer established.
 
         Returns:
             The findings, most consequential first.
         """
         task = event.kind.task()
+        brief = reading.facts
         purl = brief.purl
         findings: list[Finding] = []
         facts = brief.lifecycle
@@ -208,6 +251,70 @@ class TriggerEngine:
                         "than describing the package"
                     ),
                     source="usage-patterns.json",
+                )
+            )
+
+        findings.extend(self._testing_findings(event, reading.task, purl))
+        return findings
+
+    @staticmethod
+    def _testing_findings(
+        event: AgentEvent, brief: ConsumptionBrief, purl: str
+    ) -> list[Finding]:
+        """What §3.6 establishes that bears on writing a test.
+
+        Only fires for `test.author`; every other kind reads a task that
+        never populates these fields, and reporting their emptiness would
+        be reading absence as evidence (§4.1).
+
+        Args:
+            event: The observable moment.
+            brief: The 3.6 brief.
+            purl: The package's derived purl.
+
+        Returns:
+            The findings.
+        """
+        if event.kind is not EventKind.TEST_AUTHOR:
+            return []
+
+        findings: list[Finding] = []
+        for pattern in brief.gated_test_patterns():
+            asks = " and ".join(
+                label
+                for label, wanted in (
+                    ("network", pattern.requires_network),
+                    ("credentials", pattern.requires_credentials),
+                )
+                if wanted
+            )
+            findings.append(
+                Finding(
+                    task=TaskId.TESTING,
+                    level=FindingLevel.SHOULD,
+                    purl=purl,
+                    summary=(
+                        f"shipped test pattern asks for {asks}; running it "
+                        "needs an explicit decision naming that flag"
+                    ),
+                    source="test-patterns.json",
+                    quote=pattern.identifier or pattern.name,
+                )
+            )
+
+        doubles = brief.supported_doubles()
+        if doubles:
+            findings.append(
+                Finding(
+                    task=TaskId.TESTING,
+                    level=FindingLevel.INFO,
+                    purl=purl,
+                    summary=(
+                        "the package declares the test doubles it supports; "
+                        "a test should use these rather than invent one"
+                    ),
+                    source="test-patterns.json",
+                    quote=", ".join(double.name for double in doubles),
                 )
             )
 

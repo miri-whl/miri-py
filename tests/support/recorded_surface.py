@@ -81,12 +81,23 @@ JSON_SUFFIX: Final[str] = ".json"
 
 
 class RecordedDocument(BaseModel):
-    """What the recording says one document request answers with."""
+    """What the recording says one document request answers with.
+
+    Attributes:
+        body: An authored body, carried inline. The vendored fixture pack
+            supplies real publisher bytes for the packages it covers, but
+            it cannot supply a case it does not contain — and it is owned
+            by `sync_fixtures.py`, which rmtree's it on every run, so a
+            case authored *into* it would not survive. Inline bodies keep
+            authored data in the recording, which is ours. Takes
+            precedence over `body_file`.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     outcome: str = Field(default="absent")
     body_file: str = Field(default="")
+    body: dict[str, Any] | None = Field(default=None)
     error_code: str = Field(default="")
     reason: str = Field(default="")
     why: str = Field(default="")
@@ -114,6 +125,12 @@ class Recording(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     variant: str = Field(default="")
+    # Which vendored metadata pack supplies publisher bytes. Defaults to
+    # the variant's own. An authored variant that only overrides one
+    # document borrows the rest rather than duplicating a package's real
+    # metadata into a recording, where it would drift from the pack on
+    # the next sync.
+    metadata_variant: str = Field(default="")
     package: str = Field(default="")
     distribution_name: str = Field(default="")
     version: str = Field(default="")
@@ -235,7 +252,11 @@ class RecordedSurface:
             package=package,
             purl=self.recording.purl,
             name=name,
-            document=self._body(recorded.body_file or name),
+            document=(
+                recorded.body
+                if recorded.body is not None
+                else self._body(recorded.body_file or name)
+            ),
             purl_mismatch=self.recording.purl_mismatch or None,
         )
 
@@ -554,7 +575,8 @@ class RecordedSurface:
             *package's* data, which a third-party surface would read from
             the same place, so it is not part of what §6 firewalls.
         """
-        path = METADATA_ROOT / self.recording.variant / filename
+        pack = self.recording.metadata_variant or self.recording.variant
+        path = METADATA_ROOT / pack / filename
         text = path.read_text(encoding="utf-8")
         return json.loads(text) if filename.endswith(JSON_SUFFIX) else text
 

@@ -214,3 +214,172 @@ class TestPublisherIndependentTriggers:
                 f"the engine consults {forbidden} when deciding to fire, "
                 "which hands the publisher the trigger"
             )
+
+
+class TestAuthorTrigger:
+    """`test.author` — §3.1's SHOULD kind for task 3.6."""
+
+    def _engine(self, variant: str):
+        """A trigger engine bound to one recorded variant.
+
+        Args:
+            variant: The recording to drive against.
+
+        Returns:
+            (engine, package name).
+        """
+        from miri_py.consume import BriefBuilder
+        from miri_py.integration.triggers import TriggerEngine
+        from tests.support.recorded_surface import RecordedSurface
+
+        surface = RecordedSurface(variant)
+        return TriggerEngine(builder=BriefBuilder(provider=surface)), (
+            surface.recording.package
+        )
+
+    def _respond(self, variant: str):
+        """Fire `test.author` against a variant.
+
+        Args:
+            variant: The recording to drive against.
+
+        Returns:
+            The §4 envelope, as a dict.
+        """
+        from miri_py.integration.events import (
+            AgentEvent,
+            EventKind,
+            EventPhase,
+            EventSubject,
+        )
+
+        engine, package = self._engine(variant)
+        event = AgentEvent(
+            kind=EventKind.TEST_AUTHOR,
+            phase=EventPhase.BEFORE,
+            subject=EventSubject(package=package),
+        )
+        return engine.respond(event).to_wire()
+
+    @pytest.mark.unit
+    def test_the_kind_is_no_longer_declared_unsupported(self) -> None:
+        """It was parked pending the §3.7 derived view, which now exists.
+
+        The other three unimplemented kinds are blocked on different
+        things and stay listed — two have no observable host boundary at
+        all, which is a permanent answer, not a backlog item.
+        """
+        from miri_py.integration.events import EventKind
+        from miri_py.integration.triggers import UNSUPPORTED_KINDS
+
+        assert EventKind.TEST_AUTHOR not in UNSUPPORTED_KINDS
+        assert EventKind.PACKAGE_FIRST_REFERENCE in UNSUPPORTED_KINDS
+        assert EventKind.INTEGRATION_BEGIN in UNSUPPORTED_KINDS
+        assert EventKind.RUNTIME_ERROR in UNSUPPORTED_KINDS
+
+    @pytest.mark.unit
+    @pytest.mark.conformance("MIRI-CONSUMER-020")
+    def test_a_gated_pattern_is_reported_with_what_it_asks_for(self) -> None:
+        """Naming the flag is the point: a bare "gated" cannot be decided on.
+
+        MIRI-CONSUMER-020 lets a pattern run only after the consumer has
+        emitted the flag and the pattern id and received a decision
+        naming that flag. A finding that says only "this one is gated"
+        gives the caller nothing to decide with.
+        """
+        payload = self._respond("gated-tests")
+        gated = [
+            finding
+            for finding in payload["findings"]
+            if "asks for" in finding["summary"]
+        ]
+
+        assert len(gated) == 2
+        summaries = " ".join(finding["summary"] for finding in gated)
+        assert "network" in summaries
+        assert "credentials" in summaries
+        assert {finding["quote"] for finding in gated} == {
+            "integration_live_translation",
+            "integration_authenticated_quota",
+        }
+
+    @pytest.mark.unit
+    def test_an_ungated_pattern_produces_no_finding(self) -> None:
+        """Reporting every pattern would make the trigger noise."""
+        payload = self._respond("gated-tests")
+
+        assert not any(
+            finding.get("quote") == "unit_greet_offline"
+            for finding in payload["findings"]
+        )
+
+    @pytest.mark.unit
+    @pytest.mark.conformance("MIRI-CONSUMER-041")
+    def test_declared_doubles_are_reported_so_none_is_invented(self) -> None:
+        """A double the package never named is a shape it never promised."""
+        payload = self._respond("gated-tests")
+        doubles = [
+            finding
+            for finding in payload["findings"]
+            if "test doubles" in finding["summary"]
+        ]
+
+        assert len(doubles) == 1
+        assert doubles[0]["level"] == "info"
+        assert "FakeGreeter" in doubles[0]["quote"]
+
+    @pytest.mark.unit
+    def test_a_package_with_nothing_to_flag_stays_silent(self) -> None:
+        """Silence is the common case and is meant to be.
+
+        The vendored `miri` pack declares no doubles and gates no
+        patterns, so a conforming trigger says nothing rather than
+        announcing itself.
+        """
+        payload = self._respond("miri")
+
+        assert payload["present"] is False
+        assert not payload.get("findings")
+
+    @pytest.mark.unit
+    def test_silence_never_claims_the_package_ships_nothing(self) -> None:
+        """§4.1 forbids reading a trigger's absence as evidence.
+
+        The reason describes the trigger's result, not the package's
+        contents, so a caller cannot turn "no finding" into "no gated
+        patterns".
+        """
+        payload = self._respond("miri")
+
+        assert "test" not in payload["reason"].lower()
+        assert "pattern" not in payload["reason"].lower()
+
+    @pytest.mark.unit
+    def test_the_lifecycle_findings_still_reach_a_test_author(self) -> None:
+        """Task 3.6's read-order never reads `lifecycle`.
+
+        Same shape as the 3.3 gap already reported upstream: an agent
+        writing tests against a deprecated package, or one whose
+        successor is in a foreign purl namespace, would be told nothing
+        by a consumer following 3.6 exactly. The engine reads 3.5 as well
+        for exactly this reason, and `LIFECYCLE_BLIND_TASKS` records why.
+        """
+        from miri_py.consume.brief import TASK_STEPS
+        from miri_py.consume.vocabulary import TaskId
+        from miri_py.integration.triggers import LIFECYCLE_BLIND_TASKS
+
+        reads = {
+            step.action.value for step in TASK_STEPS if step.task is TaskId.TESTING
+        }
+
+        assert "lifecycle" not in reads, (
+            "3.6 now reads lifecycle — drop TESTING from "
+            "LIFECYCLE_BLIND_TASKS and this departure with it"
+        )
+        assert TaskId.TESTING in LIFECYCLE_BLIND_TASKS
+
+        payload = self._respond("spoofed")
+        assert payload["present"] is True, (
+            "a package whose served document disputes its own identity "
+            "produced no finding for a test author"
+        )

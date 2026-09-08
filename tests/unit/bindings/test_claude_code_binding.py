@@ -375,3 +375,30 @@ class TestBindingDocument:
         # answer it — but the adapter declines to emit it, so the
         # document has to carry that too.
         assert EventKind.DEPENDENCY_ADD.value in document
+
+    @pytest.mark.unit
+    def test_no_supported_kind_is_still_listed_as_unsupported(self) -> None:
+        """§5 item 3 cuts both ways.
+
+        The check above catches a kind omitted without being stated. It
+        cannot catch the reverse — a kind the document still calls
+        unimplemented after it started working — and that is the drift
+        that actually happened: `test.author` sat in the "does not
+        support" table for a release after the §3.7 view it waited on
+        existed. A caller reading the document would have concluded the
+        trigger was dead.
+        """
+        from miri_py.integration import EventKind
+        from miri_py.integration.triggers import UNSUPPORTED_KINDS
+
+        document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
+        table = document.split("## 3. Kinds this binding does not support", 1)[1]
+        table = table.split("\n\n", 3)[2]
+
+        for kind in EventKind:
+            if kind in UNSUPPORTED_KINDS or kind is EventKind.DEPENDENCY_ADD:
+                continue
+            assert f"`{kind.value}`" not in table, (
+                f"{kind.value} is implemented but the document's "
+                "unsupported table still lists it"
+            )
