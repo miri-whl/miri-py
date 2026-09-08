@@ -354,6 +354,37 @@ class _Draft:
         """
         self.documents.append(state)
 
+    def record_step(self, outcome: StepOutcome) -> None:
+        """Note what one read-step of the task did.
+
+        Args:
+            outcome: The step's outcome, performed or skipped.
+        """
+        self.steps.append(outcome)
+
+    def record_test_patterns(
+        self, doubles: list[TestDouble], patterns: list[TestPattern]
+    ) -> None:
+        """Note the shipped test doubles and patterns.
+
+        Args:
+            doubles: The doubles the package declares it supports.
+            patterns: The patterns it ships, none of them run.
+        """
+        self.test_doubles = doubles
+        self.test_patterns = patterns
+
+    def gated_pattern_count(self) -> int:
+        """How many shipped patterns could not run without a decision.
+
+        Returns:
+            The count. Derived here rather than by the caller summing
+            over `test_patterns`: what makes a pattern gated is the
+            pattern's business, and a caller re-deciding it is a second
+            definition of "gated" waiting to disagree.
+        """
+        return sum(1 for pattern in self.test_patterns if pattern.requires_decision())
+
     def record_symbols(
         self, symbols: list[SymbolFinding], truncated: bool, cap: int, filtered: bool
     ) -> None:
@@ -465,7 +496,7 @@ class BriefBuilder:
         for spec in TASK_STEPS:
             if spec.task is not task:
                 continue
-            draft.steps.append(self._run_step(spec, draft, query))
+            draft.record_step(self._run_step(spec, draft, query))
         return draft.freeze()
 
     def _run_step(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
@@ -712,9 +743,10 @@ class BriefBuilder:
             return self._skip(spec, SkipReason.ABSENT)
         if isinstance(envelope, ErrorEnvelope):
             return self._skip(spec, SkipReason.ERROR)
-        draft.test_doubles = self._read_test_doubles(envelope)
-        draft.test_patterns = self._read_test_patterns(envelope)
-        gated = sum(1 for pattern in draft.test_patterns if pattern.requires_decision())
+        draft.record_test_patterns(
+            self._read_test_doubles(envelope), self._read_test_patterns(envelope)
+        )
+        gated = draft.gated_pattern_count()
         return self._performed(
             spec,
             RetrievalMode.WHOLE_DOCUMENT,
@@ -741,11 +773,11 @@ class BriefBuilder:
             )
             return self._skip(spec, SkipReason.ABSENT)
         if not isinstance(envelope, DocumentEnvelope):
-            draft.documents.append(
+            draft.record_document(
                 DocumentState(name="lifecycle.json", attribution=Attribution.UNREADABLE)
             )
             return self._skip(spec, SkipReason.ERROR)
-        draft.documents.append(
+        draft.record_document(
             DocumentState(name="lifecycle.json", attribution=Attribution.PACKAGE_CLAIMS)
         )
         draft.lifecycle = self._read_lifecycle(envelope, draft.purl)

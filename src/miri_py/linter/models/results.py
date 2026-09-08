@@ -71,6 +71,10 @@ class ValidationProfile(BaseModel):
 # bare list literal repeated in six copies of the same loop.
 ERROR_SEVERITIES: Final[frozenset[str]] = frozenset({"critical", "error"})
 
+# How a critical error announces itself inside a message string. Was a
+# bare literal in a comprehension at one call site.
+CRITICAL_MARKER: Final[str] = "CRITICAL"
+
 
 class ValidationResult(BaseModel):
     """Base validation result model."""
@@ -103,6 +107,42 @@ class ValidationResult(BaseModel):
     def add_suggestion(self, message: str) -> None:
         """Add an improvement suggestion."""
         self.suggestions.append(message)
+
+    def absorb(self, other: "ValidationResult") -> None:
+        """Fold another result's messages into this one.
+
+        Merging was done by three `extend` calls from outside — one per
+        collection — which is three chances to forget the third. It had
+        already happened: one merge site folds errors, warnings AND
+        suggestions, the other folds only errors and warnings, so a
+        sub-validator's suggestions were being dropped depending on which
+        merge ran.
+
+        Whether that omission was deliberate is not recoverable from the
+        code, so this method takes all three and the caller no longer
+        chooses. If a caller ever needs to merge selectively, that is a
+        named argument here rather than a partial copy of the loop.
+
+        Args:
+            other: The sub-validator's result to fold in.
+        """
+        self.errors.extend(other.errors)
+        self.warnings.extend(other.warnings)
+        self.suggestions.extend(other.suggestions)
+
+    def has_critical_errors(self) -> bool:
+        """Whether any recorded error is marked critical.
+
+        Was a comprehension over this object's `errors` written at the
+        call site, with "CRITICAL" as a bare literal inside it. The
+        marker is this type's business — a caller that spells it
+        differently gets a silently wrong answer, and nothing would say
+        so.
+
+        Returns:
+            True when at least one error carries the critical marker.
+        """
+        return any(CRITICAL_MARKER in message.upper() for message in self.errors)
 
     def record_issues(
         self, issues: Iterable[Any], *, invalidates_on_error: bool = True

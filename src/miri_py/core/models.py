@@ -235,6 +235,23 @@ class AppConfig(BaseSettings):
     )
 
 
+class MessageGroup(BaseModel):
+    """One severity's messages, ready for a report.
+
+    Attributes:
+        icon: Shared across renderers because it is the same in all of
+            them — a red circle means errors whether the output is a
+            terminal or markdown. Only the bullet and heading syntax
+            differ, which is the renderer's business.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str = Field(default="")
+    icon: str = Field(default="")
+    messages: list[str] = Field(default_factory=list)
+
+
 class LabelledMessages(BaseModel):
     """Validation messages tagged with the source that produced them."""
 

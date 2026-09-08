@@ -9,12 +9,17 @@ This module implements comprehensive changelog validation including:
 
 import re
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, Field
 
 from ...core.models import AppConfig
 from ..models.results import PackageInfo, ValidationResult
 from .base import BaseValidator
+
+# The score a changelog must reach to be considered valid. Was a bare
+# 50.0 in the expression it gates.
+MINIMUM_VALID_SCORE: Final[float] = 50.0
 
 
 class ChangelogFile(BaseModel):
@@ -611,8 +616,7 @@ class ChangelogValidator(BaseValidator):
 
             # Merge format validation results
             result.version_entries = format_result.version_entries
-            result.errors.extend(format_result.errors)
-            result.warnings.extend(format_result.warnings)
+            result.absorb(format_result)
             result.score = min(result.score, format_result.score)
 
             # 3. Assess content quality
@@ -633,9 +637,7 @@ class ChangelogValidator(BaseValidator):
         consistency_result = self.version_validator.validate_consistency(versions)
 
         result.version_consistency_score = consistency_result.version_consistency_score
-        result.errors.extend(consistency_result.errors)
-        result.warnings.extend(consistency_result.warnings)
-        result.suggestions.extend(consistency_result.suggestions)
+        result.absorb(consistency_result)
 
         # Adjust overall score based on version consistency
         if result.version_consistency_score < 100:
@@ -646,8 +648,7 @@ class ChangelogValidator(BaseValidator):
 
         # Final validation status
         result.is_valid = (
-            result.score >= 50.0
-            and len([e for e in result.errors if "CRITICAL" in e.upper()]) == 0
+            result.score >= MINIMUM_VALID_SCORE and not result.has_critical_errors()
         )
 
         return result

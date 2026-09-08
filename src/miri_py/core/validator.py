@@ -692,22 +692,9 @@ validation_level = "standard"
         lines.append(f"Level: {result.compliance_level.upper()}")
         lines.append("")
 
-        if result.errors:
-            lines.append("🔴 ERRORS:")
-            for error in result.errors:
-                lines.append(f"  • {error}")
-            lines.append("")
-
-        if result.warnings:
-            lines.append("🟡 WARNINGS:")
-            for warning in result.warnings:
-                lines.append(f"  • {warning}")
-            lines.append("")
-
-        if result.suggestions:
-            lines.append("💡 SUGGESTIONS:")
-            for suggestion in result.suggestions:
-                lines.append(f"  • {suggestion}")
+        for group in result.message_groups():
+            lines.append(f"{group.icon} {group.label.upper()}:")
+            lines.extend(f"  • {message}" for message in group.messages)
             lines.append("")
 
         # Add auto-fix suggestions
@@ -735,25 +722,10 @@ validation_level = "standard"
         lines.append(f"**Compliance Level:** {result.compliance_level.upper()}")
         lines.append("")
 
-        if result.errors:
-            lines.append("## 🔴 Errors")
+        for group in result.message_groups():
+            lines.append(f"## {group.icon} {group.label}")
             lines.append("")
-            for error in result.errors:
-                lines.append(f"- {error}")
-            lines.append("")
-
-        if result.warnings:
-            lines.append("## 🟡 Warnings")
-            lines.append("")
-            for warning in result.warnings:
-                lines.append(f"- {warning}")
-            lines.append("")
-
-        if result.suggestions:
-            lines.append("## 💡 Suggestions")
-            lines.append("")
-            for suggestion in result.suggestions:
-                lines.append(f"- {suggestion}")
+            lines.extend(f"- {message}" for message in group.messages)
             lines.append("")
 
         return "\n".join(lines)

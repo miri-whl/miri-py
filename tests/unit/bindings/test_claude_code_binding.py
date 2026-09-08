@@ -314,3 +314,64 @@ class TestHostContract:
 
         monkeypatch.setattr(adapter.subprocess, "run", _boom)
         assert adapter._ask({"kind": "dependency.version_change"}) is None
+
+
+class TestBindingDocument:
+    """§5 — what the binding publishes must match what it does.
+
+    A binding document is a conformance artifact, not a README: §6.1
+    requires the manifest list be published "rather than left to be
+    inferred", and §5 item 3 requires unsupported kinds be stated. Prose
+    that drifts from the code is worse than no prose, because a reader
+    checks the document and stops.
+    """
+
+    @pytest.mark.unit
+    def test_it_specifies_all_five_required_items(self) -> None:
+        """The five §5 items, each present as a numbered section."""
+        document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
+
+        for heading in (
+            "## 1. The host",
+            "## 2. Kind mapping",
+            "## 3. Kinds this binding does not support",
+            "## 4. How output reaches the agent",
+            "## 5. How a user turns it off",
+        ):
+            assert heading in document, f"§5 requires {heading!r}"
+
+    @pytest.mark.unit
+    def test_the_published_manifest_list_matches_the_code(
+        self, manifests: ModuleType
+    ) -> None:
+        """§6.1 — an unpublished manifest is a trigger that never fires.
+
+        A list that drifts is the same defect one step removed: the
+        reader believes a file is watched and it is not.
+        """
+        document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
+
+        for name in manifests.DEPENDENCY_MANIFESTS:
+            assert name in document, f"{name} is watched but not published"
+        assert manifests.REQUIREMENTS_PATTERN.pattern in document
+
+    @pytest.mark.unit
+    def test_every_unsupported_kind_is_stated(self) -> None:
+        """§5 item 3 — the one to insist on.
+
+        Silently omitting a kind is indistinguishable from one that never
+        fired, which is the *cannot tell working from unused* failure the
+        contract exists to close, reproduced one level down.
+        """
+        from miri_py.integration import EventKind
+        from miri_py.integration.triggers import UNSUPPORTED_KINDS
+
+        document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
+
+        for kind in UNSUPPORTED_KINDS:
+            assert kind.value in document, f"{kind.value} is omitted but not stated"
+
+        # dependency.add is not in UNSUPPORTED_KINDS — the engine would
+        # answer it — but the adapter declines to emit it, so the
+        # document has to carry that too.
+        assert EventKind.DEPENDENCY_ADD.value in document
