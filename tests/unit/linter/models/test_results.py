@@ -9,10 +9,10 @@ from pydantic import ValidationError
 
 from miri_py.linter.models.results import (
     APICoverageResult,
-    BestPracticesResult,
-    CodeQualityMetrics,
     BanditIssue,
     BanditSeverity,
+    BestPracticesResult,
+    CodeQualityMetrics,
     ComplianceLevel,
     ExternalToolsResult,
     LinterReport,

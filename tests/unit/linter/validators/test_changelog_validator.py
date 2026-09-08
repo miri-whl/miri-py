@@ -1,9 +1,6 @@
 """Unit tests for changelog validator."""
 
 from pathlib import Path
-from unittest.mock import Mock
-
-import pytest
 
 from miri_py.core.models import AppConfig, PackageInfo
 from miri_py.linter.validators.changelog_validator import (

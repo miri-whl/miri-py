@@ -296,8 +296,8 @@ description = "A test package"
                 result = generator.generate_all_metadata()
 
                 # All operations should fail but return False
-                assert result["sdk-manifest.json"] == False
-                assert result["usage-patterns.json"] == False
+                assert result["sdk-manifest.json"] is False
+                assert result["usage-patterns.json"] is False
 
 
 class TestPackageDirectoryResolution:

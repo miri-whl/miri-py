@@ -61,6 +61,7 @@ class TestLinterConfig:
             result = config.get_scoring_method()
 
             mock_create.assert_called_once_with("weighted_linear", weight=0.9)
+            assert result is mock_create.return_value
 
     def test_get_scoring_method_preset_fallback(self):
         """Test getting scoring method with preset fallback."""
@@ -72,6 +73,7 @@ class TestLinterConfig:
             result = config.get_scoring_method()
 
             mock_preset.assert_called_once_with("package_quality_balanced")
+            assert result is mock_preset.return_value
 
     def test_get_scoring_method_method_fallback(self):
         """Test getting scoring method when preset fails."""
@@ -88,6 +90,9 @@ class TestLinterConfig:
 
             mock_preset.assert_called_once_with("unknown_method")
             mock_method.assert_called_once_with("unknown_method")
+            # Both being called is not the contract — the fallback
+            # having actually supplied the answer is.
+            assert result is mock_method.return_value
 
     def test_get_available_scoring_methods(self):
         """Test getting available scoring methods."""

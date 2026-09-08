@@ -8,12 +8,10 @@ This module tests the comprehensive PEP 427 validation including:
 
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from miri_py.linter.rules.models import ValidationIssue
 from miri_py.linter.rules.validators.wheel_structure import WheelStructureValidator
 
 

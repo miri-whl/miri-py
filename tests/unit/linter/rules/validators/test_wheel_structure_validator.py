@@ -2,7 +2,7 @@
 
 import zipfile
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -20,7 +20,7 @@ class TestWheelStructureValidator:
         return WheelStructureValidator()
 
     @pytest.fixture
-    def config_zip_integrity(self) -> Dict[str, Any]:
+    def config_zip_integrity(self) -> dict[str, Any]:
         """Configuration for ZIP integrity check."""
         return {
             "check_type": "zip_integrity",
@@ -31,7 +31,7 @@ class TestWheelStructureValidator:
         }
 
     @pytest.fixture
-    def config_dist_info(self) -> Dict[str, Any]:
+    def config_dist_info(self) -> dict[str, Any]:
         """Configuration for dist-info directory check."""
         return {
             "check_type": "dist_info_directory",
@@ -42,7 +42,7 @@ class TestWheelStructureValidator:
         }
 
     @pytest.fixture
-    def config_python_code(self) -> Dict[str, Any]:
+    def config_python_code(self) -> dict[str, Any]:
         """Configuration for Python code presence check."""
         return {
             "check_type": "python_code_present",
@@ -53,7 +53,7 @@ class TestWheelStructureValidator:
         }
 
     @pytest.fixture
-    def config_file_size(self) -> Dict[str, Any]:
+    def config_file_size(self) -> dict[str, Any]:
         """Configuration for file size check."""
         return {
             "check_type": "file_size",
@@ -73,7 +73,7 @@ class TestWheelStructureValidator:
         return wheel_file
 
     def test_validate_non_wheel_file(
-        self, validator: WheelStructureValidator, config_zip_integrity: Dict[str, Any]
+        self, validator: WheelStructureValidator, config_zip_integrity: dict[str, Any]
     ) -> None:
         """Test validation skips non-wheel files."""
         non_wheel_path = Path("test.txt")
@@ -88,7 +88,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: Dict[str, Any],
+        config_zip_integrity: dict[str, Any],
     ) -> None:
         """Test ZIP integrity check with valid wheel."""
         # Mock successful ZIP file opening
@@ -110,7 +110,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: Dict[str, Any],
+        config_zip_integrity: dict[str, Any],
     ) -> None:
         """Test ZIP integrity check with empty wheel."""
         # Mock empty ZIP file
@@ -132,7 +132,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: Dict[str, Any],
+        config_zip_integrity: dict[str, Any],
     ) -> None:
         """Test ZIP integrity check with corrupted wheel."""
         # Mock BadZipFile exception
@@ -152,7 +152,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_dist_info: Dict[str, Any],
+        config_dist_info: dict[str, Any],
     ) -> None:
         """Test dist-info directory check with present directory."""
         # Mock ZIP with dist-info directory
@@ -175,7 +175,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_dist_info: Dict[str, Any],
+        config_dist_info: dict[str, Any],
     ) -> None:
         """Test dist-info directory check with missing directory."""
         # Mock ZIP without dist-info directory
@@ -197,7 +197,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_python_code: Dict[str, Any],
+        config_python_code: dict[str, Any],
     ) -> None:
         """Test Python code presence check with Python files."""
         # Mock ZIP with Python files
@@ -220,7 +220,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_python_code: Dict[str, Any],
+        config_python_code: dict[str, Any],
     ) -> None:
         """Test Python code presence check without Python files."""
         # Mock ZIP without Python files (data-only package)
@@ -244,7 +244,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: Dict[str, Any],
+        config_file_size: dict[str, Any],
     ) -> None:
         """Test file size check with normal sized file."""
         # Create a small file (1MB)
@@ -260,7 +260,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: Dict[str, Any],
+        config_file_size: dict[str, Any],
     ) -> None:
         """Test file size check with large file (warning threshold)."""
         # Create a large file (60MB)
@@ -279,7 +279,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: Dict[str, Any],
+        config_file_size: dict[str, Any],
     ) -> None:
         """Test file size check with very large file (error threshold)."""
         # Create a very large file (150MB)
@@ -316,7 +316,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_file_size: Dict[str, Any],
+        config_file_size: dict[str, Any],
     ) -> None:
         """Test that ValidationIssue objects have correct structure."""
         # Create a large file to trigger validation issue

@@ -354,8 +354,13 @@ class TestMiriValidatorAdvanced:
             assert hasattr(self.validator, method_name)
             assert callable(getattr(self.validator, method_name))
 
-    def test_console_report_generation(self):
-        """Test console report generation."""
+    def test_console_report_generation(self, tmp_path):
+        """The report carries the result's messages, not just its shape.
+
+        This built a ValidationResult and then asserted only that the
+        method exists — the result was never passed to anything, so the
+        report could have rendered empty and the test would still pass.
+        """
         result = ValidationResult(
             is_compliant=True,
             compliance_level="full",
@@ -364,9 +369,14 @@ class TestMiriValidatorAdvanced:
             suggestions=["Test suggestion"],
         )
 
-        # Test method exists and is callable
-        assert hasattr(self.validator, "_generate_console_report")
-        assert callable(self.validator._generate_console_report)
+        # A real directory: the report re-derives auto-fix suggestions,
+        # so it reaches the filesystem for the project it describes.
+        report = self.validator._generate_console_report(result, tmp_path)
+
+        assert "Test warning" in report
+        assert "Test suggestion" in report
+        assert "Level: FULL" in report
+        assert "PASS" in report
 
     def test_markdown_report_generation(self):
         """Test markdown report generation."""

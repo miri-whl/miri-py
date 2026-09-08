@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -81,7 +81,7 @@ class TestProfileLoader:
         return ProfileLoader(registry)
 
     @pytest.fixture
-    def sample_profile_data(self) -> Dict[str, Any]:
+    def sample_profile_data(self) -> dict[str, Any]:
         """Create sample profile data."""
         return {
             "name": "Test Profile",
@@ -94,7 +94,7 @@ class TestProfileLoader:
         }
 
     @pytest.fixture
-    def sample_new_format_profile_data(self) -> Dict[str, Any]:
+    def sample_new_format_profile_data(self) -> dict[str, Any]:
         """Create sample profile data in new format."""
         return {
             "metadata": {
@@ -111,7 +111,7 @@ class TestProfileLoader:
         }
 
     def test_load_profile_from_file_old_format(
-        self, loader: ProfileLoader, tmp_path: Path, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, tmp_path: Path, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test loading profile from file in old format."""
         profile_file = tmp_path / "test_profile.json"
@@ -133,7 +133,7 @@ class TestProfileLoader:
         self,
         loader: ProfileLoader,
         tmp_path: Path,
-        sample_new_format_profile_data: Dict[str, Any],
+        sample_new_format_profile_data: dict[str, Any],
     ) -> None:
         """Test loading profile from file in new format."""
         profile_file = tmp_path / "test_profile.json"
@@ -182,7 +182,7 @@ class TestProfileLoader:
         mock_load_file: Mock,
         mock_glob: Mock,
         loader: ProfileLoader,
-        sample_profile_data: Dict[str, Any],
+        sample_profile_data: dict[str, Any],
     ) -> None:
         """Test successful loading of built-in profiles."""
         # Mock file discovery
@@ -226,7 +226,7 @@ class TestProfileLoader:
         assert len(loader.profiles) == 1  # Only successful profile
 
     def test_get_profile_existing(
-        self, loader: ProfileLoader, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test retrieving an existing profile."""
         profile = ValidationProfile(**sample_profile_data)
@@ -241,7 +241,7 @@ class TestProfileLoader:
         assert retrieved_profile is None
 
     def test_get_rules_for_profile_success(
-        self, loader: ProfileLoader, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test getting rules for a valid profile."""
         profile = ValidationProfile(**sample_profile_data)
@@ -260,7 +260,7 @@ class TestProfileLoader:
             loader.get_rules_for_profile("Nonexistent Profile", "wheel")
 
     def test_get_rules_for_profile_wrong_package_type(
-        self, loader: ProfileLoader, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test getting rules for profile with wrong package type."""
         profile = ValidationProfile(**sample_profile_data)
@@ -371,7 +371,7 @@ class TestProfileLoader:
         assert profile.name in loader.profiles
 
     def test_get_available_profiles_all(
-        self, loader: ProfileLoader, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test getting all available profiles."""
         profile1 = ValidationProfile(**sample_profile_data)
@@ -388,7 +388,7 @@ class TestProfileLoader:
         assert profile2.name in available
 
     def test_get_available_profiles_filtered_by_package_type(
-        self, loader: ProfileLoader, sample_profile_data: Dict[str, Any]
+        self, loader: ProfileLoader, sample_profile_data: dict[str, Any]
     ) -> None:
         """Test getting profiles filtered by package type."""
         # Profile that applies to wheel

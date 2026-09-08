@@ -204,9 +204,9 @@ class TestPublisherIndependentTriggers:
         it true, so a future version that starts consulting shipped
         fields to decide firing fails here.
         """
-        from miri_py.integration import triggers
-
         from pathlib import Path
+
+        from miri_py.integration import triggers
 
         source = Path(triggers.__file__).read_text(encoding="utf-8")
         for forbidden in ("agent_integration", "always_notify", "notify_on"):

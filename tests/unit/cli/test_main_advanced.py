@@ -5,8 +5,6 @@ Comprehensive tests for CLI main functionality to boost coverage
 beyond the basic tests already in test_miri_main.py.
 """
 
-from unittest.mock import patch
-
 from click.testing import CliRunner
 
 from miri_py.cli.main import miri

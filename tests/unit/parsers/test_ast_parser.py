@@ -391,7 +391,7 @@ class Class2:
             assert len(files) >= 2  # At least module1.py and module2.py
 
             # Check that we have analysis results for each file
-            for filename, result in files.items():
+            for _filename, result in files.items():
                 assert isinstance(result, dict)
                 assert "functions" in result or "classes" in result
 

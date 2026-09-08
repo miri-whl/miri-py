@@ -69,6 +69,26 @@ class ValidationProfile(BaseModel):
 
 # Severities that make an issue an error rather than a warning. Was a
 # bare list literal repeated in six copies of the same loop.
+# Weight of each validation layer in the pre-penalty base score. They
+# sum to 1.0, which `test_layer_weights_sum_to_one` holds them to — a set
+# that does not is not a weighted mean, and the resulting "score out of
+# 100" would silently stop being one.
+LAYER_WEIGHT_STANDARD_WHL: Final[float] = 0.15
+LAYER_WEIGHT_EXTERNAL_TOOLS: Final[float] = 0.15
+LAYER_WEIGHT_MIRI_COMPLIANCE: Final[float] = 0.25
+LAYER_WEIGHT_QUALITY: Final[float] = 0.20
+LAYER_WEIGHT_BEST_PRACTICES: Final[float] = 0.15
+LAYER_WEIGHT_CHANGELOG: Final[float] = 0.10
+
+LAYER_WEIGHTS: Final[tuple[float, ...]] = (
+    LAYER_WEIGHT_STANDARD_WHL,
+    LAYER_WEIGHT_EXTERNAL_TOOLS,
+    LAYER_WEIGHT_MIRI_COMPLIANCE,
+    LAYER_WEIGHT_QUALITY,
+    LAYER_WEIGHT_BEST_PRACTICES,
+    LAYER_WEIGHT_CHANGELOG,
+)
+
 ERROR_SEVERITIES: Final[frozenset[str]] = frozenset({"critical", "error"})
 
 # How a critical error announces itself inside a message string. Was a
@@ -616,18 +636,30 @@ class LinterReport(BaseModel):
         # Convert violations to the new format
         violations = self._convert_to_violation_count()
 
-        # Calculate base weighted score from layer performance (6 layers)
-        base_score = (
-            self.standard_whl_result.score * 0.15
-            + self.external_tools_result.score * 0.15
-            + self.miri_compliance_result.score * 0.25
-            + self.quality_assessment_result.score * 0.20
-            + self.best_practices_result.score * 0.15
-            + self.changelog_result.score * 0.10
-        )
-
         # Calculate final score using the selected method
-        return scorer.calculate_score(violations, base_score)
+        return scorer.calculate_score(violations, self.base_score())
+
+    def base_score(self) -> float:
+        """The weighted mean of the six layer scores, before penalties.
+
+        The weights were inline literals here, and a test restated them
+        with the pre-changelog five-layer set — 0.20/0.20/0.30/0.20/0.10
+        — which had been wrong since the changelog layer landed. It
+        never surfaced because that test guarded on a wheel fixture that
+        does not exist and so had never run. One copy, named, is what
+        stops the next such drift.
+
+        Returns:
+            The base score, 0-100.
+        """
+        return (
+            self.standard_whl_result.score * LAYER_WEIGHT_STANDARD_WHL
+            + self.external_tools_result.score * LAYER_WEIGHT_EXTERNAL_TOOLS
+            + self.miri_compliance_result.score * LAYER_WEIGHT_MIRI_COMPLIANCE
+            + self.quality_assessment_result.score * LAYER_WEIGHT_QUALITY
+            + self.best_practices_result.score * LAYER_WEIGHT_BEST_PRACTICES
+            + self.changelog_result.score * LAYER_WEIGHT_CHANGELOG
+        )
 
     def _convert_to_violation_count(self) -> "ViolationCount":
         """Convert current violation data to ViolationCount format.

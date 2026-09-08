@@ -220,7 +220,7 @@ version = "1.0.0"
         # Calculate score
         score = validator._calculate_standard_whl_score(result)
 
-        assert isinstance(score, (int, float))
+        assert isinstance(score, int | float)
         assert 0 <= score <= 100
 
     def test_logging_integration(

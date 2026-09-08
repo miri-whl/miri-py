@@ -1,7 +1,6 @@
 """Simplified tests for changelog validation functionality that work with the actual implementation."""
 
 from pathlib import Path
-from unittest.mock import Mock, patch
 
 import pytest
 

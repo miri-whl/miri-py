@@ -231,29 +231,6 @@ enabled = true
         assert "$schema" in result
 
     # Comprehensive validation tests
-    def test_validator_validate_project_comprehensive(self):
-        """Test validator validate_project with comprehensive mocking."""
-        validator = MiriValidator()
-
-        with (
-            patch.object(
-                validator,
-                "_find_package_directory",
-                return_value=self.project_path / "src" / "my_package",
-            ),
-            patch.object(validator, "_has_miri_config", return_value=True),
-            patch.object(validator, "_validate_structure", return_value=([], [])),
-            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
-            patch.object(validator, "_validate_examples", return_value=([], [])),
-            patch.object(
-                validator, "_validate_pyproject_config", return_value=([], [])
-            ),
-        ):
-            result = validator.validate_project(self.project_path)
-
-            assert hasattr(result, "is_compliant")
-            assert hasattr(result, "compliance_level")
-
     def test_validator_validate_structure_with_directories(self):
         """Test validator _validate_structure with various directories."""
         validator = MiriValidator()
@@ -375,11 +352,22 @@ Repository = "https://github.com/example/package"
         ):
             result = validator.validate_project(self.project_path)
 
-            assert hasattr(result, "is_compliant")
-            assert hasattr(result, "compliance_level")
-            assert hasattr(result, "errors")
-            assert hasattr(result, "warnings")
-            assert hasattr(result, "suggestions")
+            # `hasattr` on a declared Pydantic field is always true, so
+            # the previous form asserted nothing. With every sub-check
+            # stubbed to report no problems, the verdict is knowable:
+            # compliant, and all three message lists empty.
+            assert result.is_compliant is True
+            assert result.compliance_level in {
+                "full",
+                "enhanced",
+                "partial",
+                "basic",
+                "minimal",
+                "none",
+            }
+            assert result.errors == []
+            assert result.warnings == []
+            assert result.suggestions == []
 
     def test_generator_should_skip_various_files(self, tmp_path):
         """Test generator _should_skip_file with various file types."""

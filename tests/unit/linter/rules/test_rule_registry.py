@@ -1,7 +1,5 @@
 """Unit tests for rule registry functionality."""
 
-from typing import List
-
 import pytest
 
 from miri_py.linter.rules.models import Rule
@@ -17,7 +15,7 @@ class TestRuleRegistry:
         return RuleRegistry()
 
     @pytest.fixture
-    def sample_rules(self) -> List[Rule]:
+    def sample_rules(self) -> list[Rule]:
         """Create sample rules for testing."""
         return [
             Rule(
@@ -68,7 +66,7 @@ class TestRuleRegistry:
         ]
 
     def test_register_rule_success(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test successful rule registration."""
         rule = sample_rules[0]
@@ -81,7 +79,7 @@ class TestRuleRegistry:
         assert retrieved_rule.name == rule.name
 
     def test_register_rule_duplicate_code(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test handling of duplicate rule codes."""
         rule = sample_rules[0]
@@ -94,7 +92,7 @@ class TestRuleRegistry:
             registry.register_rule(rule)
 
     def test_get_rule_existing(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test retrieving an existing rule."""
         rule = sample_rules[0]
@@ -109,7 +107,7 @@ class TestRuleRegistry:
         assert retrieved_rule is None
 
     def test_get_all_rules(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test retrieving all rules."""
         # Register multiple rules
@@ -125,7 +123,7 @@ class TestRuleRegistry:
         assert rule_codes == expected_codes
 
     def test_get_enabled_rules(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test retrieving only enabled rules."""
         # Register all rules (including disabled one)
@@ -142,7 +140,7 @@ class TestRuleRegistry:
         assert "TEST-003" not in enabled_codes  # Disabled
 
     def test_filter_rules_by_categories(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering rules by categories."""
         for rule in sample_rules:
@@ -160,7 +158,7 @@ class TestRuleRegistry:
         assert codes == {"TEST-001", "TEST-002"}
 
     def test_filter_rules_by_severities(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering rules by severities."""
         for rule in sample_rules:
@@ -176,7 +174,7 @@ class TestRuleRegistry:
         assert len(multi_rules) == 2
 
     def test_filter_rules_by_applies_to(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering rules by package types."""
         for rule in sample_rules:
@@ -195,7 +193,7 @@ class TestRuleRegistry:
         assert len(source_rules) == 2  # TEST-002 and TEST-003 apply to source
 
     def test_filter_rules_by_tags(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering rules by tags."""
         for rule in sample_rules:
@@ -211,7 +209,7 @@ class TestRuleRegistry:
         assert file_rules[0].code == "TEST-001"
 
     def test_filter_rules_enabled_only(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering with enabled_only parameter."""
         for rule in sample_rules:
@@ -226,7 +224,7 @@ class TestRuleRegistry:
         assert len(all_rules) == 3
 
     def test_filter_rules_multiple_criteria(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering with multiple criteria combined."""
         for rule in sample_rules:
@@ -241,7 +239,7 @@ class TestRuleRegistry:
         assert filtered_rules[0].code == "TEST-001"
 
     def test_filter_rules_no_matches(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test filtering with criteria that match no rules."""
         for rule in sample_rules:
@@ -251,7 +249,7 @@ class TestRuleRegistry:
         no_matches = registry.filter_rules(categories=["nonexistent"])
         assert len(no_matches) == 0
 
-    def test_rule_count(self, registry: RuleRegistry, sample_rules: List[Rule]) -> None:
+    def test_rule_count(self, registry: RuleRegistry, sample_rules: list[Rule]) -> None:
         """Test rule count tracking."""
         assert registry.get_rule_count() == 0
 
@@ -261,7 +259,7 @@ class TestRuleRegistry:
             assert registry.get_rule_count() == i + 1
 
     def test_clear_registry(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test clearing the registry."""
         # Register rules
@@ -278,7 +276,7 @@ class TestRuleRegistry:
         assert registry.get_rule("TEST-001") is None
 
     def test_update_rule(
-        self, registry: RuleRegistry, sample_rules: List[Rule]
+        self, registry: RuleRegistry, sample_rules: list[Rule]
     ) -> None:
         """Test updating an existing rule."""
         rule = sample_rules[0]

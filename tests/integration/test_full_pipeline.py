@@ -421,7 +421,7 @@ def helper_function(value: Any) -> str:
             found_classes = []
             found_functions = []
 
-            for filename, analysis in files.items():
+            for _filename, analysis in files.items():
                 found_classes.extend(analysis.get("classes", {}).keys())
                 found_functions.extend(analysis.get("functions", {}).keys())
 
@@ -449,7 +449,7 @@ def helper_function(value: Any) -> str:
             # Create a combined API index from all files
             combined_api = {"classes": {}, "functions": {}, "constants": {}}
 
-            for filename, analysis in files.items():
+            for _filename, analysis in files.items():
                 combined_api["classes"].update(analysis.get("classes", {}))
                 combined_api["functions"].update(analysis.get("functions", {}))
                 combined_api["constants"].update(analysis.get("constants", {}))

@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -20,7 +20,7 @@ class TestMiriMetadataValidator:
         return MiriMetadataValidator()
 
     @pytest.fixture
-    def config_manifest(self) -> Dict[str, Any]:
+    def config_manifest(self) -> dict[str, Any]:
         """Configuration for manifest check."""
         return {
             "check_type": "manifest_exists",
@@ -32,7 +32,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def config_patterns(self) -> Dict[str, Any]:
+    def config_patterns(self) -> dict[str, Any]:
         """Configuration for patterns check."""
         return {
             "check_type": "patterns_exists",
@@ -44,7 +44,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def config_migration(self) -> Dict[str, Any]:
+    def config_migration(self) -> dict[str, Any]:
         """Configuration for migration guide check."""
         return {
             "check_type": "migration_guide_exists",
@@ -57,7 +57,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def sample_manifest_data(self) -> Dict[str, Any]:
+    def sample_manifest_data(self) -> dict[str, Any]:
         """Sample MIRI manifest data."""
         return {
             "name": "test-package",
@@ -70,7 +70,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def sample_patterns_data(self) -> Dict[str, Any]:
+    def sample_patterns_data(self) -> dict[str, Any]:
         """Sample usage patterns data."""
         return {
             "patterns": [
@@ -112,8 +112,8 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
-        sample_manifest_data: Dict[str, Any],
+        config_manifest: dict[str, Any],
+        sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in wheel."""
         # Mock ZIP with manifest file
@@ -137,7 +137,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest missing in wheel."""
         # Mock ZIP without manifest file
@@ -161,8 +161,8 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
-        sample_manifest_data: Dict[str, Any],
+        config_manifest: dict[str, Any],
+        sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in directory."""
         # Create manifest file in directory
@@ -178,7 +178,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest missing in directory."""
         package_info = {"name": "test", "version": "1.0.0"}
@@ -193,7 +193,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check for major version 2.0+."""
         package_info = {"name": "test", "version": "2.1.0"}  # Major version 2
@@ -207,7 +207,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check for version < 2.0."""
         package_info = {"name": "test", "version": "1.5.0"}  # Major version 1
@@ -219,7 +219,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check with invalid version format."""
         package_info = {"name": "test", "version": "invalid.version"}
@@ -234,7 +234,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest validation with invalid JSON."""
         # Mock ZIP with invalid JSON manifest
@@ -256,7 +256,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest validation with missing required fields."""
         # Mock ZIP with incomplete manifest
@@ -277,7 +277,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_patterns: Dict[str, Any],
+        config_patterns: dict[str, Any],
     ) -> None:
         """Test patterns validation with missing patterns field."""
         # Create patterns file without patterns field
@@ -296,7 +296,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide validation with missing required fields."""
         # Create migration guide without required fields
@@ -317,7 +317,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test validation handling file read errors."""
         # Mock ZIP file read error
@@ -337,7 +337,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test that ValidationIssue objects have correct structure."""
         package_info = {"name": "test", "version": "1.0.0"}

@@ -5,12 +5,8 @@ Unit tests for the new unified CLI commands.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.commands.analyze_cmd import analyze_code
-from miri_py.cli.commands.doctor_cmd import doctor
-from miri_py.cli.commands.version_cmd import version
 from miri_py.cli.main import miri
 
 
@@ -36,9 +32,9 @@ class TestUnifiedCLICommands:
         assert result.exit_code == 0
         lines = result.output.strip().splitlines()
         assert len(lines) == 1
-        name, version = lines[0].split(" ")
+        name, version_text = lines[0].split(" ")
         assert name == "miri"
-        assert version[0].isdigit()
+        assert version_text[0].isdigit()
 
     def test_version_command(self):
         """Test version command basic functionality."""

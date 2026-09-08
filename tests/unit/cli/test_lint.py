@@ -75,13 +75,14 @@ class TestLintCommand:
         mock_linter = Mock()
         mock_linter_class.return_value = mock_linter
 
-        # Test with detailed flag
-        result = self.runner.invoke(lint, [str(package_dir), "--detailed"])
-        # Should not crash
+        # "Should not crash" was the whole assertion here, and an
+        # unraised exception is not the same as an accepted option:
+        # Click exits 2 on an unknown flag without raising either.
+        detailed = self.runner.invoke(lint, [str(package_dir), "--detailed"])
+        assert detailed.exit_code != 2, f"--detailed rejected: {detailed.output}"
 
-        # Test with format option
-        result = self.runner.invoke(lint, [str(package_dir), "--format", "json"])
-        # Should not crash
+        as_json = self.runner.invoke(lint, [str(package_dir), "--format", "json"])
+        assert as_json.exit_code != 2, f"--format json rejected: {as_json.output}"
 
     def test_lint_command_invalid_options(self):
         """Test lint command with invalid options."""
@@ -144,6 +145,9 @@ class TestLintCommand:
 
             # Should suppress syntax warnings
             mock_filter.assert_called_with("ignore", category=SyntaxWarning)
+            # The linter was stubbed to raise; the command must surface
+            # that as a failing exit code rather than swallowing it.
+            assert result.exit_code != 0
 
     def test_lint_command_imports(self):
         """Test that all necessary modules can be imported."""

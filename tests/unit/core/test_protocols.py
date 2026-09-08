@@ -6,7 +6,7 @@ for type checking and interface validation.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from miri_py.core.models import PackageInfo, ValidationResult
 from miri_py.core.protocols import (
@@ -107,19 +107,19 @@ class TestProtocolImplementations:
         class TestMetadataGenerator:
             def generate_sdk_manifest(
                 self,
-                manifest_path: Optional[Path] = None,
+                manifest_path: Path | None = None,
                 include_complexity: bool = True,
             ) -> None:
                 pass
 
             def generate_usage_patterns(
                 self,
-                patterns_path: Optional[Path] = None,
+                patterns_path: Path | None = None,
                 include_complexity: bool = True,
             ) -> None:
                 pass
 
-            def generate_api_graph(self, graph_path: Optional[Path] = None) -> None:
+            def generate_api_graph(self, graph_path: Path | None = None) -> None:
                 pass
 
             def generate_all_metadata(self) -> None:
@@ -135,7 +135,7 @@ class TestProtocolImplementations:
         """Test that a class can implement Parser protocol."""
 
         class TestParser:
-            def analyze_file(self, file_path: Path) -> Dict[str, Any]:
+            def analyze_file(self, file_path: Path) -> dict[str, Any]:
                 return {"file": str(file_path), "type": "test"}
 
         parser = TestParser()
@@ -148,7 +148,7 @@ class TestProtocolImplementations:
         """Test that a class can implement Builder protocol."""
 
         class TestBuilder:
-            def build(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
+            def build(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
                 return {"built": True, "args": args, "kwargs": kwargs}
 
         builder = TestBuilder()
@@ -161,11 +161,11 @@ class TestProtocolImplementations:
         """Test that a class can implement SchemaLoader protocol."""
 
         class TestSchemaLoader:
-            def load_schema(self, schema_name: str) -> Dict[str, Any]:
+            def load_schema(self, schema_name: str) -> dict[str, Any]:
                 return {"schema": schema_name, "type": "object"}
 
             def validate_against_schema(
-                self, data: Dict[str, Any], schema_name: str
+                self, data: dict[str, Any], schema_name: str
             ) -> ValidationResult:
                 return ValidationResult(is_compliant=True, compliance_level="full")
 
@@ -182,12 +182,12 @@ class TestProtocolImplementations:
         class TestExampleExtractor:
             def extract_from_directory(
                 self, directory: Path, include_complexity: bool = True
-            ) -> List[Dict[str, Any]]:
+            ) -> list[dict[str, Any]]:
                 return [{"file": "test1.py"}, {"file": "test2.py"}]
 
             def extract_from_file(
                 self, file_path: Path, include_complexity: bool = True
-            ) -> Dict[str, Any]:
+            ) -> dict[str, Any]:
                 return {"file": str(file_path), "complexity": include_complexity}
 
         extractor = TestExampleExtractor()
@@ -248,7 +248,7 @@ class TestProtocolImplementations:
             def get_package_version(self) -> str:
                 return "1.0.0"
 
-            def get_package_description(self) -> Optional[str]:
+            def get_package_description(self) -> str | None:
                 return "Test package description"
 
         provider = TestPackageInfoProvider()
@@ -335,10 +335,10 @@ class TestProtocolUsage:
         """Test that a class can implement multiple protocols."""
 
         class MultiProtocolClass:
-            def analyze_file(self, file_path: Path) -> Dict[str, Any]:
+            def analyze_file(self, file_path: Path) -> dict[str, Any]:
                 return {"analyzed": True}
 
-            def build(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
+            def build(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
                 return {"built": True}
 
         multi = MultiProtocolClass()

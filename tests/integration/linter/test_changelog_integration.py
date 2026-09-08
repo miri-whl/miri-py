@@ -499,6 +499,11 @@ description = "Test package without changelog"
             # Verify that changelog validation contributes to the overall score
             assert result.changelog_result.score > 0.0
             assert result.overall_score > 0.0
+            # The contribution was computed and then never used. A 10%
+            # weight cannot push the overall score above itself, and a
+            # positive changelog score must leave a positive contribution.
+            assert expected_contribution > 0.0
+            assert expected_contribution <= result.changelog_result.score
 
             # The main goal is to verify changelog validation is working and contributing
             # The exact scoring calculation may vary based on implementation details

@@ -188,6 +188,10 @@ class TestValidateCommand:
 
             # Auto-fix should be attempted
             mock_apply_fixes.assert_called_once()
+            # And attempting it must not turn a failing project into a
+            # passing exit code — the sibling quiet-mode test pins 0 for
+            # a compliant result, so this pins the other side.
+            assert result == 1
 
     def test_validate_command_json_output(
         self, mock_validator, mock_console, sample_validation_result
@@ -287,14 +291,22 @@ class TestOutputFormatting:
             # Should have minimal output in quiet mode
             assert mock_console.print.call_count <= 1
 
-    def test_output_json_format(self, sample_result):
-        """Test JSON output formatting."""
-        with patch("miri_py.cli.validate.console") as mock_console:
-            _output_json(sample_result, "examples")
+    def test_output_json_format(self, sample_result, capsys):
+        """The machine channel emits one parseable object carrying the result.
 
-            # The function should call console.print to output JSON
-            # Note: _output_json may not call console directly if it uses a different output method
-            # This test verifies the function can be called without errors
+        This patched `console` and asserted nothing — and `_output_json`
+        does not go through `console` at all, it goes through
+        `emit_success`, so the patch was watching the wrong door. Reading
+        stdout is what actually proves anything here.
+        """
+        _output_json(sample_result, "examples")
+
+        import json as _json
+
+        payload = _json.loads(capsys.readouterr().out)
+
+        assert payload["scope"] == "examples"
+        assert payload["is_compliant"] == sample_result.is_compliant
 
 
 class TestAutoFixing:
@@ -337,7 +349,7 @@ class TestAutoFixing:
 
         with (
             patch("miri_py.cli.validate._can_auto_fix", return_value=False),
-            patch("miri_py.cli.validate.console") as mock_console,
+            patch("miri_py.cli.validate.console"),
         ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
 

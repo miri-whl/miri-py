@@ -2,10 +2,11 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import Mock, mock_open, patch
 
 import pytest
+from pydantic import ValidationError
 
 from miri_py.linter.rules.loader import RuleLoader
 from miri_py.linter.rules.models import RuleSet
@@ -26,7 +27,7 @@ class TestRuleLoader:
         return RuleLoader(registry, validate_schema=False)
 
     @pytest.fixture
-    def sample_rule_set_data(self) -> Dict[str, Any]:
+    def sample_rule_set_data(self) -> dict[str, Any]:
         """Create sample rule set data."""
         return {
             "name": "Test Rule Set",
@@ -57,7 +58,7 @@ class TestRuleLoader:
         }
 
     def test_create_rule_set_from_data_success(
-        self, loader: RuleLoader, sample_rule_set_data: Dict[str, Any]
+        self, loader: RuleLoader, sample_rule_set_data: dict[str, Any]
     ) -> None:
         """Test successful creation of rule set from data."""
         rule_set = RuleSet(**sample_rule_set_data)
@@ -79,7 +80,10 @@ class TestRuleLoader:
         """Test handling of invalid rule set data."""
         invalid_data = {"invalid": "data"}
 
-        with pytest.raises(Exception):  # Pydantic validation error
+        # Narrowed from `Exception`: that form also passes when RuleSet's
+        # signature changes and the call raises TypeError, which is the
+        # opposite of what this test is for.
+        with pytest.raises(ValidationError):
             RuleSet(**invalid_data)
 
     @patch("pathlib.Path.exists")
@@ -91,7 +95,7 @@ class TestRuleLoader:
         mock_file_open: Mock,
         mock_exists: Mock,
         loader: RuleLoader,
-        sample_rule_set_data: Dict[str, Any],
+        sample_rule_set_data: dict[str, Any],
     ) -> None:
         """Test successful loading of rule set from file."""
         mock_exists.return_value = True
@@ -152,7 +156,7 @@ class TestRuleLoader:
         assert mock_load_dir.call_count == 4
 
     def test_register_rule_set_success(
-        self, loader: RuleLoader, sample_rule_set_data: Dict[str, Any]
+        self, loader: RuleLoader, sample_rule_set_data: dict[str, Any]
     ) -> None:
         """Test successful registration of rule set."""
         rule_set = RuleSet(**sample_rule_set_data)
@@ -165,7 +169,7 @@ class TestRuleLoader:
         assert rule.code == "TEST-001"
 
     def test_register_rule_set_duplicate_code(
-        self, loader: RuleLoader, sample_rule_set_data: Dict[str, Any]
+        self, loader: RuleLoader, sample_rule_set_data: dict[str, Any]
     ) -> None:
         """Test handling of duplicate rule codes."""
         rule_set = RuleSet(**sample_rule_set_data)
