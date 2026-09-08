@@ -72,6 +72,12 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         console.print(
             f"{status}  Compliance level: [bold]{result.compliance_level}[/bold]"
         )
+        # Left as two loops rather than routed through
+        # `result.message_groups()`: a quick check deliberately shows
+        # errors and warnings only, and suggestions would be noise here.
+        # Using the grouping method and then filtering it back down would
+        # re-decide outside the owner which groups exist, which is the
+        # thing the method exists to stop.
         for error in result.errors:
             console.print(f"  [red]✗[/red] {error}")
         for warning in result.warnings:

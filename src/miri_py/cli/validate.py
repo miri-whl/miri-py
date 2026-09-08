@@ -289,6 +289,11 @@ def _apply_auto_fixes(
     """Apply automatic fixes for validation issues."""
     fixes_applied = 0
 
+    # Iterated here rather than selected on the owner: which errors THIS
+    # module knows how to repair is the fixer's knowledge, not the
+    # result's. A `result.auto_fixable_errors()` would put validate.py's
+    # repair catalogue inside the model, and every other caller of that
+    # model would inherit a question it cannot answer.
     for error in result.errors:
         if _can_auto_fix(error):
             try:

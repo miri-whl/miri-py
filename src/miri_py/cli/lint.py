@@ -1415,6 +1415,12 @@ def _show_detailed_issues(
 
         error_count = 0
         for layer_name, layer_result, _ in layers:
+            # Iterated rather than counted through the owner: the body
+            # renders a table row per message, so the loop has to exist
+            # and the counter is incidental to it. Replacing the count
+            # with an external sum would be a second aggregation, not
+            # fewer. This is also the deprecated `miri lint` path that
+            # `miri score` replaced.
             for error in layer_result.errors:
                 error_count += 1
 
@@ -1455,6 +1461,12 @@ def _show_detailed_issues(
 
         warning_count = 0
         for layer_name, layer_result, _ in layers:
+            # Iterated rather than counted through the owner: the body
+            # renders a table row per message, so the loop has to exist
+            # and the counter is incidental to it. Replacing the count
+            # with an external sum would be a second aggregation, not
+            # fewer. This is also the deprecated `miri lint` path that
+            # `miri score` replaced.
             for warning in layer_result.warnings:
                 warning_count += 1
 
@@ -1764,6 +1776,12 @@ def _export_to_csv(report: LinterReport, package_path: Path, export_dir: Path) -
 
         error_count = 0
         for layer_name, layer_result in layers:
+            # Iterated rather than counted through the owner: the body
+            # renders a table row per message, so the loop has to exist
+            # and the counter is incidental to it. Replacing the count
+            # with an external sum would be a second aggregation, not
+            # fewer. This is also the deprecated `miri lint` path that
+            # `miri score` replaced.
             for error in layer_result.errors:
                 error_count += 1
                 tool_type, source, reference = _extract_source_and_reference(
@@ -1781,6 +1799,12 @@ def _export_to_csv(report: LinterReport, package_path: Path, export_dir: Path) -
 
         warning_count = 0
         for layer_name, layer_result in layers:
+            # Iterated rather than counted through the owner: the body
+            # renders a table row per message, so the loop has to exist
+            # and the counter is incidental to it. Replacing the count
+            # with an external sum would be a second aggregation, not
+            # fewer. This is also the deprecated `miri lint` path that
+            # `miri score` replaced.
             for warning in layer_result.warnings:
                 warning_count += 1
                 tool_type, source, reference = _extract_source_and_reference(

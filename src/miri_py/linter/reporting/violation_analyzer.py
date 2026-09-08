@@ -8,8 +8,14 @@ PEP standards, severity levels, and violation types.
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Final
 
 from ..models.results import LinterReport
+
+# How a violation announces its severity. Was a bare literal at every
+# comparison — thirteen of them in this module alone.
+SEVERITY_ERROR: Final[str] = "error"
+SEVERITY_WARNING: Final[str] = "warning"
 
 
 class ViolationCategory(StrEnum):
@@ -76,6 +82,25 @@ class CategoryStats:
     error_count: int = 0
     warning_count: int = 0
     violations: list[ViolationItem] = field(default_factory=list)
+
+    def record(self, violation: ViolationItem) -> None:
+        """Count one violation into this category.
+
+        Four fields move together — the list, the total, and one of the
+        two severity counters — and they were being updated by four
+        statements at the call site. A caller doing three of the four
+        leaves the stats internally inconsistent, and nothing would say
+        so: the numbers would simply be wrong.
+
+        Args:
+            violation: The violation to count.
+        """
+        self.violations.append(violation)
+        self.total_count += 1
+        if violation.severity == SEVERITY_ERROR:
+            self.error_count += 1
+        elif violation.severity == SEVERITY_WARNING:
+            self.warning_count += 1
 
     @property
     def display_name(self) -> str:
@@ -300,13 +325,7 @@ class ViolationAnalyzer:
                 breakdown.total_warnings += 1
 
             # Update category stats
-            cat_stats = breakdown.by_category[violation.category]
-            cat_stats.total_count += 1
-            cat_stats.violations.append(violation)
-            if violation.severity == "error":
-                cat_stats.error_count += 1
-            elif violation.severity == "warning":
-                cat_stats.warning_count += 1
+            breakdown.by_category[violation.category].record(violation)
 
             # Update PEP breakdown
             if violation.pep_number:

@@ -145,13 +145,5 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
             for entry in entries:
                 click.echo(f"  {label}: {entry}")
         for deprecation in release.deprecated:
-            target = (
-                f", removed in {deprecation.removed_in}"
-                if deprecation.removed_in
-                else ""
-            )
-            click.echo(
-                f"  deprecated: {deprecation.surface} → "
-                f"{deprecation.replacement}{target}"
-            )
+            click.echo(f"  deprecated: {deprecation.describe()}")
     return True

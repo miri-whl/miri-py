@@ -299,6 +299,27 @@ class ListEnvelope(ResponseEnvelope):
     cap: int = Field(default=MAX_LIST_ENTRIES)
     packages: list[PackageRow] = Field(default_factory=list)
 
+    def row_for(self, package: str) -> PackageRow | None:
+        """The row identifying one import package, if this listing has it.
+
+        Callers filtered `packages` themselves. What counts as a match is
+        this envelope's business: §3.0 addresses packages by import name,
+        so matching on the distribution name — a plausible mistake, since
+        every row carries both — would find the wrong row or none.
+
+        Args:
+            package: The top-level import name.
+
+        Returns:
+            The row, or None. None means this listing does not identify
+            the package; it is not evidence the package is absent, since
+            a listing is capped and may be filtered.
+        """
+        for row in self.packages:
+            if row.package == package:
+                return row
+        return None
+
 
 class ApiIndexEntry(BaseModel):
     """One §3.5 routing entry.

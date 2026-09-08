@@ -75,7 +75,7 @@ def _covering_advisories(version: str) -> tuple[list[str], str]:
     from ..describe import DescribeDocument
 
     document = DescribeDocument()
-    sources = [source for source in document.advisory_sources if source.authoritative]
+    sources = document.authoritative_sources()
     if not sources:
         return [], "no advisory source is declared authoritative for this artifact"
 

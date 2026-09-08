@@ -194,3 +194,23 @@ class CheckOutcome(BaseModel):
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason is not None:
             return not self.skip_reason.forfeits_weight
         return False
+
+    def severity_counts(self) -> dict[str, int]:
+        """This outcome's violations, counted by severity name.
+
+        The caller was walking `violations` and reading
+        `violation.severity.value` itself. What a violation's severity is
+        called on the wire is this side's business: a caller that reached
+        for `.name` instead, or lowercased it, would produce a plausible
+        mapping that silently disagreed with every other count.
+
+        Returns:
+            Severity name to count. Absent severities are omitted rather
+            than zero-filled, so a caller cannot mistake "none of these
+            occurred" for "this severity does not exist".
+        """
+        counts: dict[str, int] = {}
+        for violation in self.violations:
+            name = violation.severity.value
+            counts[name] = counts.get(name, 0) + 1
+        return counts

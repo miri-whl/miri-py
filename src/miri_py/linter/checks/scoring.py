@@ -283,11 +283,10 @@ def _severity_counts(outcomes: list[CheckOutcome]) -> dict:
     Returns:
         Mapping of severity name to count (absent severities omitted).
     """
-    counts: dict = {}
+    counts: dict[str, int] = {}
     for outcome in outcomes:
-        for violation in outcome.violations:
-            name = violation.severity.value
-            counts[name] = counts.get(name, 0) + 1
+        for name, count in outcome.severity_counts().items():
+            counts[name] = counts.get(name, 0) + count
     return counts
 
 

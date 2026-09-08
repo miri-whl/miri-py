@@ -646,14 +646,14 @@ class BriefBuilder:
         envelope = self.provider.list_packages(query=draft.package)
         if not isinstance(envelope, ListEnvelope):
             return self._skip(spec, SkipReason.ERROR)
-        rows = [row for row in envelope.packages if row.package == draft.package]
-        if not rows:
+        row = envelope.row_for(draft.package)
+        if row is None:
             return self._skip(spec, SkipReason.ABSENT)
-        draft.purl = rows[0].purl or draft.purl
+        draft.purl = row.purl or draft.purl
         return self._performed(
             spec,
             RetrievalMode.DERIVED_VIEW,
-            f"{rows[0].distribution_name} {rows[0].version}",
+            f"{row.distribution_name} {row.version}",
         )
 
     def _step_patterns(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
