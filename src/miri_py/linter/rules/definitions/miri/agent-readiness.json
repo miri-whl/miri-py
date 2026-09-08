@@ -7,7 +7,7 @@
     {
       "code": "MIRI-001",
       "name": "MIRI Manifest Present",
-      "category": "miri_metadata",
+      "category": "miri-metadata",
       "severity": "error",
       "applies_to": [
         "wheel",
@@ -35,7 +35,7 @@
     {
       "code": "MIRI-002",
       "name": "Usage Patterns Documented",
-      "category": "miri_patterns",
+      "category": "miri-patterns",
       "severity": "warning",
       "applies_to": [
         "wheel",
@@ -63,7 +63,7 @@
     {
       "code": "MIRI-003",
       "name": "API Documentation Quality",
-      "category": "miri_api",
+      "category": "miri-api",
       "severity": "warning",
       "applies_to": [
         "wheel",
@@ -92,7 +92,7 @@
     {
       "code": "MIRI-004",
       "name": "Migration Guide Available",
-      "category": "miri_metadata",
+      "category": "miri-metadata",
       "severity": "info",
       "applies_to": [
         "wheel",

@@ -8,7 +8,7 @@
     {
       "code": "FILE-001",
       "name": "Missing README File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "error",
       "short_message": "Package is missing a README file",
       "long_message": "Python packages should include a README file (README.md, README.rst, or README.txt) to provide basic information about the package, installation instructions, and usage examples.",
@@ -30,7 +30,7 @@
     {
       "code": "FILE-002",
       "name": "Missing LICENSE File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "error",
       "short_message": "Package is missing a LICENSE file",
       "long_message": "Python packages should include a LICENSE file to clearly specify the terms under which the software is distributed. This is crucial for legal compliance and helps users understand their rights.",
@@ -52,7 +52,7 @@
     {
       "code": "FILE-003",
       "name": "Missing CHANGELOG File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "warning",
       "short_message": "Package is missing a CHANGELOG file",
       "long_message": "A CHANGELOG file (CHANGELOG.md, CHANGELOG.rst, CHANGES.md, HISTORY.md, or NEWS.md) helps users understand what has changed between versions. This is a best practice for package maintenance.",
@@ -73,7 +73,7 @@
     {
       "code": "FILE-004",
       "name": "Missing MANIFEST.in File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "warning",
       "short_message": "Source package is missing MANIFEST.in file",
       "long_message": "Source distributions should include a MANIFEST.in file to explicitly control which files are included in the distribution. Without this, important files might be excluded or unnecessary files included.",
@@ -93,7 +93,7 @@
     {
       "code": "FILE-005",
       "name": "Missing pyproject.toml File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "warning",
       "short_message": "Package is missing pyproject.toml file",
       "long_message": "Modern Python packages should use pyproject.toml for build system requirements and project metadata as specified in PEP 518 and PEP 621. This replaces setup.py for many use cases.",
@@ -113,7 +113,7 @@
     {
       "code": "FILE-006",
       "name": "Missing __init__.py File",
-      "category": "file_structure",
+      "category": "files",
       "severity": "error",
       "short_message": "Python package directory is missing __init__.py file",
       "long_message": "Python package directories must contain an __init__.py file to be recognized as packages. This file can be empty but must exist for proper package structure.",
@@ -134,7 +134,7 @@
     {
       "code": "FILE-007",
       "name": "Missing Documentation Directory",
-      "category": "file_structure",
+      "category": "files",
       "severity": "info",
       "short_message": "Package is missing documentation directory",
       "long_message": "Well-maintained packages should include comprehensive documentation in a docs/ directory. This typically includes API documentation, tutorials, and examples.",
@@ -153,7 +153,7 @@
     {
       "code": "FILE-008",
       "name": "Missing Tests Directory",
-      "category": "file_structure",
+      "category": "files",
       "severity": "warning",
       "short_message": "Package is missing tests directory",
       "long_message": "Quality packages should include comprehensive tests in a tests/ directory or test files alongside the source code. This ensures code reliability and helps prevent regressions.",

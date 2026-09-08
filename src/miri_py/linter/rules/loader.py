@@ -143,17 +143,19 @@ class RuleLoader:
                     rule = self.load_rule_from_file(rule_file)
                     rules.append(rule)
                 except Exception:
-                    # Suppress Pydantic validation errors for rule schema issues
-                    error_msg = str(e)
-                    if (
-                        "Extra inputs are not permitted" in error_msg
-                        or "Input should be" in error_msg
-                    ):
-                        self.logger.debug(
-                            f"Rule schema validation warning for {rule_file}: Schema mismatch (non-critical)"
-                        )
-                    else:
-                        self.logger.error(f"Failed to load rule from {rule_file}: {e}")
+                    # A file that will not parse means its rules do not
+                    # run. That was logged at DEBUG as "Schema mismatch
+                    # (non-critical)", which is how twelve of this
+                    # package's sixteen rules were silently dropped for
+                    # a whole release: every one of them failed on a
+                    # single field, and nothing above DEBUG ever said so.
+                    #
+                    # A dropped rule is not non-critical. It is a check
+                    # the caller believes ran.
+                    self.logger.warning(
+                        f"Rule file {rule_file} did not load; its rules will "
+                        f"not run: {e}"
+                    )
 
         self.logger.info(f"Loaded {len(rules)} rules from {directory}")
         return rules
@@ -204,17 +206,13 @@ class RuleLoader:
                 self.registry.register_rule_set(rule_set)
                 loaded_count += 1
             except Exception as e:
-                # Suppress Pydantic validation errors for rule schema issues
-                error_msg = str(e)
-                if (
-                    "Extra inputs are not permitted" in error_msg
-                    or "Input should be" in error_msg
-                ):
-                    self.logger.debug(
-                        f"Rule schema validation warning for {rule_file}: Schema mismatch (non-critical)"
-                    )
-                else:
-                    self.logger.error(f"Failed to load rule set {rule_file}: {e}")
+                # See the note in `load_rules_from_directory`: a rule set
+                # that will not parse is a set of checks the caller
+                # believes are running.
+                self.logger.warning(
+                    f"Rule set {rule_file} did not load; its rules will not "
+                    f"run: {e}"
+                )
 
         if loaded_count > 0:
             self.logger.info(f"Loaded {loaded_count} rule sets from {description}")
