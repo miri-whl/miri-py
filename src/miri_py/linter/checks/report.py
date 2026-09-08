@@ -142,18 +142,7 @@ def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
         entry["skip_reason"] = outcome.skip_reason.value
     if outcome.violations:
         entry["violations"] = len(outcome.violations)
-        entry["violation_detail"] = [
-            {
-                "severity": violation.severity.value,
-                "message": violation.message,
-                **(
-                    {"location": violation.location}
-                    if violation.location is not None
-                    else {}
-                ),
-            }
-            for violation in outcome.violations
-        ]
+        entry["violation_detail"] = outcome.violation_details()
     if outcome.population is not None:
         entry["population"] = outcome.population
         density = outcome.violation_density

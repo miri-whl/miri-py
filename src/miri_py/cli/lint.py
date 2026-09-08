@@ -1421,7 +1421,7 @@ def _show_detailed_issues(
             # with an external sum would be a second aggregation, not
             # fewer. This is also the deprecated `miri lint` path that
             # `miri score` replaced.
-            for error in layer_result.errors:
+            for error in layer_result.error_messages():
                 error_count += 1
 
                 # Extract tool type, name and reference for external tools
@@ -1467,7 +1467,7 @@ def _show_detailed_issues(
             # with an external sum would be a second aggregation, not
             # fewer. This is also the deprecated `miri lint` path that
             # `miri score` replaced.
-            for warning in layer_result.warnings:
+            for warning in layer_result.warning_messages():
                 warning_count += 1
 
                 # Extract tool type, name and reference for external tools
@@ -1782,7 +1782,7 @@ def _export_to_csv(report: LinterReport, package_path: Path, export_dir: Path) -
             # with an external sum would be a second aggregation, not
             # fewer. This is also the deprecated `miri lint` path that
             # `miri score` replaced.
-            for error in layer_result.errors:
+            for error in layer_result.error_messages():
                 error_count += 1
                 tool_type, source, reference = _extract_source_and_reference(
                     layer_name, error
@@ -1805,7 +1805,7 @@ def _export_to_csv(report: LinterReport, package_path: Path, export_dir: Path) -
             # with an external sum would be a second aggregation, not
             # fewer. This is also the deprecated `miri lint` path that
             # `miri score` replaced.
-            for warning in layer_result.warnings:
+            for warning in layer_result.warning_messages():
                 warning_count += 1
                 tool_type, source, reference = _extract_source_and_reference(
                     layer_name, warning

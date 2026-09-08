@@ -294,7 +294,7 @@ def _apply_auto_fixes(
     # result's. A `result.auto_fixable_errors()` would put validate.py's
     # repair catalogue inside the model, and every other caller of that
     # model would inherit a question it cannot answer.
-    for error in result.errors:
+    for error in result.error_messages():
         if _can_auto_fix(error):
             try:
                 if _apply_fix(project_path, error):

@@ -27,6 +27,15 @@ class Release(BaseModel):
     deprecated: list[DeprecatedSurface] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
 
+    def deprecations(self) -> tuple[DeprecatedSurface, ...]:
+        """What this release deprecated, as an immutable copy.
+
+        Returns:
+            The records. Each describes itself with `describe()`, so a
+            renderer never re-derives the wording.
+        """
+        return tuple(self.deprecated)
+
     @field_serializer("deprecated")
     def _serialize_deprecated(
         self, entries: list[DeprecatedSurface]
@@ -144,6 +153,6 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
         ):
             for entry in entries:
                 click.echo(f"  {label}: {entry}")
-        for deprecation in release.deprecated:
+        for deprecation in release.deprecations():
             click.echo(f"  deprecated: {deprecation.describe()}")
     return True

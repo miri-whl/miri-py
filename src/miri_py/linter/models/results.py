@@ -108,6 +108,28 @@ class ValidationResult(BaseModel):
         """Add an improvement suggestion."""
         self.suggestions.append(message)
 
+    def error_messages(self) -> tuple[str, ...]:
+        """This result's errors, for a caller that renders them.
+
+        Returns a tuple, which is the point. A caller handed the list
+        can append to it — and callers did, at twelve sites, until
+        `record_issues` took that back. Handing out an immutable copy
+        makes the reach-through impossible rather than discouraged, and
+        leaves the representation free to change without breaking anyone.
+
+        Returns:
+            The error messages, in the order recorded.
+        """
+        return tuple(self.errors)
+
+    def warning_messages(self) -> tuple[str, ...]:
+        """This result's warnings, for a caller that renders them.
+
+        Returns:
+            The warning messages, in the order recorded.
+        """
+        return tuple(self.warnings)
+
     def absorb(self, other: "ValidationResult") -> None:
         """Fold another result's messages into this one.
 

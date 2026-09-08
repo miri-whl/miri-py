@@ -78,9 +78,9 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         # Using the grouping method and then filtering it back down would
         # re-decide outside the owner which groups exist, which is the
         # thing the method exists to stop.
-        for error in result.errors:
+        for error in result.error_messages():
             console.print(f"  [red]✗[/red] {error}")
-        for warning in result.warnings:
+        for warning in result.warning_messages():
             console.print(f"  [yellow]⚠[/yellow] {warning}")
 
     ctx.exit(0 if result.is_compliant else 1)

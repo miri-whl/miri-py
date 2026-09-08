@@ -287,6 +287,26 @@ class ValidationResult(BaseModel):
         default_factory=list, description="List of suggestions for improving compliance"
     )
 
+    def error_messages(self) -> tuple[str, ...]:
+        """This result's errors, as an immutable copy.
+
+        A tuple rather than the list: a caller handed the list can append
+        to it, and handing out an immutable copy makes that impossible
+        rather than discouraged.
+
+        Returns:
+            The error messages, in the order recorded.
+        """
+        return tuple(self.errors)
+
+    def warning_messages(self) -> tuple[str, ...]:
+        """This result's warnings, as an immutable copy.
+
+        Returns:
+            The warning messages, in the order recorded.
+        """
+        return tuple(self.warnings)
+
     def labelled(
         self, source: str, *, errors_as_warnings: bool = False
     ) -> LabelledMessages:
