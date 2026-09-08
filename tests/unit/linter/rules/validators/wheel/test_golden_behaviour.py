@@ -73,6 +73,29 @@ CORPUS: dict[str, dict[str, str] | None] = {
         "other.dist-info/METADATA": "Metadata-Version: 2.1\n",
         "BADNAME.dist-info/": "",
     },
+    # Three files under ONE invalid subdirectory. The structure check
+    # used to report each file, so this wheel distinguishes "reports per
+    # directory" from "reports per member" — the defect the DataTree
+    # rewrite fixed.
+    "dup-1.0-py3-none-any.whl": {
+        "pkg/__init__.py": "",
+        "dup-1.0.dist-info/": "",
+        "dup-1.0.dist-info/METADATA": "Metadata-Version: 2.1\n",
+        "dup-1.0.data/": "",
+        "dup-1.0.data/nonsense/a.txt": "a",
+        "dup-1.0.data/nonsense/b.txt": "b",
+        "dup-1.0.data/nonsense/c.txt": "c",
+    },
+    # One data file inside a NESTED package. The package-data checks
+    # tested every file against every package directory, so this file —
+    # inside both pkg and pkg/sub — was counted twice and listed twice.
+    "nested-1.0-py3-none-any.whl": {
+        "pkg/__init__.py": "",
+        "pkg/sub/__init__.py": "",
+        "pkg/sub/config.yaml": "a: 1",
+        "nested-1.0.dist-info/": "",
+        "nested-1.0.dist-info/METADATA": "Metadata-Version: 2.1\n",
+    },
     "mixed-1.0-py3-none-any.whl": {
         "pkg/__init__.py": "",
         "pkg/data/config.yaml": "a: 1\n",

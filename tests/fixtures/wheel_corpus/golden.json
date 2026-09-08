@@ -71,6 +71,40 @@
   "corrupt-1.0-py3-none-any.whl::zip_integrity": [
     "critical|WHL-001|Wheel file is not a valid ZIP archive and cannot be read"
   ],
+  "dup-1.0-py3-none-any.whl::data_directory_empty": [],
+  "dup-1.0-py3-none-any.whl::data_directory_naming": [],
+  "dup-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "dup-1.0-py3-none-any.whl::data_directory_structure": [
+    "warning|PEP427-030|Invalid subdirectory 'nonsense' in .data directory. Valid subdirectories: scripts, headers, data, purelib, platlib"
+  ],
+  "dup-1.0-py3-none-any.whl::data_file_permissions": [],
+  "dup-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "dup-1.0-py3-none-any.whl::dist_info_directory": [],
+  "dup-1.0-py3-none-any.whl::dist_info_naming": [],
+  "dup-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "dup-1.0-py3-none-any.whl::entry_points_validation": [],
+  "dup-1.0-py3-none-any.whl::file_size": [],
+  "dup-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "dup-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "dup-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "dup-1.0-py3-none-any.whl::package_data_file_types": [],
+  "dup-1.0-py3-none-any.whl::package_data_structure": [],
+  "dup-1.0-py3-none-any.whl::python_code_present": [],
+  "dup-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "dup-1.0-py3-none-any.whl::record_completeness": [],
+  "dup-1.0-py3-none-any.whl::record_data_metadata": [],
+  "dup-1.0-py3-none-any.whl::record_data_tracking": [],
+  "dup-1.0-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "dup-1.0-py3-none-any.whl::record_format_validation": [],
+  "dup-1.0-py3-none-any.whl::requested_file_validation": [],
+  "dup-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "dup-1.0-py3-none-any.whl::zip_integrity": [],
   "good-1.0-py3-none-any.whl::data_directory_empty": [],
   "good-1.0-py3-none-any.whl::data_directory_naming": [],
   "good-1.0-py3-none-any.whl::data_directory_purpose": [],
@@ -143,6 +177,42 @@
     "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
   ],
   "mixed-1.0-py3-none-any.whl::zip_integrity": [],
+  "nested-1.0-py3-none-any.whl::data_directory_empty": [],
+  "nested-1.0-py3-none-any.whl::data_directory_naming": [],
+  "nested-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "nested-1.0-py3-none-any.whl::data_directory_structure": [],
+  "nested-1.0-py3-none-any.whl::data_file_permissions": [],
+  "nested-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "nested-1.0-py3-none-any.whl::dist_info_directory": [],
+  "nested-1.0-py3-none-any.whl::dist_info_naming": [],
+  "nested-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "nested-1.0-py3-none-any.whl::entry_points_validation": [],
+  "nested-1.0-py3-none-any.whl::file_size": [],
+  "nested-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "nested-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "nested-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "nested-1.0-py3-none-any.whl::package_data_file_types": [
+    "warning|PEP427-052|Found 1 non-Python files (.yaml) in package directories - ensure they're declared in package_data"
+  ],
+  "nested-1.0-py3-none-any.whl::package_data_structure": [
+    "info|PEP427-050|Found 1 package data files in package directories (setuptools package_data approach)"
+  ],
+  "nested-1.0-py3-none-any.whl::python_code_present": [],
+  "nested-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "nested-1.0-py3-none-any.whl::record_completeness": [],
+  "nested-1.0-py3-none-any.whl::record_data_metadata": [],
+  "nested-1.0-py3-none-any.whl::record_data_tracking": [],
+  "nested-1.0-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "nested-1.0-py3-none-any.whl::record_format_validation": [],
+  "nested-1.0-py3-none-any.whl::requested_file_validation": [],
+  "nested-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "nested-1.0-py3-none-any.whl::zip_integrity": [],
   "nodi-1.0-py3-none-any.whl::data_directory_empty": [],
   "nodi-1.0-py3-none-any.whl::data_directory_naming": [],
   "nodi-1.0-py3-none-any.whl::data_directory_purpose": [],

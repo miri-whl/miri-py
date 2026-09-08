@@ -24,9 +24,20 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .data_tree import DataTree
+from .package_tree import PackageTree
+
 DIST_INFO_SUFFIX: Final[str] = ".dist-info/"
 DATA_SUFFIX: Final[str] = ".data/"
 RECORD_NAME: Final[str] = "RECORD"
+ENTRY_POINTS_NAME: Final[str] = "entry_points.txt"
+
+# Scripts live here and are read eagerly: the shebang check needs their
+# first line, and installer scripts are small by nature.
+SCRIPTS_PREFIX: Final[str] = ".data/scripts/"
+
+# The execute bits, for owner, group and other.
+EXECUTE_BITS: Final[int] = 0o111
 SHA256_PREFIX: Final[str] = "sha256="
 
 # A RECORD row is `path,hash,size`. Rows with fewer fields are malformed;
@@ -94,6 +105,7 @@ class WheelArchive(BaseModel):
     names: tuple[str, ...] = Field(default=())
     sizes: dict[str, int] = Field(default_factory=dict)
     texts: dict[str, str] = Field(default_factory=dict)
+    modes: dict[str, int] = Field(default_factory=dict)
     readable: bool = Field(default=False)
 
     @classmethod
@@ -116,9 +128,20 @@ class WheelArchive(BaseModel):
             with zipfile.ZipFile(path, "r") as archive:
                 names = tuple(archive.namelist())
                 sizes = {info.filename: info.file_size for info in archive.infolist()}
+                # Unix permission bits live in the high half of
+                # external_attr. Zero means the archive carries no
+                # permission information at all — which is different from
+                # "not executable", and a check must not read it as one.
+                modes = {
+                    info.filename: (info.external_attr >> 16) & 0o777
+                    for info in archive.infolist()
+                    if info.external_attr
+                }
                 texts: dict[str, str] = {}
                 for name in names:
-                    if name.endswith("/") or DIST_INFO_SUFFIX[:-1] not in name:
+                    if name.endswith("/"):
+                        continue
+                    if DIST_INFO_SUFFIX[:-1] not in name and SCRIPTS_PREFIX not in name:
                         continue
                     try:
                         texts[name] = archive.read(name).decode("utf-8")
@@ -127,7 +150,14 @@ class WheelArchive(BaseModel):
         except (zipfile.BadZipFile, OSError):
             return cls(path=path, readable=False)
 
-        return cls(path=path, names=names, sizes=sizes, texts=texts, readable=True)
+        return cls(
+            path=path,
+            names=names,
+            sizes=sizes,
+            texts=texts,
+            modes=modes,
+            readable=True,
+        )
 
     def dist_info_dirs(self) -> tuple[str, ...]:
         """Every `.dist-info/` directory the archive declares.
@@ -236,6 +266,67 @@ class WheelArchive(BaseModel):
                 )
             )
         return tuple(rows)
+
+    def declares_mode(self, name: str) -> bool:
+        """Whether the archive records permissions for a member.
+
+        A zip written without permission information has
+        `external_attr == 0` for every member. That is an absence of
+        evidence, not evidence of a non-executable file, and the
+        permission check skips such members rather than reporting them.
+
+        Args:
+            name: The full archive member name.
+
+        Returns:
+            True when permission bits are recorded.
+        """
+        return name in self.modes
+
+    def is_executable(self, name: str) -> bool:
+        """Whether a member carries any execute bit.
+
+        Args:
+            name: The full archive member name.
+
+        Returns:
+            True when owner, group or other may execute. False for a
+            member with no recorded permissions — ask `declares_mode`
+            first if the difference matters.
+        """
+        return bool(self.modes.get(name, 0) & EXECUTE_BITS)
+
+    def first_line_of(self, name: str) -> str:
+        """The first line of a member read as text.
+
+        Args:
+            name: The full archive member name.
+
+        Returns:
+            The line, stripped, or empty when the member was not read or
+            holds nothing.
+        """
+        text = self.text_of(name)
+        return text.splitlines()[0].strip() if text else ""
+
+    def data_tree(self) -> DataTree:
+        """The `.data/` layout, parsed.
+
+        Returns:
+            The tree. Ten checks re-derived this from `names`; asking
+            once means they cannot disagree about what it contains.
+        """
+        return DataTree.of(self.names)
+
+    def package_tree(self) -> PackageTree:
+        """The importable packages and their contents.
+
+        Returns:
+            The tree. Four checks derived this identically; asking once
+            means a file cannot be counted twice by one and once by
+            another.
+        """
+        return PackageTree.of(self.names)
 
     def python_members(self) -> tuple[str, ...]:
         """Every `.py` member.

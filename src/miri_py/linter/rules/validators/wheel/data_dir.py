@@ -14,14 +14,89 @@ to the dispatch table.
 from __future__ import annotations
 
 import logging
-import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
 from ..identity import CheckIdentity
+from .archive import WheelArchive
+from .data_tree import DATA_MARKER, VALID_SUBDIRECTORIES
 
 logger = logging.getLogger(__name__)
+
+# Extensions the file-types check recognises as data. A set literal
+# inside the check before, so a second check could recognise a different
+# list without anything noticing.
+DATA_EXTENSIONS: Final[frozenset[str]] = frozenset(
+    {
+        ".json",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".conf",
+        ".txt",
+        ".md",
+        ".rst",
+        ".html",
+        ".css",
+        ".js",
+        ".xml",
+        ".csv",
+        ".tsv",
+        ".sql",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".svg",
+        ".ico",
+        ".ttf",
+        ".woff",
+        ".woff2",
+    }
+)
+
+# What counts as documentation, wherever it is shipped. Matched
+# case-insensitively against the whole member name, which is why the
+# README and CHANGELOG entries are lowercase here.
+DOC_PATTERNS: Final[tuple[str, ...]] = (
+    ".md",
+    ".rst",
+    ".txt",
+    "readme",
+    "changelog",
+    "docs/",
+    "examples/",
+)
+
+# A wheel filename has at least distribution, version, python, abi and
+# platform tags.
+WHEEL_NAME_PARTS: Final[int] = 5
+
+# The scheme subdirectory whose contents install system-wide.
+SCHEME_DATA: Final[str] = "data"
+
+# The scheme subdirectory holding installable scripts.
+SCHEME_SCRIPTS: Final[str] = "scripts"
+
+# Shebangs the installer rewrites to the target interpreter. Anything
+# else is a literal path that will not survive installation.
+INSTALLER_SHEBANGS: Final[tuple[str, ...]] = ("#!python", "#!pythonw")
+
+# Files that usually belong inside the package rather than in .data/data.
+PACKAGE_SPECIFIC_PATTERNS: Final[tuple[tuple[str, str], ...]] = (
+    ("examples/", "example files"),
+    ("docs/", "documentation files"),
+    ("config/", "configuration files"),
+    ("templates/", "template files"),
+    ("static/", "static assets"),
+    (".md", "markdown documentation"),
+    (".rst", "reStructuredText documentation"),
+    ("readme", "readme files"),
+    ("changelog", "changelog files"),
+)
 
 
 class DataDirectoryChecks:
@@ -30,7 +105,18 @@ class DataDirectoryChecks:
     def _check_data_directory_structure(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check .data directory structure and valid subdirectories."""
+        """Check .data subdirectories against the five PEP 427 names.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per invalid subdirectory. It used to be one per
+            *file* inside an invalid subdirectory — the loop walked
+            members and reported about directories, so three files under
+            one bad name produced three identical findings.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-030",
@@ -38,53 +124,41 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
-        valid_subdirs = config.get(
-            "valid_subdirectories", ["scripts", "headers", "data", "purelib", "platlib"]
-        )
+        valid = tuple(config.get("valid_subdirectories", VALID_SUBDIRECTORIES))
+        data = WheelArchive.read(wheel_path).data_tree()
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
-
-                # Find .data directories
-                data_dirs = [f for f in file_list if ".data/" in f]
-
-                if not data_dirs:
-                    return issues  # No .data directory found, which is fine
-
-                # Check subdirectories in .data
-                for file_path in data_dirs:
-                    if ".data/" in file_path:
-                        # Extract subdirectory name after .data/
-                        parts = file_path.split(".data/")
-                        if len(parts) > 1:
-                            subdir_path = parts[1]
-                            subdir_name = subdir_path.split("/")[0]
-
-                            if subdir_name and subdir_name not in valid_subdirs:
-                                issues.append(
-                                    identity.issue(
-                                        message=f"Invalid subdirectory '{subdir_name}' in .data directory. Valid subdirectories: {', '.join(valid_subdirs)}",
-                                        file_path=str(wheel_path),
-                                        line_number=None,
-                                        column_number=None,
-                                        context={
-                                            "invalid_subdir": subdir_name,
-                                            "valid_subdirs": valid_subdirs,
-                                        },
-                                    )
-                                )
-
-        except zipfile.BadZipFile:
-            pass  # ZIP integrity issues handled elsewhere
-
-        return issues
+        return [
+            identity.issue(
+                message=(
+                    f"Invalid subdirectory '{name}' in .data directory. "
+                    f"Valid subdirectories: {', '.join(valid)}"
+                ),
+                file_path=str(wheel_path),
+                context={"invalid_subdir": name, "valid_subdirs": list(valid)},
+            )
+            for name in data.subdirectories()
+            if name not in valid
+        ]
 
     def _check_data_scripts_validation(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check scripts in .data/scripts/ have proper shebang."""
+        """Check scripts in .data/scripts/ carry an installer shebang.
+
+        `#!python` is rewritten to the target interpreter at install
+        time; a literal path is not, so the script breaks in any
+        environment but the one that built it.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per script whose first line is neither empty nor a
+            recognised shebang. An empty first line is left alone, as it
+            was before: a script with no shebang at all is a different
+            problem from one with the wrong shebang.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-031",
@@ -92,56 +166,39 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
-        required_shebangs = config.get("required_shebang", ["#!python", "#!pythonw"])
+        accepted = tuple(config.get("required_shebang", INSTALLER_SHEBANGS))
+        archive = WheelArchive.read(wheel_path)
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
-
-                # Find scripts in .data/scripts/
-                script_files = [
-                    f
-                    for f in file_list
-                    if ".data/scripts/" in f and not f.endswith("/")
-                ]
-
-                for script_file in script_files:
-                    try:
-                        with wheel_zip.open(script_file) as f:
-                            first_line = (
-                                f.readline().decode("utf-8", errors="ignore").strip()
-                            )
-
-                            if first_line and not any(
-                                first_line.startswith(shebang)
-                                for shebang in required_shebangs
-                            ):
-                                issues.append(
-                                    identity.issue(
-                                        message=f"Script '{script_file}' should start with '#!python' or '#!pythonw' for proper installation",
-                                        file_path=str(wheel_path),
-                                        line_number=1,
-                                        column_number=None,
-                                        context={
-                                            "script_file": script_file,
-                                            "first_line": first_line,
-                                        },
-                                    )
-                                )
-                    except Exception:
-                        # Skip files that can't be read
-                        continue
-
-        except zipfile.BadZipFile:
-            pass  # ZIP integrity issues handled elsewhere
-
-        return issues
+        findings: list[ValidationIssue] = []
+        for entry in archive.data_tree().files_under(SCHEME_SCRIPTS):
+            first_line = archive.first_line_of(entry.name)
+            if not first_line or first_line.startswith(accepted):
+                continue
+            findings.append(
+                identity.issue(
+                    message=(
+                        f"Script '{entry.name}' should start with '#!python' "
+                        "or '#!pythonw' for proper installation"
+                    ),
+                    file_path=str(wheel_path),
+                    line_number=1,
+                    context={"script_file": entry.name, "first_line": first_line},
+                )
+            )
+        return findings
 
     def _check_data_directory_empty(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check for empty .data directories."""
+        """Check for .data directories that declare no files.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per empty directory.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-032",
@@ -149,50 +206,34 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.INFO,
         )
-        issues = []
+        data = WheelArchive.read(wheel_path).data_tree()
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
-
-                # Find .data directory entries
-                data_dirs = set()
-                data_files = []
-
-                for file_path in file_list:
-                    if ".data/" in file_path:
-                        # Extract the .data directory name
-                        data_dir = file_path.split(".data/")[0] + ".data/"
-                        data_dirs.add(data_dir)
-                        if not file_path.endswith("/"):
-                            data_files.append(file_path)
-
-                # Check if any .data directories are empty
-                for data_dir in data_dirs:
-                    has_files = any(
-                        f.startswith(data_dir) and not f.endswith("/")
-                        for f in data_files
-                    )
-                    if not has_files:
-                        issues.append(
-                            identity.issue(
-                                message=f"Empty .data directory '{data_dir}' should be omitted from wheel",
-                                file_path=str(wheel_path),
-                                line_number=None,
-                                column_number=None,
-                                context={"empty_data_dir": data_dir},
-                            )
-                        )
-
-        except zipfile.BadZipFile:
-            pass  # ZIP integrity issues handled elsewhere
-
-        return issues
+        return [
+            identity.issue(
+                message=(
+                    f"Empty .data directory '{directory}' should be omitted "
+                    "from wheel"
+                ),
+                file_path=str(wheel_path),
+                context={"empty_data_dir": directory},
+            )
+            for directory in data.empty_directories()
+        ]
 
     def _check_data_directory_naming(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check .data directory naming convention."""
+        """Check the .data directory is named for the distribution.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per misnamed directory. A filename that does not
+            parse as a wheel name yields nothing: the expected name
+            cannot be derived, and guessing would report every wheel.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-033",
@@ -200,53 +241,39 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.ERROR,
         )
-        issues = []
+        # {distribution}-{version}(-{build})?-{python}-{abi}-{platform}
+        parts = wheel_path.stem.split("-")
+        if len(parts) < WHEEL_NAME_PARTS:
+            return []
 
-        try:
-            # Extract expected name from wheel filename
-            wheel_name = wheel_path.stem  # Remove .whl extension
-            # Parse wheel filename: {distribution}-{version}(-{build tag})?-{python tag}-{abi tag}-{platform tag}
-            parts = wheel_name.split("-")
-            if len(parts) >= 5:
-                distribution = parts[0]
-                version = parts[1]
-                expected_data_dir = f"{distribution}-{version}.data/"
+        expected = f"{parts[0]}-{parts[1]}{DATA_MARKER}"
+        data = WheelArchive.read(wheel_path).data_tree()
 
-                with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                    file_list = wheel_zip.namelist()
-
-                    # Find actual .data directories
-                    actual_data_dirs = set()
-                    for file_path in file_list:
-                        if ".data/" in file_path:
-                            data_dir = file_path.split(".data/")[0] + ".data/"
-                            actual_data_dirs.add(data_dir)
-
-                    # Check naming
-                    for actual_data_dir in actual_data_dirs:
-                        if actual_data_dir != expected_data_dir:
-                            issues.append(
-                                identity.issue(
-                                    message=f"Data directory '{actual_data_dir}' should be named '{expected_data_dir}'",
-                                    file_path=str(wheel_path),
-                                    line_number=None,
-                                    column_number=None,
-                                    context={
-                                        "actual": actual_data_dir,
-                                        "expected": expected_data_dir,
-                                    },
-                                )
-                            )
-
-        except zipfile.BadZipFile:
-            pass  # ZIP integrity issues handled elsewhere
-
-        return issues
+        return [
+            identity.issue(
+                message=(f"Data directory '{directory}' should be named '{expected}'"),
+                file_path=str(wheel_path),
+                context={"actual": directory, "expected": expected},
+            )
+            for directory in data.directories()
+            if directory != expected
+        ]
 
     def _check_data_file_permissions(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check file permissions in .data directory."""
+        """Check scripts in .data/scripts/ are marked executable.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per non-executable script. Members whose archive
+            records no permissions at all are skipped: a zero
+            `external_attr` is an absence of evidence, not evidence of a
+            non-executable file, and many build backends write nothing.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-034",
@@ -254,42 +281,39 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
+        archive = WheelArchive.read(wheel_path)
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                for info in wheel_zip.infolist():
-                    if ".data/scripts/" in info.filename and not info.filename.endswith(
-                        "/"
-                    ):
-                        # Check if script has executable permissions
-                        # In ZIP files, executable bit is in external_attr
-                        if hasattr(info, "external_attr") and info.external_attr:
-                            # Unix permissions are in the high 16 bits
-                            permissions = (info.external_attr >> 16) & 0o777
-                            if not (permissions & 0o111):  # No execute bits set
-                                issues.append(
-                                    identity.issue(
-                                        message=f"Script '{info.filename}' may need executable permissions",
-                                        file_path=str(wheel_path),
-                                        line_number=None,
-                                        column_number=None,
-                                        context={
-                                            "script_file": info.filename,
-                                            "permissions": oct(permissions),
-                                        },
-                                    )
-                                )
-
-        except zipfile.BadZipFile:
-            pass  # ZIP integrity issues handled elsewhere
-
-        return issues
+        return [
+            identity.issue(
+                message=(f"Script '{entry.name}' may need executable permissions"),
+                file_path=str(wheel_path),
+                context={
+                    "script_file": entry.name,
+                    "permissions": oct(archive.modes.get(entry.name, 0)),
+                },
+            )
+            for entry in archive.data_tree().files_under(SCHEME_SCRIPTS)
+            if archive.declares_mode(entry.name)
+            and not archive.is_executable(entry.name)
+        ]
 
     def _check_data_directory_purpose(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check if files in .data directory are appropriate for system-level installation."""
+        """Check .data/data/ for files that belong in the package instead.
+
+        `.data/data/` installs to a system-level scheme path. Files a
+        package reads at runtime — its own docs, templates, config —
+        belong inside the package as package_data, where they travel with
+        the import.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            At most one issue, summarising what was found.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-053",
@@ -297,120 +321,92 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.INFO,
         )
-        issues = []
+        data = WheelArchive.read(wheel_path).data_tree()
 
-        # Files that might be better as package_data
-        package_specific_patterns = [
-            ("examples/", "example files"),
-            ("docs/", "documentation files"),
-            ("config/", "configuration files"),
-            ("templates/", "template files"),
-            ("static/", "static assets"),
-            (".md", "markdown documentation"),
-            (".rst", "reStructuredText documentation"),
-            ("README", "readme files"),
-            ("CHANGELOG", "changelog files"),
+        misplaced = [
+            (entry.name, description)
+            for entry in data.files_under(SCHEME_DATA)
+            for pattern, description in PACKAGE_SPECIFIC_PATTERNS
+            if pattern in entry.name.lower()
         ]
+        # One description per file: the original broke out of the pattern
+        # loop on the first match, so a file matching two patterns was
+        # counted once.
+        first_match: dict[str, str] = {}
+        for name, description in misplaced:
+            first_match.setdefault(name, description)
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
+        if not first_match:
+            return []
 
-                # Find files in .data/data/ directory
-                data_files = [
-                    f for f in file_list if ".data/data/" in f and not f.endswith("/")
-                ]
-
-                if data_files:
-                    potentially_misplaced = []
-                    for data_file in data_files:
-                        file_lower = data_file.lower()
-                        for pattern, description in package_specific_patterns:
-                            if pattern in file_lower:
-                                potentially_misplaced.append((data_file, description))
-                                break
-
-                    if potentially_misplaced:
-                        descriptions = {desc for _, desc in potentially_misplaced}
-                        issues.append(
-                            identity.issue(
-                                message=f"Found {len(potentially_misplaced)} package-specific files in .data directory ({', '.join(descriptions)}) - consider using package_data instead",
-                                file_path=str(wheel_path),
-                                line_number=None,
-                                column_number=None,
-                                context={
-                                    "potentially_misplaced": potentially_misplaced[:5],
-                                    "total_count": len(potentially_misplaced),
-                                },
-                            )
-                        )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        pairs = list(first_match.items())
+        descriptions = {description for _, description in pairs}
+        return [
+            identity.issue(
+                message=(
+                    f"Found {len(pairs)} package-specific files in .data "
+                    f"directory ({', '.join(descriptions)}) - consider using "
+                    "package_data instead"
+                ),
+                file_path=str(wheel_path),
+                context={
+                    "potentially_misplaced": pairs[:5],
+                    "total_count": len(pairs),
+                },
+            )
+        ]
 
     def _check_package_data_structure(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check for setuptools package_data files in package directories."""
+        """Report data files shipped inside packages (package_data).
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            At most one issue, counting each file once. It used to test
+            every file against every package directory, so a file in a
+            nested package was counted once per ancestor.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-050",
-            name="Package Data Structure Validation",
+            name="Package Data Structure Detection",
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.INFO,
         )
-        issues = []
+        data_files = WheelArchive.read(wheel_path).package_tree().data_files()
+        if not data_files:
+            return []
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
-
-                # Find package directories (contain __init__.py)
-                package_dirs = set()
-                for file_path in file_list:
-                    if file_path.endswith("__init__.py"):
-                        package_dir = "/".join(file_path.split("/")[:-1])
-                        if package_dir:
-                            package_dirs.add(package_dir)
-
-                # Look for non-Python files in package directories
-                package_data_files = []
-                for file_path in file_list:
-                    for package_dir in package_dirs:
-                        if file_path.startswith(
-                            package_dir + "/"
-                        ) and not file_path.endswith("/"):
-                            # Check if it's a non-Python file
-                            if not file_path.endswith(
-                                (".py", ".pyc", ".pyo", ".so", ".pyd")
-                            ):
-                                package_data_files.append(file_path)
-
-                if package_data_files:
-                    issues.append(
-                        identity.issue(
-                            message=f"Found {len(package_data_files)} package data files in package directories (setuptools package_data approach)",
-                            file_path=str(wheel_path),
-                            line_number=None,
-                            column_number=None,
-                            context={
-                                "package_data_files": package_data_files[:5],
-                                "total_count": len(package_data_files),
-                            },
-                        )
-                    )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        names = [member.name for member in data_files]
+        return [
+            identity.issue(
+                message=(
+                    f"Found {len(names)} package data files in package "
+                    "directories (setuptools package_data approach)"
+                ),
+                file_path=str(wheel_path),
+                context={"package_data_files": names[:5], "total_count": len(names)},
+            )
+        ]
 
     def _check_mixed_data_approaches(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check if package uses both package_data and .data directory."""
+        """Report a wheel using both package_data and a .data directory.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            At most one issue. The package-data half of this test was a
+            byte-identical copy of `_check_package_data_structure`'s
+            derivation, differing only in short-circuiting to a bool.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-051",
@@ -418,60 +414,39 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
+        archive = WheelArchive.read(wheel_path)
+        has_data_directory = not archive.data_tree().is_empty
+        has_package_data = archive.package_tree().ships_package_data
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
+        if not (has_data_directory and has_package_data):
+            return []
 
-                # Check for .data directory
-                has_data_directory = any(".data/" in f for f in file_list)
-
-                # Check for package data files
-                package_dirs = set()
-                for file_path in file_list:
-                    if file_path.endswith("__init__.py"):
-                        package_dir = "/".join(file_path.split("/")[:-1])
-                        if package_dir:
-                            package_dirs.add(package_dir)
-
-                has_package_data = False
-                for file_path in file_list:
-                    for package_dir in package_dirs:
-                        if file_path.startswith(
-                            package_dir + "/"
-                        ) and not file_path.endswith("/"):
-                            if not file_path.endswith(
-                                (".py", ".pyc", ".pyo", ".so", ".pyd")
-                            ):
-                                has_package_data = True
-                                break
-                    if has_package_data:
-                        break
-
-                if has_data_directory and has_package_data:
-                    issues.append(
-                        identity.issue(
-                            message="Package uses both setuptools package_data and PEP 427 .data directory - consider consolidating",
-                            file_path=str(wheel_path),
-                            line_number=None,
-                            column_number=None,
-                            context={
-                                "has_data_directory": has_data_directory,
-                                "has_package_data": has_package_data,
-                            },
-                        )
-                    )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        return [
+            identity.issue(
+                message=(
+                    "Package uses both setuptools package_data and PEP 427 "
+                    ".data directory - consider consolidating"
+                ),
+                file_path=str(wheel_path),
+                context={
+                    "has_data_directory": has_data_directory,
+                    "has_package_data": has_package_data,
+                },
+            )
+        ]
 
     def _check_package_data_file_types(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check types of files in package directories."""
+        """Report recognised data file types shipped inside packages.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            At most one issue, summarising the extensions found.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-052",
@@ -479,158 +454,80 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
-
-        # Common non-Python file extensions that should be package_data
-        data_extensions = {
-            ".json",
-            ".yaml",
-            ".yml",
-            ".toml",
-            ".ini",
-            ".cfg",
-            ".conf",
-            ".txt",
-            ".md",
-            ".rst",
-            ".html",
-            ".css",
-            ".js",
-            ".xml",
-            ".csv",
-            ".tsv",
-            ".sql",
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".svg",
-            ".ico",
-            ".ttf",
-            ".woff",
-            ".woff2",
+        recognised = tuple(config.get("data_extensions", DATA_EXTENSIONS))
+        counts = {
+            suffix: number
+            for suffix, number in (
+                WheelArchive.read(wheel_path).package_tree().data_suffixes().items()
+            )
+            if suffix in recognised
         }
+        if not counts:
+            return []
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
-
-                # Find package directories
-                package_dirs = set()
-                for file_path in file_list:
-                    if file_path.endswith("__init__.py"):
-                        package_dir = "/".join(file_path.split("/")[:-1])
-                        if package_dir:
-                            package_dirs.add(package_dir)
-
-                # Categorize non-Python files in packages
-                data_files_by_type = {}
-                for file_path in file_list:
-                    for package_dir in package_dirs:
-                        if file_path.startswith(
-                            package_dir + "/"
-                        ) and not file_path.endswith("/"):
-                            file_ext = (
-                                "." + file_path.split(".")[-1].lower()
-                                if "." in file_path
-                                else ""
-                            )
-                            if file_ext in data_extensions:
-                                if file_ext not in data_files_by_type:
-                                    data_files_by_type[file_ext] = []
-                                data_files_by_type[file_ext].append(file_path)
-
-                if data_files_by_type:
-                    file_types = ", ".join(sorted(data_files_by_type.keys()))
-                    total_files = sum(
-                        len(files) for files in data_files_by_type.values()
-                    )
-
-                    issues.append(
-                        identity.issue(
-                            message=f"Found {total_files} non-Python files ({file_types}) in package directories - ensure they're declared in package_data",
-                            file_path=str(wheel_path),
-                            line_number=None,
-                            column_number=None,
-                            context={
-                                "file_types": data_files_by_type,
-                                "total_files": total_files,
-                            },
-                        )
-                    )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        total = sum(counts.values())
+        return [
+            identity.issue(
+                message=(
+                    f"Found {total} non-Python files "
+                    f"({', '.join(sorted(counts))}) in package directories - "
+                    "ensure they're declared in package_data"
+                ),
+                file_path=str(wheel_path),
+                context={"file_types": sorted(counts), "total_count": total},
+            )
+        ]
 
     def _check_documentation_location_consistency(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check for documentation files in both package_data and .data locations."""
+        """Report documentation split between packages and .data.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            At most one issue, raised only when both locations hold docs.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-054",
             name="Documentation Location Consistency",
             category=RuleCategory.WHEEL_STRUCTURE,
-            severity=RuleSeverity.WARNING,
+            severity=RuleSeverity.INFO,
         )
-        issues = []
+        archive = WheelArchive.read(wheel_path)
 
-        doc_patterns = [
-            ".md",
-            ".rst",
-            ".txt",
-            "README",
-            "CHANGELOG",
-            "docs/",
-            "examples/",
+        def _is_documentation(name: str) -> bool:
+            lowered = name.lower()
+            return any(pattern in lowered for pattern in DOC_PATTERNS)
+
+        package_docs = [
+            member.name
+            for member in archive.package_tree().files
+            if _is_documentation(member.name)
+        ]
+        data_docs = [
+            entry.name
+            for entry in archive.data_tree().entries
+            if _is_documentation(entry.name)
         ]
 
-        try:
-            with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                file_list = wheel_zip.namelist()
+        if not (package_docs and data_docs):
+            return []
 
-                # Find documentation in package directories
-                package_dirs = set()
-                for file_path in file_list:
-                    if file_path.endswith("__init__.py"):
-                        package_dir = "/".join(file_path.split("/")[:-1])
-                        if package_dir:
-                            package_dirs.add(package_dir)
-
-                package_docs = []
-                for file_path in file_list:
-                    for package_dir in package_dirs:
-                        if file_path.startswith(package_dir + "/"):
-                            file_lower = file_path.lower()
-                            if any(pattern in file_lower for pattern in doc_patterns):
-                                package_docs.append(file_path)
-                                break
-
-                # Find documentation in .data directory
-                data_docs = []
-                for file_path in file_list:
-                    if ".data/" in file_path:
-                        file_lower = file_path.lower()
-                        if any(pattern in file_lower for pattern in doc_patterns):
-                            data_docs.append(file_path)
-
-                if package_docs and data_docs:
-                    issues.append(
-                        identity.issue(
-                            message=f"Documentation found in both package directories ({len(package_docs)} files) and .data directory ({len(data_docs)} files) - choose one consistent location",
-                            file_path=str(wheel_path),
-                            line_number=None,
-                            column_number=None,
-                            context={
-                                "package_docs": package_docs[:3],
-                                "data_docs": data_docs[:3],
-                            },
-                        )
-                    )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        return [
+            identity.issue(
+                message=(
+                    f"Documentation found in both package directories "
+                    f"({len(package_docs)} files) and .data directory "
+                    f"({len(data_docs)} files) - choose one consistent location"
+                ),
+                file_path=str(wheel_path),
+                context={
+                    "package_docs": package_docs[:3],
+                    "data_docs": data_docs[:3],
+                },
+            )
+        ]
