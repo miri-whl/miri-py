@@ -142,7 +142,7 @@ class ApiDocumentationValidator:
                     rule_name=config.get("rule_name", "API Documentation Quality"),
                     category=config.get("category", "miri_api"),
                     severity=config.get("severity", "warning"),
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" is missing a docstring',
+                    message=f'Public {_node_kind(node)} "{node.name}" is missing a docstring',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -159,7 +159,7 @@ class ApiDocumentationValidator:
                     rule_name=config.get("rule_name", "API Documentation Quality"),
                     category=config.get("category", "miri_api"),
                     severity="info",
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" has a short docstring ({len(docstring)} chars)',
+                    message=f'Public {_node_kind(node)} "{node.name}" has a short docstring ({len(docstring)} chars)',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -177,7 +177,7 @@ class ApiDocumentationValidator:
                     rule_name=config.get("rule_name", "API Documentation Quality"),
                     category=config.get("category", "miri_api"),
                     severity="info",
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" docstring lacks usage examples',
+                    message=f'Public {_node_kind(node)} "{node.name}" docstring lacks usage examples',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -186,3 +186,22 @@ class ApiDocumentationValidator:
             )
 
         return issues
+
+
+def _node_kind(node: object) -> str:
+    """What to call an AST node in a message meant for a person.
+
+    `type(node).__name__.lower()` yields "functiondef" and
+    "asyncfunctiondef", which reached users as "Public functiondef".
+
+    Args:
+        node: The AST node.
+
+    Returns:
+        A readable noun.
+    """
+    return {
+        "FunctionDef": "function",
+        "AsyncFunctionDef": "async function",
+        "ClassDef": "class",
+    }.get(type(node).__name__, type(node).__name__.lower())

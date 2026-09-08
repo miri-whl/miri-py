@@ -129,6 +129,8 @@ class FileExistenceValidator:
             issues.append(
                 ValidationIssue(
                     rule_code=config.get("rule_code", "FILE-000"),
+                    rule_name=config.get("rule_name", "Unreadable wheel archive"),
+                    category=config.get("category", "files"),
                     severity="critical",
                     message="Cannot read wheel file: invalid ZIP format",
                     file_path=str(wheel_path),
@@ -160,7 +162,9 @@ class FileExistenceValidator:
             issues.append(
                 ValidationIssue(
                     rule_code=config.get("rule_code", "FILE-001"),
-                    severity="error",
+                    rule_name=config.get("rule_name", "Missing README File"),
+                    category=config.get("category", "files"),
+                    severity=config.get("severity", "error"),
                     message="Package is missing a README file",
                     file_path=str(dir_path),
                     line_number=None,

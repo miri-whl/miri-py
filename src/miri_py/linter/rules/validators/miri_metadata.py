@@ -305,8 +305,14 @@ class MiriMetadataValidator:
         """Validate sdk-manifest.json structure."""
         issues = []
 
-        required_fields = ["name", "version", "capabilities"]
-        for field in required_fields:
+        # Read the requirement from the vendored schema rather than
+        # restating it. This was `["name", "version", "capabilities"]` —
+        # none of which sdk-manifest-v1 defines. The schema requires
+        # sdk_version, generated_at, miri_version, quick_reference and
+        # api_index, so the check reported this project's own conformant
+        # manifest as missing a required field, and would have said the
+        # same about every conformant manifest in existence.
+        for field in _manifest_required_fields():
             if field not in data:
                 issues.append(
                     ValidationIssue(
@@ -371,3 +377,26 @@ class MiriMetadataValidator:
                 )
 
         return issues
+
+
+def _manifest_required_fields() -> list[str]:
+    """The fields sdk-manifest-v1 marks required.
+
+    Read from the vendored schema so this cannot drift from the standard
+    the linter validates against elsewhere. An unreadable schema yields
+    an empty list — reporting nothing is the honest failure here, since
+    the alternative is inventing a requirement.
+
+    Returns:
+        The required field names, or empty when the schema cannot be read.
+    """
+    from ....core.schema_loader import SchemaLoader
+
+    try:
+        schema = SchemaLoader().load_schema("sdk-manifest-v1.json")
+    except Exception:
+        return []
+    if not isinstance(schema, dict):
+        return []
+    required = schema.get("required")
+    return [str(name) for name in required] if isinstance(required, list) else []

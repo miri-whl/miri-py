@@ -58,14 +58,30 @@ class TestMiriMetadataValidator:
 
     @pytest.fixture
     def sample_manifest_data(self) -> dict[str, Any]:
-        """Sample MIRI manifest data."""
+        """A manifest that satisfies sdk-manifest-v1.
+
+        This used to be `name`/`version`/`capabilities`/`api_surface` —
+        fields the schema does not define — because the validator checked
+        for them. "A valid manifest produces no issues" only means
+        something if the manifest is actually valid, so the fixture now
+        carries what the vendored schema requires.
+
+        Returns:
+            The manifest.
+        """
         return {
-            "name": "test-package",
-            "version": "1.0.0",
-            "capabilities": ["data-processing", "api-client"],
-            "api_surface": {
-                "main_functions": ["process_data", "create_client"],
-                "classes": ["DataProcessor", "APIClient"],
+            "sdk_version": "1.0.0",
+            "generated_at": "2026-01-01T00:00:00Z",
+            "miri_version": "0.2.0",
+            "quick_reference": {
+                "install": "pip install test-package",
+                "import": "import test_package",
+            },
+            "api_index": {
+                "DataProcessor": {
+                    "type": "class",
+                    "purpose": "Processes data.",
+                },
             },
         }
 
@@ -365,12 +381,21 @@ class TestMiriMetadataValidatorIntegration:
     @pytest.fixture
     def complete_miri_package(self, tmp_path: Path) -> Path:
         """Create a complete MIRI package directory."""
-        # Create manifest
+        # A manifest that satisfies sdk-manifest-v1. "A complete MIRI
+        # package passes" is only a meaningful claim if the package is
+        # complete by the standard's definition rather than by the one
+        # the validator used to invent.
         manifest_data = {
-            "name": "test-package",
-            "version": "2.0.0",
-            "capabilities": ["data-processing"],
-            "api_surface": {"main_functions": ["process"], "classes": ["Processor"]},
+            "sdk_version": "2.0.0",
+            "generated_at": "2026-01-01T00:00:00Z",
+            "miri_version": "0.2.0",
+            "quick_reference": {
+                "install": "pip install test-package",
+                "import": "import test_package",
+            },
+            "api_index": {
+                "Processor": {"type": "class", "purpose": "Processes data."},
+            },
         }
         (tmp_path / "sdk-manifest.json").write_text(json.dumps(manifest_data, indent=2))
 

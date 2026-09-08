@@ -976,6 +976,67 @@ class MIRILinter:
         logger.info(f"Found {len(all_issues)} rule violations")
         return all_issues
 
+    def _delegate_to_validator(
+        self, rule: "Rule", package_info: PackageInfo
+    ) -> list["ValidationIssue"] | None:
+        """Run the validator a rule names, if it names one.
+
+        Args:
+            rule: The rule to execute.
+            package_info: What was detected about the package.
+
+        Returns:
+            The issues that validator raised, or None when the rule
+            declares no validator, or when the named class cannot be
+            reached — in which case the caller falls back rather than
+            reporting nothing, since a rule that silently produces no
+            issues is indistinguishable from one that passed.
+        """
+        import importlib
+
+        declared = getattr(rule, "validator_class", "") or ""
+        if not declared:
+            return None
+
+        module_name, _, class_name = declared.rpartition(".")
+        try:
+            validator = getattr(importlib.import_module(module_name), class_name)()
+        except (ImportError, AttributeError, TypeError) as error:
+            logger.warning(
+                f"Rule {rule.code} names validator {declared}, which could not "
+                f"be loaded; falling back to category handling: {error}"
+            )
+            return None
+
+        # The validators select which check to run from `rule_code` in the
+        # config — `FileExistenceValidator._should_check_readme` and its
+        # siblings read it directly — so a rule's identity has to travel
+        # with it. Omitting it makes every check silently decline, which
+        # is how the first cut of this dispatch turned eight false
+        # positives into eight false negatives.
+        config = dict(getattr(rule, "validator_config", None) or {})
+        config.setdefault("rule_code", rule.code)
+        config.setdefault("rule_name", rule.name)
+        config.setdefault("category", str(rule.category))
+        config.setdefault("severity", str(rule.severity))
+
+        try:
+            return list(
+                validator.validate(
+                    package_info.path,
+                    package_info.model_dump()
+                    if hasattr(package_info, "model_dump")
+                    else {},
+                    config,
+                )
+            )
+        except Exception as error:
+            # Loud, and empty rather than falling through to the category
+            # placeholder: a broken validator must not be replaced by a
+            # branch that reports a finding it never established.
+            logger.warning(f"Rule {rule.code} validator raised: {error}")
+            return []
+
     def _execute_single_rule(
         self, rule: "Rule", package_info: PackageInfo
     ) -> list["ValidationIssue"]:
@@ -990,7 +1051,21 @@ class MIRILinter:
         """
         from .rules.models import ValidationIssue
 
-        # Enhanced rule execution with real checks
+        # Every shipped rule declares the validator that implements it,
+        # in `validator_class`. This method used to ignore that field and
+        # branch on `category` with inline heuristics instead — and the
+        # `files`/`pyproject` branch emitted an issue unconditionally,
+        # without looking at the package at all. With all sixteen rules
+        # loading, that meant eight guaranteed false positives on every
+        # package: run against this repository, which has a README, a
+        # LICENSE and a pyproject.toml, it reported each of them missing.
+        #
+        # Dispatch to the declared validator when there is one. The
+        # category branches below remain for rules that declare none.
+        delegated = self._delegate_to_validator(rule, package_info)
+        if delegated is not None:
+            return delegated
+
         issues = []
 
         if rule.category == "metadata":
