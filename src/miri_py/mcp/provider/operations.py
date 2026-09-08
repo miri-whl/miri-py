@@ -24,6 +24,7 @@ from typing import Any
 import jsonschema
 from pydantic import ValidationError
 
+from ...constants.files import ProjectDirectory
 from ..envelope import (
     DEFAULT_GRAPH_DEPTH,
     MAX_GRAPH_NODES,
@@ -386,7 +387,9 @@ class MetadataProvider:
             return False
         try:
             schema = json.loads(
-                (resources.files("miri_py") / "schemas" / schema_name).read_text()
+                (
+                    resources.files("miri_py") / ProjectDirectory.SCHEMAS / schema_name
+                ).read_text()
             )
         except (OSError, ValueError):
             # We cannot establish validity without the schema; serving the

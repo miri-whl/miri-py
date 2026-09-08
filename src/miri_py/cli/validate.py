@@ -13,7 +13,9 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ..constants.files import ProjectDirectory
 from ..core.models import MessageSeverity
+from ..core.package_layout import locate_named_package
 from ..core.validator import MiriValidator, ValidationResult
 
 console = Console()
@@ -334,9 +336,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     if "Missing examples/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "examples" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.EXAMPLES / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = templates.get_examples_init_template(package_name)
                 init_file.write_text(content)
@@ -345,9 +347,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing docs/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "docs" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.DOCS / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = f'"""\nDocs module for {package_name}\n"""\n'
                 init_file.write_text(content)
@@ -356,9 +358,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing templates/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "templates" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.TEMPLATES / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = f'"""\nTemplates module for {package_name}\n"""\n'
                 init_file.write_text(content)
@@ -367,9 +369,11 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing quickstart.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                quickstart_file = package_dir / "examples" / "quickstart.py"
+                quickstart_file = (
+                    package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
+                )
                 quickstart_file.parent.mkdir(parents=True, exist_ok=True)
                 content = templates.get_quickstart_template(package_name)
                 quickstart_file.write_text(content)
@@ -402,7 +406,7 @@ def _detect_package_name(project_path: Path) -> str:
                 pass
 
     # Check src/ directory
-    src_dir = project_path / "src"
+    src_dir = project_path / ProjectDirectory.SRC
     if src_dir.exists():
         package_dirs = [
             d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
@@ -411,18 +415,3 @@ def _detect_package_name(project_path: Path) -> str:
             return package_dirs[0].name
 
     return "unknown_package"
-
-
-def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
-    """Find the main package directory."""
-    # Check src/package_name
-    src_package = project_path / "src" / package_name
-    if src_package.exists() and src_package.is_dir():
-        return src_package
-
-    # Check package_name directly
-    direct_package = project_path / package_name
-    if direct_package.exists() and direct_package.is_dir():
-        return direct_package
-
-    return None

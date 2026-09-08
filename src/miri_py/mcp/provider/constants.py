@@ -12,7 +12,10 @@ from __future__ import annotations
 import re
 from typing import Final
 
-AGENT_METADATA_DIR: Final[str] = "agent-metadata"
+from ...constants.metadata import AGENT_METADATA_DIR as _AGENT_METADATA_DIR
+
+# Re-exported from the canonical declaration: one vocabulary, one home.
+AGENT_METADATA_DIR: Final[str] = _AGENT_METADATA_DIR
 
 DOC_LIFECYCLE: Final[str] = "lifecycle.json"
 DOC_MIGRATION_GUIDE: Final[str] = "migration-guide.json"

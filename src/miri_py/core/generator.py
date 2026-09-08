@@ -21,6 +21,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
 from ..builders.patterns_builder import PatternsBuilder
+from ..constants.files import ProjectDirectory
+from ..constants.metadata import (
+    AGENT_METADATA_DIR,
+    DIST_INFO_SUFFIX,
+    SITE_PACKAGES_DIR,
+)
 from ..parsers.ast_parser import MiriASTParser
 from ..parsers.docstring_parser import DocstringParser
 from ..parsers.example_extractor import ExampleExtractor
@@ -32,6 +38,7 @@ from .api_index import (
     parse_api_index,
 )
 from .models import PackageInfo
+from .package_layout import find_package_directory
 
 # Complexity heuristic thresholds (methods for classes, params for functions).
 ADVANCED_METHOD_COUNT = 10
@@ -591,7 +598,7 @@ class MetadataGenerator:
         # Extract from examples
         if not self.package_dir:
             raise ValueError("Package directory not found")
-        examples_dir = self.package_dir / "examples"
+        examples_dir = self.package_dir / ProjectDirectory.EXAMPLES
         if examples_dir.exists():
             example_patterns = self.example_extractor.extract_from_directory(
                 examples_dir, include_complexity
@@ -600,7 +607,7 @@ class MetadataGenerator:
 
         # Extract from tests if requested
         if from_tests:
-            tests_dir = self.project_path / "tests"
+            tests_dir = self.project_path / ProjectDirectory.TESTS
             if tests_dir.exists():
                 test_patterns = self.example_extractor.extract_from_tests(
                     tests_dir, include_complexity
@@ -735,48 +742,18 @@ class MetadataGenerator:
         return bool(relative.parts) and relative.parts[0] in self._cli_prefixes
 
     def _find_package_directory(self) -> Path | None:
-        """Find the main package directory.
+        """The package directory this project contains.
 
-        A candidate must be an importable package (contain __init__.py):
-        build metadata like ``src/<pkg>.egg-info/`` used to defeat the
-        single-directory shortcut and land metadata in ``src/agent-metadata``
-        — a location that never enters the wheel (round-4 S3-7). When a
-        src/ directory exists it is authoritative: src itself is never a
-        package, so there is no flat-layout fallback past it.
+        Delegates to the shared search. The policy it used to hold — a
+        candidate must contain `__init__.py`, and an existing `src/` is
+        authoritative — lives there now, so `MiriValidator` gets it too
+        rather than keeping the version without the fix.
 
         Returns:
             The package directory, or None when no importable candidate
             exists.
         """
-
-        def _importable(directories) -> list:
-            return sorted(
-                d
-                for d in directories
-                if d.is_dir()
-                and not d.name.startswith(".")
-                and (d / "__init__.py").is_file()
-            )
-
-        def _pick(candidates: list) -> Path | None:
-            if len(candidates) == 1:
-                return candidates[0]
-            preferred = self.project_path.name.replace("-", "_")
-            for candidate in candidates:
-                if candidate.name == preferred:
-                    return candidate
-            return candidates[0] if candidates else None
-
-        src_dir = self.project_path / "src"
-        if src_dir.exists():
-            return _pick(_importable(src_dir.iterdir()))
-
-        non_package_dirs = {"tests", "docs", "examples", "scripts", "build", "dist"}
-        return _pick(
-            _importable(
-                d for d in self.project_path.iterdir() if d.name not in non_package_dirs
-            )
-        )
+        return find_package_directory(self.project_path)
 
     def _determine_metadata_directory(self) -> Path:
         """Determine the appropriate directory for MIRI metadata.
@@ -789,34 +766,36 @@ class MetadataGenerator:
             Path where MIRI metadata should be written
         """
 
-        # Check if we're in a build context (could be enhanced later)
-        build_dir = self.project_path / "build"
-        dist_dir = self.project_path / "dist"
-
-        if build_dir.exists() or dist_dir.exists():
-            # We're likely in a build context - could use .dist-info
-            # For now, keep existing behavior but add comment for future enhancement
-            pass
+        # A build-context branch stood here: it computed build/ and dist/
+        # paths, tested them, and did nothing (`pass`) with a comment
+        # about future enhancement. Removed rather than kept with named
+        # constants — dressing dead code in constants makes it look
+        # deliberate. `ProjectDirectory.is_build_output` names those two
+        # directories if a real branch ever needs them.
 
         # Check if this is an installed package with .dist-info
-        if self.package_dir and self.package_dir.parent.name == "site-packages":
+        if self.package_dir and self.package_dir.parent.name == SITE_PACKAGES_DIR:
             # This is an installed package - look for .dist-info directory
             site_packages = self.package_dir.parent
             package_name = self.package_dir.name
 
             # Find corresponding .dist-info directory
-            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
+            dist_info_dirs = list(
+                site_packages.glob(f"{package_name}-*{DIST_INFO_SUFFIX}")
+            )
             if not dist_info_dirs:
                 # Try with underscores replaced with hyphens
                 alt_name = package_name.replace("_", "-")
-                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
+                dist_info_dirs = list(
+                    site_packages.glob(f"{alt_name}-*{DIST_INFO_SUFFIX}")
+                )
 
             if dist_info_dirs:
                 # Use the .dist-info directory for installed packages
                 return dist_info_dirs[0]
 
         # Default: package/agent-metadata — the standard's required location.
-        return self.package_dir / "agent-metadata"
+        return self.package_dir / AGENT_METADATA_DIR
 
     def _get_package_info(self) -> PackageInfo:
         """Get package information from pyproject.toml."""

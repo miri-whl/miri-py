@@ -43,9 +43,17 @@ class MiriMetadataValidator:
         check_type = rule_config.get("check_type", "unknown")
 
         if check_type == "manifest_exists":
-            issues.extend(self._check_manifest_exists(package_path, rule_config))
+            issues.extend(
+                self._check_required_file_exists(
+                    package_path, rule_config, "sdk-manifest.json"
+                )
+            )
         elif check_type == "patterns_exists":
-            issues.extend(self._check_patterns_exists(package_path, rule_config))
+            issues.extend(
+                self._check_required_file_exists(
+                    package_path, rule_config, "usage-patterns.json"
+                )
+            )
         elif check_type == "migration_guide_exists":
             issues.extend(
                 self._check_migration_guide_exists(
@@ -55,41 +63,39 @@ class MiriMetadataValidator:
 
         return issues
 
-    def _check_manifest_exists(
-        self, package_path: Path, config: dict[str, Any]
+    def _check_required_file_exists(
+        self, package_path: Path, config: dict[str, Any], default_name: str
     ) -> list[ValidationIssue]:
-        """Check if MIRI sdk-manifest.json exists."""
-        issues = []
-        required_file = config.get("required_file", "sdk-manifest.json")
+        """Check that a named metadata file is present in the package.
+
+        One implementation for what were two methods differing in a
+        single character sequence: the default filename. That is the
+        divergent-default shape — the bodies matched, so a fix to one
+        would not have reached the other, and only the fallback told them
+        apart.
+
+        The default stays a parameter rather than moving into the method,
+        so each caller's choice is visible at the call site and an
+        accidental difference is impossible while a deliberate one is
+        obvious.
+
+        Args:
+            package_path: The wheel or directory to inspect.
+            config: The rule's validator config; `required_file`
+                overrides the default.
+            default_name: The file this check is about when the rule does
+                not name one.
+
+        Returns:
+            The issues raised, empty when the file is present.
+        """
+        required_file = config.get("required_file", default_name)
 
         if package_path.suffix == ".whl":
-            issues.extend(
-                self._check_file_in_wheel(package_path, required_file, config)
-            )
-        elif package_path.is_dir():
-            issues.extend(
-                self._check_file_in_directory(package_path, required_file, config)
-            )
-
-        return issues
-
-    def _check_patterns_exists(
-        self, package_path: Path, config: dict[str, Any]
-    ) -> list[ValidationIssue]:
-        """Check if usage-patterns.json exists."""
-        issues = []
-        required_file = config.get("required_file", "usage-patterns.json")
-
-        if package_path.suffix == ".whl":
-            issues.extend(
-                self._check_file_in_wheel(package_path, required_file, config)
-            )
-        elif package_path.is_dir():
-            issues.extend(
-                self._check_file_in_directory(package_path, required_file, config)
-            )
-
-        return issues
+            return self._check_file_in_wheel(package_path, required_file, config)
+        if package_path.is_dir():
+            return self._check_file_in_directory(package_path, required_file, config)
+        return []
 
     def _check_migration_guide_exists(
         self, package_path: Path, package_info: dict[str, Any], config: dict[str, Any]

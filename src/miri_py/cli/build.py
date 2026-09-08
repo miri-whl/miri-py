@@ -21,6 +21,7 @@ from rich.table import Table
 from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
+from ..constants.files import ProjectDirectory
 from .output import (
     ErrorCode,
     emit_error,
@@ -177,7 +178,7 @@ def build(
 
         # Set default output directory
         if output_dir is None:
-            output_dir = project_path / "dist"
+            output_dir = project_path / ProjectDirectory.DIST
 
         plan = _plan_build(
             project_path=project_path,

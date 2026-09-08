@@ -3,6 +3,17 @@
 from typing import Final
 
 # MIRI Standard Files
+# The directory the standard requires metadata to live in. Declared here
+# rather than beside its consumers: it was already spelled in
+# `mcp/provider/constants.py` and hand-written in `core/generator.py`,
+# which is a vocabulary with two homes and no link between them.
+AGENT_METADATA_DIR: Final[str] = "agent-metadata"
+
+# Installed-layout names. `.dist-info` was declared once in
+# `core/wheel_enhancer.py` and written as a literal everywhere else.
+SITE_PACKAGES_DIR: Final[str] = "site-packages"
+DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+
 MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"

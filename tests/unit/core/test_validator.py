@@ -198,13 +198,20 @@ class TestMiriValidator:
         assert "Missing pyproject.toml" in errors
 
     def test_find_package_directory_src_layout(self):
-        """Test finding package directory in src/ layout."""
+        """Test finding package directory in src/ layout.
+
+        The fixture now writes `__init__.py`. It did not, which meant the
+        test passed under a policy where any directory counted as a
+        package — the policy that let `src/<pkg>.egg-info/` be a
+        candidate and made this method answer with `src` itself.
+        """
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
             src_dir = temp_path / "src"
             src_dir.mkdir()
             package_dir = src_dir / "my_package"
             package_dir.mkdir()
+            (package_dir / "__init__.py").write_text("")
 
             result = self.validator._find_package_directory(temp_path)
             assert result == package_dir
@@ -215,9 +222,23 @@ class TestMiriValidator:
             temp_path = Path(temp_dir)
             package_dir = temp_path / "my_package"
             package_dir.mkdir()
+            (package_dir / "__init__.py").write_text("")
 
             result = self.validator._find_package_directory(temp_path)
             assert result == package_dir
+
+    def test_a_directory_without_an_init_is_not_a_package(self):
+        """The distinction the old policy could not make.
+
+        Without it, a build artefact beside the real package defeats the
+        search — which is how metadata ended up written to a path that
+        never enters the wheel.
+        """
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            (temp_path / "src" / "not_a_package").mkdir(parents=True)
+
+            assert self.validator._find_package_directory(temp_path) is None
 
     def test_find_package_directory_not_found(self):
         """Test when package directory cannot be found."""

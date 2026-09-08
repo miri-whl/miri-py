@@ -73,7 +73,7 @@ class TestCLIFunctions:
 
     @patch("miri_py.cli.init.ProjectTemplates")
     @patch("miri_py.cli.init._detect_package_name")
-    @patch("miri_py.cli.init._find_package_directory")
+    @patch("miri_py.cli.init.locate_named_package")
     @patch("pathlib.Path.write_text")
     @patch("pathlib.Path.exists")
     @patch("pathlib.Path.mkdir")
@@ -102,7 +102,7 @@ class TestCLIFunctions:
 
     @patch("miri_py.cli.init.ProjectTemplates")
     @patch("miri_py.cli.init._detect_package_name")
-    @patch("miri_py.cli.init._find_package_directory")
+    @patch("miri_py.cli.init.locate_named_package")
     @patch("pathlib.Path.exists")
     def test_init_command_existing_project(
         self, mock_exists, mock_find_pkg, mock_detect_name, mock_templates

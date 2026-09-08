@@ -825,6 +825,11 @@ class ComplexityVisitor(ast.NodeVisitor):
         # Decrease depth when leaving function
         self._current_depth -= 1
 
+    # The four visitors below share a body by necessity, not by accident:
+    # ast.NodeVisitor dispatches on the method NAME, so consolidating
+    # them would remove the dispatch. Declared here so a future
+    # duplicate sweep recognises them as a deliberate family rather than
+    # a copy-paste to clean up.
     def visit_If(self, node: ast.If) -> None:
         """Visit if statement."""
         self.complexity += 1

@@ -1,5 +1,6 @@
 """File paths, extensions, and patterns."""
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
@@ -13,21 +14,151 @@ FILE_EXT_MD: Final[str] = ".md"
 FILE_EXT_TXT: Final[str] = ".txt"
 FILE_EXT_RST: Final[str] = ".rst"
 
-# Directory Names
-DIR_SRC: Final[str] = "src"
-DIR_TESTS: Final[str] = "tests"
-DIR_DOCS: Final[str] = "docs"
-DIR_EXAMPLES: Final[str] = "examples"
-DIR_SCHEMAS: Final[str] = "schemas"
-DIR_TEMPLATES: Final[str] = "templates"
-DIR_SCRIPTS: Final[str] = "scripts"
-DIR_BUILD: Final[str] = "build"
-DIR_DIST: Final[str] = "dist"
-DIR_VENV: Final[str] = ".venv"
-DIR_GIT: Final[str] = ".git"
-DIR_PYTEST_CACHE: Final[str] = ".pytest_cache"
-DIR_MYPY_CACHE: Final[str] = ".mypy_cache"
-DIR_PYCACHE: Final[str] = "__pycache__"
+# A directory suffix, not a name: `<dist>.egg-info` varies with the
+# distribution, so it is matched rather than compared.
+EGG_INFO_SUFFIX: Final[str] = ".egg-info"
+
+
+class ProjectDirectory(StrEnum):
+    """Directory names a Python project lays out by convention.
+
+    These were `Final[str]` constants, and eight of the eleven had zero
+    uses anywhere in the package while the literals they name were
+    hand-written across `generator.py`, `validator.py`, `type_analyzer.py`
+    and `package_layout.py`. That is the failure mode of the middle
+    stage: a constant can be bypassed invisibly, because nothing links
+    the literal to the declaration. An enum gives the type checker and
+    grep one anchor.
+
+    `StrEnum` members are strings, so they drop into `path / member` and
+    comparisons with no conversion.
+
+    The classification methods below exist so the grouping is stated
+    once. A set of directory names spelled at a call site will eventually
+    be spelled differently at another call site — which is exactly what
+    happened here: the non-package set was written in `package_layout.py`
+    and again, with different members, in `type_analyzer.py`.
+    """
+
+    SRC = "src"
+    TESTS = "tests"
+    DOCS = "docs"
+    EXAMPLES = "examples"
+    SCHEMAS = "schemas"
+    TEMPLATES = "templates"
+    SCRIPTS = "scripts"
+    BUILD = "build"
+    DIST = "dist"
+    VENV = ".venv"
+    GIT = ".git"
+    PYTEST_CACHE = ".pytest_cache"
+    MYPY_CACHE = ".mypy_cache"
+    PYCACHE = "__pycache__"
+    TOX = ".tox"
+    EGGS = ".eggs"
+
+    @property
+    def is_build_output(self) -> bool:
+        """Whether a build produced this directory.
+
+        Returns:
+            True for the directories a build writes, which are evidence
+            the project has been built and never part of its source.
+        """
+        return self in _BUILD_OUTPUT
+
+    @property
+    def is_never_a_package(self) -> bool:
+        """Whether this directory can be ruled out as the package.
+
+        Returns:
+            True for directories that sit beside a package in a flat
+            layout and are never the package themselves. `SRC` is absent
+            deliberately — it is handled before this is consulted,
+            because an existing `src/` is authoritative.
+        """
+        return self in _NEVER_A_PACKAGE
+
+    @property
+    def holds_no_source(self) -> bool:
+        """Whether this directory is worth skipping when scanning source.
+
+        Broader than `is_never_a_package`: a tool cache holds no source
+        AND is not a package, while `docs/` is not a package but is not
+        skipped by every scanner. Two groupings, stated once each, rather
+        than a set literal per scanner.
+
+        Returns:
+            True for build output, VCS and tool caches.
+        """
+        return self in _NO_SOURCE
+
+    @classmethod
+    def names_holding_no_source(cls) -> frozenset[str]:
+        """The names a source scan should skip.
+
+        Returns:
+            The names, as plain strings.
+        """
+        return frozenset(member.value for member in _NO_SOURCE)
+
+    @classmethod
+    def names_never_a_package(cls) -> frozenset[str]:
+        """The non-package directory names, as plain strings.
+
+        Returns:
+            The names, for membership tests against arbitrary text.
+        """
+        return frozenset(member.value for member in _NEVER_A_PACKAGE)
+
+
+_BUILD_OUTPUT: Final[frozenset[ProjectDirectory]] = frozenset(
+    {ProjectDirectory.BUILD, ProjectDirectory.DIST}
+)
+
+_NO_SOURCE: Final[frozenset[ProjectDirectory]] = frozenset(
+    {
+        ProjectDirectory.PYCACHE,
+        ProjectDirectory.GIT,
+        ProjectDirectory.TOX,
+        ProjectDirectory.PYTEST_CACHE,
+        ProjectDirectory.MYPY_CACHE,
+        ProjectDirectory.BUILD,
+        ProjectDirectory.DIST,
+        ProjectDirectory.EGGS,
+        ProjectDirectory.VENV,
+    }
+)
+
+_NEVER_A_PACKAGE: Final[frozenset[ProjectDirectory]] = frozenset(
+    {
+        ProjectDirectory.TESTS,
+        ProjectDirectory.DOCS,
+        ProjectDirectory.EXAMPLES,
+        ProjectDirectory.SCRIPTS,
+        ProjectDirectory.BUILD,
+        ProjectDirectory.DIST,
+    }
+)
+
+# Kept so existing imports keep working. New code uses the enum: these
+# are the spellings that went unused while their literals spread.
+DIR_SRC: Final[str] = ProjectDirectory.SRC
+DIR_TESTS: Final[str] = ProjectDirectory.TESTS
+DIR_DOCS: Final[str] = ProjectDirectory.DOCS
+DIR_EXAMPLES: Final[str] = ProjectDirectory.EXAMPLES
+DIR_SCHEMAS: Final[str] = ProjectDirectory.SCHEMAS
+DIR_TEMPLATES: Final[str] = ProjectDirectory.TEMPLATES
+DIR_SCRIPTS: Final[str] = ProjectDirectory.SCRIPTS
+DIR_BUILD: Final[str] = ProjectDirectory.BUILD
+DIR_DIST: Final[str] = ProjectDirectory.DIST
+DIR_VENV: Final[str] = ProjectDirectory.VENV
+DIR_GIT: Final[str] = ProjectDirectory.GIT
+DIR_PYTEST_CACHE: Final[str] = ProjectDirectory.PYTEST_CACHE
+DIR_MYPY_CACHE: Final[str] = ProjectDirectory.MYPY_CACHE
+DIR_PYCACHE: Final[str] = ProjectDirectory.PYCACHE
+DIR_TOX: Final[str] = ProjectDirectory.TOX
+DIR_EGGS: Final[str] = ProjectDirectory.EGGS
 
 # Standard Files
 FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"

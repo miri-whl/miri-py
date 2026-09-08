@@ -16,6 +16,7 @@ except ImportError:
     HAS_JSONSCHEMA = False
 
 from ..constants.errors import ERROR_FILE_NOT_FOUND, ERROR_INVALID_JSON
+from ..constants.files import ProjectDirectory
 from ..constants.metadata import (
     MIRI_API_GRAPH_FILE,
     MIRI_MANIFEST_FILE,
@@ -55,7 +56,7 @@ class SchemaLoader:
             self.schemas_dir = schemas_dir
         else:
             # Default to bundled schemas
-            self.schemas_dir = Path(__file__).parent.parent / "schemas"
+            self.schemas_dir = Path(__file__).parent.parent / ProjectDirectory.SCHEMAS
 
         self._schema_cache: dict[str, JSONDict] = {}
         self._validator_cache: dict[str, Draft7Validator] = {}

@@ -19,7 +19,6 @@ from miri_py.cli.validate import (
     _apply_fix,
     _can_auto_fix,
     _detect_package_name,
-    _find_package_directory,
     _output_json,
     _output_text,
     validate_command,
@@ -409,31 +408,10 @@ class TestUtilityFunctions:
             name == "unknown_package"
         )  # This is what the actual function returns as fallback
 
-    def test_find_package_directory_success(self):
-        """Test successful package directory finding."""
-        from miri_py.cli.validate import _find_package_directory
-
-        # Test that function returns None or Path when package not found
-        result = _find_package_directory(Path("/tmp"), "nonexistent")
-        assert result is None or isinstance(result, Path)
-
-    def test_find_package_directory_in_src(self):
-        """Test package directory finding in src/ subdirectory."""
-        from miri_py.cli.validate import _find_package_directory
-
-        # Test function handles missing directories gracefully
-        result = _find_package_directory(Path("/nonexistent"), "test")
-        assert result is None
-
-    def test_find_package_directory_not_found(self):
-        """Test package directory not found."""
-        project_path = Path("/test/project")
-        package_name = "nonexistent"
-
-        with (
-            patch("pathlib.Path.iterdir", return_value=[]),
-            patch("pathlib.Path.is_dir", return_value=False),
-        ):
-            result = _find_package_directory(project_path, package_name)
-
-            assert result is None
+    # The three package-directory tests that sat here moved with their
+    # subject to tests/unit/core/test_package_layout.py. They asserted
+    # `result is None or isinstance(result, Path)` — true of any return
+    # value the signature permits — against a copy of a search that
+    # existed in four places and had already diverged. The new tests
+    # pin the policy instead, including the egg-info case that made one
+    # copy answer with `src` itself.

@@ -15,7 +15,9 @@ from typing import Any
 from miri_py.constants.files import DIR_DOCS, DIR_EXAMPLES, DIR_TEMPLATES
 from miri_py.constants.validation import ComplianceLevel
 
+from ..constants.files import ProjectDirectory
 from .models import ValidationResult
+from .package_layout import find_package_directory, has_miri_config
 from .schema_loader import SchemaLoader
 
 
@@ -237,16 +239,18 @@ class MiriValidator:
         )
 
     def _has_miri_config(self, project_path: Path) -> bool:
-        """Check if project has MIRI configuration."""
-        pyproject_path = project_path / "pyproject.toml"
-        if not pyproject_path.exists():
-            return False
+        """Whether the project declares MIRI configuration.
 
-        try:
-            content = pyproject_path.read_text()
-            return "[tool.miri]" in content
-        except Exception:
-            return False
+        Delegates; this held a byte-identical twin of `cli/init.py`'s
+        copy.
+
+        Args:
+            project_path: The project root.
+
+        Returns:
+            True when a `[tool.miri]` section is declared.
+        """
+        return has_miri_config(project_path)
 
     def _validate_structure(self, project_path: Path) -> tuple[list[str], list[str]]:
         """Validate directory structure."""
@@ -482,31 +486,22 @@ class MiriValidator:
         return errors, warnings
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
-        """Find the main package directory."""
-        # Check src/ layout
-        src_dir = project_path / "src"
-        if src_dir.exists():
-            package_dirs = [
-                d
-                for d in src_dir.iterdir()
-                if d.is_dir() and not d.name.startswith(".")
-            ]
-            if len(package_dirs) == 1:
-                return package_dirs[0]
+        """The package directory this project contains.
 
-        # Check flat layout
-        package_dirs = [
-            d
-            for d in project_path.iterdir()
-            if d.is_dir()
-            and not d.name.startswith(".")
-            and d.name not in {"tests", "docs", "examples", "scripts", "build", "dist"}
-        ]
+        Delegates. This method held a second implementation that never
+        received the fix its twin in `MetadataGenerator` did: a
+        `src/<pkg>.egg-info/` directory defeated its single-candidate
+        check, and it then answered with `src` itself — not a package —
+        so structure validation and auto-fix suggestions were pointed at
+        a directory no wheel contains.
 
-        if len(package_dirs) == 1:
-            return package_dirs[0]
+        Args:
+            project_path: The project root.
 
-        return None
+        Returns:
+            The package directory, or None.
+        """
+        return find_package_directory(project_path)
 
     def _find_metadata_directory(self, package_dir: Path) -> Path:
         """Find the appropriate MIRI metadata directory.
@@ -552,14 +547,16 @@ class MiriValidator:
             return "none"
 
         # Check for minimal compliance
-        has_examples = (package_dir / "examples").exists()
-        has_quickstart = (package_dir / "examples" / "quickstart.py").exists()
+        has_examples = (package_dir / ProjectDirectory.EXAMPLES).exists()
+        has_quickstart = (
+            package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
+        ).exists()
 
         if not (has_examples and has_quickstart):
             return "minimal"
 
         # Check for partial compliance
-        has_docs = (package_dir / "docs").exists()
+        has_docs = (package_dir / ProjectDirectory.DOCS).exists()
         has_metadata = (package_dir / "miri-metadata").exists()
 
         if has_docs and has_metadata:

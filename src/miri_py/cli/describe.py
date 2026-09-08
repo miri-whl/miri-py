@@ -13,6 +13,7 @@ from typing import Final
 import click
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
 from .deprecations import (
     DeprecatedSurface,
@@ -251,7 +252,9 @@ def _schema_declares_safety_fields() -> bool:
     try:
         schema = json.loads(
             (
-                resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
+                resources.files("miri_py")
+                / ProjectDirectory.SCHEMAS
+                / "cli-describe-v1.json"
             ).read_text()
         )
     except (OSError, ValueError):
