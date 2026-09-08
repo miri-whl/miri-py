@@ -7,7 +7,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import RuleCategory, ValidationIssue
+from ..models import RuleCategory, RuleSeverity, ValidationIssue
+from .identity import CheckIdentity
 
 
 class FileExistenceValidator:
@@ -80,7 +81,7 @@ class FileExistenceValidator:
                             category=config.get(
                                 "category", RuleCategory.FILE_STRUCTURE
                             ),
-                            severity=config.get("severity", "error"),
+                            severity=config.get("severity", RuleSeverity.ERROR),
                             message="Package is missing a README file",
                             file_path=str(wheel_path),
                             line_number=None,
@@ -101,7 +102,7 @@ class FileExistenceValidator:
                                 category=config.get(
                                     "category", RuleCategory.FILE_STRUCTURE
                                 ),
-                                severity=config.get("severity", "error"),
+                                severity=config.get("severity", RuleSeverity.ERROR),
                                 message="Package is missing a LICENSE file",
                                 file_path=str(wheel_path),
                                 line_number=None,
@@ -122,7 +123,7 @@ class FileExistenceValidator:
                                 category=config.get(
                                     "category", RuleCategory.FILE_STRUCTURE
                                 ),
-                                severity=config.get("severity", "warning"),
+                                severity=config.get("severity", RuleSeverity.WARNING),
                                 message="Package is missing a CHANGELOG file",
                                 file_path=str(wheel_path),
                                 line_number=None,
@@ -160,17 +161,20 @@ class FileExistenceValidator:
         Returns:
             List of validation issues
         """
+        identity = CheckIdentity.resolve(
+            config,
+            code="FILE-001",
+            name="Missing README File",
+            category=RuleCategory.FILE_STRUCTURE,
+            severity=RuleSeverity.ERROR,
+        )
         issues = []
         file_list = [f.name for f in dir_path.rglob("*") if f.is_file()]
 
         # Similar checks as wheel but for directory structure
         if self._should_check_readme(config) and not self._has_readme_file(file_list):
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "FILE-001"),
-                    rule_name=config.get("rule_name", "Missing README File"),
-                    category=config.get("category", RuleCategory.FILE_STRUCTURE),
-                    severity=config.get("severity", "error"),
+                identity.issue(
                     message="Package is missing a README file",
                     file_path=str(dir_path),
                     line_number=None,

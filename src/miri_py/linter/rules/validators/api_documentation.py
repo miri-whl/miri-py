@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import RuleCategory, ValidationIssue
+from ..models import RuleCategory, RuleSeverity, ValidationIssue
 
 
 class ApiDocumentationValidator:
@@ -40,7 +40,9 @@ class ApiDocumentationValidator:
         """
         issues = []
         rule_config = {**self.config, **(config or {})}
-        check_type = rule_config.get("check_type", "unknown")
+        # Empty, not "unknown": an absent check_type is absent, and a
+        # placeholder word can collide with a real check name.
+        check_type = rule_config.get("check_type", "")
 
         if check_type == "docstring_quality":
             if package_path.suffix == ".whl":
@@ -141,7 +143,7 @@ class ApiDocumentationValidator:
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
                     category=config.get("category", RuleCategory.MIRI_API),
-                    severity=config.get("severity", "warning"),
+                    severity=config.get("severity", RuleSeverity.WARNING),
                     message=f'Public {_node_kind(node)} "{node.name}" is missing a docstring',
                     file_path=file_path,
                     line_number=node.lineno,

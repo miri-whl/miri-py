@@ -1,0 +1,309 @@
+"""What RECORD says, as opposed to whether it exists.
+
+Completeness, row format, checksums, and whether the `.data/` tree is
+tracked. Split out of a 1686-line module; these five were its deepest
+methods, reaching nesting depth 11.
+
+The depth was never the checks. All five opened the wheel, listed its
+members, re-derived the `.dist-info/` directory, built the RECORD path,
+opened it and decoded it — four levels of preamble before any check
+began, written five times. They ask `WheelArchive` for that now.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from ...models import RuleCategory, RuleSeverity, ValidationIssue
+from ..identity import CheckIdentity
+from .archive import RECORD_NAME, WheelArchive
+
+
+class RecordContentChecks:
+    """The RECORD content checks."""
+
+    def _check_record_data_tracking(
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
+        """Check if RECORD file properly tracks .data directory files."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="PEP427-060",
+            name="RECORD File Data Directory Tracking",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.ERROR,
+        )
+        wheel = WheelArchive.read(wheel_path)
+        record_file = wheel.dist_info_file(RECORD_NAME)
+        if not record_file or not wheel.has(record_file):
+            return []
+
+        file_list = list(wheel.names)
+        record_content = wheel.text_of(record_file)
+        record_lines = record_content.strip().split("\n")
+        issues: list[ValidationIssue] = []
+
+        data_files = [f for f in file_list if ".data/" in f and not f.endswith("/")]
+
+        recorded_files = set()
+        for line in record_lines:
+            if line.strip():
+                parts = line.split(",")
+                if parts:
+                    recorded_files.add(parts[0])
+        missing_data_files = []
+        for data_file in data_files:
+            if data_file not in recorded_files:
+                missing_data_files.append(data_file)
+        if missing_data_files:
+            issues.append(
+                identity.issue(
+                    message=f"RECORD file missing {len(missing_data_files)} .data directory entries - all wheel files must be tracked",
+                    file_path=str(wheel_path),
+                    line_number=None,
+                    column_number=None,
+                    context={
+                        "missing_files": missing_data_files[:5],
+                        "total_missing": len(missing_data_files),
+                    },
+                )
+            )
+
+        return issues
+
+    def _check_record_completeness(
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
+        """Check if RECORD file contains all wheel files."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="PEP427-061",
+            name="RECORD File Completeness",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.ERROR,
+        )
+        wheel = WheelArchive.read(wheel_path)
+        record_file = wheel.dist_info_file(RECORD_NAME)
+        if not record_file or not wheel.has(record_file):
+            return []
+
+        file_list = list(wheel.names)
+        wheel.dist_info_dir()
+        record_content = wheel.text_of(record_file)
+        record_lines = record_content.strip().split("\n")
+        issues: list[ValidationIssue] = []
+
+        recorded_files = set()
+        for line in record_lines:
+            if line.strip():
+                parts = line.split(",")
+                if parts:
+                    recorded_files.add(parts[0])
+        expected_files = [
+            f for f in file_list if not f.endswith("/") and f != record_file
+        ]
+        missing_files = []
+        for expected_file in expected_files:
+            if expected_file not in recorded_files:
+                missing_files.append(expected_file)
+        if missing_files:
+            issues.append(
+                identity.issue(
+                    message=f"RECORD file missing {len(missing_files)} wheel file entries - all files must be tracked",
+                    file_path=str(wheel_path),
+                    line_number=None,
+                    column_number=None,
+                    context={
+                        "missing_files": missing_files[:5],
+                        "total_missing": len(missing_files),
+                    },
+                )
+            )
+
+        return issues
+
+    def _check_record_format_validation(
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
+        """Check RECORD file CSV format."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="PEP427-062",
+            name="RECORD File Format Validation",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.ERROR,
+        )
+        wheel = WheelArchive.read(wheel_path)
+        record_file = wheel.dist_info_file(RECORD_NAME)
+        if not record_file or not wheel.has(record_file):
+            return []
+
+        list(wheel.names)
+        wheel.dist_info_dir()
+        record_content = wheel.text_of(record_file)
+        record_lines = record_content.strip().split("\n")
+        issues: list[ValidationIssue] = []
+
+        invalid_lines = []
+        for i, line in enumerate(record_lines, 1):
+            if line.strip():
+                parts = line.split(",")
+                # Should have exactly 3 parts: path,hash,size
+                if len(parts) != 3:
+                    invalid_lines.append((i, line[:50]))
+                elif parts[1] and not parts[1].startswith("sha256="):
+                    # Hash should be sha256=base64 or empty for RECORD itself
+                    if parts[0] != record_file:
+                        invalid_lines.append(
+                            (i, f"Invalid hash format: {parts[1][:20]}")
+                        )
+        if invalid_lines:
+            issues.append(
+                identity.issue(
+                    message=f"RECORD file has {len(invalid_lines)} invalid CSV format lines",
+                    file_path=str(wheel_path),
+                    line_number=None,
+                    column_number=None,
+                    context={
+                        "invalid_lines": invalid_lines[:3],
+                        "total_invalid": len(invalid_lines),
+                    },
+                )
+            )
+
+        return issues
+
+    def _check_record_data_metadata(
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
+        """Check if RECORD indicates .data directory usage (informational)."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="PEP427-063",
+            name="RECORD File Data Directory Metadata",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.INFO,
+        )
+        wheel = WheelArchive.read(wheel_path)
+        record_file = wheel.dist_info_file(RECORD_NAME)
+        if not record_file or not wheel.has(record_file):
+            return []
+
+        list(wheel.names)
+        wheel.dist_info_dir()
+        record_content = wheel.text_of(record_file)
+        record_content.strip().split("\n")
+        issues: list[ValidationIssue] = []
+
+        data_entries = []
+        for line in record_content.split("\n"):
+            if line.strip() and ".data/" in line:
+                parts = line.split(",")
+                if parts:
+                    data_entries.append(parts[0])
+        if data_entries:
+            # Categorize by .data subdirectory
+            data_categories = {}
+            for entry in data_entries:
+                if ".data/" in entry:
+                    subdir = entry.split(".data/")[1].split("/")[0]
+                    if subdir not in data_categories:
+                        data_categories[subdir] = 0
+                    data_categories[subdir] += 1
+
+            categories_str = ", ".join(f"{k}({v})" for k, v in data_categories.items())
+
+            issues.append(
+                identity.issue(
+                    message=f"RECORD tracks {len(data_entries)} .data directory files: {categories_str}",
+                    file_path=str(wheel_path),
+                    line_number=None,
+                    column_number=None,
+                    context={
+                        "data_categories": data_categories,
+                        "total_files": len(data_entries),
+                    },
+                )
+            )
+
+        return issues
+
+    def _check_record_checksum_validation(
+        self, wheel_path: Path, config: dict[str, Any]
+    ) -> list[ValidationIssue]:
+        """Check RECORD file checksum validity."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="PEP427-064",
+            name="RECORD File Checksum Validation",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.WARNING,
+        )
+        wheel = WheelArchive.read(wheel_path)
+        record_file = wheel.dist_info_file(RECORD_NAME)
+        if not record_file or not wheel.has(record_file):
+            return []
+
+        list(wheel.names)
+        wheel.dist_info_dir()
+        record_content = wheel.text_of(record_file)
+        record_lines = record_content.strip().split("\n")
+        issues: list[ValidationIssue] = []
+
+        invalid_checksums = []
+        missing_checksums = []
+        for i, line in enumerate(record_lines, 1):
+            if line.strip():
+                parts = line.split(",")
+                if len(parts) >= 2:
+                    file_path = parts[0]
+                    checksum = parts[1]
+
+                    # RECORD file itself should have empty checksum
+                    if file_path == record_file:
+                        if checksum:
+                            invalid_checksums.append(
+                                (
+                                    i,
+                                    "RECORD file should have empty checksum",
+                                )
+                            )
+                    else:
+                        # Other files should have sha256 checksum
+                        if not checksum:
+                            missing_checksums.append((i, file_path))
+                        elif not checksum.startswith("sha256="):
+                            invalid_checksums.append(
+                                (
+                                    i,
+                                    f"Invalid checksum format: {checksum[:20]}",
+                                )
+                            )
+                        elif len(checksum) < 50:  # sha256= + base64 should be longer
+                            invalid_checksums.append(
+                                (i, f"Checksum too short: {checksum}")
+                            )
+        total_issues = len(invalid_checksums) + len(missing_checksums)
+        if total_issues > 0:
+            issue_details = []
+            if invalid_checksums:
+                issue_details.append(f"{len(invalid_checksums)} invalid checksums")
+            if missing_checksums:
+                issue_details.append(f"{len(missing_checksums)} missing checksums")
+
+            issues.append(
+                identity.issue(
+                    message=f"RECORD file has checksum issues: {', '.join(issue_details)}",
+                    file_path=str(wheel_path),
+                    line_number=None,
+                    column_number=None,
+                    context={
+                        "invalid_checksums": invalid_checksums[:3],
+                        "missing_checksums": missing_checksums[:3],
+                        "total_issues": total_issues,
+                    },
+                )
+            )
+
+        return issues
