@@ -5,6 +5,7 @@ Handles MIRI Standard compliance validation with Rich output.
 """
 
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
@@ -12,9 +13,19 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ..core.models import MessageSeverity
 from ..core.validator import MiriValidator, ValidationResult
 
 console = Console()
+
+# Rich colours for each severity. The heading, the icon and the order
+# come from the result; only the colour is this renderer's choice, which
+# is why this map holds nothing else.
+GROUP_STYLES: Final[dict[MessageSeverity, str]] = {
+    MessageSeverity.ERRORS: "red",
+    MessageSeverity.WARNINGS: "yellow",
+    MessageSeverity.SUGGESTIONS: "blue",
+}
 
 
 def validate_command(
@@ -192,27 +203,16 @@ def _output_text(
         Panel(summary_table, title="[bold]Summary[/bold]", border_style="blue")
     )
 
-    # Errors
-    if result.errors:
-        console.print(f"\n[bold red]❌ Errors ({len(result.errors)}):[/bold red]")
-        for i, error in enumerate(result.errors, 1):
-            console.print(f"  {i}. {error}")
-
-    # Warnings
-    if result.warnings:
+    # Which severities exist, their order, and their icons belong to the
+    # result; the colour and bullet syntax below are this renderer's.
+    for group in result.message_groups():
+        style = GROUP_STYLES[group.severity]
         console.print(
-            f"\n[bold yellow]⚠ Warnings ({len(result.warnings)}):[/bold yellow]"
+            f"\n[bold {style}]{group.icon} {group.label} ({group.count()}):"
+            f"[/bold {style}]"
         )
-        for i, warning in enumerate(result.warnings, 1):
-            console.print(f"  {i}. {warning}")
-
-    # Suggestions
-    if result.suggestions:
-        console.print(
-            f"\n[bold blue]💡 Suggestions ({len(result.suggestions)}):[/bold blue]"
-        )
-        for i, suggestion in enumerate(result.suggestions, 1):
-            console.print(f"  {i}. {suggestion}")
+        for position, message in group.numbered():
+            console.print(f"  {position}. {message}")
 
     # Final message
     if result.is_compliant:

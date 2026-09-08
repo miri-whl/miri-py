@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from miri_py.cli.generate import generate_command
 from miri_py.cli.init import init_command
 from miri_py.cli.validate import validate_command
+from miri_py.core.models import ValidationResult
 
 
 class TestCLIFunctions:
@@ -18,12 +19,9 @@ class TestCLIFunctions:
         """Test basic validate command function."""
         # Mock the validator
         mock_validator = Mock()
-        mock_validator.validate_project.return_value = Mock(
+        mock_validator.validate_project.return_value = ValidationResult(
             is_compliant=True,
             compliance_level="full",
-            errors=[],
-            warnings=[],
-            suggestions=[],
         )
         mock_validator_class.return_value = mock_validator
 
@@ -39,7 +37,7 @@ class TestCLIFunctions:
         """Test validate command with validation errors."""
         # Mock the validator with errors
         mock_validator = Mock()
-        mock_validator.validate_project.return_value = Mock(
+        mock_validator.validate_project.return_value = ValidationResult(
             is_compliant=False,
             compliance_level="none",
             errors=["Missing required file"],
@@ -60,12 +58,9 @@ class TestCLIFunctions:
         """Test validate command in strict mode."""
         # Mock the validator
         mock_validator = Mock()
-        mock_validator.validate_project.return_value = Mock(
+        mock_validator.validate_project.return_value = ValidationResult(
             is_compliant=True,
             compliance_level="full",
-            errors=[],
-            warnings=[],
-            suggestions=[],
         )
         mock_validator_class.return_value = mock_validator
 
@@ -182,12 +177,9 @@ class TestCLIFunctions:
         """Test validate command with JSON output."""
         # Mock the validator
         mock_validator = Mock()
-        mock_validator.validate_project.return_value = Mock(
+        mock_validator.validate_project.return_value = ValidationResult(
             is_compliant=True,
             compliance_level="full",
-            errors=[],
-            warnings=[],
-            suggestions=[],
         )
         mock_validator_class.return_value = mock_validator
 

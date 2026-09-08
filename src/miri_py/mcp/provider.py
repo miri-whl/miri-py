@@ -14,19 +14,24 @@ import ast
 import importlib.util
 import json
 import re
-from collections.abc import Callable
+import unicodedata
+from collections.abc import Callable, Iterator
+from enum import StrEnum
 from functools import wraps
 from importlib import metadata as importlib_metadata
 from importlib import resources
 from pathlib import Path
-from typing import Any, Final, NamedTuple
+from typing import Any, Concatenate, Final, ParamSpec
 
 import jsonschema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .envelope import (
+    DEFAULT_GRAPH_DEPTH,
+    MAX_GRAPH_NODES,
     MAX_INDEX_ENTRIES,
     MAX_LIST_ENTRIES,
+    MAX_PATTERN_ENTRIES,
     AbsentEnvelope,
     ApiIndexEntry,
     ApiIndexEnvelope,
@@ -35,8 +40,10 @@ from .envelope import (
     DocumentEnvelope,
     Envelope,
     ErrorEnvelope,
+    GraphEnvelope,
     ListEnvelope,
     PackageRow,
+    PatternsEnvelope,
     Resolution,
     ResolutionEvidence,
     ResolveEnvelope,
@@ -110,20 +117,74 @@ DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
 }
 
 
-class _Definition(NamedTuple):
-    """One statically-located definition.
+class DefinitionKind(StrEnum):
+    """What a statically-located definition is.
 
-    Attributes:
-        kind: class / function / method.
-        file: Package-relative module path.
-        line: 1-indexed definition line.
-        signature: Reconstructed call signature, or None for a class.
+    A closed set, so an enum: `kind` reaches the caller inside a
+    `resolve` envelope, and a typo in a bare string would ship.
     """
 
-    kind: str
-    file: str
-    line: int
-    signature: str | None
+    CLASS = "class"
+    FUNCTION = "function"
+    METHOD = "method"
+
+
+class _Definition(BaseModel):
+    """One statically-located definition.
+
+    Constructed by keyword through the two classmethods below rather
+    than positionally: `kind` and `file` are both strings sitting next
+    to each other, and a NamedTuple built at three separate call sites
+    accepts them in either order without complaint.
+
+    Attributes:
+        kind: What was defined.
+        file: Package-relative module path.
+        line: 1-indexed definition line.
+        signature: Reconstructed call signature, or None for a class —
+            a class has no single call signature to report.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: DefinitionKind = Field(default=DefinitionKind.FUNCTION)
+    file: str = Field(default="")
+    line: int = Field(default=0)
+    signature: str | None = Field(default=None)
+
+    @classmethod
+    def of_class(cls, node: ast.ClassDef, file: str) -> _Definition:
+        """The definition record for a class.
+
+        Args:
+            node: The class definition.
+            file: Package-relative module path.
+
+        Returns:
+            The record.
+        """
+        return cls(kind=DefinitionKind.CLASS, file=file, line=node.lineno)
+
+    @classmethod
+    def of_callable(
+        cls,
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+        file: str,
+        kind: DefinitionKind,
+    ) -> _Definition:
+        """The definition record for a function or method.
+
+        Args:
+            node: The definition.
+            file: Package-relative module path.
+            kind: FUNCTION at module level, METHOD inside a class.
+
+        Returns:
+            The record, signature included.
+        """
+        return cls(
+            kind=kind, file=file, line=node.lineno, signature=_signature_of(node)
+        )
 
 
 def _signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
@@ -158,7 +219,90 @@ def _signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     return f"{node.name}({', '.join(rendered)}){returns}"
 
 
-def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
+def _definitions_in(tree: ast.Module, file: str) -> Iterator[tuple[str, _Definition]]:
+    """Every qualified name one module declares at its top level.
+
+    Split out so the scan below is two loops — modules, then the names
+    in one module — instead of three nested ones with `setdefault`
+    written out at each depth. Nesting is what the *source* does; it is
+    not what the scan does, and flattening it here means the scan can
+    say "first definition of a name wins" exactly once.
+
+    Args:
+        tree: The parsed module.
+        file: Package-relative module path.
+
+    Yields:
+        (qualified name, definition) pairs, in source order.
+    """
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            yield node.name, _Definition.of_class(node, file)
+            for member in node.body:
+                if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+                    yield (
+                        f"{node.name}.{member.name}",
+                        _Definition.of_callable(member, file, DefinitionKind.METHOD),
+                    )
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield (
+                node.name,
+                _Definition.of_callable(node, file, DefinitionKind.FUNCTION),
+            )
+
+
+class _SourceScan(BaseModel):
+    """What a static parse of a package found, and whether it saw it all.
+
+    The scan used to return a bare ``(definitions, any_unreadable)``
+    pair, with a docstring warning that the caller "must not collapse"
+    the two. That warning was doing a type's job: every caller had to
+    remember to branch on a flag that is easy to unpack and ignore. The
+    branch lives here now, so there is nowhere left to collapse it.
+
+    Attributes:
+        definitions: Qualified name to definition, first occurrence
+            winning.
+        unreadable: Whether any module failed to read or parse.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    definitions: dict[str, _Definition] = Field(default_factory=dict)
+    unreadable: bool = Field(default=False)
+
+    def resolve(self, symbol: str) -> Resolution:
+        """What this scan can honestly say about one symbol.
+
+        Three outcomes, and the middle one is the reason this is a
+        method: when a module could not be parsed, nothing is known
+        either way, and reporting "not found" would be a claim the scan
+        cannot support.
+
+        Args:
+            symbol: The dotted qualified name.
+
+        Returns:
+            The resolution.
+        """
+        hit = self.definitions.get(symbol)
+        if hit is not None:
+            return Resolution(
+                found=True,
+                evidence=ResolutionEvidence.STATIC_SOURCE,
+                kind=hit.kind,
+                file=hit.file,
+                line=hit.line,
+                signature=hit.signature,
+            )
+        if self.unreadable:
+            return Resolution(
+                found=False, evidence=ResolutionEvidence.MODULE_UNREADABLE
+            )
+        return Resolution(found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE)
+
+
+def _scan_source(root: Path) -> _SourceScan:
     """Every qualified name the package defines, by static parse.
 
     Reads and parses; never imports (§5). Keys are the qualified names
@@ -168,9 +312,7 @@ def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
         root: The installed package directory.
 
     Returns:
-        (definitions, any_unreadable) — the second flag distinguishes
-        "parsed everything and did not find it" from "could not read
-        some of it", which the caller must not collapse.
+        The scan.
     """
     definitions: dict[str, _Definition] = {}
     unreadable = False
@@ -182,29 +324,9 @@ def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
         except (OSError, SyntaxError, ValueError):
             unreadable = True
             continue
-        relative = str(module.relative_to(root))
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                definitions.setdefault(
-                    node.name, _Definition("class", relative, node.lineno, None)
-                )
-                for member in node.body:
-                    if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
-                        definitions.setdefault(
-                            f"{node.name}.{member.name}",
-                            _Definition(
-                                "method",
-                                relative,
-                                member.lineno,
-                                _signature_of(member),
-                            ),
-                        )
-            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                definitions.setdefault(
-                    node.name,
-                    _Definition("function", relative, node.lineno, _signature_of(node)),
-                )
-    return definitions, unreadable
+        for name, definition in _definitions_in(tree, str(module.relative_to(root))):
+            definitions.setdefault(name, definition)
+    return _SourceScan(definitions=definitions, unreadable=unreadable)
 
 
 def _purl_coordinates(purl: str) -> str:
@@ -227,22 +349,42 @@ def _purl_coordinates(purl: str) -> str:
     return purl.split("@", 1)[0].split("?", 1)[0].split("#", 1)[0].lower()
 
 
-def _as_envelope(operation: Callable) -> Callable:
+# §3.7: which fields `query` searches. `code` is deliberately absent —
+# a substring hit inside an implementation would surface a pattern whose
+# description never claims the thing the caller asked about.
+PATTERN_QUERY_FIELDS: Final[tuple[str, ...]] = ("id", "name", "description")
+
+
+_P = ParamSpec("_P")
+_Operation = Callable[Concatenate[Any, _P], Envelope]
+
+
+def _as_envelope(operation: _Operation[_P]) -> _Operation[_P]:
     """Convert a raised contract error into its §4.3 envelope.
 
     Operations raise DiscoveryError internally so the failing condition
     stays next to its cause; every public operation returns an envelope,
     never an exception.
 
+    Typed through a ParamSpec rather than bare ``Callable``. An
+    unparameterised Callable erases both halves of the signature: every
+    decorated operation was inferred as returning Any, so the decorator
+    was quietly undoing the envelope typing it exists to guarantee, and
+    no call site was arity-checked either. Constraining the return to
+    Envelope is also what caught `_package_root` wearing this decorator
+    while returning a Path — harmless only for as long as it never
+    raises DiscoveryError, at which point its caller receives an
+    ErrorEnvelope where it expects a directory.
+
     Args:
         operation: The public provider method to wrap.
 
     Returns:
-        The wrapped method.
+        The wrapped method, signature preserved.
     """
 
     @wraps(operation)
-    def _wrapped(self, *args: Any, **kwargs: Any) -> Envelope:
+    def _wrapped(self: Any, *args: _P.args, **kwargs: _P.kwargs) -> Envelope:
         try:
             return operation(self, *args, **kwargs)
         except DiscoveryError as exc:
@@ -404,6 +546,271 @@ class _ManifestSlice(BaseModel):
     """The slice of sdk-manifest.json the api-index operation reads."""
 
     api_index: dict[str, Any] | None = Field(default=None)
+
+
+class _PatternFields(BaseModel):
+    """The slice of one usage pattern the §3.7 filters read.
+
+    Only the fields a filter looks at. The pattern itself is carried
+    **whole** into the response — §3.7 requires it — so this models the
+    decision, not the payload: the original object goes to the caller
+    untouched while the filter reasons over typed fields.
+
+    Note what is absent: `code`. §3.7 excludes it from `query` on
+    purpose, and a slice that carried it would invite a later edit to
+    search it.
+    """
+
+    id: str = Field(default="")
+    name: str = Field(default="")
+    description: str = Field(default="")
+    category: str | None = Field(default=None)
+    complexity: str | None = Field(default=None)
+
+    def matches(
+        self, category: str | None, complexity: str | None, needle: str
+    ) -> bool:
+        """Whether this pattern satisfies every supplied filter.
+
+        Args:
+            category: Exact category match, or None to not filter.
+            complexity: Exact complexity match, or None to not filter.
+            needle: Lowercased substring, or empty to not filter.
+
+        Returns:
+            True when all supplied filters match — they compose, so an
+            unmet filter excludes and no filter admits everything.
+        """
+        if category is not None and self.category != category:
+            return False
+        if complexity is not None and self.complexity != complexity:
+            return False
+        if not needle:
+            return True
+        return any(
+            needle in field.lower() for field in (self.id, self.name, self.description)
+        )
+
+    def sort_key(self) -> str:
+        """Ordering key for this pattern (§3.7).
+
+        Returns:
+            The id, NFC-normalized and case-folded, so two requests
+            agree and two surfaces agree with each other — the same ids
+            composed differently in Unicode would otherwise order
+            differently.
+        """
+        return unicodedata.normalize("NFC", self.id).casefold()
+
+
+class _UsagePatternsSlice(BaseModel):
+    """The slice of usage-patterns.json the patterns operation reads."""
+
+    patterns: list[Any] | None = Field(default=None)
+
+
+class _GraphEdge(BaseModel):
+    """The slice of one api-graph edge the graph walk reads.
+
+    `from` is a Python keyword, so the wire names are aliased rather
+    than worked around at every access — which is what a caller doing
+    `edge.get("from")` was doing.
+    """
+
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
+
+    source: str = Field(default="", alias="from")
+    target: str = Field(default="", alias="to")
+
+    def connects(self, reached: frozenset[str]) -> bool:
+        """Whether both ends of this edge are inside a neighbourhood.
+
+        Args:
+            reached: The names the walk kept. A set, not the node map:
+                membership is the entire question, and handing this the
+                payloads too would let a later edit read node contents
+                it has no business reading.
+
+        Returns:
+            True when the edge is internal to the answer. An edge with
+            one end outside would point at a node the caller was not
+            given, which is worse than omitting it.
+        """
+        return bool(self.source) and self.source in reached and self.target in reached
+
+    def to_wire(self) -> dict[str, Any]:
+        """This edge as the caller receives it.
+
+        `extra="allow"` keeps whatever else the publisher declared on the
+        edge — a kind, a weight — so routing an edge through this model
+        is lossless and the raw entry is never needed again.
+
+        Returns:
+            The edge, wire names restored.
+        """
+        return self.model_dump(by_alias=True)
+
+
+class _GraphNode(BaseModel):
+    """One node of a neighbourhood, on its way back to the caller.
+
+    Attributes:
+        name: The qualified name, which is ours — it keys the graph.
+        payload: What the publisher declared about it. Untyped on
+            purpose: node contents are the publisher's schema, we route
+            them rather than read them, and modelling them here would
+            silently drop fields a future api-graph version adds.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    payload: Any = Field(default=None)
+
+
+class _Neighbourhood(BaseModel):
+    """What a graph walk found: nodes, the edges among them, and honesty.
+
+    This replaced a bare ``(dict, list, bool)`` returned positionally.
+    The call site unpacked it as ``walked, reached, truncated`` while the
+    walk itself called the *nodes* `reached` — two names for one thing
+    and one name for two, which is the failure mode an unnamed tuple
+    invites and a type forecloses.
+
+    Attributes:
+        nodes: In breadth-first order. §3.8's answer is ordered, which is
+            why this is a sequence and not the membership set.
+        edges: The edges internal to those nodes, publisher fields intact.
+        truncated: Whether the node cap cut the answer short.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    nodes: tuple[_GraphNode, ...] = Field(default=())
+    edges: tuple[dict[str, Any], ...] = Field(default=())
+    truncated: bool = Field(default=False)
+
+    def names(self) -> frozenset[str]:
+        """The names in this neighbourhood.
+
+        Returns:
+            The set membership tests want, derived rather than stored so
+            it cannot drift from `nodes`.
+        """
+        return frozenset(node.name for node in self.nodes)
+
+    def node_map(self) -> dict[str, Any]:
+        """The nodes as the envelope carries them.
+
+        Returns:
+            Name to payload. A dict preserves insertion order, so the
+            breadth-first order survives into the JSON.
+        """
+        return {node.name: node.payload for node in self.nodes}
+
+    def edge_list(self) -> list[dict[str, Any]]:
+        """The edges as the envelope carries them.
+
+        Returns:
+            The internal edges, in declared order.
+        """
+        return list(self.edges)
+
+
+class _ApiGraphSlice(BaseModel):
+    """The slice of api-graph.json the graph operation reads."""
+
+    nodes: dict[str, Any] = Field(default_factory=dict)
+    edges: list[Any] = Field(default_factory=list)
+
+    def neighbourhood(self, start: str, depth: int) -> _Neighbourhood:
+        """Breadth-first neighbourhood of one symbol (§3.8).
+
+        Depth bounds the walk; the cap bounds the answer; **the cap
+        wins**. A neighbourhood cut short by the cap is reported
+        truncated, which is the only honest thing to say: a caller
+        cannot tell a small neighbourhood from a cut one otherwise.
+
+        A method rather than a free function taking the graph as its
+        first argument — walking these edges needs `nodes`, `edges` and
+        the parse rules for both, and nothing outside this class has a
+        reason to hold all three.
+
+        Args:
+            start: The symbol to walk from.
+            depth: How many hops.
+
+        Returns:
+            The neighbourhood. An unknown symbol yields an empty one:
+            the graph declaring no relationships for a name is not the
+            document being absent, and it is not evidence the symbol
+            does not exist — that is `resolve`'s question.
+        """
+        if start not in self.nodes:
+            return _Neighbourhood()
+
+        adjacency = self.adjacency()
+        reached: dict[str, Any] = {}
+        frontier = [start]
+        truncated = False
+        for _ in range(max(depth, 0) + 1):
+            next_frontier: list[str] = []
+            for name in frontier:
+                if name in reached or name not in self.nodes:
+                    continue
+                if len(reached) >= MAX_GRAPH_NODES:
+                    truncated = True
+                    break
+                reached[name] = self.nodes[name]
+                next_frontier.extend(sorted(adjacency.get(name, [])))
+            if truncated or not next_frontier:
+                break
+            frontier = next_frontier
+
+        kept = frozenset(reached)
+        return _Neighbourhood(
+            nodes=tuple(
+                _GraphNode(name=name, payload=payload)
+                for name, payload in reached.items()
+            ),
+            edges=tuple(
+                edge.to_wire() for edge in self.typed_edges() if edge.connects(kept)
+            ),
+            truncated=truncated,
+        )
+
+    def adjacency(self) -> dict[str, list[str]]:
+        """Undirected adjacency over the declared edges.
+
+        Returns:
+            Each node to its neighbours. Undirected because §3.8 asks
+            for a *neighbourhood*: what a symbol relates to includes
+            what relates to it.
+        """
+        neighbours: dict[str, list[str]] = {}
+        for edge in self.typed_edges():
+            if not edge.source or not edge.target:
+                continue
+            neighbours.setdefault(edge.source, []).append(edge.target)
+            neighbours.setdefault(edge.target, []).append(edge.source)
+        return neighbours
+
+    def typed_edges(self) -> list[_GraphEdge]:
+        """The declared edges, parsed at the publisher boundary.
+
+        Returns:
+            One typed edge per well-formed entry. A malformed entry is
+            skipped rather than coerced: publisher data is a true
+            boundary, and a half-read edge would connect the wrong
+            things.
+        """
+        parsed: list[_GraphEdge] = []
+        for raw in self.edges:
+            try:
+                parsed.append(_GraphEdge.model_validate(raw))
+            except ValidationError:
+                continue
+        return parsed
 
 
 class MetadataProvider:
@@ -735,7 +1142,6 @@ class MetadataProvider:
             return False
         return False
 
-    @_as_envelope
     def _package_root(self, package: str) -> Path | None:
         """The installed package directory, resolved import-free.
 
@@ -782,28 +1188,7 @@ class MetadataProvider:
         if root is None:
             raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE)
 
-        definitions, unreadable = _static_definitions(root)
-        hit = definitions.get(symbol)
-        if hit is not None:
-            resolution = Resolution(
-                found=True,
-                evidence=ResolutionEvidence.STATIC_SOURCE,
-                kind=hit.kind,
-                file=hit.file,
-                line=hit.line,
-                signature=hit.signature,
-            )
-        elif unreadable:
-            # Nothing is known either way when the source could not be
-            # parsed; saying "not found" here would be a claim we cannot
-            # support.
-            resolution = Resolution(
-                found=False, evidence=ResolutionEvidence.MODULE_UNREADABLE
-            )
-        else:
-            resolution = Resolution(
-                found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE
-            )
+        resolution = _scan_source(root).resolve(symbol)
         return ResolveEnvelope(
             package=resolved.package,
             purl=resolved.purl,
@@ -833,6 +1218,140 @@ class MetadataProvider:
             Exactly what `document(package, "migration-guide.json")` returns.
         """
         return self.document(package, DOC_MIGRATION_GUIDE)
+
+    @_as_envelope
+    def patterns(
+        self,
+        package: str,
+        category: str | None = None,
+        complexity: str | None = None,
+        query: str | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.7 `patterns`: a filtered view of the usage patterns.
+
+        Each matching pattern is carried whole. Filters compose — every
+        one supplied must match — and `query` is matched against `id`,
+        `name` and `description` but deliberately **not** `code`: a
+        substring search over code would surface patterns whose
+        implementation mentions a term their description never claims,
+        which is a different question than the caller asked.
+
+        Args:
+            package: Top-level import name.
+            category: Exact category match.
+            complexity: Exact complexity match.
+            query: Case-insensitive literal substring (§3.0).
+            cursor: A continuation token; this surface is stateless.
+
+        Returns:
+            A patterns envelope, an absence when the package ships no
+            usage-patterns document, or an error.
+        """
+        if cursor:
+            raise_stateless_cursor()
+        document_envelope = self.document(package, DOC_USAGE_PATTERNS)
+        if not isinstance(document_envelope, DocumentEnvelope):
+            return document_envelope
+
+        try:
+            slice_ = _UsagePatternsSlice.model_validate(document_envelope.document)
+        except ValidationError:
+            slice_ = _UsagePatternsSlice()
+        if slice_.patterns is None:
+            return AbsentEnvelope(
+                package=document_envelope.package,
+                purl=document_envelope.purl,
+                name=DOC_USAGE_PATTERNS,
+                reason="usage-patterns.json declares no patterns",
+            )
+
+        needle = (query or "").lower()
+        # The pattern is carried WHOLE (§3.7); only the filter decision is
+        # typed. Each entry is paired with the slice that decided it, so
+        # the payload stays the publisher's bytes and the reasoning does
+        # not read raw keys.
+        selected: list[tuple[str, Any]] = []
+        for raw in slice_.patterns:
+            try:
+                fields = _PatternFields.model_validate(raw)
+            except ValidationError:
+                continue
+            if fields.matches(category, complexity, needle):
+                selected.append((fields.sort_key(), raw))
+        selected.sort(key=lambda pair: pair[0])
+        matched = [raw for _, raw in selected]
+        truncated = len(matched) > MAX_PATTERN_ENTRIES
+        return PatternsEnvelope(
+            package=document_envelope.package,
+            purl=document_envelope.purl,
+            truncated=truncated,
+            cap=MAX_PATTERN_ENTRIES,
+            patterns=matched[:MAX_PATTERN_ENTRIES],
+            purl_mismatch=document_envelope.purl_mismatch,
+        )
+
+    @_as_envelope
+    def graph(
+        self,
+        package: str,
+        symbol: str,
+        depth: int | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.8 `graph`: the declared neighbourhood of one symbol.
+
+        Breadth-first from `symbol`, out to `depth` hops, bounded by the
+        node cap. Where the two disagree the **cap wins**: depth bounds
+        the walk, the cap bounds the answer.
+
+        Args:
+            package: Top-level import name.
+            symbol: The dotted qualified name to start from.
+            depth: Hops to walk; one by default.
+            cursor: Always rejected. §3.8 puts graph among the bounded
+                operations because its answer is *ordered*, not because
+                it is continuable — there is no continuation to resume.
+
+        Returns:
+            A graph envelope, an absence when the package ships no
+            api-graph document, or an error. An unknown symbol is a
+            present answer with an empty neighbourhood: the graph
+            declaring no relationships for a name is not the same as the
+            document being missing.
+        """
+        if cursor:
+            raise_stateless_cursor()
+        if not _SYMBOL_PATTERN.match(symbol or ""):
+            raise DiscoveryError(DiscoveryErrorCode.INVALID_INPUT)
+
+        document_envelope = self.document(package, DOC_API_GRAPH)
+        if not isinstance(document_envelope, DocumentEnvelope):
+            return document_envelope
+
+        try:
+            graph = _ApiGraphSlice.model_validate(document_envelope.document)
+        except ValidationError:
+            return AbsentEnvelope(
+                package=document_envelope.package,
+                purl=document_envelope.purl,
+                name=DOC_API_GRAPH,
+                reason="api-graph.json declares no graph",
+            )
+
+        hops = depth or DEFAULT_GRAPH_DEPTH
+        found = graph.neighbourhood(symbol, hops)
+        return GraphEnvelope(
+            package=document_envelope.package,
+            purl=document_envelope.purl,
+            symbol=symbol,
+            truncated=found.truncated,
+            cap=MAX_GRAPH_NODES,
+            depth=hops,
+            nodes=found.node_map(),
+            edges=found.edge_list(),
+            purl_mismatch=document_envelope.purl_mismatch,
+        )
 
     @_as_envelope
     def api_index(

@@ -28,14 +28,26 @@ SURFACE_VERSION: Final[str] = "0.3-draft"
 # context-budgeted — pointers, never dumps.
 MAX_INDEX_ENTRIES: Final[int] = 25
 MAX_LIST_ENTRIES: Final[int] = 100
+# §3.7: patterns are whole objects and far larger than an index entry,
+# so the cap is tighter — the budget is measured in context, not rows.
+MAX_PATTERN_ENTRIES: Final[int] = 10
+# §3.8: a neighbourhood, not a listing. Depth bounds the walk and the cap
+# bounds the answer; where they disagree the cap wins.
+MAX_GRAPH_NODES: Final[int] = 50
+DEFAULT_GRAPH_DEPTH: Final[int] = 1
 
 
 class Operation(StrEnum):
-    """The five contract operations (§3) — logged under these names,
-    never under a binding's tool names, so logs compare across bindings."""
+    """The eight contract operations (§3).
+
+    Logged under these names, never under a binding's tool names, so
+    logs compare across bindings.
+    """
 
     LIST = "list"
     DOCUMENT = "document"
+    PATTERNS = "patterns"
+    GRAPH = "graph"
     LIFECYCLE = "lifecycle"
     MIGRATION_GUIDE = "migration-guide"
     API_INDEX = "api-index"
@@ -454,10 +466,105 @@ class ApiIndexEnvelope(ResponseEnvelope):
         return self.model_dump(mode="json", exclude_none=True)
 
 
+class PatternsEnvelope(ResponseEnvelope):
+    """§3.7 `patterns`: a filtered view of the usage-patterns array.
+
+    Each entry is carried **whole** — `explanation.key_points`,
+    `security_note` and the rest — because a pattern is only useful
+    entire. That is why the cap is 10 rather than the index's 25: the
+    budget is context, and ten patterns is already more than an index of
+    twenty-five names.
+    """
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    truncated: bool = Field(default=False)
+    cap: int = Field(default=MAX_PATTERN_ENTRIES)
+    patterns: list[Any] = Field(default_factory=list)
+    purl_mismatch: str | None = Field(default=None)
+
+    def identity(self) -> str:
+        """The derived purl of the package these patterns came from.
+
+        Returns:
+            The purl.
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this view rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
+
+    def to_wire(self) -> dict[str, Any]:
+        """Serialize, omitting an absent identity dispute.
+
+        Returns:
+            The JSON-ready envelope.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+class GraphEnvelope(ResponseEnvelope):
+    """§3.8 `graph`: the neighbourhood of one symbol.
+
+    Ordered but **not continuable**. §3.8 is explicit that graph appears
+    among the bounded operations "because its answer is *ordered*, not
+    because it is continuable" — there is no cursor, and one supplied is
+    rejected rather than ignored.
+
+    An unknown symbol is `present: true` with empty nodes and edges, not
+    an absence. The graph declares relationships it knows about; a symbol
+    it does not mention has no declared neighbourhood, which is not the
+    same as the document being missing.
+    """
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    symbol: str = Field(default="")
+    truncated: bool = Field(default=False)
+    cap: int = Field(default=MAX_GRAPH_NODES)
+    depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
+    nodes: dict[str, Any] = Field(default_factory=dict)
+    edges: list[Any] = Field(default_factory=list)
+    purl_mismatch: str | None = Field(default=None)
+
+    def identity(self) -> str:
+        """The derived purl of the package this neighbourhood is from.
+
+        Returns:
+            The purl.
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this view rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
+
+    def to_wire(self) -> dict[str, Any]:
+        """Serialize, omitting an absent identity dispute.
+
+        Returns:
+            The JSON-ready envelope.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
 # Every §3 operation returns exactly one of these.
 Envelope = (
     ListEnvelope
     | DocumentEnvelope
+    | PatternsEnvelope
+    | GraphEnvelope
     | ApiIndexEnvelope
     | ResolveEnvelope
     | AbsentEnvelope
