@@ -128,7 +128,7 @@ class WheelStructureValidator(
 ):
     """Runs one named PEP 427 structural check against a wheel."""
 
-    def __init__(self, config: dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """Initialize the wheel structure validator.
 
         Args:
@@ -140,7 +140,7 @@ class WheelStructureValidator(
         self,
         package_path: Path,
         package_info: dict[str, Any],
-        config: dict[str, Any] = None,
+        config: dict[str, Any] | None = None,
     ) -> list[ValidationIssue]:
         """Validate wheel file structure.
 

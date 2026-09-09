@@ -15,7 +15,7 @@ from .identity import CheckIdentity
 class FileExistenceValidator:
     """Validates the existence of required files in packages."""
 
-    def __init__(self, config: dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """Initialize the file existence validator.
 
         Args:
@@ -27,7 +27,7 @@ class FileExistenceValidator:
         self,
         package_path: Path,
         package_info: dict[str, Any],
-        config: dict[str, Any] = None,
+        config: dict[str, Any] | None = None,
     ) -> list[ValidationIssue]:
         """Validate file existence in a package.
 

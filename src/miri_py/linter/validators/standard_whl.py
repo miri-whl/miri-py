@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..constants import APPLIES_TO_WHEEL
 from ..models.results import PackageInfo, StandardWHLResult
 from ..rules.executor import RuleExecutor
@@ -20,7 +21,7 @@ from ..rules.registry import RuleRegistry
 from .base import BaseValidator
 
 
-class StandardWHLValidator(BaseValidator):
+class StandardWHLValidator(BaseValidator[StandardWHLResult]):
     """Layer 1: Standard WHL compliance validation.
 
     Validates Python packages and wheels against industry standards using
@@ -30,7 +31,7 @@ class StandardWHLValidator(BaseValidator):
     before proceeding to MIRI-specific validation.
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: AppConfig) -> None:
         """Initialize the standard WHL validator.
 
         Args:

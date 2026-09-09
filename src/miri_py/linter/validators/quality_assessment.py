@@ -7,6 +7,7 @@ code quality, documentation, testing, and maintainability metrics.
 import logging
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..analyzers import (
     ComplexityAnalyzer,
     CoverageAnalyzer,
@@ -21,7 +22,7 @@ from .base import BaseValidator
 logger = logging.getLogger(__name__)
 
 
-class QualityAssessmentValidator(BaseValidator):
+class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
     """Layer 3: SDK quality assessment validation.
 
     Assesses package quality across multiple dimensions:
@@ -31,7 +32,7 @@ class QualityAssessmentValidator(BaseValidator):
     - Overall maintainability
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: AppConfig) -> None:
         """Initialize the quality assessment validator.
 
         Args:

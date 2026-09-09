@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 from ...constants.files import ProjectDirectory
+from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
 from ..models.results import (
@@ -22,7 +23,7 @@ from .base import BaseValidator
 logger = logging.getLogger(__name__)
 
 
-class MIRIComplianceValidator(BaseValidator):
+class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
     """Layer 2: MIRI Standard compliance validation.
 
     Validates packages against the MIRI Standard requirements including:
@@ -33,7 +34,7 @@ class MIRIComplianceValidator(BaseValidator):
     - Cross-file consistency
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: AppConfig) -> None:
         """Initialize the MIRI compliance validator.
 
         Args:
@@ -268,10 +269,14 @@ class MIRIComplianceValidator(BaseValidator):
             if self._is_source_directory(package_path):
                 actual_api = self.ast_parser.analyze_directory(package_path)
 
-                # Count total endpoints
-                total_functions = len(actual_api.get("functions", []))
-                total_classes = len(actual_api.get("classes", []))
-                result.total_endpoints = total_functions + total_classes
+                # The directory walk never had top-level "functions" or
+                # "classes" keys — those counts live on its summary — so
+                # both `.get`s returned their default and total_endpoints
+                # was always zero for a source directory.
+                result.total_endpoints = (
+                    actual_api.summary.total_functions
+                    + actual_api.summary.total_classes
+                )
 
                 # Get documented API from manifest
                 manifest_file = metadata_info.found_files.get("sdk-manifest.json")

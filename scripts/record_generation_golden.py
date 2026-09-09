@@ -22,7 +22,7 @@ import tempfile
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel
 
@@ -129,6 +129,76 @@ def freeze_corpus() -> int:
     return count
 
 
+# Docstrings covering every format the parser claims to read, plus the
+# shapes that broke it before: an empty one, one with only a summary, a
+# doctest, a fenced block, and raises with no description.
+DOCSTRING_CORPUS: Final[tuple[str, ...]] = (
+    "",
+    "One line only.",
+    """Summarise.
+
+    A longer description that runs
+    over two lines.
+
+    Args:
+        alpha (int): The first one.
+        beta: The second, unannotated.
+
+    Returns:
+        str: What comes back.
+
+    Raises:
+        ValueError: When alpha is negative.
+        OSError:
+
+    Example:
+        >>> f(1)
+        'one'
+    """,
+    """NumPy style.
+
+    Parameters
+    ----------
+    alpha : int
+        The first one.
+
+    Returns
+    -------
+    str
+        What comes back.
+    """,
+    """Sphinx style.
+
+    :param alpha: The first one.
+    :type alpha: int
+    :returns: What comes back.
+    :rtype: str
+    :raises ValueError: When alpha is negative.
+    """,
+    """Has a fenced block.
+
+    ```python
+    result = f(1)
+    ```
+    """,
+)
+
+
+def record_docstrings() -> dict[str, Any]:
+    """Every docstring parse in the corpus.
+
+    Returns:
+        Index to its parsed result.
+    """
+    from miri_py.parsers.docstring_parser import DocstringParser
+
+    parser = DocstringParser()
+    return {
+        str(index): _stable(parser.parse_docstring(docstring))
+        for index, docstring in enumerate(DOCSTRING_CORPUS)
+    }
+
+
 def _sample_project(root: Path) -> None:
     """Write a small but realistic project into an empty directory.
 
@@ -217,6 +287,7 @@ def main() -> int:
         print(f"froze {freeze_corpus()} corpus sources")
     parser_golden = record_parser()
     generator_golden = record_generator()
+    docstring_golden = record_docstrings()
 
     (GOLDEN / "ast_parser_golden.json").write_text(
         json.dumps(parser_golden, indent=2, sort_keys=True, default=str) + "\n"
@@ -224,6 +295,10 @@ def main() -> int:
     (GOLDEN / "generator_golden.json").write_text(
         json.dumps(generator_golden, indent=2, sort_keys=True, default=str) + "\n"
     )
+    (GOLDEN / "docstring_golden.json").write_text(
+        json.dumps(docstring_golden, indent=2, sort_keys=True, default=str) + "\n"
+    )
+    print(f"docstrings  : {len(docstring_golden)} parses recorded")
     print(f"ast_parser  : {len(parser_golden)} files recorded")
     print(f"generator   : {len(generator_golden)} outputs recorded")
     for key in sorted(generator_golden):

@@ -16,7 +16,7 @@ from .identity import CheckIdentity
 class MiriMetadataValidator:
     """Validates MIRI Standard metadata files and compliance."""
 
-    def __init__(self, config: dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """Initialize the MIRI metadata validator.
 
         Args:
@@ -28,7 +28,7 @@ class MiriMetadataValidator:
         self,
         package_path: Path,
         package_info: dict[str, Any],
-        config: dict[str, Any] = None,
+        config: dict[str, Any] | None = None,
     ) -> list[ValidationIssue]:
         """Validate MIRI metadata in a package.
 

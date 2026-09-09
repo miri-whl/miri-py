@@ -17,9 +17,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final, Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 # Keys the integrations agree on in the dict `validate` returns. They are
 # a wire format read straight from subprocess output, which is why this
@@ -70,14 +70,15 @@ class ExternalTool(Protocol):
         """
         ...
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> dict[str, JsonValue]:
         """Run the tool against one wheel.
 
         Args:
             wheel_path: The wheel to validate.
 
         Returns:
-            The tool's raw result — a subprocess boundary, hence a dict.
+            The tool's raw result. A subprocess boundary, so a JSON
+            document rather than a model — but JSON, not anything.
         """
         ...
 
@@ -133,7 +134,7 @@ class ToolOutcome(BaseModel):
         return cls(status=ToolStatus.ERROR, error=str(error))
 
     @classmethod
-    def of(cls, result: dict[str, Any]) -> ToolOutcome:
+    def of(cls, result: dict[str, JsonValue]) -> ToolOutcome:
         """Read one integration's raw result.
 
         Args:
@@ -160,7 +161,7 @@ class ToolOutcome(BaseModel):
         )
 
     @staticmethod
-    def _score_from(result: dict[str, Any], *, passed: bool) -> float:
+    def _score_from(result: dict[str, JsonValue], *, passed: bool) -> float:
         """The tool's score in percent.
 
         Args:
@@ -171,7 +172,7 @@ class ToolOutcome(BaseModel):
             The score, scaled to percent.
         """
         raw = result.get(RESULT_SCORE)
-        if isinstance(raw, int | float):
+        if isinstance(raw, int | float) and not isinstance(raw, bool):
             # Only pyroma reports one, and it rates out of ten.
             return min(float(raw) * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
         return PERCENT_MAX if passed else 0.0
@@ -184,7 +185,7 @@ class ToolOutcome(BaseModel):
         """
         return self.status is ToolStatus.COMPLETED
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """This outcome as a plain document.
 
         `score` appears only for a completed run: the summary averages
@@ -194,7 +195,7 @@ class ToolOutcome(BaseModel):
         Returns:
             The entry.
         """
-        entry: dict[str, Any] = {"status": str(self.status)}
+        entry: dict[str, JsonValue] = {"status": str(self.status)}
         if self.ran():
             entry["score"] = self.score
             entry["issues"] = self.issues

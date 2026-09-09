@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ...core.models import AppConfig
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,13 +35,18 @@ class BaseAnalyzer(ABC):
     handling errors, and parsing results.
     """
 
-    def __init__(self, config: dict[str, Any] | None = None):
+    def __init__(self, config: AppConfig | None = None) -> None:
         """Initialize the analyzer.
 
         Args:
-            config: Optional configuration dictionary
+            config: The linter's configuration. Declared as
+                `dict[str, Any] | None` while every caller passed an
+                `AppConfig`, which no analyzer noticed because none of
+                them reads it — it is stored and never consulted. The
+                annotation now says what is actually passed; whether the
+                field earns its keep is a separate question.
         """
-        self.config = config or {}
+        self.config = config
         self.logger = logging.getLogger(self.__class__.__name__)
 
     @property

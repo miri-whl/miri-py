@@ -5,6 +5,8 @@ Provides convenient access to industry-standard scoring configurations
 and allows for custom method registration.
 """
 
+from pydantic import JsonValue
+
 from .base import ScoringConfig, ScoringMethod
 from .methods import (
     ExponentialDecaySystem,
@@ -64,7 +66,7 @@ class ScoringFactory:
 
     @classmethod
     def create_method(
-        cls, method_name: str, config: ScoringConfig | None = None, **kwargs
+        cls, method_name: str, config: ScoringConfig | None = None, **kwargs: JsonValue
     ) -> ScoringMethod:
         """Create a scoring method instance.
 
@@ -114,7 +116,9 @@ class ScoringFactory:
         return cls.create_method(config.method_name, config)
 
     @classmethod
-    def _get_default_config(cls, method_name: str, **kwargs) -> ScoringConfig:
+    def _get_default_config(
+        cls, method_name: str, **kwargs: JsonValue
+    ) -> ScoringConfig:
         """Get default configuration for a method.
 
         Args:
@@ -141,7 +145,7 @@ class ScoringFactory:
             )
 
     @classmethod
-    def _get_weighted_linear_config(cls, **kwargs) -> ScoringConfig:
+    def _get_weighted_linear_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default weighted linear deduction configuration."""
         default_weights = {
             "low": 0.5,  # Level 1 (LOW): 0.5 points
@@ -160,7 +164,7 @@ class ScoringFactory:
         )
 
     @classmethod
-    def _get_exponential_decay_config(cls, **kwargs) -> ScoringConfig:
+    def _get_exponential_decay_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default exponential decay configuration."""
         sensitivity_factor = kwargs.get("sensitivity_factor", 0.05)
 
@@ -171,7 +175,7 @@ class ScoringFactory:
         )
 
     @classmethod
-    def _get_tiered_penalty_config(cls, **kwargs) -> ScoringConfig:
+    def _get_tiered_penalty_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default tiered penalty configuration."""
         default_base_weights = {
             "low": 0.5,
@@ -210,7 +214,7 @@ class ScoringFactory:
         )
 
     @classmethod
-    def _get_risk_weighted_config(cls, **kwargs) -> ScoringConfig:
+    def _get_risk_weighted_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default risk-weighted composite configuration."""
         default_frequency_weights = {"one_time": 1.0, "recurring": 1.5, "systemic": 2.0}
 

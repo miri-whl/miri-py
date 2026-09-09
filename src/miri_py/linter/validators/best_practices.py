@@ -7,6 +7,7 @@ security, performance, and maintainability standards.
 import logging
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..analyzers import SecurityAnalyzer
 from ..models.results import (
     BanditIssue,
@@ -20,7 +21,7 @@ from .base import BaseValidator
 logger = logging.getLogger(__name__)
 
 
-class BestPracticesValidator(BaseValidator):
+class BestPracticesValidator(BaseValidator[BestPracticesResult]):
     """Layer 4: Best practices validation.
 
     Validates packages against industry best practices:
@@ -29,7 +30,7 @@ class BestPracticesValidator(BaseValidator):
     - Maintainability indicators
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: AppConfig) -> None:
         """Initialize the best practices validator.
 
         Args:

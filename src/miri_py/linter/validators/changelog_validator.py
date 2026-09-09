@@ -554,7 +554,7 @@ class ChangelogQualityAnalyzer:
         )
 
 
-class ChangelogValidator(BaseValidator):
+class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
     """MIRI Linter changelog validation implementation."""
 
     def __init__(self, config: AppConfig) -> None:

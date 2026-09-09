@@ -8,17 +8,21 @@ from the StandardWHL validator which focuses on MIRI-specific wheel content.
 import logging
 from pathlib import Path
 
-from ...core.models import PackageInfo
 from ..constants.validation import VALIDATION_LAYER_EXTERNAL_TOOLS
 from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
 from ..integrations.pydistcheck import PyDistCheckIntegration
 from ..integrations.pyroma import PyromaIntegration
 from ..integrations.twine_check import TwineCheckIntegration
-from ..models.results import ExternalToolsResult
+
+# The linter's PackageInfo, not core.models' -- they share a name and
+# not a shape. This file read `.package_type`, which only the linter's
+# has, while annotating the other; it worked because the caller passes
+# the right one, and the annotation simply said otherwise.
+from ..models.results import ExternalToolsResult, PackageInfo
 from .base import BaseValidator
 
 
-class ExternalToolsValidator(BaseValidator):
+class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
     """Validator for external industry-standard tools.
 
     This validator runs external tools that check wheel files against

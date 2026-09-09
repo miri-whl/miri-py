@@ -20,13 +20,13 @@ class TestDocstringParser:
         """Test parsing empty docstring."""
         result = self.parser.parse_docstring("")
         # New parser returns structured result even for empty docstring
-        assert result["summary"] == ""
-        assert result["description"] == ""
-        assert result["parameters"] == []
+        assert result.summary == ""
+        assert result.description == ""
+        assert result.parameters == []
 
         # Test None input
         result_none = self.parser.parse_docstring(None)
-        assert result_none["summary"] == ""
+        assert result_none.summary == ""
 
     def test_parse_simple_docstring(self):
         """Test parsing a simple docstring."""
@@ -34,8 +34,8 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Simple function description."
-        assert result["description"] == ""
+        assert result.summary == "Simple function description."
+        assert result.description == ""
 
     def test_parse_docstring_with_description(self):
         """Test parsing docstring with summary and description."""
@@ -48,8 +48,8 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Simple function description."
-        assert "longer description" in result["description"]
+        assert result.summary == "Simple function description."
+        assert "longer description" in result.description
 
     def test_parse_docstring_with_args(self):
         """Test parsing docstring with Args section."""
@@ -63,10 +63,10 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with arguments."
+        assert result.summary == "Function with arguments."
         # Parameters should be parsed as a list
-        assert isinstance(result["parameters"], list)
-        assert len(result["parameters"]) == 2
+        assert isinstance(result.parameters, list)
+        assert len(result.parameters) == 2
 
     def test_parse_docstring_with_returns(self):
         """Test parsing docstring with Returns section."""
@@ -79,10 +79,10 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with return value."
+        assert result.summary == "Function with return value."
         # New parser returns structured return info
-        assert result["returns"]["description"] == "The return value description"
-        assert result["returns"]["type"] == "str"
+        assert result.returns.description == "The return value description"
+        assert result.returns.type_hint == "str"
 
     def test_parse_docstring_with_raises(self):
         """Test parsing docstring with Raises section."""
@@ -96,10 +96,10 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function that raises exceptions."
+        assert result.summary == "Function that raises exceptions."
         # Raises should be parsed as a list
-        assert isinstance(result["raises"], list)
-        assert len(result["raises"]) == 2
+        assert isinstance(result.raises, list)
+        assert len(result.raises) == 2
 
     def test_parse_docstring_with_examples(self):
         """Test parsing docstring with Examples section."""
@@ -114,11 +114,11 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with examples."
+        assert result.summary == "Function with examples."
         # New parser returns structured examples
-        assert len(result["examples"]) > 0
+        assert len(result.examples) > 0
         # Check if any example contains doctest syntax
-        has_doctest = any(">>>" in ex["code"] for ex in result["examples"])
+        has_doctest = any(">>>" in ex.code for ex in result.examples)
         assert has_doctest
 
     def test_parse_docstring_with_notes(self):
@@ -133,8 +133,8 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with notes."
-        assert "thread-safe" in result["notes"]
+        assert result.summary == "Function with notes."
+        assert "thread-safe" in result.notes
 
     def test_parse_complex_docstring(self):
         """Test parsing a complex docstring with all sections."""
@@ -167,19 +167,19 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Complex function with all sections."
-        assert "demonstrates all possible" in result["description"]
-        assert isinstance(result["parameters"], list)
-        assert len(result["parameters"]) == 2
+        assert result.summary == "Complex function with all sections."
+        assert "demonstrates all possible" in result.description
+        assert isinstance(result.parameters, list)
+        assert len(result.parameters) == 2
         # New parser returns structured return info
-        assert result["returns"]["description"] == "Dictionary with results"
-        assert result["returns"]["type"] == "dict"
-        assert isinstance(result["raises"], list)
-        assert len(result["raises"]) == 2
+        assert result.returns.description == "Dictionary with results"
+        assert result.returns.type_hint == "dict"
+        assert isinstance(result.raises, list)
+        assert len(result.raises) == 2
         # Check if examples contain the expected content
-        has_basic_usage = any("Basic usage:" in ex["code"] for ex in result["examples"])
+        has_basic_usage = any("Basic usage:" in ex.code for ex in result.examples)
         assert has_basic_usage
-        assert "demonstration purposes" in result["notes"]
+        assert "demonstration purposes" in result.notes
 
     def test_parse_docstring_malformed_sections(self):
         """Test parsing docstring with malformed sections."""
@@ -196,11 +196,11 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with malformed sections."
+        assert result.summary == "Function with malformed sections."
         # Should still parse what it can
-        assert isinstance(result["parameters"], list)
+        assert isinstance(result.parameters, list)
         # New parser returns structured return info
-        assert result["returns"]["description"] == "Missing description but should work"
+        assert result.returns.description == "Missing description but should work"
 
     def test_parse_docstring_with_indentation(self):
         """Test parsing docstring with various indentation levels."""
@@ -220,9 +220,9 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Indented function description."
-        assert "various indentation" in result["description"]
-        assert isinstance(result["parameters"], list)
+        assert result.summary == "Indented function description."
+        assert "various indentation" in result.description
+        assert isinstance(result.parameters, list)
 
     def test_parse_docstring_google_style(self):
         """Test parsing Google-style docstring."""
@@ -239,9 +239,9 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Google style docstring."
-        assert isinstance(result["parameters"], list)
-        assert len(result["parameters"]) == 2
+        assert result.summary == "Google style docstring."
+        assert isinstance(result.parameters, list)
+        assert len(result.parameters) == 2
 
     def test_parse_docstring_with_unicode(self):
         """Test parsing docstring with Unicode characters."""
@@ -257,11 +257,11 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert "αβγ" in result["summary"]
-        assert "🚀" in result["summary"]
-        assert isinstance(result["parameters"], list)
+        assert "αβγ" in result.summary
+        assert "🚀" in result.summary
+        assert isinstance(result.parameters, list)
         # New parser returns structured return info
-        assert "✨" in result["returns"]["description"]
+        assert "✨" in result.returns.description
 
     def test_parse_docstring_multiline_sections(self):
         """Test parsing docstring with multiline section content."""
@@ -284,9 +284,9 @@ class TestDocstringParser:
 
         result = self.parser.parse_docstring(docstring)
 
-        assert result["summary"] == "Function with multiline sections."
-        assert isinstance(result["parameters"], list)
+        assert result.summary == "Function with multiline sections."
+        assert isinstance(result.parameters, list)
         # New parser correctly identifies 2 main parameters (config and data)
-        assert len(result["parameters"]) == 2
+        assert len(result.parameters) == 2
         # New parser returns structured return info
-        assert "multiple lines" in result["returns"]["description"]
+        assert "multiple lines" in result.returns.description

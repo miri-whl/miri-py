@@ -16,7 +16,7 @@ Modelled here, so the report has a type and the runners have a contract.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
@@ -308,7 +308,7 @@ class AnalysisReport(BaseModel):
         """Compute the summary from the results recorded so far."""
         self.summary = AnalysisSummary.of(self.tool_results)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """This report as the command publishes it.
 
         Returns:

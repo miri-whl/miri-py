@@ -13,9 +13,19 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 import ast
 import re
 from enum import Enum
-from typing import Any
 
 from ..core.types import CodeSection, ExampleMetadata
+from .docstring_models import (
+    DEFAULT_CODE_LANGUAGE,
+    CodeBlock,
+    CodeBlockKind,
+    DocstringStyle,
+    DocstringValidation,
+    ExceptionDoc,
+    ParameterDoc,
+    ParsedDocstring,
+    ReturnDoc,
+)
 
 
 class DocstringFormat(Enum):
@@ -45,66 +55,15 @@ class DocstringSection(Enum):
     METHODS = "methods"
 
 
-class ParameterInfo:
-    """Information about a function parameter."""
-
-    def __init__(
-        self,
-        name: str,
-        type_hint: str | None = None,
-        description: str = "",
-        optional: bool = False,
-        default_value: str | None = None,
-    ) -> None:
-        self.name = name
-        self.type_hint = type_hint
-        self.description = description
-        self.optional = optional
-        self.default_value = default_value
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {
-            "name": self.name,
-            "type": self.type_hint,
-            "description": self.description,
-            "optional": self.optional,
-            "default": self.default_value,
-        }
-
-
-class ReturnInfo:
-    """Information about function return value."""
-
-    def __init__(
-        self,
-        type_hint: str | None = None,
-        description: str = "",
-        name: str | None = None,
-    ) -> None:
-        self.type_hint = type_hint
-        self.description = description
-        self.name = name  # For named returns in some formats
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {
-            "type": self.type_hint,
-            "description": self.description,
-            "name": self.name,
-        }
-
-
-class ExceptionInfo:
-    """Information about exceptions that can be raised."""
-
-    def __init__(self, exception_type: str, description: str = "") -> None:
-        self.exception_type = exception_type
-        self.description = description
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {"exception": self.exception_type, "description": self.description}
+# `ParameterInfo`, `ReturnInfo` and `ExceptionInfo` were hand-rolled
+# classes here whose only job was to be flattened by `to_dict()` on the
+# way out — so this parser had real types internally and threw them away
+# at its own boundary, leaving every consumer to index a dict whose keys
+# no longer matched the attributes they came from. They are models in
+# `docstring_models` now, and the parser returns them.
+ParameterInfo = ParameterDoc
+ReturnInfo = ReturnDoc
+ExceptionInfo = ExceptionDoc
 
 
 class DocstringParser:
@@ -157,7 +116,7 @@ class DocstringParser:
 
     def parse_docstring(
         self, docstring: str, format_hint: DocstringFormat | None = None
-    ) -> dict[str, Any]:
+    ) -> ParsedDocstring:
         """Parse a docstring and extract comprehensive structured information.
 
         Args:
@@ -203,36 +162,27 @@ class DocstringParser:
             result = self._parse_basic_style(cleaned_docstring)
 
         # Add metadata
-        result["format"] = detected_format.value
-        result["raw_docstring"] = docstring
+        result.format = DocstringStyle(detected_format.value)
+        result.raw_docstring = docstring
 
         # Extract and validate code examples
-        result["code_blocks"] = self._extract_code_blocks(cleaned_docstring)
-        result["doctests"] = self._extract_doctests(cleaned_docstring)
-        result["validation"] = self._validate_examples(
-            result["code_blocks"], result["doctests"]
-        )
+        result.code_blocks = self._extract_code_blocks(cleaned_docstring)
+        result.doctests = self._extract_doctests(cleaned_docstring)
+        result.validation = self._validate_examples(result.code_blocks, result.doctests)
 
         return result
 
-    def _empty_result(self) -> dict[str, Any]:
-        """Return empty parsing result."""
-        return {
-            "summary": "",
-            "description": "",
-            "parameters": [],
-            "returns": None,
-            "yields": None,
-            "raises": [],
-            "examples": [],
-            "notes": "",
-            "references": [],
-            "see_also": [],
-            "format": "none",
-            "code_blocks": [],
-            "doctests": [],
-            "validation": {"valid": True, "errors": []},
-        }
+    def _empty_result(self) -> ParsedDocstring:
+        """A docstring that declared nothing.
+
+        The fourteen keys this used to spell out are the model's
+        defaults now, so the empty case and the declared shape cannot
+        drift apart.
+
+        Returns:
+            The empty result.
+        """
+        return ParsedDocstring()
 
     def _clean_docstring(self, docstring: str) -> str:
         """Clean and normalize docstring text."""
@@ -303,7 +253,7 @@ class DocstringParser:
 
         return DocstringFormat.GOOGLE  # Default fallback
 
-    def _parse_google_style(self, docstring: str) -> dict[str, Any]:
+    def _parse_google_style(self, docstring: str) -> ParsedDocstring:
         """Parse Google style docstring."""
         result = self._empty_result()
 
@@ -325,14 +275,14 @@ class DocstringParser:
                 desc_start = i
                 break
 
-        result["summary"] = " ".join(summary_lines)
+        result.summary = " ".join(summary_lines)
 
         # Parse sections
         sections = self._parse_google_sections(lines[desc_start:])
 
         # Extract description (content before first section)
         if "description" in sections:
-            result["description"] = sections["description"]
+            result.description = sections["description"]
 
         # Parse parameters
         if "args" in sections or "arguments" in sections or "parameters" in sections:
@@ -341,30 +291,30 @@ class DocstringParser:
                 or sections.get("arguments")
                 or sections.get("parameters", "")
             )
-            result["parameters"] = self._parse_google_parameters(params_text)
+            result.parameters = self._parse_google_parameters(params_text)
 
         # Parse returns
         if "returns" in sections or "return" in sections:
             returns_text = sections.get("returns") or sections.get("return", "")
-            result["returns"] = self._parse_google_returns(returns_text)
+            result.returns = self._parse_google_returns(returns_text)
 
         # Parse yields
         if "yields" in sections or "yield" in sections:
             yields_text = sections.get("yields") or sections.get("yield", "")
-            result["yields"] = self._parse_google_returns(yields_text)
+            result.yields = self._parse_google_returns(yields_text)
 
         # Parse raises
         if "raises" in sections:
-            result["raises"] = self._parse_google_raises(sections["raises"])
+            result.raises = self._parse_google_raises(sections["raises"])
 
         # Parse examples
         if "examples" in sections or "example" in sections:
             examples_text = sections.get("examples") or sections.get("example", "")
-            result["examples"] = self._parse_examples_section(examples_text)
+            result.examples = self._parse_examples_section(examples_text)
 
         # Parse notes
         if "note" in sections or "notes" in sections:
-            result["notes"] = sections.get("note") or sections.get("notes", "")
+            result.notes = sections.get("note") or sections.get("notes", "")
 
         return result
 
@@ -415,7 +365,7 @@ class DocstringParser:
 
         return sections
 
-    def _parse_google_parameters(self, params_text: str) -> list[dict[str, Any]]:
+    def _parse_google_parameters(self, params_text: str) -> list[ParameterDoc]:
         """Parse Google style parameters section."""
         parameters = []
 
@@ -447,7 +397,7 @@ class DocstringParser:
         for param_text in param_lines:
             param_info = self._parse_single_parameter(param_text.strip())
             if param_info:
-                parameters.append(param_info.to_dict())
+                parameters.append(param_info)
 
         return parameters
 
@@ -476,7 +426,7 @@ class DocstringParser:
 
         return None
 
-    def _parse_google_returns(self, returns_text: str) -> dict[str, Any] | None:
+    def _parse_google_returns(self, returns_text: str) -> ReturnDoc | None:
         """Parse Google style returns section."""
         if not returns_text.strip():
             return None
@@ -487,12 +437,12 @@ class DocstringParser:
             type_hint, description = match.groups()
             return ReturnInfo(
                 type_hint=type_hint.strip(), description=description.strip()
-            ).to_dict()
+            )
 
         # Just description
-        return ReturnInfo(description=returns_text.strip()).to_dict()
+        return ReturnInfo(description=returns_text.strip())
 
-    def _parse_google_raises(self, raises_text: str) -> list[dict[str, Any]]:
+    def _parse_google_raises(self, raises_text: str) -> list[ExceptionDoc]:
         """Parse Google style raises section."""
         exceptions = []
 
@@ -507,20 +457,20 @@ class DocstringParser:
                 exceptions.append(
                     ExceptionInfo(
                         exception_type=parts[0].strip(), description=parts[1].strip()
-                    ).to_dict()
+                    )
                 )
             else:
-                exceptions.append(ExceptionInfo(exception_type=line.strip()).to_dict())
+                exceptions.append(ExceptionInfo(exception_type=line.strip()))
 
         return exceptions
 
-    def _parse_numpy_style(self, docstring: str) -> dict[str, Any]:
+    def _parse_numpy_style(self, docstring: str) -> ParsedDocstring:
         """Parse NumPy style docstring (simplified implementation)."""
         # For now, fall back to Google style parsing with some adaptations
         # Full NumPy parsing would require more complex section detection
         return self._parse_google_style(docstring)
 
-    def _parse_sphinx_style(self, docstring: str) -> dict[str, Any]:
+    def _parse_sphinx_style(self, docstring: str) -> ParsedDocstring:
         """Parse Sphinx style docstring."""
         result = self._empty_result()
 
@@ -543,17 +493,17 @@ class DocstringParser:
             else:
                 desc_lines.append(line)
 
-        result["summary"] = " ".join(summary_lines)
-        result["description"] = "\n".join(desc_lines).strip()
+        result.summary = " ".join(summary_lines)
+        result.description = "\n".join(desc_lines).strip()
 
         # Parse Sphinx directives
-        result["parameters"] = self._parse_sphinx_parameters(docstring)
-        result["returns"] = self._parse_sphinx_returns(docstring)
-        result["raises"] = self._parse_sphinx_raises(docstring)
+        result.parameters = self._parse_sphinx_parameters(docstring)
+        result.returns = self._parse_sphinx_returns(docstring)
+        result.raises = self._parse_sphinx_raises(docstring)
 
         return result
 
-    def _parse_sphinx_parameters(self, docstring: str) -> list[dict[str, Any]]:
+    def _parse_sphinx_parameters(self, docstring: str) -> list[ParameterDoc]:
         """Parse Sphinx :param: directives."""
         parameters = []
 
@@ -570,12 +520,12 @@ class DocstringParser:
                     name=param_name,
                     type_hint=type_hint,
                     description=description.strip(),
-                ).to_dict()
+                )
             )
 
         return parameters
 
-    def _parse_sphinx_returns(self, docstring: str) -> dict[str, Any] | None:
+    def _parse_sphinx_returns(self, docstring: str) -> ReturnDoc | None:
         """Parse Sphinx :returns: directive."""
         return_match = self.sphinx_return_pattern.search(docstring)
         rtype_match = self.sphinx_rtype_pattern.search(docstring)
@@ -584,11 +534,11 @@ class DocstringParser:
             return ReturnInfo(
                 type_hint=rtype_match.group(1) if rtype_match else None,
                 description=return_match.group(1).strip(),
-            ).to_dict()
+            )
 
         return None
 
-    def _parse_sphinx_raises(self, docstring: str) -> list[dict[str, Any]]:
+    def _parse_sphinx_raises(self, docstring: str) -> list[ExceptionDoc]:
         """Parse Sphinx :raises: directives."""
         exceptions = []
 
@@ -597,29 +547,29 @@ class DocstringParser:
             exceptions.append(
                 ExceptionInfo(
                     exception_type=exception_type, description=description.strip()
-                ).to_dict()
+                )
             )
 
         return exceptions
 
-    def _parse_epytext_style(self, docstring: str) -> dict[str, Any]:
+    def _parse_epytext_style(self, docstring: str) -> ParsedDocstring:
         """Parse Epytext style docstring (simplified implementation)."""
         # For now, fall back to basic parsing
         return self._parse_basic_style(docstring)
 
-    def _parse_basic_style(self, docstring: str) -> dict[str, Any]:
+    def _parse_basic_style(self, docstring: str) -> ParsedDocstring:
         """Parse basic/unstructured docstring."""
         result = self._empty_result()
 
         lines = docstring.split("\n")
         if lines:
-            result["summary"] = lines[0].strip()
+            result.summary = lines[0].strip()
             if len(lines) > 1:
-                result["description"] = "\n".join(lines[1:]).strip()
+                result.description = "\n".join(lines[1:]).strip()
 
         return result
 
-    def _parse_examples_section(self, examples_text: str) -> list[dict[str, Any]]:
+    def _parse_examples_section(self, examples_text: str) -> list[CodeBlock]:
         """Parse examples section and extract code examples."""
         examples = []
 
@@ -629,17 +579,18 @@ class DocstringParser:
         for i, block in enumerate(example_blocks):
             if block.strip():
                 examples.append(
-                    {
-                        "title": f"Example {i + 1}",
-                        "code": block.strip(),
-                        "language": "python",
-                        "executable": ">>>" in block,
-                    }
+                    CodeBlock(
+                        title=f"Example {i + 1}",
+                        code=block.strip(),
+                        language=DEFAULT_CODE_LANGUAGE,
+                        executable=">>>" in block,
+                        type=CodeBlockKind.EXAMPLE,
+                    )
                 )
 
         return examples
 
-    def _extract_code_blocks(self, docstring: str) -> list[dict[str, Any]]:
+    def _extract_code_blocks(self, docstring: str) -> list[CodeBlock]:
         """Extract code blocks from docstring."""
         code_blocks = []
 
@@ -649,17 +600,17 @@ class DocstringParser:
             code = match.group(2).strip()
 
             code_blocks.append(
-                {
-                    "language": language,
-                    "code": code,
-                    "type": "code_block",
-                    "executable": language.lower() == "python",
-                }
+                CodeBlock(
+                    language=language,
+                    code=code,
+                    type=CodeBlockKind.CODE_BLOCK,
+                    executable=language.lower() == "python",
+                )
             )
 
         return code_blocks
 
-    def _extract_doctests(self, docstring: str) -> list[dict[str, Any]]:
+    def _extract_doctests(self, docstring: str) -> list[CodeBlock]:
         """Extract doctest examples from docstring."""
         doctests = []
 
@@ -674,11 +625,11 @@ class DocstringParser:
                 if current_test and not in_test:
                     # Save previous test
                     doctests.append(
-                        {
-                            "code": "\n".join(current_test),
-                            "type": "doctest",
-                            "executable": True,
-                        }
+                        CodeBlock(
+                            code="\n".join(current_test),
+                            type=CodeBlockKind.DOCTEST,
+                            executable=True,
+                        )
                     )
                     current_test = []
 
@@ -695,11 +646,11 @@ class DocstringParser:
             else:
                 if current_test and in_test:
                     doctests.append(
-                        {
-                            "code": "\n".join(current_test),
-                            "type": "doctest",
-                            "executable": True,
-                        }
+                        CodeBlock(
+                            code="\n".join(current_test),
+                            type=CodeBlockKind.DOCTEST,
+                            executable=True,
+                        )
                     )
                     current_test = []
                 in_test = False
@@ -707,33 +658,37 @@ class DocstringParser:
         # Handle final test
         if current_test:
             doctests.append(
-                {"code": "\n".join(current_test), "type": "doctest", "executable": True}
+                CodeBlock(
+                    code="\n".join(current_test),
+                    type=CodeBlockKind.DOCTEST,
+                    executable=True,
+                )
             )
 
         return doctests
 
     def _validate_examples(
-        self, code_blocks: list[dict[str, Any]], doctests: list[dict[str, Any]]
-    ) -> dict[str, Any]:
+        self, code_blocks: list[CodeBlock], doctests: list[CodeBlock]
+    ) -> DocstringValidation:
         """Validate code examples for syntax correctness."""
-        validation = {"valid": True, "errors": []}
+        validation = DocstringValidation()
 
         # Validate code blocks
         for i, block in enumerate(code_blocks):
-            if block.get("executable") and block.get("language") == "python":
+            if block.executable and block.language == "python":
                 try:
-                    ast.parse(block["code"])
+                    ast.parse(block.code)
                 except SyntaxError as e:
-                    validation["valid"] = False
-                    validation["errors"].append(f"Code block {i + 1}: {e}")
+                    validation.valid = False
+                    validation.errors.append(f"Code block {i + 1}: {e}")
 
         # Validate doctests (simplified - just check if they parse)
         for i, test in enumerate(doctests):
-            if test.get("executable"):
+            if test.executable:
                 try:
                     # Extract just the Python code (lines starting with >>> or ...)
                     code_lines = []
-                    for line in test["code"].split("\n"):
+                    for line in test.code.split("\n"):
                         if line.strip().startswith(">>>"):
                             code_lines.append(line.strip()[4:])  # Remove '>>> '
                         elif line.strip().startswith("..."):
@@ -742,8 +697,8 @@ class DocstringParser:
                     if code_lines:
                         ast.parse("\n".join(code_lines))
                 except SyntaxError as e:
-                    validation["valid"] = False
-                    validation["errors"].append(f"Doctest {i + 1}: {e}")
+                    validation.valid = False
+                    validation.errors.append(f"Doctest {i + 1}: {e}")
 
         return validation
 
@@ -763,10 +718,10 @@ class DocstringParser:
             description=parsed["description"] or "",
             code_sections=[
                 CodeSection(
-                    code=block["code"],
-                    language=block.get("language", "python"),
-                    title=block.get("title", "Code Block"),
-                    executable=block.get("executable", False),
+                    code=block.code,
+                    language=block.language,
+                    title=block.title,
+                    executable=block.executable,
                 )
                 for block in parsed["code_blocks"] + parsed["doctests"]
             ],

@@ -494,24 +494,23 @@ class ExampleExtractor:
         # Use the docstring parser to get structured information
         parsed = self.docstring_parser.parse_docstring(docstring)
 
-        # Extract code blocks and doctests
-        all_code_examples = parsed.get("code_blocks", []) + parsed.get("doctests", [])
-
-        for i, code_example in enumerate(all_code_examples):
-            code = code_example.get("code", "")
+        # Fenced blocks and doctests are the same thing to this loop;
+        # the model says so once instead of the concatenation being
+        # repeated at every call site that wants both.
+        for i, code_example in enumerate(parsed.runnable_examples()):
+            code = code_example.code
             if not code.strip():
                 continue
 
             example: ExampleMetadata = {
                 "title": f"{context_name} - Example {i + 1}",
-                "description": parsed.get("summary", "")
-                or f"Example from {context_name}",
+                "description": parsed.summary or f"Example from {context_name}",
                 "code_sections": [
                     {
                         "code": code,
-                        "language": code_example.get("language", "python"),
-                        "title": code_example.get("title", f"Code Example {i + 1}"),
-                        "executable": code_example.get("executable", False),
+                        "language": code_example.language,
+                        "title": code_example.title or f"Code Example {i + 1}",
+                        "executable": code_example.executable,
                     }
                 ],
                 "complexity": self._assess_complexity(code),
@@ -522,7 +521,7 @@ class ExampleExtractor:
             }
 
             # Validate syntax if requested
-            if self.validate_syntax and code_example.get("language") == "python":
+            if self.validate_syntax and code_example.language == "python":
                 example["validation_status"] = (
                     "valid" if self._validate_python_syntax(code) else "invalid"
                 )

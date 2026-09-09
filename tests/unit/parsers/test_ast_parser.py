@@ -13,7 +13,11 @@ import ast
 import tempfile
 from pathlib import Path
 
-from miri_py.parsers.analysis import FailedAnalysis, FileAnalysis
+from miri_py.parsers.analysis import (
+    DirectoryAnalysis,
+    FailedAnalysis,
+    FileAnalysis,
+)
 from miri_py.parsers.ast_parser import MiriASTParser
 
 
@@ -384,13 +388,11 @@ class Class2:
 
             analysis = self.parser.analyze_directory(temp_path)
 
-            # The directory analysis returns a dict with file results
-            assert isinstance(analysis, dict)
-            assert "files" in analysis
-            assert "summary" in analysis
+            # The directory walk returns a model, not a dict
+            assert isinstance(analysis, DirectoryAnalysis)
 
             # Check that we analyzed the Python files
-            files = analysis["files"]
+            files = analysis.files
             assert len(files) >= 2  # At least module1.py and module2.py
 
             # Check that we have analysis results for each file

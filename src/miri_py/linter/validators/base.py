@@ -3,7 +3,7 @@
 import logging
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import TypeVar
+from typing import Generic, TypeVar
 
 from ...core.models import AppConfig
 from ..models.results import PackageInfo, ValidationResult
@@ -11,15 +11,23 @@ from ..wheel_path import is_readable_wheel
 
 logger = logging.getLogger(__name__)
 
-# Type variable for validation result types
+# The result type each layer produces.
 T = TypeVar("T", bound=ValidationResult)
 
 
-class BaseValidator(ABC):
+class BaseValidator(ABC, Generic[T]):
     """Abstract base class for all validation layers.
 
     Provides common functionality and interface for all validators
     in the 4-layer validation system.
+
+    Generic in the result type. `T` was declared and used as
+    `validate`'s return type while this class was not generic, so `T`
+    appeared only in a return position and bound to nothing — which
+    makes it "whatever the caller asks for", and no concrete subclass
+    return type can satisfy that. Every one of the six subclasses was
+    reported as an incompatible override. Parameterising the base is
+    what the TypeVar was for.
     """
 
     def __init__(self, config: AppConfig) -> None:

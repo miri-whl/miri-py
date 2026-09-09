@@ -7,10 +7,10 @@ class hierarchies, function signatures, import dependencies, and code complexity
 
 import ast
 from pathlib import Path
-from typing import Any
 
 from .analysis import (
     AnnotatedVariable,
+    DirectoryAnalysis,
     FailedAnalysis,
     FileAnalysis,
     FileInfo,
@@ -114,7 +114,7 @@ class MiriASTParser:
 
     def analyze_directory(
         self, directory_path: Path, pattern: str = "*.py"
-    ) -> dict[str, Any]:
+    ) -> DirectoryAnalysis:
         """Analyze all Python files in a directory.
 
         Args:
@@ -124,33 +124,14 @@ class MiriASTParser:
         Returns:
             Combined analysis results for all files
         """
-        results = {
-            "directory": str(directory_path),
-            "files": {},
-            "summary": {
-                "total_files": 0,
-                "total_classes": 0,
-                "total_functions": 0,
-                "total_lines": 0,
-            },
-        }
+        results = DirectoryAnalysis(directory=str(directory_path))
 
         for file_path in directory_path.rglob(pattern):
             if file_path.is_file():
-                analysis = self.analyze_file(file_path)
-                relative_path = str(file_path.relative_to(directory_path))
-                results["files"][relative_path] = analysis
-
-                results["summary"]["total_files"] += 1
-                # A failure and a success used to be told apart by probing
-                # for keys, so a file that would not parse counted as a
-                # module with no classes and no functions.
-                if isinstance(analysis, FileAnalysis):
-                    results["summary"]["total_classes"] += len(analysis.classes)
-                    results["summary"]["total_functions"] += len(analysis.functions)
-                    results["summary"]["total_lines"] += (
-                        analysis.file_info.lines_of_code
-                    )
+                results.record(
+                    str(file_path.relative_to(directory_path)),
+                    self.analyze_file(file_path),
+                )
 
         return results
 
@@ -185,7 +166,7 @@ class MiriASTParser:
         elif isinstance(node, ast.Import | ast.ImportFrom):
             record = ImportRecord.of(node)
             analysis.imports.record(
-                categorize_import(record, self._current_module), record
+                categorize_import(record, self._current_module or ""), record
             )
 
         elif isinstance(node, ast.Assign):

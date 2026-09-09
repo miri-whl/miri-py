@@ -11,11 +11,15 @@ from typing import Any
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 
+# The nodes that carry both a docstring and a name. `ast.get_docstring`
+# accepts exactly these plus Module.
+DocumentedNode = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+
 
 class ApiDocumentationValidator:
     """Validates API documentation quality."""
 
-    def __init__(self, config: dict[str, Any] = None) -> None:
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
         """Initialize the API documentation validator.
 
         Args:
@@ -27,7 +31,7 @@ class ApiDocumentationValidator:
         self,
         package_path: Path,
         package_info: dict[str, Any],
-        config: dict[str, Any] = None,
+        config: dict[str, Any] | None = None,
     ) -> list[ValidationIssue]:
         """Validate API documentation in a package.
 
@@ -116,7 +120,13 @@ class ApiDocumentationValidator:
 
             # Find public functions and classes
             for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef | ast.ClassDef):
+                # AsyncFunctionDef is a sibling of FunctionDef in `ast`,
+                # not a subclass, so omitting it meant no `async def` was
+                # ever checked for a docstring. `_node_kind` already maps
+                # "asyncfunctiondef", so async nodes were expected here.
+                if isinstance(
+                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+                ):
                     if not node.name.startswith("_"):  # Public API
                         issues.extend(
                             self._check_node_docstring(node, file_path, config)
@@ -129,9 +139,20 @@ class ApiDocumentationValidator:
         return issues
 
     def _check_node_docstring(
-        self, node: ast.AST, file_path: str, config: dict[str, Any]
+        self, node: DocumentedNode, file_path: str, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check docstring quality for a function or class."""
+        """Check docstring quality for a function or class.
+
+        Args:
+            node: The definition to check. `ast.AST` was too wide — this
+                body reads `.name`, `.lineno` and `.col_offset`, which
+                only definitions carry.
+            file_path: Where the definition lives.
+            config: The rule's configuration.
+
+        Returns:
+            What the definition is missing.
+        """
         issues = []
 
         docstring = ast.get_docstring(node)

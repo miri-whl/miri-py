@@ -1,0 +1,195 @@
+"""What parsing a docstring produces.
+
+`DocstringParser.parse_docstring` returned `dict[str, Any]` for a
+fourteen-key structure, three of whose values were lists of dicts — and
+those already had classes (`ParameterInfo`, `ReturnInfo`,
+`ExceptionInfo`) which the parser flattened with `to_dict()` on the way
+out. So the types existed and were discarded at the boundary, leaving
+every consumer to reach into a dict for keys that no longer matched the
+attribute names they came from: `type_hint` became `"type"`,
+`default_value` became `"default"`, `exception_type` became
+`"exception"`.
+
+The wire names are kept as serialisation aliases, so what the parser
+emits is unchanged while what it works in is typed.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# What `format` reports when nothing was recognised.
+FORMAT_NONE: Final[str] = "none"
+
+DEFAULT_CODE_LANGUAGE: Final[str] = "python"
+DEFAULT_CODE_TITLE: Final[str] = "Code Block"
+
+
+class CodeBlockKind(StrEnum):
+    """Where a code fragment came from."""
+
+    CODE_BLOCK = "code_block"
+    DOCTEST = "doctest"
+    EXAMPLE = "example"
+
+
+class DocstringStyle(StrEnum):
+    """The documentation conventions this parser can read."""
+
+    GOOGLE = "google"
+    NUMPY = "numpy"
+    SPHINX = "sphinx"
+    EPYTEXT = "epytext"
+    BASIC = "basic"
+    NONE = "none"
+
+
+class ParameterDoc(BaseModel):
+    """One documented parameter.
+
+    Attributes:
+        name: The parameter name.
+        type_hint: Its documented type, serialised as `type`.
+        description: What the docstring says about it.
+        optional: Whether the docstring marks it optional.
+        default_value: Its documented default, serialised as `default`.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str = Field(default="")
+    type_hint: str | None = Field(default=None, serialization_alias="type")
+    description: str = Field(default="")
+    optional: bool = Field(default=False)
+    default_value: str | None = Field(default=None, serialization_alias="default")
+
+
+class ReturnDoc(BaseModel):
+    """What a callable documents itself as returning.
+
+    Attributes:
+        type_hint: The documented type, serialised as `type`.
+        description: What the docstring says about it.
+        name: The name, for formats that allow named returns.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    type_hint: str | None = Field(default=None, serialization_alias="type")
+    description: str = Field(default="")
+    name: str | None = Field(default=None)
+
+
+class ExceptionDoc(BaseModel):
+    """One documented exception.
+
+    Attributes:
+        exception_type: The exception's name, serialised as `exception`.
+        description: When it is raised.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    exception_type: str = Field(default="", serialization_alias="exception")
+    description: str = Field(default="")
+
+
+class CodeBlock(BaseModel):
+    """A runnable fragment lifted out of a docstring.
+
+    Attributes:
+        code: The source.
+        language: Its language, as fenced or inferred.
+        title: A label for the block.
+        executable: Whether it can be run as-is.
+        line_number: Where it starts in the docstring.
+        type: Whether it was fenced, a doctest, or an example
+            section. Carried on every one of these as a bare string.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    code: str = Field(default="")
+    language: str = Field(default=DEFAULT_CODE_LANGUAGE)
+    title: str = Field(default=DEFAULT_CODE_TITLE)
+    executable: bool = Field(default=False)
+    line_number: int = Field(default=0, ge=0)
+    type: CodeBlockKind = Field(default=CodeBlockKind.CODE_BLOCK)
+
+
+class DocstringValidation(BaseModel):
+    """Whether the docstring's own examples hold together.
+
+    Attributes:
+        valid: Whether every example passed.
+        errors: What failed, when anything did.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    valid: bool = Field(default=True)
+    errors: list[str] = Field(default_factory=list)
+
+
+class ParsedDocstring(BaseModel):
+    """Everything one docstring declared.
+
+    Attributes:
+        summary: The first line.
+        description: The body below it.
+        parameters: Documented parameters, in order.
+        returns: What it returns, when documented.
+        yields: What it yields, when documented.
+        raises: Documented exceptions.
+        examples: Example sections found.
+        notes: A notes section, when present.
+        references: A references section, when present.
+        see_also: Cross-references.
+        format: Which convention was recognised.
+        code_blocks: Fenced or indented code found.
+        doctests: Doctest blocks found.
+        validation: Whether the examples hold together.
+        raw_docstring: The docstring exactly as given. It was
+            assigned onto the result dict without ever appearing in
+            the shape `_empty_result` declared.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    summary: str = Field(default="")
+    description: str = Field(default="")
+    parameters: list[ParameterDoc] = Field(default_factory=list)
+    returns: ReturnDoc | None = Field(default=None)
+    yields: ReturnDoc | None = Field(default=None)
+    raises: list[ExceptionDoc] = Field(default_factory=list)
+    examples: list[CodeBlock] = Field(default_factory=list)
+    notes: str = Field(default="")
+    references: list[str] = Field(default_factory=list)
+    see_also: list[str] = Field(default_factory=list)
+    format: DocstringStyle = Field(default=DocstringStyle.NONE)
+    code_blocks: list[CodeBlock] = Field(default_factory=list)
+    doctests: list[CodeBlock] = Field(default_factory=list)
+    validation: DocstringValidation = Field(default_factory=DocstringValidation)
+    raw_docstring: str = Field(default="")
+
+    def runnable_examples(self) -> list[CodeBlock]:
+        """Every code fragment the docstring carries.
+
+        Fenced blocks and doctests are the same thing to a consumer —
+        both were concatenated at each call site that wanted them.
+
+        Returns:
+            The blocks, fenced first, then doctests.
+        """
+        return [*self.code_blocks, *self.doctests]
+
+    def documents_anything(self) -> bool:
+        """Whether the docstring said anything at all.
+
+        Returns:
+            True when a summary or description is present.
+        """
+        return bool(self.summary or self.description)
