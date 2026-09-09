@@ -1,9 +1,12 @@
 """Main wheel discovery engine orchestrating different strategies."""
 
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 from .models import (
+    DiscoveredPackageFacts,
+    DiscoveryAttempt,
+    DiscoveryCapabilities,
     DiscoveryStrategy,
     PackageIdentifier,
     WheelDiscoveryResult,
@@ -83,43 +86,43 @@ class WheelDiscoveryEngine:
 
             result = self.strategies[strategy].discover_wheel(package)
             all_attempts.append(
-                {
-                    "strategy": strategy,
-                    "status": result.status,
-                    "error": result.error_message,
-                }
+                DiscoveryAttempt(
+                    strategy=strategy,
+                    status=result.status,
+                    error=result.error_message,
+                )
             )
 
             # Return successful result immediately
             if result.is_success:
-                result.metadata = result.metadata or {}
-                result.metadata["package_info"] = {
-                    "name": package.name,
-                    "version": package.version,
-                    "installed_path": str(package.installed_path),
-                    "dist_info_path": (
-                        str(package.dist_info_path) if package.dist_info_path else None
+                return replace(
+                    result,
+                    package=DiscoveredPackageFacts(
+                        name=package.name,
+                        version=package.version,
+                        installed_path=str(package.installed_path),
+                        dist_info_path=(
+                            str(package.dist_info_path)
+                            if package.dist_info_path
+                            else None
+                        ),
                     ),
-                }
-                result.metadata["all_attempts"] = all_attempts
-                return result
+                    attempts=tuple(all_attempts),
+                )
 
         # No strategy succeeded
         return WheelDiscoveryResult(
             status=WheelDiscoveryStatus.NOT_FOUND,
             error_message="All discovery strategies failed",
-            metadata={
-                "package_info": {
-                    "name": package.name,
-                    "version": package.version,
-                    "installed_path": str(package.installed_path),
-                    "dist_info_path": (
-                        str(package.dist_info_path) if package.dist_info_path else None
-                    ),
-                },
-                "all_attempts": all_attempts,
-                "strategies_tried": [str(s) for s in strategies],
-            },
+            package=DiscoveredPackageFacts(
+                name=package.name,
+                version=package.version,
+                installed_path=str(package.installed_path),
+                dist_info_path=(
+                    str(package.dist_info_path) if package.dist_info_path else None
+                ),
+            ),
+            attempts=tuple(all_attempts),
         )
 
     def download_wheel_for_package(
@@ -143,12 +146,13 @@ class WheelDiscoveryEngine:
         )
 
         # Use custom download directory if provided
-        if download_dir:
-            download_strategy = DownloadStrategy(download_dir)
-        else:
-            download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
+        strategy: BaseDiscoveryStrategy = (
+            DownloadStrategy(download_dir)
+            if download_dir
+            else self.strategies[DiscoveryStrategy.DOWNLOAD]
+        )
 
-        return download_strategy.discover_wheel(package)
+        return strategy.discover_wheel(package)
 
     def cleanup_downloaded_wheel(self, wheel_path: Path) -> bool:
         """Clean up a downloaded wheel file.
@@ -171,27 +175,29 @@ class WheelDiscoveryEngine:
 
         return False
 
-    def get_discovery_stats(self) -> dict[str, Any]:
-        """Get statistics about wheel discovery capabilities.
+    def get_discovery_stats(self) -> DiscoveryCapabilities:
+        """What the discovery engine can currently do.
 
         Returns:
-            Dictionary with discovery statistics
+            Its capabilities. This built a dict whose `cache_directories`
+            value mypy inferred as `dict[Never, Never]` from the empty
+            literal, so both writes into it were errors nothing reported.
         """
-        stats = {
-            "pip_cache_available": False,
-            "download_available": True,  # pip download should always be available
-            "cache_directories": {},
-        }
+        cache_directories: dict[str, str] = {}
+        pip_cache_available = False
 
         # Check pip cache
         pip_strategy = self.strategies[DiscoveryStrategy.PIP_CACHE]
         if hasattr(pip_strategy, "cache_dir") and pip_strategy.cache_dir:
-            stats["pip_cache_available"] = pip_strategy.cache_dir.exists()
-            stats["cache_directories"]["pip"] = str(pip_strategy.cache_dir)
+            pip_cache_available = pip_strategy.cache_dir.exists()
+            cache_directories["pip"] = str(pip_strategy.cache_dir)
 
         # Check download directory
         download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
         if hasattr(download_strategy, "download_dir"):
-            stats["cache_directories"]["download"] = str(download_strategy.download_dir)
+            cache_directories["download"] = str(download_strategy.download_dir)
 
-        return stats
+        return DiscoveryCapabilities(
+            pip_cache_available=pip_cache_available,
+            cache_directories=cache_directories,
+        )

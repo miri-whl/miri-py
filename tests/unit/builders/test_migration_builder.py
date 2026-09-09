@@ -2,7 +2,7 @@
 Unit tests for MigrationBuilder class.
 """
 
-from miri_py.builders.migration_builder import MigrationBuilder
+from miri_py.builders.migration_builder import ChangeSets, MigrationBuilder
 
 
 class TestMigrationBuilder:
@@ -18,7 +18,7 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_basic(self):
         """Test basic migration guide building."""
-        changes = {"breaking_changes": [], "new_features": [], "deprecations": []}
+        changes = ChangeSets.model_validate({"breaking_changes": [], "new_features": [], "deprecations": []})
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="1.1.0", changes=changes
@@ -33,23 +33,25 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_with_changes(self):
         """Test migration guide with breaking changes."""
-        changes = {
-            "breaking_changes": [
-                {
-                    "type": "removed_function",
-                    "name": "old_function",
-                    "description": "Function was removed",
-                }
-            ],
-            "new_features": [
-                {
-                    "type": "added_function",
-                    "name": "new_function",
-                    "description": "New function added",
-                }
-            ],
-            "deprecations": [],
-        }
+        changes = ChangeSets.model_validate(
+    {
+                "breaking_changes": [
+                    {
+                        "type": "removed_function",
+                        "name": "old_function",
+                        "description": "Function was removed",
+                    }
+                ],
+                "new_features": [
+                    {
+                        "type": "added_function",
+                        "name": "new_function",
+                        "description": "New function added",
+                    }
+                ],
+                "deprecations": [],
+            }
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="2.0.0", changes=changes
@@ -62,34 +64,36 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_complex(self):
         """Test migration guide with complex changes."""
-        changes = {
-            "breaking_changes": [
-                {
-                    "type": "changed_signature",
-                    "name": "process_data",
-                    "description": "Function signature changed",
-                },
-                {
-                    "type": "removed_class",
-                    "name": "OldProcessor",
-                    "description": "Class was removed and replaced",
-                },
-            ],
-            "new_features": [
-                {
-                    "type": "added_class",
-                    "name": "NewProcessor",
-                    "description": "New processor class",
-                }
-            ],
-            "deprecations": [
-                {
-                    "type": "deprecated_method",
-                    "name": "legacy_method",
-                    "description": "Method is deprecated",
-                }
-            ],
-        }
+        changes = ChangeSets.model_validate(
+    {
+                "breaking_changes": [
+                    {
+                        "type": "changed_signature",
+                        "name": "process_data",
+                        "description": "Function signature changed",
+                    },
+                    {
+                        "type": "removed_class",
+                        "name": "OldProcessor",
+                        "description": "Class was removed and replaced",
+                    },
+                ],
+                "new_features": [
+                    {
+                        "type": "added_class",
+                        "name": "NewProcessor",
+                        "description": "New processor class",
+                    }
+                ],
+                "deprecations": [
+                    {
+                        "type": "deprecated_method",
+                        "name": "legacy_method",
+                        "description": "Method is deprecated",
+                    }
+                ],
+            }
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.5.0", to_version="2.0.0", changes=changes
@@ -107,21 +111,23 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_with_metadata(self):
         """Test migration guide with additional metadata."""
-        changes = {
-            "breaking_changes": [
-                {
-                    "type": "api_change",
-                    "name": "authenticate",
-                    "description": "Authentication method changed",
-                }
-            ],
-            "new_features": [],
-            "deprecations": [],
-            "compatibility": {
-                "python_versions": ["3.8+"],
-                "dependencies": ["requests>=2.28.0"],
-            },
-        }
+        changes = ChangeSets.model_validate(
+    {
+                "breaking_changes": [
+                    {
+                        "type": "api_change",
+                        "name": "authenticate",
+                        "description": "Authentication method changed",
+                    }
+                ],
+                "new_features": [],
+                "deprecations": [],
+                "compatibility": {
+                    "python_versions": ["3.8+"],
+                    "dependencies": ["requests>=2.28.0"],
+                },
+            }
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="1.1.0", changes=changes
@@ -132,7 +138,7 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_empty_inputs(self):
         """Test migration guide with empty inputs."""
-        changes = {}
+        changes = ChangeSets.model_validate({})
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="1.0.1", changes=changes
@@ -145,7 +151,7 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_schema_validation(self):
         """Test that migration guide includes proper schema reference."""
-        changes = {"breaking_changes": [], "new_features": [], "deprecations": []}
+        changes = ChangeSets.model_validate({"breaking_changes": [], "new_features": [], "deprecations": []})
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="1.1.0", changes=changes
@@ -157,14 +163,16 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_summary_generation(self):
         """Test that migration guide generates appropriate summary."""
-        changes = {
-            "breaking_changes": [
-                {"type": "removed_function", "name": "func1"},
-                {"type": "changed_signature", "name": "func2"},
-            ],
-            "new_features": [{"type": "added_function", "name": "func3"}],
-            "deprecations": [{"type": "deprecated_method", "name": "old_method"}],
-        }
+        changes = ChangeSets.model_validate(
+    {
+                "breaking_changes": [
+                    {"type": "removed_function", "name": "func1"},
+                    {"type": "changed_signature", "name": "func2"},
+                ],
+                "new_features": [{"type": "added_function", "name": "func3"}],
+                "deprecations": [{"type": "deprecated_method", "name": "old_method"}],
+            }
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="2.0.0", changes=changes
@@ -179,7 +187,7 @@ class TestMigrationBuilder:
 
     def test_determine_migration_type(self):
         """Test migration type determination."""
-        changes = {}
+        changes = ChangeSets.model_validate({})
 
         # Test major version change
         result = self.builder.build_migration_guide("1.0.0", "2.0.0", changes)

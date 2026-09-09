@@ -31,6 +31,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
+from .config import ValidatorConfig
 
 
 class CheckIdentity(BaseModel):
@@ -53,7 +54,7 @@ class CheckIdentity(BaseModel):
     @classmethod
     def resolve(
         cls,
-        config: dict[str, Any],
+        config: ValidatorConfig,
         *,
         code: str,
         name: str,
@@ -73,10 +74,10 @@ class CheckIdentity(BaseModel):
             The resolved identity.
         """
         return cls(
-            rule_code=config.get("rule_code", code),
-            rule_name=config.get("rule_name", name),
-            category=config.get("category", category),
-            severity=config.get("severity", severity),
+            rule_code=config.rule_code or code,
+            rule_name=config.rule_name or name,
+            category=config.category if config.category is not None else category,
+            severity=config.severity if config.severity is not None else severity,
         )
 
     def issue(

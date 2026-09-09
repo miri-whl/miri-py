@@ -17,6 +17,7 @@ proposal and the maintainers' response:
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
@@ -33,6 +34,7 @@ from .constants import (
     HEALTH_METHODS,
     HEALTH_PROFILES,
     MUST_FAILURE_SCORE_CAP,
+    PERFECT_THRESHOLD,
     SECTION_TIER_BRONZE,
     SECTION_TIER_CRITICAL,
     SECTION_TIER_GOLD,
@@ -249,6 +251,65 @@ class SectionScore(BaseModel):
     skipped: int
 
 
+@dataclass
+class _CategoryTally:
+    """One category's running totals while `section_scores` walks.
+
+    Was a five-key `dict[str, int]` built from a literal, incremented by
+    string key at four sites, and finally splatted into `SectionScore`
+    with `**` — so the dict's keys had to match the model's field names
+    exactly, with nothing checking that they did.
+
+    Attributes:
+        earned: Conformance points earned.
+        possible: Points that were available.
+        passed: Checks counted at full weight.
+        failed: Checks that failed.
+        skipped: Checks that forfeited their weight.
+    """
+
+    earned: int = 0
+    possible: int = 0
+    passed: int = 0
+    failed: int = 0
+    skipped: int = 0
+
+    def record(self, weight: int, outcome: CheckOutcome) -> None:
+        """Add one check's outcome to the tally.
+
+        Args:
+            weight: The check's conformance weight.
+            outcome: What it reported.
+        """
+        self.possible += weight
+
+        if outcome.counts_full_weight:
+            self.earned += weight
+            self.passed += 1
+        elif outcome.status is OutcomeStatus.FAILED:
+            self.failed += 1
+        elif outcome.status is OutcomeStatus.SKIPPED:
+            self.skipped += 1
+
+    def scored(self, category: str) -> SectionScore:
+        """This tally as the report publishes it.
+
+        Args:
+            category: The category the tally is for.
+
+        Returns:
+            Its section score.
+        """
+        return SectionScore(
+            category=category,
+            earned=self.earned,
+            possible=self.possible,
+            passed=self.passed,
+            failed=self.failed,
+            skipped=self.skipped,
+        )
+
+
 def section_scores(
     outcomes: list[CheckOutcome], registry: CheckRegistry
 ) -> list[SectionScore]:
@@ -267,30 +328,18 @@ def section_scores(
     """
     by_id = {outcome.check_id: outcome for outcome in outcomes}
     order: list[str] = []
-    tallies: dict[str, dict[str, int]] = {}
+    tallies: dict[str, _CategoryTally] = {}
+
     for definition in registry.active():
         outcome = by_id.get(definition.id)
         if outcome is None:
             continue
         if definition.category not in tallies:
             order.append(definition.category)
-            tallies[definition.category] = {
-                "earned": 0,
-                "possible": 0,
-                "passed": 0,
-                "failed": 0,
-                "skipped": 0,
-            }
-        tally = tallies[definition.category]
-        tally["possible"] += definition.weight
-        if outcome.counts_full_weight:
-            tally["earned"] += definition.weight
-            tally["passed"] += 1
-        elif outcome.status is OutcomeStatus.FAILED:
-            tally["failed"] += 1
-        elif outcome.status is OutcomeStatus.SKIPPED:
-            tally["skipped"] += 1
-    return [SectionScore(category=category, **tallies[category]) for category in order]
+            tallies[definition.category] = _CategoryTally()
+        tallies[definition.category].record(definition.weight, outcome)
+
+    return [tallies[category].scored(category) for category in order]
 
 
 def section_tier(percent: float) -> str:
@@ -306,7 +355,7 @@ def section_tier(percent: float) -> str:
     Returns:
         One of the SECTION_TIER_* names.
     """
-    if percent >= 100.0:
+    if percent >= PERFECT_THRESHOLD:
         return SECTION_TIER_PERFECT
     if percent >= GOLD_THRESHOLD:
         return SECTION_TIER_GOLD

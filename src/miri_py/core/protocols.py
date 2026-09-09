@@ -1,12 +1,25 @@
-"""
-Protocol definitions for MIRI-py.
+"""Protocol definitions for MIRI-py.
 
-This module contains Protocol classes that define interfaces
-for various components in the application.
+Interfaces for the application's components — and, at present, only
+interfaces: nothing in `src/` imports this module, so no implementation
+is checked against any protocol here and no parameter is typed by one.
+They are published as public API in `agent-metadata/sdk-manifest.json`,
+which is why they stay rather than being deleted.
+
+That matters for reading them: a signature here has never been verified
+against the class it describes. `ExampleExtractor.extract_from_file`
+already disagreed with `ExampleExtractor` on parameter two — the
+protocol named `include_complexity` where the implementation binds
+`include_tests` — and nothing could catch it.
+
+The documents these return are JSON, so they are typed `JsonValue`
+rather than `Any`.
 """
 
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
+
+from pydantic import JsonValue
 
 from .models import PackageInfo, ValidationResult
 
@@ -58,7 +71,7 @@ class MetadataGenerator(Protocol):
 class Parser(Protocol):
     """Protocol for parsing components."""
 
-    def analyze_file(self, file_path: Path) -> dict[str, Any]:
+    def analyze_file(self, file_path: Path) -> dict[str, JsonValue]:
         """Analyze a file and return structured information."""
         ...
 
@@ -66,7 +79,7 @@ class Parser(Protocol):
 class Builder(Protocol):
     """Protocol for builder components."""
 
-    def build(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    def build(self, *args: JsonValue, **kwargs: JsonValue) -> dict[str, JsonValue]:
         """Build structured output from input data."""
         ...
 
@@ -74,12 +87,12 @@ class Builder(Protocol):
 class SchemaLoader(Protocol):
     """Protocol for schema loading components."""
 
-    def load_schema(self, schema_name: str) -> dict[str, Any]:
+    def load_schema(self, schema_name: str) -> dict[str, JsonValue]:
         """Load a JSON schema by name."""
         ...
 
     def validate_against_schema(
-        self, data: dict[str, Any], schema_name: str
+        self, data: dict[str, JsonValue], schema_name: str
     ) -> ValidationResult:
         """Validate data against a schema."""
         ...
@@ -90,13 +103,13 @@ class ExampleExtractor(Protocol):
 
     def extract_from_directory(
         self, directory: Path, include_complexity: bool = True
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, JsonValue]]:
         """Extract patterns from all files in a directory."""
         ...
 
     def extract_from_file(
         self, file_path: Path, include_complexity: bool = True
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         """Extract pattern from a single file."""
         ...
 

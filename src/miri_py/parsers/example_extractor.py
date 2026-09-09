@@ -53,6 +53,10 @@ MINUTES_PER_HOUR: Final[int] = 60
 
 # A comment-block example is written in `#` comments, and ends at the
 # first unindented line of real code.
+# The name in `if __name__ == "__main__"`, which makes a module a
+# script rather than a library.
+MAIN_GUARD_NAME: Final[str] = "__name__"
+
 COMMENT_MARKER: Final[str] = "#"
 CONTINUATION_INDENT: Final[str] = "    "
 
@@ -593,20 +597,10 @@ class ExampleExtractor(PatternExtraction):
         """Check if code appears to be executable Python (not just imports/definitions)."""
         try:
             tree = ast.parse(code)
-
-            # Check for executable statements (not just imports/function definitions)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Expr | ast.Assign | ast.AnnAssign | ast.Call):
-                    return True
-                elif (
-                    isinstance(node, ast.If)
-                    and getattr(node.test, "id", None) == "__name__"
-                ):
-                    return True  # if __name__ == "__main__" pattern
-
-            return False
         except SyntaxError:
             return False
+
+        return any(_runs_something(node) for node in ast.walk(tree))
 
     def _assess_complexity(self, code: str) -> str:
         """How involved a code example is.
@@ -618,3 +612,26 @@ class ExampleExtractor(PatternExtraction):
             A level from the usage-patterns-v1 schema enum.
         """
         return assess_complexity(code)
+
+
+def _runs_something(node: ast.AST) -> bool:
+    """Whether one statement does work rather than just declaring.
+
+    The `getattr(node.test, "id", None)` this replaces asked an AST node
+    for an attribute only `ast.Name` has, which is what `isinstance`
+    is for.
+
+    Args:
+        node: A node of the parsed example.
+
+    Returns:
+        True for an expression, an assignment, a call, or the
+        `if __name__ == "__main__"` guard.
+    """
+    if isinstance(node, ast.Expr | ast.Assign | ast.AnnAssign | ast.Call):
+        return True
+    return (
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.Name)
+        and node.test.id == MAIN_GUARD_NAME
+    )

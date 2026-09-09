@@ -291,12 +291,15 @@ def check_build_time_generation(
 
     if context.archive is None:
         return _single_violation(definition, context, ["unreadable archive"])
-    build_reference = context.newest_member_timestamp
-    reproducible = build_reference is None
-    if reproducible:
-        # Reproducible build: archive timestamps are fixed, so the build
-        # moment is unknowable — sanity bound is "not in the future".
-        build_reference = _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
+    newest = context.newest_member_timestamp
+    reproducible = newest is None
+    # Reproducible build: archive timestamps are fixed, so the build
+    # moment is unknowable — sanity bound is "not in the future".
+    build_reference = (
+        newest
+        if newest is not None
+        else _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
+    )
     violations: list[Violation] = []
     parsed_stamps: dict[str, _datetime.datetime] = {}
     for basename in sorted(context.agent_metadata_files):

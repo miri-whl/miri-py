@@ -6,8 +6,9 @@ error reporting, version management, and integration with Pydantic models.
 """
 
 import json
+from enum import Enum
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
 
@@ -18,6 +19,11 @@ try:
 except ImportError:
     HAS_JSONSCHEMA = False
 
+if TYPE_CHECKING:
+    # `jsonschema` is optional at runtime, so its error type is only
+    # available to the type checker.
+    from jsonschema.exceptions import ValidationError as SchemaValidationError
+
 from ..constants.errors import ERROR_FILE_NOT_FOUND, ERROR_INVALID_JSON
 from ..constants.files import ProjectDirectory
 from ..constants.metadata import (
@@ -26,14 +32,103 @@ from ..constants.metadata import (
     MIRI_MIGRATION_FILE,
     MIRI_PATTERNS_FILE,
 )
+from ..constants.validation import ComplianceLevel
 from .models import ValidationResult
 from .types import JSONDict
 
 # What a schema that declares neither is described as. These were
 # three literals inside the dict `get_schema_info` returned.
+# How a validation error names where it occurred.
+SCHEMA_ROOT_PATH: Final[str] = "root"
+SCHEMA_PATH_SEPARATOR: Final[str] = " -> "
+
 SCHEMA_TITLE_UNKNOWN: Final[str] = "Unknown"
 SCHEMA_DESCRIPTION_MISSING: Final[str] = "No description"
 SCHEMA_VERSION_UNKNOWN: Final[str] = "unknown"
+
+
+class SchemaKeyword(Enum):
+    """A JSON Schema keyword whose failure fails the document.
+
+    The keyword was matched twice per error — once against a three-item
+    list to decide error-or-warning, and again through a three-branch
+    if/elif to pick a suggestion. Same three keywords, two places, and a
+    keyword added to one list and not the other would fail the document
+    with no advice, or advise on something recorded as a warning.
+
+    Attributes:
+        keyword: The JSON Schema keyword, as jsonschema reports it.
+        advice: What to tell the author, given the keyword's value.
+    """
+
+    REQUIRED = ("required", "Add required field: {value}")
+    TYPE = ("type", "Expected type: {value}")
+    FORMAT = ("format", "Use format: {value}")
+
+    def __init__(self, keyword: str, advice: str) -> None:
+        """Attach the keyword and its advice to the member.
+
+        Args:
+            keyword: The JSON Schema keyword.
+            advice: The suggestion template.
+        """
+        self.keyword = keyword
+        self.advice = advice
+
+    @classmethod
+    def named(cls, keyword: str) -> "SchemaKeyword | None":
+        """The member for a keyword, if this classifies it.
+
+        Args:
+            keyword: The keyword jsonschema reported.
+
+        Returns:
+            Its member, or None for a keyword that only warns.
+        """
+        for member in cls:
+            if member.keyword == keyword:
+                return member
+        return None
+
+    def advise(self, value: object) -> str:
+        """What to tell the author about this failure.
+
+        Args:
+            value: The keyword's value from the schema.
+
+        Returns:
+            The suggestion.
+        """
+        return self.advice.format(value=value)
+
+
+def _error_path(error: "SchemaValidationError") -> str:
+    """Where in the document a validation error occurred.
+
+    Args:
+        error: The jsonschema error.
+
+    Returns:
+        The path, arrow-separated, or `root`.
+    """
+    if not error.absolute_path:
+        return SCHEMA_ROOT_PATH
+    return SCHEMA_PATH_SEPARATOR.join(str(part) for part in error.absolute_path)
+
+
+def _compliance_level(is_compliant: bool, has_warnings: bool) -> str:
+    """The level a validation outcome earns.
+
+    Args:
+        is_compliant: Whether the document validated.
+        has_warnings: Whether anything was reported short of an error.
+
+    Returns:
+        The level name.
+    """
+    if not is_compliant:
+        return ComplianceLevel.NONE
+    return ComplianceLevel.PARTIAL if has_warnings else ComplianceLevel.FULL
 
 
 class SchemaInfo(BaseModel):
@@ -224,42 +319,26 @@ class SchemaLoader:
                 ],
             )
 
-        errors = []
-        warnings = []
-        suggestions = []
+        errors: list[str] = []
+        warnings: list[str] = []
+        suggestions: list[str] = []
 
         try:
-            # Collect all validation errors
             for error in validator.iter_errors(data):
-                error_path = (
-                    " -> ".join(str(p) for p in error.absolute_path)
-                    if error.absolute_path
-                    else "root"
-                )
-                error_msg = f"At '{error_path}': {error.message}"
+                message = f"At '{_error_path(error)}': {error.message}"
+                keyword = SchemaKeyword.named(str(error.validator))
 
-                # Categorize errors vs warnings based on severity
-                if error.validator in ["required", "type", "format"]:
-                    errors.append(error_msg)
-                else:
-                    warnings.append(error_msg)
+                if keyword is None:
+                    # A keyword this does not classify is reported, but
+                    # does not fail the document.
+                    warnings.append(message)
+                    continue
 
-                # Add suggestions based on error type
-                if error.validator == "required":
-                    suggestions.append(f"Add required field: {error.validator_value}")
-                elif error.validator == "type":
-                    suggestions.append(f"Expected type: {error.validator_value}")
-                elif error.validator == "format":
-                    suggestions.append(f"Use format: {error.validator_value}")
+                errors.append(message)
+                suggestions.append(keyword.advise(error.validator_value))
 
-            is_compliant = len(errors) == 0
-            compliance_level = (
-                "full"
-                if is_compliant and len(warnings) == 0
-                else "partial"
-                if is_compliant
-                else "none"
-            )
+            is_compliant = not errors
+            compliance_level = _compliance_level(is_compliant, bool(warnings))
 
             return ValidationResult(
                 is_compliant=is_compliant,

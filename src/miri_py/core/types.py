@@ -11,11 +11,31 @@ from typing import Any
 from typing_extensions import TypedDict
 
 
+class APIParameter(TypedDict, total=False):
+    """One parameter of a documented callable.
+
+    Was `dict[str, Any]` in the two places that list parameters.
+
+    Attributes:
+        name: The parameter's name.
+        type: Its annotation, as written.
+        default: Its default, as written.
+        description: What it is for.
+        required: Whether a caller must supply it.
+    """
+
+    name: str
+    type: str
+    default: str
+    description: str
+    required: bool
+
+
 class APIMethodInfo(TypedDict, total=False):
     """Type definition for API method information."""
 
     purpose: str
-    parameters: list[dict[str, Any]]
+    parameters: list[APIParameter]
     returns: str
 
 
@@ -34,7 +54,7 @@ class APIFunctionInfo(TypedDict, total=False):
     type: str  # Always "function"
     purpose: str
     file: str
-    parameters: list[dict[str, Any]]
+    parameters: list[APIParameter]
     returns: str
 
 
@@ -85,10 +105,14 @@ class ManifestSchema(TypedDict, total=False):
     sdk_version: str
     generated_at: str
     miri_version: str
-    quick_reference: dict[str, Any]
-    api_index: dict[str, Any]
-    error_handling: dict[str, Any]
-    configuration: dict[str, Any]
+    # `QuickReference`, `ErrorHandling` and `Configuration` are declared
+    # below in this same module; these four fields pointed at
+    # `dict[str, Any]` anyway, so the shapes were written twice and
+    # linked nowhere.
+    quick_reference: "QuickReference"
+    api_index: dict[str, "APIItem"]
+    error_handling: "ErrorHandling"
+    configuration: "Configuration"
 
 
 class QuickReference(TypedDict, total=False):
@@ -164,7 +188,8 @@ class MigrationSchema(TypedDict, total=False):
 
 
 # Union types for API items
-APIItem = dict[str, Any]  # Can be APIClassInfo or APIFunctionInfo
+# A manifest's api_index entry is one or the other.
+APIItem = APIClassInfo | APIFunctionInfo
 APIIndex = dict[str, APIItem]
 
 # Aliases for commonly used types

@@ -14,7 +14,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 # The envelope's own wire version (§4.1) — stamped by the surface,
 # independent of the transport protocol and of any payload version.
@@ -137,7 +137,7 @@ class ResponseEnvelope(BaseModel):
         """
         return Outcome.SERVED if self.ok else Outcome.ERROR
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize for the wire, omitting fields that carry nothing.
 
         `exclude_none` is the contract, not a preference: §4.1 gives the
@@ -204,7 +204,7 @@ class ErrorEnvelope(ResponseEnvelope):
         """
         return cls(package=package, error=DiscoveryErrorBody.from_code(code))
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize, omitting an unknown package.
 
         Returns:
@@ -482,7 +482,7 @@ class PatternsEnvelope(ResponseEnvelope):
     purl: str = Field(default="")
     truncated: bool = Field(default=False)
     cap: int = Field(default=MAX_PATTERN_ENTRIES)
-    patterns: list[Any] = Field(default_factory=list)
+    patterns: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
 
     def identity(self) -> str:
@@ -523,8 +523,8 @@ class GraphEnvelope(ResponseEnvelope):
     truncated: bool = Field(default=False)
     cap: int = Field(default=MAX_GRAPH_NODES)
     depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
-    nodes: dict[str, Any] = Field(default_factory=dict)
-    edges: list[Any] = Field(default_factory=list)
+    nodes: dict[str, JsonValue] = Field(default_factory=dict)
+    edges: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
 
     def identity(self) -> str:

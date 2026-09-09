@@ -9,7 +9,20 @@ import logging
 from pathlib import Path
 from typing import Final
 
+from pydantic import JsonValue
+
 from ...constants.files import ProjectDirectory
+from ...constants.metadata import (
+    FIELD_API_SURFACE,
+    FIELD_CLASSES,
+    FIELD_CODE,
+    FIELD_DESCRIPTION,
+    FIELD_EXAMPLES,
+    FIELD_FUNCTIONS,
+    FIELD_PATTERNS,
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+)
 from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
@@ -23,6 +36,9 @@ JSON_SUFFIX: Final[str] = ".json"
 SCHEMA_V1_SUFFIX: Final[str] = "-v1.json"
 
 logger = logging.getLogger(__name__)
+
+# A ratio becomes a percentage.
+PERCENTAGE_MULTIPLIER: Final[float] = 100.0
 
 # Consistency needs two files to compare.
 MIN_FILES_FOR_CONSISTENCY: Final[int] = 2
@@ -265,45 +281,61 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         Returns:
             API coverage analysis results
         """
-        # Default result
         result = APICoverageResult()
+        if not self._is_source_directory(package_path):
+            return result
 
         try:
-            # Extract actual API from source code
-            if self._is_source_directory(package_path):
-                actual_api = self.ast_parser.analyze_directory(package_path)
+            actual_api = self.ast_parser.analyze_directory(package_path)
+        except OSError as error:
+            self.logger.warning(f"API coverage analysis failed: {error}")
+            return result
 
-                # The directory walk never had top-level "functions" or
-                # "classes" keys — those counts live on its summary — so
-                # both `.get`s returned their default and total_endpoints
-                # was always zero for a source directory.
-                result.total_endpoints = (
-                    actual_api.summary.total_functions
-                    + actual_api.summary.total_classes
-                )
+        # The directory walk never had top-level "functions" or "classes"
+        # keys — those counts live on its summary — so both `.get`s
+        # returned their default and total_endpoints was always zero for
+        # a source directory.
+        result.total_endpoints = (
+            actual_api.summary.total_functions + actual_api.summary.total_classes
+        )
+        result.documented_endpoints = self._documented_endpoints(metadata_info)
 
-                # Get documented API from manifest
-                manifest_file = metadata_info.found_files.get("sdk-manifest.json")
-                if manifest_file:
-                    manifest_path = Path(manifest_file.path)
-                    with open(manifest_path, encoding="utf-8") as f:
-                        manifest_data = json.load(f)
-
-                    api_surface = manifest_data.get("api_surface", {})
-                    documented_functions = len(api_surface.get("functions", []))
-                    documented_classes = len(api_surface.get("classes", []))
-                    result.documented_endpoints = (
-                        documented_functions + documented_classes
-                    )
-
-                # `coverage_percentage` is derived from the two counts
-                # above; the division that stood here is on the model.
-                result.quality_score = result.capped_coverage()
-
-        except Exception as e:
-            self.logger.warning(f"API coverage analysis failed: {e}")
+        # `coverage_percentage` is derived from the two counts above; the
+        # division that stood here is on the model.
+        result.quality_score = result.capped_coverage()
 
         return result
+
+    def _documented_endpoints(self, metadata_info: MIRIMetadataInfo) -> int:
+        """How many endpoints the manifest documents.
+
+        Args:
+            metadata_info: What metadata the package carries.
+
+        Returns:
+            The count, or zero when there is no readable manifest.
+        """
+        manifest_file = metadata_info.found_files.get(MIRI_MANIFEST_FILE)
+        if not manifest_file:
+            return 0
+
+        try:
+            manifest_data = json.loads(
+                Path(manifest_file.path).read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            self.logger.warning(f"API coverage analysis failed: {error}")
+            return 0
+
+        surface = manifest_data.get(FIELD_API_SURFACE)
+        if not isinstance(surface, dict):
+            return 0
+
+        return sum(
+            len(entries)
+            for key in (FIELD_FUNCTIONS, FIELD_CLASSES)
+            if isinstance(entries := surface.get(key), list)
+        )
 
     def _assess_example_quality(
         self, package_path: Path, metadata_info: MIRIMetadataInfo
@@ -317,46 +349,38 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         Returns:
             Example quality score (0-100)
         """
-        # Placeholder implementation
-        # In a full implementation, this would:
-        # 1. Extract code examples from usage-patterns.json
-        # 2. Validate syntax
-        # 3. Check if examples can be executed
-        # 4. Verify examples use the documented API
+        # Partial: this counts examples that carry both code and a
+        # description. It does not parse the code, run it, or check that
+        # it uses the documented API.
 
-        patterns_file = metadata_info.found_files.get("usage-patterns.json")
+        patterns_file = metadata_info.found_files.get(MIRI_PATTERNS_FILE)
         if not patterns_file:
             return 0.0
 
         try:
-            patterns_path = Path(patterns_file.path)
-            with open(patterns_path, encoding="utf-8") as f:
-                patterns_data = json.load(f)
-
-            patterns = patterns_data.get("patterns", [])
-            if not patterns:
-                return 0.0
-
-            # Basic quality assessment
-            total_examples = 0
-            valid_examples = 0
-
-            for pattern in patterns:
-                examples = pattern.get("examples", [])
-                for example in examples:
-                    total_examples += 1
-                    # Basic checks
-                    if example.get("code") and example.get("description"):
-                        valid_examples += 1
-
-            if total_examples == 0:
-                return 0.0
-
-            return (valid_examples / total_examples) * 100.0
-
-        except Exception as e:
-            self.logger.warning(f"Example quality assessment failed: {e}")
+            patterns_data = json.loads(
+                Path(patterns_file.path).read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            self.logger.warning(f"Example quality assessment failed: {error}")
             return 0.0
+
+        patterns = patterns_data.get(FIELD_PATTERNS)
+        if not isinstance(patterns, list):
+            return 0.0
+
+        examples = [
+            example
+            for pattern in patterns
+            if isinstance(pattern, dict)
+            for example in _examples_of(pattern)
+        ]
+        if not examples:
+            return 0.0
+
+        described = sum(1 for example in examples if _is_described(example))
+
+        return (described / len(examples)) * PERCENTAGE_MULTIPLIER
 
     def _check_cross_file_consistency(self, metadata_info: MIRIMetadataInfo) -> bool:
         """Check consistency between MIRI metadata files.
@@ -429,3 +453,30 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         )
 
         return min(100.0, max(0.0, total_score))
+
+
+def _examples_of(pattern: dict[str, JsonValue]) -> list[JsonValue]:
+    """The examples one usage pattern carries.
+
+    Args:
+        pattern: One entry of `patterns`.
+
+    Returns:
+        Its examples, or none when it declares none usably.
+    """
+    examples = pattern.get(FIELD_EXAMPLES)
+    return examples if isinstance(examples, list) else []
+
+
+def _is_described(example: JsonValue) -> bool:
+    """Whether an example carries both code and a description.
+
+    Args:
+        example: One entry of a pattern's `examples`.
+
+    Returns:
+        True when both are present and non-empty.
+    """
+    if not isinstance(example, dict):
+        return False
+    return bool(example.get(FIELD_CODE)) and bool(example.get(FIELD_DESCRIPTION))

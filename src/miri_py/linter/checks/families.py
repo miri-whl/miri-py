@@ -61,7 +61,12 @@ class CheckFamily(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     target: CheckTarget = Field(default=CheckTarget.PYTHON_WHEEL)
-    provenance: CheckProvenance = Field(default_factory=CheckProvenance)
+    # `default_factory=CheckProvenance` could only ever raise:
+    # `CheckProvenance` declares seven required fields, so calling it
+    # with no arguments is a `ValidationError`. The one construction
+    # site always passes a provenance, so the default was never
+    # reached — it was a trap, not a default.
+    provenance: CheckProvenance
     checks: dict[str, CheckDefinition] = Field(default_factory=dict)
 
     def get(self, check_id: str) -> CheckDefinition:

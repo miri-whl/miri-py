@@ -388,19 +388,39 @@ def _apply_auto_fixes(
     # repair catalogue inside the model, and every other caller of that
     # model would inherit a question it cannot answer.
     for error in result.error_messages():
-        if _can_auto_fix(error):
-            try:
-                if _apply_fix(project_path, error):
-                    fixes_applied += 1
-                    if not quiet:
-                        console.print(f"  [green]✅[/green] Fixed: {error}")
-                elif not quiet:
-                    console.print(f"  [red]❌[/red] Could not fix: {error}")
-            except Exception as e:
-                if not quiet:
-                    console.print(f"  [red]❌[/red] Error fixing '{error}': {e}")
+        if not _can_auto_fix(error):
+            continue
+        if _attempt_fix(project_path, error, quiet):
+            fixes_applied += 1
 
     return fixes_applied
+
+
+def _attempt_fix(project_path: Path, error: str, quiet: bool) -> bool:
+    """Try one repair, reporting whichever way it goes.
+
+    Args:
+        project_path: The project to repair.
+        error: The recorded error to act on.
+        quiet: Whether to stay silent about the outcome.
+
+    Returns:
+        True when the repair was made.
+    """
+    try:
+        repaired = _apply_fix(project_path, error)
+    except OSError as failure:
+        if not quiet:
+            console.print(f"  [red]❌[/red] Error fixing '{error}': {failure}")
+        return False
+
+    if not quiet:
+        console.print(
+            f"  [green]✅[/green] Fixed: {error}"
+            if repaired
+            else f"  [red]❌[/red] Could not fix: {error}"
+        )
+    return repaired
 
 
 def _can_auto_fix(error: str) -> bool:

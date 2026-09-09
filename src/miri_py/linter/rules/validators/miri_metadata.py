@@ -6,29 +6,44 @@ Validates MIRI Standard metadata files and compliance.
 import json
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
+from ....constants.metadata import (
+    MIRI_MANIFEST_FILE,
+    MIRI_MIGRATION_FILE,
+    MIRI_PATTERNS_FILE,
+)
+from ...models.results import PackageInfo
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
+from .config import (
+    CHECK_TYPE,
+    REQUIRE_FOR_MAJOR_VERSION,
+    REQUIRED_FILE,
+    ValidatorConfig,
+)
 from .identity import CheckIdentity
+
+# The release at which a migration guide becomes required.
+DEFAULT_MAJOR_VERSION: Final[str] = "2.0.0"
 
 
 class MiriMetadataValidator:
     """Validates MIRI Standard metadata files and compliance."""
 
-    def __init__(self, config: dict[str, Any] | None = None) -> None:
+    def __init__(self, config: ValidatorConfig | None = None) -> None:
         """Initialize the MIRI metadata validator.
 
         Args:
             config: Validator configuration
         """
-        self.config = config or {}
+        self.config = config or ValidatorConfig()
 
     def validate(
         self,
         package_path: Path,
-        package_info: dict[str, Any],
-        config: dict[str, Any] | None = None,
+        package_info: PackageInfo,
+        config: ValidatorConfig | None = None,
     ) -> list[ValidationIssue]:
         """Validate MIRI metadata in a package.
 
@@ -41,10 +56,18 @@ class MiriMetadataValidator:
             List of validation issues
         """
         issues = []
-        rule_config = {**self.config, **(config or {})}
+        # Was `{**self.config, **(config or {})}`. Validators are
+        # cached by class in `RuleExecutor`, so `self.config` holds
+        # whichever rule first loaded this class — WHL-004 declares
+        # `max_size_mb` and its three siblings do not, and MIRI-004
+        # declares `require_for_major_version` where MIRI-001 and
+        # 002 do not. The executor already resolves the full config
+        # for the rule being run, so the merge could only ever add
+        # another rule's keys.
+        rule_config = config or self.config
         # Empty, not "unknown": an absent check_type is absent, and a
         # placeholder word can collide with a real check name.
-        check_type = rule_config.get("check_type", "")
+        check_type = rule_config.text(CHECK_TYPE, "")
 
         if check_type == "manifest_exists":
             issues.extend(
@@ -68,7 +91,7 @@ class MiriMetadataValidator:
         return issues
 
     def _check_required_file_exists(
-        self, package_path: Path, config: dict[str, Any], default_name: str
+        self, package_path: Path, config: ValidatorConfig, default_name: str
     ) -> list[ValidationIssue]:
         """Check that a named metadata file is present in the package.
 
@@ -93,7 +116,7 @@ class MiriMetadataValidator:
         Returns:
             The issues raised, empty when the file is present.
         """
-        required_file = config.get("required_file", default_name)
+        required_file = config.text(REQUIRED_FILE, default_name)
 
         if names_a_wheel(package_path):
             return self._check_file_in_wheel(package_path, required_file, config)
@@ -102,42 +125,30 @@ class MiriMetadataValidator:
         return []
 
     def _check_migration_guide_exists(
-        self, package_path: Path, package_info: dict[str, Any], config: dict[str, Any]
+        self, package_path: Path, package_info: PackageInfo, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if migration guide exists for major versions."""
-        issues = []
+        min_version = config.text(REQUIRE_FOR_MAJOR_VERSION, DEFAULT_MAJOR_VERSION)
 
-        # Check if migration guide is required based on version
-        min_version = config.get("require_for_major_version", "2.0.0")
-        package_version = package_info.get("version", "1.0.0")
+        package_major = _major_version(package_info.version)
+        required_major = _major_version(min_version)
+        if package_major is None or required_major is None:
+            # A version neither side can parse is not this check's to
+            # judge.
+            return []
+        if package_major < required_major:
+            return []
 
-        try:
-            # Parse versions (simplified - just check major version)
-            package_major = int(package_version.split(".")[0])
-            min_major = int(min_version.split(".")[0])
+        required_file = config.text(REQUIRED_FILE, MIRI_MIGRATION_FILE)
 
-            if package_major >= min_major:
-                required_file = config.get("required_file", "migration-guide.json")
-
-                if names_a_wheel(package_path):
-                    issues.extend(
-                        self._check_file_in_wheel(package_path, required_file, config)
-                    )
-                elif package_path.is_dir():
-                    issues.extend(
-                        self._check_file_in_directory(
-                            package_path, required_file, config
-                        )
-                    )
-
-        except (ValueError, IndexError):
-            # If we can't parse version, skip this check
-            pass
-
-        return issues
+        if names_a_wheel(package_path):
+            return self._check_file_in_wheel(package_path, required_file, config)
+        if package_path.is_dir():
+            return self._check_file_in_directory(package_path, required_file, config)
+        return []
 
     def _check_file_in_wheel(
-        self, wheel_path: Path, filename: str, config: dict[str, Any]
+        self, wheel_path: Path, filename: str, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if file exists in wheel archive."""
         identity = CheckIdentity.resolve(
@@ -182,7 +193,7 @@ class MiriMetadataValidator:
         return issues
 
     def _check_file_in_directory(
-        self, dir_path: Path, filename: str, config: dict[str, Any]
+        self, dir_path: Path, filename: str, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if file exists in directory."""
         identity = CheckIdentity.resolve(
@@ -217,7 +228,7 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_miri_file_content(
-        self, wheel_zip: zipfile.ZipFile, filename: str, config: dict[str, Any]
+        self, wheel_zip: zipfile.ZipFile, filename: str, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate MIRI file content from wheel."""
         identity = CheckIdentity.resolve(
@@ -258,7 +269,7 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_miri_file_content_from_path(
-        self, file_path: Path, config: dict[str, Any]
+        self, file_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate MIRI file content from file path."""
         identity = CheckIdentity.resolve(
@@ -289,7 +300,7 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_json_content(
-        self, filename: str, content: str, config: dict[str, Any]
+        self, filename: str, content: str, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate JSON content of MIRI files."""
         identity = CheckIdentity.resolve(
@@ -299,36 +310,30 @@ class MiriMetadataValidator:
             category=RuleCategory.MIRI_METADATA,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
-
         try:
-            # Parse JSON to ensure it's valid
             data = json.loads(content)
-
-            # Basic validation for MIRI files
-            if filename == "sdk-manifest.json":
-                issues.extend(self._validate_manifest_structure(data, config))
-            elif filename == "usage-patterns.json":
-                issues.extend(self._validate_patterns_structure(data, config))
-            elif filename == "migration-guide.json":
-                issues.extend(self._validate_migration_structure(data, config))
-
-        except json.JSONDecodeError as e:
-            issues.append(
+        except json.JSONDecodeError as error:
+            return [
                 identity.issue(
                     severity="error",
-                    message=f"{filename} contains invalid JSON: {e}",
+                    message=f"{filename} contains invalid JSON: {error}",
                     file_path=filename,
-                    line_number=getattr(e, "lineno", None),
-                    column_number=getattr(e, "colno", None),
+                    line_number=error.lineno,
+                    column_number=error.colno,
                     context={"filename": filename},
                 )
-            )
+            ]
 
-        return issues
+        structure_check = {
+            MIRI_MANIFEST_FILE: self._validate_manifest_structure,
+            MIRI_PATTERNS_FILE: self._validate_patterns_structure,
+            MIRI_MIGRATION_FILE: self._validate_migration_structure,
+        }.get(filename)
+
+        return structure_check(data, config) if structure_check else []
 
     def _validate_manifest_structure(
-        self, data: dict[str, Any], config: dict[str, Any]
+        self, data: dict[str, Any], config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate sdk-manifest.json structure."""
         identity = CheckIdentity.resolve(
@@ -363,7 +368,7 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_patterns_structure(
-        self, data: dict[str, Any], config: dict[str, Any]
+        self, data: dict[str, Any], config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate usage-patterns.json structure."""
         identity = CheckIdentity.resolve(
@@ -390,7 +395,7 @@ class MiriMetadataValidator:
         return issues
 
     def _validate_migration_structure(
-        self, data: dict[str, Any], config: dict[str, Any]
+        self, data: dict[str, Any], config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Validate migration-guide.json structure."""
         identity = CheckIdentity.resolve(
@@ -440,3 +445,22 @@ def _manifest_required_fields() -> list[str]:
         return []
     required = schema.get("required")
     return [str(name) for name in required] if isinstance(required, list) else []
+
+
+def _major_version(version: str) -> int | None:
+    """The major component of a version string.
+
+    Args:
+        version: A dotted version.
+
+    Returns:
+        Its first component as an integer, or None when it has none.
+        `version.split(".")[0]` cannot raise `IndexError` — `split`
+        always returns at least one element — so the `except
+        (ValueError, IndexError)` this replaces was guarding against a
+        failure mode that does not exist alongside one that does.
+    """
+    try:
+        return int(version.split(".")[0])
+    except ValueError:
+        return None

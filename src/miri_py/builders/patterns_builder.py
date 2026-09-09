@@ -25,7 +25,7 @@ DEFAULT_CATEGORY: Final[str] = "general"
 MINUTES_PER_HOUR: Final[int] = 60
 
 # Matches the leading number of a declared "NN minutes" estimate.
-_MINUTES_PATTERN: Final[re.Pattern] = re.compile(r"(\d+)\s*minute")
+_MINUTES_PATTERN: Final[re.Pattern[str]] = re.compile(r"(\d+)\s*minute")
 
 
 class ExtractedPattern(BaseModel):

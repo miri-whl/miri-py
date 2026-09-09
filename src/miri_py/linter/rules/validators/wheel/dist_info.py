@@ -12,9 +12,10 @@ from __future__ import annotations
 import logging
 import zipfile
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
+from ..config import ValidatorConfig
 from ..identity import CheckIdentity
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class DistInfoFileChecks:
     """Presence of the individual files PEP 427 places inside `.dist-info/`."""
 
     def _check_record_file_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check RECORD file exists and is valid.
 
@@ -62,7 +63,7 @@ class DistInfoFileChecks:
         )
 
     def _check_installer_file_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check INSTALLER file (optional but recommended).
 
@@ -87,7 +88,7 @@ class DistInfoFileChecks:
         )
 
     def _check_requested_file_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check REQUESTED file if present."""
         issues: list[ValidationIssue] = []
@@ -95,7 +96,7 @@ class DistInfoFileChecks:
         return issues
 
     def _check_entry_points_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check entry_points.txt file format.
 
@@ -143,7 +144,7 @@ class DistInfoFileChecks:
         return issue(MESSAGE_ENTRY_POINTS_NOT_INI)
 
     def _check_top_level_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check top_level.txt file.
 
@@ -167,7 +168,7 @@ class DistInfoFileChecks:
     def _check_dist_info_file_present(
         self,
         wheel_path: Path,
-        config: dict[str, Any],
+        config: ValidatorConfig,
         *,
         filename: str,
         default_rule_code: str,

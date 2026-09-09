@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_py.linter.rules.validators.config import ValidatorConfig
 from miri_py.linter.rules.validators.wheel_structure import (
     WheelStructureCheck,
     WheelStructureValidator,
@@ -147,7 +148,11 @@ def _verdicts(corpus: Path) -> dict[str, list[str]]:
     for wheel in sorted(corpus.glob("*.whl")):
         for check in WheelStructureCheck:
             try:
-                issues = validator.validate(wheel, {}, {"check_type": check.value})
+                issues = validator.validate(
+                    wheel,
+                    {},
+                    ValidatorConfig.model_validate({"check_type": check.value}),
+                )
                 rendered = sorted(
                     f"{issue.severity}|{issue.rule_code}|{issue.message}"
                     for issue in issues

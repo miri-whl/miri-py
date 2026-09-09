@@ -15,21 +15,31 @@ from __future__ import annotations
 import logging
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Final
 
 from ....wheel_filename import WheelFilename
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
+from ..config import (
+    MAX_SIZE_MB,
+    WARN_SIZE_MB,
+    ValidatorConfig,
+)
 from ..identity import CheckIdentity
 from .archive import WheelArchive
 
 logger = logging.getLogger(__name__)
 
 
+# Wheel sizes, in megabytes, that fail and that warn.
+DEFAULT_MAX_SIZE_MB: Final[int] = 100
+DEFAULT_WARN_SIZE_MB: Final[int] = 50
+
+
 class StructureChecks:
     """Shape of the archive itself: is it a zip, does it carry exactly one"""
 
     def _check_zip_integrity(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if wheel is a valid ZIP file."""
         identity = CheckIdentity.resolve(
@@ -79,7 +89,7 @@ class StructureChecks:
         return issues
 
     def _check_dist_info_directory(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check for presence of .dist-info directory."""
         identity = CheckIdentity.resolve(
@@ -118,7 +128,7 @@ class StructureChecks:
         return issues
 
     def _check_python_code_present(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if wheel contains Python code."""
         identity = CheckIdentity.resolve(
@@ -155,7 +165,7 @@ class StructureChecks:
         return issues
 
     def _check_file_size(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check wheel file size."""
         identity = CheckIdentity.resolve(
@@ -167,8 +177,8 @@ class StructureChecks:
         )
         issues = []
 
-        max_size_mb = config.get("max_size_mb", 100)
-        warn_size_mb = config.get("warn_size_mb", 50)
+        max_size_mb = config.number(MAX_SIZE_MB, DEFAULT_MAX_SIZE_MB)
+        warn_size_mb = config.number(WARN_SIZE_MB, DEFAULT_WARN_SIZE_MB)
 
         file_size_bytes = wheel_path.stat().st_size
         file_size_mb = file_size_bytes / (1024 * 1024)
@@ -198,7 +208,7 @@ class StructureChecks:
         return issues
 
     def _check_dist_info_naming(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check the .dist-info directory is named for the wheel.
 
@@ -239,7 +249,7 @@ class StructureChecks:
         ]
 
     def _check_multiple_dist_info(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check for multiple .dist-info directories."""
         identity = CheckIdentity.resolve(

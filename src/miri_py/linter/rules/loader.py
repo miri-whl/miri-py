@@ -7,11 +7,15 @@ including JSON files, directories, and built-in rule sets.
 import json
 import logging
 from pathlib import Path
+from typing import Final
 
 from .location import builtin_definitions_dir
 from .models import Rule, RuleSet
 from .registry import RuleRegistry
 from .schema_validator import RuleSchemaValidator
+
+# Rule definitions are JSON.
+RULE_FILE_PATTERN: Final[str] = "*.json"
 
 
 class RuleLoader:
@@ -321,24 +325,34 @@ class RuleLoader:
         Returns:
             List of validation errors
         """
-        errors = []
-
         if not rules_path.exists():
             return [f"Path does not exist: {rules_path}"]
 
-        if rules_path.is_file():
-            try:
-                self.load_rule_from_file(rules_path)
-            except Exception as e:
-                errors.append(f"Invalid rule file {rules_path}: {e}")
+        candidates = (
+            [rules_path]
+            if rules_path.is_file()
+            else sorted(rules_path.rglob(RULE_FILE_PATTERN))
+        )
 
-        elif rules_path.is_dir():
-            rule_files = rules_path.rglob("*.json")
+        return [
+            error
+            for candidate in candidates
+            if (error := self._rejection_of(candidate)) is not None
+        ]
 
-            for rule_file in rule_files:
-                try:
-                    self.load_rule_from_file(rule_file)
-                except Exception as e:
-                    errors.append(f"Invalid rule file {rule_file}: {e}")
+    def _rejection_of(self, rule_file: Path) -> str | None:
+        """Why a rule file will not load, if it will not.
 
-        return errors
+        Args:
+            rule_file: The file to try.
+
+        Returns:
+            The reason, or None when the file loads.
+        """
+        try:
+            self.load_rule_from_file(rule_file)
+        except Exception as error:
+            # Deliberately broad: this reports on files rather than
+            # acting on them, and any failure to load is a finding.
+            return f"Invalid rule file {rule_file}: {error}"
+        return None

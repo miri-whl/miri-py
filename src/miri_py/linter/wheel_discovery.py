@@ -17,9 +17,20 @@ from .constants.messages import (
     INFO_WHEEL_NOT_FOUND,
 )
 from .discovery_policy import WheelDiscoverySummary
+from .wheel_path import WHEEL_SUFFIX
 
 METADATA_FILENAME: Final[str] = "METADATA"
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+
+# RECORD lists one archive member per line as `path,hash,size`.
+# pip nests cached wheels under this subdirectory.
+PIP_WHEELS_SUBDIR: Final[str] = "wheels"
+
+# How long to wait for `pip cache dir` to answer.
+PIP_CACHE_TIMEOUT_SECONDS: Final[int] = 10
+
+RECORD_FILENAME: Final[str] = "RECORD"
+RECORD_FIELD_SEPARATOR: Final[str] = ","
 
 # The two METADATA fields this reads. They were sliced off by a
 # hardcoded `line[5:]` and `line[8:]` — the lengths of the field names,
@@ -265,25 +276,20 @@ class WheelDiscoveryEngine:
         Returns:
             True if package is found in RECORD file
         """
-        record_file = dist_info_dir / "RECORD"
+        record_file = dist_info_dir / RECORD_FILENAME
         if not record_file.exists():
             return False
 
         try:
-            with open(record_file, encoding="utf-8") as f:
-                for line in f:
-                    # RECORD format: path,hash,size
-                    if line.strip() and "," in line:
-                        file_path = line.split(",")[0]
-                        if (
-                            file_path.startswith(f"{package_name}/")
-                            or file_path == f"{package_name}"
-                        ):
-                            return True
+            lines = record_file.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError):
-            pass
+            return False
 
-        return False
+        return any(
+            _record_path(line).startswith(f"{package_name}/")
+            or _record_path(line) == package_name
+            for line in lines
+        )
 
     def _check_dist_info_missing(self, package_path: Path) -> bool:
         """Check if .dist-info directory is missing for a package (RED FLAG).
@@ -366,45 +372,61 @@ class WheelDiscoveryEngine:
         Returns:
             Path to wheel file if found, None otherwise
         """
-        try:
-            # Get pip cache directory
-            if not self._pip_cache_dir:
-                result = subprocess.run(
-                    list(PIP_CACHE_DIR_COMMAND),
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-                if result.returncode == 0:
-                    self._pip_cache_dir = Path(result.stdout.strip())
-                else:
-                    return None
-
-            if not self._pip_cache_dir or not self._pip_cache_dir.exists():
-                return None
-
-            # Look for wheel in cache
-            wheels_dir = self._pip_cache_dir / "wheels"
-            if not wheels_dir.exists():
-                return None
-
-            # Search for matching wheel files
-            # Pip cache uses subdirectories with hash names, so we need to search recursively
-            wheel_patterns = [
-                f"{package_name}-{package_version}-*.whl",
-                f"{package_name.replace('-', '_')}-{package_version}-*.whl",
-                f"{package_name.replace('_', '-')}-{package_version}-*.whl",
-            ]
-
-            for pattern in wheel_patterns:
-                for wheel_file in wheels_dir.rglob(pattern):
-                    if wheel_file.is_file():
-                        return wheel_file
-
+        cache_dir = self._pip_cache_directory()
+        if cache_dir is None:
             return None
 
+        wheels_dir = cache_dir / PIP_WHEELS_SUBDIR
+        if not wheels_dir.exists():
+            return None
+
+        # pip's cache nests wheels under hash-named directories, so the
+        # search is recursive. A distribution is written with either
+        # separator, so all three spellings are tried.
+        patterns = (
+            f"{package_name}-{package_version}-*{WHEEL_SUFFIX}",
+            f"{package_name.replace('-', '_')}-{package_version}-*{WHEEL_SUFFIX}",
+            f"{package_name.replace('_', '-')}-{package_version}-*{WHEEL_SUFFIX}",
+        )
+
+        try:
+            return next(
+                (
+                    found
+                    for pattern in patterns
+                    for found in wheels_dir.rglob(pattern)
+                    if found.is_file()
+                ),
+                None,
+            )
+        except OSError:
+            return None
+
+    def _pip_cache_directory(self) -> Path | None:
+        """Where pip keeps its cache, asked once per discovery.
+
+        Returns:
+            The directory, or None when pip will not say or it does not
+            exist.
+        """
+        if self._pip_cache_dir and self._pip_cache_dir.exists():
+            return self._pip_cache_dir
+
+        try:
+            result = subprocess.run(
+                list(PIP_CACHE_DIR_COMMAND),
+                capture_output=True,
+                text=True,
+                timeout=PIP_CACHE_TIMEOUT_SECONDS,
+            )
         except (subprocess.TimeoutExpired, subprocess.SubprocessError, OSError):
             return None
+
+        if result.returncode != 0:
+            return None
+
+        self._pip_cache_dir = Path(result.stdout.strip())
+        return self._pip_cache_dir if self._pip_cache_dir.exists() else None
 
     def _find_in_dist_info(
         self, package_path: Path, package_name: str, package_version: str
@@ -524,3 +546,20 @@ class WheelDiscoveryEngine:
             return True
         except OSError:
             return False
+
+
+def _record_path(line: str) -> str:
+    """The archive path one RECORD line names.
+
+    RECORD is `path,hash,size`; a line with no comma names nothing.
+
+    Args:
+        line: One line of the file.
+
+    Returns:
+        The path, or an empty string for a blank or malformed line.
+    """
+    stripped = line.strip()
+    if RECORD_FIELD_SEPARATOR not in stripped:
+        return ""
+    return stripped.split(RECORD_FIELD_SEPARATOR)[0]

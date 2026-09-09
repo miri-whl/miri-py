@@ -20,8 +20,9 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.rules.validators import WheelStructureValidator
+from miri_py.linter.rules.validators.config import ValidatorConfig
 
-CHECK = {"check_type": "entry_points_validation"}
+CHECK = ValidatorConfig.model_validate({"check_type": "entry_points_validation"})
 
 
 def _wheel(path: Path, entry_points: bytes | None) -> Path:

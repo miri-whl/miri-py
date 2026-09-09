@@ -8,6 +8,7 @@ to significantly boost coverage for the linter rules module.
 from pathlib import Path
 from unittest.mock import Mock
 
+from miri_py.linter.models.results import PackageInfo
 from miri_py.linter.rules.executor import RuleExecutor
 from miri_py.linter.rules.models import (
     Rule,
@@ -16,6 +17,35 @@ from miri_py.linter.rules.models import (
     ValidationIssue,
 )
 from miri_py.linter.rules.registry import RuleRegistry
+
+
+def _package_info(
+    name: str = "test",
+    version: str = "1.0.0",
+    package_type: str = "wheel",
+) -> PackageInfo:
+    """A minimal package description for a validator under test.
+
+    `PackageInfo` requires a path, a type and a size, which the
+    `{"name": ..., "version": ...}` dicts these tests passed did not
+    carry — the validators only ever read `version`, so nothing noticed.
+
+    Args:
+        name: The distribution name.
+        version: Its version.
+        package_type: wheel or source, which `_rule_applies` reads.
+
+    Returns:
+        The package description.
+    """
+    return PackageInfo(
+        name=name,
+        version=version,
+        path=Path("/tmp") / name,
+        package_type=package_type,
+        size_bytes=0,
+        created_at=None,
+    )
 
 
 class TestRuleExecutor:
@@ -267,19 +297,26 @@ class TestRuleExecutorAdvanced:
         assert result is not None or result is None  # Either is acceptable
 
     def test_rule_applies_edge_cases(self):
-        """Test _rule_applies with various edge cases."""
-        # Test with different applies_to values
+        """Which packages a rule's `applies_to` admits.
+
+        The cases here read `{"type": "source"}` while `_rule_applies`
+        reads `package_type`, so every case compared against the
+        `"unknown"` default and the assertion — `isinstance(result,
+        bool)` — was true either way. Both ends now name the same field,
+        and the expected answer is stated per case.
+        """
         test_cases = [
-            (["all"], {"type": "source"}),
-            (["source"], {"type": "source"}),
-            (["wheel"], {"type": "wheel"}),
-            ([], {"type": "source"}),
+            (["all"], "source", True),
+            (["source"], "source", True),
+            (["wheel"], "wheel", True),
+            (["wheel"], "source", False),
+            ([], "source", False),
         ]
 
-        for applies_to, package_info in test_cases:
+        for applies_to, package_type, expected in test_cases:
             mock_rule = self._create_mock_rule(applies_to=applies_to)
-            result = self.executor._rule_applies(mock_rule, package_info)
-            assert isinstance(result, bool)
+            info = _package_info(package_type=package_type)
+            assert self.executor._rule_applies(mock_rule, info) is expected
 
     def test_create_validation_issue_optional_params(self):
         """Test _create_validation_issue with optional parameters."""
@@ -338,17 +375,13 @@ class TestRuleExecutorAdvanced:
         mock_rule.applies_to = ["source"]
         mock_rule.python_versions = []  # Add missing attribute
 
-        # Test with various package info structures
-        package_infos = [
-            {"type": "source", "name": "test"},
-            {"type": "wheel"},
-            {},
-            {"name": "test"},
-        ]
-
-        for package_info in package_infos:
-            result = self.executor._rule_applies(mock_rule, package_info)
-            assert isinstance(result, bool)
+        # A rule declared for source packages admits those and nothing
+        # else. The dicts this used carried a `type` key that
+        # `_rule_applies` never read.
+        assert self.executor._rule_applies(mock_rule, _package_info(package_type="source"))
+        assert not self.executor._rule_applies(
+            mock_rule, _package_info(package_type="wheel")
+        )
 
 
 class TestRuleExecutorIntegration:

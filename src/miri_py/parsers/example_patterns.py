@@ -12,8 +12,9 @@ from __future__ import annotations
 import ast
 import re
 from abc import ABC, abstractmethod
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any, Final, TypeAlias
 
 from ..constants.metadata import (
     COMPLEXITY_ADVANCED,
@@ -38,6 +39,37 @@ MINUTES_PER_HOUR: int = 60
 
 # How many flake8-style findings a pattern record carries.
 MAX_REPORTED_ISSUES: int = 20
+
+
+# A function with no branches still costs one path through it.
+BASE_COMPLEXITY: Final[int] = 1
+
+
+@dataclass(frozen=True)
+class CodeComplexity:
+    """What an example's code costs a reader.
+
+    Was a five-key dict literal accumulated through an if/elif chain.
+
+    `lines_of_code` is declared and never moves: the loop that built
+    this dict incremented the other four and never touched it, so every
+    example has always published zero. Kept at zero rather than
+    computed, because the published document's shape is fixed and
+    starting to report a real number is a change to what consumers read.
+
+    Attributes:
+        cyclomatic_complexity: One plus the number of branch points.
+        cognitive_complexity: The number of branch points.
+        lines_of_code: Always zero. See above.
+        function_count: Functions defined in the example.
+        class_count: Classes defined in the example.
+    """
+
+    cyclomatic_complexity: int = BASE_COMPLEXITY
+    cognitive_complexity: int = 0
+    lines_of_code: int = 0
+    function_count: int = 0
+    class_count: int = 0
 
 
 class PatternExtraction(ABC):
@@ -129,7 +161,11 @@ class PatternExtraction(ABC):
             }
 
             if include_complexity:
-                pattern["complexity_analysis"] = self._analyze_code_complexity(tree)
+                # Serialised here: `pattern` is published as a
+                # document, so the model stays internal.
+                pattern["complexity_analysis"] = asdict(
+                    self._analyze_code_complexity(tree)
+                )
 
             return [pattern]
 
@@ -171,26 +207,30 @@ class PatternExtraction(ABC):
         name = re.sub(r"(_example|_test)$", "", name)
         return name
 
-    def _analyze_code_complexity(self, tree: ast.AST) -> dict[str, Any]:
-        """Analyze code complexity."""
-        complexity = {
-            "cyclomatic_complexity": 1,  # Base complexity
-            "cognitive_complexity": 0,
-            "lines_of_code": 0,
-            "function_count": 0,
-            "class_count": 0,
-        }
+    def _analyze_code_complexity(self, tree: ast.AST) -> CodeComplexity:
+        """What an example's code costs a reader.
 
-        for node in ast.walk(tree):
-            if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
-                complexity["cyclomatic_complexity"] += 1
-                complexity["cognitive_complexity"] += 1
-            elif isinstance(node, ast.FunctionDef):
-                complexity["function_count"] += 1
-            elif isinstance(node, ast.ClassDef):
-                complexity["class_count"] += 1
+        Args:
+            tree: The parsed example.
 
-        return complexity
+        Returns:
+            Its complexity.
+        """
+        nodes = list(ast.walk(tree))
+        branches = sum(
+            1
+            for node in nodes
+            if isinstance(node, ast.If | ast.While | ast.For | ast.Try)
+        )
+
+        return CodeComplexity(
+            cyclomatic_complexity=BASE_COMPLEXITY + branches,
+            cognitive_complexity=branches,
+            function_count=sum(
+                1 for node in nodes if isinstance(node, ast.FunctionDef)
+            ),
+            class_count=sum(1 for node in nodes if isinstance(node, ast.ClassDef)),
+        )
 
     def _extract_test_patterns(
         self, test_file: Path, include_complexity: bool

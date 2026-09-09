@@ -13,15 +13,19 @@ began, written five times. They ask `WheelArchive` for that now.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
+from ..config import ValidatorConfig
 from ..identity import CheckIdentity
 from .archive import RECORD_NAME, WheelArchive
 
 # A RECORD line is `path,hash,size`; only the first two are read here.
 RECORD_FIELD_SEPARATOR: Final[str] = ","
 MIN_RECORD_FIELDS: Final[int] = 2
+
+# A well-formed entry is exactly `path,hash,size`.
+RECORD_FIELD_COUNT: Final[int] = 3
 
 # PEP 427 requires sha256, written `sha256=<urlsafe-base64>`. Below this
 # length the value cannot be a full digest.
@@ -74,7 +78,7 @@ class RecordContentChecks:
     """The RECORD content checks."""
 
     def _check_record_data_tracking(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if RECORD file properly tracks .data directory files."""
         identity = CheckIdentity.resolve(
@@ -123,7 +127,7 @@ class RecordContentChecks:
         return issues
 
     def _check_record_completeness(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if RECORD file contains all wheel files."""
         identity = CheckIdentity.resolve(
@@ -174,7 +178,7 @@ class RecordContentChecks:
         return issues
 
     def _check_record_format_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check RECORD file CSV format."""
         identity = CheckIdentity.resolve(
@@ -189,43 +193,27 @@ class RecordContentChecks:
         if not record_file or not wheel.has(record_file):
             return []
 
-        list(wheel.names)
-        wheel.dist_info_dir()
-        record_content = wheel.text_of(record_file)
-        record_lines = record_content.strip().split("\n")
-        issues: list[ValidationIssue] = []
+        invalid = _malformed_record_lines(
+            wheel.text_of(record_file).strip().splitlines(), record_file
+        )
+        if not invalid:
+            return []
 
-        invalid_lines = []
-        for i, line in enumerate(record_lines, 1):
-            if line.strip():
-                parts = line.split(",")
-                # Should have exactly 3 parts: path,hash,size
-                if len(parts) != 3:
-                    invalid_lines.append((i, line[:50]))
-                elif parts[1] and not parts[1].startswith("sha256="):
-                    # Hash should be sha256=base64 or empty for RECORD itself
-                    if parts[0] != record_file:
-                        invalid_lines.append(
-                            (i, f"Invalid hash format: {parts[1][:20]}")
-                        )
-        if invalid_lines:
-            issues.append(
-                identity.issue(
-                    message=f"RECORD file has {len(invalid_lines)} invalid CSV format lines",
-                    file_path=str(wheel_path),
-                    line_number=None,
-                    column_number=None,
-                    context={
-                        "invalid_lines": invalid_lines[:3],
-                        "total_invalid": len(invalid_lines),
-                    },
-                )
+        return [
+            identity.issue(
+                message=(f"RECORD file has {len(invalid)} invalid CSV format lines"),
+                file_path=str(wheel_path),
+                line_number=None,
+                column_number=None,
+                context={
+                    "invalid_lines": invalid[:MAX_REPORTED_ENTRIES],
+                    "total_invalid": len(invalid),
+                },
             )
-
-        return issues
+        ]
 
     def _check_record_data_metadata(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check if RECORD indicates .data directory usage (informational)."""
         identity = CheckIdentity.resolve(
@@ -280,7 +268,7 @@ class RecordContentChecks:
         return issues
 
     def _check_record_checksum_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check RECORD file checksum validity.
 
@@ -354,3 +342,45 @@ class RecordContentChecks:
                 },
             )
         ]
+
+
+def _malformed_record_lines(
+    lines: list[str], record_file: str
+) -> list[tuple[int, str]]:
+    """The RECORD lines that are not `path,hash,size`.
+
+    Two dead statements sat above this loop — `list(wheel.names)` and
+    `wheel.dist_info_dir()`, both discarded — and the checks themselves
+    were three levels of `if` inside a `for` inside the check method.
+
+    Args:
+        lines: The file's lines.
+        record_file: RECORD's own archive path, which is the one entry
+            allowed to carry no checksum.
+
+    Returns:
+        One `(line number, excerpt)` per malformed line.
+    """
+    malformed: list[tuple[int, str]] = []
+
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+
+        parts = line.split(RECORD_FIELD_SEPARATOR)
+        if len(parts) != RECORD_FIELD_COUNT:
+            malformed.append((number, line[:MIN_CHECKSUM_LENGTH]))
+            continue
+
+        path, checksum = parts[0], parts[1]
+        if not checksum or checksum.startswith(CHECKSUM_PREFIX):
+            continue
+        if path == record_file:
+            # RECORD cannot checksum itself.
+            continue
+
+        malformed.append(
+            (number, f"Invalid hash format: {checksum[:CHECKSUM_EXCERPT]}")
+        )
+
+    return malformed

@@ -62,7 +62,7 @@ def check_purl_coherence(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    purl = document.get("identity", {}).get(FIELD_PURL, "")
+    purl = document.identity.purl
     match = re.match(PURL_PYPI_PATTERN, purl)
     if match is None:
         return _single_violation(
@@ -102,11 +102,11 @@ def check_distribution_registry(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    identity = document.get("identity", {})
+    identity = document.identity
     problems: list[str] = []
-    if not identity.get("distribution"):
+    if not identity.distribution:
         problems.append("identity.distribution not set")
-    registry = identity.get("registry", "")
+    registry = identity.registry
     if not _is_wellformed_url(registry):
         problems.append(f"identity.registry {registry!r} is not a well-formed URL")
     if problems:
@@ -131,15 +131,15 @@ def check_advisory_sources(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    sources = document.get("advisory_sources") or []
+    sources = document.advisory_sources
     problems: list[str] = []
     if not sources:
         problems.append("advisory_sources is empty")
     for index, source in enumerate(sources):
-        source_type = source.get("type", "")
+        source_type = source.type
         if source_type not in ADVISORY_SOURCE_TYPES:
             problems.append(f"entry {index}: unknown type {source_type!r}")
-        location = source.get("url") or source.get("path") or ""
+        location = source.location()
         if not location:
             problems.append(f"entry {index}: no url or path")
         elif source_type != "osv-local" and not _is_wellformed_url(location):
@@ -166,14 +166,13 @@ def check_private_source_rule(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    if document.get("identity", {}).get("distribution") != DISTRIBUTION_PRIVATE:
+    if document.identity.distribution != DISTRIBUTION_PRIVATE:
         return CheckOutcome.passed(definition)
-    sources = document.get("advisory_sources") or []
+    sources = document.advisory_sources
     non_public = [
         source
         for source in sources
-        if source.get("type") != ADVISORY_TYPE_PUBLIC_OSV
-        or PUBLIC_OSV_HOST not in (source.get("url") or "")
+        if source.type != ADVISORY_TYPE_PUBLIC_OSV or PUBLIC_OSV_HOST not in source.url
     ]
     if not non_public:
         return _single_violation(
@@ -204,14 +203,14 @@ def check_update_check(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    update_check = document.get("update_check", {})
+    update_check = document.update_check
     problems: list[str] = []
-    check_type = update_check.get("type", "")
+    check_type = update_check.type
     if check_type not in UPDATE_CHECK_TYPES:
         problems.append(
             f"update_check.type {check_type!r} not in {sorted(UPDATE_CHECK_TYPES)}"
         )
-    url = update_check.get("url", "")
+    url = update_check.url
     if not _is_wellformed_url(url):
         problems.append(f"update_check.url {url!r} is not a well-formed URL")
     if problems:

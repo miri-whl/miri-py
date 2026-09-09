@@ -490,7 +490,7 @@ class StandardWHLValidator(
                 rule_violations = self.rule_executor.execute_rule(
                     rule,
                     wheel_path,
-                    package_info.model_dump(),
+                    package_info,
                     config=None,  # Use default config for now
                 )
                 violations.extend(rule_violations)

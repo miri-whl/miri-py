@@ -26,7 +26,7 @@ CHROME_ENV_OVERRIDE: Final[str] = "MIRI_CHROME"
 
 # Names to probe on PATH, in preference order (all Blink; all support
 # --headless --print-to-pdf).
-_CANDIDATE_NAMES: Final[tuple] = (
+_CANDIDATE_NAMES: Final[tuple[str, ...]] = (
     "google-chrome",
     "google-chrome-stable",
     "chromium",
@@ -36,12 +36,12 @@ _CANDIDATE_NAMES: Final[tuple] = (
 )
 
 # Well-known app-bundle locations that are not on PATH.
-_MAC_APPS: Final[tuple] = (
+_MAC_APPS: Final[tuple[str, ...]] = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 )
-_WIN_APPS: Final[tuple] = (
+_WIN_APPS: Final[tuple[str, ...]] = (
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",

@@ -2,6 +2,8 @@
 
 from typing import Final
 
+from .files import EGG_INFO_SUFFIX
+
 # MIRI Standard Files
 # The directory the standard requires metadata to live in. Declared here
 # rather than beside its consumers: it was already spelled in
@@ -13,6 +15,17 @@ AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 # `core/wheel_enhancer.py` and written as a literal everywhere else.
 SITE_PACKAGES_DIR: Final[str] = "site-packages"
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+
+# Either suffix marks a metadata directory.
+INFO_SUFFIXES: Final[tuple[str, ...]] = (DIST_INFO_SUFFIX, EGG_INFO_SUFFIX)
+
+# A metadata directory is named `<distribution>-<version>`, so a
+# well-formed one splits into at least these two parts.
+VERSION_SEPARATOR: Final[str] = "-"
+MIN_DISTRIBUTION_PARTS: Final[int] = 2
+
+# What a version reads as when no metadata directory declared one.
+VERSION_UNKNOWN: Final[str] = "unknown"
 
 MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"

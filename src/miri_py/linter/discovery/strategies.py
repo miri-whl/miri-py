@@ -4,15 +4,38 @@ import subprocess
 import tempfile
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any
 
 from ...constants.validation import PIP_CACHE_DIR_COMMAND
 from .models import (
     DiscoveryStrategy,
+    DistInfoFacts,
+    DownloadFacts,
     PackageIdentifier,
+    PipCacheFacts,
     WheelDiscoveryResult,
     WheelDiscoveryStatus,
 )
+
+
+def _read_or(path: Path, missing: str | None, strip: bool = False) -> str | None:
+    """A file's text, or a stand-in when it cannot be read.
+
+    Args:
+        path: The file.
+        missing: What to answer when it exists but will not read.
+        strip: Whether to strip surrounding whitespace.
+
+    Returns:
+        The text, `missing` on a read failure, or None when the file is
+        not there at all.
+    """
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeDecodeError):
+        return missing
+    return text.strip() if strip else text
 
 
 class BaseDiscoveryStrategy(ABC):
@@ -93,11 +116,11 @@ class PipCacheStrategy(BaseDiscoveryStrategy):
             status=WheelDiscoveryStatus.FOUND,
             wheel_path=best_wheel,
             strategy_used=DiscoveryStrategy.PIP_CACHE,
-            metadata={
-                "cache_dir": str(self.cache_dir),
-                "total_matches": len(matching_wheels),
-                "selected_wheel": str(best_wheel),
-            },
+            pip_cache=PipCacheFacts(
+                cache_dir=str(self.cache_dir),
+                total_matches=len(matching_wheels),
+                selected_wheel=str(best_wheel),
+            ),
         )
 
     def _find_matching_wheels(
@@ -174,42 +197,33 @@ class DistInfoStrategy(BaseDiscoveryStrategy):
                 error_message="No .dist-info directory found",
             )
 
-        metadata = self._extract_dist_info_metadata(package.dist_info_path)
-
         return WheelDiscoveryResult(
             status=WheelDiscoveryStatus.NOT_FOUND,
             strategy_used=DiscoveryStrategy.DIST_INFO,
-            metadata=metadata,
+            dist_info=self._extract_dist_info_metadata(package.dist_info_path),
             error_message="Dist-info doesn't contain wheel path (as expected)",
         )
 
-    def _extract_dist_info_metadata(self, dist_info_path: Path) -> dict[str, Any]:
-        """Extract useful metadata from dist-info directory."""
-        metadata = {"dist_info_path": str(dist_info_path), "files_present": []}
+    def _extract_dist_info_metadata(self, dist_info_path: Path) -> DistInfoFacts:
+        """What a .dist-info directory says about its distribution.
 
-        # Check what files are present
-        for file_path in dist_info_path.iterdir():
-            metadata["files_present"].append(file_path.name)
+        Args:
+            dist_info_path: The metadata directory.
 
-        # Extract installer information
-        installer_file = dist_info_path / "INSTALLER"
-        if installer_file.exists():
-            try:
-                installer_info = installer_file.read_text().strip()
-                metadata["installer"] = installer_info
-            except Exception:
-                metadata["installer"] = "unknown"
-
-        # Extract wheel information if available
-        wheel_file = dist_info_path / "WHEEL"
-        if wheel_file.exists():
-            try:
-                wheel_info = wheel_file.read_text()
-                metadata["wheel_info"] = wheel_info
-            except Exception:
-                pass
-
-        return metadata
+        Returns:
+            Its facts. A file that cannot be read leaves its field unset
+            rather than absent — `installer` says "unknown" where the
+            file exists but could not be read, which is what the
+            swallowing `except` recorded.
+        """
+        return DistInfoFacts(
+            dist_info_path=str(dist_info_path),
+            files_present=tuple(
+                entry.name for entry in sorted(dist_info_path.iterdir())
+            ),
+            installer=_read_or(dist_info_path / "INSTALLER", "unknown", strip=True),
+            wheel_info=_read_or(dist_info_path / "WHEEL", None),
+        )
 
 
 class DownloadStrategy(BaseDiscoveryStrategy):
@@ -249,10 +263,10 @@ class DownloadStrategy(BaseDiscoveryStrategy):
                 status=WheelDiscoveryStatus.DOWNLOAD_SUCCESS,
                 wheel_path=downloaded_wheel,
                 strategy_used=DiscoveryStrategy.DOWNLOAD,
-                metadata={
-                    "download_dir": str(self.download_dir),
-                    "package_spec": f"{package.name}=={package.version}",
-                },
+                download=DownloadFacts(
+                    download_dir=str(self.download_dir),
+                    package_spec=f"{package.name}=={package.version}",
+                ),
             )
 
         except Exception as e:

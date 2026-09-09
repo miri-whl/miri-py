@@ -6,11 +6,16 @@ from violation data, with configurable parameters.
 """
 
 import math
-from typing import Any
 
-from .base import ScoringMethod, ViolationCount, ViolationSeverity
-from .settings import (
+from .base import (
     FREQUENCY_ONE_TIME,
+    ScoringMetadata,
+    ScoringMethod,
+    ScoringMethodInfo,
+    ViolationCount,
+    ViolationSeverity,
+)
+from .settings import (
     ExponentialDecaySettings,
     RiskWeightedSettings,
     TieredPenaltySettings,
@@ -55,33 +60,37 @@ class WeightedLinearDeduction(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using weighted linear deduction."""
         final_score = base_score - self.settings().weights.penalty_for(violations)
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Weighted Linear Deduction",
-            "type": "linear",
-            "industry_usage": "NIST, ISO 27001, SOC 2, PCI DSS",
-            "complexity": "Low",
-            "weights": self.settings().weights.model_dump(),
-            "formula": "Score = max(0, base_score - Σ(weight_i × count_i))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Weighted Linear Deduction",
+            type="linear",
+            industry_usage="NIST, ISO 27001, SOC 2, PCI DSS",
+            complexity="Low",
+            formula="Score = max(0, base_score - Σ(weight_i × count_i))",
+            pros=(
                 "Simple to understand and implement",
                 "Industry standard for compliance scoring",
                 "Linear relationship easy to explain",
                 "Predictable behavior",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Can hit zero score easily with many violations",
                 "Doesn't distinguish between 'bad' and 'catastrophic'",
                 "Linear decay may not reflect real-world risk curves",
-            ],
-        }
+            ),
+            weights=self.settings().weights.model_dump(),
+        )
 
 
 class ExponentialDecaySystem(ScoringMethod):
@@ -110,7 +119,7 @@ class ExponentialDecaySystem(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using exponential decay."""
         k = self.settings().sensitivity_factor
@@ -130,28 +139,32 @@ class ExponentialDecaySystem(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Exponential Decay System",
-            "type": "exponential",
-            "industry_usage": "SRE practices, APM tools, service health dashboards",
-            "complexity": "Medium",
-            "sensitivity_factor": self.settings().sensitivity_factor,
-            "formula": "Score = base_score × e^(-k × Σ(severity²×count))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Exponential Decay System",
+            type="exponential",
+            industry_usage="SRE practices, APM tools, service health dashboards",
+            complexity="Medium",
+            formula="Score = base_score × e^(-k × Σ(severity²×count))",
+            pros=(
                 "Smooth, realistic degradation curve",
                 "Never reaches absolute zero",
                 "Mathematically elegant",
                 "Self-regulating (diminishing returns)",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Complex to explain to non-technical stakeholders",
                 "Requires tuning the sensitivity parameter",
                 "Can be too forgiving for critical violations",
                 "Difficult to set meaningful thresholds",
-            ],
-        }
+            ),
+            sensitivity_factor=self.settings().sensitivity_factor,
+        )
 
 
 class TieredPenaltySystem(ScoringMethod):
@@ -186,7 +199,7 @@ class TieredPenaltySystem(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using tiered penalty system."""
         settings = self.settings()
@@ -214,32 +227,36 @@ class TieredPenaltySystem(ScoringMethod):
         final_score = base_score - total_penalty
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Tiered Penalty System with Caps",
-            "type": "tiered",
-            "industry_usage": "Custom compliance systems, quality frameworks",
-            "complexity": "High",
-            "configuration": {
-                "base_weights": self.config.parameters["base_weights"],
-                "escalation_factors": self.config.parameters["escalation_factors"],
-                "caps": self.config.parameters["caps"],
-            },
-            "formula": "Score = base_score - Σ(min(cap_i, base_i × Σ(escalation_i^j)))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Tiered Penalty System with Caps",
+            type="tiered",
+            industry_usage="Custom compliance systems, quality frameworks",
+            complexity="High",
+            formula="Score = base_score - Σ(min(cap_i, base_i × Σ(escalation_i^j)))",
+            pros=(
                 "Balances multiple violation types fairly",
                 "Escalating penalties discourage violation clusters",
                 "Caps prevent single issue types from dominating",
                 "More nuanced than linear systems",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Complex to implement and tune",
                 "Many parameters to configure",
                 "Difficult to predict behavior",
                 "Requires extensive testing",
-            ],
-        }
+            ),
+            configuration={
+                "base_weights": self.config.parameters["base_weights"],
+                "escalation_factors": self.config.parameters["escalation_factors"],
+                "caps": self.config.parameters["caps"],
+            },
+        )
 
 
 class RiskWeightedComposite(ScoringMethod):
@@ -269,15 +286,13 @@ class RiskWeightedComposite(ScoringMethod):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using risk-weighted composite method."""
         settings = self.settings()
         threshold = settings.risk_threshold
 
-        frequency_type = FREQUENCY_ONE_TIME
-        if metadata and FREQUENCY_TYPE_KEY in metadata:
-            frequency_type = str(metadata[FREQUENCY_TYPE_KEY])
+        frequency_type = metadata.frequency_type if metadata else FREQUENCY_ONE_TIME
 
         frequency_weight = settings.frequency_weights.for_frequency(frequency_type)
 
@@ -293,29 +308,33 @@ class RiskWeightedComposite(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, health_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Risk-Weighted Composite Score",
-            "type": "risk_based",
-            "industry_usage": "Banking (Basel III), Aviation (FAA), Nuclear (NRC)",
-            "complexity": "Very High",
-            "configuration": {
-                "risk_threshold": self.config.parameters["risk_threshold"],
-                "frequency_weights": self.config.parameters["frequency_weights"],
-            },
-            "formula": "Score = base_score / (1 + Σ(severity³×count×freq_weight)/threshold)",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Risk-Weighted Composite Score",
+            type="risk_based",
+            industry_usage="Banking (Basel III), Aviation (FAA), Nuclear (NRC)",
+            complexity="Very High",
+            formula="Score = base_score / (1 + Σ(severity³×count×freq_weight)/threshold)",
+            pros=(
                 "Based on proven risk management principles",
                 "Accounts for issue frequency and patterns",
                 "Smooth scaling across entire 0-100 range",
                 "Mathematically sound foundation",
                 "Used in financial and safety-critical industries",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Most complex to implement",
                 "Requires historical data for frequency weights",
                 "Threshold parameter needs calibration",
                 "May be overkill for simple use cases",
-            ],
-        }
+            ),
+            configuration={
+                "risk_threshold": self.config.parameters["risk_threshold"],
+                "frequency_weights": self.config.parameters["frequency_weights"],
+            },
+        )

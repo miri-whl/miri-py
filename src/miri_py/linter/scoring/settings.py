@@ -31,16 +31,17 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .base import ViolationCount, ViolationSeverity
+from .base import (
+    FREQUENCY_ONE_TIME,
+    FREQUENCY_RECURRING,
+    FREQUENCY_SYSTEMIC,
+    ViolationCount,
+    ViolationSeverity,
+)
 
 # The sensitivity factor is documented as living between 0.02 and 0.08;
 # the check that stood for that rejected anything above 1.0.
 MAX_SENSITIVITY_FACTOR: float = 1.0
-
-# How often a violation recurs, which weights its risk.
-FREQUENCY_ONE_TIME: str = "one_time"
-FREQUENCY_RECURRING: str = "recurring"
-FREQUENCY_SYSTEMIC: str = "systemic"
 
 
 class SeverityWeights(BaseModel):

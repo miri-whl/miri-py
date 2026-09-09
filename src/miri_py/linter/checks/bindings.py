@@ -30,7 +30,7 @@ class BindingError(Exception):
     """A binding references an unknown check or an unresolvable callable."""
 
 
-def _resolve(dotted_path: str) -> Callable:
+def _resolve(dotted_path: str) -> Callable[..., object]:
     """Resolve a ``module:function`` path to a callable.
 
     Args:
@@ -58,7 +58,8 @@ def _resolve(dotted_path: str) -> Callable:
         )
     if not callable(target):
         raise BindingError(f"binding {dotted_path!r} is not callable")
-    return target
+    bound: Callable[..., object] = target
+    return bound
 
 
 def load_bindings(registry: CheckRegistry) -> dict[str, Callable]:

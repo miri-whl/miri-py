@@ -17,6 +17,10 @@ PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 
 # Conformance-score semantics from the checklist.
 MUST_FAILURE_SCORE_CAP: Final[int] = 74
+# A section earns the perfect tier only by taking every point it
+# could. This sat as a bare `100.0` above the three named thresholds
+# it belongs with.
+PERFECT_THRESHOLD: Final[int] = 100
 GOLD_THRESHOLD: Final[int] = 90
 SILVER_THRESHOLD: Final[int] = 75
 BRONZE_THRESHOLD: Final[int] = 50

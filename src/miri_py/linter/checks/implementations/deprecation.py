@@ -307,14 +307,12 @@ def check_support_status(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    support = document.get("support", {})
+    support = document.support
     problems: list[str] = []
-    status = support.get("status", "")
+    status = support.status
     if status not in SUPPORT_STATUSES:
         problems.append(f"support.status {status!r} not in {sorted(SUPPORT_STATUSES)}")
-    elif status in SUPPORT_STATUSES_NEEDING_REPLACEMENT and not support.get(
-        FIELD_REPLACEMENT
-    ):
+    elif status in SUPPORT_STATUSES_NEEDING_REPLACEMENT and not support.replacement:
         problems.append(
             f"support.status {status!r} requires support.replacement (successor purl)"
         )

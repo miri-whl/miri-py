@@ -36,7 +36,7 @@ DISCOVERY_FUNCTIONS: Final[tuple] = (
 
 # Examples whose source references external credentials are exempt from
 # execution per the check's own wording ("except external credentials").
-_CREDENTIAL_PATTERN: Final[re.Pattern] = re.compile(
+_CREDENTIAL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)", re.IGNORECASE
 )
 

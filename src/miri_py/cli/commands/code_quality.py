@@ -6,10 +6,13 @@ CLI command and the analyzer it drives.
 
 from __future__ import annotations
 
+import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
+from pydantic import JsonValue
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
@@ -32,6 +35,19 @@ from .analysis_report import (
     ToolReport,
     report_for,
 )
+
+# radon's complexity command, asked for JSON.
+RADON_COMMAND: Final[str] = "radon"
+RADON_SUBCOMMAND: Final[str] = "cc"
+RADON_JSON_FLAG: Final[str] = "-j"
+
+FIELD_COMPLEXITY: Final[str] = "complexity"
+
+# Each point of average complexity costs this much of the score.
+COMPLEXITY_PENALTY_PER_POINT: Final[float] = 10.0
+
+NO_SCORE: Final[float] = 0.0
+PERFECT_SCORE: Final[float] = 100.0
 
 
 class CodeQualityAnalyzer:
@@ -131,7 +147,6 @@ class CodeQualityAnalyzer:
     def _run_pylint(self, package_path: Path, timeout: int) -> ToolReport:
         """Run pylint analysis."""
         import json
-        import subprocess
 
         try:
             cmd = ["pylint", str(package_path), "--output-format=json", "--score=yes"]
@@ -177,7 +192,6 @@ class CodeQualityAnalyzer:
 
     def _run_mypy(self, package_path: Path, timeout: int) -> ToolReport:
         """Run mypy type checking."""
-        import subprocess
 
         try:
             cmd = ["mypy", str(package_path), "--no-error-summary"]
@@ -214,7 +228,6 @@ class CodeQualityAnalyzer:
     def _run_ruff(self, package_path: Path, timeout: int) -> ToolReport:
         """Run ruff linting."""
         import json
-        import subprocess
 
         try:
             cmd = ["ruff", "check", str(package_path), "--format=json"]
@@ -254,7 +267,6 @@ class CodeQualityAnalyzer:
     def _run_bandit(self, package_path: Path, timeout: int) -> ToolReport:
         """Run bandit security analysis."""
         import json
-        import subprocess
 
         try:
             cmd = ["bandit", "-r", str(package_path), "-f", "json"]
@@ -302,40 +314,34 @@ class CodeQualityAnalyzer:
 
     def _run_radon(self, package_path: Path, timeout: int) -> ToolReport:
         """Run radon complexity analysis."""
-        import json
-        import subprocess
 
         try:
-            cmd = ["radon", "cc", str(package_path), "-j"]
-
             result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
+                [RADON_COMMAND, RADON_SUBCOMMAND, str(package_path), RADON_JSON_FLAG],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
             )
 
-            # Parse radon JSON output
-            complexity_data = {}
-            if result.stdout:
-                try:
-                    complexity_data = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    complexity_data = {}
+            complexity_data = _parse_json_object(result.stdout)
+            scores = [
+                score
+                for file_data in complexity_data.values()
+                if isinstance(file_data, list)
+                for item in file_data
+                if isinstance(item, dict)
+                and isinstance(score := item.get(FIELD_COMPLEXITY), int | float)
+                and not isinstance(score, bool)
+            ]
 
-            # Calculate average complexity
-            total_complexity = 0
-            function_count = 0
+            function_count = len(scores)
+            avg_complexity = sum(scores) / function_count if function_count else 0.0
 
-            for file_data in complexity_data.values():
-                for item in file_data:
-                    if isinstance(item, dict) and "complexity" in item:
-                        total_complexity += item["complexity"]
-                        function_count += 1
-
-            avg_complexity = (
-                total_complexity / function_count if function_count > 0 else 0
+            # Lower complexity earns a higher score.
+            score = max(
+                NO_SCORE,
+                PERFECT_SCORE - (avg_complexity * COMPLEXITY_PENALTY_PER_POINT),
             )
-
-            # Scoring: lower complexity = higher score
-            score = max(0, 100 - (avg_complexity * 10))
 
             return RadonReport(
                 status=ToolStatus.COMPLETED,
@@ -421,3 +427,25 @@ class CodeQualityAnalyzer:
             )
         except Exception as e:
             return ToolReport(status=ToolStatus.ERROR, error=str(e))
+
+
+def _parse_json_object(text: str) -> dict[str, JsonValue]:
+    """A tool's JSON output, when it produced a JSON object.
+
+    Args:
+        text: What the tool wrote to stdout.
+
+    Returns:
+        The object, or an empty one when the tool wrote nothing, wrote
+        something that is not JSON, or wrote a JSON value that is not an
+        object.
+    """
+    if not text:
+        return {}
+
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+
+    return document if isinstance(document, dict) else {}

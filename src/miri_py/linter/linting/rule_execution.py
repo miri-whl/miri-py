@@ -26,6 +26,7 @@ from ..models.layers import (
 from ..models.results import PackageInfo, ValidationResult
 from ..rules.location import builtin_definitions_dir
 from ..rules.models import RuleCategory, RuleSeverity
+from ..rules.validators.config import ValidatorConfig
 from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
 if TYPE_CHECKING:
@@ -41,6 +42,10 @@ SUSPICIOUSLY_SMALL_BYTES: Final[int] = 1000
 
 
 logger = logging.getLogger(__name__)
+
+# What the registry says when a rule's code is already taken. This
+# was matched as a bare substring inside the loader.
+DUPLICATE_RULE_MARKER: Final[str] = "already registered"
 
 
 class RuleExecution:
@@ -61,32 +66,52 @@ class RuleExecution:
 
     def _load_built_in_rules(self) -> None:
         """Load built-in validation rules from the rules directory."""
+        # Resolved against this module's own `__file__` and a relative
+        # constant, which is what silently returned every rule to zero
+        # when this module moved into `linting/`. One resolver now
+        # answers for the package that owns the data.
+        rules_dir = builtin_definitions_dir()
+        if not rules_dir.exists():
+            logger.warning("Built-in rules directory not found")
+            return
+
         try:
-            # Resolved against this module's own `__file__` and a
-            # relative constant, which is what silently returned every
-            # rule to zero when this module moved into `linting/`. One
-            # resolver now answers for the package that owns the data.
-            rules_dir = builtin_definitions_dir()
-            if rules_dir.exists():
-                rules = self.rule_loader.load_rules_from_directory(rules_dir)
-                # Register each rule (skip duplicates)
-                registered_count = 0
-                for rule in rules:
-                    try:
-                        self.rule_registry.register_rule(rule)
-                        registered_count += 1
-                    except ValueError as e:
-                        if "already registered" in str(e):
-                            logger.debug(f"Skipping duplicate rule {rule.code}")
-                        else:
-                            raise
-                logger.info(
-                    f"Loaded {registered_count} built-in validation rules ({len(rules)} total found)"
-                )
-            else:
-                logger.warning("Built-in rules directory not found")
-        except Exception as e:
-            logger.warning(f"Failed to load built-in rules: {e}")
+            rules = self.rule_loader.load_rules_from_directory(rules_dir)
+        except Exception as error:
+            # Deliberately broad, and narrowed once already in review:
+            # this is the load boundary for shipped rule definitions, and
+            # the linter running with no rules is a far better outcome
+            # than the linter not starting. The loader handles per-file
+            # failures itself, so reaching here means the directory scan
+            # itself failed.
+            logger.warning(f"Failed to load built-in rules: {error}")
+            return
+
+        registered = sum(self._register(rule) for rule in rules)
+        logger.info(
+            f"Loaded {registered} built-in validation rules "
+            f"({len(rules)} total found)"
+        )
+
+    def _register(self, rule: Rule) -> bool:
+        """Register one rule, tolerating a code already taken.
+
+        Args:
+            rule: The rule to register.
+
+        Returns:
+            True when it was registered, False when its code was already
+            in the registry. Any other `ValueError` is a real problem
+            with the rule and propagates.
+        """
+        try:
+            self.rule_registry.register_rule(rule)
+        except ValueError as error:
+            if DUPLICATE_RULE_MARKER not in str(error):
+                raise
+            logger.debug(f"Skipping duplicate rule {rule.code}")
+            return False
+        return True
 
     def _execute_rules(self, package_info: PackageInfo) -> list[ValidationIssue]:
         """Execute all applicable rules against the package.
@@ -354,19 +379,18 @@ class RuleExecution:
         # with it. Omitting it makes every check silently decline, which
         # is how the first cut of this dispatch turned eight false
         # positives into eight false negatives.
-        config = dict(getattr(rule, "validator_config", None) or {})
-        config.setdefault("rule_code", rule.code)
-        config.setdefault("rule_name", rule.name)
-        config.setdefault("category", str(rule.category))
-        config.setdefault("severity", str(rule.severity))
+        #
+        # This built the config a second way: `str(rule.category)` rather
+        # than the member, and `setdefault` rather than assignment, so a
+        # rule reaching a validator down this path did not get the config
+        # it got down the executor's. `for_rule` is the one constructor.
+        config = ValidatorConfig.for_rule(rule)
 
         try:
             return list(
                 validator.validate(
                     package_info.path,
-                    package_info.model_dump()
-                    if hasattr(package_info, "model_dump")
-                    else {},
+                    package_info,
                     config,
                 )
             )

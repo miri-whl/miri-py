@@ -101,12 +101,15 @@ class SuggestionTrigger(BaseModel):
 # changing a message's wording elsewhere silently drops a suggestion,
 # and now there is something to grep for.
 #
-# Two of these are already in that state. Nothing anywhere emits
+# One of these is already in that state. Nothing anywhere emits
 # "Missing miri-metadata"; the warning actually recorded reads "No
-# agent-metadata directory found", so the `miri generate` suggestion has
-# never once been offered. Nothing emits "Package data" either. Both are
-# preserved rather than repaired, because starting to offer a suggestion
-# is a behaviour change and belongs in its own commit.
+# agent-metadata directory found", so the `miri generate` suggestion
+# has never once been offered. Preserved rather than repaired:
+# starting to offer a suggestion is a behaviour change and belongs in
+# its own commit.
+#
+# "Package data" does fire — `_package_data_warnings` in `validator`
+# emits it.
 SUGGESTION_TRIGGERS: Final[tuple[SuggestionTrigger, ...]] = (
     SuggestionTrigger(
         phrase="Missing examples",

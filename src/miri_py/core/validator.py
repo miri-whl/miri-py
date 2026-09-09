@@ -9,12 +9,18 @@ Validates Python packages for MIRI Standard compliance including:
 """
 
 import json
+import tomllib
 from pathlib import Path
 from typing import Final
 
 from pydantic import JsonValue
 
-from miri_py.constants.files import DIR_DOCS, DIR_EXAMPLES, DIR_TEMPLATES
+from miri_py.constants.files import (
+    DIR_DOCS,
+    DIR_EXAMPLES,
+    DIR_TEMPLATES,
+    FILE_PYPROJECT_TOML,
+)
 from miri_py.constants.validation import ComplianceLevel
 
 from ..constants.files import ProjectDirectory
@@ -40,6 +46,18 @@ FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
     "api_index": {},
     "patterns": [],
 }
+
+# What `[tool.miri]` must declare.
+REQUIRED_MIRI_FIELDS: Final[tuple[str, ...]] = ("enabled", "version")
+
+# The directories a MIRI-ready package must ship as package data.
+PACKAGE_DATA_DIRECTORIES: Final[tuple[str, ...]] = (
+    ProjectDirectory.EXAMPLES,
+    ProjectDirectory.DOCS,
+    ProjectDirectory.TEMPLATES,
+)
+
+TOOL_MIRI: Final[str] = "miri"
 
 TODO_PREFIX: Final[str] = "TODO: Add "
 
@@ -448,69 +466,35 @@ class MiriValidator(ValidationReporting):
     def _validate_pyproject_config(
         self, project_path: Path
     ) -> tuple[list[str], list[str]]:
-        """Validate pyproject.toml MIRI configuration."""
-        errors: list[str] = []
-        warnings: list[str] = []
+        """Validate pyproject.toml MIRI configuration.
 
-        pyproject_path = project_path / "pyproject.toml"
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        pyproject_path = project_path / FILE_PYPROJECT_TOML
         if not pyproject_path.exists():
-            errors.append("Missing pyproject.toml")
-            return errors, warnings
+            return [f"Missing {FILE_PYPROJECT_TOML}"], []
 
         try:
-            # Try to parse TOML
-            try:
-                import tomllib
+            with pyproject_path.open("rb") as handle:
+                document = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            return [f"Error parsing {FILE_PYPROJECT_TOML}: {error}"], []
 
-                with open(pyproject_path, "rb") as f:
-                    data = tomllib.load(f)
-            except ImportError:
-                try:
-                    import tomli
+        tools = document.get("tool")
+        if not isinstance(tools, dict) or TOOL_MIRI not in tools:
+            return [f"Missing [tool.{TOOL_MIRI}] section in {FILE_PYPROJECT_TOML}"], []
 
-                    with open(pyproject_path, "rb") as f:
-                        data = tomli.load(f)
-                except ImportError:
-                    warnings.append(
-                        "Cannot validate TOML format (install tomli/tomllib)"
-                    )
-                    return errors, warnings
+        errors = [
+            f"Missing required field in [tool.{TOOL_MIRI}]: {field}"
+            for field in REQUIRED_MIRI_FIELDS
+            if field not in tools[TOOL_MIRI]
+        ]
 
-            # Check for MIRI configuration
-            if "tool" not in data or "miri" not in data["tool"]:
-                errors.append("Missing [tool.miri] section in pyproject.toml")
-                return errors, warnings
-
-            miri_config = data["tool"]["miri"]
-
-            # Check required fields
-            required_fields = ["enabled", "version"]
-            for field in required_fields:
-                if field not in miri_config:
-                    errors.append(f"Missing required field in [tool.miri]: {field}")
-
-            # Check package data configuration
-            if "tool" in data and "setuptools" in data["tool"]:
-                setuptools_config = data["tool"]["setuptools"]
-                if "package-data" in setuptools_config:
-                    package_data = setuptools_config["package-data"]
-                    # Should include examples, docs, templates
-                    for _package_name, patterns in package_data.items():
-                        if not any("examples" in pattern for pattern in patterns):
-                            warnings.append(
-                                "Package data should include examples files"
-                            )
-                        if not any("docs" in pattern for pattern in patterns):
-                            warnings.append("Package data should include docs files")
-                        if not any("templates" in pattern for pattern in patterns):
-                            warnings.append(
-                                "Package data should include templates files"
-                            )
-
-        except Exception as e:
-            errors.append(f"Error parsing pyproject.toml: {e}")
-
-        return errors, warnings
+        return errors, _package_data_warnings(tools)
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
         """The package directory this project contains.
@@ -599,3 +583,33 @@ class MiriValidator(ValidationReporting):
             )
 
         return self.schema_loader.validate_file(file_path, schema_name)
+
+
+def _package_data_warnings(tools: dict[str, JsonValue]) -> list[str]:
+    """What a project's package-data declaration leaves out.
+
+    One warning per missing directory per declared package, which is
+    what the triple-nested loop this replaces produced — a project
+    declaring two packages gets the warning twice.
+
+    Args:
+        tools: The `[tool]` table.
+
+    Returns:
+        The warnings.
+    """
+    setuptools = tools.get("setuptools")
+    if not isinstance(setuptools, dict):
+        return []
+
+    package_data = setuptools.get("package-data")
+    if not isinstance(package_data, dict):
+        return []
+
+    return [
+        f"Package data should include {directory} files"
+        for patterns in package_data.values()
+        if isinstance(patterns, list)
+        for directory in PACKAGE_DATA_DIRECTORIES
+        if not any(directory in str(pattern) for pattern in patterns)
+    ]

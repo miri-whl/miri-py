@@ -305,7 +305,7 @@ def check_publish_attestations(
         The check outcome (pass, fail with violations, or skip).
     """
     identity = _declared_identity(context)
-    if identity.get("distribution") == DISTRIBUTION_PRIVATE:
+    if identity.distribution == DISTRIBUTION_PRIVATE:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     name = context.declared_name
     version = context.declared_version
@@ -347,10 +347,10 @@ def check_vex_wellformed(
         The check outcome (pass, fail with violations, or skip).
     """
     document = _lifecycle_document(context)
-    vex_url = (document or {}).get("vex")
+    vex_url = document.vex if document else ""
     if not vex_url:
         return CheckOutcome.passed(definition)  # if-present check
-    result = http_fetch(str(vex_url))
+    result = http_fetch(vex_url)
     if not result.ok():
         return _single_violation(
             definition,
@@ -388,7 +388,7 @@ def check_security_policy(
         The check outcome (pass, fail with violations, or skip).
     """
     document = _lifecycle_document(context)
-    policy_url = ((document or {}).get("support") or {}).get("security_policy")
+    policy_url = document.support.security_policy if document else ""
     if not policy_url:
         return _single_violation(
             definition, context, ["support.security_policy not declared"]

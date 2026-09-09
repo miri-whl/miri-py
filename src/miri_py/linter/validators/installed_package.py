@@ -30,15 +30,16 @@ from pathlib import Path
 from typing import Final
 
 from ...constants.files import EGG_INFO_SUFFIX
-from ...constants.metadata import DIST_INFO_SUFFIX
+from ...constants.metadata import (
+    DIST_INFO_SUFFIX,
+    INFO_SUFFIXES,
+    VERSION_SEPARATOR,
+)
 from ...core.naming import same_distribution
 from ..constants.files import METADATA_FILENAME, PKG_INFO_FILENAME
 from ..integrations import ExternalToolResult
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
-
-# A metadata directory is named `<distribution>-<version>.dist-info`.
-VERSION_SEPARATOR: Final[str] = "-"
 
 # The file a metadata directory carries; wheels use the first and
 # eggs the second.
@@ -46,9 +47,6 @@ METADATA_FILENAMES: Final[tuple[str, ...]] = (
     METADATA_FILENAME,
     PKG_INFO_FILENAME,
 )
-
-# The suffixes an installed distribution's metadata directory can carry.
-INFO_SUFFIXES: Final[tuple[str, ...]] = (DIST_INFO_SUFFIX, EGG_INFO_SUFFIX)
 
 WARNING_NO_PYTHON_FILES: Final[str] = "No Python files found in installed package"
 WARNING_METADATA_INCOMPLETE: Final[str] = "Package metadata not found or incomplete"

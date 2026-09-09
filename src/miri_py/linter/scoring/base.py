@@ -11,7 +11,81 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+# How often a violation recurs, which weights its risk. Declared
+# here rather than in `settings` because both the published
+# `ScoringMethodInfo` below and `FrequencyWeights` over there need
+# them, and `settings` imports this module.
+FREQUENCY_ONE_TIME: Final[str] = "one_time"
+FREQUENCY_RECURRING: Final[str] = "recurring"
+FREQUENCY_SYSTEMIC: Final[str] = "systemic"
+
+
+class ScoringMethodInfo(BaseModel):
+    """What a scoring method says about itself.
+
+    The four methods each built this as a dict literal with the same six
+    keys plus one of their own — `weights`, `sensitivity_factor` or
+    `configuration` — and the whole thing was published through
+    `ScoreExplanation.methodology`, also a `dict[str, Any]`. The six
+    shared keys were retyped four times.
+
+    Attributes:
+        name: The method's display name.
+        type: Its family — linear, exponential, tiered, composite.
+        industry_usage: Where the approach is used in practice.
+        complexity: How hard it is to explain.
+        formula: The calculation, as prose.
+        pros: What the method is good at.
+        cons: What it is not.
+        weights: The per-severity weights, for the methods that have
+            them. Only `WeightedLinearDeduction` sets this.
+        sensitivity_factor: The decay constant. Only
+            `ExponentialDecaySystem` sets this.
+        configuration: The remaining settings, for the two methods whose
+            configuration does not reduce to either of the above.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    type: str
+    industry_usage: str
+    complexity: str
+    formula: str
+    pros: tuple[str, ...]
+    cons: tuple[str, ...]
+
+    weights: dict[str, float] | None = None
+    sensitivity_factor: float | None = None
+    configuration: dict[str, JsonValue] | None = None
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This method's information as the report publishes it.
+
+        Returns:
+            The keys this method sets, in declaration order.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+class ScoringMetadata(BaseModel):
+    """What a caller can tell a scoring method about the violations.
+
+    `metadata: dict[str, Any] | None` on four `calculate_score`
+    signatures, and exactly one key was ever read from it.
+
+    Attributes:
+        frequency_type: How often the violations recur, which
+            `RiskWeightedComposite` weights by. Names outside
+            `FrequencyWeights` fall back to `one_time`, as the
+            `.get(x, freq["one_time"])` at the call site did.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    frequency_type: str = FREQUENCY_ONE_TIME
 
 
 class ViolationSeverity(IntEnum):
@@ -84,7 +158,7 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate health score based on violations.
 
@@ -108,7 +182,7 @@ class ScoringMethod(ABC):
         pass
 
     @abstractmethod
-    def get_method_info(self) -> dict[str, Any]:
+    def get_method_info(self) -> ScoringMethodInfo:
         """Get information about this scoring method.
 
         Returns:
@@ -120,7 +194,7 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> ScoreExplanation:
         """Provide detailed explanation of how the score was calculated.
 
@@ -241,7 +315,7 @@ class ScoreExplanation(BaseModel):
     # str-keyed only because it stringifies on the way in.
     violations_by_severity: dict[ViolationSeverity, int] = Field(default_factory=dict)
     score_reduction: float = Field(default=0.0)
-    methodology: dict[str, Any] = Field(default_factory=dict)
+    methodology: ScoringMethodInfo | None = Field(default=None)
 
 
 class ScoringResult(BaseModel):
@@ -261,8 +335,8 @@ class ScoringResult(BaseModel):
     )
 
     # Calculation breakdown
-    calculation_details: dict[str, Any] = Field(
-        ..., description="Method-specific calculation details"
+    calculation_details: ScoringMethodInfo | None = Field(
+        default=None, description="Method-specific calculation details"
     )
 
     # Quality assessment
