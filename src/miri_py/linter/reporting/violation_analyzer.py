@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final
 
+from ...constants.mappings import CategoryTally, PepTally
 from ..models.results import LinterReport
 
 # How a violation announces its severity. Was a bare literal at every
@@ -157,11 +158,11 @@ class ViolationBreakdown:
     total_errors: int = 0
     total_warnings: int = 0
 
-    def get_pep_summary(self) -> dict[str, int]:
+    def get_pep_summary(self) -> PepTally:
         """Get summary of violations by PEP number."""
         return {pep: len(violations) for pep, violations in self.by_pep.items()}
 
-    def get_category_summary(self) -> dict[str, int]:
+    def get_category_summary(self) -> CategoryTally:
         """Get summary of violations by category."""
         return {
             stats.display_name: stats.total_count

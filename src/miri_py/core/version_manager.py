@@ -10,7 +10,7 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 
 class VersionInfo(BaseModel):
@@ -230,7 +230,7 @@ class VersionManager:
             # Common JSON version locations
             version_keys = ["version", "miri_version", "package_version"]
 
-            def find_versions(obj, path="") -> None:
+            def find_versions(obj: JsonValue, path: str = "") -> None:
                 if isinstance(obj, dict):
                     for key, value in obj.items():
                         current_path = f"{path}.{key}" if path else key

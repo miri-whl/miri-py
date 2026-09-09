@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from pydantic import JsonValue
+
 from ..constants import EXAMPLES_DIR_NAME, FILE_AGENT_EXAMPLES, FILE_QUICKSTART
 from ..context import WheelContext
 from ..findings import CheckOutcome, Violation
@@ -32,7 +34,7 @@ def check_quickstart_exists(
     )
 
 
-def _indexed_example_names(document: object) -> list[str]:
+def _indexed_example_names(document: JsonValue) -> list[str]:
     """Example file names listed in an AGENT_EXAMPLES-style index.
 
     Args:

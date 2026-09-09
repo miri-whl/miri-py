@@ -8,6 +8,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pydantic import JsonValue
+
 if TYPE_CHECKING:
     pass
 
@@ -46,6 +48,7 @@ from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
+from .wheel_discovery import WheelDiscoveryResult
 from .wheel_path import names_a_wheel
 
 logger = logging.getLogger(__name__)
@@ -143,8 +146,11 @@ class MIRILinter(PackageDetection, RuleExecution):
             INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_STANDARD)
         )
 
-        # Determine validation approach based on package type
-        wheel_discovery_result = None
+        # Either the discovery engine's result or, when the caller
+        # handed us a wheel directly, the record standing in for one.
+        # Both carry `cleanup_needed`, which is what the cleanup below
+        # reads.
+        wheel_discovery_result: WheelDiscoveryResult | ProvidedWheel | None = None
 
         # The four questions below were assembled here from three
         # parameters that only ever travel together. They are the
@@ -261,11 +267,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         )
 
         # Cleanup downloaded wheels if needed (only for discovered wheels, not provided ones)
-        if (
-            wheel_discovery_result
-            and hasattr(wheel_discovery_result, "cleanup_needed")
-            and wheel_discovery_result.cleanup_needed
-        ):
+        if wheel_discovery_result and wheel_discovery_result.cleanup_needed:
             cleanup_success = self.enhanced_wheel_validator.cleanup_discovered_wheel(
                 wheel_discovery_result
             )
@@ -283,7 +285,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
-        **kwargs,
+        **kwargs: JsonValue,
     ) -> LinterReport:
         """Lint a Python package or wheel file (alias for validate).
 

@@ -23,7 +23,7 @@ class AnalysisResult:
     raw_output: str | None = None
     metrics: dict[str, Any] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.metrics is None:
             self.metrics = {}
 

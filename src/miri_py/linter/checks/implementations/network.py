@@ -19,7 +19,11 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Final
+from http import HTTPStatus
+from http.client import HTTPMessage
+from typing import IO, Final
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..context import WheelContext, normalize_name
 from ..findings import CheckOutcome, SkipReason
@@ -48,23 +52,60 @@ OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
 CYCLONEDX_FORMAT_MARKER: Final[str] = "CycloneDX"
 
 
-class FetchResult:
+# The fetcher reports a failure that never reached a server as status
+# zero, which is not an HTTP code and has no HTTPStatus member.
+REQUEST_FAILED: Final[int] = 0
+
+# How much of a response body a check ever needs to read. Was a bare
+# 65536 at the one call site.
+MAX_BODY_BYTES: Final[int] = 65536
+
+
+class FetchResult(BaseModel):
     """Minimal HTTP response surface the checks consume.
 
+    What a status *means* is asked here rather than at each call site.
+    Seven sites compared `result.status` against a bare 200, 404 or 400,
+    which is both a magic number and the same derivation written seven
+    times — and one of them also had to remember that zero means the
+    request never left the process.
+
     Attributes:
-        status: HTTP status code; 0 when the request failed outright.
-        body: Response body text (possibly truncated by the caller's needs).
+        status: HTTP status code; REQUEST_FAILED when the request failed
+            outright.
+        body: Response body text (possibly truncated by the caller's
+            needs).
     """
 
-    def __init__(self, status: int, body: str):
-        """Store the response pair.
+    model_config = ConfigDict(frozen=True)
 
-        Args:
-            status: HTTP status code.
-            body: Response body text.
+    status: int = Field(default=REQUEST_FAILED)
+    body: str = Field(default="")
+
+    def ok(self) -> bool:
+        """Whether the server answered successfully.
+
+        Returns:
+            True for 200 OK.
         """
-        self.status = status
-        self.body = body
+        return self.status == HTTPStatus.OK
+
+    def not_found(self) -> bool:
+        """Whether the server said the resource does not exist.
+
+        Returns:
+            True for 404.
+        """
+        return self.status == HTTPStatus.NOT_FOUND
+
+    def unreachable(self) -> bool:
+        """Whether the URL failed to resolve to a usable response.
+
+        Returns:
+            True for any error status, and for a request that never
+            reached a server at all.
+        """
+        return self.status >= HTTPStatus.BAD_REQUEST or self.status == REQUEST_FAILED
 
 
 class UnsafeFetchUrl(Exception):
@@ -136,8 +177,15 @@ class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
     the same rules as the original URL.
     """
 
-    def redirect_request(  # noqa: ANN001 — urllib's untyped override contract
-        self, req, fp, code, msg, headers, newurl
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        # typeshed declares `msg` as a str, not a message object.
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
     ) -> urllib.request.Request | None:
         """Validate the redirect target, then defer to urllib.
 
@@ -189,7 +237,7 @@ def http_fetch(
         errors their status.
     """
     if _unsafe_url_reason(url) is not None:
-        return FetchResult(0, "")
+        return FetchResult(status=REQUEST_FAILED, body="")
     headers = {"User-Agent": USER_AGENT}
     if accept:
         headers["Accept"] = accept
@@ -201,12 +249,13 @@ def http_fetch(
     try:
         with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             return FetchResult(
-                response.status, response.read(65536).decode("utf-8", "replace")
+                status=response.status,
+                body=response.read(MAX_BODY_BYTES).decode("utf-8", "replace"),
             )
     except urllib.error.HTTPError as exc:
-        return FetchResult(exc.code, "")
+        return FetchResult(status=exc.code, body="")
     except (UnsafeFetchUrl, urllib.error.URLError, OSError, ValueError):
-        return FetchResult(0, "")
+        return FetchResult(status=REQUEST_FAILED, body="")
 
 
 def fetch_published_versions(context: WheelContext) -> list | None:
@@ -226,9 +275,9 @@ def fetch_published_versions(context: WheelContext) -> list | None:
         name=normalize_name(name)
     )
     result = http_fetch(url, accept=SIMPLE_INDEX_ACCEPT)
-    if result.status == 404:
+    if result.not_found():
         return []
-    if result.status != 200:
+    if not result.ok():
         return None
     try:
         body = json.loads(result.body)
@@ -269,9 +318,9 @@ def check_publish_attestations(
         filename=context.wheel_path.name,
     )
     result = http_fetch(url)
-    if result.status == 200:
+    if result.ok():
         return CheckOutcome.passed(definition)
-    if result.status == 404:
+    if result.not_found():
         return _single_violation(
             definition,
             context,
@@ -301,7 +350,7 @@ def check_vex_wellformed(
     if not vex_url:
         return CheckOutcome.passed(definition)  # if-present check
     result = http_fetch(str(vex_url))
-    if result.status != 200:
+    if not result.ok():
         return _single_violation(
             definition,
             context,
@@ -344,7 +393,7 @@ def check_security_policy(
             definition, context, ["support.security_policy not declared"]
         )
     result = http_fetch(str(policy_url))
-    if result.status >= 400 or result.status == 0:
+    if result.unreachable():
         return _single_violation(
             definition,
             context,

@@ -25,7 +25,7 @@ waiting for a caller that sets only one.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +33,14 @@ from .constants.validation import WheelDiscoveryMode
 
 if TYPE_CHECKING:
     from .models.results import PackageInfo
+    from .wheel_discovery import WheelDiscoveryResult
+
+
+# The two records that reach a discovery policy: what the engine
+# found, and the stand-in built when the caller supplied the wheel.
+# Both answer `wheel_path`, which is all the policy asks — it was
+# reaching for it with `getattr` because the parameter said `object`.
+DiscoveredWheel: TypeAlias = "WheelDiscoveryResult | ProvidedWheel"
 
 
 class WheelDiscoveryPolicy(BaseModel):
@@ -77,7 +85,7 @@ class WheelDiscoveryPolicy(BaseModel):
         """
         return self.download_requested or self.mode.allows_download
 
-    def is_unsatisfied_by(self, result: object | None) -> bool:
+    def is_unsatisfied_by(self, result: DiscoveredWheel | None) -> bool:
         """Whether the outcome fails what this policy demanded.
 
         Only REQUIRED can be unsatisfied — every other mode treats a
@@ -96,7 +104,7 @@ class WheelDiscoveryPolicy(BaseModel):
         return result is None or not getattr(result, "wheel_path", None)
 
     @staticmethod
-    def failure_reason(result: object | None) -> str:
+    def failure_reason(result: DiscoveredWheel | None) -> str:
         """Why discovery did not produce a wheel.
 
         Args:

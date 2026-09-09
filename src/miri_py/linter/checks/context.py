@@ -17,6 +17,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
 
+from ...constants.mappings import FilesByName
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
     EXAMPLES_DIR_NAME,
@@ -168,7 +169,7 @@ class WheelContext:
         return paths
 
     @cached_property
-    def agent_metadata_files(self) -> dict[str, str]:
+    def agent_metadata_files(self) -> FilesByName:
         """agent-metadata/ member paths keyed by basename (first found)."""
         files: dict[str, str] = {}
         for name in self.names:

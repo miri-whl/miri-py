@@ -13,6 +13,7 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 import ast
 import re
 from enum import Enum
+from typing import Final
 
 from ..core.types import CodeSection, ExampleMetadata
 from .docstring_models import (
@@ -25,6 +26,31 @@ from .docstring_models import (
     ParameterDoc,
     ParsedDocstring,
     ReturnDoc,
+)
+
+# The section headings a Google-style docstring can open. A fixed
+# vocabulary, so it is built once rather than rebuilt on every call,
+# and frozen so a reader knows nothing adds to it at runtime.
+SECTION_HEADERS: Final[frozenset[str]] = frozenset(
+    {
+        "args:",
+        "arguments:",
+        "parameters:",
+        "param:",
+        "params:",
+        "returns:",
+        "return:",
+        "yields:",
+        "yield:",
+        "raises:",
+        "raise:",
+        "note:",
+        "notes:",
+        "example:",
+        "examples:",
+        "see also:",
+        "references:",
+    }
 )
 
 
@@ -262,7 +288,7 @@ class DocstringParser:
             return result
 
         # Extract summary (first non-empty line)
-        summary_lines = []
+        summary_lines: list[str] = []
         desc_start = 0
 
         for i, line in enumerate(lines):
@@ -322,33 +348,13 @@ class DocstringParser:
         """Parse Google style sections from docstring lines."""
         sections = {}
         current_section = "description"
-        current_content = []
-
-        section_headers = {
-            "args:",
-            "arguments:",
-            "parameters:",
-            "param:",
-            "params:",
-            "returns:",
-            "return:",
-            "yields:",
-            "yield:",
-            "raises:",
-            "raise:",
-            "note:",
-            "notes:",
-            "example:",
-            "examples:",
-            "see also:",
-            "references:",
-        }
+        current_content: list[str] = []
 
         for line in lines:
             line_lower = line.strip().lower()
 
             # Check if this line is a section header
-            if line_lower in section_headers and line.strip().endswith(":"):
+            if line_lower in SECTION_HEADERS and line.strip().endswith(":"):
                 # Save previous section
                 if current_content:
                     sections[current_section] = "\n".join(current_content).strip()
@@ -372,7 +378,7 @@ class DocstringParser:
         # Pattern: param_name (type): description
         # Also supports: param_name: description
         param_lines = []
-        current_param = []
+        current_param: list[str] = []
 
         for line in params_text.split("\n"):
             stripped = line.strip()
@@ -476,7 +482,7 @@ class DocstringParser:
 
         # Extract summary and description
         lines = docstring.split("\n")
-        summary_lines = []
+        summary_lines: list[str] = []
         desc_lines = []
 
         in_description = True
@@ -616,7 +622,7 @@ class DocstringParser:
 
         # Find doctest patterns (>>> ...)
         lines = docstring.split("\n")
-        current_test = []
+        current_test: list[str] = []
         in_test = False
 
         for line in lines:

@@ -7,6 +7,7 @@ and allows for custom method registration.
 
 from pydantic import JsonValue
 
+from ...constants.mappings import Descriptions
 from .base import ScoringConfig, ScoringMethod
 from .methods import (
     ExponentialDecaySystem,
@@ -41,7 +42,7 @@ class ScoringFactory:
         cls._methods[name] = method_class
 
     @classmethod
-    def get_available_methods(cls) -> dict[str, str]:
+    def get_available_methods(cls) -> Descriptions:
         """Get list of available scoring methods.
 
         Returns:

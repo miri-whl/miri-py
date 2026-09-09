@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
 
@@ -91,19 +92,17 @@ class SecurityAnalyzer(BaseAnalyzer):
     def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze."""
         python_files = []
-        exclude_dirs = {
-            "__pycache__",
-            ".git",
-            ".tox",
-            ".pytest_cache",
-            "build",
-            "dist",
-            ".eggs",
-        }
+        # Which directories hold no source is the vocabulary's to say.
+        # This was a hand-written set missing `.venv` and `.mypy_cache`,
+        # so bandit ran over every installed dependency in a virtualenv.
+        exclude_dirs = ProjectDirectory.names_holding_no_source()
 
         for py_file in package_path.rglob("*.py"):
-            if not any(excluded in py_file.parts for excluded in exclude_dirs):
-                python_files.append(py_file)
+            if any(excluded in py_file.parts for excluded in exclude_dirs):
+                continue
+            if any(part.endswith(EGG_INFO_SUFFIX) for part in py_file.parts):
+                continue
+            python_files.append(py_file)
 
         return python_files
 
@@ -264,25 +263,21 @@ class DocumentationAnalyzer(BaseAnalyzer):
     def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze."""
         python_files = []
-        exclude_dirs = {
-            "__pycache__",
-            ".git",
-            ".tox",
-            ".pytest_cache",
-            "build",
-            "dist",
-            ".eggs",
-            "tests",
+        # `test`/`tests` are added here rather than to the shared
+        # grouping because other scanners do read them.
+        exclude_dirs = ProjectDirectory.names_holding_no_source() | {
+            ProjectDirectory.TESTS.value,
             "test",
         }
 
         for py_file in package_path.rglob("*.py"):
-            if not any(excluded in py_file.parts for excluded in exclude_dirs):
-                if not (
-                    py_file.name.startswith("test_")
-                    or py_file.name.endswith("_test.py")
-                ):
-                    python_files.append(py_file)
+            if any(excluded in py_file.parts for excluded in exclude_dirs):
+                continue
+            if any(part.endswith(EGG_INFO_SUFFIX) for part in py_file.parts):
+                continue
+            if py_file.name.startswith("test_") or py_file.name.endswith("_test.py"):
+                continue
+            python_files.append(py_file)
 
         return python_files
 

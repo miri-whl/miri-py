@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 
+from pydantic import JsonValue
+
 from ..constants import (
     ADVISORY_SOURCE_TYPES,
     ADVISORY_TYPE_PUBLIC_OSV,
@@ -242,7 +244,7 @@ def check_sbom_presence(
     )
 
 
-def _collect_purls(node: object) -> list[str]:
+def _collect_purls(node: JsonValue) -> list[str]:
     """Recursively collect values of 'purl' keys from a parsed document.
 
     Args:

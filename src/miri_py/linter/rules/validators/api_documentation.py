@@ -210,7 +210,7 @@ class ApiDocumentationValidator:
         return issues
 
 
-def _node_kind(node: object) -> str:
+def _node_kind(node: ast.AST) -> str:
     """What to call an AST node in a message meant for a person.
 
     `type(node).__name__.lower()` yields "functiondef" and

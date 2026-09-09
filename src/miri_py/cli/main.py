@@ -5,9 +5,11 @@ consolidating all MIRI tools under a single, intuitive command structure.
 """
 
 import sys
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import click
+from pydantic import JsonValue
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -22,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 class MIRIContext:
     """MIRI CLI context object for sharing state between commands."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize MIRI context."""
         self.console = Console()
         self.verbose = False
@@ -273,16 +275,27 @@ def register_commands() -> None:
 register_commands()
 
 
+# What a click command hands back to the result callback. Ten commands
+# return a bool success flag, seven return None, and `analyze-code`
+# returns its report document. Only the first two carry an exit
+# signal, which is what the callback below reads; the rest mean there
+# is no code to apply.
+CommandResult: TypeAlias = bool | int | None | Mapping[str, JsonValue]
+
+
 # Error handling
 @miri.result_callback()
 @click.pass_context
-def handle_result(ctx: click.Context, result: Any, **kwargs) -> None:
+def handle_result(
+    ctx: click.Context, result: CommandResult, **kwargs: JsonValue
+) -> None:
     """Handle command results and provide consistent error reporting.
 
     Args:
         ctx: The click context carrying the shared MIRIContext.
-        result: The invoked command's return value (bool success flag or
-            int exit code; anything else is treated as success).
+        result: The invoked command's return value. A bool is a
+            success flag and an int an exit code; None and a report
+            document both mean there is no code to apply.
         **kwargs: The group-level options click forwards (unused).
     """
     miri_ctx = ctx.obj

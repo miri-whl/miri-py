@@ -15,6 +15,7 @@ from ..analyzers import (
     StyleAnalyzer,
     TypeAnalyzer,
 )
+from ..analyzers.base import AnalysisResult
 from ..constants.metrics import AnalyzerMetric
 from ..models.results import CodeQualityMetrics, PackageInfo, QualityAssessmentResult
 from .base import BaseValidator
@@ -131,7 +132,7 @@ class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
         return result
 
 
-def _read_metric(result: object, metric: AnalyzerMetric) -> float:
+def _read_metric(result: AnalysisResult | None, metric: AnalyzerMetric) -> float:
     """One analyzer metric, or zero when the analyzer produced nothing.
 
     The gate was written out five times — `if x.success and x.metrics:`

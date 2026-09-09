@@ -324,7 +324,7 @@ class RuleExecution:
         logger.info(f"Integrating {len(rule_issues)} rule issues into layer results")
 
         # Group issues by category
-        issues_by_category = {}
+        issues_by_category: dict[str, list[ValidationIssue]] = {}
         for issue in rule_issues:
             category = (
                 issue.category

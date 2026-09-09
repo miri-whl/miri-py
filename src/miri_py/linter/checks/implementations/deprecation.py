@@ -7,6 +7,7 @@ and are not implemented here.
 from __future__ import annotations
 
 from packaging.version import InvalidVersion, Version
+from pydantic import JsonValue
 
 from ..constants import (
     FIELD_API_INDEX,
@@ -183,7 +184,7 @@ def _manifest_names(context: WheelContext) -> set:
     document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
     names: set = set()
 
-    def collect(node: object) -> None:
+    def collect(node: JsonValue) -> None:
         """Gather keys and name values recursively."""
         if isinstance(node, dict):
             for key, value in node.items():

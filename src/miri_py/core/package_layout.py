@@ -21,6 +21,7 @@ the package called N".
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
@@ -34,7 +35,7 @@ NON_PACKAGE_DIRECTORIES: Final[frozenset[str]] = (
 )
 
 
-def _importable(candidates: object) -> list[Path]:
+def _importable(candidates: Iterable[Path]) -> list[Path]:
     """The directories among `candidates` that are real packages.
 
     The `__init__.py` requirement is the whole fix: without it,

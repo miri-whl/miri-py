@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
 from ..builders.patterns_builder import PatternsBuilder
+from ..constants.mappings import DocumentsWritten
 from ..constants.metadata import (
     AGENT_METADATA_DIR,
     DIST_INFO_SUFFIX,
@@ -244,7 +245,7 @@ class MetadataGenerator(DocumentGeneration):
         from_tests: bool = False,
         include_api_graph: bool = False,
         include_complexity: bool = True,
-    ) -> dict[str, bool]:
+    ) -> DocumentsWritten:
         """Generate all metadata files.
 
         Executes the plan from :meth:`plan_metadata` and nothing else, so

@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...constants.mappings import SeverityTally
 from .models import CheckDefinition, Severity
 
 
@@ -224,7 +225,7 @@ class CheckOutcome(BaseModel):
         """
         return [violation.detail() for violation in self.violations]
 
-    def severity_counts(self) -> dict[str, int]:
+    def severity_counts(self) -> SeverityTally:
         """This outcome's violations, counted by severity name.
 
         The caller was walking `violations` and reading

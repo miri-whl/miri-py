@@ -304,7 +304,7 @@ class ExampleExtractor:
         Returns:
             List of extracted test patterns
         """
-        patterns = []
+        patterns: list[ExamplePattern] = []
 
         for test_file in tests_dir.rglob("test_*.py"):
             try:
@@ -449,7 +449,7 @@ class ExampleExtractor:
             content = test_file.read_text(encoding="utf-8")
             tree = ast.parse(content)
 
-            patterns = []
+            patterns: list[ExamplePattern] = []
 
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
@@ -537,7 +537,7 @@ class ExampleExtractor:
         examples = []
         lines = content.split("\n")
 
-        current_example = []
+        current_example: list[str] = []
         in_example = False
         example_title = ""
 
@@ -766,10 +766,10 @@ class ExampleExtractor:
         Returns:
             List of structured usage patterns for MIRI Standard
         """
-        patterns = []
+        patterns: list[ExamplePattern] = []
 
         # Group examples by use case and complexity
-        grouped_examples = {}
+        grouped_examples: dict[tuple[str, str], list[ExampleMetadata]] = {}
         for example in examples:
             key = (example["use_case"], example["complexity"])
             if key not in grouped_examples:

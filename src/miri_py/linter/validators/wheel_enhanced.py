@@ -9,6 +9,7 @@ from ..constants.messages import (
     INFO_WHEEL_NOT_FOUND,
     INSTALLATION_DIST_INFO_MISSING,
 )
+from ..discovery_policy import ProvidedWheel
 from ..models.results import PackageInfo, StandardWHLResult
 from ..wheel_discovery import WheelDiscoveryEngine, WheelDiscoveryResult
 from ..wheel_path import names_a_wheel
@@ -84,7 +85,9 @@ class EnhancedWheelValidator(StandardWHLValidator):
 
                 # Enhance the result with discovery information
                 wheel_validation_result.wheel_source = wheel_discovery_result.source
-                wheel_validation_result.wheel_discovery_result = wheel_discovery_result
+                wheel_validation_result.wheel_discovery_result = (
+                    wheel_discovery_result.summary()
+                )
 
                 return wheel_validation_result, wheel_discovery_result
             else:
@@ -95,7 +98,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
 
         # Add discovery information to the result
         if wheel_discovery_result:
-            validation_result.wheel_discovery_result = wheel_discovery_result
+            validation_result.wheel_discovery_result = wheel_discovery_result.summary()
 
             # Add RED FLAG warnings to the result
             if wheel_discovery_result.dist_info_missing:
@@ -104,7 +107,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
         return validation_result, wheel_discovery_result
 
     def cleanup_discovered_wheel(
-        self, wheel_discovery_result: WheelDiscoveryResult | None
+        self, wheel_discovery_result: WheelDiscoveryResult | ProvidedWheel | None
     ) -> bool:
         """Clean up a discovered wheel if needed.
 
@@ -114,7 +117,13 @@ class EnhancedWheelValidator(StandardWHLValidator):
         Returns:
             True if cleanup was successful or not needed
         """
-        if wheel_discovery_result is None:
+        if wheel_discovery_result is None or not wheel_discovery_result.cleanup_needed:
+            return True
+
+        if not isinstance(wheel_discovery_result, WheelDiscoveryResult):
+            # A caller-supplied wheel is the caller's file. Removing it
+            # would delete something this process did not create, and
+            # `ProvidedWheel` never asks for cleanup anyway.
             return True
 
         return self.wheel_discovery.cleanup_wheel(wheel_discovery_result)

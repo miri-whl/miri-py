@@ -76,7 +76,7 @@ class DistInfoFileChecks:
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Check REQUESTED file if present."""
-        issues = []
+        issues: list[ValidationIssue] = []
         # Implementation would check REQUESTED file format if present
         return issues
 
@@ -91,7 +91,7 @@ class DistInfoFileChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        issues = []
+        issues: list[ValidationIssue] = []
 
         try:
             with zipfile.ZipFile(wheel_path, "r") as wheel_zip:

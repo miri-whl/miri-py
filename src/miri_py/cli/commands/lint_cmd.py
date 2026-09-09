@@ -11,7 +11,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...linter.main import MIRILinter
-from ...linter.models.results import LinterReport
+from ...linter.models.results import LinterReport, ValidationResult
 from ...linter.wheel_path import names_a_wheel
 from ..main import MIRIContext
 from ..output import (
@@ -352,7 +352,7 @@ def display_rich_results(
 
     # Helper function to extract issues with metadata
     def extract_issues(
-        layer_result: object, layer_name: str
+        layer_result: ValidationResult, layer_name: str
     ) -> tuple[list[dict], list[dict]]:
         """Collect a layer's errors and warnings as display rows.
 

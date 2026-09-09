@@ -141,7 +141,7 @@ class RuleSchemaValidator:
         Returns:
             Dictionary mapping file paths to (is_valid, errors) tuples
         """
-        results = {}
+        results: dict[str, tuple[bool, list[str]]] = {}
 
         if not rules_dir.exists():
             self.logger.warning(f"Rules directory not found: {rules_dir}")

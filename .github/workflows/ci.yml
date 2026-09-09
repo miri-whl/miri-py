@@ -90,7 +90,8 @@ jobs:
       # reported every optional field as a missing argument.
       #
       # A ceiling, not a floor. It only moves down, and a PR that adds a
-      # type error has to say so by editing this line.
+      # type error has to say so by editing this line. 392 when mypy was
+      # switched off in pre-commit, 378 when it was switched back on.
       - name: Types — mypy at or below its pinned ceiling
         run: |
           set +e
@@ -99,7 +100,7 @@ jobs:
           poetry run python - <<'EOF'
           import re
 
-          CEILING = 163
+          CEILING = 90
 
           with open("mypy.txt", encoding="utf-8") as handle:
               output = handle.read()
@@ -125,6 +126,15 @@ jobs:
       #
       # Pinned counts, not thresholds. A number that only has to stay
       # above a floor lets coverage erode one check at a time.
+      # `Any` and `object` in an annotation are not type errors — mypy
+      # accepts both — so the ceiling above never touches them and they
+      # accumulate while the type checker reports success. This is their
+      # own measurement. `JsonValue` is not counted: it is a real
+      # recursive union that says what a subprocess result or a written
+      # document actually is.
+      - name: Untyped annotations — at or below their pinned ceiling
+        run: poetry run python scripts/untyped_audit.py --ceiling 238
+
       - name: Conformance map — every family at its pinned coverage
         run: |
           poetry run python scripts/conformance_map.py --json > conformance.json

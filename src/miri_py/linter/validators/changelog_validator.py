@@ -13,6 +13,7 @@ from typing import Final
 
 from pydantic import BaseModel, Field
 
+from ...constants.mappings import ToolPresence
 from ...core.models import AppConfig
 from ..models.results import LinterReport, PackageInfo, ValidationResult
 from .base import BaseValidator
@@ -165,7 +166,7 @@ class ChangelogDetector:
         Returns:
             List of detected changelog files
         """
-        changelog_files = []
+        changelog_files: list[ChangelogFile] = []
 
         if not package_path.is_dir():
             return changelog_files
@@ -653,7 +654,7 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
 
         return result
 
-    def _detect_changelog_tools(self, package_path: Path) -> dict[str, bool]:
+    def _detect_changelog_tools(self, package_path: Path) -> ToolPresence:
         """Detect changelog management tools in the project.
 
         Args:

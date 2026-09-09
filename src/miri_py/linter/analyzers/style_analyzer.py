@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ..constants.metrics import AnalyzerMetric
 from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
@@ -161,21 +162,17 @@ class StyleAnalyzer(BaseAnalyzer):
         """
         python_files = []
 
-        # Find all .py files, excluding common non-source directories
-        exclude_dirs = {
-            "__pycache__",
-            ".git",
-            ".tox",
-            ".pytest_cache",
-            "build",
-            "dist",
-            ".eggs",
-            "*.egg-info",
-        }
+        # The shared vocabulary, which this set was missing `.venv` and
+        # `.mypy_cache` from. `*.egg-info` was listed as if it were a
+        # directory name, but it is a suffix — `demo.egg-info` never
+        # equals the literal `*.egg-info`, so that entry excluded
+        # nothing. Matched as a suffix here.
+        exclude_dirs = ProjectDirectory.names_holding_no_source()
 
         for py_file in package_path.rglob("*.py"):
-            # Skip files in excluded directories
             if any(excluded in py_file.parts for excluded in exclude_dirs):
+                continue
+            if any(part.endswith(EGG_INFO_SUFFIX) for part in py_file.parts):
                 continue
             python_files.append(py_file)
 

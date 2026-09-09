@@ -13,6 +13,7 @@ from .constants.messages import (
     INFO_WHEEL_FOUND_CACHE,
     INFO_WHEEL_NOT_FOUND,
 )
+from .discovery_policy import WheelDiscoverySummary
 
 
 @dataclass
@@ -27,6 +28,25 @@ class WheelDiscoveryResult:
     cleanup_needed: bool = False
     dist_info_missing: bool = False  # RED FLAG: No .dist-info found
     dist_info_path: Path | None = None
+
+    def summary(self) -> WheelDiscoverySummary:
+        """The subset the standard result carries for reporting.
+
+        `ProvidedWheel` already produced one of these. Both records were
+        assigned to the same field while it was typed as a loose dict, so
+        it held two different shapes depending on which path ran.
+
+        Returns:
+            The reporting summary.
+        """
+        return WheelDiscoverySummary(
+            wheel_path=str(self.wheel_path or ""),
+            source=self.source or "",
+            package_name=self.package_name or "",
+            package_version=self.package_version or "",
+            dist_info_missing=bool(self.dist_info_missing),
+            dist_info_path=str(self.dist_info_path or ""),
+        )
 
 
 class WheelDiscoveryEngine:

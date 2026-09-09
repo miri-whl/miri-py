@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from ..models.results import LinterReport
+from ..models.results import ExternalToolsResult, LinterReport, StandardWHLResult
 from .violation_analyzer import ViolationAnalyzer, ViolationBreakdown
 
 
@@ -399,7 +399,9 @@ class EnhancedConsoleReporter:
 
         self.console.print(f"\n[{style}]{status_text}[/{style}]")
 
-    def _render_integration_results(self, layer_result) -> list[str]:
+    def _render_integration_results(
+        self, layer_result: ExternalToolsResult
+    ) -> list[str]:
         """Render integration tool results for Standard WHL layer.
 
         Args:
@@ -408,7 +410,7 @@ class EnhancedConsoleReporter:
         Returns:
             List of formatted strings with integration results
         """
-        content_lines = []
+        content_lines: list[str] = []
 
         # Integration tools to check
         integrations = [
@@ -514,7 +516,9 @@ class EnhancedConsoleReporter:
 
         return content_lines
 
-    def _render_wheel_discovery_results(self, layer_result) -> list[str]:
+    def _render_wheel_discovery_results(
+        self, layer_result: StandardWHLResult
+    ) -> list[str]:
         """Render wheel discovery results for Standard WHL layer.
 
         Args:
@@ -523,7 +527,7 @@ class EnhancedConsoleReporter:
         Returns:
             List of formatted strings with wheel discovery results
         """
-        content_lines = []
+        content_lines: list[str] = []
 
         if not hasattr(layer_result, "wheel_discovery_result"):
             return content_lines

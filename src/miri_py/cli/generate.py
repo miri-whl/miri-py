@@ -11,7 +11,7 @@ from rich.panel import Panel
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from ..core.generator import MetadataGenerator
+from ..core.generator import MetadataGenerator, PlannedDocument
 
 console = Console()
 
@@ -224,7 +224,7 @@ def _generate_all_metadata(
         return 1
 
 
-def _show_results(plan, results: dict[str, bool]) -> None:
+def _show_results(plan: tuple[PlannedDocument, ...], results: dict[str, bool]) -> None:
     """Render what the run did, item by item.
 
     Args:
