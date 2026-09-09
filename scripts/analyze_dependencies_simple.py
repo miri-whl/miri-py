@@ -10,7 +10,7 @@ import importlib.util
 import json
 import site
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 
 def get_package_location(package_name: str) -> Path | None:
@@ -41,7 +41,7 @@ def get_package_location(package_name: str) -> Path | None:
     return None
 
 
-def analyze_package_directly(package_path: Path) -> Dict[str, Any]:
+def analyze_package_directly(package_path: Path) -> dict[str, Any]:
     """Analyze package directly using our linter components."""
     try:
         # Import our linter

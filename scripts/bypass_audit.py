@@ -31,11 +31,10 @@ import ast
 import collections
 import pathlib
 import sys
-from typing import Final
+from collections.abc import Iterator
+from typing import Final, NamedTuple
 
 from _ast_walk import Method, methods, shape, size
-from collections.abc import Iterator
-from typing import NamedTuple
 
 # Below this an expression is too small to be distinctive: `self.x`,
 # `len(self.y)` and the like collide everywhere and mean nothing.

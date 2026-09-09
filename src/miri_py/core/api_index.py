@@ -13,6 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..parsers.analysis.nodes import AnalyzedParameter
+
 
 class ApiComponentType(StrEnum):
     """The sdk-manifest schema's closed set of API component types."""
@@ -31,21 +33,11 @@ class ComplexityLevel(StrEnum):
     ADVANCED = "advanced"
 
 
-class ApiParameter(BaseModel):
-    """One analyzed function/method parameter.
-
-    Extra keys from the AST analyzer are preserved for the JSON output.
-    The default value is an AST value description whose `value` may be any
-    JSON scalar, so it stays loosely typed by nature.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    name: str = Field(default="")
-    type_annotation: str | None = Field(default=None)
-    kind: str = Field(default="")
-    position: int = Field(default=0, ge=0)
-    default: dict[str, Any] | None = Field(default=None)
+# `ApiParameter` and the parser's `AnalyzedParameter` declared the same
+# five fields with the same defaults — one model written twice, on either
+# side of the boundary, free to drift apart. It is the parser's shape, so
+# it is named there and used here.
+ApiParameter = AnalyzedParameter
 
 
 class ApiMethodEntry(BaseModel):

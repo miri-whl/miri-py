@@ -919,4 +919,7 @@ class ExternalToolsResult(ValidationResult):
         return self.tools_passed
 
 
-# NOTE: LinterReport.model_rebuild() is called in main.py after all imports
+# NOTE: LinterReport.model_rebuild() runs at the bottom of
+# validators/changelog_validator.py — the module that defines
+# ChangelogValidationResult, and so the only one whose namespace can
+# resolve the forward reference below.

@@ -31,6 +31,7 @@ from ...linter.checks.findings import CheckOutcome
 from ...linter.checks.report import build_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.scoring import section_tier
+from ...linter.wheel_filename import WheelFilename
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -65,9 +66,13 @@ def _artifact_identity(wheel_path: Path) -> tuple:
         filename's distribution and version segments.
     """
     context = WheelContext(wheel_path)
-    parts = wheel_path.stem.split("-")
-    fallback_name = parts[0] if parts else wheel_path.stem
-    fallback_version = parts[1] if len(parts) > 1 else "unknown"
+    # Fall back to the filename only when the wheel does not declare its
+    # own identity. A name that is not a PEP 427 wheel name yields no
+    # fallback rather than a guess: reading component one as a version
+    # is how an interpreter tag became a version elsewhere.
+    filename = WheelFilename.of(wheel_path)
+    fallback_name = filename.distribution if filename else wheel_path.stem
+    fallback_version = filename.version if filename else "unknown"
     return (
         context.declared_name or fallback_name,
         context.declared_version or fallback_version,

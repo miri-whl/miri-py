@@ -17,8 +17,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ....wheel_filename import WheelFilename
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
 from ..identity import CheckIdentity
+from .archive import WheelArchive
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +200,18 @@ class StructureChecks:
     def _check_dist_info_naming(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check .dist-info directory naming convention."""
+        """Check the .dist-info directory is named for the wheel.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One issue per misnamed directory. A filename that is not a
+            PEP 427 wheel name yields nothing: the expected directory
+            cannot be derived from it, and guessing from too few
+            components is what read an interpreter tag as a version.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-045",
@@ -206,44 +219,24 @@ class StructureChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.ERROR,
         )
-        issues = []
+        filename = WheelFilename.of(wheel_path)
+        if filename is None:
+            return []
 
-        try:
-            # Extract expected name from wheel filename
-            wheel_name = wheel_path.stem
-            parts = wheel_name.split("-")
-            if len(parts) >= 5:
-                distribution = parts[0]
-                version = parts[1]
-                expected_dist_info = f"{distribution}-{version}.dist-info/"
+        expected = filename.dist_info_directory()
+        archive = WheelArchive.read(wheel_path)
 
-                with zipfile.ZipFile(wheel_path, "r") as wheel_zip:
-                    file_list = wheel_zip.namelist()
-
-                    # Find actual .dist-info directories
-                    actual_dist_info_dirs = [
-                        f for f in file_list if f.endswith(".dist-info/")
-                    ]
-
-                    for actual_dist_info in actual_dist_info_dirs:
-                        if actual_dist_info != expected_dist_info:
-                            issues.append(
-                                identity.issue(
-                                    message=f"Dist-info directory '{actual_dist_info}' should be named '{expected_dist_info}'",
-                                    file_path=str(wheel_path),
-                                    line_number=None,
-                                    column_number=None,
-                                    context={
-                                        "actual": actual_dist_info,
-                                        "expected": expected_dist_info,
-                                    },
-                                )
-                            )
-
-        except zipfile.BadZipFile:
-            pass
-
-        return issues
+        return [
+            identity.issue(
+                message=(
+                    f"Dist-info directory '{actual}' should be named " f"'{expected}'"
+                ),
+                file_path=str(wheel_path),
+                context={"actual": actual, "expected": expected},
+            )
+            for actual in archive.dist_info_dirs()
+            if actual != expected
+        ]
 
     def _check_multiple_dist_info(
         self, wheel_path: Path, config: dict[str, Any]

@@ -1,0 +1,248 @@
+"""Reading a single AST node: its name, its type, its value.
+
+Five helpers that were methods on MiriASTParser and touched no parser
+state at all — `_get_name` and `_get_type_annotation` only recursed into
+each other. They are functions of a node, so they are functions here.
+
+That matters beyond tidiness: `definitions.py` reached for these on
+nearly every line, and while they were methods the only way to say so
+was to declare five `Any`-typed attributes as its contract with its
+host. Nothing about them was ever untyped — the `Any` existed purely to
+describe a coupling that did not need to exist.
+"""
+
+from __future__ import annotations
+
+import ast
+from enum import StrEnum
+from typing import Any, Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# What `type_annotation` reports when a node is not a form it can render.
+ANNOTATION_UNKNOWN: Final[str] = "Any"
+
+# The parser's output format.
+#
+# These dicts ARE the agent-metadata documents — they are handed to
+# `json.dumps` and written to disk, so their keys are a published
+# format rather than an internal structure. That is the boundary
+# exception the project's conventions allow for `dict[str, Any]`.
+#
+# It is spelled as an alias so the exception is auditable: a grep for
+# `Any` in this package should find only the places that named the
+# boundary on purpose. Anything reading a *slice* of one of these
+# models that slice instead — see `AnalyzedDefinition`.
+AnalysisDocument = dict[str, Any]
+
+Decorated = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+
+
+class ConstantValue(BaseModel):
+    """A literal: its Python type name and the value itself.
+
+    Attributes:
+        type: The value's Python type name, e.g. "int".
+        value: The literal, as it appears in the source.
+        literal: Always True — this is the literal case.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str = Field(default="")
+    value: str | int | float | bool | None = Field(default=None)
+    literal: Literal[True] = True
+
+
+class NameValue(BaseModel):
+    """A bare name referring to something defined elsewhere.
+
+    Attributes:
+        type: Always "Name".
+        name: The identifier.
+        literal: Always False — the value is not knowable statically.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["Name"] = "Name"
+    name: str = Field(default="")
+    literal: Literal[False] = False
+
+
+class SequenceValue(BaseModel):
+    """A list or dict display, described by its length.
+
+    Attributes:
+        type: "List" or "Dict".
+        length: How many elements or keys the display has.
+        literal: Always False — the elements are not resolved.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["List", "Dict"] = "List"
+    length: int = Field(default=0, ge=0)
+    literal: Literal[False] = False
+
+
+class OpaqueValue(BaseModel):
+    """An expression this analysis does not look inside.
+
+    Attributes:
+        type: The AST node's class name.
+        literal: Always False.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str = Field(default="")
+    literal: Literal[False] = False
+
+
+# Four shapes, each with exactly the fields its case carries. Modelled as
+# a union rather than one model with optional fields precisely so that
+# `model_dump()` emits the same keys the hand-built dicts did — a single
+# model would emit `name`, `length` and `value` on every branch and
+# change the metadata format.
+AnalyzedValue = ConstantValue | NameValue | SequenceValue | OpaqueValue
+
+
+def dotted_name(node: ast.AST) -> str:
+    """The dotted name an AST node refers to.
+
+    Call nodes resolve to their callee's dotted name, so a decorator
+    applied with arguments (e.g. ``@click.command("lint")``) reports as
+    ``click.command`` rather than the opaque node type.
+
+    Args:
+        node: The node to name.
+
+    Returns:
+        The dotted name, or the node's class name when it has none.
+    """
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return f"{dotted_name(node.value)}.{node.attr}"
+    if isinstance(node, ast.Call):
+        return dotted_name(node.func)
+    if isinstance(node, ast.Constant):
+        return str(node.value)
+    return str(node.__class__.__name__)
+
+
+def type_annotation(node: ast.AST) -> str:
+    """An annotation node rendered back to source-like text.
+
+    Args:
+        node: The annotation expression.
+
+    Returns:
+        The annotation as written, or ANNOTATION_UNKNOWN for a form this
+        does not render.
+    """
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return f"{dotted_name(node.value)}.{node.attr}"
+    if isinstance(node, ast.Subscript):
+        return f"{dotted_name(node.value)}[{dotted_name(node.slice)}]"
+    if isinstance(node, ast.Constant):
+        return str(node.value)
+    return ANNOTATION_UNKNOWN
+
+
+def has_decorator(node: Decorated, decorator_name: str) -> bool:
+    """Whether a definition carries a named decorator.
+
+    Args:
+        node: The decorated definition.
+        decorator_name: Dotted name to look for.
+
+    Returns:
+        True when the decorator is present.
+    """
+    return any(
+        dotted_name(decorator) == decorator_name for decorator in node.decorator_list
+    )
+
+
+def type_parameters(node: ast.ClassDef) -> list[str]:
+    """PEP 695 type parameters declared on a class.
+
+    Always empty. The original method said "this would need Python 3.12+
+    AST support" and returned `[]`; the interpreter here is 3.13 and
+    `ast.ClassDef.type_params` exists, so `class Box[T]` is readable and
+    is being reported as having no type parameters.
+
+    Left as-is on purpose: reading it is a behaviour change, and making
+    one inside a structural move is what stops a refactor being
+    verifiable. Filed in the findings note.
+
+    Args:
+        node: The class definition.
+
+    Returns:
+        An empty list.
+    """
+    return []
+
+
+def describe_value(node: ast.AST) -> AnalyzedValue:
+    """What an assigned value is, as far as static reading can tell.
+
+    Args:
+        node: The value expression.
+
+    Returns:
+        The matching value description.
+    """
+    if isinstance(node, ast.Constant):
+        return ConstantValue(type=type(node.value).__name__, value=node.value)
+    if isinstance(node, ast.Name):
+        return NameValue(name=node.id)
+    if isinstance(node, ast.List):
+        return SequenceValue(type="List", length=len(node.elts))
+    if isinstance(node, ast.Dict):
+        return SequenceValue(type="Dict", length=len(node.keys))
+    return OpaqueValue(type=type(node).__name__)
+
+
+class ParameterKind(StrEnum):
+    """Which position in a signature a parameter occupies.
+
+    The five forms `inspect.Parameter` distinguishes. The analysis used
+    to record only POSITIONAL, and labelled it so; that value is kept
+    unchanged so existing documents still read the same.
+    """
+
+    POSITIONAL_ONLY = "positional_only"
+    POSITIONAL = "positional"
+    VAR_POSITIONAL = "var_positional"
+    KEYWORD_ONLY = "keyword_only"
+    VAR_KEYWORD = "var_keyword"
+
+
+class AnalyzedParameter(BaseModel):
+    """One parameter of an analyzed callable.
+
+    `extra="allow"`: this is written into the SDK manifest, and unknown
+    keys from a future analysis must survive the round trip.
+
+    Attributes:
+        name: The parameter name as written.
+        type_annotation: Its annotation rendered to text, or None when
+            unannotated.
+        kind: Which signature position it occupies.
+        position: Index in the full signature, in declaration order.
+        default: What its default expression is, or None when required.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    name: str = Field(default="")
+    type_annotation: str | None = Field(default=None)
+    kind: ParameterKind = Field(default=ParameterKind.POSITIONAL)
+    position: int = Field(default=0, ge=0)
+    default: AnalyzedValue | None = Field(default=None)

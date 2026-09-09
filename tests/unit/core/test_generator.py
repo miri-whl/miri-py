@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from miri_py.core.generation import AnalyzedDefinition, read_package_info
 from miri_py.core.generator import MetadataGenerator
 
 
@@ -64,7 +65,7 @@ class TestMetadataGenerator:
         ]
 
         for test_file in test_files:
-            assert generator._should_skip_file(test_file)
+            assert generator.sources.is_non_source(test_file)
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     def test_should_skip_file_regular_files(self, mock_find_package, tmp_path):
@@ -82,26 +83,30 @@ class TestMetadataGenerator:
         ]
 
         for regular_file in regular_files:
-            assert not generator._should_skip_file(regular_file)
+            assert not generator.sources.is_non_source(regular_file)
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    @patch("miri_py.core.generator.MetadataGenerator._get_package_info")
-    def test_get_package_info(self, mock_get_info, mock_find_package, tmp_path):
-        """Test getting package information."""
-        mock_find_package.return_value = Path("/fake/package")
-        mock_get_info.return_value = {
-            "name": "test-package",
-            "version": "1.0.0",
-            "description": "Test package",
-        }
+    def test_get_package_info(self, tmp_path):
+        """Package identity comes from the project's own pyproject.
 
-        generator = MetadataGenerator(
-            project_path=Path("/test"), output_dir=tmp_path / "metadata"
+        This test used to patch the method it was testing and then assert
+        the double returned what it had been told — it passed whatever
+        the reader did. Now that reading identity is a function of two
+        paths rather than a method on the generator, it can be called
+        against a real project instead.
+        """
+        project = tmp_path / "demo"
+        (project / "demopkg").mkdir(parents=True)
+        (project / "demopkg" / "__init__.py").write_text("")
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "test-package"\nversion = "1.0.0"\n'
+            'description = "Test package"\n'
         )
-        result = generator._get_package_info()
 
-        assert result["name"] == "test-package"
-        assert result["version"] == "1.0.0"
+        result = read_package_info(project / "demopkg", project)
+
+        assert result.name == "test-package"
+        assert result.version == "1.0.0"
+        assert result.description == "Test package"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     def test_analyze_complexity_class(self, mock_find_package, tmp_path):
@@ -118,7 +123,9 @@ class TestMetadataGenerator:
             "methods": {f"method_{i}": {} for i in range(12)},  # 12 methods = advanced
         }
 
-        complexity = generator._analyze_complexity(class_info, ApiComponentType.CLASS)
+        complexity = generator.entries.complexity_of(
+            AnalyzedDefinition.of(class_info), ApiComponentType.CLASS
+        )
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
@@ -132,11 +139,20 @@ class TestMetadataGenerator:
 
         from miri_py.core.api_index import ApiComponentType
 
+        # Real parameter entries, not bare strings. The old signature
+        # took `dict[str, Any]`, so six strings passed for six
+        # parameters; `AnalyzedDefinition` types them and they no longer
+        # do. Six of them still means "advanced".
         func_info = {
-            "parameters": [f"param_{i}" for i in range(6)],  # 6 params = advanced
+            "parameters": [
+                {"name": f"param_{i}", "kind": "positional", "position": i}
+                for i in range(6)
+            ],
         }
 
-        complexity = generator._analyze_complexity(func_info, ApiComponentType.FUNCTION)
+        complexity = generator.entries.complexity_of(
+            AnalyzedDefinition.of(func_info), ApiComponentType.FUNCTION
+        )
         assert complexity == "advanced"
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")

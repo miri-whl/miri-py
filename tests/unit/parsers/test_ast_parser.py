@@ -86,9 +86,11 @@ class Greeter:
             assert func_info["name"] == "hello_world"
             assert func_info["return_type"] == "str"
             assert len(func_info["parameters"]) == 1
-            assert func_info["parameters"][0]["name"] == "name"
-            assert func_info["parameters"][0]["type_annotation"] == "str"
-            assert func_info["parameters"][0]["default"] is not None
+            # Parameters are AnalyzedParameter models now, not dicts.
+            parameter = func_info["parameters"][0]
+            assert parameter.name == "name"
+            assert parameter.type_annotation == "str"
+            assert parameter.default is not None
 
             # Check classes
             assert "Greeter" in analysis["classes"]
@@ -504,20 +506,20 @@ class TypedClass:
             func_info = analysis["functions"]["typed_function"]
             params = func_info["parameters"]
 
-            assert params[0]["name"] == "param1"
-            assert params[0]["type_annotation"] == "str"
+            assert params[0].name == "param1"
+            assert params[0].type_annotation == "str"
 
-            assert params[1]["name"] == "param2"
-            assert params[1]["type_annotation"] == "int"
-            assert params[1]["default"] is not None
+            assert params[1].name == "param2"
+            assert params[1].type_annotation == "int"
+            assert params[1].default is not None
 
-            assert params[2]["name"] == "param3"
-            assert params[2]["type_annotation"] == "Optional[str]"
+            assert params[2].name == "param3"
+            assert params[2].type_annotation == "Optional[str]"
 
-            assert params[3]["name"] == "param4"
+            assert params[3].name == "param4"
             # Type annotation parsing may be simplified
-            assert params[3]["type_annotation"] is not None
-            assert "List" in params[3]["type_annotation"]
+            assert params[3].type_annotation is not None
+            assert "List" in params[3].type_annotation
 
             # Check return type (may be simplified)
             return_type = func_info["return_type"]
@@ -563,7 +565,7 @@ class TestComplexityVisitor:
 
     def test_complexity_visitor_basic(self):
         """Test basic complexity calculation."""
-        from miri_py.parsers.ast_parser import ComplexityVisitor
+        from miri_py.parsers.analysis import ComplexityVisitor
 
         code = """
 def simple_function():
@@ -581,7 +583,7 @@ def simple_function():
 
     def test_complexity_visitor_control_flow(self):
         """Test complexity calculation with control flow."""
-        from miri_py.parsers.ast_parser import ComplexityVisitor
+        from miri_py.parsers.analysis import ComplexityVisitor
 
         code = """
 def complex_function(x):

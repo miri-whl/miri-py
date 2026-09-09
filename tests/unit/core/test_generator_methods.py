@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
+from miri_py.core.generation import read_package_info
 from miri_py.core.generator import MetadataGenerator
 
 
@@ -283,12 +284,17 @@ description = "A test package"
             # no longer intercepts it; the double targets the helper every
             # write goes through instead.
             with (
+                # Patched in `generation.documents`, where the writers
+                # are looked up -- NOT in `generation.atomic`, where
+                # they are defined. `documents` binds these names at
+                # import; patching the defining module leaves that
+                # binding alone and the double never takes effect.
                 patch(
-                    "miri_py.core.generator.atomic_write_text",
+                    "miri_py.core.generation.documents.atomic_write_text",
                     side_effect=PermissionError("Access denied"),
                 ),
                 patch(
-                    "miri_py.core.generator.atomic_write_json",
+                    "miri_py.core.generation.documents.atomic_write_json",
                     side_effect=PermissionError("Access denied"),
                 ),
             ):
@@ -387,7 +393,8 @@ class TestPackageInfoAcrossPyprojectDialects:
             tmp_path,
             '[project]\nname = "demopkg"\nversion = "2.5.1"\n',
         )
-        info = MetadataGenerator(project_path=project)._get_package_info()
+        generator = MetadataGenerator(project_path=project)
+        info = read_package_info(generator.package_dir, generator.project_path)
         assert info.name == "demopkg"
         assert info.version == "2.5.1"
 
@@ -401,7 +408,8 @@ class TestPackageInfoAcrossPyprojectDialects:
             tmp_path,
             '[tool.poetry]\nname = "demopkg"\nversion = "0.10.7"\n',
         )
-        info = MetadataGenerator(project_path=project)._get_package_info()
+        generator = MetadataGenerator(project_path=project)
+        info = read_package_info(generator.package_dir, generator.project_path)
         assert info.name == "demopkg"
         assert info.version == "0.10.7"
 
@@ -412,5 +420,6 @@ class TestPackageInfoAcrossPyprojectDialects:
             '[project]\nname = "demopkg"\nversion = "3.0.0"\n\n'
             '[tool.poetry]\nname = "other"\nversion = "1.0.0"\n',
         )
-        info = MetadataGenerator(project_path=project)._get_package_info()
+        generator = MetadataGenerator(project_path=project)
+        info = read_package_info(generator.package_dir, generator.project_path)
         assert info.version == "3.0.0"

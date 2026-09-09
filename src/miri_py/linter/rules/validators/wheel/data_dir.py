@@ -17,10 +17,11 @@ import logging
 from pathlib import Path
 from typing import Any, Final
 
+from ....wheel_filename import WheelFilename
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
 from ..identity import CheckIdentity
 from .archive import WheelArchive
-from .data_tree import DATA_MARKER, VALID_SUBDIRECTORIES
+from .data_tree import VALID_SUBDIRECTORIES
 
 logger = logging.getLogger(__name__)
 
@@ -241,12 +242,11 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.ERROR,
         )
-        # {distribution}-{version}(-{build})?-{python}-{abi}-{platform}
-        parts = wheel_path.stem.split("-")
-        if len(parts) < WHEEL_NAME_PARTS:
+        filename = WheelFilename.of(wheel_path)
+        if filename is None:
             return []
 
-        expected = f"{parts[0]}-{parts[1]}{DATA_MARKER}"
+        expected = filename.data_directory()
         data = WheelArchive.read(wheel_path).data_tree()
 
         return [

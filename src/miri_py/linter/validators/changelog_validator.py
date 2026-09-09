@@ -14,7 +14,7 @@ from typing import Final
 from pydantic import BaseModel, Field
 
 from ...core.models import AppConfig
-from ..models.results import PackageInfo, ValidationResult
+from ..models.results import LinterReport, PackageInfo, ValidationResult
 from .base import BaseValidator
 
 # The score a changelog must reach to be considered valid. Was a bare
@@ -696,3 +696,14 @@ class ChangelogValidator(BaseValidator):
                 pass
 
         return tools
+
+
+# LinterReport declares `changelog_result: "ChangelogValidationResult"` as a
+# forward reference, because importing this module from results.py would be
+# circular. The rebuild belongs here, in the module that *defines* the missing
+# name: model_rebuild() resolves forward references against the calling
+# module's globals, so wherever it runs must have the name in scope. It used to
+# run in linter/main.py, which worked only as long as main.py happened to
+# import ChangelogValidationResult for something else — moving that method out
+# let the import go, and the model stopped building.
+LinterReport.model_rebuild()

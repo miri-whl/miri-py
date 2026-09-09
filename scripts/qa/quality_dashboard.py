@@ -10,7 +10,6 @@ import argparse
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict
 
 try:
     from rich import box
@@ -38,7 +37,7 @@ def run_cmd(cmd: str, capture_output: bool = True) -> subprocess.CompletedProces
         return subprocess.CompletedProcess(cmd, 1, "", str(e))
 
 
-def check_poetry_config() -> Dict[str, any]:
+def check_poetry_config() -> dict[str, any]:
     """Check Poetry configuration."""
     result = run_cmd("poetry check")
     return {
@@ -48,7 +47,7 @@ def check_poetry_config() -> Dict[str, any]:
     }
 
 
-def check_black_formatting(target_dir: str) -> Dict[str, any]:
+def check_black_formatting(target_dir: str) -> dict[str, any]:
     """Check Black code formatting."""
     result = run_cmd(f"poetry run black --check --quiet {target_dir}")
     return {
@@ -62,7 +61,7 @@ def check_black_formatting(target_dir: str) -> Dict[str, any]:
     }
 
 
-def check_isort_imports(target_dir: str) -> Dict[str, any]:
+def check_isort_imports(target_dir: str) -> dict[str, any]:
     """Check import sorting with isort."""
     result = run_cmd(f"poetry run isort --check-only --quiet {target_dir}")
     return {
@@ -76,7 +75,7 @@ def check_isort_imports(target_dir: str) -> Dict[str, any]:
     }
 
 
-def check_ruff_linting(target_dir: str) -> Dict[str, any]:
+def check_ruff_linting(target_dir: str) -> dict[str, any]:
     """Check Ruff linting."""
     # Get statistics
     stats_result = run_cmd(f"poetry run ruff check {target_dir} --statistics")
@@ -99,7 +98,7 @@ def check_ruff_linting(target_dir: str) -> Dict[str, any]:
     }
 
 
-def check_mypy_typing(target_dir: str) -> Dict[str, any]:
+def check_mypy_typing(target_dir: str) -> dict[str, any]:
     """Check MyPy type checking."""
     result = run_cmd(f"poetry run mypy {target_dir}")
 
@@ -130,7 +129,7 @@ def check_mypy_typing(target_dir: str) -> Dict[str, any]:
     }
 
 
-def check_bandit_security(target_dir: str) -> Dict[str, any]:
+def check_bandit_security(target_dir: str) -> dict[str, any]:
     """Check Bandit security analysis."""
     result = run_cmd(
         f"poetry run bandit -r {target_dir} --severity-level medium --quiet"
@@ -155,7 +154,7 @@ def check_bandit_security(target_dir: str) -> Dict[str, any]:
     }
 
 
-def check_test_coverage() -> Dict[str, any]:
+def check_test_coverage() -> dict[str, any]:
     """Check test coverage."""
     result = run_cmd(
         "poetry run pytest --cov=src/miri_py --cov-report=term-missing --quiet"
@@ -182,7 +181,7 @@ def check_test_coverage() -> Dict[str, any]:
     }
 
 
-def create_quality_table(section_name: str, checks: Dict[str, Dict]) -> Table:
+def create_quality_table(section_name: str, checks: dict[str, dict]) -> Table:
     """Create a quality table for a specific section."""
     table = Table(title=f"{section_name} Quality Report", box=box.ROUNDED)
 
@@ -205,7 +204,7 @@ def create_quality_table(section_name: str, checks: Dict[str, Dict]) -> Table:
     return table
 
 
-def create_summary_panel(all_checks: Dict[str, Dict[str, Dict]]) -> Panel:
+def create_summary_panel(all_checks: dict[str, dict[str, dict]]) -> Panel:
     """Create a summary panel with overall statistics."""
     total_issues = 0
     total_checks = 0

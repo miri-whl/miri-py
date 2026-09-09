@@ -742,7 +742,9 @@ description = "Test extraction"
             patch.object(
                 linter_no_config.rule_registry, "register_rule"
             ) as mock_register,
-            patch("miri_py.linter.main.Path.exists", return_value=True),
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+            ),
         ):
             linter_no_config._load_built_in_rules()
 
@@ -753,8 +755,12 @@ description = "Test extraction"
     ):
         """Test built-in rules loading when directory doesn't exist."""
         with (
-            patch("miri_py.linter.main.Path.exists", return_value=False),
-            patch("miri_py.linter.main.logger.warning") as mock_warning,
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=False
+            ),
+            patch(
+                "miri_py.linter.linting.rule_execution.logger.warning"
+            ) as mock_warning,
         ):
             linter_no_config._load_built_in_rules()
 
@@ -768,8 +774,12 @@ description = "Test extraction"
                 "load_rules_from_directory",
                 side_effect=Exception("Test error"),
             ),
-            patch("miri_py.linter.main.Path.exists", return_value=True),
-            patch("miri_py.linter.main.logger.warning") as mock_warning,
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+            ),
+            patch(
+                "miri_py.linter.linting.rule_execution.logger.warning"
+            ) as mock_warning,
         ):
             linter_no_config._load_built_in_rules()
 

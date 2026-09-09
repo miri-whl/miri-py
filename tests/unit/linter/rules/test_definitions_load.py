@@ -142,3 +142,37 @@ def test_a_broken_definition_is_reported_not_swallowed(tmp_path, caplog) -> None
         "broken.json" in record.message and record.levelno >= logging.WARNING
         for record in caplog.records
     ), "a rule file that did not load was not reported at WARNING or above"
+
+
+@pytest.mark.unit
+def test_the_linter_finds_the_definitions_it_ships() -> None:
+    """The loader must reach the directory, not just parse it.
+
+    Every test above computes the definitions path from this file. That
+    proves the JSON is well-formed, and proves nothing about whether
+    MIRILinter can find it: `_load_built_in_rules` resolves
+    BUILTIN_RULES_DIR against its own module's location and, on a miss,
+    logs a warning and returns — leaving a linter with zero rules that
+    still scores packages and still reports success.
+
+    Moving that method into `linting/` put it one package deeper and did
+    exactly that. Nothing failed; the suite stayed green. This asserts
+    the count the loader actually ends up with.
+    """
+    from miri_py.core.models import AppConfig
+    from miri_py.linter.main import MIRILinter
+
+    loaded = MIRILinter(AppConfig()).rule_registry.get_enabled_rules()
+
+    assert loaded, (
+        "MIRILinter loaded no rules — it cannot find its own definitions "
+        "directory. Check BUILTIN_RULES_DIR against the module that "
+        "resolves it."
+    )
+    assert len(loaded) == len(
+        {
+            rule.code
+            for definition in _definition_files()
+            for rule in RuleSet.model_validate(json.loads(definition.read_text())).rules
+        }
+    ), "the linter loaded a different number of rules than are shipped"

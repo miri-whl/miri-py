@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
+from miri_py.core.generation import AnalyzedDefinition, read_package_info
 from miri_py.core.generator import MetadataGenerator
 from miri_py.core.validator import MiriValidator
 
@@ -139,7 +140,7 @@ enabled = true
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
-        result = generator._get_package_info()
+        result = read_package_info(generator.package_dir, generator.project_path)
 
         from miri_py.core.models import PackageInfo
 
@@ -153,11 +154,11 @@ enabled = true
         )
 
         # Test files that should be skipped
-        assert generator._should_skip_file(Path("__pycache__/file.pyc")) is True
-        assert generator._should_skip_file(Path(".git/config")) is True
+        assert generator.sources.is_non_source(Path("__pycache__/file.pyc")) is True
+        assert generator.sources.is_non_source(Path(".git/config")) is True
 
         # Test files that should not be skipped
-        assert generator._should_skip_file(Path("module.py")) is False
+        assert generator.sources.is_non_source(Path("module.py")) is False
 
     def test_generator_analyze_complexity_various(self, tmp_path):
         """Test generator _analyze_complexity with various inputs."""
@@ -169,7 +170,9 @@ enabled = true
 
         # Simple function
         simple = {"parameters": [], "returns": "str"}
-        result = generator._analyze_complexity(simple, ApiComponentType.FUNCTION)
+        result = generator.entries.complexity_of(
+            AnalyzedDefinition.of(simple), ApiComponentType.FUNCTION
+        )
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Complex function
@@ -177,7 +180,9 @@ enabled = true
             "parameters": [{"name": f"param{i}"} for i in range(5)],
             "returns": "Dict[str, List[Any]]",
         }
-        result = generator._analyze_complexity(complex_func, ApiComponentType.FUNCTION)
+        result = generator.entries.complexity_of(
+            AnalyzedDefinition.of(complex_func), ApiComponentType.FUNCTION
+        )
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_generator_generate_all_metadata_basic(self, tmp_path):
@@ -299,7 +304,7 @@ Repository = "https://github.com/example/package"
         generator = MetadataGenerator(
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
-        result = generator._get_package_info()
+        result = read_package_info(generator.package_dir, generator.project_path)
 
         from miri_py.core.models import PackageInfo
 
@@ -376,20 +381,20 @@ Repository = "https://github.com/example/package"
         )
 
         # Test files that should be skipped
-        assert generator._should_skip_file(Path("__pycache__/cache.pyc")) is True
-        assert generator._should_skip_file(Path(".git/config")) is True
-        assert generator._should_skip_file(Path(".pytest_cache/file")) is True
+        assert generator.sources.is_non_source(Path("__pycache__/cache.pyc")) is True
+        assert generator.sources.is_non_source(Path(".git/config")) is True
+        assert generator.sources.is_non_source(Path(".pytest_cache/file")) is True
         assert (
-            generator._should_skip_file(Path("build/output")) is False
+            generator.sources.is_non_source(Path("build/output")) is False
         )  # Not in skip patterns
         assert (
-            generator._should_skip_file(Path("dist/package.whl")) is False
+            generator.sources.is_non_source(Path("dist/package.whl")) is False
         )  # Not in skip patterns
 
         # Test files that should not be skipped
-        assert generator._should_skip_file(Path("src/module.py")) is False
-        assert generator._should_skip_file(Path("README.md")) is False
-        assert generator._should_skip_file(Path("pyproject.toml")) is False
+        assert generator.sources.is_non_source(Path("src/module.py")) is False
+        assert generator.sources.is_non_source(Path("README.md")) is False
+        assert generator.sources.is_non_source(Path("pyproject.toml")) is False
 
     def test_generator_analyze_complexity_edge_cases(self, tmp_path):
         """Test generator _analyze_complexity with edge cases."""
@@ -401,7 +406,9 @@ Repository = "https://github.com/example/package"
 
         # Empty function info
         empty = {}
-        result = generator._analyze_complexity(empty, ApiComponentType.FUNCTION)
+        result = generator.entries.complexity_of(
+            AnalyzedDefinition.of(empty), ApiComponentType.FUNCTION
+        )
         assert result in ["beginner", "intermediate", "advanced"]
 
         # Function with many parameters
@@ -409,7 +416,9 @@ Repository = "https://github.com/example/package"
             "parameters": [{"name": f"param{i}"} for i in range(10)],
             "returns": "ComplexType[Dict[str, List[Tuple[int, str]]]]",
         }
-        result = generator._analyze_complexity(many_params, ApiComponentType.FUNCTION)
+        result = generator.entries.complexity_of(
+            AnalyzedDefinition.of(many_params), ApiComponentType.FUNCTION
+        )
         assert result in ["beginner", "intermediate", "advanced"]
 
     def test_manifest_builder_comprehensive(self):
