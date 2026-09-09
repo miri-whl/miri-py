@@ -5,12 +5,14 @@ Provides detailed, categorized reporting of all violations with proper
 organization by PEP standards, categories, and severity levels.
 """
 
-from typing import Any
+from typing import Any, Final
 
+from pydantic import BaseModel, ConfigDict
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from ..integrations import ExternalToolResult
 from ..models.layers import ExternalToolsResult, StandardWHLResult
 from ..models.report import LinterReport
 from .console_display import (
@@ -408,109 +410,36 @@ class EnhancedConsoleReporter:
         Returns:
             List of formatted strings with integration results
         """
-        content_lines: list[str] = []
+        pairs = list(
+            zip(
+                INTEGRATION_TOOLS,
+                (
+                    layer_result.check_wheel_contents_result,
+                    layer_result.twine_check_result,
+                    layer_result.pydistcheck_result,
+                    layer_result.pyroma_result,
+                ),
+                strict=True,
+            )
+        )
+        reported = [(tool, result) for tool, result in pairs if result is not None]
+        missing = [tool for tool, result in pairs if result is None]
 
-        # Integration tools to check
-        integrations = [
-            ("check-wheel-contents", layer_result.check_wheel_contents_result, "🔍"),
-            ("twine check", layer_result.twine_check_result, "📦"),
-            ("pydistcheck", layer_result.pydistcheck_result, "🔎"),
-            ("pyroma", layer_result.pyroma_result, "⭐"),
-        ]
+        content_lines = ["🔧 External Tool Results:", ""]
 
-        content_lines.append("🔧 External Tool Results:")
-        content_lines.append("")
-
-        # Show each tool's results in separate sections
-        available_tools_count = 0
-        passed_tools_count = 0
-
-        for tool_name, result, icon in integrations:
-            if result is not None:
-                available_tools_count += 1
-
-                # Check if tool is available or not
-                available = result.available
-                passed = result.passed
-
-                if available is False:
-                    # Tool not available (e.g., for installed packages)
-                    status_icon = "⚠️"
-                    content_lines.append(
-                        f"{icon} {tool_name}: {status_icon} Not Available"
-                    )
-
-                    # Show reason and suggestion
-                    reason = result.reason or "Tool not available"
-                    suggestion = result.suggestion
-                    content_lines.append(f"  • {reason}")
-                    if suggestion:
-                        content_lines.append(f"  • 💡 {suggestion}")
-
-                elif passed is None:
-                    # Tool available but not run (shouldn't happen normally)
-                    status_icon = "❓"
-                    content_lines.append(f"{icon} {tool_name}: {status_icon} Not Run")
-
-                else:
-                    # Normal tool result
-                    status_icon = "✅" if passed else "❌"
-                    status_text = "PASSED" if passed else "FAILED"
-
-                    content_lines.append(
-                        f"{icon} {tool_name}: {status_icon} {status_text}"
-                    )
-
-                    if passed:
-                        passed_tools_count += 1
-
-                    # Add issues if any
-                    issues = result.issues
-                    if issues and available is not False:
-                        for issue in issues[:MAX_SHOWN_TOOL_ISSUES]:
-                            content_lines.append(f"  • {issue}")
-                        hidden = overflow(len(issues), MAX_SHOWN_TOOL_ISSUES)
-                        if hidden:
-                            content_lines.append(
-                                f"  • {ELLIPSIS} and {hidden} more issues"
-                            )
-                    elif passed and not issues:
-                        # Show success message for passed tools
-                        content_lines.append("  • No issues found")
-
-                content_lines.append("")  # Add spacing between tools
-
-        # Show missing tools
-        missing_tools = []
-        tool_installs = {
-            "check-wheel-contents": "pip install check-wheel-contents",
-            "twine check": "pip install twine",
-            "pydistcheck": "pip install pydistcheck",
-            "pyroma": "pip install pyroma",
-        }
-
-        for tool_name, result, icon in integrations:
-            if result is None:
-                install_cmd = tool_installs.get(tool_name, f"pip install {tool_name}")
-                missing_tools.append(f"  {icon} {tool_name}: {install_cmd}")
-
-        if missing_tools:
-            content_lines.append("📥 Missing Tools (install for more checks):")
-            content_lines.extend(missing_tools)
+        for tool, result in reported:
+            content_lines.extend(_render_tool(tool, result))
             content_lines.append("")
 
-        # Summary
-        if available_tools_count > 0:
-            content_lines.append(
-                f"Summary: {passed_tools_count}/{available_tools_count} tools passed"
+        if missing:
+            content_lines.append("📥 Missing Tools (install for more checks):")
+            content_lines.extend(
+                f"  {tool.icon} {tool.label}: {tool.install_command}"
+                for tool in missing
             )
-        else:
-            # No tools available at all
-            content_lines.append("⚠️  No external validation tools available")
-            content_lines.append("Install tools for enhanced validation:")
-            content_lines.append(
-                "  pip install twine pyroma pydistcheck check-wheel-contents"
-            )
+            content_lines.append("")
+
+        content_lines.extend(_render_tool_summary(reported))
 
         return content_lines
 
@@ -583,3 +512,130 @@ class EnhancedConsoleReporter:
                 content_lines.append("✅ [green].dist-info directory found[/green]")
 
         return content_lines
+
+
+class IntegrationTool(BaseModel):
+    """One external packaging tool, as the report presents it.
+
+    The four tools were spelled twice in `_render_integration_results`:
+    once as `(label, result, icon)` tuples and once as a
+    `{label: install command}` dict, joined by matching the display
+    label. A label edited in one and not the other silently loses the
+    install hint — `.get(label, f"pip install {label}")` covered for it,
+    so the divergence would have printed `pip install twine check`,
+    which is not a command.
+
+    Attributes:
+        label: The tool's name, as printed.
+        icon: The glyph beside it.
+        install_command: How to get it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    icon: str
+    install_command: str
+
+
+# In the order the report lists them, which is the order
+# `_render_integration_results` reads the result fields.
+INTEGRATION_TOOLS: Final[tuple[IntegrationTool, ...]] = (
+    IntegrationTool(
+        label="check-wheel-contents",
+        icon="🔍",
+        install_command="pip install check-wheel-contents",
+    ),
+    IntegrationTool(
+        label="twine check", icon="📦", install_command="pip install twine"
+    ),
+    IntegrationTool(
+        label="pydistcheck", icon="🔎", install_command="pip install pydistcheck"
+    ),
+    IntegrationTool(label="pyroma", icon="⭐", install_command="pip install pyroma"),
+)
+
+STATUS_UNAVAILABLE: Final[str] = "⚠️"
+STATUS_NOT_RUN: Final[str] = "❓"
+STATUS_PASSED: Final[str] = "✅"
+STATUS_FAILED: Final[str] = "❌"
+
+DEFAULT_UNAVAILABLE_REASON: Final[str] = "Tool not available"
+
+NO_TOOLS_AVAILABLE: Final[tuple[str, ...]] = (
+    "⚠️  No external validation tools available",
+    "Install tools for enhanced validation:",
+    "  pip install twine pyroma pydistcheck check-wheel-contents",
+)
+
+
+def _render_tool(tool: IntegrationTool, result: ExternalToolResult) -> list[str]:
+    """One tool's block in the report.
+
+    Args:
+        tool: Which tool.
+        result: What it reported.
+
+    Returns:
+        Its lines, without the blank separator.
+    """
+    if result.available is False:
+        lines = [
+            f"{tool.icon} {tool.label}: {STATUS_UNAVAILABLE} Not Available",
+            f"  • {result.reason or DEFAULT_UNAVAILABLE_REASON}",
+        ]
+        if result.suggestion:
+            lines.append(f"  • 💡 {result.suggestion}")
+        return lines
+
+    if result.passed is None:
+        return [f"{tool.icon} {tool.label}: {STATUS_NOT_RUN} Not Run"]
+
+    status_icon = STATUS_PASSED if result.passed else STATUS_FAILED
+    status_text = "PASSED" if result.passed else "FAILED"
+
+    return [
+        f"{tool.icon} {tool.label}: {status_icon} {status_text}",
+        *_render_tool_issues(result),
+    ]
+
+
+def _render_tool_issues(result: ExternalToolResult) -> list[str]:
+    """The issue lines under a tool that ran.
+
+    Args:
+        result: What the tool reported.
+
+    Returns:
+        Up to `MAX_SHOWN_TOOL_ISSUES` issues with an overflow note, or
+        a success line for a tool that passed with none.
+    """
+    issues = result.issues
+    if issues:
+        lines = [f"  • {issue}" for issue in issues[:MAX_SHOWN_TOOL_ISSUES]]
+        hidden = overflow(len(issues), MAX_SHOWN_TOOL_ISSUES)
+        if hidden:
+            lines.append(f"  • {ELLIPSIS} and {hidden} more issues")
+        return lines
+
+    return ["  • No issues found"] if result.passed else []
+
+
+def _render_tool_summary(
+    reported: list[tuple[IntegrationTool, ExternalToolResult]],
+) -> list[str]:
+    """The tally that closes the section.
+
+    Args:
+        reported: Every tool that returned a result, available or not.
+
+    Returns:
+        The summary line, or the install advice when nothing reported.
+    """
+    if not reported:
+        return list(NO_TOOLS_AVAILABLE)
+
+    passed = sum(
+        1 for _, result in reported if result.available is not False and result.passed
+    )
+    return [f"Summary: {passed}/{len(reported)} tools passed"]

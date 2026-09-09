@@ -21,11 +21,17 @@ the package called N".
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
 from ..constants.files import FILE_PYPROJECT_TOML, ProjectDirectory
+from ..constants.metadata import (
+    AGENT_METADATA_DIR,
+    DIST_INFO_SUFFIX,
+    SITE_PACKAGES_DIR,
+)
 
 # Which directories are never the package is the enum's to say — this
 # module spelled the set out as literals, which is the second place the
@@ -87,6 +93,14 @@ def find_package_directory(project_path: Path) -> Path | None:
         exists. Never `src` itself: `src` is a layout convention, and
         answering with it sends callers somewhere no wheel contains.
     """
+    # A project path that does not exist has no package in it. Reaching
+    # `iterdir` raised `FileNotFoundError` from a function documented to
+    # answer None, so every caller that trusted the signature — the
+    # validator among them — crashed on a mistyped path rather than
+    # reporting one.
+    if not project_path.is_dir():
+        return None
+
     preferred = project_path.name.replace("-", "_")
 
     source_root = project_path / ProjectDirectory.SRC
@@ -151,3 +165,104 @@ def has_miri_config(project_path: Path) -> bool:
         return "[tool.miri]" in pyproject.read_text()
     except OSError:
         return False
+
+
+def find_metadata_directory(package_dir: Path) -> Path:
+    """Where a package's MIRI metadata lives.
+
+    This helper existed three times: twice in `core/templates.py`, where
+    the second definition shadowed a byte-identical first, and once as
+    `MiriValidator._find_metadata_directory`. The two in `templates.py`
+    return `agent-metadata`, the directory the standard requires and the
+    one `core/generator.py` writes. The validator's copy returned
+    `miri-metadata`, and so did the four other places the validator
+    spelled the directory as a literal.
+
+    Nothing caught it, because the validator only ever asked whether
+    that directory *exists*. It never does, so `_validate_metadata_files`
+    recorded "No agent-metadata directory found" against a project whose
+    metadata was sitting in `agent-metadata` all along, and
+    `_determine_compliance_level` scored `has_metadata` False for every
+    project ever validated — which is why this repository, with all four
+    metadata documents generated and committed, graded `partial`.
+
+    The warning text was right the whole time; only the path was wrong.
+    And since a missing metadata directory is a warning rather than an
+    error, `is_compliant` stayed True and the disagreement never
+    surfaced.
+
+    Args:
+        package_dir: The package directory to look beside.
+
+    Returns:
+        The `.dist-info` directory for an installed package, which is
+        where a built wheel carries its metadata, and
+        `package_dir/agent-metadata` for a source checkout.
+    """
+    if package_dir.parent.name == SITE_PACKAGES_DIR:
+        site_packages = package_dir.parent
+        for name in (package_dir.name, package_dir.name.replace("_", "-")):
+            installed = list(site_packages.glob(f"{name}-*{DIST_INFO_SUFFIX}"))
+            if installed:
+                return installed[0]
+
+    return package_dir / AGENT_METADATA_DIR
+
+
+def detect_package_name(project_path: Path) -> str | None:
+    """The name of the package a project builds.
+
+    Written twice, in `cli/init.py` and `cli/validate.py`, and already
+    diverged: `init` looked in `src/` and then at the top level and
+    answered None; `validate` looked only in `src/` and answered
+    `"unknown_package"`. Neither used `find_package_directory`, which
+    had already been given the fix both of them still lacked, so this
+    was the third and fourth hand-rolled package search in the package.
+
+    Both copies also carried a `tomli` fallback under
+    `except ImportError` around `import tomllib`. This project requires
+    Python 3.11, where `tomllib` is in the standard library, so that
+    branch cannot execute — and it is what made both copies five levels
+    deep.
+
+    Args:
+        project_path: The project root.
+
+    Returns:
+        The declared `[project] name` with hyphens normalised, else the
+        directory name of the package found in the project, else None.
+    """
+    declared = _declared_project_name(project_path)
+    if declared:
+        return declared
+
+    package_dir = find_package_directory(project_path)
+    return package_dir.name if package_dir else None
+
+
+def _declared_project_name(project_path: Path) -> str | None:
+    """The `[project] name` a project's pyproject.toml declares.
+
+    Args:
+        project_path: The project root.
+
+    Returns:
+        The name with hyphens normalised to underscores, or None when
+        pyproject.toml is absent, unreadable, or declares no name.
+    """
+    pyproject = project_path / FILE_PYPROJECT_TOML
+    if not pyproject.exists():
+        return None
+
+    try:
+        with pyproject.open("rb") as handle:
+            document = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+    project = document.get("project")
+    if not isinstance(project, dict):
+        return None
+
+    name = project.get("name")
+    return str(name).replace("-", "_") if name else None

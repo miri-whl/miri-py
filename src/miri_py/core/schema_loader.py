@@ -7,6 +7,9 @@ error reporting, version management, and integration with Pydantic models.
 
 import json
 from pathlib import Path
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict
 
 try:
     from jsonschema import Draft7Validator
@@ -25,6 +28,42 @@ from ..constants.metadata import (
 )
 from .models import ValidationResult
 from .types import JSONDict
+
+# What a schema that declares neither is described as. These were
+# three literals inside the dict `get_schema_info` returned.
+SCHEMA_TITLE_UNKNOWN: Final[str] = "Unknown"
+SCHEMA_DESCRIPTION_MISSING: Final[str] = "No description"
+SCHEMA_VERSION_UNKNOWN: Final[str] = "unknown"
+
+
+class SchemaInfo(BaseModel):
+    """What is known about one schema.
+
+    `get_schema_info` built this as a five-key dict literal and
+    returned it as `JSONDict | None`, so every read of it was a
+    string key against `JsonValue` — `info["required_fields"]` is a
+    `JsonValue` as far as a type checker knows, and iterating it is
+    only safe because the producer happens to put a list there.
+
+    Attributes:
+        title: The schema's title, or a stand-in when it declares none.
+        description: Its description, or a stand-in.
+        version: The trailing segment of its `$id`.
+        required_fields: The field names it requires.
+        properties: The field names it defines.
+        filename: The file it was read from. Only `list_schemas`
+            knows this, and it set the key by mutating the dict it
+            had just been handed.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = SCHEMA_TITLE_UNKNOWN
+    description: str = SCHEMA_DESCRIPTION_MISSING
+    version: str = SCHEMA_VERSION_UNKNOWN
+    required_fields: tuple[str, ...] = ()
+    properties: tuple[str, ...] = ()
+    filename: str = ""
 
 
 class SchemaLoader:
@@ -290,40 +329,52 @@ class SchemaLoader:
                 suggestions=["Check file permissions and format"],
             )
 
-    def get_schema_info(self, schema_name: str) -> JSONDict | None:
-        """Get information about a schema.
+    def get_schema_info(self, schema_name: str) -> SchemaInfo | None:
+        """What is known about a schema.
 
         Args:
             schema_name: Name of schema file or alias
 
         Returns:
-            Dictionary with schema metadata or None if not found
+            Its `SchemaInfo`, or None when the schema cannot be loaded.
         """
         schema = self.load_schema(schema_name)
         if not schema:
             return None
 
-        return {
-            "title": schema.get("title", "Unknown"),
-            "description": schema.get("description", "No description"),
-            "version": (
-                schema.get("$id", "").split("/")[-1] if "$id" in schema else "unknown"
-            ),
-            "required_fields": schema.get("required", []),
-            "properties": list(schema.get("properties", {}).keys()),
-        }
+        identifier = schema.get("$id")
+        required = schema.get("required")
+        properties = schema.get("properties")
 
-    def list_schemas(self) -> list[JSONDict]:
-        """List all available schemas with their information.
+        return SchemaInfo(
+            title=str(schema.get("title", SCHEMA_TITLE_UNKNOWN)),
+            description=str(schema.get("description", SCHEMA_DESCRIPTION_MISSING)),
+            version=(
+                str(identifier).split("/")[-1] if identifier else SCHEMA_VERSION_UNKNOWN
+            ),
+            required_fields=(
+                tuple(str(field) for field in required)
+                if isinstance(required, list)
+                else ()
+            ),
+            properties=(
+                tuple(str(name) for name in properties)
+                if isinstance(properties, dict)
+                else ()
+            ),
+        )
+
+    def list_schemas(self) -> list[SchemaInfo]:
+        """Every available schema, with what is known about it.
 
         Returns:
-            List of schema information dictionaries
+            One `SchemaInfo` per schema that could be read, each
+            carrying the file it came from.
         """
         schemas = []
         for schema_file in self.get_available_schemas():
             info = self.get_schema_info(schema_file)
             if info:
-                info["filename"] = schema_file
-                schemas.append(info)
+                schemas.append(info.model_copy(update={"filename": schema_file}))
 
         return schemas

@@ -14,7 +14,11 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ..constants.files import ProjectDirectory
-from ..core.package_layout import has_miri_config, locate_named_package
+from ..core.package_layout import (
+    detect_package_name,
+    has_miri_config,
+    locate_named_package,
+)
 from ..core.templates import ProjectTemplates
 
 
@@ -169,52 +173,9 @@ def init_command(
         return 1
 
 
-def _detect_package_name(project_path: Path) -> str | None:
-    """Detect package name from project structure."""
-    # Check pyproject.toml
-    pyproject_path = project_path / "pyproject.toml"
-    if pyproject_path.exists():
-        try:
-            import tomllib
-
-            with open(pyproject_path, "rb") as f:
-                data = tomllib.load(f)
-                if "project" in data and "name" in data["project"]:
-                    return str(data["project"]["name"]).replace("-", "_")
-        except ImportError:
-            # Fallback for Python < 3.11
-            try:
-                import tomli
-
-                with open(pyproject_path, "rb") as f:
-                    data = tomli.load(f)
-                    if "project" in data and "name" in data["project"]:
-                        return str(data["project"]["name"]).replace("-", "_")
-            except ImportError:
-                pass
-
-    # Check src/ directory
-    src_dir = project_path / ProjectDirectory.SRC
-    if src_dir.exists():
-        package_dirs = [
-            d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
-        ]
-        if len(package_dirs) == 1:
-            return package_dirs[0].name
-
-    # Check for direct package directory
-    package_dirs = [
-        d
-        for d in project_path.iterdir()
-        if d.is_dir()
-        and not d.name.startswith(".")
-        and d.name not in {"tests", "docs", "examples", "scripts"}
-    ]
-
-    if len(package_dirs) == 1:
-        return package_dirs[0].name
-
-    return None
+# The shared detector, under the name this module's callers and the
+# tests that patch it already use.
+_detect_package_name = detect_package_name
 
 
 def plan_init(

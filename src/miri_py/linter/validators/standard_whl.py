@@ -14,18 +14,17 @@ import zipfile
 from pathlib import Path
 from typing import Final
 
+from ...constants.files import EGG_INFO_SUFFIX
 from ...constants.validation import FALLBACK_FILE_RULES
 from ...core.models import AppConfig
-from ...core.naming import same_distribution
 from ..constants import APPLIES_TO_WHEEL
-from ..constants.files import METADATA_FILENAME, PKG_INFO_FILENAME
-from ..integrations import ExternalToolResult
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
 from ..rules.executor import RuleExecutor
 from ..rules.loader import RuleLoader
 from ..rules.registry import RuleRegistry
 from .base import BaseValidator
+from .installed_package import InstalledPackageValidation
 
 logger = logging.getLogger(__name__)
 
@@ -51,18 +50,7 @@ README_SHORT: Final[int] = 500
 BUILD_TIMEOUT_SECONDS: Final[int] = 60
 
 # Metadata directory suffixes, and what a wheel should not carry.
-DIST_INFO_SUFFIX: Final[str] = ".dist-info"
-EGG_INFO_SUFFIX: Final[str] = ".egg-info"
 
-# A metadata directory is named `<distribution>-<version>.dist-info`.
-VERSION_SEPARATOR: Final[str] = "-"
-
-# The file a metadata directory carries; wheels use the first and
-# eggs the second.
-METADATA_FILENAMES: Final[tuple[str, ...]] = (
-    METADATA_FILENAME,
-    PKG_INFO_FILENAME,
-)
 
 UNWANTED_IN_WHEEL: Final[tuple[str, ...]] = (
     ".pyc",
@@ -74,7 +62,14 @@ UNWANTED_IN_WHEEL: Final[tuple[str, ...]] = (
 )
 
 
-class StandardWHLValidator(BaseValidator[StandardWHLResult]):
+# `BaseValidator` comes first deliberately. `InstalledPackageValidation`
+# declares `_find_python_files` abstract to state what it needs, and
+# `BaseValidator` is what supplies it. With the mixin first, the
+# abstract stub wins the MRO lookup, `__abstractmethods__` never
+# clears, and the class cannot be instantiated at all.
+class StandardWHLValidator(
+    BaseValidator[StandardWHLResult], InstalledPackageValidation
+):
     """Layer 1: Standard WHL compliance validation.
 
     Validates Python packages and wheels against industry standards using
@@ -313,146 +308,6 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
         # Assume dependencies and platform are valid for source
         result.dependencies_valid = True
         result.platform_compatible = True
-
-    def _validate_installed_package(
-        self, package_path: Path, package_info: PackageInfo, result: StandardWHLResult
-    ) -> None:
-        """Validate an installed package without building wheels.
-
-        Args:
-            package_path: Path to installed package directory
-            package_info: Package information
-            result: Result object to update
-        """
-        self.logger.info("Validating installed package (no wheel building)")
-
-        # For installed packages, we can't use external wheel validation tools
-        # but we can check the package structure and metadata
-
-        # 1. Check package structure
-        python_files = self._find_python_files(package_path)
-        if python_files:
-            result.wheel_structure_valid = True
-        else:
-            result.add_warning("No Python files found in installed package")
-
-        # 2. Check for metadata from dist-info/egg-info
-        metadata_found = self._validate_installed_package_metadata(
-            package_path, package_info
-        )
-        if metadata_found:
-            result.metadata_complete = True
-        else:
-            result.add_warning("Package metadata not found or incomplete")
-
-        # 3. For installed packages, assume dependencies and platform are valid
-        # (they were resolved during installation)
-        result.dependencies_valid = True
-        result.platform_compatible = True
-
-        # 4. Set integration tool results to show they're not available for installed packages
-        self._set_installed_package_integration_results(result, package_info)
-
-        # 5. Add informational note about validation limitations
-        result.add_warning(
-            "Limited validation for installed package - external tools cannot be used"
-        )
-
-    def _set_installed_package_integration_results(
-        self, result: StandardWHLResult, package_info: PackageInfo
-    ) -> None:
-        """Set integration tool results for installed packages with helpful messages.
-
-        Args:
-            result: Result object to update
-            package_info: Package information
-        """
-        # For installed packages, focus on agent-friendly validation instead of wheel tools
-
-        result.check_wheel_contents_result = ExternalToolResult(
-            passed=None,
-            available=False,
-            reason="Agent-focused validation: Checking package discoverability instead",
-            suggestion=f"For wheel validation, use: miri lint /path/to/{package_info.name}.whl",
-            agent_check="Package structure analysis for AI tools",
-        )
-
-        result.twine_check_result = ExternalToolResult(
-            passed=None,
-            available=False,
-            reason="Agent-focused validation: Checking metadata completeness instead",
-            suggestion=f"For PyPI validation, use: miri lint /path/to/{package_info.name}.whl",
-            agent_check="API documentation availability for AI tools",
-        )
-
-        result.pydistcheck_result = ExternalToolResult(
-            passed=None,
-            available=False,
-            reason="Agent-focused validation: Checking usage patterns instead",
-            suggestion=f"For distribution validation, use: miri lint /path/to/{package_info.name}.whl",
-            agent_check="Code examples and usage patterns for AI tools",
-        )
-
-        result.pyroma_result = ExternalToolResult(
-            passed=None,
-            available=False,
-            reason="Agent-focused validation: Checking MIRI compliance instead",
-            suggestion=f"For PyPI quality, use: miri lint /path/to/{package_info.name}.whl",
-            agent_check="MIRI metadata files for AI agent integration",
-        )
-
-    def _validate_installed_package_metadata(
-        self, package_path: Path, package_info: PackageInfo
-    ) -> bool:
-        """Whether an installed package's metadata directory is present.
-
-        This was nested seven levels deep and compared names with
-        `name.replace("-", "_").lower()`, which is not PEP 503: it maps
-        to underscore rather than hyphen and leaves dots alone. A dotted
-        distribution such as `zope.interface` installs as
-        `zope_interface-x.y.dist-info`, so the comparison never matched
-        and the layer reported metadata missing for a package whose
-        metadata was sitting right there. `same_distribution` is the
-        rule the rest of this codebase uses.
-
-        It also guarded on `len(parts) >= 1` after a `split`, which
-        cannot be false.
-
-        Args:
-            package_path: Path to installed package
-            package_info: Package information
-
-        Returns:
-            True if metadata is found and valid
-        """
-        parent = package_path.parent
-        if not parent.exists():
-            return False
-
-        try:
-            candidates = sorted(parent.iterdir())
-        except OSError as error:
-            self.logger.warning(f"Error validating installed package metadata: {error}")
-            return False
-
-        for item in candidates:
-            if not item.is_dir():
-                continue
-            if not item.name.endswith((DIST_INFO_SUFFIX, EGG_INFO_SUFFIX)):
-                continue
-
-            distribution = item.name.removesuffix(DIST_INFO_SUFFIX).removesuffix(
-                EGG_INFO_SUFFIX
-            )
-            if not same_distribution(
-                distribution.split(VERSION_SEPARATOR)[0], package_info.name
-            ):
-                continue
-
-            if any((item / name).exists() for name in METADATA_FILENAMES):
-                return True
-
-        return False
 
     def _validate_wheel_structure_from_contents(
         self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult

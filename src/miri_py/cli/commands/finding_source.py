@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final
 
 # A finding that names a rule carries its id in brackets. The marker
@@ -69,7 +70,58 @@ TOOLS: Final[tuple[ToolSource, ...]] = (
     ToolSource("check-wheel", "check-wheel-contents", "peps.python.org/pep-0427"),
     ToolSource("twine", "twine check", "twine.readthedocs.io"),
     ToolSource("pyroma", "pyroma", "github.com/regebro/pyroma"),
+    # `lint_cmd._get_tool_type` carried a third copy of this vocabulary
+    # — nine markers where this table had six. These three were in that
+    # list and not here, so a flake8, black or isort finding was graded
+    # "Third-party" while `_get_source` found no tool for it and fell
+    # through to the layer name, and `_get_reference` to the default.
+    ToolSource("flake8", "flake8", "flake8.pycqa.org"),
+    ToolSource("black", "black", "black.readthedocs.io"),
+    ToolSource("isort", "isort", "pycqa.github.io/isort"),
 )
+
+
+class ToolFamily(StrEnum):
+    """The family a finding's originating tool belongs to.
+
+    These were three bare string literals returned from seven branches
+    of one `if/elif` chain.
+    """
+
+    MIRI = "MIRI"
+    STANDARD = "Standard"
+    THIRD_PARTY = "Third-party"
+
+
+# The layers that report a family of their own. Every other layer's
+# findings are third-party, which is what the chain's `else` said.
+LAYER_FAMILIES: Final[dict[str, ToolFamily]] = {
+    "Standard WHL": ToolFamily.STANDARD,
+    "MIRI Compliance": ToolFamily.MIRI,
+}
+
+
+def tool_family(message: str, layer_name: str) -> ToolFamily:
+    """Which family a finding's originating tool belongs to.
+
+    Args:
+        message: The finding message text.
+        layer_name: The validation layer that produced the finding.
+
+    Returns:
+        The family, deciding on the message first and falling back to
+        the layer that raised the finding.
+    """
+    if any(marker in message for marker in RULE_MARKERS):
+        return ToolFamily.MIRI
+    if PEP_MARKER in message:
+        return ToolFamily.STANDARD
+    if _tool_in(message):
+        return ToolFamily.THIRD_PARTY
+
+    return LAYER_FAMILIES.get(layer_name, ToolFamily.THIRD_PARTY)
+
+
 LAYERS: Final[dict[str, LayerSource]] = {
     "Standard WHL": LayerSource("WHL Standard", "peps.python.org/pep-0427"),
     "Changelog": LayerSource("MIRI Changelog", "miri-standard.org/changelog"),

@@ -18,10 +18,13 @@ from rich.table import Table
 
 from ..constants.files import ProjectDirectory
 from ..core.models import MessageSeverity
-from ..core.package_layout import locate_named_package
+from ..core.package_layout import detect_package_name, locate_named_package
 from ..core.templates import ProjectTemplates
 from ..core.validator import MiriValidator, ValidationResult
 from .output import OutputFormat
+
+# What the layer reports when no package name could be determined.
+UNKNOWN_PACKAGE: Final[str] = "unknown_package"
 
 console = Console()
 
@@ -529,35 +532,15 @@ def _apply_fix(project_path: Path, error: str) -> bool:
 
 
 def _detect_package_name(project_path: Path) -> str:
-    """Detect package name from project structure."""
-    # Check pyproject.toml
-    pyproject_path = project_path / "pyproject.toml"
-    if pyproject_path.exists():
-        try:
-            import tomllib
+    """The project's package name, or a stand-in.
 
-            with open(pyproject_path, "rb") as f:
-                data = tomllib.load(f)
-                if "project" in data and "name" in data["project"]:
-                    return str(data["project"]["name"]).replace("-", "_")
-        except ImportError:
-            try:
-                import tomli
+    Args:
+        project_path: The project root.
 
-                with open(pyproject_path, "rb") as f:
-                    data = tomli.load(f)
-                    if "project" in data and "name" in data["project"]:
-                        return str(data["project"]["name"]).replace("-", "_")
-            except ImportError:
-                pass
-
-    # Check src/ directory
-    src_dir = project_path / ProjectDirectory.SRC
-    if src_dir.exists():
-        package_dirs = [
-            d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
-        ]
-        if len(package_dirs) == 1:
-            return package_dirs[0].name
-
-    return "unknown_package"
+    Returns:
+        The detected name, or `UNKNOWN_PACKAGE` when none was found.
+        The copy this replaces answered only from `src/`; the shared
+        detector also reads the declared project name and the flat
+        layout, so a project this used to call unknown may now be named.
+    """
+    return detect_package_name(project_path) or UNKNOWN_PACKAGE

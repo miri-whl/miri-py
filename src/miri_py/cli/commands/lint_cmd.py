@@ -26,7 +26,7 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
-from .finding_source import _get_reference, _get_source
+from .finding_source import _get_reference, _get_source, tool_family
 
 
 class FailLevel(StrEnum):
@@ -495,6 +495,10 @@ def display_rich_results(
 def _get_tool_type(message: str, layer_name: str) -> str:
     """Determine tool type from message and layer.
 
+    The seven-branch chain this replaces held a third copy of the tool
+    vocabulary; `finding_source.tool_family` decides from the one table
+    that `_get_source` and `_get_reference` already share.
+
     Args:
         message: The finding message text.
         layer_name: The validation layer that produced the finding.
@@ -502,31 +506,7 @@ def _get_tool_type(message: str, layer_name: str) -> str:
     Returns:
         The display label for the originating tool family.
     """
-    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
-        return "MIRI"
-    elif "[PEP" in message:
-        return "Standard"
-    elif any(
-        tool in message.lower()
-        for tool in [
-            "bandit",
-            "safety",
-            "mypy",
-            "flake8",
-            "black",
-            "isort",
-            "twine",
-            "check-wheel",
-            "pyroma",
-        ]
-    ):
-        return "Third-party"
-    elif layer_name == "Standard WHL":
-        return "Standard"
-    elif layer_name == "MIRI Compliance":
-        return "MIRI"
-    else:
-        return "Third-party"
+    return tool_family(message, layer_name)
 
 
 def _get_suggestion_priority(suggestion: str) -> str:

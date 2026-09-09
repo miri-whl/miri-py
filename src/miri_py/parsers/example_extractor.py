@@ -22,13 +22,14 @@ from ..constants.metadata import (
     COMPLEXITY_INTERMEDIATE,
 )
 from ..constants.validation import README_EXTENSIONS
-from ..core.types import ExampleMetadata, ExamplePattern
+from ..core.types import ExampleMetadata
 from .docstring_parser import DocstringParser
 from .example_annotations import (
     assess_complexity,
     metadata_in,
     steps_in,
 )
+from .example_patterns import PatternExtraction
 
 # One extracted pattern as the builders consume it: a JSON document
 # whose exact keys vary by extractor. `ExamplePattern` does not describe
@@ -50,7 +51,70 @@ BRIEF_MINUTES: Final[int] = 5
 MINUTES_PER_HOUR: Final[int] = 60
 
 
-class ExampleExtractor:
+# A comment-block example is written in `#` comments, and ends at the
+# first unindented line of real code.
+COMMENT_MARKER: Final[str] = "#"
+CONTINUATION_INDENT: Final[str] = "    "
+
+# Markdown fences and headings.
+FENCE: Final[str] = "```"
+HEADING_MARKER: Final[str] = "#"
+PYTHON_FENCE: Final[str] = "```python"
+
+
+def _closes_the_example(line: str) -> bool:
+    """Whether a line ends the comment block above it.
+
+    Args:
+        line: One line of the file, unstripped.
+
+    Returns:
+        True for a non-comment line that carries content and is not
+        indented — code again, rather than part of the example.
+    """
+    stripped = line.strip()
+    if not stripped:
+        return False
+    if stripped.startswith(COMMENT_MARKER):
+        return False
+    return not line.startswith(CONTINUATION_INDENT)
+
+
+def _comment_source(line: str) -> str:
+    """The example source one line contributes.
+
+    Args:
+        line: One line of the file, unstripped.
+
+    Returns:
+        The text after the comment marker, or the stripped line when it
+        is not a comment. "" when the line contributes nothing.
+    """
+    stripped = line.strip()
+    if stripped.startswith(COMMENT_MARKER):
+        return line.split(COMMENT_MARKER, 1)[1].strip()
+    return stripped
+
+
+def _fenced_block_position(content: str, code_block: str) -> int | None:
+    """Where a fenced block sits in a markdown document.
+
+    Args:
+        content: The document.
+        code_block: The block's contents.
+
+    Returns:
+        Its offset, trying the python-tagged fence first, or None when
+        the block is not found.
+    """
+    for fence in (PYTHON_FENCE, FENCE):
+        position = content.find(f"{fence}\n{code_block}\n{FENCE}")
+        if position != -1:
+            return position
+    return None
+
+
+class ExampleExtractor(PatternExtraction):
     """Comprehensive example extractor for MIRI Standard.
 
     Extracts and analyzes code examples from multiple sources:
@@ -276,86 +340,6 @@ class ExampleExtractor:
 
         return examples
 
-    def extract_from_file(
-        self, file_path: Path, include_complexity: bool = True
-    ) -> list[PatternRecord]:
-        """Extract patterns from a single Python file.
-
-        Args:
-            file_path: Path to Python file
-            include_complexity: Include complexity analysis
-
-        Returns:
-            List of extracted patterns
-        """
-        try:
-            content = file_path.read_text(encoding="utf-8")
-
-            # Parse AST to get structure
-            tree = ast.parse(content)
-            docstring = ast.get_docstring(tree)
-
-            # Extract metadata from docstring
-            metadata = self._extract_metadata_from_docstring(docstring)
-
-            # Generate pattern ID from file path
-            pattern_id = self._generate_pattern_id(file_path)
-
-            # Extract code sections
-            self._extract_code_sections(content)
-
-            pattern: PatternRecord = {
-                "id": pattern_id,
-                "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
-                "description": metadata.get("description", ""),
-                "complexity": metadata.get("complexity", "beginner"),
-                "category": metadata.get("category", "general"),
-                "tags": metadata.get("tags", []),
-                "code": content,
-                "explanation": {
-                    "steps": self._extract_steps(content, docstring),
-                    "key_points": metadata.get("key_points", []),
-                },
-                "variations": [],
-                "related_patterns": metadata.get("related_patterns", []),
-                "prerequisites": metadata.get("prerequisites", []),
-                "estimated_time": metadata.get("estimated_time", "unknown"),
-            }
-
-            if include_complexity:
-                pattern["complexity_analysis"] = self._analyze_code_complexity(tree)
-
-            return [pattern]
-
-        except Exception as e:
-            print(f"Error extracting from {file_path}: {e}")
-            return []
-
-    def extract_from_tests(
-        self, tests_dir: Path, include_complexity: bool = True
-    ) -> list[PatternRecord]:
-        """Extract patterns from test files.
-
-        Args:
-            tests_dir: Directory containing test files
-            include_complexity: Include complexity analysis
-
-        Returns:
-            List of extracted test patterns
-        """
-        patterns: list[PatternRecord] = []
-
-        for test_file in tests_dir.rglob("test_*.py"):
-            try:
-                test_patterns = self._extract_test_patterns(
-                    test_file, include_complexity
-                )
-                patterns.extend(test_patterns)
-            except Exception as e:
-                print(f"Warning: Could not extract from test {test_file}: {e}")
-
-        return patterns
-
     def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
         """The metadata a file docstring declares.
 
@@ -366,15 +350,6 @@ class ExampleExtractor:
             The declared fields, keyed as the pattern records expect.
         """
         return dict(metadata_in(docstring))
-
-    def _generate_pattern_id(self, file_path: Path) -> str:
-        """Generate a pattern ID from file path."""
-        # Convert file path to snake_case ID
-        name = file_path.stem
-        # Remove common prefixes/suffixes
-        name = re.sub(r"^(example_|test_)", "", name)
-        name = re.sub(r"(_example|_test)$", "", name)
-        return name
 
     def _extract_code_sections(self, content: str) -> list[dict[str, str]]:
         """Extract distinct code sections from file."""
@@ -393,86 +368,6 @@ class ExampleExtractor:
             The steps, in order.
         """
         return steps_in(content, docstring)
-
-    def _analyze_code_complexity(self, tree: ast.AST) -> dict[str, Any]:
-        """Analyze code complexity."""
-        complexity = {
-            "cyclomatic_complexity": 1,  # Base complexity
-            "cognitive_complexity": 0,
-            "lines_of_code": 0,
-            "function_count": 0,
-            "class_count": 0,
-        }
-
-        for node in ast.walk(tree):
-            if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
-                complexity["cyclomatic_complexity"] += 1
-                complexity["cognitive_complexity"] += 1
-            elif isinstance(node, ast.FunctionDef):
-                complexity["function_count"] += 1
-            elif isinstance(node, ast.ClassDef):
-                complexity["class_count"] += 1
-
-        return complexity
-
-    def _extract_test_patterns(
-        self, test_file: Path, include_complexity: bool
-    ) -> list[PatternRecord]:
-        """Extract patterns from a test file.
-
-        Declared `list[dict[str, Any]]` while its own local was
-        `list[ExamplePattern]` — the annotation and the body disagreed.
-
-        Args:
-            test_file: The test module to read.
-            include_complexity: Whether to record complexity.
-
-        Returns:
-            The patterns found.
-        """
-        # Simplified test pattern extraction
-        # In a full implementation, this would analyze test methods
-        # and extract usage patterns from them
-
-        try:
-            content = test_file.read_text(encoding="utf-8")
-            tree = ast.parse(content)
-
-            patterns: list[PatternRecord] = []
-
-            for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
-                    # Extract test as a usage pattern
-                    pattern_id = f"test_{node.name[5:]}"  # Remove 'test_' prefix
-
-                    pattern: PatternRecord = {
-                        "id": pattern_id,
-                        "name": f"Test: {node.name[5:].replace('_', ' ').title()}",
-                        "description": ast.get_docstring(node)
-                        or f"Test pattern for {node.name[5:]}",
-                        "complexity": "intermediate",
-                        "category": "testing",
-                        "tags": ["test", "validation"],
-                        "code": ast.get_source_segment(content, node) or "",
-                        "explanation": {
-                            "steps": [
-                                "Setup test data",
-                                "Execute function",
-                                "Assert results",
-                            ],
-                            "key_points": ["Test validation", "Error handling"],
-                        },
-                        "source_file": str(test_file),
-                        "estimated_time": "5 minutes",
-                    }
-
-                    patterns.append(pattern)
-
-            return patterns
-
-        except Exception as e:
-            print(f"Error extracting test patterns from {test_file}: {e}")
-            return []
 
     def _extract_from_docstring(
         self, docstring: str, context_name: str, source_location: str
@@ -522,63 +417,58 @@ class ExampleExtractor:
     def _extract_from_comments(
         self, content: str, source_file: str
     ) -> list[ExampleMetadata]:
-        """Extract examples from inline comments."""
-        examples = []
+        """Extract examples from inline comments.
+
+        Args:
+            content: The file's source.
+            source_file: Where it came from.
+
+        Returns:
+            One example per marked comment block.
+        """
+        examples: list[ExampleMetadata] = []
         lines = content.split("\n")
 
-        current_example: list[str] = []
+        current: list[str] = []
+        title = ""
         in_example = False
-        example_title = ""
 
-        for i, line in enumerate(lines):
-            # Check for example comment markers
-            example_match = self.example_comment_pattern.search(line)
-            if example_match:
-                # Save previous example if exists
-                if current_example:
+        for number, line in enumerate(lines):
+            match = self.example_comment_pattern.search(line)
+            if match:
+                # A new marker closes whatever was open.
+                if current:
                     examples.append(
                         self._create_comment_example(
-                            current_example, example_title, source_file, i
+                            current, title, source_file, number
                         )
                     )
-
-                # Start new example
-                example_title = example_match.group(1).strip()
-                current_example = []
+                title = match.group(1).strip()
+                current = []
                 in_example = True
                 continue
 
-            # Collect example lines
-            if in_example:
-                # Stop if we hit a non-comment line that's not indented
-                if (
-                    not line.strip().startswith("#")
-                    and line.strip()
-                    and not line.startswith("    ")
-                ):
-                    if current_example:
-                        examples.append(
-                            self._create_comment_example(
-                                current_example, example_title, source_file, i
-                            )
-                        )
-                    current_example = []
-                    in_example = False
-                else:
-                    # Remove comment prefix and add to example
-                    if line.strip().startswith("#"):
-                        code_line = line.split("#", 1)[1].strip()
-                        if code_line:
-                            current_example.append(code_line)
-                    elif line.strip():
-                        current_example.append(line.strip())
+            if not in_example:
+                continue
 
-        # Handle final example
-        if current_example:
+            if _closes_the_example(line):
+                if current:
+                    examples.append(
+                        self._create_comment_example(
+                            current, title, source_file, number
+                        )
+                    )
+                current = []
+                in_example = False
+                continue
+
+            code = _comment_source(line)
+            if code:
+                current.append(code)
+
+        if current:
             examples.append(
-                self._create_comment_example(
-                    current_example, example_title, source_file, len(lines)
-                )
+                self._create_comment_example(current, title, source_file, len(lines))
             )
 
         return examples
@@ -662,29 +552,32 @@ class ExampleExtractor:
     def _extract_context_from_markdown(
         self, content: str, code_block: str
     ) -> dict[str, str]:
-        """Extract context information from markdown surrounding a code block."""
-        context = {}
+        """Extract context information from markdown surrounding a code block.
 
-        # Find the position of the code block
-        code_pos = content.find(f"```python\n{code_block}\n```")
-        if code_pos == -1:
-            code_pos = content.find(f"```\n{code_block}\n```")
+        Args:
+            content: The whole markdown document.
+            code_block: The fenced block to find.
 
-        if code_pos != -1:
-            # Look for the nearest heading before the code block
-            before_content = content[:code_pos]
-            lines_before = before_content.split("\n")
+        Returns:
+            Its nearest heading as `title`, and the last prose line
+            above it as `description`.
+        """
+        position = _fenced_block_position(content, code_block)
+        if position is None:
+            return {}
 
-            for line in reversed(lines_before):
-                line = line.strip()
-                if line.startswith("#"):
-                    # Extract heading text
-                    context["title"] = line.lstrip("#").strip()
-                    break
-                elif line and not line.startswith("```"):
-                    # Use the last non-empty line as description
-                    if "description" not in context:
-                        context["description"] = line
+        context: dict[str, str] = {}
+        for raw_line in reversed(content[:position].split("\n")):
+            line = raw_line.strip()
+
+            if line.startswith(HEADING_MARKER):
+                context["title"] = line.lstrip(HEADING_MARKER).strip()
+                return context
+
+            if not line or line.startswith(FENCE):
+                continue
+
+            context.setdefault("description", line)
 
         return context
 
@@ -725,61 +618,3 @@ class ExampleExtractor:
             A level from the usage-patterns-v1 schema enum.
         """
         return assess_complexity(code)
-
-    def generate_usage_patterns(
-        self, examples: list[ExampleMetadata]
-    ) -> list[ExamplePattern]:
-        """Generate structured usage patterns from extracted examples.
-
-        Args:
-            examples: List of extracted example metadata
-
-        Returns:
-            List of structured usage patterns for MIRI Standard
-        """
-        patterns: list[ExamplePattern] = []
-
-        # Group examples by use case and complexity
-        grouped_examples: dict[tuple[str, str], list[ExampleMetadata]] = {}
-        for example in examples:
-            key = (example["use_case"], example["complexity"])
-            if key not in grouped_examples:
-                grouped_examples[key] = []
-            grouped_examples[key].append(example)
-
-        # Create patterns from groups
-        for (use_case, complexity), group_examples in grouped_examples.items():
-            pattern: ExamplePattern = {
-                "id": f"{use_case}_{complexity}_{len(patterns)}",
-                "name": f"{use_case.title()} - {complexity.title()} Examples",
-                "description": f"Collection of {complexity} examples for {use_case}",
-                "examples": group_examples,
-                "complexity": complexity,
-                "category": use_case,
-                "tags": list({tag for ex in group_examples for tag in ex["tags"]}),
-                "prerequisites": [],
-                "estimated_time": self._estimate_time(complexity, len(group_examples)),
-            }
-            patterns.append(pattern)
-
-        return patterns
-
-    def _estimate_time(self, complexity: str, example_count: int) -> str:
-        """Estimate time needed to understand examples."""
-        base_time = MINUTES_PER_EXAMPLE.get(complexity, DEFAULT_MINUTES_PER_EXAMPLE)
-        total_minutes = base_time * example_count
-
-        if total_minutes < BRIEF_MINUTES:
-            return f"< {BRIEF_MINUTES} minutes"
-
-        # `total_minutes < 15 or total_minutes < 60` stood here, which
-        # is just `< 60` — the first test could never decide anything,
-        # and both branches returned the same string anyway.
-        if total_minutes < MINUTES_PER_HOUR:
-            return f"{total_minutes} minutes"
-
-        hours = total_minutes // MINUTES_PER_HOUR
-        minutes = total_minutes % MINUTES_PER_HOUR
-        if minutes == 0:
-            return f"{hours} hour{'s' if hours > 1 else ''}"
-        return f"{hours}h {minutes}m"

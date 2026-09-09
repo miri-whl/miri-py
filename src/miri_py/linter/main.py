@@ -6,13 +6,15 @@ layers and produces comprehensive validation reports.
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from pydantic import JsonValue
 
 if TYPE_CHECKING:
     pass
 
+from ..constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ..constants.metadata import DIST_INFO_SUFFIX
 from ..core.models import AppConfig
 from .constants.files import PYPROJECT_TOML_FILENAME
 from .constants.messages import (
@@ -49,6 +51,26 @@ from .wheel_discovery import WheelDiscoveryResult
 from .wheel_path import names_a_wheel
 
 logger = logging.getLogger(__name__)
+
+# Directory entries that are never a package to lint: editor and
+# tooling state. `__pycache__` was listed twice — once as its own
+# guard and again inside the exclusion list.
+NON_PACKAGE_DIRECTORY_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        ".git",
+        ".vscode",
+        ".idea",
+        "node_modules",
+        ProjectDirectory.PYCACHE,
+    }
+)
+
+# An installed distribution's metadata directory sits beside its
+# package and is not one.
+INSTALLED_METADATA_SUFFIXES: Final[tuple[str, ...]] = (
+    DIST_INFO_SUFFIX,
+    EGG_INFO_SUFFIX,
+)
 
 
 class MIRILinter(PackageDetection, RuleExecution):
@@ -412,37 +434,43 @@ class MIRILinter(PackageDetection, RuleExecution):
             include_pattern: Pattern for package selection
 
         Returns:
-            List of package paths found
+            List of package paths found, wheels and directories together,
+            ordered by name. An unreadable directory yields nothing and
+            is logged, which is what the `except Exception` did — but it
+            no longer also swallows a bug in `_matches_pattern`.
         """
-        packages = []
-
         try:
-            # Look for wheel files
-            wheel_files = list(directory_path.glob(f"{include_pattern}.whl"))
-            packages.extend(wheel_files)
+            wheels = list(directory_path.glob(f"{include_pattern}.whl"))
+            directories = [
+                item
+                for item in directory_path.iterdir()
+                if self._is_package_candidate(item, include_pattern)
+            ]
+        except OSError as error:
+            logger.warning(f"Error discovering packages in {directory_path}: {error}")
+            return []
 
-            # Look for package directories
-            for item in directory_path.iterdir():
-                if item.is_dir() and item.name != "__pycache__":
-                    # Check if it matches the pattern
-                    if self._matches_pattern(item.name, include_pattern):
-                        # Skip common non-package directories and metadata directories
-                        if item.name not in [
-                            ".git",
-                            ".vscode",
-                            ".idea",
-                            "node_modules",
-                            "__pycache__",
-                        ] and not item.name.endswith((".dist-info", ".egg-info")):
-                            packages.append(item)
+        return sorted(wheels + directories, key=lambda path: path.name.lower())
 
-            # Sort packages for consistent ordering
-            packages.sort(key=lambda p: p.name.lower())
+    def _is_package_candidate(self, item: Path, include_pattern: str) -> bool:
+        """Whether a directory entry could be a package to lint.
 
-        except Exception as e:
-            logger.warning(f"Error discovering packages in {directory_path}: {e}")
+        Args:
+            item: The entry to judge.
+            include_pattern: Pattern for package selection.
 
-        return packages
+        Returns:
+            True for a directory that matches the pattern and is not
+            tooling state or an installed distribution's metadata.
+        """
+        if not item.is_dir():
+            return False
+        if item.name in NON_PACKAGE_DIRECTORY_NAMES:
+            return False
+        if item.name.endswith(INSTALLED_METADATA_SUFFIXES):
+            return False
+
+        return self._matches_pattern(item.name, include_pattern)
 
     def _matches_pattern(self, name: str, pattern: str) -> bool:
         """Check if name matches glob pattern.

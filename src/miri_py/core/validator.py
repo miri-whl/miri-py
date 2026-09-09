@@ -10,7 +10,7 @@ Validates Python packages for MIRI Standard compliance including:
 
 import json
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from pydantic import JsonValue
 
@@ -19,8 +19,13 @@ from miri_py.constants.validation import ComplianceLevel
 
 from ..constants.files import ProjectDirectory
 from .models import ValidationResult
-from .package_layout import find_package_directory, has_miri_config
+from .package_layout import (
+    find_metadata_directory,
+    find_package_directory,
+    has_miri_config,
+)
 from .schema_loader import SchemaLoader
+from .validation_reporting import ValidationReporting
 
 # What a missing required field is filled in with, by field name. These
 # were eight string literals in an if/elif chain whose branches also
@@ -43,7 +48,7 @@ TODO_PREFIX: Final[str] = "TODO: Add "
 MIN_EXAMPLE_FILES: Final[int] = 2
 
 
-class MiriValidator:
+class MiriValidator(ValidationReporting):
     """Main validation engine for MIRI compliance."""
 
     def __init__(self, strict: bool = False) -> None:
@@ -162,7 +167,7 @@ class MiriValidator:
                 suggestions=[],
             )
 
-        metadata_dir = package_dir / "miri-metadata"  # TODO: Use constant from config
+        metadata_dir = find_metadata_directory(package_dir)
         if not metadata_dir.exists():
             errors.append("No agent-metadata directory found")
             return ValidationResult(
@@ -526,36 +531,20 @@ class MiriValidator:
         return find_package_directory(project_path)
 
     def _find_metadata_directory(self, package_dir: Path) -> Path:
-        """Find the appropriate MIRI metadata directory.
+        """Where this package's MIRI metadata lives.
 
-        For installed packages: Look in .dist-info directory
-        For source packages: Use package/miri-metadata
+        Delegates to `package_layout.find_metadata_directory`. The copy
+        that stood here returned `miri-metadata`, while the generator
+        writes — and the standard requires — `agent-metadata`. See that
+        function for what the disagreement cost.
 
         Args:
-            package_dir: Path to the package directory
+            package_dir: Path to the package directory.
 
         Returns:
-            Path where MIRI metadata should be located
+            Path where MIRI metadata should be located.
         """
-        # Check if this is an installed package with .dist-info
-        if package_dir.parent.name == "site-packages":
-            # This is an installed package - look for .dist-info directory
-            site_packages = package_dir.parent
-            package_name = package_dir.name
-
-            # Find corresponding .dist-info directory
-            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
-            if not dist_info_dirs:
-                # Try with underscores replaced with hyphens
-                alt_name = package_name.replace("_", "-")
-                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
-
-            if dist_info_dirs:
-                # Use the .dist-info directory for installed packages
-                return dist_info_dirs[0]
-
-        # Default: use package/miri-metadata (source development)
-        return package_dir / "miri-metadata"
+        return find_metadata_directory(package_dir)
 
     def _determine_compliance_level(
         self, project_path: Path, errors: list[str], warnings: list[str]
@@ -579,7 +568,7 @@ class MiriValidator:
 
         # Check for partial compliance
         has_docs = (package_dir / ProjectDirectory.DOCS).exists()
-        has_metadata = (package_dir / "miri-metadata").exists()
+        has_metadata = find_metadata_directory(package_dir).exists()
 
         if has_docs and has_metadata:
             return "full"
@@ -610,180 +599,3 @@ class MiriValidator:
             )
 
         return self.schema_loader.validate_file(file_path, schema_name)
-
-    def generate_validation_report(
-        self, project_path: Path, output_format: str = "console"
-    ) -> str:
-        """Generate a detailed validation report.
-
-        Args:
-            project_path: Path to project directory
-            output_format: Format for the report ('console', 'json', 'markdown')
-
-        Returns:
-            Formatted validation report
-        """
-        result = self.validate_project(project_path)
-
-        if output_format == "json":
-            return result.json(indent=2)
-        elif output_format == "markdown":
-            return self._generate_markdown_report(result, project_path)
-        else:  # console
-            return self._generate_console_report(result, project_path)
-
-    def suggest_auto_fixes(self, project_path: Path) -> list[dict[str, Any]]:
-        """Suggest automatic fixes for common validation issues.
-
-        Args:
-            project_path: Path to project directory
-
-        Returns:
-            List of auto-fix suggestions with actions
-        """
-        self.validate_project(project_path)
-        auto_fixes = []
-
-        # Suggest creating missing metadata directory
-        package_dir = self._find_package_directory(project_path)
-        if package_dir:
-            metadata_dir = package_dir / "miri-metadata"
-            if not metadata_dir.exists():
-                auto_fixes.append(
-                    {
-                        "type": "create_directory",
-                        "path": str(metadata_dir),
-                        "description": "Create agent-metadata directory",
-                        "command": f"mkdir -p {metadata_dir}",
-                    }
-                )
-
-        # Suggest creating missing pyproject.toml MIRI section
-        pyproject_path = project_path / "pyproject.toml"
-        if pyproject_path.exists() and not self._has_miri_config(project_path):
-            auto_fixes.append(
-                {
-                    "type": "add_config",
-                    "path": str(pyproject_path),
-                    "description": "Add MIRI configuration to pyproject.toml",
-                    "content": """
-[tool.miri]
-enabled = true
-validation_level = "standard"
-""",
-                }
-            )
-
-        # Suggest creating missing metadata files
-        if package_dir:
-            metadata_dir = package_dir / "miri-metadata"
-            required_files = {
-                "sdk-manifest.json": "manifest",
-                "usage-patterns.json": "patterns",
-            }
-
-            for filename, schema_alias in required_files.items():
-                file_path = metadata_dir / filename
-                if not file_path.exists():
-                    # Get schema info to generate template
-                    schema_info = self.schema_loader.get_schema_info(schema_alias)
-                    auto_fixes.append(
-                        {
-                            "type": "create_file",
-                            "path": str(file_path),
-                            "description": f"Create {filename} template",
-                            "template": self._generate_file_template(
-                                filename, schema_info
-                            ),
-                        }
-                    )
-
-        return auto_fixes
-
-    def _generate_console_report(
-        self, result: ValidationResult, project_path: Path
-    ) -> str:
-        """Generate a console-formatted validation report."""
-        lines = []
-        lines.append(f"MIRI Validation Report for {project_path.name}")
-        lines.append("=" * 50)
-        lines.append(f"Compliance: {'✅ PASS' if result.is_compliant else '❌ FAIL'}")
-        lines.append(f"Level: {result.compliance_level.upper()}")
-        lines.append("")
-
-        for group in result.message_groups():
-            lines.append(f"{group.icon} {group.label.upper()}:")
-            lines.extend(f"  • {message}" for message in group.messages)
-            lines.append("")
-
-        # Add auto-fix suggestions
-        auto_fixes = self.suggest_auto_fixes(project_path)
-        if auto_fixes:
-            lines.append("🔧 AUTO-FIX SUGGESTIONS:")
-            for fix in auto_fixes:
-                lines.append(f"  • {fix['description']}")
-                if fix["type"] == "create_directory":
-                    lines.append(f"    Command: {fix['command']}")
-            lines.append("")
-
-        return "\n".join(lines)
-
-    def _generate_markdown_report(
-        self, result: ValidationResult, project_path: Path
-    ) -> str:
-        """Generate a markdown-formatted validation report."""
-        lines = []
-        lines.append(f"# MIRI Validation Report: {project_path.name}")
-        lines.append("")
-        lines.append(
-            f"**Status:** {'✅ COMPLIANT' if result.is_compliant else '❌ NON-COMPLIANT'}"
-        )
-        lines.append(f"**Compliance Level:** {result.compliance_level.upper()}")
-        lines.append("")
-
-        for group in result.message_groups():
-            lines.append(f"## {group.icon} {group.label}")
-            lines.append("")
-            lines.extend(f"- {message}" for message in group.messages)
-            lines.append("")
-
-        return "\n".join(lines)
-
-    def _generate_file_template(
-        self, filename: str, schema_info: dict[str, Any] | None
-    ) -> str:
-        """Generate a basic template for a metadata file."""
-        if not schema_info:
-            return "{}"
-
-        # Inferred `dict[str, str]` from the first branch of the chain
-        # this replaces, so the two structured placeholders below were
-        # type errors.
-        template: dict[str, JsonValue] = {}
-
-        for field in schema_info.get("required_fields", []):
-            template[field] = FIELD_PLACEHOLDERS.get(field, f"{TODO_PREFIX}{field}")
-
-        return json.dumps(template, indent=2)
-
-    def _generate_suggestions(
-        self, errors: list[str], warnings: list[str]
-    ) -> list[str]:
-        """Generate helpful suggestions based on validation results."""
-        suggestions = []
-
-        if any("Missing examples" in error for error in errors):
-            suggestions.append("Run 'miri init' to create example structure")
-
-        if any("Missing quickstart.py" in error for error in errors):
-            suggestions.append("Create examples/quickstart.py with basic usage")
-
-        if any("Missing miri-metadata" in warning for warning in warnings):
-            suggestions.append("Run 'miri generate' to create agent metadata")
-
-        if any("Package data" in warning for warning in warnings):
-            suggestions.append(
-                "Update pyproject.toml to include MIRI files in package data"
-            )
-
-        return suggestions

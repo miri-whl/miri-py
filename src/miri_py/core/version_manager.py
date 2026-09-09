@@ -12,6 +12,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, JsonValue
 
+from ..constants.metadata import MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE
+from .package_layout import find_metadata_directory
+
 
 class VersionInfo(BaseModel):
     """Version information from a specific file."""
@@ -296,7 +299,7 @@ class VersionManager:
         miri_version = cls.get_miri_version()
 
         # Update sdk-manifest.json
-        manifest_file = package_path / "miri-metadata" / "sdk-manifest.json"
+        manifest_file = find_metadata_directory(package_path) / MIRI_MANIFEST_FILE
         if manifest_file.exists():
             try:
                 with manifest_file.open() as f:
@@ -312,7 +315,7 @@ class VersionManager:
                 print(f"Warning: Could not update {manifest_file}: {e}")
 
         # Update usage-patterns.json
-        patterns_file = package_path / "miri-metadata" / "usage-patterns.json"
+        patterns_file = find_metadata_directory(package_path) / MIRI_PATTERNS_FILE
         if patterns_file.exists():
             try:
                 with patterns_file.open() as f:
