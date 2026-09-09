@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from miri_py.linter.analyzers.findings import FormatterTool
 from miri_py.linter.analyzers.style_analyzer import StyleAnalyzer
 
 
@@ -39,8 +40,9 @@ class TestUnmeasuredIsDistinctFromZero:
         monkeypatch.setattr(analyzer, "run_command", _boom)
         result = analyzer._run_flake8_analysis(tmp_path, [tmp_path / "a.py"])
 
-        assert result["score"] is None
-        assert "error" in result, "a failure must say it failed"
+        assert result.score() is None
+        assert result.error, "a failure must say it failed"
+        assert "error" in result.as_details()
 
     @pytest.mark.unit
     def test_all_three_runners_agree_on_the_representation(
@@ -59,9 +61,14 @@ class TestUnmeasuredIsDistinctFromZero:
         monkeypatch.setattr(analyzer, "run_command", _boom)
         files = [tmp_path / "a.py"]
 
-        assert analyzer._run_flake8_analysis(tmp_path, files)["score"] is None
-        assert analyzer._run_black_analysis(tmp_path, files)["compliance"] is None
-        assert analyzer._run_isort_analysis(tmp_path, files)["compliance"] is None
+        # The two formatter runners were the same twenty lines twice;
+        # they are one method now, so the invariant is asserted across
+        # flake8 and both formatter tools.
+        assert analyzer._run_flake8_analysis(tmp_path, files).score() is None
+        for tool in FormatterTool:
+            check = analyzer._run_formatter_check(tool, tmp_path, files)
+            assert check.compliance() is None
+            assert check.as_details()["compliance"] is None
 
     @pytest.mark.unit
     def test_the_reader_does_not_substitute_a_perfect_score(self) -> None:

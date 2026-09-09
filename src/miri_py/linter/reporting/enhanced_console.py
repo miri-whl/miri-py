@@ -12,7 +12,25 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ..models.results import ExternalToolsResult, LinterReport, StandardWHLResult
-from .violation_analyzer import ViolationAnalyzer, ViolationBreakdown
+from .console_display import (
+    ELLIPSIS,
+    MAX_SHOWN_CATEGORY_EXAMPLES,
+    MAX_SHOWN_ERRORS,
+    MAX_SHOWN_SUGGESTIONS,
+    MAX_SHOWN_TOOL_ISSUES,
+    MAX_SHOWN_WARNINGS,
+    STANDARD_WHL_LAYER,
+    ScoreBand,
+    _severity_block,
+    overflow,
+    shortened,
+)
+from .violation_analyzer import (
+    SEVERITY_ERROR,
+    SEVERITY_WARNING,
+    ViolationAnalyzer,
+    ViolationBreakdown,
+)
 
 
 class EnhancedConsoleReporter:
@@ -108,22 +126,9 @@ class EnhancedConsoleReporter:
         """Render overall score panel."""
         score = report.overall_score
 
-        # Determine style based on score
-        if score >= 80:
-            style = "green"
-            stars = "⭐⭐⭐⭐⭐"
-        elif score >= 60:
-            style = "yellow"
-            stars = "⭐⭐⭐⭐"
-        elif score >= 40:
-            style = "orange3"
-            stars = "⭐⭐⭐"
-        elif score >= 20:
-            style = "red3"
-            stars = "⭐⭐"
-        else:
-            style = "red"
-            stars = "⭐"
+        band = ScoreBand.for_score(score)
+        style = band.style
+        stars = band.stars
 
         score_text = (
             f"OVERALL SCORE: {score:.1f}/100 {stars}\n"
@@ -207,17 +212,12 @@ class EnhancedConsoleReporter:
                 if violation.code:
                     examples.append(f"[{violation.code}]")
                 else:
-                    # Truncate long messages
-                    msg = (
-                        violation.message[:30] + "..."
-                        if len(violation.message) > 30
-                        else violation.message
-                    )
-                    examples.append(msg)
+                    examples.append(shortened(violation.message))
 
             examples_text = ", ".join(examples)
-            if len(cat_stats.violations) > 2:
-                examples_text += f" (+{len(cat_stats.violations) - 2} more)"
+            hidden = overflow(len(cat_stats.violations), MAX_SHOWN_CATEGORY_EXAMPLES)
+            if hidden:
+                examples_text += f" (+{hidden} more)"
 
             cat_table.add_row(
                 cat_stats.display_name,
@@ -315,41 +315,38 @@ class EnhancedConsoleReporter:
         if layer_violations:
             content_lines.append("")
 
-            # Group by severity
-            errors = [v for v in layer_violations if v.severity == "error"]
-            warnings = [v for v in layer_violations if v.severity == "warning"]
+            # Two near-identical blocks, each spelling its limit three
+            # times and its severity as a bare string.
+            errors = [v for v in layer_violations if v.severity == SEVERITY_ERROR]
+            warnings = [v for v in layer_violations if v.severity == SEVERITY_WARNING]
 
-            if errors:
-                content_lines.append("Errors:")
-                for error in errors[: 10 if not show_all_violations else None]:
-                    content_lines.append(f"  • {error.message}")
-
-                if not show_all_violations and len(errors) > 10:
-                    content_lines.append(f"  • (+{len(errors) - 10} more errors)")
-
-            if warnings:
-                if errors:
-                    content_lines.append("")
-                content_lines.append("Warnings:")
-                for warning in warnings[: 10 if not show_all_violations else None]:
-                    content_lines.append(f"  • {warning.message}")
-
-                if not show_all_violations and len(warnings) > 10:
-                    content_lines.append(f"  • (+{len(warnings) - 10} more warnings)")
+            content_lines.extend(
+                _severity_block(
+                    errors, "Errors:", "errors", MAX_SHOWN_ERRORS, show_all_violations
+                )
+            )
+            warning_lines = _severity_block(
+                warnings,
+                "Warnings:",
+                "warnings",
+                MAX_SHOWN_WARNINGS,
+                show_all_violations,
+            )
+            if warning_lines and errors:
+                content_lines.append("")
+            content_lines.extend(warning_lines)
 
         # Add wheel discovery information for Standard WHL layer
-        if layer_name == "Standard WHL Compliance" and hasattr(
-            layer_result, "wheel_discovery_result"
-        ):
+        # `StandardWHLResult` declares both of the fields these two
+        # blocks guarded on, so the `hasattr` checks were always true.
+        if layer_name == STANDARD_WHL_LAYER:
             wheel_discovery_content = self._render_wheel_discovery_results(layer_result)
             if wheel_discovery_content:
                 content_lines.append("")
                 content_lines.extend(wheel_discovery_content)
 
         # Add external tool integration results for Standard WHL layer
-        if layer_name == "Standard WHL Compliance" and hasattr(
-            layer_result, "twine_check_result"
-        ):
+        if layer_name == STANDARD_WHL_LAYER:
             integration_content = self._render_integration_results(layer_result)
             if integration_content:
                 content_lines.append("")
@@ -368,13 +365,13 @@ class EnhancedConsoleReporter:
             return
 
         suggestions_text = "\n".join(
-            f"• {suggestion}" for suggestion in report.improvement_suggestions[:10]
+            f"• {suggestion}"
+            for suggestion in report.improvement_suggestions[:MAX_SHOWN_SUGGESTIONS]
         )
 
-        if len(report.improvement_suggestions) > 10:
-            suggestions_text += (
-                f"\n• (+{len(report.improvement_suggestions) - 10} more suggestions)"
-            )
+        hidden = overflow(len(report.improvement_suggestions), MAX_SHOWN_SUGGESTIONS)
+        if hidden:
+            suggestions_text += f"\n• (+{hidden} more suggestions)"
 
         self.console.print(
             Panel(
@@ -469,12 +466,12 @@ class EnhancedConsoleReporter:
                     # Add issues if any
                     issues = result.issues
                     if issues and available is not False:
-                        # Show first 3 issues for each tool
-                        for issue in issues[:3]:
+                        for issue in issues[:MAX_SHOWN_TOOL_ISSUES]:
                             content_lines.append(f"  • {issue}")
-                        if len(issues) > 3:
+                        hidden = overflow(len(issues), MAX_SHOWN_TOOL_ISSUES)
+                        if hidden:
                             content_lines.append(
-                                f"  • ... and {len(issues) - 3} more issues"
+                                f"  • {ELLIPSIS} and {hidden} more issues"
                             )
                     elif passed and not issues:
                         # Show success message for passed tools

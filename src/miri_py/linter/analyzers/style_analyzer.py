@@ -2,12 +2,103 @@
 
 import json
 from pathlib import Path
-from typing import Any
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ..constants.metrics import AnalyzerMetric
 from ..wheel_path import is_readable_wheel
-from .base import AnalysisResult, BaseAnalyzer
+from .base import (
+    MAX_DIFF_CHARS,
+    QUICK_TOOL_TIMEOUT_SECONDS,
+    REPORTED_PRECISION,
+    VERSION_CHECK_TIMEOUT_SECONDS,
+    AnalysisResult,
+    BaseAnalyzer,
+)
+from .findings import (
+    Flake8Findings,
+    Flake8Record,
+    Flake8TextIssue,
+    FormatterCheck,
+    FormatterTool,
+    StyleMetrics,
+)
+
+
+def _issue_filename(issue: object) -> str:
+    """The file one flake8 record names.
+
+    Args:
+        issue: One record, from flake8's JSON or the text fallback.
+
+    Returns:
+        Its filename, or "" when the record carries none.
+    """
+    if isinstance(issue, dict):
+        return Flake8Record.model_validate(issue).filename
+    return ""
+
+
+def _flake8_issues(stdout: str) -> list[object]:
+    """Every finding in flake8's output.
+
+    flake8 is asked for JSON; when it answers with plain text the lines
+    are parsed instead, which is the fallback the runner had inline.
+
+    Args:
+        stdout: flake8's raw stdout.
+
+    Returns:
+        One record per finding.
+    """
+    if not stdout.strip():
+        return []
+
+    try:
+        parsed = json.loads(stdout)
+    except json.JSONDecodeError:
+        return _flake8_text_issues(stdout)
+
+    return list(parsed)
+
+
+def _flake8_text_issues(stdout: str) -> list[object]:
+    """Findings parsed from flake8's plain-text output.
+
+    Args:
+        stdout: flake8's raw stdout.
+
+    Returns:
+        One record per `file:line:col: message` line.
+    """
+    issues: list[object] = []
+
+    for line in stdout.split("\n"):
+        if not line.strip():
+            continue
+        parts = line.split(TEXT_FIELD_SEPARATOR, TEXT_FIELD_COUNT - 1)
+        if len(parts) < TEXT_FIELD_COUNT:
+            continue
+        issues.append(
+            Flake8TextIssue(
+                filename=parts[0],
+                line=parts[1],
+                column=parts[2],
+                message=parts[3].strip(),
+            ).model_dump(mode="json")
+        )
+
+    return issues
+
+
+# flake8's text output is `file:line:column: message`.
+TEXT_FIELD_SEPARATOR: str = ":"
+TEXT_FIELD_COUNT: int = 4
+
+# The flags each formatter is run with in check mode.
+CHECK_FLAGS: dict[FormatterTool, tuple[str, ...]] = {
+    FormatterTool.BLACK: ("--check", "--diff"),
+    FormatterTool.ISORT: ("--check-only", "--diff"),
+}
 
 
 class StyleAnalyzer(BaseAnalyzer):
@@ -65,51 +156,32 @@ class StyleAnalyzer(BaseAnalyzer):
         python_files = self._find_python_files(package_path)
 
         if not python_files:
-            return self.create_success_result(
-                {
-                    "pep8_compliance": 100.0,
-                    "total_files": 0,
-                    "files_with_issues": 0,
-                    "total_issues": 0,
-                    "flake8_score": 100.0,
-                    "black_compliance": 100.0,
-                    "isort_compliance": 100.0,
-                    "note": "No Python files found",
-                }
-            )
+            return self.create_success_result(StyleMetrics.no_files())
 
         # Run style analysis tools
         flake8_result = self._run_flake8_analysis(package_path, python_files)
-        black_result = self._run_black_analysis(package_path, python_files)
-        isort_result = self._run_isort_analysis(package_path, python_files)
+        black_result = self._run_formatter_check(
+            FormatterTool.BLACK, package_path, python_files
+        )
+        isort_result = self._run_formatter_check(
+            FormatterTool.ISORT, package_path, python_files
+        )
 
-        # Combine results
-        total_issues = flake8_result.get("total_issues", 0)
-        total_files = len(python_files)
-        files_with_issues = flake8_result.get("files_with_issues", 0)
-
-        # Calculate overall PEP 8 compliance score
-        if total_files > 0:
-            # Base score on files without issues
-            file_compliance = ((total_files - files_with_issues) / total_files) * 100
-
-            # Adjust based on issue density
-            if total_issues > 0:
-                issue_penalty = min(
-                    total_issues / total_files * 10, 50
-                )  # Max 50% penalty
-                pep8_compliance = max(file_compliance - issue_penalty, 0)
-            else:
-                pep8_compliance = file_compliance
-        else:
-            pep8_compliance = 100.0
+        style = StyleMetrics(
+            flake8=flake8_result,
+            black=black_result,
+            isort=isort_result,
+            total_files=len(python_files),
+        )
 
         return self.create_success_result(
             {
-                AnalyzerMetric.PEP8_COMPLIANCE: round(pep8_compliance, 1),
-                AnalyzerMetric.TOTAL_FILES: total_files,
-                AnalyzerMetric.FILES_WITH_ISSUES: files_with_issues,
-                AnalyzerMetric.TOTAL_ISSUES: total_issues,
+                AnalyzerMetric.PEP8_COMPLIANCE: round(
+                    style.pep8_compliance(), REPORTED_PRECISION
+                ),
+                AnalyzerMetric.TOTAL_FILES: style.total_files,
+                AnalyzerMetric.FILES_WITH_ISSUES: flake8_result.files_with_issues,
+                AnalyzerMetric.TOTAL_ISSUES: flake8_result.total_issues,
                 # No defaults here. Each runner always sets its key, so
                 # a default could only fire if the shape changed — and
                 # `100.0` would then report an unmeasured tool as
@@ -117,12 +189,12 @@ class StyleAnalyzer(BaseAnalyzer):
                 # None when the tool is absent, so the old default was
                 # dead as well as wrong: `.get` returns None for a
                 # present-but-None key, never the fallback.
-                AnalyzerMetric.FLAKE8_SCORE: flake8_result["score"],
-                AnalyzerMetric.BLACK_COMPLIANCE: black_result["compliance"],
-                AnalyzerMetric.ISORT_COMPLIANCE: isort_result["compliance"],
-                AnalyzerMetric.FLAKE8_DETAILS: flake8_result,
-                AnalyzerMetric.BLACK_DETAILS: black_result,
-                AnalyzerMetric.ISORT_DETAILS: isort_result,
+                AnalyzerMetric.FLAKE8_SCORE: flake8_result.score(),
+                AnalyzerMetric.BLACK_COMPLIANCE: black_result.compliance(),
+                AnalyzerMetric.ISORT_COMPLIANCE: isort_result.compliance(),
+                AnalyzerMetric.FLAKE8_DETAILS: flake8_result.as_details(),
+                AnalyzerMetric.BLACK_DETAILS: black_result.as_details(),
+                AnalyzerMetric.ISORT_DETAILS: isort_result.as_details(),
             }
         )
 
@@ -137,19 +209,7 @@ class StyleAnalyzer(BaseAnalyzer):
         Returns:
             AnalysisResult with limited style metrics
         """
-        return self.create_success_result(
-            {
-                "pep8_compliance": None,  # Cannot measure from wheel
-                "total_files": None,
-                "files_with_issues": None,
-                "total_issues": None,
-                "flake8_score": None,
-                "black_compliance": None,
-                "isort_compliance": None,
-                "wheel_analysis": True,
-                "note": "Style analysis requires source code",
-            }
-        )
+        return self.create_success_result(StyleMetrics.not_measurable())
 
     def _find_python_files(self, package_path: Path) -> list[Path]:
         """Find Python files to analyze.
@@ -180,200 +240,99 @@ class StyleAnalyzer(BaseAnalyzer):
 
     def _run_flake8_analysis(
         self, package_path: Path, python_files: list[Path]
-    ) -> dict[str, Any]:
+    ) -> Flake8Findings:
         """Run flake8 analysis.
 
         Args:
-            package_path: Base package path
-            python_files: List of Python files to analyze
+            package_path: Base package path.
+            python_files: The files to check.
 
         Returns:
-            Dictionary with flake8 results
+            What flake8 reported, or an empty result carrying the reason
+            it could not be run.
         """
         try:
-            # Run flake8 with JSON output if available
-            cmd = ["flake8", "--format=json"] + [str(f) for f in python_files]
-
-            result = self.run_command(cmd, cwd=package_path, timeout=60)
+            cmd = ["flake8", "--format=json", *[str(f) for f in python_files]]
+            result = self.run_command(
+                cmd, cwd=package_path, timeout=QUICK_TOOL_TIMEOUT_SECONDS
+            )
 
             if result.returncode == 0:
-                # No issues found
-                return {
-                    "score": 100.0,
-                    "total_issues": 0,
-                    "files_with_issues": 0,
-                    "issues": [],
-                }
-            else:
-                # Parse flake8 output
-                issues = []
-                files_with_issues = set()
+                return Flake8Findings(file_count=len(python_files))
 
-                # Try to parse JSON output
-                try:
-                    if result.stdout.strip():
-                        issues_data = json.loads(result.stdout)
-                        for issue in issues_data:
-                            issues.append(issue)
-                            files_with_issues.add(issue.get("filename", ""))
-                except json.JSONDecodeError:
-                    # Fall back to parsing text output
-                    for line in result.stdout.split("\n"):
-                        if line.strip() and ":" in line:
-                            parts = line.split(":", 3)
-                            if len(parts) >= 4:
-                                filename = parts[0]
-                                files_with_issues.add(filename)
-                                issues.append(
-                                    {
-                                        "filename": filename,
-                                        "line": parts[1],
-                                        "column": parts[2],
-                                        "message": parts[3].strip(),
-                                    }
-                                )
-
-                total_issues = len(issues)
-                files_with_issues_count = len(files_with_issues)
-
-                # Calculate score based on issue density
-                if len(python_files) > 0:
-                    issue_ratio = total_issues / len(python_files)
-                    score = max(
-                        100 - (issue_ratio * 10), 0
-                    )  # 10 points per issue per file
-                else:
-                    score = 100.0
-
-                return {
-                    "score": round(score, 1),
-                    "total_issues": total_issues,
-                    "files_with_issues": files_with_issues_count,
-                    "issues": issues[:50],  # Limit to first 50 issues
-                }
+            issues = _flake8_issues(result.stdout)
+            return Flake8Findings(
+                total_issues=len(issues),
+                files_with_issues=len({_issue_filename(i) for i in issues}),
+                issues=issues,
+                file_count=len(python_files),
+            )
 
         except Exception as e:
             self.logger.warning(f"Flake8 analysis failed: {e}")
-            # None, not 0.0. A tool that did not run has not measured
-            # anything, and a fabricated zero is indistinguishable from a
-            # package that genuinely failed every check — the exact
-            # "cannot tell working from unused" confusion this project
-            # exists to remove. `black` and `isort` already answered None
-            # for the same condition; three tools reported it three ways.
-            return {
-                "score": None,
-                "total_issues": 0,
-                "files_with_issues": 0,
-                "issues": [],
-                "error": str(e),
-            }
+            return Flake8Findings(error=str(e))
 
-    def _run_black_analysis(
-        self, package_path: Path, python_files: list[Path]
-    ) -> dict[str, Any]:
-        """Run black formatting check.
+    def _run_formatter_check(
+        self,
+        tool: FormatterTool,
+        package_path: Path,
+        python_files: list[Path],
+    ) -> FormatterCheck:
+        """Run one formatter in check mode.
+
+        This was `_run_black_analysis` and `_run_isort_analysis`: the
+        same availability guard, the same return-code branch and the
+        same compliance division written twice, differing only in which
+        stream carries the count, what to count in it, and what the
+        report calls the result.
 
         Args:
-            package_path: Base package path
-            python_files: List of Python files to analyze
+            tool: Which formatter to run.
+            package_path: Base package path.
+            python_files: The files to check.
 
         Returns:
-            Dictionary with black results
+            What the formatter reported.
         """
+        if not self._has_tool(tool):
+            return FormatterCheck.unavailable(tool)
+
         try:
-            # Check if black is available
-            if not self._has_black():
-                return {"compliance": None, "note": "black not available"}
-
-            # Run black --check
-            cmd = ["black", "--check", "--diff"] + [str(f) for f in python_files]
-
-            result = self.run_command(cmd, cwd=package_path, timeout=60)
+            cmd = [str(tool), *CHECK_FLAGS[tool], *[str(f) for f in python_files]]
+            result = self.run_command(
+                cmd, cwd=package_path, timeout=QUICK_TOOL_TIMEOUT_SECONDS
+            )
 
             if result.returncode == 0:
-                # All files are properly formatted
-                return {
-                    "compliance": 100.0,
-                    "files_needing_format": 0,
-                    "total_files": len(python_files),
-                }
-            else:
-                # Count files that need formatting
-                files_needing_format = result.stdout.count("would reformat")
-                compliance = (
-                    (len(python_files) - files_needing_format) / len(python_files)
-                ) * 100
+                return FormatterCheck(tool=tool, total_files=len(python_files))
 
-                return {
-                    "compliance": round(compliance, 1),
-                    "files_needing_format": files_needing_format,
-                    "total_files": len(python_files),
-                    "diff_output": result.stdout[:1000],  # First 1000 chars of diff
-                }
+            output = result.stderr if tool.reads_stderr else result.stdout
+            return FormatterCheck(
+                tool=tool,
+                files_needing_change=output.count(tool.marker),
+                total_files=len(python_files),
+                diff=output[:MAX_DIFF_CHARS],
+            )
 
         except Exception as e:
-            self.logger.warning(f"Black analysis failed: {e}")
-            return {"compliance": None, "error": str(e)}
+            self.logger.warning(f"{tool} analysis failed: {e}")
+            return FormatterCheck.unavailable(tool)
 
-    def _run_isort_analysis(
-        self, package_path: Path, python_files: list[Path]
-    ) -> dict[str, Any]:
-        """Run isort import sorting check.
+    def _has_tool(self, tool: FormatterTool) -> bool:
+        """Whether a formatter is installed.
+
+        `_has_black` and `_has_isort` were the same five lines twice.
 
         Args:
-            package_path: Base package path
-            python_files: List of Python files to analyze
+            tool: Which formatter.
 
         Returns:
-            Dictionary with isort results
+            True when it answers `--version`.
         """
         try:
-            # Check if isort is available
-            if not self._has_isort():
-                return {"compliance": None, "note": "isort not available"}
-
-            # Run isort --check-only
-            cmd = ["isort", "--check-only", "--diff"] + [str(f) for f in python_files]
-
-            result = self.run_command(cmd, cwd=package_path, timeout=60)
-
-            if result.returncode == 0:
-                # All imports are properly sorted
-                return {
-                    "compliance": 100.0,
-                    "files_needing_sort": 0,
-                    "total_files": len(python_files),
-                }
-            else:
-                # Count files that need sorting
-                files_needing_sort = result.stderr.count("ERROR:")
-                compliance = (
-                    (len(python_files) - files_needing_sort) / len(python_files)
-                ) * 100
-
-                return {
-                    "compliance": round(compliance, 1),
-                    "files_needing_sort": files_needing_sort,
-                    "total_files": len(python_files),
-                    "diff_output": result.stderr[:1000],  # First 1000 chars of diff
-                }
-
-        except Exception as e:
-            self.logger.warning(f"Isort analysis failed: {e}")
-            return {"compliance": None, "error": str(e)}
-
-    def _has_black(self) -> bool:
-        """Check if black is available."""
-        try:
-            result = self.run_command(["black", "--version"], timeout=10)
-            return result.returncode == 0
-        except Exception:
-            return False
-
-    def _has_isort(self) -> bool:
-        """Check if isort is available."""
-        try:
-            result = self.run_command(["isort", "--version"], timeout=10)
+            result = self.run_command(
+                [str(tool), "--version"], timeout=VERSION_CHECK_TIMEOUT_SECONDS
+            )
             return result.returncode == 0
         except Exception:
             return False

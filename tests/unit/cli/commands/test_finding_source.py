@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.cli.commands.lint_cmd import (
+from miri_py.cli.commands.finding_source import (
     LAYERS,
     MIRI_RULES_REFERENCE,
     RULE_MARKERS,

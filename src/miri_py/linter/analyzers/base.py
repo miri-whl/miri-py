@@ -6,11 +6,42 @@ import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from ...core.models import AppConfig
 
 logger = logging.getLogger(__name__)
+
+
+# A percentage runs to this, and a ratio becomes one by this factor.
+# Both were written as bare `100` / `100.0` at every site that reported
+# a coverage or a score.
+PERFECT_PERCENTAGE: Final[float] = 100.0
+PERCENTAGE_MULTIPLIER: Final[float] = 100.0
+
+# Percentages are reported to this many decimal places.
+REPORTED_PRECISION: Final[int] = 1
+
+# Four analyzers report this same absence in the same words.
+NOTE_NO_PYTHON_FILES: Final[str] = "No Python files found"
+
+# How long an external analysis tool is given. Written as `timeout=120`
+# at five call sites across three analyzers.
+TOOL_TIMEOUT_SECONDS: Final[int] = 120
+
+# Tools that only read source, rather than type-checking or executing
+# it, are given less. radon, black and isort each spelled this as 60.
+QUICK_TOOL_TIMEOUT_SECONDS: Final[int] = 60
+
+# Asking a tool for its version needs only a moment.
+VERSION_CHECK_TIMEOUT_SECONDS: Final[int] = 10
+
+# How much of a formatter's diff the report carries.
+MAX_DIFF_CHARS: Final[int] = 1000
+
+# How many findings an analyzer's result carries. Written as `[:20]` with
+# a comment restating the number beside it.
+MAX_REPORTED_ISSUES: Final[int] = 20
 
 
 @dataclass
