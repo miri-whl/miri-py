@@ -19,7 +19,6 @@ import ast
 
 from .complexity import calculate_function_complexity
 from .nodes import (
-    AnalysisDocument,
     AnalyzedParameter,
     ParameterKind,
     describe_value,
@@ -28,62 +27,63 @@ from .nodes import (
     type_annotation,
     type_parameters,
 )
+from .results import (
+    AnnotatedVariable,
+    ClassAnalysis,
+    FunctionAnalysis,
+    MethodType,
+)
+
+# Both definition forms. They carry the same fields this module reads,
+# and analyzing them differently is what let async callables lose four
+# of their flags.
+Callable_ = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-def analyze_class(node: ast.ClassDef) -> AnalysisDocument:
-    """Analyze a class AST node with comprehensive information."""
-    class_info: AnalysisDocument = {
-        "name": node.name,
-        "docstring": ast.get_docstring(node),
-        "line_number": node.lineno,
-        "methods": {},
-        "class_variables": {},
-        "instance_variables": {},
-        "properties": {},
-        "bases": [dotted_name(base) for base in node.bases],
-        "decorators": [dotted_name(dec) for dec in node.decorator_list],
-        "is_abstract": is_abstract_class(node),
-        "is_dataclass": has_decorator(node, "dataclass"),
-        "metaclass": get_metaclass(node),
-        "type_parameters": (
-            type_parameters(node) if hasattr(node, "type_params") else []
-        ),
-    }
+def analyze_class(node: ast.ClassDef) -> ClassAnalysis:
+    """Analyze a class AST node with comprehensive information.
 
-    # Analyze class body
+    Args:
+        node: The class definition.
+
+    Returns:
+        Its analysis.
+    """
+    analysis = ClassAnalysis(
+        name=node.name,
+        docstring=ast.get_docstring(node),
+        line_number=node.lineno,
+        bases=[dotted_name(base) for base in node.bases],
+        decorators=[dotted_name(dec) for dec in node.decorator_list],
+        is_abstract=is_abstract_class(node),
+        is_dataclass=has_decorator(node, "dataclass"),
+        metaclass=get_metaclass(node),
+        type_parameters=type_parameters(node),
+        method_resolution_order=analyze_method_resolution_order(node),
+    )
+
     for item in node.body:
         if isinstance(item, ast.FunctionDef):
-            method_info = analyze_method(item)
-            class_info["methods"][item.name] = method_info
-
-            # Check if it's a property
+            method = analyze_method(item)
+            analysis.methods[item.name] = method
             if has_decorator(item, "property"):
-                class_info["properties"][item.name] = method_info
+                analysis.properties[item.name] = method
 
         elif isinstance(item, ast.AsyncFunctionDef):
-            method_info = analyze_async_method(item)
-            class_info["methods"][item.name] = method_info
+            analysis.methods[item.name] = analyze_async_method(item)
 
         elif isinstance(item, ast.Assign):
-            # Class variables
             for target in item.targets:
                 if isinstance(target, ast.Name):
-                    class_info["class_variables"][target.id] = describe_value(
-                        item.value
-                    )
+                    analysis.class_variables[target.id] = describe_value(item.value)
 
-        elif isinstance(item, ast.AnnAssign):
-            # Annotated class variables
-            if isinstance(item.target, ast.Name):
-                class_info["class_variables"][item.target.id] = {
-                    "type_annotation": type_annotation(item.annotation),
-                    "value": (describe_value(item.value) if item.value else None),
-                }
+        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+            analysis.class_variables[item.target.id] = AnnotatedVariable(
+                type_annotation=type_annotation(item.annotation),
+                value=describe_value(item.value) if item.value else None,
+            )
 
-    # Analyze inheritance hierarchy
-    class_info["mro"] = analyze_method_resolution_order(node)
-
-    return class_info
+    return analysis
 
 
 def is_abstract_class(node: ast.ClassDef) -> bool:
@@ -121,82 +121,94 @@ def analyze_method_resolution_order(node: ast.ClassDef) -> list[str]:
     return mro
 
 
-def analyze_function(node: ast.FunctionDef) -> AnalysisDocument:
-    """Analyze a function AST node with comprehensive signature information."""
-    func_info: AnalysisDocument = {
-        "name": node.name,
-        "docstring": ast.get_docstring(node),
-        "line_number": node.lineno,
-        "return_type": (type_annotation(node.returns) if node.returns else None),
-        "decorators": [dotted_name(dec) for dec in node.decorator_list],
-        "is_async": False,
-        "is_generator": is_generator_function(node),
-        "is_property": has_decorator(node, "property"),
-        "is_staticmethod": has_decorator(node, "staticmethod"),
-        "is_classmethod": has_decorator(node, "classmethod"),
-        "complexity": calculate_function_complexity(node),
-    }
+def analyze_function(node: Callable_) -> FunctionAnalysis:
+    """Analyze a function or method definition.
 
-    # One implementation, not two. This held a 60-line inline walk of
-    # `node.args` that duplicated `analyze_parameters` — and the two
-    # copies had already diverged: this one missed positional-only
-    # parameters and left `position` off everything but the plain
-    # positionals, while `analyze_parameters` (which methods reach
-    # through `analyze_function_base`) read `args.args` alone. So a
-    # function and a method with identical signatures were described
-    # differently, and neither matched inspect.signature.
-    func_info["parameters"] = analyze_parameters(node.args)
+    Takes both `FunctionDef` and `AsyncFunctionDef`. There used to be a
+    second builder, `analyze_function_base`, that async callables went
+    through — and it set eight fields where this one sets twelve, so
+    `async def` was analyzed without `is_generator`, `is_property`,
+    `is_staticmethod` or `is_classmethod`. An async property was
+    therefore never reported as a property. One builder now, and `async`
+    is a flag rather than a separate path.
 
-    return func_info
+    Args:
+        node: The definition to analyze.
 
-
-def analyze_method(node: ast.FunctionDef) -> AnalysisDocument:
-    """Analyze a method (function inside a class)."""
-    method_info = analyze_function(node)
-    method_info["is_method"] = True
-
-    # Determine method type
-    if method_info["name"] == "__init__":
-        method_info["method_type"] = "constructor"
-    elif method_info["name"].startswith("__") and method_info["name"].endswith("__"):
-        method_info["method_type"] = "dunder"
-    elif method_info["name"].startswith("_"):
-        method_info["method_type"] = "private"
-    else:
-        method_info["method_type"] = "public"
-
-    return method_info
+    Returns:
+        Its analysis.
+    """
+    return FunctionAnalysis(
+        name=node.name,
+        docstring=ast.get_docstring(node),
+        line_number=node.lineno,
+        return_type=type_annotation(node.returns) if node.returns else None,
+        decorators=[dotted_name(dec) for dec in node.decorator_list],
+        is_async=isinstance(node, ast.AsyncFunctionDef),
+        is_generator=is_generator_function(node),
+        is_property=has_decorator(node, "property"),
+        is_staticmethod=has_decorator(node, "staticmethod"),
+        is_classmethod=has_decorator(node, "classmethod"),
+        complexity=calculate_function_complexity(node),
+        parameters=analyze_parameters(node.args),
+    )
 
 
-def analyze_async_function(node: ast.AsyncFunctionDef) -> AnalysisDocument:
-    """Analyze an async function."""
-    # Convert to regular function analysis and mark as async
-    func_info = analyze_function_base(node)
-    func_info["is_async"] = True
-    return func_info
+def method_type_of(name: str) -> MethodType:
+    """What role a method name signals.
+
+    Args:
+        name: The method name.
+
+    Returns:
+        Its role on the class.
+    """
+    if name == "__init__":
+        return MethodType.CONSTRUCTOR
+    if name.startswith("__") and name.endswith("__"):
+        return MethodType.DUNDER
+    if name.startswith("_"):
+        return MethodType.PRIVATE
+    return MethodType.PUBLIC
 
 
-def analyze_async_method(node: ast.AsyncFunctionDef) -> AnalysisDocument:
-    """Analyze an async method."""
-    method_info = analyze_async_function(node)
-    method_info["is_method"] = True
-    return method_info
+def analyze_method(node: Callable_) -> FunctionAnalysis:
+    """Analyze a callable defined inside a class.
+
+    Args:
+        node: The method definition.
+
+    Returns:
+        Its analysis, marked as a method and labelled with its role.
+    """
+    analysis = analyze_function(node)
+    analysis.is_method = True
+    analysis.method_type = method_type_of(analysis.name)
+    return analysis
 
 
-def analyze_function_base(
-    node: ast.FunctionDef | ast.AsyncFunctionDef,
-) -> AnalysisDocument:
-    """Base function analysis for both sync and async functions."""
-    return {
-        "name": node.name,
-        "docstring": ast.get_docstring(node),
-        "line_number": node.lineno,
-        "parameters": analyze_parameters(node.args),
-        "return_type": (type_annotation(node.returns) if node.returns else None),
-        "decorators": [dotted_name(dec) for dec in node.decorator_list],
-        "is_async": isinstance(node, ast.AsyncFunctionDef),
-        "complexity": calculate_function_complexity(node),
-    }
+def analyze_async_function(node: ast.AsyncFunctionDef) -> FunctionAnalysis:
+    """Analyze an async function.
+
+    Args:
+        node: The definition.
+
+    Returns:
+        Its analysis.
+    """
+    return analyze_function(node)
+
+
+def analyze_async_method(node: ast.AsyncFunctionDef) -> FunctionAnalysis:
+    """Analyze an async method.
+
+    Args:
+        node: The definition.
+
+    Returns:
+        Its analysis, marked as a method.
+    """
+    return analyze_method(node)
 
 
 def analyze_parameters(args: ast.arguments) -> list[AnalyzedParameter]:

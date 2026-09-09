@@ -19,10 +19,11 @@ from __future__ import annotations
 
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..models import PackageInfo
 
@@ -37,7 +38,7 @@ REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
 SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
 
 
-def _url_named(urls: dict[str, object], wanted: tuple[str, ...]) -> str | None:
+def _url_named(urls: Mapping[str, str], wanted: tuple[str, ...]) -> str | None:
     """The first [project.urls] entry whose key names one of `wanted`.
 
     Args:
@@ -50,11 +51,8 @@ def _url_named(urls: dict[str, object], wanted: tuple[str, ...]) -> str | None:
         entry wins when several match.
     """
     for key in sorted(urls):
-        value = urls[key]
-        if not isinstance(value, str):
-            continue
         if any(term in key.lower() for term in wanted):
-            return value
+            return urls[key]
     return None
 
 
@@ -71,9 +69,11 @@ class ProjectTable(BaseModel):
         name: The distribution name.
         version: The declared version.
         description: One-line summary.
-        urls: The table's URL entries. Typed `object` because a
-            malformed pyproject can put anything here, and `_url_named`
-            is what decides a value is usable.
+        urls: The table's URL entries. A URL table maps a name to a
+            URL, so it is typed that way; a pyproject that puts a
+            non-string here fails validation at the boundary, which is
+            where a malformed file should be caught rather than being
+            carried as `object` and re-checked at every read.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
@@ -81,7 +81,7 @@ class ProjectTable(BaseModel):
     name: str = Field(default="")
     version: str = Field(default="")
     description: str | None = Field(default=None)
-    urls: dict[str, object] = Field(default_factory=dict)
+    urls: dict[str, str] = Field(default_factory=dict)
 
     def declares_identity(self) -> bool:
         """Whether this table names both a package and a version.
@@ -199,11 +199,20 @@ def _declaration_tables(pyproject_path: Path) -> tuple[ProjectTable, ...]:
         return ()
 
     raw_tables = (data.get("project"), data.get("tool", {}).get("poetry"))
-    return tuple(
-        ProjectTable.model_validate(table)
-        for table in raw_tables
-        if isinstance(table, dict)
-    )
+    tables: list[ProjectTable] = []
+    for table in raw_tables:
+        if not isinstance(table, dict):
+            continue
+        try:
+            tables.append(ProjectTable.model_validate(table))
+        except ValidationError as error:
+            # A malformed table (a non-string URL, say) must not cost the
+            # whole file — the other table may still name the package.
+            print(
+                f"Warning: ignoring malformed pyproject table: {error}",
+                file=sys.stderr,
+            )
+    return tuple(tables)
 
 
 def read_package_info(package_dir: Path, project_path: Path) -> PackageInfo:

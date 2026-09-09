@@ -56,6 +56,28 @@ class ImportRecord(BaseModel):
     names: list[str] = Field(default_factory=list)
     level: int = Field(default=0, ge=0)
 
+    @classmethod
+    def of(cls, node: ast.Import | ast.ImportFrom) -> ImportRecord:
+        """The record for one import statement.
+
+        Args:
+            node: The import statement.
+
+        Returns:
+            Its record.
+        """
+        if isinstance(node, ast.Import):
+            return cls(
+                type=ImportKind.IMPORT,
+                names=[alias.name for alias in node.names],
+            )
+        return cls(
+            type=ImportKind.FROM_IMPORT,
+            module=node.module,
+            names=[alias.name for alias in node.names],
+            level=node.level,
+        )
+
     def is_relative(self) -> bool:
         """Whether this is a relative import.
 

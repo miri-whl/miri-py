@@ -60,6 +60,9 @@ Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 packages = [{include = "miri_py", from = "src"}]
 include = [
     "src/miri_py/schemas/*.json",
+    # Artifact templates. Read with importlib.resources at runtime, so a
+    # wheel built without them fails at generate time, not import time.
+    "src/miri_py/templates/*.tmpl",
     # Own agent-metadata: generated at build time (never tracked in git,
     # per MIRI-PY-011's build-window requirement), shipped in the wheel.
     # Explicit wheel format: gitignored files need it to enter the archive.

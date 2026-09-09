@@ -72,7 +72,10 @@ def _stable(value: Any) -> Any:
     if is_dataclass(value) and not isinstance(value, type):
         return _stable(asdict(value))
     if isinstance(value, BaseModel):
-        return _stable(value.model_dump(mode="json"))
+        # by_alias: this is how every published document is dumped
+        # (see ManifestBuilder), so the golden must record the same
+        # keys a consumer would actually read.
+        return _stable(value.model_dump(mode="json", by_alias=True))
     if isinstance(value, Enum):
         return _stable(value.value)
     if isinstance(value, set | frozenset):

@@ -805,6 +805,8 @@
           "type": "from_import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "zipfile"
           ],
@@ -2255,6 +2257,8 @@
       ],
       "standard_library": [
         {
+          "level": 0,
+          "module": null,
           "names": [
             "ast"
           ],
@@ -3642,9 +3646,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 241,
+        "method_type": null,
         "name": "command_deprecations",
         "parameters": [],
         "return_type": "tuple[Tuple]"
@@ -3656,9 +3662,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 216,
+        "method_type": null,
         "name": "deprecation_for",
         "parameters": [
           {
@@ -3678,9 +3686,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 136,
+        "method_type": null,
         "name": "deprecation_on_flag",
         "parameters": [
           {
@@ -3700,9 +3710,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 228,
+        "method_type": null,
         "name": "deprecations_in",
         "parameters": [
           {
@@ -3722,9 +3734,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 204,
+        "method_type": null,
         "name": "removal_for",
         "parameters": [
           {
@@ -7024,9 +7038,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 188,
+        "method_type": null,
         "name": "atomic_write_json",
         "parameters": [
           {
@@ -7053,9 +7069,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 149,
+        "method_type": null,
         "name": "atomic_write_text",
         "parameters": [
           {
@@ -7177,24 +7195,32 @@
       ],
       "standard_library": [
         {
+          "level": 0,
+          "module": null,
           "names": [
             "json"
           ],
           "type": "import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "os"
           ],
           "type": "import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "sys"
           ],
           "type": "import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "tempfile"
           ],
@@ -7909,6 +7935,8 @@
       ],
       "standard_library": [
         {
+          "level": 0,
+          "module": null,
           "names": [
             "logging"
           ],
@@ -9872,9 +9900,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 195,
+        "method_type": null,
         "name": "get_registry",
         "parameters": [],
         "return_type": "CheckRegistry"
@@ -9925,12 +9955,16 @@
           "type": "from_import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "hashlib"
           ],
           "type": "import"
         },
         {
+          "level": 0,
+          "module": null,
           "names": [
             "json"
           ],
@@ -9955,6 +9989,8 @@
       ],
       "third_party": [
         {
+          "level": 0,
+          "module": null,
           "names": [
             "yaml"
           ],
@@ -10419,9 +10455,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 49,
+        "method_type": null,
         "name": "is_readable_wheel",
         "parameters": [
           {
@@ -10441,9 +10479,11 @@
         "is_async": false,
         "is_classmethod": false,
         "is_generator": false,
+        "is_method": false,
         "is_property": false,
         "is_staticmethod": false,
         "line_number": 35,
+        "method_type": null,
         "name": "names_a_wheel",
         "parameters": [
           {

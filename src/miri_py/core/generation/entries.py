@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..api_index import (
     ApiComponentType,
@@ -95,7 +95,7 @@ class AnalyzedDefinition(BaseModel):
     methods: dict[str, AnalyzedDefinition] = Field(default_factory=dict)
 
     @classmethod
-    def of(cls, analysis: Mapping[str, object]) -> AnalyzedDefinition:
+    def of(cls, analysis: Mapping[str, JsonValue]) -> AnalyzedDefinition:
         """Validate one raw analysis into the slice this module reads.
 
         Args:

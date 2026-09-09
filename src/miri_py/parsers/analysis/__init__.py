@@ -44,8 +44,30 @@ from .nodes import (
     type_annotation,
     type_parameters,
 )
+from .results import (
+    AnnotatedVariable,
+    ApiSurface,
+    ClassAnalysis,
+    FailedAnalysis,
+    FileAnalysis,
+    FileInfo,
+    FunctionAnalysis,
+    ImportsByCategory,
+    MethodType,
+    ModuleVariable,
+)
 
 __all__ = [
+    "ModuleVariable",
+    "MethodType",
+    "ImportsByCategory",
+    "FunctionAnalysis",
+    "FileInfo",
+    "FileAnalysis",
+    "FailedAnalysis",
+    "ClassAnalysis",
+    "ApiSurface",
+    "AnnotatedVariable",
     "AnalysisDocument",
     "AnalyzedParameter",
     "AnalyzedValue",

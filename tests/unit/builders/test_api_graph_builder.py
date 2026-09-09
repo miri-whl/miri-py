@@ -5,11 +5,42 @@ import json
 import jsonschema
 
 from miri_py.builders.api_graph_builder import ApiGraphBuilder
+from miri_py.parsers.analysis import ClassAnalysis, FunctionAnalysis
 
 
-def _class(bases=None, methods=None):
-    """A minimal AST-analysis class entry."""
-    return {"bases": bases or [], "methods": methods or {}}
+def _class(bases=None, methods=None) -> ClassAnalysis:
+    """A minimal class analysis.
+
+    The builder takes `ClassAnalysis` now rather than a raw dict — the
+    slice models it used to validate into described a shape that had no
+    name, and the analysis has one.
+
+    Args:
+        bases: Declared base class names.
+        methods: Method analyses by name, as keyword dicts.
+
+    Returns:
+        The analysis.
+    """
+    return ClassAnalysis(
+        bases=bases or [],
+        methods={
+            name: FunctionAnalysis.model_validate(body)
+            for name, body in (methods or {}).items()
+        },
+    )
+
+
+def _function(return_type=None) -> FunctionAnalysis:
+    """A minimal function analysis.
+
+    Args:
+        return_type: Its return annotation, as text.
+
+    Returns:
+        The analysis.
+    """
+    return FunctionAnalysis(return_type=return_type)
 
 
 class TestApiGraphBuilder:
@@ -23,7 +54,7 @@ class TestApiGraphBuilder:
         """Every class and public function becomes a typed node."""
         result = self.builder.build_graph(
             classes={"Client": _class()},
-            functions={"connect": {"return_type": None}},
+            functions={"connect": _function(None)},
         )
         assert result["nodes"]["Client"] == {"type": "class"}
         assert result["nodes"]["connect"] == {"type": "function"}
@@ -45,15 +76,15 @@ class TestApiGraphBuilder:
         """Annotated return types naming package classes create edges."""
         result = self.builder.build_graph(
             classes={
-                "Client": _class(methods={"clone": {"return_type": "Client"}}),
+                "Client": _class(methods={"clone": _function("Client")}),
                 "Session": _class(
                     methods={
-                        "client": {"return_type": "Client"},
-                        "other": {"return_type": "str"},
+                        "client": _function("Client"),
+                        "other": _function("str"),
                     }
                 ),
             },
-            functions={"make_client": {"return_type": "Client"}},
+            functions={"make_client": _function("Client")},
         )
         edges = result["edges"]
         assert {
@@ -83,11 +114,9 @@ class TestApiGraphBuilder:
         result = self.builder.build_graph(
             classes={
                 "Base": _class(),
-                "Child": _class(
-                    bases=["Base"], methods={"parent": {"return_type": "Base"}}
-                ),
+                "Child": _class(bases=["Base"], methods={"parent": _function("Base")}),
             },
-            functions={"build": {"return_type": "Child"}},
+            functions={"build": _function("Child")},
         )
         schema = json.loads(open("src/miri_py/schemas/api-graph-v1.json").read())
         jsonschema.validate(result, schema)

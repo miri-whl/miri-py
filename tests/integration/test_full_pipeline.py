@@ -11,6 +11,7 @@ from pathlib import Path
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.core.schema_loader import SchemaLoader
+from miri_py.parsers.analysis import FailedAnalysis, FileAnalysis
 from miri_py.parsers.ast_parser import MiriASTParser
 from miri_py.parsers.docstring_parser import DocstringParser
 from miri_py.parsers.example_extractor import ExampleExtractor
@@ -29,27 +30,40 @@ class TestFullPipeline:
         self.schema_loader = SchemaLoader()
 
     def _convert_ast_to_api_index(self, ast_analysis):
-        """Convert AST analysis format to API index format expected by builders."""
+        """Convert an analysis into the API index shape builders expect.
+
+        Takes a `FileAnalysis`; the analysis used to be a plain dict, so
+        this reached in with `.get` and a default for every field.
+        """
         api_index = {}
 
-        # Add classes with type information
-        for class_name, class_info in ast_analysis.get("classes", {}).items():
+        for class_name, class_info in ast_analysis.classes.items():
             api_index[class_name] = {
                 "type": "class",
                 "name": class_name,
-                "methods": class_info.get("methods", {}),
-                "docstring": class_info.get("docstring"),
-                "bases": class_info.get("bases", []),
+                # ApiMethodEntry, not the raw FunctionAnalysis: an entry
+                # that does not validate is skipped by parse_api_index
+                # without a word, so the class would simply vanish from
+                # the manifest.
+                "methods": {
+                    method_name: {
+                        "purpose": (method.docstring or "").split("\n")[0],
+                        "parameters": method.parameters,
+                        "returns": method.return_type or "Any",
+                    }
+                    for method_name, method in class_info.methods.items()
+                },
+                "docstring": class_info.docstring,
+                "bases": class_info.bases,
             }
 
-        # Add functions with type information
-        for func_name, func_info in ast_analysis.get("functions", {}).items():
+        for func_name, func_info in ast_analysis.functions.items():
             api_index[func_name] = {
                 "type": "function",
                 "name": func_name,
-                "parameters": func_info.get("parameters", []),
-                "return_type": func_info.get("return_type"),
-                "docstring": func_info.get("docstring"),
+                "parameters": func_info.parameters,
+                "return_type": func_info.return_type,
+                "docstring": func_info.docstring,
             }
 
         return api_index
@@ -211,16 +225,16 @@ MIN_PRECISION: int = 0
                 ast_analysis = self.ast_parser.analyze_file(test_file)
 
                 # Verify AST analysis results
-                assert "Calculator" in ast_analysis["classes"]
-                assert "create_calculator" in ast_analysis["functions"]
+                assert "Calculator" in ast_analysis.classes
+                assert "create_calculator" in ast_analysis.functions
                 assert (
-                    len(ast_analysis["constants"]) >= 3
+                    len(ast_analysis.constants) >= 3
                 )  # DEFAULT_PRECISION, MAX_PRECISION, MIN_PRECISION
 
-                calculator_class = ast_analysis["classes"]["Calculator"]
-                assert "add" in calculator_class["methods"]
-                assert "multiply" in calculator_class["methods"]
-                assert calculator_class["docstring"] is not None
+                calculator_class = ast_analysis.classes["Calculator"]
+                assert "add" in calculator_class.methods
+                assert "multiply" in calculator_class.methods
+                assert calculator_class.docstring is not None
 
                 # Step 2: Example Extraction
                 examples = self.example_extractor.extract_from_python_file(test_file)
@@ -422,8 +436,8 @@ def helper_function(value: Any) -> str:
             found_functions = []
 
             for _filename, analysis in files.items():
-                found_classes.extend(analysis.get("classes", {}).keys())
-                found_functions.extend(analysis.get("functions", {}).keys())
+                found_classes.extend(analysis.classes.keys())
+                found_functions.extend(analysis.functions.keys())
 
             assert "DataProcessor" in found_classes
             assert "helper_function" in found_functions
@@ -450,16 +464,16 @@ def helper_function(value: Any) -> str:
             combined_api = {"classes": {}, "functions": {}, "constants": {}}
 
             for _filename, analysis in files.items():
-                combined_api["classes"].update(analysis.get("classes", {}))
-                combined_api["functions"].update(analysis.get("functions", {}))
-                combined_api["constants"].update(analysis.get("constants", {}))
+                combined_api["classes"].update(analysis.classes)
+                combined_api["functions"].update(analysis.functions)
+                combined_api["constants"].update(analysis.constants)
 
             # Convert to expected format
             api_index = self._convert_ast_to_api_index(
-                {
-                    "classes": combined_api["classes"],
-                    "functions": combined_api["functions"],
-                }
+                FileAnalysis(
+                    classes=combined_api["classes"],
+                    functions=combined_api["functions"],
+                )
             )
             manifest = self.manifest_builder.build_manifest(package_info, api_index)
             patterns_doc = self.patterns_builder.build_patterns(patterns)
@@ -485,9 +499,9 @@ def helper_function(value: Any) -> str:
             try:
                 # Should handle empty file gracefully
                 ast_analysis = self.ast_parser.analyze_file(test_file)
-                assert isinstance(ast_analysis, dict)
-                assert len(ast_analysis["classes"]) == 0
-                assert len(ast_analysis["functions"]) == 0
+                assert isinstance(ast_analysis, FileAnalysis | FailedAnalysis)
+                assert len(ast_analysis.classes) == 0
+                assert len(ast_analysis.functions) == 0
 
                 examples = self.example_extractor.extract_from_python_file(test_file)
                 assert isinstance(examples, list)
