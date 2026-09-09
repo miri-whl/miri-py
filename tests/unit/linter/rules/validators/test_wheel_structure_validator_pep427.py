@@ -8,13 +8,40 @@ This module tests the comprehensive PEP 427 validation including:
 
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from miri_py.linter.rules.models import ValidationIssue
 from miri_py.linter.rules.validators.wheel_structure import WheelStructureValidator
+
+
+def _real_wheel(
+    directory: Path,
+    members: dict[str, bytes | str],
+    filename: str = "package-1.0.0-py3-none-any.whl",
+) -> Path:
+    """Write a real wheel and return its path.
+
+    The checks read through `WheelArchive`, which calls `namelist`,
+    `infolist` and decodes member text. A `MagicMock` satisfies none of
+    those — and mocking a zip in order to test zip parsing was never
+    testing much. The 40-odd remaining mocks in this file should move to
+    this helper as their checks are converted.
+
+    Args:
+        directory: Where to write it.
+        members: Archive name to contents.
+        filename: The wheel's own name. It is not decoration — the
+            naming check derives the expected `.data/` directory from it.
+
+    Returns:
+        The wheel path.
+    """
+    wheel = directory / filename
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name, body in members.items():
+            archive.writestr(name, body)
+    return wheel
 
 
 class TestWheelStructureValidatorPEP427:
@@ -32,22 +59,23 @@ class TestWheelStructureValidatorPEP427:
 
     # ========== .data DIRECTORY VALIDATION TESTS ==========
 
-    @patch("zipfile.ZipFile")
-    def test_data_directory_structure_valid(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test .data directory with valid subdirectories."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "package/__init__.py",
-            "package-1.0.0.data/scripts/my_script.py",
-            "package-1.0.0.data/data/config.json",
-            "package-1.0.0.data/headers/myheader.h",
-        ]
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+    def test_data_directory_structure_valid(self, validator, tmp_path) -> None:
+        """Test .data directory with valid subdirectories.
+
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {
+                "package/__init__.py": "",
+                "package-1.0.0.data/scripts/my_script.py": b"",
+                "package-1.0.0.data/data/config.json": "",
+                "package-1.0.0.data/headers/myheader.h": "",
+            },
+        )
 
         config = {
             "check_type": "data_directory_structure",
@@ -57,24 +85,25 @@ class TestWheelStructureValidatorPEP427:
             "severity": "warning",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
 
-    @patch("zipfile.ZipFile")
-    def test_data_directory_structure_invalid_subdir(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test .data directory with invalid subdirectory."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "package/__init__.py",
-            "package-1.0.0.data/invalid_subdir/file.txt",
-            "package-1.0.0.data/scripts/script.py",
-        ]
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+    def test_data_directory_structure_invalid_subdir(self, validator, tmp_path) -> None:
+        """Test .data directory with invalid subdirectory.
+
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {
+                "package/__init__.py": "",
+                "package-1.0.0.data/invalid_subdir/file.txt": "",
+                "package-1.0.0.data/scripts/script.py": b"",
+            },
+        )
 
         config = {
             "check_type": "data_directory_structure",
@@ -84,30 +113,26 @@ class TestWheelStructureValidatorPEP427:
             "severity": "warning",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
         assert issues[0].rule_code == "PEP427-030"
         assert "invalid_subdir" in issues[0].message
         assert "scripts, headers, data, purelib, platlib" in issues[0].message
 
-    @patch("zipfile.ZipFile")
-    def test_data_scripts_validation_valid_shebang(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test scripts with valid #!python shebang."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "package-1.0.0.data/scripts/my_script",
-        ]
+    def test_data_scripts_validation_valid_shebang(self, validator, tmp_path) -> None:
+        """Test scripts with valid #!python shebang.
 
-        # Mock script file content with valid shebang
-        mock_file = MagicMock()
-        mock_file.readline.return_value = b"#!python\n"
-        mock_zip.open.return_value = mock_file
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {
+                "package-1.0.0.data/scripts/my_script": b"#!python\n",
+            },
+        )
 
         config = {
             "check_type": "data_scripts_validation",
@@ -117,28 +142,23 @@ class TestWheelStructureValidatorPEP427:
             "severity": "warning",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
 
-    @patch("zipfile.ZipFile")
-    def test_data_scripts_validation_invalid_shebang(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test scripts with invalid shebang."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "package-1.0.0.data/scripts/my_script",
-        ]
+    def test_data_scripts_validation_invalid_shebang(self, validator, tmp_path) -> None:
+        """Test scripts with invalid shebang.
 
-        # Mock script file content with invalid shebang
-        mock_file = MagicMock()
-        mock_file.readline.return_value = b"#!/usr/bin/env python3\n"
-        mock_zip.open.return_value.__enter__.return_value = mock_file
-        mock_zip.open.return_value.__exit__.return_value = None
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {
+                "package-1.0.0.data/scripts/my_script": b"#!/usr/bin/env python3\n",
+            },
+        )
 
         config = {
             "check_type": "data_scripts_validation",
@@ -148,7 +168,7 @@ class TestWheelStructureValidatorPEP427:
             "severity": "warning",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
         assert issues[0].rule_code == "PEP427-031"
         assert "should start with '#!python'" in issues[0].message
@@ -182,19 +202,19 @@ class TestWheelStructureValidatorPEP427:
         assert issues[0].rule_code == "PEP427-032"
         assert "Empty .data directory" in issues[0].message
 
-    @patch("zipfile.ZipFile")
-    def test_data_directory_naming_correct(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test correct .data directory naming."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "test_package-1.0.0.data/scripts/script.py",
-        ]
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+    def test_data_directory_naming_correct(self, validator, tmp_path) -> None:
+        """Test correct .data directory naming.
+
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {"test_package-1.0.0.data/scripts/script.py": b""},
+            filename="test_package-1.0.0-py3-none-any.whl",
+        )
 
         config = {
             "check_type": "data_directory_naming",
@@ -204,22 +224,22 @@ class TestWheelStructureValidatorPEP427:
             "severity": "error",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
 
-    @patch("zipfile.ZipFile")
-    def test_data_directory_naming_incorrect(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test incorrect .data directory naming."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "wrong_name-2.0.0.data/scripts/script.py",
-        ]
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+    def test_data_directory_naming_incorrect(self, validator, tmp_path) -> None:
+        """Test incorrect .data directory naming.
+
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {"wrong_name-2.0.0.data/scripts/script.py": b""},
+            filename="test_package-1.0.0-py3-none-any.whl",
+        )
 
         config = {
             "check_type": "data_directory_naming",
@@ -229,7 +249,7 @@ class TestWheelStructureValidatorPEP427:
             "severity": "error",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
         assert issues[0].rule_code == "PEP427-033"
         assert "should be named 'test_package-1.0.0.data/'" in issues[0].message
@@ -389,21 +409,22 @@ class TestWheelStructureValidatorPEP427:
         assert "Found 3 package data files" in issues[0].message
         assert "setuptools package_data approach" in issues[0].message
 
-    @patch("zipfile.ZipFile")
-    def test_mixed_data_approaches_detection(
-        self,
-        mock_zipfile: Mock,
-        validator: WheelStructureValidator,
-        mock_wheel_file: Path,
-    ) -> None:
-        """Test detection of mixed package_data and .data directory usage."""
-        mock_zip = MagicMock()
-        mock_zip.namelist.return_value = [
-            "package/__init__.py",
-            "package/config/settings.json",  # package_data
-            "package-1.0.0.data/scripts/script.py",  # .data directory
-        ]
-        mock_zipfile.return_value.__enter__.return_value = mock_zip
+    def test_mixed_data_approaches_detection(self, validator, tmp_path) -> None:
+        """Test detection of mixed package_data and .data directory usage.
+
+        Built as a REAL wheel: these checks go through WheelArchive,
+        which reads namelist, infolist and member text. A MagicMock
+        satisfies none of those, and mocking a zip to test zip
+        parsing was never testing much.
+        """
+        wheel = _real_wheel(
+            tmp_path,
+            {
+                "package/__init__.py": "",
+                "package/config/settings.json": "",
+                "package-1.0.0.data/scripts/script.py": b"",
+            },
+        )
 
         config = {
             "check_type": "mixed_data_approaches",
@@ -413,7 +434,7 @@ class TestWheelStructureValidatorPEP427:
             "severity": "warning",
         }
 
-        issues = validator.validate(mock_wheel_file, {}, config)
+        issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
         assert issues[0].rule_code == "PEP427-051"
         assert (
@@ -567,6 +588,18 @@ class TestWheelStructureValidatorPEP427:
             "package/module.py",
             "package-1.0.0.dist-info/METADATA",
         ]
+        # `read` must return bytes: the checks now go through
+        # `WheelArchive`, which decodes the .dist-info members eagerly. A
+        # MagicMock's default return is another MagicMock, which the
+        # archive rejects — the fake has to mirror what it stands in for.
+        #
+        # The 54 ZipFile mocks in this file are a standing liability for
+        # exactly this reason. They are testing zip parsing against a
+        # fake zip; the wheel corpus in
+        # tests/unit/linter/rules/validators/wheel/ builds real archives
+        # and is where these should move as more checks are converted.
+        mock_zip.read.return_value = b""
+        mock_zip.infolist.return_value = []
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
         config = {

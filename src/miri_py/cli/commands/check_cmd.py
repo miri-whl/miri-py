@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
 from ...core.validator import MiriValidator
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -37,7 +38,7 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         miri check ./my-package
         miri check ./my-package --json
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
 
     if not miri_ctx.quiet and not miri_ctx.json_output:
@@ -72,9 +73,15 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         console.print(
             f"{status}  Compliance level: [bold]{result.compliance_level}[/bold]"
         )
-        for error in result.errors:
+        # Left as two loops rather than routed through
+        # `result.message_groups()`: a quick check deliberately shows
+        # errors and warnings only, and suggestions would be noise here.
+        # Using the grouping method and then filtering it back down would
+        # re-decide outside the owner which groups exist, which is the
+        # thing the method exists to stop.
+        for error in result.error_messages():
             console.print(f"  [red]✗[/red] {error}")
-        for warning in result.warnings:
+        for warning in result.warning_messages():
             console.print(f"  [yellow]⚠[/yellow] {warning}")
 
     ctx.exit(0 if result.is_compliant else 1)

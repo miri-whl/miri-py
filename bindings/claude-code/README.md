@@ -52,6 +52,12 @@ miri consume <package> --task 3.5     # the standing question, asked on purpose
 miri consume <package> --task 3.1     # what a package offers, first contact
 ```
 
+## Binding document
+
+The five things Agent Integration Contract §5 requires a binding to specify — host, kind
+mapping, unsupported kinds and why, how output reaches the agent, and how to turn it off —
+are in [BINDING.md](BINDING.md).
+
 ## Status
 
 Draft, tracking `agent-integration-binding-proposal.md`. Two of the six

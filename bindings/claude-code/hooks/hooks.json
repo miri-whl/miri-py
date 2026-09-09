@@ -2,24 +2,10 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Edit|Write",
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(pip install *) || Bash(pip3 install *) || Bash(uv add *) || Bash(uv pip install *) || Bash(poetry add *)",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/miri_trigger.py",
-            "args": []
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "if": "Bash(pip install *) || Bash(pip3 install *) || Bash(uv add *) || Bash(uv pip install *) || Bash(poetry add *)",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/miri_trigger.py",
             "args": []
           }

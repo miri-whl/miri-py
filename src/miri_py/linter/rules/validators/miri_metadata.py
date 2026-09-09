@@ -8,7 +8,9 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import ValidationIssue
+from ...wheel_path import names_a_wheel
+from ..models import RuleCategory, RuleSeverity, ValidationIssue
+from .identity import CheckIdentity
 
 
 class MiriMetadataValidator:
@@ -40,12 +42,22 @@ class MiriMetadataValidator:
         """
         issues = []
         rule_config = {**self.config, **(config or {})}
-        check_type = rule_config.get("check_type", "unknown")
+        # Empty, not "unknown": an absent check_type is absent, and a
+        # placeholder word can collide with a real check name.
+        check_type = rule_config.get("check_type", "")
 
         if check_type == "manifest_exists":
-            issues.extend(self._check_manifest_exists(package_path, rule_config))
+            issues.extend(
+                self._check_required_file_exists(
+                    package_path, rule_config, "sdk-manifest.json"
+                )
+            )
         elif check_type == "patterns_exists":
-            issues.extend(self._check_patterns_exists(package_path, rule_config))
+            issues.extend(
+                self._check_required_file_exists(
+                    package_path, rule_config, "usage-patterns.json"
+                )
+            )
         elif check_type == "migration_guide_exists":
             issues.extend(
                 self._check_migration_guide_exists(
@@ -55,41 +67,39 @@ class MiriMetadataValidator:
 
         return issues
 
-    def _check_manifest_exists(
-        self, package_path: Path, config: dict[str, Any]
+    def _check_required_file_exists(
+        self, package_path: Path, config: dict[str, Any], default_name: str
     ) -> list[ValidationIssue]:
-        """Check if MIRI sdk-manifest.json exists."""
-        issues = []
-        required_file = config.get("required_file", "sdk-manifest.json")
+        """Check that a named metadata file is present in the package.
 
-        if package_path.suffix == ".whl":
-            issues.extend(
-                self._check_file_in_wheel(package_path, required_file, config)
-            )
-        elif package_path.is_dir():
-            issues.extend(
-                self._check_file_in_directory(package_path, required_file, config)
-            )
+        One implementation for what were two methods differing in a
+        single character sequence: the default filename. That is the
+        divergent-default shape — the bodies matched, so a fix to one
+        would not have reached the other, and only the fallback told them
+        apart.
 
-        return issues
+        The default stays a parameter rather than moving into the method,
+        so each caller's choice is visible at the call site and an
+        accidental difference is impossible while a deliberate one is
+        obvious.
 
-    def _check_patterns_exists(
-        self, package_path: Path, config: dict[str, Any]
-    ) -> list[ValidationIssue]:
-        """Check if usage-patterns.json exists."""
-        issues = []
-        required_file = config.get("required_file", "usage-patterns.json")
+        Args:
+            package_path: The wheel or directory to inspect.
+            config: The rule's validator config; `required_file`
+                overrides the default.
+            default_name: The file this check is about when the rule does
+                not name one.
 
-        if package_path.suffix == ".whl":
-            issues.extend(
-                self._check_file_in_wheel(package_path, required_file, config)
-            )
-        elif package_path.is_dir():
-            issues.extend(
-                self._check_file_in_directory(package_path, required_file, config)
-            )
+        Returns:
+            The issues raised, empty when the file is present.
+        """
+        required_file = config.get("required_file", default_name)
 
-        return issues
+        if names_a_wheel(package_path):
+            return self._check_file_in_wheel(package_path, required_file, config)
+        if package_path.is_dir():
+            return self._check_file_in_directory(package_path, required_file, config)
+        return []
 
     def _check_migration_guide_exists(
         self, package_path: Path, package_info: dict[str, Any], config: dict[str, Any]
@@ -109,7 +119,7 @@ class MiriMetadataValidator:
             if package_major >= min_major:
                 required_file = config.get("required_file", "migration-guide.json")
 
-                if package_path.suffix == ".whl":
+                if names_a_wheel(package_path):
                     issues.extend(
                         self._check_file_in_wheel(package_path, required_file, config)
                     )
@@ -130,6 +140,13 @@ class MiriMetadataValidator:
         self, wheel_path: Path, filename: str, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Check if file exists in wheel archive."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI File Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.ERROR,
+        )
         issues = []
 
         try:
@@ -141,11 +158,7 @@ class MiriMetadataValidator:
 
                 if not found:
                     issues.append(
-                        ValidationIssue(
-                            rule_code=config.get("rule_code", "MIRI-001"),
-                            rule_name=config.get("rule_name", "MIRI File Present"),
-                            category=config.get("category", "miri_metadata"),
-                            severity=config.get("severity", "error"),
+                        identity.issue(
                             message=f"Package is missing required MIRI file: {filename}",
                             file_path=str(wheel_path),
                             line_number=None,
@@ -172,6 +185,13 @@ class MiriMetadataValidator:
         self, dir_path: Path, filename: str, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Check if file exists in directory."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI File Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.ERROR,
+        )
         issues = []
 
         # Look for the file in the directory and subdirectories
@@ -179,11 +199,7 @@ class MiriMetadataValidator:
 
         if not found_files:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-001"),
-                    rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
-                    severity=config.get("severity", "error"),
+                identity.issue(
                     message=f"Package is missing required MIRI file: {filename}",
                     file_path=str(dir_path),
                     line_number=None,
@@ -221,7 +237,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="warning",
                     message=f"Failed to validate {filename} content: {e}",
                     file_path=(
@@ -252,7 +268,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="warning",
                     message=f"Failed to validate {file_path.name} content: {e}",
                     file_path=str(file_path),
@@ -287,7 +303,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-001"),
                     rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", "miri_metadata"),
+                    category=config.get("category", RuleCategory.MIRI_METADATA),
                     severity="error",
                     message=f"{filename} contains invalid JSON: {e}",
                     file_path=filename,
@@ -305,14 +321,20 @@ class MiriMetadataValidator:
         """Validate sdk-manifest.json structure."""
         issues = []
 
-        required_fields = ["name", "version", "capabilities"]
-        for field in required_fields:
+        # Read the requirement from the vendored schema rather than
+        # restating it. This was `["name", "version", "capabilities"]` —
+        # none of which sdk-manifest-v1 defines. The schema requires
+        # sdk_version, generated_at, miri_version, quick_reference and
+        # api_index, so the check reported this project's own conformant
+        # manifest as missing a required field, and would have said the
+        # same about every conformant manifest in existence.
+        for field in _manifest_required_fields():
             if field not in data:
                 issues.append(
                     ValidationIssue(
                         rule_code=config.get("rule_code", "MIRI-001"),
                         rule_name=config.get("rule_name", "MIRI Manifest Present"),
-                        category=config.get("category", "miri_metadata"),
+                        category=config.get("category", RuleCategory.MIRI_METADATA),
                         severity="warning",
                         message=f"sdk-manifest.json is missing required field: {field}",
                         file_path="sdk-manifest.json",
@@ -335,7 +357,7 @@ class MiriMetadataValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-002"),
                     rule_name=config.get("rule_name", "Usage Patterns Documented"),
-                    category=config.get("category", "miri_patterns"),
+                    category=config.get("category", RuleCategory.MIRI_PATTERNS),
                     severity="warning",
                     message='usage-patterns.json is missing "patterns" field',
                     file_path="usage-patterns.json",
@@ -360,7 +382,7 @@ class MiriMetadataValidator:
                     ValidationIssue(
                         rule_code=config.get("rule_code", "MIRI-004"),
                         rule_name=config.get("rule_name", "Migration Guide Available"),
-                        category=config.get("category", "miri_metadata"),
+                        category=config.get("category", RuleCategory.MIRI_METADATA),
                         severity="warning",
                         message=f"migration-guide.json is missing required field: {field}",
                         file_path="migration-guide.json",
@@ -371,3 +393,26 @@ class MiriMetadataValidator:
                 )
 
         return issues
+
+
+def _manifest_required_fields() -> list[str]:
+    """The fields sdk-manifest-v1 marks required.
+
+    Read from the vendored schema so this cannot drift from the standard
+    the linter validates against elsewhere. An unreadable schema yields
+    an empty list — reporting nothing is the honest failure here, since
+    the alternative is inventing a requirement.
+
+    Returns:
+        The required field names, or empty when the schema cannot be read.
+    """
+    from ....core.schema_loader import SchemaLoader
+
+    try:
+        schema = SchemaLoader().load_schema("sdk-manifest-v1.json")
+    except Exception:
+        return []
+    if not isinstance(schema, dict):
+        return []
+    required = schema.get("required")
+    return [str(name) for name in required] if isinstance(required, list) else []

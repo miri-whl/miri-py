@@ -5,6 +5,7 @@ Handles MIRI Standard compliance validation with Rich output.
 """
 
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
@@ -12,9 +13,21 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ..constants.files import ProjectDirectory
+from ..core.models import MessageSeverity
+from ..core.package_layout import locate_named_package
 from ..core.validator import MiriValidator, ValidationResult
 
 console = Console()
+
+# Rich colours for each severity. The heading, the icon and the order
+# come from the result; only the colour is this renderer's choice, which
+# is why this map holds nothing else.
+GROUP_STYLES: Final[dict[MessageSeverity, str]] = {
+    MessageSeverity.ERRORS: "red",
+    MessageSeverity.WARNINGS: "yellow",
+    MessageSeverity.SUGGESTIONS: "blue",
+}
 
 
 def validate_command(
@@ -192,27 +205,16 @@ def _output_text(
         Panel(summary_table, title="[bold]Summary[/bold]", border_style="blue")
     )
 
-    # Errors
-    if result.errors:
-        console.print(f"\n[bold red]❌ Errors ({len(result.errors)}):[/bold red]")
-        for i, error in enumerate(result.errors, 1):
-            console.print(f"  {i}. {error}")
-
-    # Warnings
-    if result.warnings:
+    # Which severities exist, their order, and their icons belong to the
+    # result; the colour and bullet syntax below are this renderer's.
+    for group in result.message_groups():
+        style = GROUP_STYLES[group.severity]
         console.print(
-            f"\n[bold yellow]⚠ Warnings ({len(result.warnings)}):[/bold yellow]"
+            f"\n[bold {style}]{group.icon} {group.label} ({group.count()}):"
+            f"[/bold {style}]"
         )
-        for i, warning in enumerate(result.warnings, 1):
-            console.print(f"  {i}. {warning}")
-
-    # Suggestions
-    if result.suggestions:
-        console.print(
-            f"\n[bold blue]💡 Suggestions ({len(result.suggestions)}):[/bold blue]"
-        )
-        for i, suggestion in enumerate(result.suggestions, 1):
-            console.print(f"  {i}. {suggestion}")
+        for position, message in group.numbered():
+            console.print(f"  {position}. {message}")
 
     # Final message
     if result.is_compliant:
@@ -289,7 +291,12 @@ def _apply_auto_fixes(
     """Apply automatic fixes for validation issues."""
     fixes_applied = 0
 
-    for error in result.errors:
+    # Iterated here rather than selected on the owner: which errors THIS
+    # module knows how to repair is the fixer's knowledge, not the
+    # result's. A `result.auto_fixable_errors()` would put validate.py's
+    # repair catalogue inside the model, and every other caller of that
+    # model would inherit a question it cannot answer.
+    for error in result.error_messages():
         if _can_auto_fix(error):
             try:
                 if _apply_fix(project_path, error):
@@ -329,9 +336,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     if "Missing examples/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "examples" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.EXAMPLES / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = templates.get_examples_init_template(package_name)
                 init_file.write_text(content)
@@ -340,9 +347,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing docs/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "docs" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.DOCS / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = f'"""\nDocs module for {package_name}\n"""\n'
                 init_file.write_text(content)
@@ -351,9 +358,9 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing templates/__init__.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                init_file = package_dir / "templates" / "__init__.py"
+                init_file = package_dir / ProjectDirectory.TEMPLATES / "__init__.py"
                 init_file.parent.mkdir(parents=True, exist_ok=True)
                 content = f'"""\nTemplates module for {package_name}\n"""\n'
                 init_file.write_text(content)
@@ -362,9 +369,11 @@ def _apply_fix(project_path: Path, error: str) -> bool:
     elif "Missing quickstart.py" in error:
         package_name = _detect_package_name(project_path)
         if package_name:
-            package_dir = _find_package_directory(project_path, package_name)
+            package_dir = locate_named_package(project_path, package_name)
             if package_dir:
-                quickstart_file = package_dir / "examples" / "quickstart.py"
+                quickstart_file = (
+                    package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
+                )
                 quickstart_file.parent.mkdir(parents=True, exist_ok=True)
                 content = templates.get_quickstart_template(package_name)
                 quickstart_file.write_text(content)
@@ -397,7 +406,7 @@ def _detect_package_name(project_path: Path) -> str:
                 pass
 
     # Check src/ directory
-    src_dir = project_path / "src"
+    src_dir = project_path / ProjectDirectory.SRC
     if src_dir.exists():
         package_dirs = [
             d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
@@ -406,18 +415,3 @@ def _detect_package_name(project_path: Path) -> str:
             return package_dirs[0].name
 
     return "unknown_package"
-
-
-def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
-    """Find the main package directory."""
-    # Check src/package_name
-    src_package = project_path / "src" / package_name
-    if src_package.exists() and src_package.is_dir():
-        return src_package
-
-    # Check package_name directly
-    direct_package = project_path / package_name
-    if direct_package.exists() and direct_package.is_dir():
-        return direct_package
-
-    return None

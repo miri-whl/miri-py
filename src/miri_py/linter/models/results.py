@@ -4,12 +4,15 @@ This module defines comprehensive Pydantic models for all validation results,
 providing type safety and structured data for the linter system.
 """
 
+from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ..constants.validation import PackageType
 
 if TYPE_CHECKING:
     from ..scoring import ViolationCount
@@ -66,6 +69,35 @@ class ValidationProfile(BaseModel):
     target_score: float | None = Field(None, description="Target validation score")
 
 
+# Severities that make an issue an error rather than a warning. Was a
+# bare list literal repeated in six copies of the same loop.
+# Weight of each validation layer in the pre-penalty base score. They
+# sum to 1.0, which `test_layer_weights_sum_to_one` holds them to — a set
+# that does not is not a weighted mean, and the resulting "score out of
+# 100" would silently stop being one.
+LAYER_WEIGHT_STANDARD_WHL: Final[float] = 0.15
+LAYER_WEIGHT_EXTERNAL_TOOLS: Final[float] = 0.15
+LAYER_WEIGHT_MIRI_COMPLIANCE: Final[float] = 0.25
+LAYER_WEIGHT_QUALITY: Final[float] = 0.20
+LAYER_WEIGHT_BEST_PRACTICES: Final[float] = 0.15
+LAYER_WEIGHT_CHANGELOG: Final[float] = 0.10
+
+LAYER_WEIGHTS: Final[tuple[float, ...]] = (
+    LAYER_WEIGHT_STANDARD_WHL,
+    LAYER_WEIGHT_EXTERNAL_TOOLS,
+    LAYER_WEIGHT_MIRI_COMPLIANCE,
+    LAYER_WEIGHT_QUALITY,
+    LAYER_WEIGHT_BEST_PRACTICES,
+    LAYER_WEIGHT_CHANGELOG,
+)
+
+ERROR_SEVERITIES: Final[frozenset[str]] = frozenset({"critical", "error"})
+
+# How a critical error announces itself inside a message string. Was a
+# bare literal in a comprehension at one call site.
+CRITICAL_MARKER: Final[str] = "CRITICAL"
+
+
 class ValidationResult(BaseModel):
     """Base validation result model."""
 
@@ -98,6 +130,102 @@ class ValidationResult(BaseModel):
         """Add an improvement suggestion."""
         self.suggestions.append(message)
 
+    def error_messages(self) -> tuple[str, ...]:
+        """This result's errors, for a caller that renders them.
+
+        Returns a tuple, which is the point. A caller handed the list
+        can append to it — and callers did, at twelve sites, until
+        `record_issues` took that back. Handing out an immutable copy
+        makes the reach-through impossible rather than discouraged, and
+        leaves the representation free to change without breaking anyone.
+
+        Returns:
+            The error messages, in the order recorded.
+        """
+        return tuple(self.errors)
+
+    def warning_messages(self) -> tuple[str, ...]:
+        """This result's warnings, for a caller that renders them.
+
+        Returns:
+            The warning messages, in the order recorded.
+        """
+        return tuple(self.warnings)
+
+    def absorb(self, other: "ValidationResult") -> None:
+        """Fold another result's messages into this one.
+
+        Merging was done by three `extend` calls from outside — one per
+        collection — which is three chances to forget the third. It had
+        already happened: one merge site folds errors, warnings AND
+        suggestions, the other folds only errors and warnings, so a
+        sub-validator's suggestions were being dropped depending on which
+        merge ran.
+
+        Whether that omission was deliberate is not recoverable from the
+        code, so this method takes all three and the caller no longer
+        chooses. If a caller ever needs to merge selectively, that is a
+        named argument here rather than a partial copy of the loop.
+
+        Args:
+            other: The sub-validator's result to fold in.
+        """
+        self.errors.extend(other.errors)
+        self.warnings.extend(other.warnings)
+        self.suggestions.extend(other.suggestions)
+
+    def has_critical_errors(self) -> bool:
+        """Whether any recorded error is marked critical.
+
+        Was a comprehension over this object's `errors` written at the
+        call site, with "CRITICAL" as a bare literal inside it. The
+        marker is this type's business — a caller that spells it
+        differently gets a silently wrong answer, and nothing would say
+        so.
+
+        Returns:
+            True when at least one error carries the critical marker.
+        """
+        return any(CRITICAL_MARKER in message.upper() for message in self.errors)
+
+    def record_issues(
+        self, issues: Iterable[Any], *, invalidates_on_error: bool = True
+    ) -> None:
+        """Fold a validator's issues into this layer's result.
+
+        `add_error` and `add_warning` already existed and were bypassed
+        at twelve call sites, which hand-rolled the same severity sort
+        into `errors.append` / `warnings.append`. A method nobody routes
+        through protects nothing: four of those copies set `is_valid`
+        alongside the append and two did not, so two layers silently
+        stopped being invalidated by their own errors.
+
+        That divergence is preserved rather than corrected here — see
+        `invalidates_on_error`. Changing which layers invalidate would
+        move scores, and a refactor is the wrong place to do it.
+
+        Args:
+            issues: The validator's issues. Each carries a `severity`
+                that may be a string or an enum, which every copy of
+                this loop was normalizing for itself.
+            invalidates_on_error: Whether an error marks the layer
+                invalid. True is the behaviour `add_error` documents;
+                False preserves the two layers that never did it.
+        """
+        for issue in issues:
+            severity = (
+                issue.severity
+                if isinstance(issue.severity, str)
+                else issue.severity.value
+            )
+            if severity in ERROR_SEVERITIES:
+                if invalidates_on_error:
+                    self.add_error(issue.message)
+                else:
+                    self.errors.append(issue.message)
+            else:
+                self.add_warning(issue.message)
+
 
 class PackageInfo(BaseModel):
     """Information about the package being validated."""
@@ -105,9 +233,57 @@ class PackageInfo(BaseModel):
     name: str = Field(..., description="Package name")
     version: str = Field(..., description="Package version")
     path: Path = Field(..., description="Path to package file or directory")
-    package_type: str = Field(..., description="Package type (wheel, source, etc.)")
+    package_type: PackageType = Field(..., description="What kind of thing this is")
     size_bytes: int = Field(..., ge=0, description="Package size in bytes")
     created_at: datetime | None = Field(None, description="Package creation time")
+
+    @property
+    def is_wheel(self) -> bool:
+        """Whether this is a built wheel.
+
+        Callers compared `package_type == "wheel"` at the call site. A
+        classification spelled at call sites is eventually spelled
+        differently at call sites — which is how the detector and the
+        rules came to disagree about what "installed" is called.
+
+        Returns:
+            True for a wheel.
+        """
+        return self.package_type is PackageType.WHEEL
+
+    @property
+    def is_source(self) -> bool:
+        """Whether this is a source tree.
+
+        Returns:
+            True for a source checkout.
+        """
+        return self.package_type is PackageType.SOURCE
+
+    @property
+    def is_installed(self) -> bool:
+        """Whether this is an installed distribution.
+
+        Returns:
+            True for a package found in site-packages.
+        """
+        return self.package_type is PackageType.INSTALLED
+
+    def matches(self, applies_to: list[str]) -> bool:
+        """Whether a rule declaring `applies_to` covers this package.
+
+        The one place the two vocabularies meet. It was
+        `if package_info.package_type not in rule.applies_to` at the call
+        site, comparing a detector string against a rule-definition
+        string with nothing holding them to the same spelling.
+
+        Args:
+            applies_to: The rule's declared package kinds.
+
+        Returns:
+            True when the rule applies.
+        """
+        return self.package_type.value in applies_to
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -510,18 +686,30 @@ class LinterReport(BaseModel):
         # Convert violations to the new format
         violations = self._convert_to_violation_count()
 
-        # Calculate base weighted score from layer performance (6 layers)
-        base_score = (
-            self.standard_whl_result.score * 0.15
-            + self.external_tools_result.score * 0.15
-            + self.miri_compliance_result.score * 0.25
-            + self.quality_assessment_result.score * 0.20
-            + self.best_practices_result.score * 0.15
-            + self.changelog_result.score * 0.10
-        )
-
         # Calculate final score using the selected method
-        return scorer.calculate_score(violations, base_score)
+        return scorer.calculate_score(violations, self.base_score())
+
+    def base_score(self) -> float:
+        """The weighted mean of the six layer scores, before penalties.
+
+        The weights were inline literals here, and a test restated them
+        with the pre-changelog five-layer set — 0.20/0.20/0.30/0.20/0.10
+        — which had been wrong since the changelog layer landed. It
+        never surfaced because that test guarded on a wheel fixture that
+        does not exist and so had never run. One copy, named, is what
+        stops the next such drift.
+
+        Returns:
+            The base score, 0-100.
+        """
+        return (
+            self.standard_whl_result.score * LAYER_WEIGHT_STANDARD_WHL
+            + self.external_tools_result.score * LAYER_WEIGHT_EXTERNAL_TOOLS
+            + self.miri_compliance_result.score * LAYER_WEIGHT_MIRI_COMPLIANCE
+            + self.quality_assessment_result.score * LAYER_WEIGHT_QUALITY
+            + self.best_practices_result.score * LAYER_WEIGHT_BEST_PRACTICES
+            + self.changelog_result.score * LAYER_WEIGHT_CHANGELOG
+        )
 
     def _convert_to_violation_count(self) -> "ViolationCount":
         """Convert current violation data to ViolationCount format.
@@ -731,4 +919,7 @@ class ExternalToolsResult(ValidationResult):
         return self.tools_passed
 
 
-# NOTE: LinterReport.model_rebuild() is called in main.py after all imports
+# NOTE: LinterReport.model_rebuild() runs at the bottom of
+# validators/changelog_validator.py — the module that defines
+# ChangelogValidationResult, and so the only one whose namespace can
+# resolve the forward reference below.

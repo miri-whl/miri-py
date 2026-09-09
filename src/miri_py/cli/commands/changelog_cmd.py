@@ -13,6 +13,7 @@ from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from ..deprecations import DeprecatedSurface, deprecations_in
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -26,6 +27,15 @@ class Release(BaseModel):
     changed: list[str] = Field(default_factory=list)
     deprecated: list[DeprecatedSurface] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
+
+    def deprecations(self) -> tuple[DeprecatedSurface, ...]:
+        """What this release deprecated, as an immutable copy.
+
+        Returns:
+            The records. Each describes itself with `describe()`, so a
+            renderer never re-derives the wording.
+        """
+        return tuple(self.deprecated)
 
     @field_serializer("deprecated")
     def _serialize_deprecated(
@@ -116,7 +126,7 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
         miri changelog --since 0.1.0 --json
         miri changelog
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
 
     releases = list(RELEASES)
     if since_version is not None:
@@ -144,14 +154,6 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
         ):
             for entry in entries:
                 click.echo(f"  {label}: {entry}")
-        for deprecation in release.deprecated:
-            target = (
-                f", removed in {deprecation.removed_in}"
-                if deprecation.removed_in
-                else ""
-            )
-            click.echo(
-                f"  deprecated: {deprecation.surface} → "
-                f"{deprecation.replacement}{target}"
-            )
+        for deprecation in release.deprecations():
+            click.echo(f"  deprecated: {deprecation.describe()}")
     return True

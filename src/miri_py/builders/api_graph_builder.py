@@ -16,36 +16,17 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..parsers.analysis import ClassAnalysis, FunctionAnalysis
+
 API_GRAPH_VERSION: Final[str] = "1.0"
 
 
-class AnalyzedMethod(BaseModel):
-    """The slice of one method's AST analysis the graph consumes."""
-
-    model_config = ConfigDict(frozen=True)
-
-    return_type: str | None = Field(default=None)
-
-
-class AnalyzedClass(BaseModel):
-    """The slice of one class's AST analysis the graph consumes.
-
-    Extra analyzer keys (docstring, line numbers, …) are ignored; the
-    graph only reads declared bases and method return types.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    bases: list[str] = Field(default_factory=list)
-    methods: dict[str, AnalyzedMethod] = Field(default_factory=dict)
-
-
-class AnalyzedFunction(BaseModel):
-    """The slice of one function's AST analysis the graph consumes."""
-
-    model_config = ConfigDict(frozen=True)
-
-    return_type: str | None = Field(default=None)
+# `FunctionAnalysis`, `AnalyzedClass` and `AnalyzedFunction` lived here:
+# three models describing the slice of an AST analysis this builder
+# reads, written because the analysis itself was `dict[str, Any]` and
+# there was nothing to name. There is now — `ClassAnalysis` and
+# `FunctionAnalysis` carry `bases`, `methods` and `return_type` — so the
+# slices are gone and the builder takes the real thing.
 
 
 class NodeType(StrEnum):
@@ -108,26 +89,20 @@ class ApiGraphBuilder:
 
     def build_graph(
         self,
-        classes: Mapping[str, AnalyzedClass | dict[str, Any]],
-        functions: Mapping[str, AnalyzedFunction | dict[str, Any]],
+        classes: Mapping[str, ClassAnalysis],
+        functions: Mapping[str, FunctionAnalysis],
     ) -> dict[str, Any]:
         """Build the complete API graph document.
 
         Args:
-            classes: AST class analyses keyed by class name; raw analyzer
-                dicts are parsed into the typed slice at this boundary.
+            classes: AST class analyses keyed by class name.
             functions: AST function analyses keyed by function name.
 
         Returns:
             The graph as a JSON-ready dict (boundary output).
         """
-        typed_classes = {
-            name: AnalyzedClass.model_validate(value) for name, value in classes.items()
-        }
-        typed_functions = {
-            name: AnalyzedFunction.model_validate(value)
-            for name, value in functions.items()
-        }
+        typed_classes = dict(classes)
+        typed_functions = dict(functions)
 
         nodes: dict[str, GraphNode] = {}
         for class_name in typed_classes:
@@ -146,7 +121,7 @@ class ApiGraphBuilder:
         )
         return graph.model_dump(by_alias=True, exclude_none=True, mode="json")
 
-    def _extends_edges(self, classes: dict[str, AnalyzedClass]) -> list[GraphEdge]:
+    def _extends_edges(self, classes: dict[str, ClassAnalysis]) -> list[GraphEdge]:
         """Inheritance edges between classes of this package.
 
         Bases outside the package (e.g. pydantic.BaseModel) are not graph
@@ -173,8 +148,8 @@ class ApiGraphBuilder:
 
     def _returns_edges(
         self,
-        classes: dict[str, AnalyzedClass],
-        functions: dict[str, AnalyzedFunction],
+        classes: dict[str, ClassAnalysis],
+        functions: dict[str, FunctionAnalysis],
     ) -> list[GraphEdge]:
         """Edges for annotated return types naming a package class.
 

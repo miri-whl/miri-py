@@ -19,9 +19,14 @@ import zipfile
 from pathlib import Path
 from typing import Final
 
+from ..constants.files import ProjectDirectory
+from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
+
 AGENT_EXAMPLES_FILENAME: Final[str] = "AGENT_EXAMPLES.json"
-EXAMPLES_DIR_NAME: Final[str] = "examples"
-DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+EXAMPLES_DIR_NAME: Final[str] = ProjectDirectory.EXAMPLES
+# Canonical declaration lives in constants.metadata; kept as an alias
+# so this module's existing references stay put.
+DIST_INFO_SUFFIX: Final[str] = _DIST_INFO_SUFFIX
 RECORD_FILENAME: Final[str] = "RECORD"
 
 # PEP 427 signature companions of RECORD. Rewriting a signed archive would

@@ -13,6 +13,8 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ..constants.files import ProjectDirectory
+from ..core.package_layout import has_miri_config, locate_named_package
 from ..core.templates import ProjectTemplates
 
 
@@ -115,7 +117,7 @@ def init_command(
             )
 
         # Check for existing MIRI configuration
-        if _has_miri_config(project_path) and not force:
+        if has_miri_config(project_path) and not force:
             _fail("MIRI configuration already exists; use --force to overwrite")
             if not quiet:
                 console.print("[yellow]⚠ MIRI configuration already exists.[/yellow]")
@@ -192,7 +194,7 @@ def _detect_package_name(project_path: Path) -> str | None:
                 pass
 
     # Check src/ directory
-    src_dir = project_path / "src"
+    src_dir = project_path / ProjectDirectory.SRC
     if src_dir.exists():
         package_dirs = [
             d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
@@ -215,19 +217,6 @@ def _detect_package_name(project_path: Path) -> str | None:
     return None
 
 
-def _has_miri_config(project_path: Path) -> bool:
-    """Check if MIRI configuration already exists."""
-    pyproject_path = project_path / "pyproject.toml"
-    if not pyproject_path.exists():
-        return False
-
-    try:
-        content = pyproject_path.read_text()
-        return "[tool.miri]" in content
-    except Exception:
-        return False
-
-
 def plan_init(
     project_path: Path, package_name: str, template: str
 ) -> tuple[InitPlan, ...]:
@@ -245,7 +234,7 @@ def plan_init(
     Returns:
         The planned directories and files.
     """
-    package_dir = _find_package_directory(project_path, package_name)
+    package_dir = locate_named_package(project_path, package_name)
     if package_dir is None:
         return ()
 
@@ -270,14 +259,16 @@ def plan_init(
             )
 
     files: list[tuple[Path, bool]] = [
-        (package_dir / "examples" / "quickstart.py", False),
-        (package_dir / "examples" / "__init__.py", False),
+        (package_dir / ProjectDirectory.EXAMPLES / "quickstart.py", False),
+        (package_dir / ProjectDirectory.EXAMPLES / "__init__.py", False),
         (package_dir / "__init__.py", False),
-        (package_dir / "docs" / "api_reference.md", True),
-        (package_dir / "docs" / "troubleshooting.md", True),
+        (package_dir / ProjectDirectory.DOCS / "api_reference.md", True),
+        (package_dir / ProjectDirectory.DOCS / "troubleshooting.md", True),
     ]
     if template in ("advanced", "sdk"):
-        files.append((package_dir / "examples" / "authentication.py", False))
+        files.append(
+            (package_dir / ProjectDirectory.EXAMPLES / "authentication.py", False)
+        )
     for path, skip_if_present in files:
         planned.append(
             InitPlan(
@@ -301,17 +292,17 @@ def _planned_directories(package_dir: Path, template: str) -> list[Path]:
         Directory paths, in creation order.
     """
     directories = [
-        package_dir / "examples",
-        package_dir / "examples" / "use_cases",
-        package_dir / "docs",
-        package_dir / "templates",
+        package_dir / ProjectDirectory.EXAMPLES,
+        package_dir / ProjectDirectory.EXAMPLES / "use_cases",
+        package_dir / ProjectDirectory.DOCS,
+        package_dir / ProjectDirectory.TEMPLATES,
     ]
     if template in ("advanced", "sdk"):
         directories.extend(
             [
                 package_dir / "agent-metadata",
-                package_dir / "examples" / "tutorials",
-                package_dir / "templates" / "projects",
+                package_dir / ProjectDirectory.EXAMPLES / "tutorials",
+                package_dir / ProjectDirectory.TEMPLATES / "projects",
             ]
         )
     return directories
@@ -322,7 +313,7 @@ def _create_directory_structure(
 ) -> None:
     """Create MIRI directory structure."""
     # Find package directory
-    package_dir = _find_package_directory(project_path, package_name)
+    package_dir = locate_named_package(project_path, package_name)
     if not package_dir:
         raise ValueError(f"Could not find package directory for {package_name}")
 
@@ -338,21 +329,6 @@ def _create_directory_structure(
                 init_file.write_text(
                     f'"""\n{directory.name.title()} module for {package_name}\n"""\n'
                 )
-
-
-def _find_package_directory(project_path: Path, package_name: str) -> Path | None:
-    """Find the main package directory."""
-    # Check src/package_name
-    src_package = project_path / "src" / package_name
-    if src_package.exists() and src_package.is_dir():
-        return src_package
-
-    # Check package_name directly
-    direct_package = project_path / package_name
-    if direct_package.exists() and direct_package.is_dir():
-        return direct_package
-
-    return None
 
 
 def _update_pyproject_toml(
@@ -446,19 +422,19 @@ include = ["{package_name}*"]
 
 def _create_initial_files(project_path: Path, package_name: str, template: str) -> None:
     """Create initial MIRI files."""
-    package_dir = _find_package_directory(project_path, package_name)
+    package_dir = locate_named_package(project_path, package_name)
     if not package_dir:
         return
 
     templates = ProjectTemplates()
 
     # Create quickstart example
-    quickstart_path = package_dir / "examples" / "quickstart.py"
+    quickstart_path = package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
     quickstart_content = templates.get_quickstart_template(package_name)
     quickstart_path.write_text(quickstart_content)
 
     # Create examples __init__.py
-    examples_init = package_dir / "examples" / "__init__.py"
+    examples_init = package_dir / ProjectDirectory.EXAMPLES / "__init__.py"
     examples_init_content = templates.get_examples_init_template(package_name)
     examples_init.write_text(examples_init_content)
 
@@ -476,10 +452,10 @@ def _create_initial_files(project_path: Path, package_name: str, template: str) 
         main_init.write_text(init_content)
 
     # Embedded docs stubs — check MIRI-PY-037 requires both documents
-    api_ref = package_dir / "docs" / "api_reference.md"
+    api_ref = package_dir / ProjectDirectory.DOCS / "api_reference.md"
     if not api_ref.exists():
         api_ref.write_text(templates.get_api_reference_template(package_name))
-    troubleshooting = package_dir / "docs" / "troubleshooting.md"
+    troubleshooting = package_dir / ProjectDirectory.DOCS / "troubleshooting.md"
     if not troubleshooting.exists():
         troubleshooting.write_text(
             f"# Troubleshooting {package_name}\n\n"
@@ -491,6 +467,6 @@ def _create_initial_files(project_path: Path, package_name: str, template: str) 
     # Create additional files for advanced templates
     if template in ["advanced", "sdk"]:
         # Create authentication example
-        auth_example = package_dir / "examples" / "authentication.py"
+        auth_example = package_dir / ProjectDirectory.EXAMPLES / "authentication.py"
         auth_content = templates.get_authentication_template(package_name)
         auth_example.write_text(auth_content)

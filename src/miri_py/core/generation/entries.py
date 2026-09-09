@@ -1,0 +1,278 @@
+"""Turning one analyzed class or function into its API index entry.
+
+The AST parser hands back a plain dict per item; the SDK manifest wants a
+typed `ApiIndexEntry`. That translation was eight methods on
+`MetadataGenerator`, none of which touched the generator's state except
+for one path calculation — so it was never really the generator's work,
+and holding it there is what let a 915-line class grow.
+
+Everything here reads an analysis dict and returns typed data. The only
+state is the package directory, which entries record paths relative to.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from ..api_index import (
+    ApiComponentType,
+    ApiIndexEntry,
+    ApiMethodEntry,
+    ApiParameter,
+    ComplexityLevel,
+)
+
+# Complexity heuristic thresholds (methods for classes, params for
+# functions). Annotated Final per the constants convention; they were bare
+# assignments before the move.
+ADVANCED_METHOD_COUNT: Final[int] = 10
+INTERMEDIATE_METHOD_COUNT: Final[int] = 5
+ADVANCED_PARAMETER_COUNT: Final[int] = 5
+INTERMEDIATE_PARAMETER_COUNT: Final[int] = 2
+
+# Decorators that mark a callable as a CLI command rather than library API.
+CLI_DECORATOR_SUFFIXES: Final[tuple[str, ...]] = (
+    ".command",
+    ".group",
+    ".pass_context",
+)
+CLI_DECORATOR_NAMES: Final[frozenset[str]] = frozenset(
+    {"command", "group", "pass_context"}
+)
+
+# Dunder methods that are part of a class's caller-facing surface.
+PUBLIC_DUNDERS: Final[frozenset[str]] = frozenset({"__init__", "__call__"})
+
+# Binding parameters: implementation detail, not part of the callable
+# surface. `inspect.signature` on a bound object excludes them and the
+# manifest must agree with that surface (MIRI-PY-036's manifest↔surface
+# clause).
+BINDING_PARAMETERS: Final[frozenset[str]] = frozenset({"self", "cls"})
+
+RETURN_TYPE_UNKNOWN: Final[str] = "Any"
+
+# No package directory was located. The generator's field is `Path |
+# None` and its guard was `if self.package_dir:` — which, since every
+# Path is truthy (`bool(Path()) is True`), only ever meant "is it
+# None". This sentinel carries that meaning without the None: it
+# cannot collide with a real value, because the search returns a
+# directory containing __init__.py or nothing, and never `.`.
+PACKAGE_DIR_UNKNOWN: Final[Path] = Path()
+
+
+class AnalyzedDefinition(BaseModel):
+    """The part of one AST analysis that building an entry reads.
+
+    `MiriASTParser.analyze_file` returns `dict[str, Any]` — legitimately,
+    since it is the metadata boundary. This is the slice the entry
+    builder actually looks at, so it is modelled and validated here
+    rather than reached into with `.get` six times and hoped about.
+
+    `extra="allow"`: an analysis carries more than this (line numbers,
+    bases, decorTators on methods), and `ApiParameter` passes unknown keys
+    through to the JSON output. Dropping them here would change what the
+    manifest contains.
+
+    Attributes:
+        docstring: The item's docstring, or None when undocumented.
+        decorators: Dotted decorator names applied to it.
+        parameters: Its parameters, in declaration order.
+        return_type: The return annotation as text, or None.
+        methods: For a class, its methods by name — each analyzed the
+            same way, which is why this model refers to itself.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    docstring: str | None = Field(default=None)
+    decorators: list[str] = Field(default_factory=list)
+    parameters: list[ApiParameter] = Field(default_factory=list)
+    return_type: str | None = Field(default=None)
+    methods: dict[str, AnalyzedDefinition] = Field(default_factory=dict)
+
+    @classmethod
+    def of(cls, analysis: Mapping[str, JsonValue]) -> AnalyzedDefinition:
+        """Validate one raw analysis into the slice this module reads.
+
+        Args:
+            analysis: A raw analysis dict from the AST parser.
+
+        Returns:
+            The validated slice.
+        """
+        return cls.model_validate(analysis)
+
+
+class ApiEntryBuilder(BaseModel):
+    """Builds API index entries from AST analyses.
+
+    Attributes:
+        package_dir: Directory entry paths are recorded relative to.
+            PACKAGE_DIR_UNKNOWN means paths are recorded as given.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    package_dir: Path = Field(default=PACKAGE_DIR_UNKNOWN)
+
+    def is_cli_surface(self, info: AnalyzedDefinition) -> bool:
+        """Whether an analyzed function is a CLI command, not library API.
+
+        Args:
+            info: AST analysis of the function (decorator dotted names).
+
+        Returns:
+            True when a click command/group/context decorator is present.
+        """
+        return any(
+            decorator.endswith(CLI_DECORATOR_SUFFIXES)
+            or decorator in CLI_DECORATOR_NAMES
+            for decorator in info.decorators
+        )
+
+    def caller_parameters(self, info: AnalyzedDefinition) -> list[ApiParameter]:
+        """An item's parameters as a caller sees them.
+
+        Args:
+            info: AST analysis of a function or method.
+
+        Returns:
+            The parameter entries minus any self/cls binding parameter.
+        """
+        return [
+            parameter
+            for parameter in info.parameters
+            if parameter.name not in BINDING_PARAMETERS
+        ]
+
+    def purpose_of(self, info: AnalyzedDefinition) -> str:
+        """The first line of an analyzed item's docstring.
+
+        Args:
+            info: AST analysis of a class, function, or method.
+
+        Returns:
+            The first docstring line, or "" when undocumented.
+        """
+        return info.docstring.split("\n")[0] if info.docstring else ""
+
+    def source_path(self, source_file: Path) -> str:
+        """The source path as recorded in API index entries.
+
+        Args:
+            source_file: The analyzed file.
+
+        Returns:
+            The path relative to the package directory when known.
+        """
+        if self.package_dir != PACKAGE_DIR_UNKNOWN:
+            return str(source_file.relative_to(self.package_dir))
+        return str(source_file)
+
+    def is_public_method(self, name: str) -> bool:
+        """Whether a method name belongs on the class's public surface.
+
+        Args:
+            name: The method name.
+
+        Returns:
+            True for non-underscore names and the public dunders.
+        """
+        return not name.startswith("_") or name in PUBLIC_DUNDERS
+
+    def complexity_of(
+        self, item_info: AnalyzedDefinition, component_type: ApiComponentType
+    ) -> ComplexityLevel:
+        """Classify a code item's complexity from its analyzed surface.
+
+        The component type is passed explicitly: raw AST analyses carry no
+        "type" key, so a key-based branch would silently classify every
+        class by the function heuristic.
+
+        Args:
+            item_info: AST analysis of the item.
+            component_type: Whether the item is a class or a function.
+
+        Returns:
+            The complexity label.
+        """
+        if component_type is ApiComponentType.CLASS:
+            method_count = len(item_info.methods)
+            if method_count > ADVANCED_METHOD_COUNT:
+                return ComplexityLevel.ADVANCED
+            if method_count > INTERMEDIATE_METHOD_COUNT:
+                return ComplexityLevel.INTERMEDIATE
+            return ComplexityLevel.BEGINNER
+        param_count = len(item_info.parameters)
+        if param_count > ADVANCED_PARAMETER_COUNT:
+            return ComplexityLevel.ADVANCED
+        if param_count > INTERMEDIATE_PARAMETER_COUNT:
+            return ComplexityLevel.INTERMEDIATE
+        return ComplexityLevel.BEGINNER
+
+    def build_class(
+        self,
+        class_info: AnalyzedDefinition,
+        source_file: Path,
+        include_complexity: bool,
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a class.
+
+        Args:
+            class_info: AST analysis of the class.
+            source_file: File the class was found in.
+            include_complexity: Whether to attach the complexity label.
+
+        Returns:
+            The typed entry with its public methods.
+        """
+        methods: dict[str, ApiMethodEntry] = {
+            name: ApiMethodEntry(
+                purpose=self.purpose_of(info),
+                parameters=self.caller_parameters(info),
+                returns=info.return_type or RETURN_TYPE_UNKNOWN,
+            )
+            for name, info in class_info.methods.items()
+            if self.is_public_method(name)
+        }
+        return ApiIndexEntry(
+            type=ApiComponentType.CLASS,
+            purpose=self.purpose_of(class_info),
+            file=self.source_path(source_file),
+            methods=methods,
+            complexity=(
+                self.complexity_of(class_info, ApiComponentType.CLASS)
+                if include_complexity
+                else None
+            ),
+        )
+
+    def build_function(
+        self, func_info: AnalyzedDefinition, source_file: Path, include_complexity: bool
+    ) -> ApiIndexEntry:
+        """Build the API index entry for a function.
+
+        Args:
+            func_info: AST analysis of the function.
+            source_file: File the function was found in.
+            include_complexity: Whether to attach the complexity label.
+
+        Returns:
+            The typed entry with parameters and return type.
+        """
+        return ApiIndexEntry(
+            type=ApiComponentType.FUNCTION,
+            purpose=self.purpose_of(func_info),
+            file=self.source_path(source_file),
+            parameters=self.caller_parameters(func_info),
+            returns=func_info.return_type or RETURN_TYPE_UNKNOWN,
+            complexity=(
+                self.complexity_of(func_info, ApiComponentType.FUNCTION)
+                if include_complexity
+                else None
+            ),
+        )

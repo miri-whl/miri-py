@@ -8,6 +8,7 @@ from rich.panel import Panel
 
 from ...cli.generate import generate_command as original_generate
 from ...core.generator import MetadataGenerator, PlannedDocument
+from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     emit_error,
@@ -80,7 +81,7 @@ def generate(
         miri generate ./pkg --expected-version 0.2.0
         miri generate ./pkg --template saas
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     machine = miri_ctx.json_output
 
@@ -189,7 +190,7 @@ def _report_plan(
         package_path: The project being generated for.
         output_dir: Where the metadata would land.
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     if miri_ctx.json_output:
         emit_success(
             GeneratePayload(

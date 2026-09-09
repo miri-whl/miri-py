@@ -1,32 +1,36 @@
-"""Metadata lookup over the installed environment (Discovery Contract §3/§5).
+"""The §3 operations themselves, and the envelope discipline around them.
 
-Locates `agent-metadata/` directories for installed packages WITHOUT
-importing them: `importlib.util.find_spec` resolves a package's location
-from path finders alone, so a hostile or broken package never executes
-during discovery (§5). Every public operation returns a typed §4
-envelope model; raw dicts exist only at the true boundaries (publisher
-JSON, importlib metadata).
+Every public method returns a typed §4 envelope — never an exception and
+never a raw dict. Internally the operations raise `DiscoveryError` so the
+failing condition stays next to its cause; `_as_envelope` converts that
+into the §4.3 envelope at the boundary, which is why the decorator's
+return type is constrained rather than left as a bare Callable.
+
+Reading order: identity resolution comes from `inventory`, publisher JSON
+is parsed by `documents`, symbol lookup by `source`. What is left here is
+the contract logic — what may be served, what counts as absent, and what
+each operation promises about the answer it gives.
 """
 
 from __future__ import annotations
 
-import ast
 import importlib.util
 import json
-import re
-from collections.abc import Callable
-from functools import wraps
 from importlib import metadata as importlib_metadata
 from importlib import resources
 from pathlib import Path
-from typing import Any, Final, NamedTuple
+from typing import Any
 
 import jsonschema
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
-from .envelope import (
+from ...constants.files import ProjectDirectory
+from ..envelope import (
+    DEFAULT_GRAPH_DEPTH,
+    MAX_GRAPH_NODES,
     MAX_INDEX_ENTRIES,
     MAX_LIST_ENTRIES,
+    MAX_PATTERN_ENTRIES,
     AbsentEnvelope,
     ApiIndexEntry,
     ApiIndexEnvelope,
@@ -35,375 +39,37 @@ from .envelope import (
     DocumentEnvelope,
     Envelope,
     ErrorEnvelope,
+    GraphEnvelope,
     ListEnvelope,
     PackageRow,
-    Resolution,
-    ResolutionEvidence,
+    PatternsEnvelope,
     ResolveEnvelope,
 )
-
-AGENT_METADATA_DIR: Final[str] = "agent-metadata"
-
-DOC_LIFECYCLE: Final[str] = "lifecycle.json"
-DOC_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
-DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
-DOC_USAGE_PATTERNS: Final[str] = "usage-patterns.json"
-DOC_API_GRAPH: Final[str] = "api-graph.json"
-DOC_TEST_PATTERNS: Final[str] = "test-patterns.json"
-
-# The served-document whitelist (§3.2). The membership criterion is that
-# the standard defines a JSON Schema for the document AND a linter check
-# gates it — so only schema-governed documents are servable, and no
-# free-form natural-language document ever is. That excludes
-# prompt-templates.md (the highest-risk injection surface, §9) and
-# agent-metadata/README.md, whose exclusion is easy to misread as an
-# oversight: a publisher-authored prose inventory served as step one of
-# the highest-traffic task is precisely the shape the criterion exists to
-# keep out. AGENT_EXAMPLES.json is excluded on different grounds — it
-# lives in .dist-info/, outside the agent-metadata/ directory this
-# operation is confined to.
-#
-# Anything not listed here returns DOCUMENT_NOT_SERVABLE — never a
-# filesystem error, and never the file.
-SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
-    {
-        DOC_LIFECYCLE,
-        DOC_MIGRATION_GUIDE,
-        DOC_SDK_MANIFEST,
-        DOC_USAGE_PATTERNS,
-        DOC_API_GRAPH,
-        DOC_TEST_PATTERNS,
-    }
+from .constants import (
+    _PACKAGE_PATTERN,
+    _SYMBOL_PATTERN,
+    AGENT_METADATA_DIR,
+    DOC_API_GRAPH,
+    DOC_LIFECYCLE,
+    DOC_MIGRATION_GUIDE,
+    DOC_SDK_MANIFEST,
+    DOC_USAGE_PATTERNS,
+    DOCUMENT_SCHEMAS,
+    JSON_SUFFIX,
+    MAX_SYMBOL_SEGMENTS,
+    SERVABLE_DOCUMENTS,
+    _purl_coordinates,
 )
-
-# §3.2: `test-patterns.json` is on the whitelist but PROVISIONAL — it has
-# a schema and no producer-specification section or gating check, so it
-# does not yet meet the second half of the criterion. A surface MAY serve
-# it; a consumer MUST NOT read its presence as evidence the producer
-# standard requires it.
-PROVISIONAL_DOCUMENTS: Final[frozenset] = frozenset({DOC_TEST_PATTERNS})
-
-VERSION_UNKNOWN: Final[str] = "unknown"
-JSON_SUFFIX: Final[str] = ".json"
-
-# §3.0: `package` is a SINGLE import segment, rejected before resolution.
-# A dotted value is the dangerous case — resolving `hostile.sub` imports
-# the parent and runs its __init__, which §5 forbids. Restricting the
-# grammar closes that path by construction rather than by care.
-_PACKAGE_PATTERN: Final[re.Pattern] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-# §3.0: `symbol` is a dotted qualified name, at most 8 segments.
-_SYMBOL_PATTERN: Final[re.Pattern] = re.compile(
-    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
+from .documents import (
+    _ApiGraphSlice,
+    _ManifestSlice,
+    _PatternFields,
+    _RawIndexEntry,
+    _UsagePatternsSlice,
 )
-MAX_SYMBOL_SEGMENTS: Final[int] = 8
-
-# Documents whose shape the standard publishes. A served document that
-# parses but violates its schema is UNREADABLE, never served as valid
-# (MIRI-SURFACE-012): well-formed and valid are different properties.
-DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
-    DOC_LIFECYCLE: "lifecycle-v1.json",
-    DOC_MIGRATION_GUIDE: "migration-guide-v1.json",
-    DOC_SDK_MANIFEST: "sdk-manifest-v1.json",
-    DOC_USAGE_PATTERNS: "usage-patterns-v1.json",
-    DOC_API_GRAPH: "api-graph-v1.json",
-}
-
-
-class _Definition(NamedTuple):
-    """One statically-located definition.
-
-    Attributes:
-        kind: class / function / method.
-        file: Package-relative module path.
-        line: 1-indexed definition line.
-        signature: Reconstructed call signature, or None for a class.
-    """
-
-    kind: str
-    file: str
-    line: int
-    signature: str | None
-
-
-def _signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
-    """Reconstruct a readable call signature from the AST.
-
-    Args:
-        node: The function or method definition.
-
-    Returns:
-        ``name(arg: ann = default, ...) -> ret``, annotations included
-        where the source carries them.
-    """
-    arguments = node.args
-    rendered: list[str] = []
-    positional = list(arguments.posonlyargs) + list(arguments.args)
-    defaults = list(arguments.defaults)
-    offset = len(positional) - len(defaults)
-    for index, argument in enumerate(positional):
-        if argument.arg in {"self", "cls"} and index == 0:
-            continue
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        if index >= offset:
-            text += f" = {ast.unparse(defaults[index - offset])}"
-        rendered.append(text)
-    if arguments.vararg is not None:
-        rendered.append(f"*{arguments.vararg.arg}")
-    if arguments.kwarg is not None:
-        rendered.append(f"**{arguments.kwarg.arg}")
-    returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
-    return f"{node.name}({', '.join(rendered)}){returns}"
-
-
-def _static_definitions(root: Path) -> tuple[dict[str, _Definition], bool]:
-    """Every qualified name the package defines, by static parse.
-
-    Reads and parses; never imports (§5). Keys are the qualified names
-    `api_index` and api-graph nodes use — ``Greeter``, ``Greeter.greet``.
-
-    Args:
-        root: The installed package directory.
-
-    Returns:
-        (definitions, any_unreadable) — the second flag distinguishes
-        "parsed everything and did not find it" from "could not read
-        some of it", which the caller must not collapse.
-    """
-    definitions: dict[str, _Definition] = {}
-    unreadable = False
-    for module in sorted(root.rglob("*.py")):
-        if "__pycache__" in module.parts:
-            continue
-        try:
-            tree = ast.parse(module.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError, ValueError):
-            unreadable = True
-            continue
-        relative = str(module.relative_to(root))
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                definitions.setdefault(
-                    node.name, _Definition("class", relative, node.lineno, None)
-                )
-                for member in node.body:
-                    if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
-                        definitions.setdefault(
-                            f"{node.name}.{member.name}",
-                            _Definition(
-                                "method",
-                                relative,
-                                member.lineno,
-                                _signature_of(member),
-                            ),
-                        )
-            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                definitions.setdefault(
-                    node.name,
-                    _Definition("function", relative, node.lineno, _signature_of(node)),
-                )
-    return definitions, unreadable
-
-
-def _purl_coordinates(purl: str) -> str:
-    """The identity half of a purl, with version and qualifiers dropped.
-
-    Identity is `pkg:type/namespace/name`. The version is a separate
-    claim: a document naming a version other than the installed one is a
-    staleness or packaging problem, while one naming a different *name*
-    is asserting it belongs to another project — the case §4.1.1 exists
-    to expose, since a per-namespace trust policy keyed on a claimable
-    identity grades every package on its own testimony.
-
-    Args:
-        purl: A package URL, or any string.
-
-    Returns:
-        The lowercased coordinates, or the input lowercased when it is
-        not a purl.
-    """
-    return purl.split("@", 1)[0].split("?", 1)[0].split("#", 1)[0].lower()
-
-
-def _as_envelope(operation: Callable) -> Callable:
-    """Convert a raised contract error into its §4.3 envelope.
-
-    Operations raise DiscoveryError internally so the failing condition
-    stays next to its cause; every public operation returns an envelope,
-    never an exception.
-
-    Args:
-        operation: The public provider method to wrap.
-
-    Returns:
-        The wrapped method.
-    """
-
-    @wraps(operation)
-    def _wrapped(self, *args: Any, **kwargs: Any) -> Envelope:
-        try:
-            return operation(self, *args, **kwargs)
-        except DiscoveryError as exc:
-            package = kwargs.get("package") or (args[0] if args else "")
-            return ErrorEnvelope.from_code(exc.code, package=str(package or ""))
-
-    return _wrapped
-
-
-def raise_stateless_cursor() -> None:
-    """Refuse a continuation token this surface can never honor.
-
-    §3.5.1 makes a stateless surface conformant, not deficient: reporting
-    ``truncated: true`` with no ``next_cursor`` honestly says "there is
-    more and I cannot reach it". What a stateless surface MUST NOT do is
-    emit a token it will never honor, or silently restart the ordering
-    when handed one — so every cursor is rejected as INVALID_CURSOR, and
-    no response ever carries ``next_cursor``.
-
-    Raises:
-        DiscoveryError: Always, with INVALID_CURSOR.
-    """
-    raise DiscoveryError(DiscoveryErrorCode.INVALID_CURSOR)
-
-
-class ResolvedPackage(BaseModel):
-    """One import package resolved import-free to its installed identity."""
-
-    model_config = ConfigDict(frozen=True)
-
-    package: str = Field(default="")
-    distribution_name: str = Field(default="")
-    version: str = Field(default=VERSION_UNKNOWN)
-    purl: str = Field(default="")
-    metadata_dir: Path | None = Field(default=None)
-
-    @classmethod
-    def build(
-        cls, package: str, distribution_name: str, metadata_dir: Path | None
-    ) -> ResolvedPackage:
-        """Resolve version and provenance for one (import, distribution).
-
-        Args:
-            package: Top-level import name.
-            distribution_name: The providing distribution.
-            metadata_dir: The located agent-metadata directory, if any.
-
-        Returns:
-            The frozen identity with its purl (§9 provenance).
-        """
-        try:
-            version = importlib_metadata.version(distribution_name)
-        except importlib_metadata.PackageNotFoundError:
-            version = VERSION_UNKNOWN
-        normalized = distribution_name.lower().replace("_", "-")
-        purl = (
-            f"pkg:pypi/{normalized}@{version}"
-            if version != VERSION_UNKNOWN
-            else f"pkg:pypi/{normalized}"
-        )
-        return cls(
-            package=package,
-            distribution_name=distribution_name,
-            version=version,
-            purl=purl,
-            metadata_dir=metadata_dir,
-        )
-
-
-class InstalledInventory(BaseModel):
-    """The import-name → distributions inventory, resolved import-free.
-
-    Encapsulates candidate lookup so call sites never index raw
-    mappings; ambiguity (§3.1) is answered here, not at call sites.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    candidates: dict[str, tuple[str, ...]] = Field(default_factory=dict)
-
-    @classmethod
-    def scan(cls) -> InstalledInventory:
-        """Scan the installed environment (a true importlib boundary).
-
-        `packages_distributions()` covers normal installs; editable
-        installs are invisible to it, so every distribution's normalized
-        name (`miri-py` → `miri_py`) is added as a fallback candidate —
-        probing is cheap and import-free.
-
-        Returns:
-            The frozen inventory.
-        """
-        candidates: dict[str, tuple[str, ...]] = {}
-        for (
-            package,
-            distributions,
-        ) in importlib_metadata.packages_distributions().items():
-            if not package.startswith("_") and distributions:
-                candidates[package] = tuple(sorted(set(distributions)))
-        for distribution in importlib_metadata.distributions():
-            name = distribution.metadata.get("Name")
-            if not name:
-                continue
-            guessed = name.replace("-", "_")
-            candidates.setdefault(guessed, (name,))
-        return cls(candidates=candidates)
-
-    def resolve_distribution(self, package: str) -> str:
-        """The single distribution providing one import name (§3.1).
-
-        Args:
-            package: Top-level import name.
-
-        Returns:
-            The distribution name.
-
-        Raises:
-            DiscoveryError: PACKAGE_NOT_INSTALLED when nothing provides
-                the name; AMBIGUOUS_PACKAGE when several do (never a
-                silent pick).
-        """
-        distributions = self.candidates.get(package, ())
-        if not distributions:
-            raise DiscoveryError(DiscoveryErrorCode.PACKAGE_NOT_INSTALLED)
-        if len(distributions) > 1:
-            raise DiscoveryError(DiscoveryErrorCode.AMBIGUOUS_PACKAGE)
-        return distributions[0]
-
-    def pairs(self) -> list[tuple[str, str]]:
-        """Every (import name, distribution) pair, sorted.
-
-        Returns:
-            One pair per candidate — an import name provided by several
-            distributions yields one pair each (list surfaces every
-            candidate rather than silently picking).
-        """
-        return [
-            (package, distribution)
-            for package in sorted(self.candidates)
-            for distribution in self.candidates[package]
-        ]
-
-
-class _RawIndexEntry(BaseModel):
-    """The slice of one producer api_index entry this surface reads.
-
-    Parsed tolerantly at the publisher boundary: unknown fields are
-    ignored, and the optional fields stay None when the producer omits
-    them (§3.5: never synthesize).
-    """
-
-    type: str = Field(default="")
-    purpose: str = Field(default="")
-    signature: str | None = Field(default=None)
-    file: str | None = Field(default=None)
-
-
-class _ManifestSlice(BaseModel):
-    """The slice of sdk-manifest.json the api-index operation reads."""
-
-    api_index: dict[str, Any] | None = Field(default=None)
+from .envelopes import _as_envelope, raise_stateless_cursor
+from .inventory import InstalledInventory, ResolvedPackage
+from .source import _scan_source
 
 
 class MetadataProvider:
@@ -721,7 +387,9 @@ class MetadataProvider:
             return False
         try:
             schema = json.loads(
-                (resources.files("miri_py") / "schemas" / schema_name).read_text()
+                (
+                    resources.files("miri_py") / ProjectDirectory.SCHEMAS / schema_name
+                ).read_text()
             )
         except (OSError, ValueError):
             # We cannot establish validity without the schema; serving the
@@ -735,7 +403,6 @@ class MetadataProvider:
             return False
         return False
 
-    @_as_envelope
     def _package_root(self, package: str) -> Path | None:
         """The installed package directory, resolved import-free.
 
@@ -782,28 +449,7 @@ class MetadataProvider:
         if root is None:
             raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE)
 
-        definitions, unreadable = _static_definitions(root)
-        hit = definitions.get(symbol)
-        if hit is not None:
-            resolution = Resolution(
-                found=True,
-                evidence=ResolutionEvidence.STATIC_SOURCE,
-                kind=hit.kind,
-                file=hit.file,
-                line=hit.line,
-                signature=hit.signature,
-            )
-        elif unreadable:
-            # Nothing is known either way when the source could not be
-            # parsed; saying "not found" here would be a claim we cannot
-            # support.
-            resolution = Resolution(
-                found=False, evidence=ResolutionEvidence.MODULE_UNREADABLE
-            )
-        else:
-            resolution = Resolution(
-                found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE
-            )
+        resolution = _scan_source(root).resolve(symbol)
         return ResolveEnvelope(
             package=resolved.package,
             purl=resolved.purl,
@@ -833,6 +479,140 @@ class MetadataProvider:
             Exactly what `document(package, "migration-guide.json")` returns.
         """
         return self.document(package, DOC_MIGRATION_GUIDE)
+
+    @_as_envelope
+    def patterns(
+        self,
+        package: str,
+        category: str | None = None,
+        complexity: str | None = None,
+        query: str | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.7 `patterns`: a filtered view of the usage patterns.
+
+        Each matching pattern is carried whole. Filters compose — every
+        one supplied must match — and `query` is matched against `id`,
+        `name` and `description` but deliberately **not** `code`: a
+        substring search over code would surface patterns whose
+        implementation mentions a term their description never claims,
+        which is a different question than the caller asked.
+
+        Args:
+            package: Top-level import name.
+            category: Exact category match.
+            complexity: Exact complexity match.
+            query: Case-insensitive literal substring (§3.0).
+            cursor: A continuation token; this surface is stateless.
+
+        Returns:
+            A patterns envelope, an absence when the package ships no
+            usage-patterns document, or an error.
+        """
+        if cursor:
+            raise_stateless_cursor()
+        document_envelope = self.document(package, DOC_USAGE_PATTERNS)
+        if not isinstance(document_envelope, DocumentEnvelope):
+            return document_envelope
+
+        try:
+            slice_ = _UsagePatternsSlice.model_validate(document_envelope.document)
+        except ValidationError:
+            slice_ = _UsagePatternsSlice()
+        if slice_.patterns is None:
+            return AbsentEnvelope(
+                package=document_envelope.package,
+                purl=document_envelope.purl,
+                name=DOC_USAGE_PATTERNS,
+                reason="usage-patterns.json declares no patterns",
+            )
+
+        needle = (query or "").lower()
+        # The pattern is carried WHOLE (§3.7); only the filter decision is
+        # typed. Each entry is paired with the slice that decided it, so
+        # the payload stays the publisher's bytes and the reasoning does
+        # not read raw keys.
+        selected: list[tuple[str, Any]] = []
+        for raw in slice_.patterns:
+            try:
+                fields = _PatternFields.model_validate(raw)
+            except ValidationError:
+                continue
+            if fields.matches(category, complexity, needle):
+                selected.append((fields.sort_key(), raw))
+        selected.sort(key=lambda pair: pair[0])
+        matched = [raw for _, raw in selected]
+        truncated = len(matched) > MAX_PATTERN_ENTRIES
+        return PatternsEnvelope(
+            package=document_envelope.package,
+            purl=document_envelope.purl,
+            truncated=truncated,
+            cap=MAX_PATTERN_ENTRIES,
+            patterns=matched[:MAX_PATTERN_ENTRIES],
+            purl_mismatch=document_envelope.purl_mismatch,
+        )
+
+    @_as_envelope
+    def graph(
+        self,
+        package: str,
+        symbol: str,
+        depth: int | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.8 `graph`: the declared neighbourhood of one symbol.
+
+        Breadth-first from `symbol`, out to `depth` hops, bounded by the
+        node cap. Where the two disagree the **cap wins**: depth bounds
+        the walk, the cap bounds the answer.
+
+        Args:
+            package: Top-level import name.
+            symbol: The dotted qualified name to start from.
+            depth: Hops to walk; one by default.
+            cursor: Always rejected. §3.8 puts graph among the bounded
+                operations because its answer is *ordered*, not because
+                it is continuable — there is no continuation to resume.
+
+        Returns:
+            A graph envelope, an absence when the package ships no
+            api-graph document, or an error. An unknown symbol is a
+            present answer with an empty neighbourhood: the graph
+            declaring no relationships for a name is not the same as the
+            document being missing.
+        """
+        if cursor:
+            raise_stateless_cursor()
+        if not _SYMBOL_PATTERN.match(symbol or ""):
+            raise DiscoveryError(DiscoveryErrorCode.INVALID_INPUT)
+
+        document_envelope = self.document(package, DOC_API_GRAPH)
+        if not isinstance(document_envelope, DocumentEnvelope):
+            return document_envelope
+
+        try:
+            graph = _ApiGraphSlice.model_validate(document_envelope.document)
+        except ValidationError:
+            return AbsentEnvelope(
+                package=document_envelope.package,
+                purl=document_envelope.purl,
+                name=DOC_API_GRAPH,
+                reason="api-graph.json declares no graph",
+            )
+
+        hops = depth or DEFAULT_GRAPH_DEPTH
+        found = graph.neighbourhood(symbol, hops)
+        return GraphEnvelope(
+            package=document_envelope.package,
+            purl=document_envelope.purl,
+            symbol=symbol,
+            truncated=found.truncated,
+            cap=MAX_GRAPH_NODES,
+            depth=hops,
+            nodes=found.node_map(),
+            edges=found.edge_list(),
+            purl_mismatch=document_envelope.purl_mismatch,
+        )
 
     @_as_envelope
     def api_index(

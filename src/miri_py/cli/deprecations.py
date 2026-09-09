@@ -78,6 +78,22 @@ class DeprecatedSurface(BaseModel):
         """
         return self.kind is SurfaceKind.COMMAND
 
+    def describe(self) -> str:
+        """This deprecation as one line for a human reader.
+
+        The renderer was assembling it: surface, arrow, replacement, and
+        a conditional tail for `removed_in`. Whether a removal date is
+        stated is a property of the record, so the record says it — a
+        second renderer would otherwise re-derive the same conditional
+        and could word it differently.
+
+        Returns:
+            The line, without leading punctuation or indentation, which
+            belong to whatever is printing it.
+        """
+        tail = f", removed in {self.removed_in}" if self.removed_in else ""
+        return f"{self.surface} → {self.replacement}{tail}"
+
     def to_wire(self) -> dict[str, str]:
         """The contract fields, and only those.
 

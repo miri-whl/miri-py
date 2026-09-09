@@ -315,8 +315,6 @@ class TestDeprecationCoherence:
         # hangs on the carrier flag — cli-describe-v1 has no slot for a
         # retiring CHOICE. Resolve through the record so the two surfaces
         # are compared on the same key.
-        from miri_py.cli.deprecations import DEPRECATIONS
-
         for entry in DEPRECATIONS:
             if entry.is_command():
                 continue

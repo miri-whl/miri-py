@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sys
 import uuid
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -196,6 +197,57 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
             "required": ["package"],
         },
     ),
+    ToolDefinition(
+        name="miri_patterns",
+        operation=Operation.PATTERNS,
+        description=(
+            "Filtered view of a package's usage patterns, each entry whole. "
+            "Filters compose; `query` searches id, name and description but "
+            "NOT code, so a hit means the pattern claims the thing rather "
+            "than merely mentioning it. " + _UNTRUSTED_NOTE
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "package": {"type": "string", "description": "Top-level import name"},
+                "category": {"type": "string", "description": "Exact category match"},
+                "complexity": {
+                    "type": "string",
+                    "description": "Exact complexity match",
+                },
+                "query": {"type": "string", "description": "Optional substring filter"},
+                "cursor": {
+                    "type": "string",
+                    "description": "Continuation token; this surface is "
+                    "stateless and rejects any cursor (INVALID_CURSOR)",
+                },
+            },
+            "required": ["package"],
+        },
+    ),
+    ToolDefinition(
+        name="miri_graph",
+        operation=Operation.GRAPH,
+        description=(
+            "Declared neighbourhood of one symbol, breadth-first. Depth "
+            "bounds the walk and the cap bounds the answer; the cap wins. "
+            "An unknown symbol answers present with an empty neighbourhood "
+            "— that is not evidence the symbol does not exist, which is "
+            "`miri_resolve`'s question. " + _UNTRUSTED_NOTE
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "package": {"type": "string", "description": "Top-level import name"},
+                "symbol": {
+                    "type": "string",
+                    "description": "Dotted qualified name to walk from",
+                },
+                "depth": {"type": "integer", "description": "Hops to walk (default 1)"},
+            },
+            "required": ["package", "symbol"],
+        },
+    ),
 )
 
 _TOOLS_BY_NAME: Final[dict[str, ToolDefinition]] = {tool.name: tool for tool in TOOLS}
@@ -238,6 +290,107 @@ class ToolArguments(BaseModel):
     query: str = Field(default="")
     cursor: str = Field(default="")
     symbol: str = Field(default="")
+    category: str = Field(default="")
+    complexity: str = Field(default="")
+    # Zero rather than None: the provider reads it as "unset" and applies
+    # the contract default of one hop, so a caller omitting depth and a
+    # caller sending 0 mean the same thing — which they do, since a
+    # zero-hop neighbourhood is just the symbol itself.
+    depth: int = Field(default=0, ge=0)
+
+    # Below: the empty-string sentinel translated to the provider's None.
+    # The rule that "" means unset is this model's, so the translation is
+    # this model's too — the dispatch table was restating `or None` at
+    # every argument, which is a rule written down seven times.
+
+    def optional_query(self) -> str | None:
+        """The query filter, or None when unset.
+
+        Returns:
+            The filter.
+        """
+        return self.query or None
+
+    def optional_cursor(self) -> str | None:
+        """The continuation token, or None when unset.
+
+        Returns:
+            The token.
+        """
+        return self.cursor or None
+
+    def optional_category(self) -> str | None:
+        """The pattern category filter, or None when unset.
+
+        Returns:
+            The category.
+        """
+        return self.category or None
+
+    def optional_complexity(self) -> str | None:
+        """The pattern complexity filter, or None when unset.
+
+        Returns:
+            The complexity.
+        """
+        return self.complexity or None
+
+    def optional_depth(self) -> int | None:
+        """The requested hop count, or None to take the contract default.
+
+        Returns:
+            The depth.
+        """
+        return self.depth or None
+
+
+# How each contract operation is invoked from a parsed tool call.
+#
+# This replaced a chain of `if tool.operation is ...` returns whose last
+# arm was an unlabelled fallthrough to api_index. That arm meant a new
+# operation — added to the enum and given a tool, but not a branch —
+# answered every call with an api-index for the package: a confident
+# wrong answer rather than a failure. A table cannot do that, and the
+# completeness check below turns the same mistake into an import error.
+_Invoke = Callable[[MetadataProvider, ToolArguments], Envelope]
+
+_HANDLERS: Final[Mapping[Operation, _Invoke]] = {
+    Operation.LIST: lambda provider, args: provider.list_packages(
+        args.optional_query(), args.optional_cursor()
+    ),
+    Operation.DOCUMENT: lambda provider, args: provider.document(
+        args.package, args.name
+    ),
+    Operation.LIFECYCLE: lambda provider, args: provider.lifecycle(args.package),
+    Operation.MIGRATION_GUIDE: lambda provider, args: provider.migration_guide(
+        args.package
+    ),
+    Operation.RESOLVE: lambda provider, args: provider.resolve(
+        args.package, args.symbol
+    ),
+    Operation.PATTERNS: lambda provider, args: provider.patterns(
+        args.package,
+        args.optional_category(),
+        args.optional_complexity(),
+        args.optional_query(),
+        args.optional_cursor(),
+    ),
+    Operation.GRAPH: lambda provider, args: provider.graph(
+        args.package, args.symbol, args.optional_depth()
+    ),
+    Operation.API_INDEX: lambda provider, args: provider.api_index(
+        args.package, args.optional_query(), args.optional_cursor()
+    ),
+}
+
+_UNHANDLED_OPERATIONS: Final[frozenset[Operation]] = frozenset(
+    operation for operation in Operation if operation not in _HANDLERS
+)
+if _UNHANDLED_OPERATIONS:  # pragma: no cover - import-time completeness guard
+    raise RuntimeError(
+        "every contract operation needs a handler; missing: "
+        + ", ".join(sorted(operation.value for operation in _UNHANDLED_OPERATIONS))
+    )
 
 
 class JsonRpcErrorBody(BaseModel):
@@ -329,22 +482,12 @@ class MiriContextServer:
 
         Returns:
             The typed §4 envelope.
+
+        Raises:
+            KeyError: When the operation has no handler. Unreachable —
+                `_HANDLERS` is checked for completeness at import.
         """
-        if tool.operation is Operation.LIST:
-            return self.provider.list_packages(
-                arguments.query or None, arguments.cursor or None
-            )
-        if tool.operation is Operation.DOCUMENT:
-            return self.provider.document(arguments.package, arguments.name)
-        if tool.operation is Operation.LIFECYCLE:
-            return self.provider.lifecycle(arguments.package)
-        if tool.operation is Operation.MIGRATION_GUIDE:
-            return self.provider.migration_guide(arguments.package)
-        if tool.operation is Operation.RESOLVE:
-            return self.provider.resolve(arguments.package, arguments.symbol)
-        return self.provider.api_index(
-            arguments.package, arguments.query or None, arguments.cursor or None
-        )
+        return _HANDLERS[tool.operation](self.provider, arguments)
 
     def _call_tool(self, params: ToolCallParams) -> Envelope:
         """Dispatch one tool call and log it (§8).

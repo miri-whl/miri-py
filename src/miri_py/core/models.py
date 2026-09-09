@@ -6,8 +6,9 @@ for data validation, serialization, and configuration management.
 """
 
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -235,6 +236,101 @@ class AppConfig(BaseSettings):
     )
 
 
+class MessageSeverity(StrEnum):
+    """The severities a validation result reports, most severe first.
+
+    Declaration order is the report order — `message_groups` iterates
+    the enum rather than restating the sequence, so there is one place
+    that says errors come before warnings.
+    """
+
+    ERRORS = "Errors"
+    WARNINGS = "Warnings"
+    SUGGESTIONS = "Suggestions"
+
+    @property
+    def icon(self) -> str:
+        """The marker for this severity.
+
+        It lives with the severity rather than in a renderer so a second
+        renderer cannot pair a different icon with the same heading.
+        Colour and bullet syntax stay the renderer's business.
+
+        Returns:
+            The icon.
+        """
+        return SEVERITY_ICONS[self]
+
+
+SEVERITY_ICONS: Final[dict[MessageSeverity, str]] = {
+    MessageSeverity.ERRORS: "❌",
+    MessageSeverity.WARNINGS: "⚠",
+    MessageSeverity.SUGGESTIONS: "💡",
+}
+
+
+class MessageGroup(BaseModel):
+    """One severity's messages, ready for a report.
+
+    Attributes:
+        severity: Which severity these messages are. The heading and the
+            icon both derive from it, so the two cannot disagree.
+        messages: The messages themselves, in the order recorded.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    severity: MessageSeverity = Field(default=MessageSeverity.ERRORS)
+    messages: list[str] = Field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        """The heading, without decoration or count.
+
+        Returns:
+            The severity's name; a renderer appends the count in
+            whatever form its output takes.
+        """
+        return self.severity.value
+
+    @property
+    def icon(self) -> str:
+        """The marker for this group's severity.
+
+        Returns:
+            The icon.
+        """
+        return self.severity.icon
+
+    def count(self) -> int:
+        """How many messages this group holds.
+
+        Returns:
+            The message count, which a renderer puts in the heading.
+        """
+        return len(self.messages)
+
+    def numbered(self) -> tuple[tuple[int, str], ...]:
+        """The messages paired with their 1-based position.
+
+        Renderers were calling ``enumerate(..., 1)`` themselves, which
+        is where an accidental 0-based list comes from.
+
+        Returns:
+            (position, message) pairs, positions starting at 1.
+        """
+        return tuple(enumerate(self.messages, start=1))
+
+
+class LabelledMessages(BaseModel):
+    """Validation messages tagged with the source that produced them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class ValidationResult(BaseModel):
     """Result of MIRI compliance validation.
 
@@ -260,6 +356,89 @@ class ValidationResult(BaseModel):
     suggestions: list[str] = Field(
         default_factory=list, description="List of suggestions for improving compliance"
     )
+
+    def error_messages(self) -> tuple[str, ...]:
+        """This result's errors, as an immutable copy.
+
+        A tuple rather than the list: a caller handed the list can append
+        to it, and handing out an immutable copy makes that impossible
+        rather than discouraged.
+
+        Returns:
+            The error messages, in the order recorded.
+        """
+        return tuple(self.errors)
+
+    def warning_messages(self) -> tuple[str, ...]:
+        """This result's warnings, as an immutable copy.
+
+        Returns:
+            The warning messages, in the order recorded.
+        """
+        return tuple(self.warnings)
+
+    def labelled(
+        self, source: str, *, errors_as_warnings: bool = False
+    ) -> LabelledMessages:
+        """This result's messages, each prefixed with where it came from.
+
+        Callers were doing this by hand: three loops over `errors`,
+        `warnings` and `suggestions`, prefixing each with a filename and
+        folding them into their own lists. It was written twice in
+        `validator.py`, and the two copies had already diverged — one
+        put schema errors into the caller's errors, the other into its
+        warnings, because an optional file's schema failure is not fatal.
+
+        That divergence was correct and invisible. Making it a named
+        argument puts it in the signature where a reader meets it,
+        instead of in the difference between two blocks forty lines
+        apart.
+
+        Args:
+            source: What produced these messages — a filename, usually.
+            errors_as_warnings: Downgrade errors to warnings, for a
+                source whose failure is not fatal.
+
+        Returns:
+            The labelled messages. Suggestions always arrive as
+            warnings: they are advice, and no caller has ever wanted
+            them separately.
+        """
+        labelled_errors = [f"{source}: {message}" for message in self.errors]
+        labelled_warnings = [f"{source}: {message}" for message in self.warnings]
+        labelled_warnings.extend(
+            f"{source} suggestion: {message}" for message in self.suggestions
+        )
+        if errors_as_warnings:
+            return LabelledMessages(
+                errors=[], warnings=labelled_errors + labelled_warnings
+            )
+        return LabelledMessages(errors=labelled_errors, warnings=labelled_warnings)
+
+    def message_groups(self) -> list[MessageGroup]:
+        """This result's messages grouped by severity, empties omitted.
+
+        The renderer was running the same block three times: test the
+        list, print a heading with its count, then enumerate it from 1.
+        Which severities exist and what order they come in are
+        properties of the result, not of a report, so they live here.
+        Skipping the empty ones is part of that — otherwise a clean run
+        prints three headings over nothing.
+
+        Returns:
+            The non-empty groups, most severe first.
+        """
+        by_severity = {
+            MessageSeverity.ERRORS: self.errors,
+            MessageSeverity.WARNINGS: self.warnings,
+            MessageSeverity.SUGGESTIONS: self.suggestions,
+        }
+        return [
+            MessageGroup(severity=severity, messages=list(by_severity[severity]))
+            for severity in MessageSeverity
+            if by_severity[severity]
+        ]
+
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional validation metadata"
     )

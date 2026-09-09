@@ -1,0 +1,317 @@
+{
+  "bd-1.0-py3-none-any.whl::data_directory_empty": [],
+  "bd-1.0-py3-none-any.whl::data_directory_naming": [],
+  "bd-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "bd-1.0-py3-none-any.whl::data_directory_structure": [
+    "warning|PEP427-030|Invalid subdirectory 'nonsense' in .data directory. Valid subdirectories: scripts, headers, data, purelib, platlib"
+  ],
+  "bd-1.0-py3-none-any.whl::data_file_permissions": [
+    "warning|PEP427-034|Script 'bd-1.0.data/scripts/run.sh' may need executable permissions"
+  ],
+  "bd-1.0-py3-none-any.whl::data_scripts_validation": [
+    "warning|PEP427-031|Script 'bd-1.0.data/scripts/run.sh' should start with '#!python' or '#!pythonw' for proper installation"
+  ],
+  "bd-1.0-py3-none-any.whl::dist_info_directory": [],
+  "bd-1.0-py3-none-any.whl::dist_info_naming": [],
+  "bd-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "bd-1.0-py3-none-any.whl::entry_points_validation": [],
+  "bd-1.0-py3-none-any.whl::file_size": [],
+  "bd-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "bd-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "bd-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "bd-1.0-py3-none-any.whl::package_data_file_types": [],
+  "bd-1.0-py3-none-any.whl::package_data_structure": [],
+  "bd-1.0-py3-none-any.whl::python_code_present": [],
+  "bd-1.0-py3-none-any.whl::record_checksum_validation": [
+    "warning|PEP427-064|RECORD file has checksum issues: 2 invalid checksums"
+  ],
+  "bd-1.0-py3-none-any.whl::record_completeness": [
+    "error|PEP427-061|RECORD file missing 3 wheel file entries - all files must be tracked"
+  ],
+  "bd-1.0-py3-none-any.whl::record_data_metadata": [],
+  "bd-1.0-py3-none-any.whl::record_data_tracking": [
+    "error|PEP427-060|RECORD file missing 2 .data directory entries - all wheel files must be tracked"
+  ],
+  "bd-1.0-py3-none-any.whl::record_file_validation": [],
+  "bd-1.0-py3-none-any.whl::record_format_validation": [
+    "error|PEP427-062|RECORD file has 2 invalid CSV format lines"
+  ],
+  "bd-1.0-py3-none-any.whl::requested_file_validation": [],
+  "bd-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "bd-1.0-py3-none-any.whl::zip_integrity": [],
+  "corrupt-1.0-py3-none-any.whl::data_directory_empty": [],
+  "corrupt-1.0-py3-none-any.whl::data_directory_naming": [],
+  "corrupt-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "corrupt-1.0-py3-none-any.whl::data_directory_structure": [],
+  "corrupt-1.0-py3-none-any.whl::data_file_permissions": [],
+  "corrupt-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "corrupt-1.0-py3-none-any.whl::dist_info_directory": [],
+  "corrupt-1.0-py3-none-any.whl::dist_info_naming": [],
+  "corrupt-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "corrupt-1.0-py3-none-any.whl::entry_points_validation": [],
+  "corrupt-1.0-py3-none-any.whl::file_size": [],
+  "corrupt-1.0-py3-none-any.whl::installer_file_validation": [],
+  "corrupt-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "corrupt-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "corrupt-1.0-py3-none-any.whl::package_data_file_types": [],
+  "corrupt-1.0-py3-none-any.whl::package_data_structure": [],
+  "corrupt-1.0-py3-none-any.whl::python_code_present": [],
+  "corrupt-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "corrupt-1.0-py3-none-any.whl::record_completeness": [],
+  "corrupt-1.0-py3-none-any.whl::record_data_metadata": [],
+  "corrupt-1.0-py3-none-any.whl::record_data_tracking": [],
+  "corrupt-1.0-py3-none-any.whl::record_file_validation": [],
+  "corrupt-1.0-py3-none-any.whl::record_format_validation": [],
+  "corrupt-1.0-py3-none-any.whl::requested_file_validation": [],
+  "corrupt-1.0-py3-none-any.whl::top_level_validation": [],
+  "corrupt-1.0-py3-none-any.whl::zip_integrity": [
+    "critical|WHL-001|Wheel file is not a valid ZIP archive and cannot be read"
+  ],
+  "dup-1.0-py3-none-any.whl::data_directory_empty": [],
+  "dup-1.0-py3-none-any.whl::data_directory_naming": [],
+  "dup-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "dup-1.0-py3-none-any.whl::data_directory_structure": [
+    "warning|PEP427-030|Invalid subdirectory 'nonsense' in .data directory. Valid subdirectories: scripts, headers, data, purelib, platlib"
+  ],
+  "dup-1.0-py3-none-any.whl::data_file_permissions": [],
+  "dup-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "dup-1.0-py3-none-any.whl::dist_info_directory": [],
+  "dup-1.0-py3-none-any.whl::dist_info_naming": [],
+  "dup-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "dup-1.0-py3-none-any.whl::entry_points_validation": [],
+  "dup-1.0-py3-none-any.whl::file_size": [],
+  "dup-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "dup-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "dup-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "dup-1.0-py3-none-any.whl::package_data_file_types": [],
+  "dup-1.0-py3-none-any.whl::package_data_structure": [],
+  "dup-1.0-py3-none-any.whl::python_code_present": [],
+  "dup-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "dup-1.0-py3-none-any.whl::record_completeness": [],
+  "dup-1.0-py3-none-any.whl::record_data_metadata": [],
+  "dup-1.0-py3-none-any.whl::record_data_tracking": [],
+  "dup-1.0-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "dup-1.0-py3-none-any.whl::record_format_validation": [],
+  "dup-1.0-py3-none-any.whl::requested_file_validation": [],
+  "dup-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "dup-1.0-py3-none-any.whl::zip_integrity": [],
+  "good-1.0-py3-none-any.whl::data_directory_empty": [],
+  "good-1.0-py3-none-any.whl::data_directory_naming": [],
+  "good-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "good-1.0-py3-none-any.whl::data_directory_structure": [],
+  "good-1.0-py3-none-any.whl::data_file_permissions": [],
+  "good-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "good-1.0-py3-none-any.whl::dist_info_directory": [],
+  "good-1.0-py3-none-any.whl::dist_info_naming": [],
+  "good-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "good-1.0-py3-none-any.whl::entry_points_validation": [],
+  "good-1.0-py3-none-any.whl::file_size": [],
+  "good-1.0-py3-none-any.whl::installer_file_validation": [],
+  "good-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "good-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "good-1.0-py3-none-any.whl::package_data_file_types": [],
+  "good-1.0-py3-none-any.whl::package_data_structure": [],
+  "good-1.0-py3-none-any.whl::python_code_present": [],
+  "good-1.0-py3-none-any.whl::record_checksum_validation": [
+    "warning|PEP427-064|RECORD file has checksum issues: 1 invalid checksums"
+  ],
+  "good-1.0-py3-none-any.whl::record_completeness": [
+    "error|PEP427-061|RECORD file missing 5 wheel file entries - all files must be tracked"
+  ],
+  "good-1.0-py3-none-any.whl::record_data_metadata": [],
+  "good-1.0-py3-none-any.whl::record_data_tracking": [],
+  "good-1.0-py3-none-any.whl::record_file_validation": [],
+  "good-1.0-py3-none-any.whl::record_format_validation": [],
+  "good-1.0-py3-none-any.whl::requested_file_validation": [],
+  "good-1.0-py3-none-any.whl::top_level_validation": [],
+  "good-1.0-py3-none-any.whl::zip_integrity": [],
+  "mixed-1.0-py3-none-any.whl::data_directory_empty": [],
+  "mixed-1.0-py3-none-any.whl::data_directory_naming": [],
+  "mixed-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "mixed-1.0-py3-none-any.whl::data_directory_structure": [],
+  "mixed-1.0-py3-none-any.whl::data_file_permissions": [],
+  "mixed-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "mixed-1.0-py3-none-any.whl::dist_info_directory": [],
+  "mixed-1.0-py3-none-any.whl::dist_info_naming": [],
+  "mixed-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "mixed-1.0-py3-none-any.whl::entry_points_validation": [],
+  "mixed-1.0-py3-none-any.whl::file_size": [],
+  "mixed-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "mixed-1.0-py3-none-any.whl::mixed_data_approaches": [
+    "warning|PEP427-051|Package uses both setuptools package_data and PEP 427 .data directory - consider consolidating"
+  ],
+  "mixed-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "mixed-1.0-py3-none-any.whl::package_data_file_types": [
+    "warning|PEP427-052|Found 2 non-Python files (.png, .yaml) in package directories - ensure they're declared in package_data"
+  ],
+  "mixed-1.0-py3-none-any.whl::package_data_structure": [
+    "info|PEP427-050|Found 3 package data files in package directories (setuptools package_data approach)"
+  ],
+  "mixed-1.0-py3-none-any.whl::python_code_present": [],
+  "mixed-1.0-py3-none-any.whl::record_checksum_validation": [
+    "warning|PEP427-064|RECORD file has checksum issues: 1 invalid checksums"
+  ],
+  "mixed-1.0-py3-none-any.whl::record_completeness": [
+    "error|PEP427-061|RECORD file missing 6 wheel file entries - all files must be tracked"
+  ],
+  "mixed-1.0-py3-none-any.whl::record_data_metadata": [],
+  "mixed-1.0-py3-none-any.whl::record_data_tracking": [
+    "error|PEP427-060|RECORD file missing 2 .data directory entries - all wheel files must be tracked"
+  ],
+  "mixed-1.0-py3-none-any.whl::record_file_validation": [],
+  "mixed-1.0-py3-none-any.whl::record_format_validation": [],
+  "mixed-1.0-py3-none-any.whl::requested_file_validation": [],
+  "mixed-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "mixed-1.0-py3-none-any.whl::zip_integrity": [],
+  "nested-1.0-py3-none-any.whl::data_directory_empty": [],
+  "nested-1.0-py3-none-any.whl::data_directory_naming": [],
+  "nested-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "nested-1.0-py3-none-any.whl::data_directory_structure": [],
+  "nested-1.0-py3-none-any.whl::data_file_permissions": [],
+  "nested-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "nested-1.0-py3-none-any.whl::dist_info_directory": [],
+  "nested-1.0-py3-none-any.whl::dist_info_naming": [],
+  "nested-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "nested-1.0-py3-none-any.whl::entry_points_validation": [],
+  "nested-1.0-py3-none-any.whl::file_size": [],
+  "nested-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "nested-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "nested-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "nested-1.0-py3-none-any.whl::package_data_file_types": [
+    "warning|PEP427-052|Found 1 non-Python files (.yaml) in package directories - ensure they're declared in package_data"
+  ],
+  "nested-1.0-py3-none-any.whl::package_data_structure": [
+    "info|PEP427-050|Found 1 package data files in package directories (setuptools package_data approach)"
+  ],
+  "nested-1.0-py3-none-any.whl::python_code_present": [],
+  "nested-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "nested-1.0-py3-none-any.whl::record_completeness": [],
+  "nested-1.0-py3-none-any.whl::record_data_metadata": [],
+  "nested-1.0-py3-none-any.whl::record_data_tracking": [],
+  "nested-1.0-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "nested-1.0-py3-none-any.whl::record_format_validation": [],
+  "nested-1.0-py3-none-any.whl::requested_file_validation": [],
+  "nested-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "nested-1.0-py3-none-any.whl::zip_integrity": [],
+  "nodi-1.0-py3-none-any.whl::data_directory_empty": [],
+  "nodi-1.0-py3-none-any.whl::data_directory_naming": [],
+  "nodi-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "nodi-1.0-py3-none-any.whl::data_directory_structure": [],
+  "nodi-1.0-py3-none-any.whl::data_file_permissions": [],
+  "nodi-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "nodi-1.0-py3-none-any.whl::dist_info_directory": [
+    "error|WHL-002|Wheel file is missing required .dist-info directory"
+  ],
+  "nodi-1.0-py3-none-any.whl::dist_info_naming": [],
+  "nodi-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "nodi-1.0-py3-none-any.whl::entry_points_validation": [],
+  "nodi-1.0-py3-none-any.whl::file_size": [],
+  "nodi-1.0-py3-none-any.whl::installer_file_validation": [],
+  "nodi-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "nodi-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "nodi-1.0-py3-none-any.whl::package_data_file_types": [],
+  "nodi-1.0-py3-none-any.whl::package_data_structure": [],
+  "nodi-1.0-py3-none-any.whl::python_code_present": [],
+  "nodi-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "nodi-1.0-py3-none-any.whl::record_completeness": [],
+  "nodi-1.0-py3-none-any.whl::record_data_metadata": [],
+  "nodi-1.0-py3-none-any.whl::record_data_tracking": [],
+  "nodi-1.0-py3-none-any.whl::record_file_validation": [],
+  "nodi-1.0-py3-none-any.whl::record_format_validation": [],
+  "nodi-1.0-py3-none-any.whl::requested_file_validation": [],
+  "nodi-1.0-py3-none-any.whl::top_level_validation": [],
+  "nodi-1.0-py3-none-any.whl::zip_integrity": [],
+  "nopy-1.0-py3-none-any.whl::data_directory_empty": [],
+  "nopy-1.0-py3-none-any.whl::data_directory_naming": [],
+  "nopy-1.0-py3-none-any.whl::data_directory_purpose": [],
+  "nopy-1.0-py3-none-any.whl::data_directory_structure": [
+    "warning|PEP427-030|Invalid subdirectory 'weird' in .data directory. Valid subdirectories: scripts, headers, data, purelib, platlib"
+  ],
+  "nopy-1.0-py3-none-any.whl::data_file_permissions": [],
+  "nopy-1.0-py3-none-any.whl::data_scripts_validation": [],
+  "nopy-1.0-py3-none-any.whl::dist_info_directory": [],
+  "nopy-1.0-py3-none-any.whl::dist_info_naming": [],
+  "nopy-1.0-py3-none-any.whl::documentation_location_consistency": [],
+  "nopy-1.0-py3-none-any.whl::entry_points_validation": [],
+  "nopy-1.0-py3-none-any.whl::file_size": [],
+  "nopy-1.0-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "nopy-1.0-py3-none-any.whl::mixed_data_approaches": [],
+  "nopy-1.0-py3-none-any.whl::multiple_dist_info": [],
+  "nopy-1.0-py3-none-any.whl::package_data_file_types": [],
+  "nopy-1.0-py3-none-any.whl::package_data_structure": [],
+  "nopy-1.0-py3-none-any.whl::python_code_present": [
+    "warning|WHL-003|Wheel contains no Python code files (.py) - may be a data-only package"
+  ],
+  "nopy-1.0-py3-none-any.whl::record_checksum_validation": [],
+  "nopy-1.0-py3-none-any.whl::record_completeness": [],
+  "nopy-1.0-py3-none-any.whl::record_data_metadata": [],
+  "nopy-1.0-py3-none-any.whl::record_data_tracking": [],
+  "nopy-1.0-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "nopy-1.0-py3-none-any.whl::record_format_validation": [],
+  "nopy-1.0-py3-none-any.whl::requested_file_validation": [],
+  "nopy-1.0-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "nopy-1.0-py3-none-any.whl::zip_integrity": [],
+  "twin-9-py3-none-any.whl::data_directory_empty": [],
+  "twin-9-py3-none-any.whl::data_directory_naming": [],
+  "twin-9-py3-none-any.whl::data_directory_purpose": [],
+  "twin-9-py3-none-any.whl::data_directory_structure": [],
+  "twin-9-py3-none-any.whl::data_file_permissions": [],
+  "twin-9-py3-none-any.whl::data_scripts_validation": [],
+  "twin-9-py3-none-any.whl::dist_info_directory": [],
+  "twin-9-py3-none-any.whl::dist_info_naming": [
+    "error|PEP427-045|Dist-info directory 'BADNAME.dist-info/' should be named 'twin-9.dist-info/'",
+    "error|PEP427-045|Dist-info directory 'other.dist-info/' should be named 'twin-9.dist-info/'"
+  ],
+  "twin-9-py3-none-any.whl::documentation_location_consistency": [],
+  "twin-9-py3-none-any.whl::entry_points_validation": [],
+  "twin-9-py3-none-any.whl::file_size": [],
+  "twin-9-py3-none-any.whl::installer_file_validation": [
+    "info|PEP427-041|Missing INSTALLER file - consider adding to track installation provenance"
+  ],
+  "twin-9-py3-none-any.whl::mixed_data_approaches": [],
+  "twin-9-py3-none-any.whl::multiple_dist_info": [
+    "error|PEP427-046|Wheel contains 3 .dist-info directories, should have exactly one"
+  ],
+  "twin-9-py3-none-any.whl::package_data_file_types": [],
+  "twin-9-py3-none-any.whl::package_data_structure": [],
+  "twin-9-py3-none-any.whl::python_code_present": [],
+  "twin-9-py3-none-any.whl::record_checksum_validation": [],
+  "twin-9-py3-none-any.whl::record_completeness": [],
+  "twin-9-py3-none-any.whl::record_data_metadata": [],
+  "twin-9-py3-none-any.whl::record_data_tracking": [],
+  "twin-9-py3-none-any.whl::record_file_validation": [
+    "error|PEP427-040|Missing RECORD file in .dist-info directory"
+  ],
+  "twin-9-py3-none-any.whl::record_format_validation": [],
+  "twin-9-py3-none-any.whl::requested_file_validation": [],
+  "twin-9-py3-none-any.whl::top_level_validation": [
+    "warning|PEP427-044|Missing top_level.txt file in .dist-info directory"
+  ],
+  "twin-9-py3-none-any.whl::zip_integrity": []
+}

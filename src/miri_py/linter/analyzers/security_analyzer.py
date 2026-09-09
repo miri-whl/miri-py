@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
 
 
@@ -24,7 +25,7 @@ class SecurityAnalyzer(BaseAnalyzer):
     def analyze(self, package_path: Path) -> AnalysisResult:
         """Analyze security vulnerabilities for the package."""
         try:
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_security(package_path)
             else:
                 return self._analyze_source_security(package_path)
@@ -199,7 +200,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
     def analyze(self, package_path: Path) -> AnalysisResult:
         """Analyze documentation coverage for the package."""
         try:
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_documentation(package_path)
             else:
                 return self._analyze_source_documentation(package_path)
@@ -353,7 +354,7 @@ class ComplexityAnalyzer(BaseAnalyzer):
             )
 
         try:
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_complexity(package_path)
             else:
                 return self._analyze_source_complexity(package_path)

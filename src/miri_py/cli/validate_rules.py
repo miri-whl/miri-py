@@ -14,6 +14,7 @@ from rich.panel import Panel
 
 from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 
+from .main import MIRIContext
 from .output import ErrorCode, emit_error, emit_success, json_output_option
 
 
@@ -90,8 +91,8 @@ def validate_rules(
     Standard checks live in the vendored canonical mirror and are verified
     at every load; prefer `miri score`.
     """
-    console = getattr(ctx.obj, "console", None) or Console()
-    machine = getattr(ctx.obj, "json_output", False)
+    console = MIRIContext.of(ctx).console
+    machine = MIRIContext.of(ctx).json_output
     quiet = quiet or machine
 
     # Handle schema version request

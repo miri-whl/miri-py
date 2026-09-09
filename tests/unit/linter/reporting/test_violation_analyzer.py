@@ -328,15 +328,24 @@ class TestViolationAnalyzer:
         category = analyzer._match_category("Unknown issue", None)
         assert category is not None  # Should return some default
 
-    def test_extract_pep_number_method(self, analyzer):
-        """Test _extract_pep_number method."""
-        # Test with clear PEP reference
-        pep_num = analyzer._extract_pep_number("PEP 566 violation", "E566")
-        # May return PEP number or None
+    def test_extract_pep_number_reads_an_already_lowercased_message(self, analyzer):
+        r"""The message arrives lowercased; the regex relies on it.
 
-        # Test with no PEP reference
-        pep_num = analyzer._extract_pep_number("Generic error", "E001")
-        # Should handle gracefully
+        This asserted nothing ("May return PEP number or None"), and it
+        passed `"PEP 566 violation"` — which returns None, because the
+        pattern is `pep\s*(\d+)` with no IGNORECASE. The sole caller
+        passes `message_lower`, so lowercase is the real contract; the
+        uppercase case is pinned too, since silently returning None for
+        a message that plainly says PEP is the trap here.
+        """
+        assert analyzer._extract_pep_number("pep 566 violation", None) == "PEP 566"
+        assert analyzer._extract_pep_number("pep566 violation", None) == "PEP 566"
+        assert analyzer._extract_pep_number("PEP 566 violation", None) is None
+
+    def test_extract_pep_number_returns_none_without_a_reference(self, analyzer):
+        """No PEP in the message and none implied by the code."""
+        assert analyzer._extract_pep_number("generic error", "E001") is None
+        assert analyzer._extract_pep_number("generic error", None) is None
 
     def test_build_breakdown_method(self, analyzer):
         """Test _build_breakdown method."""

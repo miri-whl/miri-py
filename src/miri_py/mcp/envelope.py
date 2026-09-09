@@ -28,14 +28,26 @@ SURFACE_VERSION: Final[str] = "0.3-draft"
 # context-budgeted — pointers, never dumps.
 MAX_INDEX_ENTRIES: Final[int] = 25
 MAX_LIST_ENTRIES: Final[int] = 100
+# §3.7: patterns are whole objects and far larger than an index entry,
+# so the cap is tighter — the budget is measured in context, not rows.
+MAX_PATTERN_ENTRIES: Final[int] = 10
+# §3.8: a neighbourhood, not a listing. Depth bounds the walk and the cap
+# bounds the answer; where they disagree the cap wins.
+MAX_GRAPH_NODES: Final[int] = 50
+DEFAULT_GRAPH_DEPTH: Final[int] = 1
 
 
 class Operation(StrEnum):
-    """The five contract operations (§3) — logged under these names,
-    never under a binding's tool names, so logs compare across bindings."""
+    """The eight contract operations (§3).
+
+    Logged under these names, never under a binding's tool names, so
+    logs compare across bindings.
+    """
 
     LIST = "list"
     DOCUMENT = "document"
+    PATTERNS = "patterns"
+    GRAPH = "graph"
     LIFECYCLE = "lifecycle"
     MIGRATION_GUIDE = "migration-guide"
     API_INDEX = "api-index"
@@ -126,12 +138,50 @@ class ResponseEnvelope(BaseModel):
         return Outcome.SERVED if self.ok else Outcome.ERROR
 
     def to_wire(self) -> dict[str, Any]:
-        """Serialize for the wire — the single dict boundary.
+        """Serialize for the wire, omitting fields that carry nothing.
+
+        `exclude_none` is the contract, not a preference: §4.1 gives the
+        envelope a fixed shape, and a key present with a null value says
+        something different from a key that is absent — an identity
+        dispute that did not happen is not `"purl_mismatch": null`.
+
+        This used to omit it, and seven subclasses each restated the
+        correct form in an override. That left the base emitting nulls
+        for any subclass that did not override — latent while none of
+        them declared an optional field, and live the moment one did or
+        a new envelope was added without the boilerplate.
 
         Returns:
             The JSON-ready envelope.
         """
-        return self.model_dump(mode="json")
+        return self.model_dump(mode="json", exclude_none=True)
+
+    def identity(self) -> str:
+        """The derived purl this envelope carries.
+
+        Every §4 response is one of several envelope types and only some
+        carry a purl, so a caller holding the union used to reach for the
+        field with `getattr(envelope, "purl", "")` — asking whether an
+        attribute exists rather than asking the object a question. The
+        union answers here instead.
+
+        Returns:
+            The purl, or an empty string for an envelope that identifies
+            no package. A §4.3 error is the case: it failed before
+            identity was established, and inventing one would be worse
+            than saying nothing.
+        """
+        return ""
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this envelope rejected (§4.1.1).
+
+        Returns:
+            The claim, or an empty string when the document made none or
+            agreed with the derived value. Only responses that carry a
+            served document can disagree.
+        """
+        return ""
 
 
 class ErrorEnvelope(ResponseEnvelope):
@@ -187,6 +237,15 @@ class AbsentEnvelope(ResponseEnvelope):
         """
         return Outcome.ABSENT
 
+    def identity(self) -> str:
+        """The purl of the package whose document is absent.
+
+        Returns:
+            The derived purl. An absence is still an identified answer:
+            the surface knows which package it is answering about.
+        """
+        return self.purl
+
 
 class DocumentEnvelope(ResponseEnvelope):
     """§3.2–§3.4: one whitelisted document, verbatim under `document`.
@@ -209,16 +268,6 @@ class DocumentEnvelope(ResponseEnvelope):
     document: Any = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
 
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, omitting `purl_mismatch` when identity agrees.
-
-        Returns:
-            The JSON-ready envelope. The key is absent — never null —
-            when the document made no conflicting claim, so its presence
-            is itself the signal.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
-
     def identity_is_disputed(self) -> bool:
         """Whether the document claims a different package than it is.
 
@@ -226,6 +275,22 @@ class DocumentEnvelope(ResponseEnvelope):
             True when a conflicting publisher-claimed purl was found.
         """
         return bool(self.purl_mismatch)
+
+    def identity(self) -> str:
+        """The derived purl, never the document's claim about itself.
+
+        Returns:
+            The purl derived from the installed distribution (§4.1.1).
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this response rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
 
 
 class PackageRow(BaseModel):
@@ -246,6 +311,27 @@ class ListEnvelope(ResponseEnvelope):
     truncated: bool = Field(default=False)
     cap: int = Field(default=MAX_LIST_ENTRIES)
     packages: list[PackageRow] = Field(default_factory=list)
+
+    def row_for(self, package: str) -> PackageRow | None:
+        """The row identifying one import package, if this listing has it.
+
+        Callers filtered `packages` themselves. What counts as a match is
+        this envelope's business: §3.0 addresses packages by import name,
+        so matching on the distribution name — a plausible mistake, since
+        every row carries both — would find the wrong row or none.
+
+        Args:
+            package: The top-level import name.
+
+        Returns:
+            The row, or None. None means this listing does not identify
+            the package; it is not evidence the package is absent, since
+            a listing is capped and may be filtered.
+        """
+        for row in self.packages:
+            if row.package == package:
+                return row
+        return None
 
 
 class ApiIndexEntry(BaseModel):
@@ -313,16 +399,17 @@ class ResolveEnvelope(ResponseEnvelope):
     present: bool = Field(default=True)
     package: str = Field(default="")
     purl: str = Field(default="")
-    symbol: str = Field(default="")
-    resolution: Resolution = Field(default_factory=Resolution)
 
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, dropping location fields absent on a miss.
+    def identity(self) -> str:
+        """The derived purl of the package resolved against.
 
         Returns:
-            The JSON-ready envelope.
+            The purl.
         """
-        return self.model_dump(mode="json", exclude_none=True)
+        return self.purl
+
+    symbol: str = Field(default="")
+    resolution: Resolution = Field(default_factory=Resolution)
 
 
 class ApiIndexEnvelope(ResponseEnvelope):
@@ -343,20 +430,109 @@ class ApiIndexEnvelope(ResponseEnvelope):
     entries: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     purl_mismatch: str | None = Field(default=None)
 
-    def to_wire(self) -> dict[str, Any]:
-        """Serialize, dropping the optional keys the producer omitted.
+    def identity(self) -> str:
+        """The derived purl, never the manifest's claim about itself.
 
         Returns:
-            The JSON-ready envelope — a missing signature/file is an
-            absent key, never null (§3.5: never synthesize).
+            The purl derived from the installed distribution (§4.1.1).
         """
-        return self.model_dump(mode="json", exclude_none=True)
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this routing view rejected.
+
+        Returns:
+            The claim, carried through from the manifest, or an empty
+            string when there was none. A routing response is exactly
+            where a spoofed identity would do its work, so the
+            disagreement travels with it.
+        """
+        return self.purl_mismatch or ""
+
+
+class PatternsEnvelope(ResponseEnvelope):
+    """§3.7 `patterns`: a filtered view of the usage-patterns array.
+
+    Each entry is carried **whole** — `explanation.key_points`,
+    `security_note` and the rest — because a pattern is only useful
+    entire. That is why the cap is 10 rather than the index's 25: the
+    budget is context, and ten patterns is already more than an index of
+    twenty-five names.
+    """
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    truncated: bool = Field(default=False)
+    cap: int = Field(default=MAX_PATTERN_ENTRIES)
+    patterns: list[Any] = Field(default_factory=list)
+    purl_mismatch: str | None = Field(default=None)
+
+    def identity(self) -> str:
+        """The derived purl of the package these patterns came from.
+
+        Returns:
+            The purl.
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this view rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
+
+
+class GraphEnvelope(ResponseEnvelope):
+    """§3.8 `graph`: the neighbourhood of one symbol.
+
+    Ordered but **not continuable**. §3.8 is explicit that graph appears
+    among the bounded operations "because its answer is *ordered*, not
+    because it is continuable" — there is no cursor, and one supplied is
+    rejected rather than ignored.
+
+    An unknown symbol is `present: true` with empty nodes and edges, not
+    an absence. The graph declares relationships it knows about; a symbol
+    it does not mention has no declared neighbourhood, which is not the
+    same as the document being missing.
+    """
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+    symbol: str = Field(default="")
+    truncated: bool = Field(default=False)
+    cap: int = Field(default=MAX_GRAPH_NODES)
+    depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
+    nodes: dict[str, Any] = Field(default_factory=dict)
+    edges: list[Any] = Field(default_factory=list)
+    purl_mismatch: str | None = Field(default=None)
+
+    def identity(self) -> str:
+        """The derived purl of the package this neighbourhood is from.
+
+        Returns:
+            The purl.
+        """
+        return self.purl
+
+    def disputed_identity(self) -> str:
+        """The publisher-claimed purl this view rejected.
+
+        Returns:
+            The claim, or an empty string when there was none.
+        """
+        return self.purl_mismatch or ""
 
 
 # Every §3 operation returns exactly one of these.
 Envelope = (
     ListEnvelope
     | DocumentEnvelope
+    | PatternsEnvelope
+    | GraphEnvelope
     | ApiIndexEnvelope
     | ResolveEnvelope
     | AbsentEnvelope

@@ -36,6 +36,7 @@ from ...consume import (
     TestDouble,
     TestPattern,
 )
+from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
 # Stated wherever advisory sources appear. A package's own metadata can
@@ -111,7 +112,7 @@ class ConsumePayload(BaseModel):
             symbols_truncated=brief.symbols_truncated,
             symbol_cap=brief.symbol_cap,
             index_was_filtered=brief.index_was_filtered,
-            antipatterns=[entry.quote() for entry in brief.antipatterns],
+            antipatterns=brief.quotable_antipatterns(),
             test_doubles=brief.test_doubles,
             test_patterns=brief.test_patterns,
             lifecycle_status=brief.lifecycle.status,
@@ -208,7 +209,7 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
 
     if facts.advisory_sources:
         console.print("  advisory sources:")
-        for url in facts.advisory_sources:
+        for url in facts.advisory_pointers():
             console.print(f"    · {escape(url.report_line())}", highlight=False)
         console.print(f"  [dim]{INERT_NOTICE}[/dim]")
         console.print(f"  [yellow]{NO_VERDICT_NOTICE}[/yellow]")
@@ -243,7 +244,7 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     table.add_column("symbol")
     table.add_column("established")
     table.add_column("where")
-    for finding in brief.symbols:
+    for finding in brief.rendered_symbols():
         settled = finding.is_callable_with_confidence()
         marker = "[green]verified[/green]" if settled else "[yellow]unverified[/yellow]"
         table.add_row(
@@ -305,7 +306,7 @@ def _render_steps(console: Console, brief: ConsumptionBrief) -> None:
         f"\n[bold]Read-steps[/bold] [dim]({brief.task.value} "
         f"{brief.task.title()})[/dim]"
     )
-    for step in brief.steps:
+    for step in brief.read_steps():
         marker = "[yellow]skip[/yellow]" if step.is_skipped() else "[green]read[/green]"
         console.print(f"  {marker} {escape(step.report_line())}", highlight=False)
         if step.detail and not step.is_skipped():
@@ -331,7 +332,7 @@ def _render_doubles(console: Console, brief: ConsumptionBrief) -> None:
         "\n[bold]Supported test doubles[/bold] [dim](the package's list; "
         "anything not here would be your own invention)[/dim]"
     )
-    for double in brief.test_doubles:
+    for double in brief.supported_doubles():
         location = f" — {escape(double.import_path)}" if double.import_path else ""
         console.print(f"  · {escape(double.name)}{location}", highlight=False)
 
@@ -441,7 +442,7 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
         miri consume miri_py --task 3.5
         miri consume miri_py --json
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     brief = BriefBuilder().build(package, query, TaskId(task))
 
     if brief.error:

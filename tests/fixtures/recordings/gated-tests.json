@@ -1,0 +1,78 @@
+{
+  "$comment": "Authored, not captured. The vendored fixture pack ships no package whose test patterns are gated, so the MIRI-CONSUMER-020 path \u2014 a publisher-authored pattern that asks for credentials before it will run \u2014 had no fixture to fire against. Bodies are inline because sync_fixtures.py owns the vendored metadata tree and rmtree's it.",
+  "variant": "gated-tests",
+  "metadata_variant": "miri",
+  "package": "greet_miri",
+  "distribution_name": "greet-miri",
+  "version": "1.0.0",
+  "purl": "pkg:pypi/greet-miri@1.0.0",
+  "authored_from": "Consumption Map \u00a73.6 and MIRI-CONSUMER-020/041",
+  "notes": [
+    "A package that declares the doubles it supports AND ships two patterns behind flags.",
+    "The doubles must be reported so a test uses a declared one rather than inventing a shape the package never promised (MIRI-CONSUMER-041).",
+    "The flags must be reported so no pattern is run without a decision naming what it asks for: running one is acting on publisher-supplied direction, which is the thing the gate exists to prevent (MIRI-CONSUMER-020)."
+  ],
+  "source_tree": "_template",
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "served",
+      "body_file": "lifecycle.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "served",
+      "body_file": "sdk-manifest.json"
+    },
+    "usage-patterns.json": {
+      "outcome": "served",
+      "body_file": "usage-patterns.json"
+    },
+    "migration-guide.json": {
+      "outcome": "served",
+      "body_file": "migration-guide.json"
+    },
+    "api-graph.json": {
+      "outcome": "absent",
+      "reason": "package ships no api-graph.json"
+    },
+    "test-patterns.json": {
+      "outcome": "served",
+      "body": {
+        "version": "1.0",
+        "test_framework": "pytest",
+        "supported_test_doubles": [
+          {
+            "name": "FakeGreeter",
+            "kind": "fake"
+          },
+          {
+            "name": "greeter_stub",
+            "kind": "stub"
+          }
+        ],
+        "patterns": [
+          {
+            "id": "unit_greet_offline",
+            "name": "greet() works with no network",
+            "kind": "unit",
+            "requires_network": false,
+            "requires_credentials": false
+          },
+          {
+            "id": "integration_live_translation",
+            "name": "Greeter reaches the translation service",
+            "kind": "integration",
+            "requires_network": true,
+            "requires_credentials": false
+          },
+          {
+            "id": "integration_authenticated_quota",
+            "name": "Greeter reports remaining quota",
+            "kind": "integration",
+            "requires_network": true,
+            "requires_credentials": true
+          }
+        ]
+      }
+    }
+  }
+}

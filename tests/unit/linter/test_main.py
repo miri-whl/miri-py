@@ -504,6 +504,9 @@ description = "Test extraction"
             result = linter._detect_package_info(wheel_path)
 
             mock_detect.assert_called_once_with(wheel_path)
+            # The dispatch is only half the contract: the answer the
+            # sub-detector produced has to be the one that comes back.
+            assert result is mock_detect.return_value
 
     def test_detect_package_info_installed(self, linter: MIRILinter):
         """Test package info detection for installed packages."""
@@ -521,6 +524,7 @@ description = "Test extraction"
             result = linter._detect_package_info(package_path)
 
             mock_detect.assert_called_once_with(package_path)
+            assert result is mock_detect.return_value
 
     def test_detect_package_info_source(self, linter: MIRILinter):
         """Test package info detection for source directories."""
@@ -539,6 +543,7 @@ description = "Test extraction"
             result = linter._detect_package_info(source_path)
 
             mock_detect.assert_called_once_with(source_path)
+            assert result is mock_detect.return_value
 
     def test_is_installed_package_true(self, linter: MIRILinter):
         """Test installed package detection - positive case."""
@@ -641,8 +646,14 @@ description = "Test extraction"
             assert result.name == "test"
             assert result.version == "unknown"
 
-    def test_calculate_directory_size(self, linter: MIRILinter):
-        """Test directory size calculation."""
+    def test_calculate_directory_size_counts_only_files(self, linter: MIRILinter):
+        """Directory entries are walked but never added to the total.
+
+        Renamed: this shared a name with the real-filesystem test above,
+        which meant only this one ever ran. They test different things —
+        that one pins the byte total against actual files on disk, this
+        one pins that a non-file entry contributes nothing.
+        """
         test_dir = Path("/test/dir")
 
         with patch("miri_py.linter.main.Path.rglob") as mock_rglob:
@@ -716,6 +727,7 @@ description = "Test extraction"
             result = linter.validate_wheel(wheel_path)
 
             mock_validate.assert_called_once_with(wheel_path)
+            assert result is mock_validate.return_value
 
     def test_load_built_in_rules_success(self, linter_no_config: MIRILinter):
         """Test successful loading of built-in rules."""
@@ -730,7 +742,9 @@ description = "Test extraction"
             patch.object(
                 linter_no_config.rule_registry, "register_rule"
             ) as mock_register,
-            patch("miri_py.linter.main.Path.exists", return_value=True),
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+            ),
         ):
             linter_no_config._load_built_in_rules()
 
@@ -741,8 +755,12 @@ description = "Test extraction"
     ):
         """Test built-in rules loading when directory doesn't exist."""
         with (
-            patch("miri_py.linter.main.Path.exists", return_value=False),
-            patch("miri_py.linter.main.logger.warning") as mock_warning,
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=False
+            ),
+            patch(
+                "miri_py.linter.linting.rule_execution.logger.warning"
+            ) as mock_warning,
         ):
             linter_no_config._load_built_in_rules()
 
@@ -756,8 +774,12 @@ description = "Test extraction"
                 "load_rules_from_directory",
                 side_effect=Exception("Test error"),
             ),
-            patch("miri_py.linter.main.Path.exists", return_value=True),
-            patch("miri_py.linter.main.logger.warning") as mock_warning,
+            patch(
+                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+            ),
+            patch(
+                "miri_py.linter.linting.rule_execution.logger.warning"
+            ) as mock_warning,
         ):
             linter_no_config._load_built_in_rules()
 

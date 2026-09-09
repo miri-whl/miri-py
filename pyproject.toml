@@ -60,6 +60,9 @@ Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 packages = [{include = "miri_py", from = "src"}]
 include = [
     "src/miri_py/schemas/*.json",
+    # Artifact templates. Read with importlib.resources at runtime, so a
+    # wheel built without them fails at generate time, not import time.
+    "src/miri_py/templates/*.tmpl",
     # Own agent-metadata: generated at build time (never tracked in git,
     # per MIRI-PY-011's build-window requirement), shipped in the wheel.
     # Explicit wheel format: gitignored files need it to enter the archive.
@@ -261,14 +264,32 @@ exclude = [
     "dist",
     ".venv",
     "*.egg-info",
-    "tests/",
-    "test_*.py",
-    "*_test.py",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 # Package __init__ files re-export their public API.
 "__init__.py" = ["F401"]
+# Tests were excluded from linting entirely (`tests/`, `test_*.py`,
+# `*_test.py` sat in the exclude list above), so `ruff check src tests`
+# reported clean while checking no test at all. That hid two tests which
+# never ran — each shadowed by a later redefinition of its own name —
+# a `pytest.raises(Exception)`, a bare `except`, and sixteen results
+# computed and never asserted on. Those classes are enforced now.
+#
+# Annotation debt is the reason the blanket exclusion existed: 1089
+# missing return types. Ignored here rather than excluding the whole
+# tree, so the classes that hide dead tests stay on. Burn down; do NOT
+# add new violations.
+"tests/**" = [
+    "ANN002",  # missing *args annotations
+    "ANN201",  # missing return type on test functions
+    "ANN202",  # missing return type on private helpers
+    "E402",    # imports after a sys.path shim in two CLI test modules
+    "S108",    # hardcoded /tmp paths in fixture data
+    "SIM105",  # contextlib.suppress over try/except/pass
+    "SIM115",  # open() without a context manager in fixture builders
+    "SIM117",  # nested with statements
+]
 
 [tool.ruff.format]
 quote-style = "double"

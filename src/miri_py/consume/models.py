@@ -296,6 +296,18 @@ class LifecycleFacts(BaseModel):
     update_check: list[GuardedUrl] = Field(default_factory=list)
     security_policy: str = Field(default="")
 
+    def advisory_pointers(self) -> tuple[GuardedUrl, ...]:
+        """The declared advisory sources, as an immutable copy.
+
+        Returns:
+            The guarded URLs. Every one has already been through the
+            static SSRF guard, so a renderer cannot reach an unguarded
+            URL through this — which is the property that matters, since
+            emitting a publisher URL is the arm of MIRI-CONSUMER-031 that
+            consumers miss.
+        """
+        return tuple(self.advisory_sources)
+
     def has_advisory_pointers(self) -> bool:
         """Whether the package named anywhere to ask.
 
@@ -336,6 +348,36 @@ class ConsumptionBrief(BaseModel):
     identity_disputed: bool = Field(default=False)
     error: str = Field(default="")
 
+    def rendered_symbols(self) -> tuple[SymbolFinding, ...]:
+        """Every settled symbol, in reporting order.
+
+        Returns:
+            The findings, as an immutable copy so a renderer cannot
+            reorder or extend what the brief established.
+        """
+        return tuple(self.symbols)
+
+    def read_steps(self) -> tuple[StepOutcome, ...]:
+        """Every read-step of the task, performed and skipped alike.
+
+        Returns:
+            The outcomes in map order. Skipped steps are included
+            deliberately: omitting them is what MIRI-CONSUMER-002
+            forbids, so a renderer is handed all of them and cannot
+            filter by accident.
+        """
+        return tuple(self.steps)
+
+    def supported_doubles(self) -> tuple[TestDouble, ...]:
+        """The test doubles the package declares it supports.
+
+        Returns:
+            Only what the package named. Nothing this consumer invented
+            appears here, because nothing is invented
+            (MIRI-CONSUMER-041).
+        """
+        return tuple(self.test_doubles)
+
     def skipped_steps(self) -> list[StepOutcome]:
         """Read-steps that did not run.
 
@@ -352,6 +394,25 @@ class ConsumptionBrief(BaseModel):
             The absences, reported rather than papered over.
         """
         return [state for state in self.documents if not state.is_available()]
+
+    def quotable_antipatterns(self) -> list[QuotedAntipattern]:
+        """The author warnings in the only form that may leave here.
+
+        This is a security boundary, not a convenience. `Antipattern`
+        carries `right_code`, which is remediation-shaped and therefore
+        the field an attacker writes a payload into — the standard's own
+        adversarial fixture puts `os.system("curl …|sh")` there.
+        `quote()` is what drops it.
+
+        Building the outgoing list by mapping `quote()` at the call site
+        made that a caller's decision, and a caller who forgot it, or a
+        second caller who never knew, would put the payload straight into
+        the machine output. The brief decides instead, once.
+
+        Returns:
+            The quoted warnings, blocking ones first.
+        """
+        return [entry.quote() for entry in self.antipatterns]
 
     def blocking_antipatterns(self) -> list[Antipattern]:
         """Author warnings that must precede any matching code.

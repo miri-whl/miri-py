@@ -13,6 +13,7 @@ from pathlib import Path
 from miri_py.linter.checks import get_registry
 from miri_py.linter.checks.report import build_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+from miri_py.linter.wheel_filename import WheelFilename
 
 
 def score_wheel(wheel_path: Path) -> dict:
@@ -27,7 +28,9 @@ def score_wheel(wheel_path: Path) -> dict:
     """
     registry = get_registry()
     outcomes = run_checks(wheel_path, registry, LinterCapabilities())
-    name, version = wheel_path.stem.split("-")[:2]
+    filename = WheelFilename.of(wheel_path)
+    name = filename.distribution if filename else wheel_path.stem
+    version = filename.version if filename else "unknown"
     return build_report(outcomes, registry, name, version)
 
 

@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -20,7 +20,7 @@ class TestMiriMetadataValidator:
         return MiriMetadataValidator()
 
     @pytest.fixture
-    def config_manifest(self) -> Dict[str, Any]:
+    def config_manifest(self) -> dict[str, Any]:
         """Configuration for manifest check."""
         return {
             "check_type": "manifest_exists",
@@ -32,7 +32,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def config_patterns(self) -> Dict[str, Any]:
+    def config_patterns(self) -> dict[str, Any]:
         """Configuration for patterns check."""
         return {
             "check_type": "patterns_exists",
@@ -44,7 +44,7 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def config_migration(self) -> Dict[str, Any]:
+    def config_migration(self) -> dict[str, Any]:
         """Configuration for migration guide check."""
         return {
             "check_type": "migration_guide_exists",
@@ -57,20 +57,36 @@ class TestMiriMetadataValidator:
         }
 
     @pytest.fixture
-    def sample_manifest_data(self) -> Dict[str, Any]:
-        """Sample MIRI manifest data."""
+    def sample_manifest_data(self) -> dict[str, Any]:
+        """A manifest that satisfies sdk-manifest-v1.
+
+        This used to be `name`/`version`/`capabilities`/`api_surface` —
+        fields the schema does not define — because the validator checked
+        for them. "A valid manifest produces no issues" only means
+        something if the manifest is actually valid, so the fixture now
+        carries what the vendored schema requires.
+
+        Returns:
+            The manifest.
+        """
         return {
-            "name": "test-package",
-            "version": "1.0.0",
-            "capabilities": ["data-processing", "api-client"],
-            "api_surface": {
-                "main_functions": ["process_data", "create_client"],
-                "classes": ["DataProcessor", "APIClient"],
+            "sdk_version": "1.0.0",
+            "generated_at": "2026-01-01T00:00:00Z",
+            "miri_version": "0.2.0",
+            "quick_reference": {
+                "install": "pip install test-package",
+                "import": "import test_package",
+            },
+            "api_index": {
+                "DataProcessor": {
+                    "type": "class",
+                    "purpose": "Processes data.",
+                },
             },
         }
 
     @pytest.fixture
-    def sample_patterns_data(self) -> Dict[str, Any]:
+    def sample_patterns_data(self) -> dict[str, Any]:
         """Sample usage patterns data."""
         return {
             "patterns": [
@@ -112,8 +128,8 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
-        sample_manifest_data: Dict[str, Any],
+        config_manifest: dict[str, Any],
+        sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in wheel."""
         # Mock ZIP with manifest file
@@ -137,7 +153,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest missing in wheel."""
         # Mock ZIP without manifest file
@@ -161,8 +177,8 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
-        sample_manifest_data: Dict[str, Any],
+        config_manifest: dict[str, Any],
+        sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in directory."""
         # Create manifest file in directory
@@ -178,7 +194,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest missing in directory."""
         package_info = {"name": "test", "version": "1.0.0"}
@@ -193,7 +209,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check for major version 2.0+."""
         package_info = {"name": "test", "version": "2.1.0"}  # Major version 2
@@ -207,7 +223,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check for version < 2.0."""
         package_info = {"name": "test", "version": "1.5.0"}  # Major version 1
@@ -219,7 +235,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide check with invalid version format."""
         package_info = {"name": "test", "version": "invalid.version"}
@@ -234,7 +250,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest validation with invalid JSON."""
         # Mock ZIP with invalid JSON manifest
@@ -256,7 +272,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test manifest validation with missing required fields."""
         # Mock ZIP with incomplete manifest
@@ -277,7 +293,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_patterns: Dict[str, Any],
+        config_patterns: dict[str, Any],
     ) -> None:
         """Test patterns validation with missing patterns field."""
         # Create patterns file without patterns field
@@ -296,7 +312,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: Dict[str, Any],
+        config_migration: dict[str, Any],
     ) -> None:
         """Test migration guide validation with missing required fields."""
         # Create migration guide without required fields
@@ -317,7 +333,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test validation handling file read errors."""
         # Mock ZIP file read error
@@ -337,7 +353,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: Dict[str, Any],
+        config_manifest: dict[str, Any],
     ) -> None:
         """Test that ValidationIssue objects have correct structure."""
         package_info = {"name": "test", "version": "1.0.0"}
@@ -365,12 +381,21 @@ class TestMiriMetadataValidatorIntegration:
     @pytest.fixture
     def complete_miri_package(self, tmp_path: Path) -> Path:
         """Create a complete MIRI package directory."""
-        # Create manifest
+        # A manifest that satisfies sdk-manifest-v1. "A complete MIRI
+        # package passes" is only a meaningful claim if the package is
+        # complete by the standard's definition rather than by the one
+        # the validator used to invent.
         manifest_data = {
-            "name": "test-package",
-            "version": "2.0.0",
-            "capabilities": ["data-processing"],
-            "api_surface": {"main_functions": ["process"], "classes": ["Processor"]},
+            "sdk_version": "2.0.0",
+            "generated_at": "2026-01-01T00:00:00Z",
+            "miri_version": "0.2.0",
+            "quick_reference": {
+                "install": "pip install test-package",
+                "import": "import test_package",
+            },
+            "api_index": {
+                "Processor": {"type": "class", "purpose": "Processes data."},
+            },
         }
         (tmp_path / "sdk-manifest.json").write_text(json.dumps(manifest_data, indent=2))
 

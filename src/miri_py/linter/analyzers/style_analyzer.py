@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..constants.metrics import AnalyzerMetric
+from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
 
 
@@ -41,7 +43,7 @@ class StyleAnalyzer(BaseAnalyzer):
 
         try:
             # Handle wheel files vs source directories
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_style(package_path)
             else:
                 return self._analyze_source_style(package_path)
@@ -103,16 +105,23 @@ class StyleAnalyzer(BaseAnalyzer):
 
         return self.create_success_result(
             {
-                "pep8_compliance": round(pep8_compliance, 1),
-                "total_files": total_files,
-                "files_with_issues": files_with_issues,
-                "total_issues": total_issues,
-                "flake8_score": flake8_result.get("score", 100.0),
-                "black_compliance": black_result.get("compliance", 100.0),
-                "isort_compliance": isort_result.get("compliance", 100.0),
-                "flake8_details": flake8_result,
-                "black_details": black_result,
-                "isort_details": isort_result,
+                AnalyzerMetric.PEP8_COMPLIANCE: round(pep8_compliance, 1),
+                AnalyzerMetric.TOTAL_FILES: total_files,
+                AnalyzerMetric.FILES_WITH_ISSUES: files_with_issues,
+                AnalyzerMetric.TOTAL_ISSUES: total_issues,
+                # No defaults here. Each runner always sets its key, so
+                # a default could only fire if the shape changed — and
+                # `100.0` would then report an unmeasured tool as
+                # perfect. `black`/`isort` already return the key set to
+                # None when the tool is absent, so the old default was
+                # dead as well as wrong: `.get` returns None for a
+                # present-but-None key, never the fallback.
+                AnalyzerMetric.FLAKE8_SCORE: flake8_result["score"],
+                AnalyzerMetric.BLACK_COMPLIANCE: black_result["compliance"],
+                AnalyzerMetric.ISORT_COMPLIANCE: isort_result["compliance"],
+                AnalyzerMetric.FLAKE8_DETAILS: flake8_result,
+                AnalyzerMetric.BLACK_DETAILS: black_result,
+                AnalyzerMetric.ISORT_DETAILS: isort_result,
             }
         )
 
@@ -248,8 +257,14 @@ class StyleAnalyzer(BaseAnalyzer):
 
         except Exception as e:
             self.logger.warning(f"Flake8 analysis failed: {e}")
+            # None, not 0.0. A tool that did not run has not measured
+            # anything, and a fabricated zero is indistinguishable from a
+            # package that genuinely failed every check — the exact
+            # "cannot tell working from unused" confusion this project
+            # exists to remove. `black` and `isort` already answered None
+            # for the same condition; three tools reported it three ways.
             return {
-                "score": 0.0,
+                "score": None,
                 "total_issues": 0,
                 "files_with_issues": 0,
                 "issues": [],

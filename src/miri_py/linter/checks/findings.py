@@ -10,6 +10,7 @@ never assigned by this implementation.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -64,6 +65,26 @@ class Violation(BaseModel):
     severity: Severity
     message: str
     location: str | None = None
+
+    def detail(self) -> dict[str, Any]:
+        """This violation as one entry in a report's violation list.
+
+        The report was assembling it: a dict literal naming `severity`,
+        `message` and a conditional `location`, built from outside over
+        another object's fields. Two things went with that — the wire key
+        names lived at the call site where a typo produces a plausible
+        report, and whether `location` appears at all was the caller's
+        conditional to get right.
+
+        `check_id` is deliberately absent: the report nests these under
+        the outcome that already carries it, and repeating it would
+        invite the two to disagree.
+
+        Returns:
+            The JSON-ready detail, with `location` an absent key rather
+            than null when unknown.
+        """
+        return self.model_dump(mode="json", exclude_none=True, exclude={"check_id"})
 
     @classmethod
     def for_check(
@@ -194,3 +215,31 @@ class CheckOutcome(BaseModel):
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason is not None:
             return not self.skip_reason.forfeits_weight
         return False
+
+    def violation_details(self) -> list[dict[str, Any]]:
+        """This outcome's violations, as a report's detail list.
+
+        Returns:
+            One entry per violation, in the order they were recorded.
+        """
+        return [violation.detail() for violation in self.violations]
+
+    def severity_counts(self) -> dict[str, int]:
+        """This outcome's violations, counted by severity name.
+
+        The caller was walking `violations` and reading
+        `violation.severity.value` itself. What a violation's severity is
+        called on the wire is this side's business: a caller that reached
+        for `.name` instead, or lowercased it, would produce a plausible
+        mapping that silently disagreed with every other count.
+
+        Returns:
+            Severity name to count. Absent severities are omitted rather
+            than zero-filled, so a caller cannot mistake "none of these
+            occurred" for "this severity does not exist".
+        """
+        counts: dict[str, int] = {}
+        for violation in self.violations:
+            name = violation.severity.value
+            counts[name] = counts.get(name, 0) + 1
+        return counts

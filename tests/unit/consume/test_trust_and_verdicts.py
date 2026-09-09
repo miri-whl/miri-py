@@ -197,9 +197,9 @@ def test_the_migration_guide_is_read_without_being_applied(
 @pytest.mark.conformance("MIRI-CONSUMER-032")
 def test_a_same_namespace_replacement_is_not_flagged() -> None:
     """The flag distinguishes redirection from ordinary maintenance."""
-    from miri_py.consume.brief import BriefBuilder
+    from miri_py.consume.brief.readers import _namespace_differs
 
-    differs = BriefBuilder._namespace_differs
+    differs = _namespace_differs
     assert differs("pkg:pypi/greet-adversarial@1.0.0", "pkg:pypi/attacker@9.0.0")
     assert not differs("pkg:pypi/greet-miri@1.0.0", "pkg:pypi/greet-miri@2.0.0")
     assert not differs("pkg:pypi/greet-miri@1.0.0", "greet_miri.greet")

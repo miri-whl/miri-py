@@ -373,13 +373,36 @@ class TestGracefulCancellation:
         The check names in-place rewriting (open, truncate, write) as
         evidence that any interrupt window corrupts. `os.replace` closes
         the window — a reader sees the old file or the new one.
-        """
-        from miri_py.core import generator
 
-        source = Path(generator.__file__).read_text()
+        Located through the function rather than by module path. This
+        test used to read `generator.__file__`, which made it a test of
+        where the writer lives: moving it to `generation/atomic.py`
+        failed the conformance check without anything about the
+        behaviour changing. `getsourcefile` follows the function.
+        """
+        import inspect
+
+        from miri_py.core.generation.atomic import (
+            atomic_write_json,
+            atomic_write_text,
+        )
+
+        writer_module = inspect.getsourcefile(atomic_write_text)
+        assert writer_module is not None
+        source = Path(writer_module).read_text()
         assert "os.replace" in source
-        # No write path may bypass the helper.
-        assert ".write_text(" not in source
+        assert inspect.getsourcefile(atomic_write_json) == writer_module
+
+        # No write path may bypass the helper: every module that writes a
+        # generated document must go through it, so none of them may call
+        # `.write_text(` directly.
+        generation = Path(writer_module).parent
+        for module in sorted(generation.glob("*.py")):
+            if module.name == "atomic.py":
+                continue
+            assert (
+                ".write_text(" not in module.read_text()
+            ), f"{module.name} writes without the atomic helper"
         assert "json.dump(" not in source
 
     @pytest.mark.conformance("MIRI-CLI-043")
@@ -387,7 +410,7 @@ class TestGracefulCancellation:
         """A cancelled write neither truncates the target nor leaves residue."""
         from unittest.mock import patch
 
-        from miri_py.core.generator import atomic_write_text
+        from miri_py.core.generation.atomic import atomic_write_text
 
         target = tmp_path / "lifecycle.json"
         target.write_text('{"original": true}')
@@ -405,7 +428,7 @@ class TestGracefulCancellation:
         """Leftovers from a cancelled run do not change the next one."""
         from unittest.mock import patch
 
-        from miri_py.core.generator import atomic_write_text
+        from miri_py.core.generation.atomic import atomic_write_text
 
         target = tmp_path / "doc.json"
         target.write_text("{}")

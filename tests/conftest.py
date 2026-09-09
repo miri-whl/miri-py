@@ -8,6 +8,7 @@ including warning suppression and common fixtures.
 import os
 import warnings
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 
@@ -135,3 +136,47 @@ def pytest_collection_modifyitems(
         PathType(destination).write_text(
             json_module.dumps(payload, indent=2), encoding="utf-8"
         )
+
+
+@pytest.fixture(scope="session")
+def own_agent_metadata() -> Path:
+    """This package's own `agent-metadata/`, generated when absent.
+
+    `agent-metadata/` is a build artifact: gitignored and produced at
+    build time, because MIRI-PY-011 requires the metadata to carry a
+    build-window timestamp. It is therefore absent from a clean
+    checkout.
+
+    Several tests drive it deliberately — no upstream fixture variant
+    ships an `api-graph.json`, so a fixture-based graph test would skip
+    and the walk would go unexercised. But "this package ships one" was
+    only true on a machine where someone had already run a build, which
+    is every developer's and no CI runner's: the tests passed locally
+    and failed on first push.
+
+    `api-graph.json` needs asking for twice over — `include-api-graph`
+    is false in this project's own config, so neither `miri generate`
+    nor `miri build` produces it here.
+
+    Returns:
+        The metadata directory, with every document present.
+    """
+    from pathlib import Path
+
+    from miri_py.core.generator import MetadataGenerator
+
+    repo_root = Path(__file__).resolve().parent.parent
+    metadata_dir = repo_root / "src" / "miri_py" / "agent-metadata"
+    required = ("sdk-manifest.json", "api-graph.json")
+
+    if all((metadata_dir / name).exists() for name in required):
+        return metadata_dir
+
+    MetadataGenerator(project_path=repo_root, force=True).generate_all_metadata(
+        include_api_graph=True
+    )
+
+    missing = [name for name in required if not (metadata_dir / name).exists()]
+    if missing:
+        pytest.skip(f"could not generate {', '.join(missing)} for this package")
+    return metadata_dir

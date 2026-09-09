@@ -99,9 +99,35 @@ def test_no_double_is_synthesized_for_a_bare_package(use_variant, run_consume) -
 def test_a_whole_document_read_is_reported_as_whole(use_variant, run_consume) -> None:
     """A step with no derived view says so rather than implying one.
 
-    This surface serves no `patterns` operation yet, so the patterns step
-    retrieves the entire usage-patterns document. Reporting that as a
+    `migration-guide` is a named document read with no projection behind
+    it — the surface hands back the whole thing — so reporting it as a
     scoped answer would overstate how narrowly the consumer read.
+
+    This used to point at the patterns step, which retrieved the whole
+    usage-patterns document because no §3.7 operation existed. One does
+    now, so patterns is genuinely derived and this test needed a step
+    that is genuinely not.
+    """
+    package = use_variant("miri")
+    run = run_consume(package, "--task", "3.3")
+
+    guide = next(
+        step
+        for step in run.payload["steps"]
+        if step["task"] == "3.3" and step["ordinal"] == 1
+    )
+    assert guide["retrieval"] == RetrievalMode.WHOLE_DOCUMENT.value
+    assert "whole-document" in run.text
+
+
+@pytest.mark.unit
+@pytest.mark.conformance("MIRI-CONSUMER-042")
+def test_the_patterns_step_uses_the_derived_view(use_variant, run_consume) -> None:
+    """§3.7 projects the patterns array, which is narrower than the file.
+
+    The document carries more than its patterns — schema version,
+    metadata — so the projection is a derived view even with no filter
+    applied.
     """
     package = use_variant("miri")
     run = run_consume(package, "--task", "3.1")
@@ -111,8 +137,64 @@ def test_a_whole_document_read_is_reported_as_whole(use_variant, run_consume) ->
         for step in run.payload["steps"]
         if step["task"] == "3.1" and step["ordinal"] == 2
     )
-    assert patterns["retrieval"] == RetrievalMode.WHOLE_DOCUMENT.value
-    assert "whole-document" in run.text
+    assert patterns["retrieval"] == RetrievalMode.DERIVED_VIEW.value
+
+
+@pytest.mark.unit
+@pytest.mark.conformance("MIRI-CONSUMER-040")
+def test_a_truncated_patterns_view_falls_back_to_the_whole_document(
+    monkeypatch, use_variant, run_consume
+) -> None:
+    """A capped view would drop author warnings, so it is not used.
+
+    Antipatterns are nested INSIDE pattern entries, and §3.7 caps the
+    projection at ten. A package shipping eleven patterns would have the
+    eleventh's warnings silently dropped by a consumer that took the
+    derived view regardless — and MIRI-CONSUMER-040 admits no such loss:
+    a warning a caller did not ask for is exactly the one they need.
+
+    Forcing truncation must therefore produce a whole-document read, and
+    the warnings must still arrive.
+    """
+    from miri_py.mcp.envelope import PatternsEnvelope
+    from tests.support.recorded_surface import RecordedSurface
+
+    real = RecordedSurface.patterns
+
+    def _truncated(self, package, *args, **kwargs):
+        """Answer as a surface would for a package over the cap.
+
+        Args:
+            self: The recorded surface.
+            package: Top-level import name.
+            *args: Ignored filters.
+            **kwargs: Ignored filters.
+
+        Returns:
+            The same view, flagged truncated and one entry short.
+        """
+        view = real(self, package, *args, **kwargs)
+        if not isinstance(view, PatternsEnvelope):
+            return view
+        return view.model_copy(
+            update={"truncated": True, "patterns": view.patterns[:1]}
+        )
+
+    monkeypatch.setattr(RecordedSurface, "patterns", _truncated)
+
+    package = use_variant("miri")
+    run = run_consume(package, "--task", "3.1")
+
+    patterns = next(
+        step
+        for step in run.payload["steps"]
+        if step["task"] == "3.1" and step["ordinal"] == 2
+    )
+    assert patterns["retrieval"] == RetrievalMode.WHOLE_DOCUMENT.value, (
+        "a truncated §3.7 view was used as-is, dropping the author "
+        "warnings nested in the entries beyond the cap"
+    )
+    assert run.payload["antipatterns"], "the fallback lost the warnings entirely"
 
 
 @pytest.mark.unit

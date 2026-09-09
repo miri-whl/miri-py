@@ -19,6 +19,8 @@ except ImportError:
 
 from miri_py.core.models import AppConfig
 
+from ...constants.files import ProjectDirectory
+
 
 class RuleSchemaValidator:
     """Validates rule definition files against JSON schema."""
@@ -33,7 +35,9 @@ class RuleSchemaValidator:
         self.logger = logging.getLogger(__name__)
 
         # Load the schema
-        self.schema_path = Path(__file__).parent / "schemas" / "rule-set-v1.json"
+        self.schema_path = (
+            Path(__file__).parent / ProjectDirectory.SCHEMAS / "rule-set-v1.json"
+        )
         self.schema: dict[str, Any] | None = None
         self.validator: Draft202012Validator | None = None
 

@@ -30,6 +30,38 @@ class MIRIContext:
         self.json_output = False
         self.config: dict[str, Any] = {}
 
+    @classmethod
+    def of(cls, ctx: click.Context) -> "MIRIContext":
+        """The context a command should read, however it was invoked.
+
+        `ctx.obj` is populated by `ensure_object` on the group, so it is
+        always present for a normal invocation — and always `None` when a
+        command is invoked directly, which is how the tests drive them.
+
+        Commands narrowed that four different ways: `ctx.obj` bare (which
+        raises on the direct path), `getattr(ctx.obj, "x", default)` with
+        a per-site default, `ctx.obj is not None and ctx.obj.x`, and
+        `getattr(ctx.obj, "console", None) or Console()`. Four answers to
+        one question, and the differences were accidental — a command
+        either survived direct invocation or did not, depending on which
+        shape its author happened to copy.
+
+        Args:
+            ctx: The Click context.
+
+        Returns:
+            The shared context, or a default one built with the same
+            values the group would have set. Never None, so callers read
+            typed attributes rather than guessing.
+        """
+        # Presence, not isinstance. `python -m miri_py.cli.main` runs this
+        # module as `__main__`, so `__main__.MIRIContext` and
+        # `miri_py.cli.main.MIRIContext` are two distinct classes — an
+        # isinstance check fails there and silently hands back a default,
+        # which dropped `--json` and made machine output emit prose.
+        existing = ctx.obj
+        return existing if existing is not None else cls()
+
 
 @click.group(invoke_without_command=True)
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
@@ -213,6 +245,11 @@ def register_commands() -> None:
 
     # Consumption commands
     miri.add_command(consume_cmd.consume)
+
+    # Agent Integration Contract: event in, envelope out
+    from .commands import trigger_cmd
+
+    miri.add_command(trigger_cmd.trigger)
 
     # Generation commands
     miri.add_command(generate_cmd.generate)

@@ -8,6 +8,7 @@ import json
 import logging
 from pathlib import Path
 
+from ...constants.files import ProjectDirectory
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
 from ..models.results import (
@@ -174,7 +175,7 @@ class MIRIComplianceValidator(BaseValidator):
             # Look in common locations
             search_paths = [
                 package_path / filename,
-                package_path / "docs" / filename,
+                package_path / ProjectDirectory.DOCS / filename,
                 package_path / "metadata" / filename,
                 package_path / ".miri" / filename,
             ]

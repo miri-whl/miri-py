@@ -12,6 +12,8 @@ from rich.table import Table
 
 from ...linter.main import MIRILinter
 from ...linter.models.results import LinterReport
+from ...linter.wheel_path import names_a_wheel
+from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     OutputFormat,
@@ -101,7 +103,7 @@ def _is_valid_package_path(package_path: Path) -> bool:
     """
     if package_path.is_file():
         # Must be a wheel file
-        return package_path.suffix == ".whl"
+        return names_a_wheel(package_path)
 
     if package_path.is_dir():
         # Must contain pyproject.toml or setup.py
@@ -197,7 +199,7 @@ def lint(
         strict     - Comprehensive validation with strict rules
         miri-full  - Complete MIRI validation with all layers
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     selected = resolve_output_format(output_format, miri_ctx.json_output)
 
@@ -364,7 +366,7 @@ def display_rich_results(
         errors = []
         warnings = []
 
-        for error in getattr(layer_result, "errors", []):
+        for error in layer_result.errors:
             errors.append(
                 {
                     "message": error,
@@ -374,7 +376,7 @@ def display_rich_results(
                 }
             )
 
-        for warning in getattr(layer_result, "warnings", []):
+        for warning in layer_result.warnings:
             warnings.append(
                 {
                     "message": warning,
@@ -386,42 +388,19 @@ def display_rich_results(
 
         return errors, warnings
 
-    # Extract issues from all layers
-    if hasattr(result, "standard_whl_result"):
-        errors, warnings = extract_issues(result.standard_whl_result, "Standard WHL")
-        all_errors.extend(errors)
-        all_warnings.extend(warnings)
-
-    if hasattr(result, "external_tools_result"):
-        errors, warnings = extract_issues(
-            result.external_tools_result, "External Tools"
-        )
-        all_errors.extend(errors)
-        all_warnings.extend(warnings)
-
-    if hasattr(result, "miri_compliance_result"):
-        errors, warnings = extract_issues(
-            result.miri_compliance_result, "MIRI Compliance"
-        )
-        all_errors.extend(errors)
-        all_warnings.extend(warnings)
-
-    if hasattr(result, "quality_assessment_result"):
-        errors, warnings = extract_issues(
-            result.quality_assessment_result, "Quality Assessment"
-        )
-        all_errors.extend(errors)
-        all_warnings.extend(warnings)
-
-    if hasattr(result, "best_practices_result"):
-        errors, warnings = extract_issues(
-            result.best_practices_result, "Best Practices"
-        )
-        all_errors.extend(errors)
-        all_warnings.extend(warnings)
-
-    if hasattr(result, "changelog_result"):
-        errors, warnings = extract_issues(result.changelog_result, "Changelog")
+    # Every layer, named once. These were six `if hasattr(result, …)`
+    # blocks; `LinterReport` declares all six as required fields, so each
+    # guard was always true — and had a field ever been renamed, the
+    # guard would have SKIPPED that layer silently instead of raising.
+    for attribute, layer_name in (
+        ("standard_whl_result", "Standard WHL"),
+        ("external_tools_result", "External Tools"),
+        ("miri_compliance_result", "MIRI Compliance"),
+        ("quality_assessment_result", "Quality Assessment"),
+        ("best_practices_result", "Best Practices"),
+        ("changelog_result", "Changelog"),
+    ):
+        errors, warnings = extract_issues(getattr(result, attribute), layer_name)
         all_errors.extend(errors)
         all_warnings.extend(warnings)
 

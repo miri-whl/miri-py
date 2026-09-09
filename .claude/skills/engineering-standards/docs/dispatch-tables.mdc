@@ -1,0 +1,97 @@
+---
+description: Long if/elif chains on a value are a dispatch table with no completeness check
+globs: ["src/**/*.py"]
+alwaysApply: false
+---
+
+# Dispatch on a value is a table, not a chain
+
+## The rule
+
+**When a function branches on a value against three or more alternatives,
+the branches are a table keyed by an enum, and the table is checked
+complete at import.** A chain cannot tell you it is missing an arm; a
+table can, and it says so at load rather than at runtime.
+
+## Why — both instances we shipped
+
+Every long `if/elif` on a value we have found in this repo had the same
+defect at the bottom: **an unmatched value produced a confident answer
+instead of an error.**
+
+`mcp/server.py::_dispatch` ended in an unlabelled
+`return self.provider.api_index(...)`. An operation added to `Operation`
+and given a tool but no branch would have answered *every* call with an
+api-index for the package.
+
+`linter/rules/validators/wheel_structure.py::validate` was 26 arms deep
+and ended by falling through to `return issues` — an empty list. A
+`check_type` with no arm reported the wheel **clean**, and a check that
+never ran is indistinguishable from a check that passed. That is the
+exact confusion this project exists to remove, reproduced inside it.
+
+Neither fallthrough was chosen. Both are what a chain does when you stop
+writing arms.
+
+## The shape
+
+```python
+class Thing(StrEnum):
+    """The closed set of values dispatched on."""
+    ALPHA = "alpha"
+    BETA = "beta"
+
+
+_HANDLERS: Final[dict[Thing, str]] = {
+    Thing.ALPHA: "_handle_alpha",
+    Thing.BETA: "_handle_beta",
+}
+
+_UNHANDLED: Final[frozenset[Thing]] = frozenset(
+    t for t in Thing if t not in _HANDLERS
+)
+if _UNHANDLED:  # pragma: no cover - import-time completeness guard
+    raise RuntimeError(
+        "every Thing needs a handler; missing: "
+        + ", ".join(sorted(t.value for t in _UNHANDLED))
+    )
+```
+
+Then dispatch, and make the unknown case **loud**:
+
+```python
+try:
+    thing = Thing(raw)
+except ValueError:
+    logger.warning(f"Unknown thing {raw!r}; nothing ran")
+    return []
+return getattr(self, _HANDLERS[thing])(...)
+```
+
+## The parts that matter
+
+- **The enum, not bare strings.** The values are a closed vocabulary; a
+  literal at a call site will eventually be spelled differently at
+  another call site.
+- **An explicit table, not `getattr(self, f"_handle_{raw}")`.** Derived
+  dispatch works right up until a rename, then fails at runtime instead
+  of at import — and it hides every handler from tools that look for
+  callers.
+- **The import-time guard.** This is the whole point. A new enum member
+  without a handler must fail at load, not answer wrongly in production.
+- **A loud unknown.** Returning empty for an unrecognised value is how
+  "never ran" becomes "passed".
+
+## When not to
+
+- Two alternatives. An `if/else` is clearer than a table of two.
+- Branches on *different* questions rather than one value — that is a
+  decision tree, not dispatch, and flattening it hides the structure.
+- An open set (user-supplied names, a growing vendor list): keep strings
+  with validation. An enum for an open set forces a release per value.
+
+## Related
+
+- `tell-dont-ask.mdc` — the derivation half of the same instinct.
+- Constants governance: the vocabulary itself belongs in a `StrEnum`
+  before it belongs in a table.

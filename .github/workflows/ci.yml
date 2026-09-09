@@ -94,11 +94,17 @@ jobs:
           poetry run python - <<'EOF'
           import json
 
-          # target: (pinned, total). Moves ONLY with a deliberate change:
-          # cli is 41/43 because 024 and 037 are conditional and not
-          # evaluable here — no standalone binary, no published prior
-          # release — not because they are unfinished.
-          PINS = {"cli": (41, 43), "surface": (18, 18), "consumer": (15, 15)}
+          # target: (pinned, total). Moves ONLY with a deliberate change.
+          #
+          # cli 41 -> 43: 024 and 037 were held back as "conditional and
+          # not evaluable here". They are evaluable — 024 by asserting no
+          # SBOM claim is made while the condition is inapplicable, and
+          # 037 by checking every recorded removal is coherent for the
+          # first release. Both now have tests.
+          #
+          # consumer 15 -> 17: the 0.4.0 re-pin added CONSUMER-050 and
+          # 051; both are covered.
+          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (17, 17)}
 
           with open("conformance.json", encoding="utf-8") as handle:
               coverage = json.load(handle)

@@ -12,7 +12,7 @@ import site
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 
 def get_package_location(package_name: str) -> Path | None:
@@ -43,7 +43,7 @@ def get_package_location(package_name: str) -> Path | None:
     return None
 
 
-def run_miri_lint(package_path: Path) -> Dict[str, Any] | None:
+def run_miri_lint(package_path: Path) -> dict[str, Any] | None:
     """Run MIRI linter on a package and return JSON results."""
     try:
         # Run miri lint with JSON output

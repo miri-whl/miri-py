@@ -1,11 +1,7 @@
 """Unit tests for MIRI metadata directory detection."""
 
-import shutil
-import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
-
-import pytest
+from unittest.mock import patch
 
 from miri_py.core.generator import MetadataGenerator
 from miri_py.core.templates import _find_metadata_directory

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ..wheel_path import is_readable_wheel
 from .base import AnalysisResult, BaseAnalyzer
 
 
@@ -37,7 +39,7 @@ class TypeAnalyzer(BaseAnalyzer):
         """
         try:
             # Handle wheel files vs source directories
-            if package_path.is_file() and package_path.suffix == ".whl":
+            if is_readable_wheel(package_path):
                 return self._analyze_wheel_types(package_path)
             else:
                 return self._analyze_source_types(package_path)
@@ -150,23 +152,21 @@ class TypeAnalyzer(BaseAnalyzer):
         """
         python_files = []
 
-        # Find all .py files, excluding common non-source directories
-        exclude_dirs = {
-            "__pycache__",
-            ".git",
-            ".tox",
-            ".pytest_cache",
-            "build",
-            "dist",
-            ".eggs",
-            "*.egg-info",
-            "tests",
+        # Which directories hold no source is the vocabulary's to say —
+        # this was a set literal, the third place these names were
+        # spelled out. `tests`/`test` are added here rather than to the
+        # shared grouping because other scanners DO read them; the
+        # egg-info suffix stays separate because it is a glob, not a name.
+        exclude_dirs = ProjectDirectory.names_holding_no_source() | {
+            ProjectDirectory.TESTS.value,
             "test",
         }
 
         for py_file in package_path.rglob("*.py"):
             # Skip files in excluded directories
-            if any(excluded in py_file.parts for excluded in exclude_dirs):
+            if any(excluded in py_file.parts for excluded in exclude_dirs) or any(
+                part.endswith(EGG_INFO_SUFFIX) for part in py_file.parts
+            ):
                 continue
             # Skip test files
             if py_file.name.startswith("test_") or py_file.name.endswith("_test.py"):

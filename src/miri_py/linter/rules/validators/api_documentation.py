@@ -8,7 +8,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from ..models import ValidationIssue
+from ...wheel_path import names_a_wheel
+from ..models import RuleCategory, RuleSeverity, ValidationIssue
 
 
 class ApiDocumentationValidator:
@@ -40,10 +41,12 @@ class ApiDocumentationValidator:
         """
         issues = []
         rule_config = {**self.config, **(config or {})}
-        check_type = rule_config.get("check_type", "unknown")
+        # Empty, not "unknown": an absent check_type is absent, and a
+        # placeholder word can collide with a real check name.
+        check_type = rule_config.get("check_type", "")
 
         if check_type == "docstring_quality":
-            if package_path.suffix == ".whl":
+            if names_a_wheel(package_path):
                 issues.extend(
                     self._check_docstrings_in_wheel(package_path, rule_config)
                 )
@@ -140,9 +143,9 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
-                    severity=config.get("severity", "warning"),
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" is missing a docstring',
+                    category=config.get("category", RuleCategory.MIRI_API),
+                    severity=config.get("severity", RuleSeverity.WARNING),
+                    message=f'Public {_node_kind(node)} "{node.name}" is missing a docstring',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -157,9 +160,9 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
+                    category=config.get("category", RuleCategory.MIRI_API),
                     severity="info",
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" has a short docstring ({len(docstring)} chars)',
+                    message=f'Public {_node_kind(node)} "{node.name}" has a short docstring ({len(docstring)} chars)',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -175,9 +178,9 @@ class ApiDocumentationValidator:
                 ValidationIssue(
                     rule_code=config.get("rule_code", "MIRI-003"),
                     rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", "miri_api"),
+                    category=config.get("category", RuleCategory.MIRI_API),
                     severity="info",
-                    message=f'Public {type(node).__name__.lower()} "{node.name}" docstring lacks usage examples',
+                    message=f'Public {_node_kind(node)} "{node.name}" docstring lacks usage examples',
                     file_path=file_path,
                     line_number=node.lineno,
                     column_number=node.col_offset,
@@ -186,3 +189,22 @@ class ApiDocumentationValidator:
             )
 
         return issues
+
+
+def _node_kind(node: object) -> str:
+    """What to call an AST node in a message meant for a person.
+
+    `type(node).__name__.lower()` yields "functiondef" and
+    "asyncfunctiondef", which reached users as "Public functiondef".
+
+    Args:
+        node: The AST node.
+
+    Returns:
+        A readable noun.
+    """
+    return {
+        "FunctionDef": "function",
+        "AsyncFunctionDef": "async function",
+        "ClassDef": "class",
+    }.get(type(node).__name__, type(node).__name__.lower())

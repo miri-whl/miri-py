@@ -1,6 +1,5 @@
 """Unit tests for the branded PDF report renderer."""
 
-import json
 from pathlib import Path
 
 import pytest

@@ -13,6 +13,7 @@ from typing import Final
 import click
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
 from .deprecations import (
     DeprecatedSurface,
@@ -161,6 +162,20 @@ class DescribeDocument(BaseModel):
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
 
+    def authoritative_sources(self) -> list[AdvisorySource]:
+        """The declared sources that speak for this artifact itself.
+
+        Which sources count is this document's business. A caller
+        filtering the list itself would be re-deciding what
+        "authoritative" means, and MIRI-CLI-022's `advisory_coverage`
+        turns on exactly that distinction — a source authoritative for a
+        dependency is not authoritative for the artifact.
+
+        Returns:
+            The authoritative sources, empty when none is declared.
+        """
+        return [source for source in self.advisory_sources if source.authoritative]
+
 
 def _command_flags(command: click.Command) -> list[DescribeFlag]:
     """The flags a command accepts, from its live click parameters.
@@ -237,7 +252,9 @@ def _schema_declares_safety_fields() -> bool:
     try:
         schema = json.loads(
             (
-                resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
+                resources.files("miri_py")
+                / ProjectDirectory.SCHEMAS
+                / "cli-describe-v1.json"
             ).read_text()
         )
     except (OSError, ValueError):

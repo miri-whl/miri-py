@@ -1,0 +1,384 @@
+"""Writing the five documents that make up agent-metadata.
+
+The SDK manifest, usage patterns, lifecycle, API graph, discovery module
+and agent README. Each reads the analyzed source, hands it to a builder,
+and writes the result atomically; together they were 337 lines of a
+915-line class whose other work is planning and orchestration.
+
+A mixin rather than a collaborator: every method here reads state
+MetadataGenerator owns — the output directory, the force flag, the
+parsers and the four builders — and splitting that ownership is a larger
+change than this move. The dependencies are named in the class docstring
+instead of left implicit.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from pydantic import JsonValue
+
+from ...builders.api_graph_builder import ApiGraphBuilder
+from ...builders.manifest_builder import collect_source_evidence
+from ...constants.files import ProjectDirectory
+from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
+from ..api_index import ApiIndexEntry, parse_api_index
+from .atomic import atomic_write_json, atomic_write_text
+from .lifecycle import SupportBlock
+from .package_facts import read_package_info
+from .templates import ArtifactTemplate, discovery_marker
+
+if TYPE_CHECKING:
+    from ...builders.lifecycle_builder import LifecycleBuilder
+    from ...builders.manifest_builder import ManifestBuilder
+    from ...builders.patterns_builder import PatternsBuilder
+    from ...parsers.ast_parser import MiriASTParser
+    from ...parsers.example_extractor import ExampleExtractor
+    from .entries import ApiEntryBuilder
+    from .source_selection import SourceSelection
+
+
+class DocumentGeneration:
+    """Generating and writing the agent-metadata documents.
+
+    A mixin. MetadataGenerator supplies every attribute below; they are
+    annotated rather than left implicit so this half's contract is stated
+    where it is used. Annotations only — an assignment would shadow what
+    __init__ sets.
+
+    Attributes:
+        project_path: Root of the project being described.
+        package_dir: The package directory the documents describe.
+        output_dir: Where the documents are written.
+        force: Whether an existing document is overwritten.
+        entries: Builds one API index entry from one AST analysis.
+        sources: Answers which files the metadata describes.
+        ast_parser: Reads source into analysis dicts.
+        example_extractor: Pulls usage examples out of docstrings.
+        manifest_builder: Assembles the SDK manifest.
+        patterns_builder: Assembles the usage patterns document.
+        lifecycle_builder: Assembles the lifecycle document.
+    """
+
+    project_path: Path
+    package_dir: Path
+    output_dir: Path
+    force: bool
+    entries: ApiEntryBuilder
+    sources: SourceSelection
+    ast_parser: MiriASTParser
+    example_extractor: ExampleExtractor
+    manifest_builder: ManifestBuilder
+    patterns_builder: PatternsBuilder
+    lifecycle_builder: LifecycleBuilder
+
+    def generate_discovery_module(self) -> None:
+        """Generate the package's MIRI discovery APIs (spec §6.1).
+
+        Writes ``_miri.py`` with the seven required functions (all graceful
+        under stripped metadata, per MIRI-PY-040) and idempotently appends a
+        marked import block to the package ``__init__.py`` so they are
+        available at package level (MIRI-PY-036).
+        """
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
+        module_path = self.package_dir / "_miri.py"
+        atomic_write_text(module_path, ArtifactTemplate.DISCOVERY_MODULE.read())
+        init_path = self.package_dir / "__init__.py"
+        init_text = init_path.read_text() if init_path.exists() else ""
+        import_block = ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
+        if discovery_marker() not in init_text:
+            atomic_write_text(init_path, init_text.rstrip("\n") + "\n" + import_block)
+
+    def generate_lifecycle(self) -> None:
+        """Generate agent-metadata/lifecycle.json (lifecycle-v1).
+
+        Identity, advisory sources, update check, and support status per the
+        Lifecycle and Security Metadata specification, with open-source
+        defaults derived from pyproject.toml. The document is schema-validated
+        by the builder before it is written.
+        """
+        package_info = read_package_info(self.package_dir, self.project_path)
+        # A declared security policy is where an agent — or a human —
+        # is told to report a vulnerability. Omitting the key entirely is
+        # better than pointing at a dead URL, so it is passed only when
+        # the project actually names one (MIRI-PY-027).
+        support = SupportBlock(security_policy=package_info.security_policy)
+        document = self.lifecycle_builder.build(
+            package_name=package_info.name,
+            version=package_info.version,
+            source_repository=package_info.repository,
+            support=support.to_wire(),
+        )
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        output_path = self.output_dir / "lifecycle.json"
+        atomic_write_json(output_path, document)
+
+    def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
+        """Generate SDK manifest from source code.
+
+        Args:
+            include_complexity: Include complexity analysis
+        """
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        manifest_path = self.output_dir / "sdk-manifest.json"
+
+        if manifest_path.exists() and not self.force:
+            print(f"SDK manifest already exists: {manifest_path}", file=sys.stderr)
+            return
+
+        print("Analyzing source code for SDK manifest...", file=sys.stderr)
+
+        # Get package info
+        package_info = read_package_info(self.package_dir, self.project_path)
+
+        # Analyze source files
+        api_index: dict[str, ApiIndexEntry] = {}
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
+        source_files = self.sources.describable_sources()
+
+        for source_file in source_files:
+            try:
+                file_analysis = self.ast_parser.analyze_file(source_file)
+                # A file that would not parse used to be handled by
+                # probing for a key; now the two outcomes are
+                # different types and the failure has to be answered.
+                if not isinstance(file_analysis, FileAnalysis):
+                    print(f"Warning: {file_analysis.error}", file=sys.stderr)
+                    continue
+
+                # Extract classes and functions
+                # Validate at the boundary: `analyze_file` returns the
+                # parser's raw dicts, and everything downstream of here
+                # works in typed models.
+                for class_name, class_info in file_analysis.classes.items():
+                    api_index[class_name] = self.entries.build_class(
+                        class_info, source_file, include_complexity
+                    )
+
+                for func_name, func_info in file_analysis.functions.items():
+                    if func_name.startswith("_"):  # Skip private functions
+                        continue
+                    if self.entries.is_cli_surface(func_info):
+                        # click decorators wrap the function into a Command
+                        # object whose real signature is not the declared
+                        # parameters; the CLI surface belongs to --describe,
+                        # not the library api_index (MIRI-PY-036 verifies
+                        # entries against inspect.signature).
+                        continue
+                    api_index[func_name] = self.entries.build_function(
+                        func_info, source_file, include_complexity
+                    )
+
+            except Exception as e:
+                print(f"Warning: Could not analyze {source_file}: {e}", file=sys.stderr)
+
+        # Build manifest; configuration/error sections come only from
+        # AST-evidenced facts in the same source files.
+        manifest = self.manifest_builder.build_manifest(
+            package_info=package_info.model_dump(),
+            api_index=api_index,
+            include_complexity=include_complexity,
+            evidence=collect_source_evidence(source_files, root=self.package_dir),
+        )
+
+        # Write manifest
+        atomic_write_json(manifest_path, manifest)
+
+        print(f"✓ SDK manifest generated: {manifest_path}", file=sys.stderr)
+
+    def generate_usage_patterns(
+        self, from_tests: bool = False, include_complexity: bool = True
+    ) -> None:
+        """Generate usage patterns from examples and optionally tests.
+
+        Args:
+            from_tests: Extract patterns from test files
+            include_complexity: Include complexity analysis
+        """
+        # Ensure output directory exists
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        patterns_path = self.output_dir / "usage-patterns.json"
+
+        if patterns_path.exists() and not self.force:
+            print(f"Usage patterns already exist: {patterns_path}", file=sys.stderr)
+            return
+
+        print("Extracting usage patterns...", file=sys.stderr)
+
+        patterns = []
+
+        # Extract from examples
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
+        examples_dir = self.package_dir / ProjectDirectory.EXAMPLES
+        if examples_dir.exists():
+            example_patterns = self.example_extractor.extract_from_directory(
+                examples_dir, include_complexity
+            )
+            patterns.extend(example_patterns)
+
+        # Extract from tests if requested
+        if from_tests:
+            tests_dir = self.project_path / ProjectDirectory.TESTS
+            if tests_dir.exists():
+                test_patterns = self.example_extractor.extract_from_tests(
+                    tests_dir, include_complexity
+                )
+                patterns.extend(test_patterns)
+
+        # Build usage patterns document
+        usage_patterns = self.patterns_builder.build_patterns(
+            patterns=patterns, include_complexity=include_complexity
+        )
+
+        # Write patterns
+        atomic_write_json(patterns_path, usage_patterns)
+
+        print(f"✓ Usage patterns generated: {patterns_path}", file=sys.stderr)
+
+    def generate_api_graph(self) -> None:
+        """Generate the API relationship graph from AST analysis.
+
+        Nodes are the package's public classes and functions; edges are
+        the relationships the source declares (in-package inheritance and
+        annotated return types). Raises when no package directory exists.
+        """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        graph_path = self.output_dir / "api-graph.json"
+
+        if graph_path.exists() and not self.force:
+            print(f"API graph already exists: {graph_path}", file=sys.stderr)
+            return
+
+        print("Generating API relationship graph...", file=sys.stderr)
+
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
+
+        classes: dict[str, ClassAnalysis] = {}
+        functions: dict[str, FunctionAnalysis] = {}
+        for source_file in self.sources.describable_sources():
+            try:
+                file_analysis = self.ast_parser.analyze_file(source_file)
+                # A file that would not parse used to be handled by
+                # probing for a key; now the two outcomes are
+                # different types and the failure has to be answered.
+                if not isinstance(file_analysis, FileAnalysis):
+                    print(f"Warning: {file_analysis.error}", file=sys.stderr)
+                    continue
+            except Exception as e:
+                print(f"Warning: Could not analyze {source_file}: {e}", file=sys.stderr)
+                continue
+            classes.update(file_analysis.classes)
+            functions.update(
+                {
+                    name: info
+                    for name, info in file_analysis.functions.items()
+                    if info.is_public()
+                }
+            )
+
+        api_graph = ApiGraphBuilder().build_graph(classes, functions)
+
+        atomic_write_json(graph_path, api_graph)
+
+        print(
+            f"✓ API graph generated: {graph_path} "
+            f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)",
+            file=sys.stderr,
+        )
+
+    def generate_agent_readme(self) -> None:
+        """Generate the agent-metadata README describing the real files.
+
+        The README documents only files that exist on disk, with structures
+        matching the generated documents and the vendored schemas. It makes
+        no capability claims the metadata does not evidence, and contains
+        no prompt text for agents to ingest.
+        """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        readme_path = self.output_dir / "README.md"
+        if readme_path.exists() and not self.force:
+            print(f"Agent README already exists: {readme_path}", file=sys.stderr)
+            return
+
+        print("Generating agent README...", file=sys.stderr)
+
+        manifest = self._load_metadata_json("sdk-manifest.json")
+        patterns = self._load_metadata_json("usage-patterns.json")
+
+        package_name = self.project_path.name
+        import_name = self.package_dir.name if self.package_dir else package_name
+        version = str((manifest or {}).get("sdk_version", "unknown"))
+
+        # These come off disk, so their shape is a claim rather than a
+        # guarantee — a hand-edited manifest can put anything under either
+        # key. Typing the reader as JSON rather than `Any` is what made
+        # that visible; the checks below are what it was missing.
+        raw_index = (manifest or {}).get("api_index", {})
+        api_entries = parse_api_index(raw_index if isinstance(raw_index, dict) else {})
+        num_classes = sum(1 for entry in api_entries.values() if entry.is_class)
+        num_functions = sum(1 for entry in api_entries.values() if entry.is_function)
+
+        raw_patterns = (patterns or {}).get("patterns", [])
+        num_patterns = len(raw_patterns) if isinstance(raw_patterns, list) else 0
+
+        # Inventory only the files actually present in the directory.
+        inventory_rows = []
+        if manifest is not None:
+            inventory_rows.append(
+                f"| `sdk-manifest.json` | API index: {num_classes} classes, "
+                f"{num_functions} functions, plus a quick reference |"
+            )
+        if patterns is not None:
+            inventory_rows.append(
+                f"| `usage-patterns.json` | {num_patterns} usage pattern(s) "
+                "extracted from the package's examples |"
+            )
+        for basename, description in (
+            ("lifecycle.json", "Support status, advisory sources, update check"),
+            ("migration-guide.json", "Changes from the prior release line"),
+            ("api-graph.json", "Declared relationships between API components"),
+        ):
+            if (self.output_dir / basename).exists():
+                inventory_rows.append(f"| `{basename}` | {description} |")
+        inventory = "\n".join(inventory_rows) if inventory_rows else "_(none yet)_"
+
+        readme_content = ArtifactTemplate.AGENT_README.render(
+            package_name=package_name,
+            version=version,
+            inventory=inventory,
+            import_name=import_name,
+        )
+
+        atomic_write_text(readme_path, readme_content)
+
+        print(f"✓ Agent README generated: {readme_path}", file=sys.stderr)
+
+    def _load_metadata_json(self, basename: str) -> dict[str, JsonValue] | None:
+        """Load one generated metadata document from the output directory.
+
+        Args:
+            basename: The metadata file name (e.g. "sdk-manifest.json").
+
+        Returns:
+            The parsed document, or None when absent or unparsable.
+        """
+        path = self.output_dir / basename
+        if not path.exists():
+            return None
+        try:
+            with open(path) as f:
+                document = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return document if isinstance(document, dict) else None

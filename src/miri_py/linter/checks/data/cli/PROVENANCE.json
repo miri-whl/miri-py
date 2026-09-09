@@ -2,9 +2,9 @@
   "upstream_repo": "miri-whl/miri-standard",
   "upstream_path": "standards/cli/checks",
   "target": "cli",
-  "commit_sha": "36d5a9c43b5ba437dd9ad5ac4b7238fe6f8216a5",
+  "commit_sha": "cc5d0a4fece97268cbe6983c8f3bcaa7ccc9c29c",
   "checklist_version": "0.2-draft",
-  "synced_at": "2026-09-01T19:49:50+00:00",
+  "synced_at": "2026-09-08T00:37:07+00:00",
   "content_sha256": "ae35eafc28f7aadf0061af3f7c17dac8fba61b8e76ac9f7fc4835c74b452416a",
   "check_count": 43
 }

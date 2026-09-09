@@ -13,6 +13,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...core.version_manager import VersionManager
+from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
 
@@ -82,7 +83,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         miri doctor --verbose          # Detailed diagnostics
         miri doctor --fix              # Attempt to fix issues
     """
-    miri_ctx = ctx.obj
+    miri_ctx = MIRIContext.of(ctx)
     # In JSON mode stdout is the payload channel, so any incidental Rich
     # output from the diagnostics goes to stderr instead.
     console = Console(stderr=True) if miri_ctx.json_output else miri_ctx.console

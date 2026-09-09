@@ -9,40 +9,36 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .rules.models import Rule, ValidationIssue
+    pass
 
 from ..core.models import AppConfig
-from .constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
+from .constants.files import PYPROJECT_TOML_FILENAME
 from .constants.messages import (
     ERROR_PACKAGE_NOT_FOUND,
     INFO_PROCESSING_PACKAGE,
     INFO_RUNNING_VALIDATION_LAYER,
 )
-from .constants.rules import BUILTIN_RULES_DIR, DEFAULT_VALIDATE_SCHEMA
+from .constants.rules import DEFAULT_VALIDATE_SCHEMA
 from .constants.validation import (
-    PACKAGE_TYPE_INSTALLED,
-    PACKAGE_TYPE_SOURCE,
-    PACKAGE_TYPE_WHEEL,
     VALIDATION_LAYER_BEST_PRACTICES,
     VALIDATION_LAYER_EXTERNAL_TOOLS,
     VALIDATION_LAYER_MIRI,
     VALIDATION_LAYER_QUALITY,
     VALIDATION_LAYER_STANDARD,
+    PackageType,
+    WheelDiscoveryMode,
 )
+from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
+from .linting import PackageDetection, RuleExecution
 from .models.results import (
-    BestPracticesResult,
     ComplianceLevel,
-    ExternalToolsResult,
     LinterReport,
-    MIRIComplianceResult,
     PackageInfo,
-    QualityAssessmentResult,
     StandardWHLResult,
 )
 from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
 from .validators.changelog_validator import (
-    ChangelogValidationResult,
     ChangelogValidator,
 )
 from .validators.external_tools import ExternalToolsValidator
@@ -50,14 +46,12 @@ from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
+from .wheel_path import names_a_wheel
 
 logger = logging.getLogger(__name__)
 
-# Rebuild LinterReport model to resolve forward references after all imports
-LinterReport.model_rebuild()
 
-
-class MIRILinter:
+class MIRILinter(PackageDetection, RuleExecution):
     """Comprehensive MIRI linter for Python packages and wheels.
 
     The MIRILinter orchestrates a 6-layer validation system:
@@ -106,36 +100,11 @@ class MIRILinter:
             "MIRI linter initialized with 6-layer validation system and rule engine"
         )
 
-    def _load_built_in_rules(self) -> None:
-        """Load built-in validation rules from the rules directory."""
-        try:
-            rules_dir = Path(__file__).parent / BUILTIN_RULES_DIR
-            if rules_dir.exists():
-                rules = self.rule_loader.load_rules_from_directory(rules_dir)
-                # Register each rule (skip duplicates)
-                registered_count = 0
-                for rule in rules:
-                    try:
-                        self.rule_registry.register_rule(rule)
-                        registered_count += 1
-                    except ValueError as e:
-                        if "already registered" in str(e):
-                            logger.debug(f"Skipping duplicate rule {rule.code}")
-                        else:
-                            raise
-                logger.info(
-                    f"Loaded {registered_count} built-in validation rules ({len(rules)} total found)"
-                )
-            else:
-                logger.warning("Built-in rules directory not found")
-        except Exception as e:
-            logger.warning(f"Failed to load built-in rules: {e}")
-
     def validate(
         self,
         package_path: Path,
         scoring_method: str | None = None,
-        wheel_mode: str = "auto",
+        wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
     ) -> LinterReport:
@@ -148,7 +117,8 @@ class MIRILinter:
         Args:
             package_path: Path to package file (.whl) or source directory
             scoring_method: Optional scoring method override
-            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            wheel_mode: How hard to try to find a wheel for an installed
+                package. See `WheelDiscoveryMode`.
             download_wheel: Whether to download wheel if not found locally
             wheel_cache_dir: Custom cache directory for downloaded wheels
 
@@ -176,60 +146,41 @@ class MIRILinter:
         # Determine validation approach based on package type
         wheel_discovery_result = None
 
-        if package_info.package_type == PACKAGE_TYPE_INSTALLED and wheel_mode != "skip":
-            # Use enhanced validator with wheel discovery for installed packages
-            download_enabled = download_wheel or wheel_mode == "download"
+        # The four questions below were assembled here from three
+        # parameters that only ever travel together. They are the
+        # policy's to answer.
+        policy = WheelDiscoveryPolicy(
+            mode=wheel_mode,
+            download_requested=download_wheel,
+            cache_dir=wheel_cache_dir,
+        )
+
+        if policy.applies_to(package_info):
             (
                 standard_whl_result,
                 wheel_discovery_result,
             ) = self.enhanced_wheel_validator.validate_with_discovery(
-                package_path, package_info, download_enabled, wheel_cache_dir
+                package_path, package_info, policy.allows_download, policy.cache_dir
             )
 
-            # Handle wheel_mode requirements
-            if wheel_mode == "required" and (
-                not wheel_discovery_result or not wheel_discovery_result.wheel_path
-            ):
-                error_msg = (
-                    wheel_discovery_result.error
-                    if wheel_discovery_result
-                    else "Wheel discovery failed"
-                )
+            if policy.is_unsatisfied_by(wheel_discovery_result):
                 raise ValueError(
                     f"Wheel required but not available for {package_info.name}. "
-                    f"Error: {error_msg}"
+                    f"Error: {policy.failure_reason(wheel_discovery_result)}"
                 )
-        elif package_info.package_type == PACKAGE_TYPE_WHEEL:
+        elif package_info.is_wheel:
             # For direct wheel files, populate wheel path info and use standard validator
             standard_whl_result = self.standard_whl_validator.validate(
                 package_path, package_info
             )
 
-            # Create wheel discovery result for direct wheel files to show path
-            wheel_discovery_result = type(
-                "WheelDiscoveryResult",
-                (),
-                {
-                    "wheel_path": str(package_path),
-                    "source": "provided",
-                    "package_name": package_info.name,
-                    "package_version": package_info.version,
-                    "error": None,
-                    "cleanup_needed": False,
-                    "dist_info_missing": False,
-                    "dist_info_path": None,
-                },
-            )()
+            # Nothing was discovered — the caller handed us the wheel —
+            # but the report still shows the path.
+            provided = ProvidedWheel.at(package_path, package_info)
+            wheel_discovery_result = provided
 
-            # Update standard result with wheel discovery info
-            standard_whl_result.wheel_source = "provided"
-            standard_whl_result.wheel_discovery_result = {
-                "wheel_path": str(package_path),
-                "source": "provided",
-                "package_name": package_info.name,
-                "package_version": package_info.version,
-                "dist_info_missing": False,
-            }
+            standard_whl_result.wheel_source = provided.source
+            standard_whl_result.wheel_discovery_result = provided.summary()
         else:
             # Use standard validator without discovery for other package types
             standard_whl_result = self.standard_whl_validator.validate(
@@ -329,7 +280,7 @@ class MIRILinter:
         self,
         package_path: Path,
         scoring_method: str | None = None,
-        wheel_mode: str = "auto",
+        wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
         **kwargs,
@@ -341,7 +292,8 @@ class MIRILinter:
         Args:
             package_path: Path to package file (.whl) or source directory
             scoring_method: Optional scoring method override
-            wheel_mode: Wheel discovery mode ("auto", "skip", "download", "required")
+            wheel_mode: How hard to try to find a wheel for an installed
+                package. See `WheelDiscoveryMode`.
             download_wheel: Whether to download wheel if not found locally
             wheel_cache_dir: Optional cache directory for downloaded wheels
             **kwargs: Additional arguments (ignored for compatibility)
@@ -392,7 +344,7 @@ class MIRILinter:
             >>> report = linter.validate_wheel(Path("package-1.0.0-py3-none-any.whl"))
             >>> print(f"Wheel score: {report.overall_score}/100")
         """
-        if not wheel_path.suffix == ".whl":
+        if not names_a_wheel(wheel_path):
             raise ValueError(f"File is not a wheel: {wheel_path}")
 
         return self.validate(wheel_path)
@@ -532,7 +484,7 @@ class MIRILinter:
             name=package_path.name,
             version="0.0.0",
             path=package_path,
-            package_type="error",
+            package_type=PackageType.ERROR,
             size_bytes=0,
         )
 
@@ -617,81 +569,6 @@ class MIRILinter:
             compliance_level=ComplianceLevel.NONE,
         )
 
-    def _detect_package_info(self, package_path: Path) -> PackageInfo:
-        """Detect package information from path with enhanced type detection.
-
-        Args:
-            package_path: Path to package file or directory
-
-        Returns:
-            Package information with proper type classification
-        """
-        if package_path.is_file() and package_path.suffix == ".whl":
-            return self._detect_wheel_info(package_path)
-        elif package_path.is_dir():
-            # Enhanced directory type detection
-            if self._is_installed_package(package_path):
-                return self._detect_installed_package_info(package_path)
-            elif self._is_development_source(package_path):
-                return self._detect_source_info(package_path)
-            else:
-                # Fallback to basic source detection
-                return self._detect_source_info(package_path)
-        else:
-            raise ValueError(f"Unsupported package format: {package_path}")
-
-    def _is_installed_package(self, package_path: Path) -> bool:
-        """Check if path is an installed package (e.g., in site-packages).
-
-        Args:
-            package_path: Path to check
-
-        Returns:
-            True if this appears to be an installed package
-        """
-        # Check if path is in site-packages or similar
-        path_str = str(package_path)
-        site_indicators = ["site-packages", "dist-packages", ".venv", "venv"]
-
-        if any(indicator in path_str for indicator in site_indicators):
-            return True
-
-        # Check for .dist-info or .egg-info directories (installed package indicators)
-        if package_path.is_dir():
-            for item in package_path.parent.iterdir():
-                if item.is_dir() and (
-                    item.name.endswith(".dist-info") or item.name.endswith(".egg-info")
-                ):
-                    # Check if the package name matches
-                    package_name = package_path.name
-                    if item.name.startswith(package_name.replace("-", "_")):
-                        return True
-
-        return False
-
-    def _is_development_source(self, package_path: Path) -> bool:
-        """Check if path is a development source directory.
-
-        Args:
-            package_path: Path to check
-
-        Returns:
-            True if this appears to be a development source directory
-        """
-        if not package_path.is_dir():
-            return False
-
-        # Check for build configuration files
-        build_files = [
-            PYPROJECT_TOML_FILENAME,
-            "setup.py",
-            "setup.cfg",
-            "Cargo.toml",  # Rust projects with Python bindings
-            "CMakeLists.txt",  # C/C++ projects with Python bindings
-        ]
-
-        return any((package_path / build_file).exists() for build_file in build_files)
-
     def _has_build_configuration(self, package_path: Path) -> bool:
         """Check if directory has build configuration files.
 
@@ -716,555 +593,3 @@ class MIRILinter:
         return any(
             (package_path / config_file).exists() for config_file in config_files
         )
-
-    def _detect_installed_package_info(self, package_path: Path) -> PackageInfo:
-        """Extract package information from installed package directory.
-
-        Args:
-            package_path: Path to installed package directory
-
-        Returns:
-            Package information for installed package
-        """
-        package_name = package_path.name
-        package_version = "unknown"
-
-        # Try to find .dist-info or .egg-info directory
-        if package_path.parent.exists():
-            for item in package_path.parent.iterdir():
-                if item.is_dir() and (
-                    item.name.endswith(".dist-info") or item.name.endswith(".egg-info")
-                ):
-                    # Parse package name and version from dist-info name
-                    dist_name = item.name
-                    if item.name.endswith(".dist-info"):
-                        dist_name = dist_name[:-10]  # Remove .dist-info
-                    elif item.name.endswith(".egg-info"):
-                        dist_name = dist_name[:-9]  # Remove .egg-info
-
-                    # Try to parse name-version format
-                    parts = dist_name.split("-")
-                    if len(parts) >= 2:
-                        candidate_name = parts[0]
-                        candidate_version = parts[1]
-
-                        # Check if name matches (accounting for name normalization)
-                        normalized_package = package_name.replace("-", "_").lower()
-                        normalized_candidate = candidate_name.replace("-", "_").lower()
-
-                        if normalized_package == normalized_candidate:
-                            package_name = candidate_name
-                            package_version = candidate_version
-                            break
-
-        return PackageInfo(
-            name=package_name,
-            version=package_version,
-            path=package_path,
-            package_type=PACKAGE_TYPE_INSTALLED,
-            size_bytes=self._calculate_directory_size(package_path),
-        )
-
-    def _detect_wheel_info(self, wheel_path: Path) -> PackageInfo:
-        """Extract package information from wheel filename.
-
-        Wheel filename format: {name}-{version}(-{build tag})?-{python tag}-{abi tag}-{platform tag}.whl
-
-        Args:
-            wheel_path: Path to wheel file
-
-        Returns:
-            Package information extracted from wheel
-        """
-        filename = wheel_path.stem  # Remove .whl extension
-        parts = filename.split("-")
-
-        if len(parts) < 5:
-            raise ValueError(f"Invalid wheel filename format: {wheel_path.name}")
-
-        name = parts[0]
-        version = parts[1]
-
-        # Handle build tags (optional)
-        if len(parts) > 5:
-            # Build tag present, adjust indices
-            version = parts[1]
-
-        return PackageInfo(
-            name=name,
-            version=version,
-            path=wheel_path,
-            package_type=PACKAGE_TYPE_WHEEL,
-            size_bytes=wheel_path.stat().st_size,
-        )
-
-    def _detect_source_info(self, source_path: Path) -> PackageInfo:
-        """Extract package information from source directory.
-
-        Args:
-            source_path: Path to source directory
-
-        Returns:
-            Package information extracted from source
-        """
-        # Try to find pyproject.toml first
-        pyproject_path = source_path / PYPROJECT_TOML_FILENAME
-        if pyproject_path.exists():
-            return self._extract_from_pyproject(pyproject_path, source_path)
-
-        # Fallback to setup.py
-        setup_path = source_path / SETUP_PY_FILENAME
-        if setup_path.exists():
-            return self._extract_from_setup_py(setup_path, source_path)
-
-        # Fallback to directory name
-        return PackageInfo(
-            name=source_path.name,
-            version="unknown",
-            path=source_path,
-            package_type=PACKAGE_TYPE_SOURCE,
-            size_bytes=self._calculate_directory_size(source_path),
-        )
-
-    def _extract_from_pyproject(
-        self, pyproject_path: Path, source_path: Path
-    ) -> PackageInfo:
-        """Extract package info from pyproject.toml.
-
-        Args:
-            pyproject_path: Path to pyproject.toml
-            source_path: Path to source directory
-
-        Returns:
-            Package information from pyproject.toml
-        """
-        try:
-            import tomllib
-        except ImportError:
-            # Python < 3.11 fallback
-            try:
-                import tomli as tomllib  # type: ignore
-            except ImportError:
-                logger.warning("No TOML parser available, using directory name")
-                return PackageInfo(
-                    name=source_path.name,
-                    version="unknown",
-                    path=source_path,
-                    package_type=PACKAGE_TYPE_SOURCE,
-                    size_bytes=self._calculate_directory_size(source_path),
-                )
-
-        try:
-            with open(pyproject_path, "rb") as f:
-                data = tomllib.load(f)
-
-            project = data.get("project", {})
-            name = project.get("name", source_path.name)
-            version = project.get("version", "unknown")
-
-            return PackageInfo(
-                name=name,
-                version=version,
-                path=source_path,
-                package_type=PACKAGE_TYPE_SOURCE,
-                size_bytes=self._calculate_directory_size(source_path),
-            )
-        except Exception as e:
-            logger.warning(f"Failed to parse pyproject.toml: {e}")
-            return PackageInfo(
-                name=source_path.name,
-                version="unknown",
-                path=source_path,
-                package_type=PACKAGE_TYPE_SOURCE,
-                size_bytes=self._calculate_directory_size(source_path),
-            )
-
-    def _extract_from_setup_py(
-        self, setup_path: Path, source_path: Path
-    ) -> PackageInfo:
-        """Extract package info from setup.py (basic extraction).
-
-        Args:
-            setup_path: Path to setup.py
-            source_path: Path to source directory
-
-        Returns:
-            Package information from setup.py
-        """
-        # For now, just use directory name as parsing setup.py is complex
-        # In a full implementation, we could use ast to parse setup.py safely
-        logger.info("Found setup.py, using directory name for package info")
-
-        return PackageInfo(
-            name=source_path.name,
-            version="unknown",
-            path=source_path,
-            package_type=PACKAGE_TYPE_SOURCE,
-            size_bytes=self._calculate_directory_size(source_path),
-        )
-
-    def _calculate_directory_size(self, directory: Path) -> int:
-        """Calculate total size of directory in bytes.
-
-        Args:
-            directory: Directory to calculate size for
-
-        Returns:
-            Total size in bytes
-        """
-        total_size = 0
-        try:
-            for file_path in directory.rglob("*"):
-                if file_path.is_file():
-                    total_size += file_path.stat().st_size
-        except (OSError, PermissionError) as e:
-            logger.warning(f"Could not calculate directory size: {e}")
-
-        return total_size
-
-    def _execute_rules(self, package_info: PackageInfo) -> list["ValidationIssue"]:
-        """Execute all applicable rules against the package.
-
-        Args:
-            package_info: Package information for rule execution
-
-        Returns:
-            List of validation issues found by rules
-        """
-
-        # Get all enabled rules
-        enabled_rules = self.rule_registry.get_enabled_rules()
-
-        if not enabled_rules:
-            logger.info("No rules loaded, skipping rule-based validation")
-            return []
-
-        logger.info(f"Executing {len(enabled_rules)} validation rules")
-        logger.info(f"Package type: {package_info.package_type}")
-
-        # Execute rules and collect issues
-        all_issues = []
-        applicable_rules = 0
-
-        for rule in enabled_rules:
-            try:
-                # Check if rule applies to this package type
-                logger.debug(
-                    f"Checking rule {rule.code}: applies_to={rule.applies_to}, package_type={package_info.package_type}"
-                )
-
-                if package_info.package_type not in rule.applies_to:
-                    logger.debug(
-                        f"Skipping rule {rule.code} - doesn't apply to {package_info.package_type}"
-                    )
-                    continue
-
-                applicable_rules += 1
-                logger.debug(f"Executing rule {rule.code}: {rule.name}")
-
-                # Execute rule (simplified - in real implementation would use validators)
-                issues = self._execute_single_rule(rule, package_info)
-                logger.debug(f"Rule {rule.code} found {len(issues)} issues")
-                all_issues.extend(issues)
-
-            except Exception as e:
-                logger.warning(f"Failed to execute rule {rule.code}: {e}")
-
-        logger.info(
-            f"Applied {applicable_rules} rules to package type {package_info.package_type}"
-        )
-        logger.info(f"Found {len(all_issues)} rule violations")
-        return all_issues
-
-    def _execute_single_rule(
-        self, rule: "Rule", package_info: PackageInfo
-    ) -> list["ValidationIssue"]:
-        """Execute a single rule against the package.
-
-        Args:
-            rule: Rule to execute
-            package_info: Package information
-
-        Returns:
-            List of validation issues found by this rule
-        """
-        from .rules.models import ValidationIssue
-
-        # Enhanced rule execution with real checks
-        issues = []
-
-        if rule.category == "metadata":
-            # Metadata validation rules - be more aggressive in finding issues
-            if "version" in rule.code.lower():
-                if package_info.version == "unknown" or not package_info.version:
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Package version is unknown or missing",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-                else:
-                    # Check version format for installed packages
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity="warning",
-                            message=f"[{rule.code}] Version format validation: {package_info.version}",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-
-            elif "required" in rule.code.lower():
-                # Always flag required metadata checks for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Required metadata validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-            elif "email" in rule.code.lower():
-                # Email format validation - always flag for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Email format validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "security":
-            # Security validation rules - always flag for installed packages
-            if package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Security check: {rule.name} for {package_info.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "wheel":
-            # Wheel structure validation
-            if package_info.package_type == PACKAGE_TYPE_WHEEL:
-                if package_info.size_bytes < 1000:
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Wheel file appears to be very small ({package_info.size_bytes} bytes)",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-            elif package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                # Check wheel compliance for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Wheel compliance check: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category in ["files", "pyproject"]:
-            # File structure and pyproject.toml validation
-            issues.append(
-                ValidationIssue(
-                    rule_code=rule.code,
-                    rule_name=rule.name,
-                    category=rule.category,
-                    severity=rule.severity,
-                    message=f"[{rule.code}] File structure check: {rule.name}",
-                    description=rule.long_message,
-                    fix_suggestion=rule.fix_message,
-                    file_path=package_info.path,
-                )
-            )
-
-        return issues
-
-    def _integrate_rule_issues(
-        self,
-        rule_issues: list["ValidationIssue"],
-        standard_whl_result: StandardWHLResult,
-        external_tools_result: ExternalToolsResult,
-        miri_compliance_result: MIRIComplianceResult,
-        quality_assessment_result: QualityAssessmentResult,
-        best_practices_result: BestPracticesResult,
-        changelog_result: ChangelogValidationResult,
-    ) -> None:
-        """Integrate rule-based validation issues into layer results.
-
-        Args:
-            rule_issues: Issues found by rule-based validation
-            standard_whl_result: Standard WHL validation result to update
-            external_tools_result: External tools validation result to update
-            miri_compliance_result: MIRI compliance result to update
-            quality_assessment_result: Quality assessment result to update
-            best_practices_result: Best practices result to update
-            changelog_result: Changelog validation result to update
-        """
-        if not rule_issues:
-            logger.info("No rule issues to integrate")
-            return
-
-        logger.info(f"Integrating {len(rule_issues)} rule issues into layer results")
-
-        # Group issues by category
-        issues_by_category = {}
-        for issue in rule_issues:
-            category = (
-                issue.category
-                if isinstance(issue.category, str)
-                else issue.category.value
-            )
-            if category not in issues_by_category:
-                issues_by_category[category] = []
-            issues_by_category[category].append(issue)
-
-        logger.info(f"Issues grouped by category: {list(issues_by_category.keys())}")
-
-        # Integrate into appropriate layers
-        for category, issues in issues_by_category.items():
-            logger.info(f"Processing {len(issues)} issues in category '{category}'")
-
-            if category in ["metadata", "wheel", "files", "pyproject"]:
-                # Add to standard WHL layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        standard_whl_result.errors.append(issue.message)
-                        standard_whl_result.is_valid = False
-                    else:
-                        standard_whl_result.warnings.append(issue.message)
-
-            elif category in [
-                "external_tools",
-                "twine",
-                "check_wheel_contents",
-                "pydistcheck",
-                "pyroma",
-            ]:
-                # Add to external tools layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        external_tools_result.errors.append(issue.message)
-                        external_tools_result.is_valid = False
-                    else:
-                        external_tools_result.warnings.append(issue.message)
-
-            elif category in ["miri-metadata", "miri-api", "miri-patterns", "miri"]:
-                # Add to MIRI compliance layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        miri_compliance_result.errors.append(issue.message)
-                        miri_compliance_result.is_valid = False
-                    else:
-                        miri_compliance_result.warnings.append(issue.message)
-
-            elif category in [
-                "performance",
-                "style",
-                "typing",
-                "docs",
-                "testing",
-                "quality",
-                "documentation",
-            ]:
-                # Add to quality assessment layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        quality_assessment_result.errors.append(issue.message)
-                    else:
-                        quality_assessment_result.warnings.append(issue.message)
-
-            elif category in ["security", "best_practices"]:
-                # Add to best practices layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        best_practices_result.errors.append(issue.message)
-                    else:
-                        best_practices_result.warnings.append(issue.message)
-
-            elif category in [
-                "changelog",
-                "documentation",
-                "versioning",
-                "miri_compatibility",
-                "maintenance",
-            ]:
-                # Add to changelog validation layer
-                for issue in issues:
-                    severity = (
-                        issue.severity
-                        if isinstance(issue.severity, str)
-                        else issue.severity.value
-                    )
-                    if severity in ["critical", "error"]:
-                        changelog_result.errors.append(issue.message)
-                        changelog_result.is_valid = False
-                    else:
-                        changelog_result.warnings.append(issue.message)
-
-        logger.info("Rule issue integration completed")
-
-        logger.info(f"Integrated {len(rule_issues)} rule issues into validation layers")

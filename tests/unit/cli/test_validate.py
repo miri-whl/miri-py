@@ -19,7 +19,6 @@ from miri_py.cli.validate import (
     _apply_fix,
     _can_auto_fix,
     _detect_package_name,
-    _find_package_directory,
     _output_json,
     _output_text,
     validate_command,
@@ -188,6 +187,10 @@ class TestValidateCommand:
 
             # Auto-fix should be attempted
             mock_apply_fixes.assert_called_once()
+            # And attempting it must not turn a failing project into a
+            # passing exit code — the sibling quiet-mode test pins 0 for
+            # a compliant result, so this pins the other side.
+            assert result == 1
 
     def test_validate_command_json_output(
         self, mock_validator, mock_console, sample_validation_result
@@ -287,14 +290,22 @@ class TestOutputFormatting:
             # Should have minimal output in quiet mode
             assert mock_console.print.call_count <= 1
 
-    def test_output_json_format(self, sample_result):
-        """Test JSON output formatting."""
-        with patch("miri_py.cli.validate.console") as mock_console:
-            _output_json(sample_result, "examples")
+    def test_output_json_format(self, sample_result, capsys):
+        """The machine channel emits one parseable object carrying the result.
 
-            # The function should call console.print to output JSON
-            # Note: _output_json may not call console directly if it uses a different output method
-            # This test verifies the function can be called without errors
+        This patched `console` and asserted nothing — and `_output_json`
+        does not go through `console` at all, it goes through
+        `emit_success`, so the patch was watching the wrong door. Reading
+        stdout is what actually proves anything here.
+        """
+        _output_json(sample_result, "examples")
+
+        import json as _json
+
+        payload = _json.loads(capsys.readouterr().out)
+
+        assert payload["scope"] == "examples"
+        assert payload["is_compliant"] == sample_result.is_compliant
 
 
 class TestAutoFixing:
@@ -337,7 +348,7 @@ class TestAutoFixing:
 
         with (
             patch("miri_py.cli.validate._can_auto_fix", return_value=False),
-            patch("miri_py.cli.validate.console") as mock_console,
+            patch("miri_py.cli.validate.console"),
         ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
 
@@ -397,31 +408,10 @@ class TestUtilityFunctions:
             name == "unknown_package"
         )  # This is what the actual function returns as fallback
 
-    def test_find_package_directory_success(self):
-        """Test successful package directory finding."""
-        from miri_py.cli.validate import _find_package_directory
-
-        # Test that function returns None or Path when package not found
-        result = _find_package_directory(Path("/tmp"), "nonexistent")
-        assert result is None or isinstance(result, Path)
-
-    def test_find_package_directory_in_src(self):
-        """Test package directory finding in src/ subdirectory."""
-        from miri_py.cli.validate import _find_package_directory
-
-        # Test function handles missing directories gracefully
-        result = _find_package_directory(Path("/nonexistent"), "test")
-        assert result is None
-
-    def test_find_package_directory_not_found(self):
-        """Test package directory not found."""
-        project_path = Path("/test/project")
-        package_name = "nonexistent"
-
-        with (
-            patch("pathlib.Path.iterdir", return_value=[]),
-            patch("pathlib.Path.is_dir", return_value=False),
-        ):
-            result = _find_package_directory(project_path, package_name)
-
-            assert result is None
+    # The three package-directory tests that sat here moved with their
+    # subject to tests/unit/core/test_package_layout.py. They asserted
+    # `result is None or isinstance(result, Path)` — true of any return
+    # value the signature permits — against a copy of a search that
+    # existed in four places and had already diverged. The new tests
+    # pin the policy instead, including the egg-info case that made one
+    # copy answer with `src` itself.

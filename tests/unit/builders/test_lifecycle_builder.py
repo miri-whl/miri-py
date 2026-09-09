@@ -4,8 +4,8 @@ import pytest
 
 from miri_py.builders.lifecycle_builder import (
     DISTRIBUTION_PRIVATE,
-    LifecycleBuildError,
     LifecycleBuilder,
+    LifecycleBuildError,
 )
 
 

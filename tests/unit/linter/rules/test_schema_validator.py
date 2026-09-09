@@ -217,7 +217,7 @@ class TestSchemaValidatorAdvanced:
             assert len(result) == 2
         except Exception:
             # Expected for invalid paths
-            pass
+            pass  # noqa: PIE790 - see test_unreadable_path_is_reported
 
     def test_module_level_constants(self):
         """Test module level constants."""
@@ -225,27 +225,29 @@ class TestSchemaValidatorAdvanced:
 
         assert isinstance(JSONSCHEMA_AVAILABLE, bool)
 
-    def test_validator_with_temporary_files(self):
-        """Test validator with temporary files."""
+    def test_malformed_json_is_reported_not_raised(self):
+        """Malformed JSON yields a verdict, and the verdict says why.
+
+        This accepted either a return value or any exception at all, so
+        it could not fail. The validator does not raise — it reports
+        `(False, [reason])` — and that contract is what a caller relies
+        on, so it is what gets pinned. The `errors` list mattering is
+        the point: a bare False tells a caller nothing actionable.
+        """
         import tempfile
 
         with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False) as f:
-            f.write('{"invalid": "json"')  # Invalid JSON
+            f.write('{"invalid": "json"')  # truncated: no closing brace
             temp_path = Path(f.name)
 
         try:
             is_valid, errors = self.validator.validate_rule_file(temp_path)
-            assert isinstance(is_valid, bool)
-            assert isinstance(errors, list)
-        except Exception:
-            # Expected for invalid JSON
-            pass
+
+            assert is_valid is False
+            assert errors, "a rejection must say why"
+            assert "Invalid JSON" in errors[0]
         finally:
-            # Clean up
-            try:
-                temp_path.unlink()
-            except:
-                pass
+            temp_path.unlink(missing_ok=True)
 
     @pytest.mark.slow
     def test_schema_validation_edge_cases(self):

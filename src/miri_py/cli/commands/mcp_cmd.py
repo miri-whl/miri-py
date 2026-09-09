@@ -7,6 +7,7 @@ from pathlib import Path
 import click
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 
@@ -63,7 +64,7 @@ def mcp(ctx: click.Context, log_path: Path | None) -> None:
     from ...mcp.envelope import ENVELOPE_SCHEMA_VERSION, SURFACE_VERSION
     from ...mcp.server import TOOLS, serve
 
-    if getattr(ctx.obj, "json_output", False):
+    if MIRIContext.of(ctx).json_output:
         emit_success(
             McpDescriptor(
                 surface_version=SURFACE_VERSION,

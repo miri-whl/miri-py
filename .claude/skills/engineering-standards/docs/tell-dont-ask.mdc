@@ -1,0 +1,110 @@
+---
+description: Encapsulation - put the derivation on the owner; never walk another object's data
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Encapsulation: put the logic on the owner
+
+> Adopted from the engine team's codebase-wide audit (2026-09-08). Re-run here on
+> miri-py: **56 violations found, 25 of them external mutation.** The findings below
+> are ours, not theirs — the pattern reproduced exactly.
+
+## The rule, in one line
+
+**If code outside a class derives a fact from that class's fields or collections, the
+derivation belongs ON the class as a method.** The caller asks for the answer; it never
+walks the data to compute the answer itself.
+
+## The smells
+
+```python
+# 1. Inline selection over someone else's collection
+kept = [f(e) for e in obj.entries if e.score >= floor]
+
+# 2. A free function taking internals instead of the object
+top = dominant(distribution.entries)             # -> distribution.dominant()
+
+# 3. Aggregation from outside
+total = sum(len(s.entries) for s in store.rows)  # -> store.entry_count()
+
+# 4. None/empty ladders re-deriving a state the owner knows
+if obj.cells is None or obj.cells.size == 0:     # -> obj.has_cells()
+
+# 5. Mutating another object's collection (the worst one)
+store.entries.append(entry)                      # -> store.record(entry)
+
+# 6. getattr/hasattr to reach a field only some union members carry
+purl = getattr(envelope, "purl", "")             # -> envelope.identity()
+
+# 7. The same derivation written in two places  <- this is where the bugs live
+```
+
+## What it found in THIS repo
+
+Each of these was invisible until the copies were put side by side:
+
+- **A near-duplicate with a real divergence.** `core/validator.py` had the
+  "prefix each message with its filename and fold into the outer lists" loop twice,
+  forty lines apart. Diffed strictly they differed in one line: required files put
+  schema errors in `errors`, optional files downgrade them to `warnings`. That
+  difference was *correct and undocumented*. Now `ValidationResult.labelled(source,
+  errors_as_warnings=...)` — the divergence is a parameter name a reader meets.
+
+- **An existing method bypassed at 12 sites.** `ValidationResult.add_error()` already
+  existed and set `is_valid = False`. Six copies in `linter/main.py` hand-rolled
+  `errors.append(...)` instead — and **two of the six dropped the invalidation**, so two
+  layers silently stopped being invalidated by their own errors. A method nobody routes
+  through protects nothing.
+
+- **`getattr` hiding a union.** `getattr(identity, "purl_mismatch", "")` papered over the
+  fact that only some `Envelope` members carry that field. It also means a renamed field
+  degrades to a silent empty string instead of failing. Fixed by giving the union
+  `identity()` / `disputed_identity()`, so callers ask rather than inspect.
+
+- **Fields that must move together, set separately.** `symbols`, `truncated`, `cap` and
+  `filtered` were four assignments from outside. A caller setting three of four produces a
+  brief that reports a partial surface as a whole one — which is what MIRI-CONSUMER-012
+  forbids. Now one `record_symbols()` call.
+
+## Running the audit
+
+**Do not use `rg` on this machine** — it is a shim that resolves to `command not found`
+and exits quietly, so every pattern returns zero and looks like a clean bill. The first
+run of this audit reported "0 violations" for exactly that reason. Use the AST pass:
+
+```bash
+poetry run python scripts/encapsulation_audit.py
+```
+
+It reports counts by shape and the worst owners by site count. Triage in this order:
+
+1. **The method already exists** — swap the call. Zero design work; check whether any
+   hand-rolled copy has already drifted from it (ours had, twice).
+2. **Near-identical duplicates** — one owner method kills every copy. Diff them
+   *strictly* before merging: an intentional difference hiding in a copy is the bug.
+3. **Worst owners by site count** — go type by type; each pass gets cheaper.
+
+## Where NOT to force it
+
+- **Wire/SDK models you don't own** — you cannot add methods; keep the boundary mapping
+  thin, but pull any *selection* logic onto your own type.
+- **Bulk numeric columns** — array-level operations are the right shape.
+- **Pre-construction bare lists** — if the owner does not exist yet at that point in the
+  flow, a call swap cannot work; reorder construction or introduce a small value object.
+- When you skip a site, leave a one-line comment saying **why**. An explained exception
+  stays an exception; a silent one becomes the next copy-paste source.
+
+## Preserve behaviour during the refactor
+
+When copies have diverged, **keep both behaviours and name the difference** — do not
+"correct" one to match the other in the same change. `record_issues(...,
+invalidates_on_error=False)` preserves two layers that never invalidated, and makes the
+oddity visible for a separate decision. A refactor that also changes scores is
+unreviewable.
+
+## The habit
+
+**A `for` or comprehension over another object's attribute in a diff is a question:**
+"why isn't this a method on the owner?" Sometimes there is a good answer. Asking every
+time is what keeps the count at zero.

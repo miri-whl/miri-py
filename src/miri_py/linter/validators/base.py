@@ -7,6 +7,7 @@ from typing import TypeVar
 
 from ...core.models import AppConfig
 from ..models.results import PackageInfo, ValidationResult
+from ..wheel_path import is_readable_wheel
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ class BaseValidator(ABC):
         Returns:
             True if path is a wheel file
         """
-        return package_path.is_file() and package_path.suffix == ".whl"
+        return is_readable_wheel(package_path)
 
     def _is_source_directory(self, package_path: Path) -> bool:
         """Check if the package is a source directory.

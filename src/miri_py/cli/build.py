@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Final
 
 import click
 import rich_click as rich_click
@@ -21,6 +22,10 @@ from rich.table import Table
 from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
+from ..constants.files import ProjectDirectory
+from ..linter.wheel_filename import WheelFilename
+from ..linter.wheel_path import names_a_wheel
+from .main import MIRIContext
 from .output import (
     ErrorCode,
     emit_error,
@@ -29,6 +34,13 @@ from .output import (
     guard_expected_version,
     json_output_option,
 )
+
+# The PEP 427 build tag a MIRI-enhanced wheel carries.
+MIRI_BUILD_TAG: Final[str] = "miri"
+
+# How many validation errors the failure table lists before it
+# summarises the rest.
+MAX_REPORTED_ERRORS: Final[int] = 5
 
 
 class BuildPlan(BaseModel):
@@ -82,6 +94,291 @@ class BuildPayload(BaseModel):
     dry_run: bool = Field(default=False)
     plan: BuildPlan = Field(default_factory=BuildPlan)
     artifacts: list[str] = Field(default_factory=list)
+
+
+def _run_validation(project_path: Path, progress: Progress, console: Console) -> None:
+    """Refuse to build a project that does not validate.
+
+    Args:
+        project_path: The project root.
+        progress: The progress display to report into.
+        console: Where to print the failure table.
+
+    Raises:
+        SystemExit: When validation fails. A build must not produce an
+            artifact from a project that did not pass.
+    """
+    task = progress.add_task("🔍 Validating MIRI compliance...", total=None)
+    result = MiriValidator().validate_project(project_path)
+
+    if result.is_compliant:
+        progress.update(task, description="✅ Validation passed")
+        return
+
+    progress.stop()
+    console.print("[red]❌ Validation failed. Build aborted.[/red]")
+
+    table = Table(title="❌ Validation Errors", show_header=True)
+    table.add_column("Error", style="red")
+    for error in result.errors[:MAX_REPORTED_ERRORS]:
+        table.add_row(error)
+    if len(result.errors) > MAX_REPORTED_ERRORS:
+        table.add_row(f"... and {len(result.errors) - MAX_REPORTED_ERRORS} more errors")
+    console.print(table)
+    console.print("\n💡 [yellow]Fix validation errors and try again[/yellow]")
+    sys.exit(1)
+
+
+def _generate_metadata(
+    project_path: Path, progress: Progress, console: Console, verbose: bool
+) -> None:
+    """Regenerate the agent metadata the wheel will carry.
+
+    Always forced: build-time metadata must carry build-time
+    `generated_at` stamps, or the built wheel fails MIRI-PY-011.
+
+    Args:
+        project_path: The project root.
+        progress: The progress display.
+        console: Where to print a failure.
+        verbose: Whether to show the traceback.
+
+    Raises:
+        SystemExit: When generation fails — a wheel carrying stale
+            metadata is worse than no wheel.
+    """
+    task = progress.add_task("📋 Generating MIRI metadata...", total=None)
+    try:
+        MetadataGenerator(project_path, force=True).generate_all_metadata()
+    except Exception as error:
+        progress.stop()
+        console.print(f"[red]❌ Metadata generation failed: {error}[/red]")
+        if verbose:
+            console.print_exception()
+        sys.exit(1)
+    progress.update(task, description="✅ MIRI metadata generated")
+
+
+def _run_build_command(
+    plan: "BuildPlan",
+    project_path: Path,
+    output_dir: Path,
+    progress: Progress,
+    console: Console,
+    machine: bool,
+) -> None:
+    """Run the build, exactly as the plan described it.
+
+    The command comes from the plan verbatim: a dry run that reported one
+    invocation and a real run that made another would be the divergence
+    MIRI-CLI-039 rejects.
+
+    Args:
+        plan: What this build intends to do.
+        project_path: Where to run it.
+        output_dir: Where artifacts land.
+        progress: The progress display.
+        console: Where to print a failure.
+        machine: Whether to emit a machine-channel error too.
+
+    Raises:
+        SystemExit: When the build command fails.
+    """
+    task = progress.add_task("🏗️ Building package...", total=None)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    result = subprocess.run(
+        plan.build_command, cwd=project_path, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        progress.stop()
+        if machine:
+            emit_error(
+                ErrorCode.BUILD_FAILED,
+                f"build exited {result.returncode}",
+                command="build",
+            )
+        console.print("[red]❌ Build failed[/red]")
+        console.print(result.stderr)
+        sys.exit(1)
+
+    progress.update(task, description="✅ Package built")
+
+
+def _wheels_this_run_built(plan: "BuildPlan", output_dir: Path) -> list[Path]:
+    """The wheels this invocation produced, and only those.
+
+    Globbing the output directory would return artifacts from earlier
+    builds that this invocation was never asked to touch.
+
+    Args:
+        plan: Carries what was already present before the build.
+        output_dir: Where artifacts land.
+
+    Returns:
+        The new wheels.
+    """
+    already_there = set(plan.existing_artifacts)
+    return [
+        wheel for wheel in output_dir.glob("*.whl") if str(wheel) not in already_there
+    ]
+
+
+def _enhance_dist_info(
+    wheels: list[Path], progress: Progress, console: Console, verbose: bool
+) -> None:
+    """Inject AGENT_EXAMPLES.json into each wheel's dist-info.
+
+    A failure here downgrades rather than aborts: the wheel is valid
+    without the injection, and losing a built artifact over an optional
+    enhancement is the worse trade.
+
+    Args:
+        wheels: The wheels to enhance.
+        progress: The progress display.
+        console: Where to warn.
+        verbose: Whether to give the reason.
+    """
+    task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
+    try:
+        from ..core.wheel_enhancer import enhance_wheel
+
+        for wheel in wheels:
+            enhance_wheel(wheel)
+        progress.update(task, description="✅ Dist-info enhanced")
+    except Exception as error:
+        progress.update(task, description="⚠️ Dist-info enhancement skipped")
+        if verbose:
+            console.print(f"[yellow]Enhancement warning: {error}[/yellow]")
+
+
+def _add_miri_suffix(
+    wheels: list[Path],
+    output_dir: Path,
+    progress: Progress,
+    console: Console,
+    verbose: bool,
+) -> list[Path]:
+    """Copy each wheel to a name carrying the MIRI build tag.
+
+    Copied rather than moved, so the original artifact survives.
+
+    Args:
+        wheels: The wheels this run built.
+        output_dir: Where the copies go.
+        progress: The progress display.
+        console: Where to narrate.
+        verbose: Whether to narrate each rename.
+
+    Returns:
+        The tagged copies.
+    """
+    task = progress.add_task("🏷️ Adding MIRI suffix...", total=None)
+    tagged: list[Path] = []
+
+    for wheel in wheels:
+        filename = WheelFilename.of(wheel)
+        if filename is None or MIRI_BUILD_TAG in filename.build:
+            continue
+        renamed = output_dir / filename.with_build_tag(MIRI_BUILD_TAG).rendered()
+        shutil.copy2(wheel, renamed)
+        tagged.append(renamed)
+        if verbose:
+            console.print(f"   🔄 {wheel.name} → {renamed.name}")
+
+    progress.update(task, description="✅ MIRI wheels created")
+    return tagged
+
+
+def _report_build_configuration(
+    console: Console,
+    project_path: Path,
+    output_dir: Path,
+    miri_suffix: bool,
+    generate_metadata: bool,
+    validate_first: bool,
+    wheel_only: bool,
+) -> None:
+    """Print what this build is about to do.
+
+    Args:
+        console: Where to print.
+        project_path: The project root.
+        output_dir: Where artifacts will land.
+        miri_suffix: Whether tagged copies will be made.
+        generate_metadata: Whether metadata will be regenerated.
+        validate_first: Whether validation gates the build.
+        wheel_only: Whether a source distribution is skipped.
+    """
+    console.print(
+        Panel(
+            f"[bold]MIRI Enhanced Build[/bold]\n\n"
+            f"📁 Project: {project_path}\n"
+            f"📦 Output: {output_dir}\n"
+            f"🏷️  MIRI Suffix: {'Yes' if miri_suffix else 'No'}\n"
+            f"✅ Generate Metadata: {'Yes' if generate_metadata else 'No'}\n"
+            f"🔍 Validate First: {'Yes' if validate_first else 'No'}\n"
+            f"🚀 Build Type: "
+            f"{'Wheel Only' if wheel_only else 'Wheel + Source'}",
+            title="🏗️ Build Configuration",
+            border_style="blue",
+        )
+    )
+
+
+def _report_build_result(
+    console: Console,
+    plan: BuildPlan,
+    built_wheels: list[Path],
+    miri_wheels: list[Path],
+    output_dir: Path,
+) -> None:
+    """Print what the build produced, for a person.
+
+    Args:
+        console: Where to print.
+        plan: What the build set out to do.
+        built_wheels: The wheels this run produced.
+        miri_wheels: The MIRI-tagged copies, if any.
+        output_dir: Where they landed.
+    """
+    result_table = Table(title="🎉 Build Results", show_header=True)
+    result_table.add_column("File", style="cyan")
+    result_table.add_column("Type", style="green")
+    result_table.add_column("Size", style="yellow")
+
+    all_built_files = list(output_dir.glob("*"))
+    for file_path in sorted(all_built_files):
+        if file_path.is_file():
+            size_mb = file_path.stat().st_size / (1024 * 1024)
+            file_type = (
+                "MIRI Wheel"
+                if "-miri-" in file_path.name and names_a_wheel(file_path)
+                else "Standard Wheel"
+                if names_a_wheel(file_path)
+                else "Source Distribution"
+                if file_path.suffix == ".gz"
+                else "Other"
+            )
+
+            result_table.add_row(file_path.name, file_type, f"{size_mb:.2f} MB")
+
+    console.print(result_table)
+
+    # Show next steps
+    console.print(
+        Panel(
+            "🎯 **Next Steps:**\n\n"
+            "1. Score your MIRI-enhanced wheel:\n"
+            f"   `miri score {output_dir}/*.whl`\n\n"
+            "2. Install and validate:\n"
+            f"   `pip install {output_dir}/*.whl`\n\n"
+            "3. Publish to PyPI:\n"
+            f"   `twine upload {output_dir}/*.whl`",
+            title="✨ Success!",
+            border_style="green",
+        )
+    )
 
 
 @rich_click.command()
@@ -170,14 +467,15 @@ def build(
         `miri build --output-dir ./pkg` Custom output directory
     """
     try:
-        console: Console = getattr(ctx.obj, "console", None) or Console()
-        verbose: bool = getattr(ctx.obj, "verbose", False)
-        machine: bool = getattr(ctx.obj, "json_output", False)
-        quiet: bool = getattr(ctx.obj, "quiet", False) or machine
+        settings = MIRIContext.of(ctx)
+        console: Console = settings.console
+        verbose: bool = settings.verbose
+        machine: bool = settings.json_output
+        quiet: bool = settings.quiet or machine
 
         # Set default output directory
         if output_dir is None:
-            output_dir = project_path / "dist"
+            output_dir = project_path / ProjectDirectory.DIST
 
         plan = _plan_build(
             project_path=project_path,
@@ -201,19 +499,14 @@ def build(
 
         # Show build configuration
         if not quiet:
-            console.print(
-                Panel(
-                    f"[bold]MIRI Enhanced Build[/bold]\n\n"
-                    f"📁 Project: {project_path}\n"
-                    f"📦 Output: {output_dir}\n"
-                    f"🏷️  MIRI Suffix: {'Yes' if miri_suffix else 'No'}\n"
-                    f"✅ Generate Metadata: {'Yes' if generate_metadata else 'No'}\n"
-                    f"🔍 Validate First: {'Yes' if validate_first else 'No'}\n"
-                    f"🚀 Build Type: "
-                    f"{'Wheel Only' if wheel_only else 'Wheel + Source'}",
-                    title="🏗️ Build Configuration",
-                    border_style="blue",
-                )
+            _report_build_configuration(
+                console,
+                project_path,
+                output_dir,
+                miri_suffix,
+                generate_metadata,
+                validate_first,
+                wheel_only,
             )
 
         with Progress(
@@ -222,128 +515,24 @@ def build(
             console=console,
             disable=quiet,
         ) as progress:
-            # Step 1: Optional validation
             if plan.validate_first:
-                task = progress.add_task("🔍 Validating MIRI compliance...", total=None)
-                validator = MiriValidator()
-                result = validator.validate_project(project_path)
+                _run_validation(project_path, progress, console)
 
-                if not result.is_compliant:
-                    progress.stop()
-                    console.print("[red]❌ Validation failed. Build aborted.[/red]")
-
-                    # Show validation errors in a table
-                    table = Table(title="❌ Validation Errors", show_header=True)
-                    table.add_column("Error", style="red")
-                    for error in result.errors[:5]:  # Show first 5 errors
-                        table.add_row(error)
-                    if len(result.errors) > 5:
-                        table.add_row(f"... and {len(result.errors) - 5} more errors")
-
-                    console.print(table)
-                    console.print(
-                        "\n💡 [yellow]Fix validation errors and try again[/yellow]"
-                    )
-                    sys.exit(1)
-
-                progress.update(task, description="✅ Validation passed")
-
-            # Step 2: Generate MIRI metadata. Always force: build-time
-            # metadata must carry build-time generated_at stamps, or the
-            # built wheel fails MIRI-PY-011 (build-time freshness).
             if plan.generate_metadata:
-                task = progress.add_task("📋 Generating MIRI metadata...", total=None)
-                try:
-                    generator = MetadataGenerator(project_path, force=True)
-                    generator.generate_all_metadata()
-                    progress.update(task, description="✅ MIRI metadata generated")
-                except Exception as e:
-                    progress.stop()
-                    console.print(f"[red]❌ Metadata generation failed: {e}[/red]")
-                    if verbose:
-                        console.print_exception()
-                    sys.exit(1)
+                _generate_metadata(project_path, progress, console, verbose)
 
-            # Step 3: Build the package
-            task = progress.add_task("🏗️ Building package...", total=None)
-
-            # Ensure output directory exists
-            output_dir.mkdir(parents=True, exist_ok=True)
-
-            # The command the plan named, verbatim: a dry run that
-            # reported one invocation and a real run that made another
-            # would be the divergence MIRI-CLI-039 rejects.
-            build_result = subprocess.run(
-                plan.build_command, cwd=project_path, capture_output=True, text=True
+            _run_build_command(
+                plan, project_path, output_dir, progress, console, machine
             )
 
-            if build_result.returncode != 0:
-                progress.stop()
-                if machine:
-                    emit_error(
-                        ErrorCode.BUILD_FAILED,
-                        f"build exited {build_result.returncode}",
-                        command="build",
-                    )
-                console.print("[red]❌ Build failed[/red]")
-                console.print(build_result.stderr)
-                sys.exit(1)
+            built_wheels = _wheels_this_run_built(plan, output_dir)
+            _enhance_dist_info(built_wheels, progress, console, verbose)
 
-            progress.update(task, description="✅ Package built")
-
-            # Step 3b: Inject Miri dist-info metadata (AGENT_EXAMPLES.json).
-            # Only into wheels THIS run produced. Globbing the output
-            # directory would rewrite artifacts from earlier builds that
-            # this invocation was never asked to touch.
-            built_wheels = [
-                wheel
-                for wheel in output_dir.glob("*.whl")
-                if str(wheel) not in set(plan.existing_artifacts)
-            ]
-            task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
-            try:
-                from ..core.wheel_enhancer import enhance_wheel
-
-                for wheel_path in built_wheels:
-                    enhance_wheel(wheel_path)
-                progress.update(task, description="✅ Dist-info enhanced")
-            except Exception as e:
-                progress.update(task, description="⚠️ Dist-info enhancement skipped")
-                if verbose:
-                    console.print(f"[yellow]Enhancement warning: {e}[/yellow]")
-
-            # Step 4: Rename wheel with MIRI suffix if requested
-            miri_wheels = []
-
-            if plan.miri_suffix and built_wheels:
-                task = progress.add_task("🏷️ Adding MIRI suffix...", total=None)
-
-                for wheel_path in built_wheels:
-                    if "-miri-" not in wheel_path.name:  # Don't double-suffix
-                        # Parse wheel name: package-version-python-abi-platform.whl
-                        name_parts = wheel_path.stem.split("-")
-                        if len(name_parts) >= 5:
-                            package = name_parts[0]
-                            version = name_parts[1]
-                            python_tag = name_parts[2]
-                            abi_tag = name_parts[3]
-                            platform_tag = "-".join(name_parts[4:])
-
-                            # Create MIRI-enhanced name
-                            miri_name = (
-                                f"{package}-{version}-miri-{python_tag}-"
-                                f"{abi_tag}-{platform_tag}.whl"
-                            )
-                            miri_path = output_dir / miri_name
-
-                            # Copy (don't move) to preserve original
-                            shutil.copy2(wheel_path, miri_path)
-                            miri_wheels.append(miri_path)
-
-                            if verbose:
-                                console.print(f"   🔄 {wheel_path.name} → {miri_name}")
-
-                progress.update(task, description="✅ MIRI wheels created")
+            miri_wheels = (
+                _add_miri_suffix(built_wheels, output_dir, progress, console, verbose)
+                if plan.miri_suffix and built_wheels
+                else []
+            )
 
             progress.stop()
 
@@ -361,43 +550,7 @@ def build(
             return
 
         if not quiet:
-            result_table = Table(title="🎉 Build Results", show_header=True)
-            result_table.add_column("File", style="cyan")
-            result_table.add_column("Type", style="green")
-            result_table.add_column("Size", style="yellow")
-
-            all_built_files = list(output_dir.glob("*"))
-            for file_path in sorted(all_built_files):
-                if file_path.is_file():
-                    size_mb = file_path.stat().st_size / (1024 * 1024)
-                    file_type = (
-                        "MIRI Wheel"
-                        if "-miri-" in file_path.name and file_path.suffix == ".whl"
-                        else "Standard Wheel"
-                        if file_path.suffix == ".whl"
-                        else "Source Distribution"
-                        if file_path.suffix == ".gz"
-                        else "Other"
-                    )
-
-                    result_table.add_row(file_path.name, file_type, f"{size_mb:.2f} MB")
-
-            console.print(result_table)
-
-            # Show next steps
-            console.print(
-                Panel(
-                    "🎯 **Next Steps:**\n\n"
-                    "1. Score your MIRI-enhanced wheel:\n"
-                    f"   `miri score {output_dir}/*.whl`\n\n"
-                    "2. Install and validate:\n"
-                    f"   `pip install {output_dir}/*.whl`\n\n"
-                    "3. Publish to PyPI:\n"
-                    f"   `twine upload {output_dir}/*.whl`",
-                    title="✨ Success!",
-                    border_style="green",
-                )
-            )
+            _report_build_result(console, plan, built_wheels, miri_wheels, output_dir)
 
         # Return success
         sys.exit(0)
@@ -406,7 +559,7 @@ def build(
         console.print("\n[yellow]⏹️ Build cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        if ctx.obj is not None and ctx.obj.verbose:
+        if MIRIContext.of(ctx).verbose:
             console.print_exception()
         else:
             console.print(f"[red]❌ Build error: {e}[/red]")

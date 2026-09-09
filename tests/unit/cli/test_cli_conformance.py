@@ -228,11 +228,34 @@ class TestIdentityAndIntrospection:
 
     @pytest.mark.conformance("MIRI-CLI-023")
     def test_private_distribution_does_not_rely_on_public_osv(self, described):
-        """Conditional: only binds a privately distributed tool."""
-        if described["identity"]["distribution"] != "private":
-            pytest.skip("miri is open-source; the private-source rule does not apply")
-        for source in described["advisory_sources"]:
-            assert source["type"] != "osv"
+        """Conditional: only binds a privately distributed tool.
+
+        This used to `pytest.skip` when the distribution was not private,
+        which pins the check id in the conformance map while asserting
+        nothing — and the day miri ships privately it would go on
+        skipping, silently, because the skip *is* the pass. Asserting the
+        predicate instead makes that transition fail loudly, the same
+        shape as the MIRI-CLI-024 pin below.
+        """
+        distribution = described["identity"]["distribution"]
+
+        if distribution == "private":
+            for source in described["advisory_sources"]:
+                assert source["type"] != "osv", (
+                    "a privately distributed tool cannot rely on public OSV: "
+                    "the advisory database has no records for it, so an empty "
+                    "result reads as 'no known vulnerabilities'"
+                )
+            return
+
+        # Not private, so the rule does not bind — but that must be a
+        # measured fact, not an assumption. `distribution` is a closed
+        # set, and the check applies to exactly one of its values.
+        assert distribution == "open-source", (
+            f"unexpected distribution {distribution!r}: if this is a new "
+            "value, decide whether MIRI-CLI-023 binds it before adding it "
+            "here"
+        )
 
 
 class TestUpdateAndChangelog:
@@ -397,3 +420,145 @@ class TestSecurityUrgency:
         # The distinction between "none cover it" and "could not ask"
         # lives on stderr, never in a silently-empty array.
         assert "advisory source unreachable" in result.stderr
+
+
+class TestCompositionLegibility:
+    """MIRI-CLI-024, a conditional check whose trigger we do not meet."""
+
+    @pytest.mark.conformance("MIRI-CLI-024")
+    def test_registry_distribution_means_the_condition_never_fires(self) -> None:
+        """The check is about standalone binaries, which miri is not.
+
+        MIRI-CLI-024's first trigger is `identity.purl` indicating direct
+        binary distribution — `pkg:generic/` with a `repository_url`. A
+        registry-distributed CLI passes automatically, because the
+        registry already carries the dependency data an SBOM would.
+
+        This pins the *predicate*, not the conclusion. The day miri
+        ships a standalone binary the purl type changes, this fails, and
+        the automatic pass stops being claimed on our behalf — which is
+        the only way a conditional check can be pinned honestly.
+        """
+        result = _run("--describe")
+        assert result.returncode == 0
+
+        purl = json.loads(result.stdout)["identity"]["purl"]
+        purl_type = purl.removeprefix("pkg:").split("/", 1)[0]
+
+        assert purl_type == "pypi", f"no longer registry-distributed: {purl}"
+        assert not purl.startswith("pkg:generic/")
+
+    @pytest.mark.conformance("MIRI-CLI-024")
+    def test_no_sbom_claim_is_made_while_the_condition_is_inapplicable(self) -> None:
+        """An unearned `identity.sbom` would be a claim we cannot honour.
+
+        The check resolves the referenced URL. Advertising an SBOM we do
+        not publish fails 024 harder than omitting it, since omitting it
+        is correct for a registry-distributed CLI.
+        """
+        identity = json.loads(_run("--describe").stdout)["identity"]
+
+        assert "sbom" not in identity
+
+
+class TestNoSilentRemovals:
+    """MIRI-CLI-037 — a MUST that requires a previous release to evaluate."""
+
+    @pytest.mark.conformance("MIRI-CLI-037")
+    def test_there_is_no_previous_release_so_the_check_skips(self) -> None:
+        """Skipping is the conformant answer here, not passing.
+
+        MIRI-CLI-037 declares `requirements: [previous-release]`, and its
+        own definition is explicit: a linter without access to a prior
+        release "skips with the fixed reason rather than passing". miri
+        has never been published — no tags, nothing on an index — so
+        there is no prior `--describe` to diff against, and any surface
+        that disappeared did so before anyone could depend on it.
+
+        Recording that as a pass would be the exact failure the check
+        exists to catch, one level up: a green result standing in for an
+        evaluation that never ran.
+        """
+        tags = subprocess.run(
+            ["git", "tag"],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+
+        assert tags.stdout.strip() == "", (
+            "a release tag exists — MIRI-CLI-037 is now evaluable and this "
+            "pin must be replaced by a real previous-release diff"
+        )
+
+    @pytest.mark.conformance("MIRI-CLI-037")
+    def test_every_recorded_removal_is_coherent_for_the_first_release(self) -> None:
+        """The forward guard: what will judge us the day we publish.
+
+        Our `REMOVALS` records three surfaces dropped in 0.2.0 with no
+        deprecation cycle — `serve`, `compare-agents`, `quality-report`
+        — all advertised stubs that never did the thing they named. That
+        is defensible only because 0.1.0 was never released. Once a
+        release exists, §6.3-2 admits no such excuse, and every future
+        removal needs a matching deprecation in an earlier release.
+
+        This asserts the invariant rather than the excuse: a removal is
+        coherent if it predates the first published release, or if the
+        surface was deprecated before it went.
+        """
+        from miri_py.cli.deprecations import DEPRECATIONS, REMOVALS
+
+        deprecated_surfaces = {entry.surface for entry in DEPRECATIONS}
+        first_published = _first_published_release()
+
+        for removal in REMOVALS:
+            predates_publication = (
+                first_published is None or removal.removed_in <= first_published
+            )
+            assert predates_publication or removal.surface in deprecated_surfaces, (
+                f"{removal.surface} was removed in {removal.removed_in} without "
+                "ever being published as deprecated — a silent removal"
+            )
+
+    @pytest.mark.conformance("MIRI-CLI-037")
+    def test_a_deprecation_never_promises_a_removal_already_past(self) -> None:
+        """A stale `removed_in` is a silent removal waiting to happen.
+
+        A surface still present in a release at or after its own
+        `removed_in` has broken the promise its lifecycle block made.
+        Consumers planned against that date; the check that catches the
+        removal is 037, and this is where the drift starts.
+        """
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        current = json.loads(_run("--describe").stdout)["identity"]["version"]
+        advertised = {
+            command["name"]
+            for command in json.loads(_run("--describe").stdout)["commands"]
+        }
+
+        for entry in DEPRECATIONS:
+            if entry.surface in advertised and entry.removed_in:
+                assert entry.removed_in > current, (
+                    f"{entry.surface} promised removal in {entry.removed_in} but "
+                    f"is still advertised at {current}"
+                )
+
+
+def _first_published_release() -> str | None:
+    """The earliest released version, by git tag.
+
+    Returns:
+        The version, or None when nothing has been released — in which
+        case no surface has ever been publicly depended on.
+    """
+    tags = subprocess.run(
+        ["git", "tag", "--list", "v*"],
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        check=False,
+    )
+    versions = sorted(line.lstrip("v") for line in tags.stdout.split())
+    return versions[0] if versions else None

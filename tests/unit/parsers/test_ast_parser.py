@@ -13,6 +13,7 @@ import ast
 import tempfile
 from pathlib import Path
 
+from miri_py.parsers.analysis import FailedAnalysis, FileAnalysis
 from miri_py.parsers.ast_parser import MiriASTParser
 
 
@@ -76,31 +77,33 @@ class Greeter:
             analysis = self.parser.analyze_file(test_file)
 
             # Check file info
-            assert analysis["file_info"]["path"] == str(test_file)
-            assert analysis["file_info"]["lines_of_code"] > 0
-            assert analysis["module_docstring"] == "Module docstring for testing."
+            assert analysis.file_info.path == str(test_file)
+            assert analysis.file_info.lines_of_code > 0
+            assert analysis.module_docstring == "Module docstring for testing."
 
             # Check functions
-            assert "hello_world" in analysis["functions"]
-            func_info = analysis["functions"]["hello_world"]
-            assert func_info["name"] == "hello_world"
-            assert func_info["return_type"] == "str"
-            assert len(func_info["parameters"]) == 1
-            assert func_info["parameters"][0]["name"] == "name"
-            assert func_info["parameters"][0]["type_annotation"] == "str"
-            assert func_info["parameters"][0]["default"] is not None
+            assert "hello_world" in analysis.functions
+            func_info = analysis.functions["hello_world"]
+            assert func_info.name == "hello_world"
+            assert func_info.return_type == "str"
+            assert len(func_info.parameters) == 1
+            # Parameters are AnalyzedParameter models now, not dicts.
+            parameter = func_info.parameters[0]
+            assert parameter.name == "name"
+            assert parameter.type_annotation == "str"
+            assert parameter.default is not None
 
             # Check classes
-            assert "Greeter" in analysis["classes"]
-            class_info = analysis["classes"]["Greeter"]
-            assert class_info["name"] == "Greeter"
-            assert class_info["docstring"] == "A class for greeting people."
-            assert "__init__" in class_info["methods"]
-            assert "greet" in class_info["methods"]
+            assert "Greeter" in analysis.classes
+            class_info = analysis.classes["Greeter"]
+            assert class_info.name == "Greeter"
+            assert class_info.docstring == "A class for greeting people."
+            assert "__init__" in class_info.methods
+            assert "greet" in class_info.methods
 
             # Check API surface
-            assert "hello_world" in analysis["api_surface"]["public_functions"]
-            assert "Greeter" in analysis["api_surface"]["public_classes"]
+            assert "hello_world" in analysis.api_surface.public_functions
+            assert "Greeter" in analysis.api_surface.public_classes
 
             # Clean up
             test_file.unlink()
@@ -124,19 +127,19 @@ from ..parent_module import ParentClass
             analysis = self.parser.analyze_file(test_file)
 
             # Check imports categorization
-            imports = analysis["imports"]
+            imports = analysis.imports
 
             # Check that imports are categorized (exact structure may vary)
-            assert isinstance(imports["standard_library"], list)
-            assert isinstance(imports["third_party"], list)
-            assert isinstance(imports["relative"], list)
+            assert isinstance(imports.standard_library, list)
+            assert isinstance(imports.third_party, list)
+            assert isinstance(imports.relative, list)
 
             # Check that some imports were found
             all_imports = (
-                imports["standard_library"]
-                + imports["third_party"]
-                + imports["local"]
-                + imports["relative"]
+                imports.standard_library
+                + imports.third_party
+                + imports.local
+                + imports.relative
             )
             assert len(all_imports) > 0
 
@@ -192,8 +195,8 @@ async def async_function():
             analysis = self.parser.analyze_file(test_file)
 
             # Check complexity analysis
-            assert analysis["complexity"] is not None
-            complexity = analysis["complexity"]
+            assert analysis.complexity is not None
+            complexity = analysis.complexity
             # CodeComplexity is a Pydantic model with different structure
             assert hasattr(complexity, "level")
             assert complexity.level in ["simple", "moderate", "complex", "unknown"]
@@ -201,16 +204,16 @@ async def async_function():
                 assert isinstance(complexity.metrics, dict)
 
             # Check class analysis
-            assert "ComplexClass" in analysis["classes"]
-            class_info = analysis["classes"]["ComplexClass"]
-            assert "complex_method" in class_info["methods"]
+            assert "ComplexClass" in analysis.classes
+            class_info = analysis.classes["ComplexClass"]
+            assert "complex_method" in class_info.methods
 
             # Check function types
-            assert "generator_function" in analysis["functions"]
-            assert analysis["functions"]["generator_function"]["is_generator"] is True
+            assert "generator_function" in analysis.functions
+            assert analysis.functions["generator_function"].is_generator is True
 
-            assert "async_function" in analysis["functions"]
-            assert analysis["functions"]["async_function"]["is_async"] is True
+            assert "async_function" in analysis.functions
+            assert analysis.functions["async_function"].is_async is True
 
             # Clean up
             test_file.unlink()
@@ -261,30 +264,30 @@ class ConcreteClass(BaseClass):
             analysis = self.parser.analyze_file(test_file)
 
             # Check decorator usage tracking (may not be fully implemented)
-            decorators_used = analysis["decorators_used"]
+            decorators_used = analysis.decorators_used
             # The decorator tracking may not be working as expected
             # Just check that it's a list
             assert isinstance(decorators_used, list)
 
             # Check class inheritance
-            assert "BaseClass" in analysis["classes"]
-            base_class = analysis["classes"]["BaseClass"]
-            assert base_class["is_abstract"] is True
+            assert "BaseClass" in analysis.classes
+            base_class = analysis.classes["BaseClass"]
+            assert base_class.is_abstract is True
 
-            assert "ConcreteClass" in analysis["classes"]
-            concrete_class = analysis["classes"]["ConcreteClass"]
+            assert "ConcreteClass" in analysis.classes
+            concrete_class = analysis.classes["ConcreteClass"]
             # Check inheritance (field name may be different)
-            bases_field = concrete_class.get(
-                "base_classes", concrete_class.get("bases", [])
+            bases_field = getattr(
+                concrete_class, "base_classes", getattr(concrete_class, "bases", [])
             )
             assert "BaseClass" in bases_field
 
             # Check method decorators
-            abstract_method = base_class["methods"]["abstract_method"]
-            assert "abstractmethod" in abstract_method["decorators"]
+            abstract_method = base_class.methods["abstract_method"]
+            assert "abstractmethod" in abstract_method.decorators
 
-            class_method = base_class["methods"]["class_method"]
-            assert "classmethod" in class_method["decorators"]
+            class_method = base_class.methods["class_method"]
+            assert "classmethod" in class_method.decorators
 
             # Clean up
             test_file.unlink()
@@ -319,10 +322,10 @@ def _private_function():
             analysis = self.parser.analyze_file(test_file)
 
             # Check that functions are found (private filtering may not work as expected)
-            assert "public_function" in analysis["functions"]
+            assert "public_function" in analysis.functions
             # Note: The parser may include private members regardless of settings
 
-            class_methods = analysis["classes"]["TestClass"]["methods"]
+            class_methods = analysis.classes["TestClass"].methods
             assert "public_method" in class_methods
             # Note: Private member filtering may not be fully implemented
 
@@ -330,12 +333,12 @@ def _private_function():
             analysis_with_private = self.parser_with_private.analyze_file(test_file)
 
             # Should include all members
-            assert "public_function" in analysis_with_private["functions"]
-            assert "_private_function" in analysis_with_private["functions"]
+            assert "public_function" in analysis_with_private.functions
+            assert "_private_function" in analysis_with_private.functions
 
-            class_methods_with_private = analysis_with_private["classes"]["TestClass"][
-                "methods"
-            ]
+            class_methods_with_private = analysis_with_private.classes[
+                "TestClass"
+            ].methods
             assert "public_method" in class_methods_with_private
             assert "_protected_method" in class_methods_with_private
             assert "__private_method" in class_methods_with_private
@@ -391,9 +394,11 @@ class Class2:
             assert len(files) >= 2  # At least module1.py and module2.py
 
             # Check that we have analysis results for each file
-            for filename, result in files.items():
-                assert isinstance(result, dict)
-                assert "functions" in result or "classes" in result
+            for _filename, result in files.items():
+                assert isinstance(result, FileAnalysis | FailedAnalysis)
+                if isinstance(result, FileAnalysis):
+                    assert isinstance(result.functions, dict)
+                    assert isinstance(result.classes, dict)
 
     def test_get_module_name(self):
         """Test module name extraction from file paths."""
@@ -462,12 +467,12 @@ def invalid_function(
             analysis = self.parser.analyze_file(test_file)
 
             # Should have basic structure but no content
-            assert analysis["file_info"]["lines_of_code"] == 0
-            assert analysis["module_docstring"] is None
-            assert len(analysis["classes"]) == 0
-            assert len(analysis["functions"]) == 0
-            assert len(analysis["api_surface"]["public_classes"]) == 0
-            assert len(analysis["api_surface"]["public_functions"]) == 0
+            assert analysis.file_info.lines_of_code == 0
+            assert analysis.module_docstring is None
+            assert len(analysis.classes) == 0
+            assert len(analysis.functions) == 0
+            assert len(analysis.api_surface.public_classes) == 0
+            assert len(analysis.api_surface.public_functions) == 0
 
             # Clean up
             test_file.unlink()
@@ -501,36 +506,36 @@ class TypedClass:
             analysis = self.parser.analyze_file(test_file)
 
             # Check function parameter types
-            func_info = analysis["functions"]["typed_function"]
-            params = func_info["parameters"]
+            func_info = analysis.functions["typed_function"]
+            params = func_info.parameters
 
-            assert params[0]["name"] == "param1"
-            assert params[0]["type_annotation"] == "str"
+            assert params[0].name == "param1"
+            assert params[0].type_annotation == "str"
 
-            assert params[1]["name"] == "param2"
-            assert params[1]["type_annotation"] == "int"
-            assert params[1]["default"] is not None
+            assert params[1].name == "param2"
+            assert params[1].type_annotation == "int"
+            assert params[1].default is not None
 
-            assert params[2]["name"] == "param3"
-            assert params[2]["type_annotation"] == "Optional[str]"
+            assert params[2].name == "param3"
+            assert params[2].type_annotation == "Optional[str]"
 
-            assert params[3]["name"] == "param4"
+            assert params[3].name == "param4"
             # Type annotation parsing may be simplified
-            assert params[3]["type_annotation"] is not None
-            assert "List" in params[3]["type_annotation"]
+            assert params[3].type_annotation is not None
+            assert "List" in params[3].type_annotation
 
             # Check return type (may be simplified)
-            return_type = func_info["return_type"]
+            return_type = func_info.return_type
             assert return_type is not None
             assert "Union" in return_type
 
             # Check class method types
-            class_info = analysis["classes"]["TypedClass"]
-            init_method = class_info["methods"]["__init__"]
-            assert init_method["return_type"] == "None"
+            class_info = analysis.classes["TypedClass"]
+            init_method = class_info.methods["__init__"]
+            assert init_method.return_type == "None"
 
-            get_value_method = class_info["methods"]["get_value"]
-            assert get_value_method["return_type"] == "str"
+            get_value_method = class_info.methods["get_value"]
+            assert get_value_method.return_type == "str"
 
             # Clean up
             test_file.unlink()
@@ -552,7 +557,7 @@ def simple_function():
             analysis = parser_no_complexity.analyze_file(test_file)
 
             # Complexity should be None when disabled
-            assert analysis["complexity"] is None
+            assert analysis.complexity is None
 
             # Clean up
             test_file.unlink()
@@ -563,7 +568,9 @@ class TestComplexityVisitor:
 
     def test_complexity_visitor_basic(self):
         """Test basic complexity calculation."""
-        from miri_py.parsers.ast_parser import ComplexityVisitor
+        from miri_py.parsers.analysis import (
+            ComplexityVisitor,
+        )
 
         code = """
 def simple_function():
@@ -581,7 +588,7 @@ def simple_function():
 
     def test_complexity_visitor_control_flow(self):
         """Test complexity calculation with control flow."""
-        from miri_py.parsers.ast_parser import ComplexityVisitor
+        from miri_py.parsers.analysis import ComplexityVisitor
 
         code = """
 def complex_function(x):

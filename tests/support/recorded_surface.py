@@ -45,8 +45,10 @@ from miri_py.mcp.envelope import (
     DocumentEnvelope,
     Envelope,
     ErrorEnvelope,
+    GraphEnvelope,
     ListEnvelope,
     PackageRow,
+    PatternsEnvelope,
     Resolution,
     ResolutionEvidence,
     ResolveEnvelope,
@@ -67,17 +69,35 @@ SOURCE_ROOT: Final[Path] = FIXTURE_ROOT / "src"
 # §3.5: the routing view is capped and the cap is declared on the wire.
 MAX_INDEX_ENTRIES: Final[int] = 25
 MAX_LIST_ENTRIES: Final[int] = 100
+# §3.7/§3.8. Restated here rather than imported from the surface under
+# test: §6.2 forbids the reference consumer and the surface sharing code,
+# and a cap is exactly the kind of value where agreeing by construction
+# would hide a disagreement.
+MAX_PATTERN_ENTRIES: Final[int] = 10
+MAX_GRAPH_NODES: Final[int] = 50
+DEFAULT_GRAPH_DEPTH: Final[int] = 1
 
 JSON_SUFFIX: Final[str] = ".json"
 
 
 class RecordedDocument(BaseModel):
-    """What the recording says one document request answers with."""
+    """What the recording says one document request answers with.
+
+    Attributes:
+        body: An authored body, carried inline. The vendored fixture pack
+            supplies real publisher bytes for the packages it covers, but
+            it cannot supply a case it does not contain — and it is owned
+            by `sync_fixtures.py`, which rmtree's it on every run, so a
+            case authored *into* it would not survive. Inline bodies keep
+            authored data in the recording, which is ours. Takes
+            precedence over `body_file`.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     outcome: str = Field(default="absent")
     body_file: str = Field(default="")
+    body: dict[str, Any] | None = Field(default=None)
     error_code: str = Field(default="")
     reason: str = Field(default="")
     why: str = Field(default="")
@@ -105,6 +125,12 @@ class Recording(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     variant: str = Field(default="")
+    # Which vendored metadata pack supplies publisher bytes. Defaults to
+    # the variant's own. An authored variant that only overrides one
+    # document borrows the rest rather than duplicating a package's real
+    # metadata into a recording, where it would drift from the pack on
+    # the next sync.
+    metadata_variant: str = Field(default="")
     package: str = Field(default="")
     distribution_name: str = Field(default="")
     version: str = Field(default="")
@@ -226,7 +252,11 @@ class RecordedSurface:
             package=package,
             purl=self.recording.purl,
             name=name,
-            document=self._body(recorded.body_file or name),
+            document=(
+                recorded.body
+                if recorded.body is not None
+                else self._body(recorded.body_file or name)
+            ),
             purl_mismatch=self.recording.purl_mismatch or None,
         )
 
@@ -320,6 +350,176 @@ class RecordedSurface:
             purl_mismatch=self.recording.purl_mismatch or None,
         )
 
+    # ---- §3.7 -----------------------------------------------------------
+
+    def patterns(
+        self,
+        package: str,
+        category: str | None = None,
+        complexity: str | None = None,
+        query: str | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.7 `patterns`: a filtered projection of the usage patterns.
+
+        Derived from the recording independently of our surface, applying
+        the contract's own rules: exact category/complexity match, a
+        literal substring `query` over id/name/description only, id
+        ordering, and the cap.
+
+        `code` is excluded from `query` deliberately — a hit inside an
+        implementation would surface a pattern whose description never
+        claims the thing the caller asked for.
+
+        Args:
+            package: Top-level import name.
+            category: Exact category filter.
+            complexity: Exact complexity filter.
+            query: Literal substring filter over id, name, description.
+            cursor: A continuation token; this surface is stateless.
+
+        Returns:
+            The patterns envelope, an absence when the package ships no
+            usage-patterns array, or an error.
+        """
+        if cursor:
+            return ErrorEnvelope.from_code(DiscoveryErrorCode.INVALID_CURSOR)
+        document = self.document(package, "usage-patterns.json")
+        if not isinstance(document, DocumentEnvelope):
+            return document
+
+        body = document.document
+        raw = body.get("patterns") if isinstance(body, dict) else None
+        if not isinstance(raw, list):
+            return AbsentEnvelope(
+                package=package,
+                purl=self.recording.purl,
+                name="usage-patterns.json",
+                reason="usage-patterns.json declares no patterns",
+            )
+
+        needle = (query or "").lower()
+        matched: list[Any] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            if category is not None and entry.get("category") != category:
+                continue
+            if complexity is not None and entry.get("complexity") != complexity:
+                continue
+            if needle and not any(
+                needle in str(entry.get(field, "")).lower()
+                for field in ("id", "name", "description")
+            ):
+                continue
+            matched.append(entry)
+
+        matched.sort(key=lambda entry: str(entry.get("id", "")).casefold())
+        truncated = len(matched) > MAX_PATTERN_ENTRIES
+        return PatternsEnvelope(
+            package=package,
+            purl=self.recording.purl,
+            truncated=truncated,
+            cap=MAX_PATTERN_ENTRIES,
+            patterns=matched[:MAX_PATTERN_ENTRIES],
+            purl_mismatch=self.recording.purl_mismatch or None,
+        )
+
+    # ---- §3.8 -----------------------------------------------------------
+
+    def graph(
+        self,
+        package: str,
+        symbol: str,
+        depth: int | None = None,
+        cursor: str | None = None,
+    ) -> Envelope:
+        """§3.8 `graph`: the declared neighbourhood of one symbol.
+
+        Breadth-first from `symbol`, out to `depth` hops, bounded by the
+        node cap — and where the two disagree the cap wins, because the
+        cap bounds the answer while depth only bounds the walk.
+
+        An unknown symbol is a present answer with an empty
+        neighbourhood: the graph declaring no relationships for a name is
+        not the document being absent, and is not evidence the symbol
+        does not exist.
+
+        Args:
+            package: Top-level import name.
+            symbol: The dotted qualified name to walk from.
+            depth: Hops to walk; one by default.
+            cursor: A continuation token; this surface is stateless.
+
+        Returns:
+            The graph envelope, an absence when the package ships no
+            api-graph, or an error.
+        """
+        if cursor:
+            return ErrorEnvelope.from_code(DiscoveryErrorCode.INVALID_CURSOR)
+        document = self.document(package, "api-graph.json")
+        if not isinstance(document, DocumentEnvelope):
+            return document
+
+        body = document.document if isinstance(document.document, dict) else {}
+        nodes = body.get("nodes")
+        edges = body.get("edges")
+        if not isinstance(nodes, dict):
+            return AbsentEnvelope(
+                package=package,
+                purl=self.recording.purl,
+                name="api-graph.json",
+                reason="api-graph.json declares no graph",
+            )
+
+        pairs = [
+            (str(edge.get("from", "")), str(edge.get("to", "")))
+            for edge in (edges if isinstance(edges, list) else [])
+            if isinstance(edge, dict)
+        ]
+        neighbours: dict[str, list[str]] = {}
+        for source, target in pairs:
+            if not source or not target:
+                continue
+            # Undirected: §3.8 asks for a neighbourhood, and what a
+            # symbol relates to includes what relates to it.
+            neighbours.setdefault(source, []).append(target)
+            neighbours.setdefault(target, []).append(source)
+
+        hops = DEFAULT_GRAPH_DEPTH if depth is None else depth
+        reached: dict[str, Any] = {}
+        truncated = False
+        frontier = [symbol] if symbol in nodes else []
+        for _ in range(max(hops, 0) + 1):
+            nxt: list[str] = []
+            for name in frontier:
+                if name in reached or name not in nodes:
+                    continue
+                if len(reached) >= MAX_GRAPH_NODES:
+                    truncated = True
+                    break
+                reached[name] = nodes[name]
+                nxt.extend(sorted(neighbours.get(name, [])))
+            if truncated or not nxt:
+                break
+            frontier = nxt
+
+        return GraphEnvelope(
+            package=package,
+            purl=self.recording.purl,
+            symbol=symbol,
+            truncated=truncated,
+            cap=MAX_GRAPH_NODES,
+            depth=hops,
+            nodes=reached,
+            edges=[
+                {"from": source, "to": target}
+                for source, target in pairs
+                if source in reached and target in reached
+            ],
+            purl_mismatch=self.recording.purl_mismatch or None,
+        )
+
     # ---- §3.6 -----------------------------------------------------------
 
     def resolve(self, package: str, symbol: str) -> Envelope:
@@ -375,7 +575,8 @@ class RecordedSurface:
             *package's* data, which a third-party surface would read from
             the same place, so it is not part of what §6 firewalls.
         """
-        path = METADATA_ROOT / self.recording.variant / filename
+        pack = self.recording.metadata_variant or self.recording.variant
+        path = METADATA_ROOT / pack / filename
         text = path.read_text(encoding="utf-8")
         return json.loads(text) if filename.endswith(JSON_SUFFIX) else text
 

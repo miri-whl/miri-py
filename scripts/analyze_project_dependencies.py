@@ -7,7 +7,7 @@ a comprehensive MIRI compliance report.
 
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 # Add src to path so we can import miri_py
 project_root = Path(__file__).parent.parent
@@ -31,7 +31,7 @@ except ImportError:
     print("Rich not available, using plain text output")
 
 
-def get_project_dependencies() -> List[str]:
+def get_project_dependencies() -> list[str]:
     """Get list of project dependencies from pyproject.toml."""
     try:
         import tomllib
@@ -85,7 +85,7 @@ def get_project_dependencies() -> List[str]:
     return ["click", "rich", "pydantic", "pytest", "black", "isort", "mypy"]
 
 
-def analyze_dependencies(console=None) -> List[LinterReport]:
+def analyze_dependencies(console=None) -> list[LinterReport]:
     """Analyze all project dependencies."""
     dependencies = get_project_dependencies()
     site_packages = project_root / ".venv" / "lib" / "python3.13" / "site-packages"
@@ -141,7 +141,7 @@ def analyze_dependencies(console=None) -> List[LinterReport]:
     return reports
 
 
-def create_summary_stats(reports: List[LinterReport]) -> Dict[str, Any]:
+def create_summary_stats(reports: list[LinterReport]) -> dict[str, Any]:
     """Create summary statistics from reports."""
     if not reports:
         return {}
@@ -181,7 +181,7 @@ def create_summary_stats(reports: List[LinterReport]) -> Dict[str, Any]:
     }
 
 
-def display_results_rich(reports: List[LinterReport], stats: Dict[str, Any]):
+def display_results_rich(reports: list[LinterReport], stats: dict[str, Any]):
     """Display results using Rich formatting."""
     console = Console()
 
@@ -280,7 +280,7 @@ def display_results_rich(reports: List[LinterReport], stats: Dict[str, Any]):
     console.print(improve_table)
 
 
-def display_results_plain(reports: List[LinterReport], stats: Dict[str, Any]):
+def display_results_plain(reports: list[LinterReport], stats: dict[str, Any]):
     """Display results using plain text formatting."""
     print("\n" + "=" * 60)
     print("🧪 MIRI-py Project Dependencies Analysis")
