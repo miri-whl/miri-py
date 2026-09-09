@@ -25,7 +25,8 @@ from typing import IO, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..context import WheelContext, normalize_name
+from ....core.naming import normalize_name
+from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason
 from ..models import CheckDefinition
 from ._shared import (

@@ -6,6 +6,7 @@ from typing import Final
 
 from packaging.version import InvalidVersion, Version
 
+from ....core.naming import normalize_name
 from ..constants import (
     CORE_METADATA_MAJOR_PREFIX,
     HEADER_METADATA_VERSION,
@@ -13,7 +14,7 @@ from ..constants import (
     HEADER_VERSION,
     REQUIRED_DIST_INFO_FILES,
 )
-from ..context import WheelContext, normalize_name
+from ..context import WheelContext
 from ..findings import CheckOutcome
 from ..models import CheckDefinition
 from ._shared import _single_violation

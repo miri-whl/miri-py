@@ -14,12 +14,13 @@ an artifact.
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, datetime
 from importlib import resources
 from typing import Any, Final
 
 import jsonschema
+
+from ..core.naming import normalize_name
 
 MIRI_LIFECYCLE_VERSION: Final[str] = "0.1"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
@@ -37,18 +38,6 @@ UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
 PYPI_JSON_URL_TEMPLATE: Final[str] = "https://pypi.org/pypi/{name}/json"
 
 SUPPORT_STATUS_ACTIVE: Final[str] = "active"
-
-
-def normalize_name(name: str) -> str:
-    """PEP 503 name normalization.
-
-    Args:
-        name: A project or distribution name.
-
-    Returns:
-        The normalized form: runs of ``-_.`` collapsed to ``-``, lowercased.
-    """
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 class LifecycleBuildError(Exception):

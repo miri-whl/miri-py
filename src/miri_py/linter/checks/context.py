@@ -11,7 +11,6 @@ import datetime
 import email
 import email.message
 import json
-import re
 import zipfile
 from functools import cached_property
 from pathlib import Path
@@ -48,18 +47,6 @@ METADATA_SCHEMAS: Final[dict[str, str]] = {
     FILE_API_GRAPH: SCHEMA_API_GRAPH,
     FILE_LIFECYCLE: SCHEMA_LIFECYCLE,
 }
-
-
-def normalize_name(name: str) -> str:
-    """PEP 503 name normalization.
-
-    Args:
-        name: A project or distribution name.
-
-    Returns:
-        The normalized form: runs of ``-_.`` collapsed to ``-``, lowercased.
-    """
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 class WheelContext:

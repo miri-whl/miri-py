@@ -7,19 +7,69 @@ wheel structure. For industry-standard packaging validation, use the ExternalToo
 Uses the rule engine to apply configurable validation rules instead of hardcoded checks.
 """
 
+import logging
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Final
 
 from ...core.models import AppConfig
+from ...core.naming import same_distribution
 from ..constants import APPLIES_TO_WHEEL
+from ..constants.files import METADATA_FILENAME, PKG_INFO_FILENAME
 from ..integrations import ExternalToolResult
 from ..models.results import PackageInfo, StandardWHLResult
 from ..rules.executor import RuleExecutor
 from ..rules.loader import RuleLoader
 from ..rules.registry import RuleRegistry
 from .base import BaseValidator
+
+logger = logging.getLogger(__name__)
+
+# How the layer's score is split. Structure is worth more than content
+# because a wheel that will not install cannot be redeemed by prose.
+STRUCTURE_WEIGHT: Final[float] = 0.6
+CONTENT_POINTS: Final[float] = 40.0
+
+# What each finding costs against the content half. An error costs five
+# times a warning, and three errors exhaust the content score entirely.
+ERROR_PENALTY: Final[float] = 15.0
+WARNING_PENALTY: Final[float] = 3.0
+
+SCORE_FLOOR: Final[float] = 0.0
+SCORE_CEILING: Final[float] = 100.0
+
+# README lengths below which the layer says something. Characters, after
+# stripping.
+README_VERY_SHORT: Final[int] = 100
+README_SHORT: Final[int] = 500
+
+# How long a `pip wheel` build is given before it is abandoned.
+BUILD_TIMEOUT_SECONDS: Final[int] = 60
+
+# Metadata directory suffixes, and what a wheel should not carry.
+DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+EGG_INFO_SUFFIX: Final[str] = ".egg-info"
+
+# A metadata directory is named `<distribution>-<version>.dist-info`.
+VERSION_SEPARATOR: Final[str] = "-"
+
+# The file a metadata directory carries; wheels use the first and
+# eggs the second.
+METADATA_FILENAMES: Final[tuple[str, ...]] = (
+    METADATA_FILENAME,
+    PKG_INFO_FILENAME,
+)
+
+UNWANTED_IN_WHEEL: Final[tuple[str, ...]] = (
+    ".pyc",
+    "__pycache__",
+    ".git",
+    ".svn",
+    ".hg",
+    EGG_INFO_SUFFIX,
+)
 
 
 class StandardWHLValidator(BaseValidator[StandardWHLResult]):
@@ -207,7 +257,7 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
                     ],
                     capture_output=True,
                     text=True,
-                    timeout=60,
+                    timeout=BUILD_TIMEOUT_SECONDS,
                 )
 
                 if result.returncode == 0:
@@ -352,7 +402,19 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
     def _validate_installed_package_metadata(
         self, package_path: Path, package_info: PackageInfo
     ) -> bool:
-        """Validate metadata for an installed package.
+        """Whether an installed package's metadata directory is present.
+
+        This was nested seven levels deep and compared names with
+        `name.replace("-", "_").lower()`, which is not PEP 503: it maps
+        to underscore rather than hyphen and leaves dots alone. A dotted
+        distribution such as `zope.interface` installs as
+        `zope_interface-x.y.dist-info`, so the comparison never matched
+        and the layer reported metadata missing for a package whose
+        metadata was sitting right there. `same_distribution` is the
+        rule the rest of this codebase uses.
+
+        It also guarded on `len(parts) >= 1` after a `split`, which
+        cannot be false.
 
         Args:
             package_path: Path to installed package
@@ -361,49 +423,34 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
         Returns:
             True if metadata is found and valid
         """
+        parent = package_path.parent
+        if not parent.exists():
+            return False
+
         try:
-            # Look for .dist-info or .egg-info in parent directory
-            if package_path.parent.exists():
-                for item in package_path.parent.iterdir():
-                    if item.is_dir() and (
-                        item.name.endswith(".dist-info")
-                        or item.name.endswith(".egg-info")
-                    ):
-                        # Check if this metadata belongs to our package
-                        dist_name = item.name
-                        if item.name.endswith(".dist-info"):
-                            dist_name = dist_name[:-10]  # Remove .dist-info
-                        elif item.name.endswith(".egg-info"):
-                            dist_name = dist_name[:-9]  # Remove .egg-info
-
-                        # Parse name from dist-info
-                        parts = dist_name.split("-")
-                        if len(parts) >= 1:
-                            candidate_name = parts[0]
-
-                            # Check if name matches (accounting for normalization)
-                            normalized_package = package_info.name.replace(
-                                "-", "_"
-                            ).lower()
-                            normalized_candidate = candidate_name.replace(
-                                "-", "_"
-                            ).lower()
-
-                            if normalized_package == normalized_candidate:
-                                # Found matching metadata directory
-                                metadata_file = item / "METADATA"
-                                if metadata_file.exists():
-                                    return True
-                                # For egg-info, check PKG-INFO
-                                pkg_info_file = item / "PKG-INFO"
-                                if pkg_info_file.exists():
-                                    return True
-
+            candidates = sorted(parent.iterdir())
+        except OSError as error:
+            self.logger.warning(f"Error validating installed package metadata: {error}")
             return False
 
-        except Exception as e:
-            self.logger.warning(f"Error validating installed package metadata: {e}")
-            return False
+        for item in candidates:
+            if not item.is_dir():
+                continue
+            if not item.name.endswith((DIST_INFO_SUFFIX, EGG_INFO_SUFFIX)):
+                continue
+
+            distribution = item.name.removesuffix(DIST_INFO_SUFFIX).removesuffix(
+                EGG_INFO_SUFFIX
+            )
+            if not same_distribution(
+                distribution.split(VERSION_SEPARATOR)[0], package_info.name
+            ):
+                continue
+
+            if any((item / name).exists() for name in METADATA_FILENAMES):
+                return True
+
+        return False
 
     def _validate_wheel_structure_from_contents(
         self, wheel_zip: zipfile.ZipFile, file_list: list, result: StandardWHLResult
@@ -631,27 +678,22 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
                 readme_content = wheel_zip.read(readme_files[0]).decode(
                     "utf-8", errors="ignore"
                 )
-                if len(readme_content.strip()) < 100:
+                readme_length = len(readme_content.strip())
+                if readme_length < README_VERY_SHORT:
                     result.add_warning(
-                        "README file is very short (less than 100 characters)"
+                        f"README file is very short (less than "
+                        f"{README_VERY_SHORT} characters)"
                     )
-                elif len(readme_content.strip()) < 500:
+                elif readme_length < README_SHORT:
                     result.add_warning(
-                        "README file is quite short (less than 500 characters)"
+                        f"README file is quite short (less than "
+                        f"{README_SHORT} characters)"
                     )
             except Exception:
                 result.add_warning("Unable to read README file content")
 
         # Check for suspicious files
-        suspicious_patterns = [
-            ".pyc",
-            "__pycache__",
-            ".git",
-            ".svn",
-            ".hg",
-            "*.egg-info",
-        ]
-        for pattern in suspicious_patterns:
+        for pattern in UNWANTED_IN_WHEEL:
             if any(pattern in f for f in file_list):
                 result.add_warning(
                     f"Wheel contains potentially unwanted files: {pattern}"
@@ -691,20 +733,17 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
 
         passed_core_checks = sum(core_checks)
         base_percentage = self._calculate_score(passed_core_checks, len(core_checks))
-        base_score = base_percentage * 0.6  # 60% weight
+        base_score = base_percentage * STRUCTURE_WEIGHT
 
-        # Content validation adds up to 40 points
-        content_score = 40.0
+        content_score = CONTENT_POINTS
 
-        # Apply error penalties (each error costs 15 points)
-        error_penalty = len(result.errors) * 15
-        content_score = max(0.0, content_score - error_penalty)
+        error_penalty = len(result.errors) * ERROR_PENALTY
+        content_score = max(SCORE_FLOOR, content_score - error_penalty)
 
-        # Apply warning penalties (each warning costs 3 points)
-        warning_penalty = len(result.warnings) * 3
-        content_score = max(0.0, content_score - warning_penalty)
+        warning_penalty = len(result.warnings) * WARNING_PENALTY
+        content_score = max(SCORE_FLOOR, content_score - warning_penalty)
 
         # Final score is combination of structure + content
         final_score = base_score + content_score
 
-        return min(100.0, max(0.0, final_score))
+        return min(SCORE_CEILING, max(SCORE_FLOOR, final_score))

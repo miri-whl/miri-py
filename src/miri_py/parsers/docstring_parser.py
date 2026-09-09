@@ -12,46 +12,143 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 
 import ast
 import re
+from collections.abc import Callable
 from enum import Enum
 from typing import Final
 
+from ..constants.metadata import COMPLEXITY_MODERATE, COMPLEXITY_SIMPLE
 from ..core.types import CodeSection, ExampleMetadata
 from .docstring_models import (
     DEFAULT_CODE_LANGUAGE,
+    SECTION_HEADER_SUFFIX,
+    SECTION_HEADERS,
+    SECTION_HEADINGS,
     CodeBlock,
     CodeBlockKind,
+    DocstringSection,
     DocstringStyle,
     DocstringValidation,
     ExceptionDoc,
     ParameterDoc,
     ParsedDocstring,
     ReturnDoc,
+    section_text,
 )
 
-# The section headings a Google-style docstring can open. A fixed
-# vocabulary, so it is built once rather than rebuilt on every call,
-# and frozen so a reader knows nothing adds to it at runtime.
-SECTION_HEADERS: Final[frozenset[str]] = frozenset(
-    {
-        "args:",
-        "arguments:",
-        "parameters:",
-        "param:",
-        "params:",
-        "returns:",
-        "return:",
-        "yields:",
-        "yield:",
-        "raises:",
-        "raise:",
-        "note:",
-        "notes:",
-        "example:",
-        "examples:",
-        "see also:",
-        "references:",
-    }
-)
+# A doctest line opens with a prompt and continues with a continuation
+# marker; the source follows one space later. Stripping the prompt was
+# written as `line.strip()[4:]`, which hardcodes the width of ">>> " in
+# a slice that says nothing about what it removes.
+DOCTEST_PROMPT: Final[str] = ">>>"
+DOCTEST_CONTINUATION: Final[str] = "..."
+PROMPT_SEPARATOR: Final[str] = " "
+
+# How a parameter's type or description says it is optional.
+OPTIONAL_MARKER: Final[str] = "optional"
+DEFAULT_MARKER: Final[str] = "default"
+
+# What separates a name, or an exception, from its description.
+DESCRIPTION_SEPARATOR: Final[str] = ":"
+
+# Up to this many parameters, an example counts as simple.
+SIMPLE_PARAMETER_LIMIT: Final[int] = 3
+
+# A Sphinx directive line opens with this.
+SPHINX_DIRECTIVE_PREFIX: Final[str] = ":"
+
+# A parameter description continues on a line indented past its name.
+CONTINUATION_INDENT: Final[str] = "    "
+
+# A parameter entry opens with a name, then a parenthesised type or a
+# colon; the second form is a name and colon with no indentation.
+_PARAMETER_ENTRY: Final[re.Pattern[str]] = re.compile(r"^\s*\w+\s*[(:)]")
+_PARAMETER_NAME: Final[re.Pattern[str]] = re.compile(r"^\s*\w+\s*:")
+
+
+def _opens_a_parameter(line: str) -> bool:
+    """Whether a line names a parameter or continues the one above.
+
+    Args:
+        line: One line of a parameters section.
+
+    Returns:
+        True when the line starts a new entry.
+    """
+    if DESCRIPTION_SEPARATOR not in line:
+        return False
+    if _PARAMETER_ENTRY.match(line):
+        return True
+    if line.startswith(CONTINUATION_INDENT):
+        return False
+    return bool(_PARAMETER_NAME.match(line))
+
+
+UNTITLED: Final[str] = "Untitled"
+USE_CASE_DOCUMENTATION: Final[str] = "documentation"
+
+
+def _doctest_block(lines: list[str]) -> CodeBlock:
+    """One doctest, as a code block.
+
+    Args:
+        lines: Its lines, prompts included, in order.
+
+    Returns:
+        The block.
+    """
+    return CodeBlock(
+        code="\n".join(lines),
+        type=CodeBlockKind.DOCTEST,
+        executable=True,
+    )
+
+
+def _without_prompt(line: str) -> str:
+    """One doctest line with its prompt removed.
+
+    Args:
+        line: The line as written, prompt included.
+
+    Returns:
+        The Python source after the prompt, keeping the indentation a
+        continuation line carries.
+    """
+    stripped = line.strip()
+    if stripped.startswith(DOCTEST_PROMPT):
+        return stripped.removeprefix(DOCTEST_PROMPT).removeprefix(PROMPT_SEPARATOR)
+    return stripped.removeprefix(DOCTEST_CONTINUATION).removeprefix(PROMPT_SEPARATOR)
+
+
+def _doctest_source(code: str) -> str:
+    """The Python a doctest runs, without its prompts or its output.
+
+    Args:
+        code: The doctest block, prompts and expected output included.
+
+    Returns:
+        The source, or "" when the block carries no prompted lines.
+    """
+    return "\n".join(
+        _without_prompt(line)
+        for line in code.split("\n")
+        if line.strip().startswith((DOCTEST_PROMPT, DOCTEST_CONTINUATION))
+    )
+
+
+def _syntax_error_in(source: str) -> str:
+    """Whether a fragment parses, and why not when it does not.
+
+    Args:
+        source: Python source.
+
+    Returns:
+        The parse error, or "" when it parses.
+    """
+    try:
+        ast.parse(source)
+    except SyntaxError as error:
+        return str(error)
+    return ""
 
 
 class DocstringFormat(Enum):
@@ -62,23 +159,6 @@ class DocstringFormat(Enum):
     SPHINX = "sphinx"
     EPYTEXT = "epytext"
     AUTO = "auto"  # Auto-detect format
-
-
-class DocstringSection(Enum):
-    """Docstring section types."""
-
-    SUMMARY = "summary"
-    DESCRIPTION = "description"
-    PARAMETERS = "parameters"
-    RETURNS = "returns"
-    YIELDS = "yields"
-    RAISES = "raises"
-    EXAMPLES = "examples"
-    NOTES = "notes"
-    REFERENCES = "references"
-    SEE_ALSO = "see_also"
-    ATTRIBUTES = "attributes"
-    METHODS = "methods"
 
 
 # `ParameterInfo`, `ReturnInfo` and `ExceptionInfo` were hand-rolled
@@ -130,14 +210,18 @@ class DocstringParser:
             r":param\s+(\w+)\s+(\w+):\s*(.+)", re.MULTILINE
         )
         self.sphinx_type_pattern = re.compile(r":type\s+(\w+):\s*(.+)", re.MULTILINE)
-        self.sphinx_return_pattern = re.compile(r":returns?:\s*(.+)", re.MULTILINE)
-        self.sphinx_rtype_pattern = re.compile(r":rtype:\s*(.+)", re.MULTILINE)
+        self.sphinx_return_pattern = re.compile(
+            r":returns?:\s*(?P<description>.+)", re.MULTILINE
+        )
+        self.sphinx_rtype_pattern = re.compile(r":rtype:\s*(?P<type>.+)", re.MULTILINE)
         self.sphinx_raises_pattern = re.compile(
             r":raises\s+(\w+):\s*(.+)", re.MULTILINE
         )
 
         # Code block patterns
-        self.code_block_pattern = re.compile(r"```(\w+)?\n(.*?)```", re.DOTALL)
+        self.code_block_pattern = re.compile(
+            r"```(?P<language>\w+)?\n(?P<code>.*?)```", re.DOTALL
+        )
         self.doctest_pattern = re.compile(r">>>\s+(.+?)(?=\n(?!\s*\.{3})|$)", re.DOTALL)
 
     def parse_docstring(
@@ -168,24 +252,20 @@ class DocstringParser:
         if not docstring or not docstring.strip():
             return self._empty_result()
 
-        # Clean and normalize docstring
         cleaned_docstring = self._clean_docstring(docstring)
 
-        # Detect format
-        detected_format = format_hint or self._detect_format(cleaned_docstring)
+        # AUTO means detect. It was truthy, so `format_hint or detect()`
+        # took it as an answer rather than a request, skipped detection,
+        # fell through to basic parsing and then raised ValueError
+        # converting "auto" to a DocstringStyle.
+        requested = format_hint or DocstringFormat.AUTO
+        detected_format = (
+            self._detect_format(cleaned_docstring)
+            if requested is DocstringFormat.AUTO
+            else requested
+        )
 
-        # Parse based on detected format
-        if detected_format == DocstringFormat.GOOGLE:
-            result = self._parse_google_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.NUMPY:
-            result = self._parse_numpy_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.SPHINX:
-            result = self._parse_sphinx_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.EPYTEXT:
-            result = self._parse_epytext_style(cleaned_docstring)
-        else:
-            # Fallback to basic parsing
-            result = self._parse_basic_style(cleaned_docstring)
+        result = self._parser_for(detected_format)(cleaned_docstring)
 
         # Add metadata
         result.format = DocstringStyle(detected_format.value)
@@ -197,6 +277,24 @@ class DocstringParser:
         result.validation = self._validate_examples(result.code_blocks, result.doctests)
 
         return result
+
+    def _parser_for(self, style: DocstringFormat) -> Callable[[str], ParsedDocstring]:
+        """The parser for one format.
+
+        Args:
+            style: The format to parse as.
+
+        Returns:
+            Its parse method, or basic parsing when the format has no
+            dedicated parser.
+        """
+        parsers: dict[DocstringFormat, Callable[[str], ParsedDocstring]] = {
+            DocstringFormat.GOOGLE: self._parse_google_style,
+            DocstringFormat.NUMPY: self._parse_numpy_style,
+            DocstringFormat.SPHINX: self._parse_sphinx_style,
+            DocstringFormat.EPYTEXT: self._parse_epytext_style,
+        }
+        return parsers.get(style, self._parse_basic_style)
 
     def _empty_result(self) -> ParsedDocstring:
         """A docstring that declared nothing.
@@ -249,35 +347,19 @@ class DocstringParser:
             return DocstringFormat.NUMPY
 
         # Check for Google style (section headers with colons)
-        google_sections = [
-            "Args:",
-            "Arguments:",
-            "Parameters:",
-            "Returns:",
-            "Return:",
-            "Yields:",
-            "Yield:",
-            "Raises:",
-            "Note:",
-            "Notes:",
-            "Example:",
-            "Examples:",
-        ]
-        for section in google_sections:
-            if section in docstring:
-                return DocstringFormat.GOOGLE
+        if any(heading in docstring for heading in SECTION_HEADINGS):
+            return DocstringFormat.GOOGLE
 
         # Check for Epytext style
         if re.search(r"@\w+:", docstring):
             return DocstringFormat.EPYTEXT
 
-        # Default to Google style for structured content, basic otherwise
-        if ":" in docstring and any(
-            word in docstring.lower() for word in ["args", "returns", "raises"]
-        ):
-            return DocstringFormat.GOOGLE
-
-        return DocstringFormat.GOOGLE  # Default fallback
+        # Google is the fallback. The check that stood here asked whether
+        # the text mentioned "args", "returns" or "raises" and returned
+        # GOOGLE — above a line that returns GOOGLE regardless, so it
+        # decided nothing and the BASIC case it was written for was
+        # already unreachable.
+        return DocstringFormat.GOOGLE
 
     def _parse_google_style(self, docstring: str) -> ParsedDocstring:
         """Parse Google style docstring."""
@@ -306,41 +388,28 @@ class DocstringParser:
         # Parse sections
         sections = self._parse_google_sections(lines[desc_start:])
 
-        # Extract description (content before first section)
-        if "description" in sections:
-            result.description = sections["description"]
+        result.description = section_text(sections, DocstringSection.DESCRIPTION)
+        result.notes = section_text(sections, DocstringSection.NOTES)
 
-        # Parse parameters
-        if "args" in sections or "arguments" in sections or "parameters" in sections:
-            params_text = (
-                sections.get("args")
-                or sections.get("arguments")
-                or sections.get("parameters", "")
-            )
+        params_text = section_text(sections, DocstringSection.ARGS)
+        if params_text:
             result.parameters = self._parse_google_parameters(params_text)
 
-        # Parse returns
-        if "returns" in sections or "return" in sections:
-            returns_text = sections.get("returns") or sections.get("return", "")
+        returns_text = section_text(sections, DocstringSection.RETURNS)
+        if returns_text:
             result.returns = self._parse_google_returns(returns_text)
 
-        # Parse yields
-        if "yields" in sections or "yield" in sections:
-            yields_text = sections.get("yields") or sections.get("yield", "")
+        yields_text = section_text(sections, DocstringSection.YIELDS)
+        if yields_text:
             result.yields = self._parse_google_returns(yields_text)
 
-        # Parse raises
-        if "raises" in sections:
-            result.raises = self._parse_google_raises(sections["raises"])
+        raises_text = section_text(sections, DocstringSection.RAISES)
+        if raises_text:
+            result.raises = self._parse_google_raises(raises_text)
 
-        # Parse examples
-        if "examples" in sections or "example" in sections:
-            examples_text = sections.get("examples") or sections.get("example", "")
+        examples_text = section_text(sections, DocstringSection.EXAMPLES)
+        if examples_text:
             result.examples = self._parse_examples_section(examples_text)
-
-        # Parse notes
-        if "note" in sections or "notes" in sections:
-            result.notes = sections.get("note") or sections.get("notes", "")
 
         return result
 
@@ -354,13 +423,15 @@ class DocstringParser:
             line_lower = line.strip().lower()
 
             # Check if this line is a section header
-            if line_lower in SECTION_HEADERS and line.strip().endswith(":"):
+            if line_lower in SECTION_HEADERS and line_lower.endswith(
+                SECTION_HEADER_SUFFIX
+            ):
                 # Save previous section
                 if current_content:
                     sections[current_section] = "\n".join(current_content).strip()
 
                 # Start new section
-                current_section = line_lower.rstrip(":")
+                current_section = line_lower.removesuffix(SECTION_HEADER_SUFFIX)
                 current_content = []
             else:
                 current_content.append(line)
@@ -381,21 +452,16 @@ class DocstringParser:
         current_param: list[str] = []
 
         for line in params_text.split("\n"):
-            stripped = line.strip()
-            if stripped:
-                # Check if this starts a new parameter (starts with word followed by colon or parentheses)
-                if (re.match(r"^\s*\w+\s*[\(:)]", line) and ":" in line) or (
-                    not line.startswith("    ")
-                    and ":" in line
-                    and re.match(r"^\s*\w+\s*:", line)
-                ):
-                    if current_param:
-                        param_lines.append("\n".join(current_param))
-                    current_param = [line]
-                else:
-                    current_param.append(line)
-            elif current_param:
+            if not line.strip() and not current_param:
+                continue
+
+            if not line.strip() or not _opens_a_parameter(line):
                 current_param.append(line)
+                continue
+
+            if current_param:
+                param_lines.append("\n".join(current_param))
+            current_param = [line]
 
         if current_param:
             param_lines.append("\n".join(current_param))
@@ -420,8 +486,8 @@ class DocstringParser:
                 name=name.strip(),
                 type_hint=type_hint.strip(),
                 description=description.strip(),
-                optional="optional" in type_hint.lower()
-                or "default" in description.lower(),
+                optional=OPTIONAL_MARKER in type_hint.lower()
+                or DEFAULT_MARKER in description.lower(),
             )
 
         # Try pattern: name: description
@@ -485,19 +551,19 @@ class DocstringParser:
         summary_lines: list[str] = []
         desc_lines = []
 
-        in_description = True
+        # The `in_description` flag that guarded this loop was only ever
+        # cleared on the line before `break`, so it was true at every
+        # point it was read.
         for line in lines:
-            if line.strip() and not line.startswith(":"):
-                if in_description:
-                    if not summary_lines:
-                        summary_lines.append(line.strip())
-                    else:
-                        desc_lines.append(line.strip())
-            elif line.startswith(":"):
-                in_description = False
+            if line.startswith(SPHINX_DIRECTIVE_PREFIX):
                 break
-            else:
+            if not line.strip():
                 desc_lines.append(line)
+                continue
+            if not summary_lines:
+                summary_lines.append(line.strip())
+                continue
+            desc_lines.append(line.strip())
 
         result.summary = " ".join(summary_lines)
         result.description = "\n".join(desc_lines).strip()
@@ -538,8 +604,8 @@ class DocstringParser:
 
         if return_match:
             return ReturnInfo(
-                type_hint=rtype_match.group(1) if rtype_match else None,
-                description=return_match.group(1).strip(),
+                type_hint=rtype_match.group("type") if rtype_match else None,
+                description=return_match.group("description").strip(),
             )
 
         return None
@@ -589,7 +655,7 @@ class DocstringParser:
                         title=f"Example {i + 1}",
                         code=block.strip(),
                         language=DEFAULT_CODE_LANGUAGE,
-                        executable=">>>" in block,
+                        executable=DOCTEST_PROMPT in block,
                         type=CodeBlockKind.EXAMPLE,
                     )
                 )
@@ -602,109 +668,104 @@ class DocstringParser:
 
         # Find markdown-style code blocks
         for match in self.code_block_pattern.finditer(docstring):
-            language = match.group(1) or "python"
-            code = match.group(2).strip()
+            language = match.group("language") or DEFAULT_CODE_LANGUAGE
+            code = match.group("code").strip()
 
             code_blocks.append(
                 CodeBlock(
                     language=language,
                     code=code,
                     type=CodeBlockKind.CODE_BLOCK,
-                    executable=language.lower() == "python",
+                    executable=language.lower() == DEFAULT_CODE_LANGUAGE,
                 )
             )
 
         return code_blocks
 
     def _extract_doctests(self, docstring: str) -> list[CodeBlock]:
-        """Extract doctest examples from docstring."""
-        doctests = []
+        """Every doctest a docstring carries.
 
-        # Find doctest patterns (>>> ...)
-        lines = docstring.split("\n")
-        current_test: list[str] = []
+        A prompt opens a test; continuation and blank lines extend it;
+        the first ordinary line after a prompt is its expected output
+        and closes it. A closed test stays pending until the next
+        prompt or the end of the docstring, so its output is not lost.
+
+        Args:
+            docstring: The raw docstring.
+
+        Returns:
+            The doctests, in order.
+        """
+        doctests: list[CodeBlock] = []
+        current: list[str] = []
         in_test = False
 
-        for line in lines:
+        for line in docstring.split("\n"):
             stripped = line.strip()
-            if stripped.startswith(">>>"):
-                if current_test and not in_test:
-                    # Save previous test
-                    doctests.append(
-                        CodeBlock(
-                            code="\n".join(current_test),
-                            type=CodeBlockKind.DOCTEST,
-                            executable=True,
-                        )
-                    )
-                    current_test = []
 
-                current_test.append(line)
+            if stripped.startswith(DOCTEST_PROMPT):
+                if current and not in_test:
+                    doctests.append(_doctest_block(current))
+                    current = []
+                current.append(line)
                 in_test = True
-            elif stripped.startswith("...") and in_test:
-                current_test.append(line)
-            elif in_test and stripped and not stripped.startswith(">>>"):
-                # This might be expected output
-                current_test.append(line)
-                in_test = False
-            elif not stripped and in_test:
-                current_test.append(line)
-            else:
-                if current_test and in_test:
-                    doctests.append(
-                        CodeBlock(
-                            code="\n".join(current_test),
-                            type=CodeBlockKind.DOCTEST,
-                            executable=True,
-                        )
-                    )
-                    current_test = []
-                in_test = False
+                continue
 
-        # Handle final test
-        if current_test:
-            doctests.append(
-                CodeBlock(
-                    code="\n".join(current_test),
-                    type=CodeBlockKind.DOCTEST,
-                    executable=True,
-                )
-            )
+            if not in_test:
+                # Prose between tests. The branch that stood here also
+                # tried to flush a pending test, which it could never
+                # do: reaching it required `in_test` to be false, and
+                # the flush was guarded on it being true.
+                continue
+
+            if not stripped or stripped.startswith(DOCTEST_CONTINUATION):
+                current.append(line)
+                continue
+
+            current.append(line)
+            in_test = False
+
+        if current:
+            doctests.append(_doctest_block(current))
 
         return doctests
 
     def _validate_examples(
         self, code_blocks: list[CodeBlock], doctests: list[CodeBlock]
     ) -> DocstringValidation:
-        """Validate code examples for syntax correctness."""
+        """Whether the docstring's own examples parse.
+
+        Args:
+            code_blocks: Fenced blocks found in the docstring.
+            doctests: Doctest blocks found in the docstring.
+
+        Returns:
+            The verdict, listing what failed.
+        """
         validation = DocstringValidation()
 
-        # Validate code blocks
-        for i, block in enumerate(code_blocks):
-            if block.executable and block.language == "python":
-                try:
-                    ast.parse(block.code)
-                except SyntaxError as e:
-                    validation.valid = False
-                    validation.errors.append(f"Code block {i + 1}: {e}")
+        for index, block in enumerate(code_blocks, start=1):
+            if not block.executable:
+                continue
+            if block.language != DEFAULT_CODE_LANGUAGE:
+                continue
+            error = _syntax_error_in(block.code)
+            if not error:
+                continue
+            validation.valid = False
+            validation.errors.append(f"Code block {index}: {error}")
 
-        # Validate doctests (simplified - just check if they parse)
-        for i, test in enumerate(doctests):
-            if test.executable:
-                try:
-                    # Extract just the Python code (lines starting with >>> or ...)
-                    code_lines = []
-                    for line in test.code.split("\n"):
-                        if line.strip().startswith(">>>"):
-                            code_lines.append(line.strip()[4:])  # Remove '>>> '
-                        elif line.strip().startswith("..."):
-                            code_lines.append(line.strip()[4:])  # Remove '... '
-
-                    if code_lines:
-                        ast.parse("\n".join(code_lines))
-                except SyntaxError as e:
-                    validation.valid = False
-                    validation.errors.append(f"Doctest {i + 1}: {e}")
+        for index, test in enumerate(doctests, start=1):
+            if not test.executable:
+                continue
+            source = _doctest_source(test.code)
+            if not source:
+                continue
+            error = _syntax_error_in(source)
+            if not error:
+                continue
+            validation.valid = False
+            validation.errors.append(f"Doctest {index}: {error}")
 
         return validation
 
@@ -720,8 +781,8 @@ class DocstringParser:
         parsed = self.parse_docstring(docstring)
 
         return ExampleMetadata(
-            title=parsed["summary"] or "Untitled",
-            description=parsed["description"] or "",
+            title=parsed.summary or UNTITLED,
+            description=parsed.description,
             code_sections=[
                 CodeSection(
                     code=block.code,
@@ -729,9 +790,13 @@ class DocstringParser:
                     title=block.title,
                     executable=block.executable,
                 )
-                for block in parsed["code_blocks"] + parsed["doctests"]
+                for block in parsed.runnable_examples()
             ],
-            complexity="simple" if len(parsed["parameters"]) <= 3 else "moderate",
+            complexity=(
+                COMPLEXITY_SIMPLE
+                if len(parsed.parameters) <= SIMPLE_PARAMETER_LIMIT
+                else COMPLEXITY_MODERATE
+            ),
             tags=[],
-            use_case="documentation",
+            use_case=USE_CASE_DOCUMENTATION,
         )

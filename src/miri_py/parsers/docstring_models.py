@@ -16,6 +16,7 @@ emits is unchanged while what it works in is typed.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final
 
@@ -26,6 +27,9 @@ FORMAT_NONE: Final[str] = "none"
 
 DEFAULT_CODE_LANGUAGE: Final[str] = "python"
 DEFAULT_CODE_TITLE: Final[str] = "Code Block"
+
+# A heading line ends with this.
+SECTION_HEADER_SUFFIX: Final[str] = ":"
 
 
 class CodeBlockKind(StrEnum):
@@ -193,3 +197,79 @@ class ParsedDocstring(BaseModel):
             True when a summary or description is present.
         """
         return bool(self.summary or self.description)
+
+
+class DocstringSection(StrEnum):
+    """A Google-style docstring section, by its canonical name."""
+
+    DESCRIPTION = "description"
+    ARGS = "args"
+    RETURNS = "returns"
+    YIELDS = "yields"
+    RAISES = "raises"
+    EXAMPLES = "examples"
+    NOTES = "notes"
+    SEE_ALSO = "see also"
+    REFERENCES = "references"
+
+
+# The spellings each section is written with. This vocabulary existed
+# twice: once with colons, to recognise a heading line, and once without,
+# spelled inline at eight call sites as `"args" in sections or
+# "arguments" in sections or ...`.
+#
+# The two had drifted. `param:` and `params:` were recognised as headings
+# and then read by nobody, because the lookup only asked for `args`,
+# `arguments` and `parameters` — so a docstring writing `Params:` had its
+# parameters parsed into a section and silently dropped.
+SECTION_ALIASES: Final[dict[DocstringSection, tuple[str, ...]]] = {
+    DocstringSection.DESCRIPTION: ("description",),
+    DocstringSection.ARGS: ("args", "arguments", "parameters", "params", "param"),
+    DocstringSection.RETURNS: ("returns", "return"),
+    DocstringSection.YIELDS: ("yields", "yield"),
+    DocstringSection.RAISES: ("raises", "raise"),
+    DocstringSection.EXAMPLES: ("examples", "example"),
+    DocstringSection.NOTES: ("notes", "note"),
+    DocstringSection.SEE_ALSO: ("see also",),
+    DocstringSection.REFERENCES: ("references",),
+}
+
+# The section holding everything before the first heading. It is not a
+# heading itself — a docstring does not write `Description:` — so it is
+# excluded when the heading vocabulary is derived.
+IMPLICIT_SECTION: Final[DocstringSection] = DocstringSection.DESCRIPTION
+
+# Headings as a parser matches them: lowercased, with the colon.
+SECTION_HEADERS: Final[frozenset[str]] = frozenset(
+    f"{alias}{SECTION_HEADER_SUFFIX}"
+    for section, aliases in SECTION_ALIASES.items()
+    if section is not IMPLICIT_SECTION
+    for alias in aliases
+)
+
+# The same headings as an author writes them. Format detection carried a
+# third copy of this vocabulary, hand-written in title case, which had
+# drifted from the other two in both directions.
+SECTION_HEADINGS: Final[frozenset[str]] = frozenset(
+    f"{alias.title()}{SECTION_HEADER_SUFFIX}"
+    for section, aliases in SECTION_ALIASES.items()
+    if section is not IMPLICIT_SECTION
+    for alias in aliases
+)
+
+
+def section_text(sections: Mapping[str, str], section: DocstringSection) -> str:
+    """The text under a section, whichever spelling the author used.
+
+    Args:
+        sections: Parsed sections, keyed by the alias as written.
+        section: Which section to read.
+
+    Returns:
+        Its text, or "" when the docstring has no such section.
+    """
+    for alias in SECTION_ALIASES[section]:
+        text = sections.get(alias)
+        if text:
+            return text
+    return ""

@@ -7,6 +7,7 @@ import re
 
 from pydantic import JsonValue
 
+from ....core.naming import normalize_name
 from ..constants import (
     ADVISORY_SOURCE_TYPES,
     ADVISORY_TYPE_PUBLIC_OSV,
@@ -18,7 +19,7 @@ from ..constants import (
     PURL_PYPI_PATTERN,
     UPDATE_CHECK_TYPES,
 )
-from ..context import WheelContext, normalize_name
+from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ._shared import (

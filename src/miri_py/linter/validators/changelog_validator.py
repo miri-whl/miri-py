@@ -17,10 +17,73 @@ from ...constants.mappings import ToolPresence
 from ...core.models import AppConfig
 from ..models.results import LinterReport, PackageInfo, ValidationResult
 from .base import BaseValidator
+from .changelog_vocabulary import TOOL_SIGNATURES, ChangelogProse, Topic
 
 # The score a changelog must reach to be considered valid. Was a bare
 # 50.0 in the expression it gates.
 MINIMUM_VALID_SCORE: Final[float] = 50.0
+
+# Every layer here starts from a clean sheet and deducts.
+PERFECT_SCORE: Final[float] = 100.0
+NO_SCORE: Final[float] = 0.0
+
+# What each shortcoming costs. Named so the relative weights are visible
+# together: a missing changelog and an unparseable one cost the same, and
+# both cost six times a missing release date.
+PENALTY_NO_CHANGELOG: Final[float] = 30.0
+PENALTY_NO_VERSION_ENTRIES: Final[float] = 30.0
+PENALTY_NOT_KEEP_A_CHANGELOG: Final[float] = 10.0
+PENALTY_ENTRY_WITHOUT_CHANGES: Final[float] = 10.0
+PENALTY_ENTRY_WITHOUT_DATE: Final[float] = 5.0
+
+# A wheel's changelog cannot be read yet, so it scores neither pass nor
+# fail — see the warning raised alongside it.
+SCORE_WHEEL_UNSUPPORTED: Final[float] = 50.0
+
+# How far the overall score may exceed version consistency. A project
+# whose versions disagree cannot score well on the strength of its prose.
+VERSION_CONSISTENCY_HEADROOM: Final[float] = 20.0
+
+# Average characters per change entry, and what each band is worth. A
+# one-word entry says nothing; a sentence says something.
+DESCRIPTION_DETAILED: Final[int] = 50
+DESCRIPTION_ADEQUATE: Final[int] = 30
+DESCRIPTION_TERSE: Final[int] = 15
+
+QUALITY_DETAILED: Final[float] = 100.0
+QUALITY_ADEQUATE: Final[float] = 75.0
+QUALITY_TERSE: Final[float] = 50.0
+QUALITY_BARE: Final[float] = 25.0
+
+# Markdown prefixes the parser strips. `"### "` opens a section and
+# `"- "` opens a change item; both were sliced by a bare index.
+SECTION_PREFIX: Final[str] = "### "
+
+# What a changelog with no suffix is recorded as, and the dot a
+# suffix carries.
+DEFAULT_CHANGELOG_FORMAT: Final[str] = "txt"
+SUFFIX_DOT: Final[str] = "."
+MARKDOWN_SUFFIX: Final[str] = ".md"
+
+# How each kind of file states a version. Three filenames share the
+# same expression, which is why the dispatch is a mapping rather than
+# a chain that spelled it out once per branch.
+ASSIGNMENT_VERSION: Final[re.Pattern[str]] = re.compile(
+    r"""version\s*=\s*["'](?P<version>[^"']+)["']"""
+)
+DUNDER_VERSION: Final[re.Pattern[str]] = re.compile(
+    r"""__version__\s*=\s*["'](?P<version>[^"']+)["']"""
+)
+MARKDOWN_VERSION: Final[re.Pattern[str]] = re.compile(r"## \[(?P<version>[^\]]+)\]")
+
+VERSION_PATTERN_BY_FILENAME: Final[dict[str, re.Pattern[str]]] = {
+    "pyproject.toml": ASSIGNMENT_VERSION,
+    "setup.py": ASSIGNMENT_VERSION,
+    "conf.py": ASSIGNMENT_VERSION,
+    "__init__.py": DUNDER_VERSION,
+    "_version.py": DUNDER_VERSION,
+}
+CHANGE_ITEM_PREFIX: Final[str] = "- "
 
 
 class ChangelogFile(BaseModel):
@@ -33,6 +96,24 @@ class ChangelogFile(BaseModel):
     size_bytes: int = Field(..., description="File size in bytes")
 
     model_config = {"arbitrary_types_allowed": True}
+
+
+def description_quality(average_length: float) -> float:
+    """What an average change-description length is worth.
+
+    Args:
+        average_length: Mean characters per change description.
+
+    Returns:
+        The quality score, in percent.
+    """
+    if average_length > DESCRIPTION_DETAILED:
+        return QUALITY_DETAILED
+    if average_length > DESCRIPTION_ADEQUATE:
+        return QUALITY_ADEQUATE
+    if average_length > DESCRIPTION_TERSE:
+        return QUALITY_TERSE
+    return QUALITY_BARE
 
 
 class VersionEntry(BaseModel):
@@ -48,6 +129,29 @@ class VersionEntry(BaseModel):
     miri_upgrade_notes: bool = Field(
         False, description="Contains MIRI upgrade information"
     )
+
+    def all_changes(self) -> list[str]:
+        """Every change this entry lists, across its categories.
+
+        Returns:
+            The change descriptions, in category order.
+        """
+        return [change for changes in self.changes.values() for change in changes]
+
+    def average_change_length(self) -> float:
+        """Mean characters per change description.
+
+        The caller was summing lengths across a nested comprehension and
+        dividing by a `max(total, 1)` guard, which is this entry's own
+        arithmetic rather than the assessor's.
+
+        Returns:
+            The mean, or zero when the entry lists no changes.
+        """
+        changes = self.all_changes()
+        if not changes:
+            return 0.0
+        return sum(len(change) for change in changes) / len(changes)
 
 
 class QualityMetrics(BaseModel):
@@ -141,7 +245,10 @@ class ChangelogValidationResult(ValidationResult):
 class ChangelogDetector:
     """Detects and validates changelog files in packages."""
 
-    CHANGELOG_PATTERNS = [
+    # A tuple, not a frozenset: these are scanned in order and every
+    # match is appended in that order, so which changelog a reader sees
+    # first is this sequence's to decide.
+    CHANGELOG_PATTERNS: Final[tuple[str, ...]] = (
         "CHANGELOG.md",
         "CHANGELOG.rst",
         "CHANGELOG.txt",
@@ -155,7 +262,39 @@ class ChangelogDetector:
         "RELEASES.rst",
         "CHANGES.md",
         "CHANGES.rst",
-    ]
+    )
+
+    def _read_changelog(self, path: Path) -> ChangelogFile | None:
+        """One changelog file, read from disk.
+
+        Both scans below built this record inline, and they disagreed on
+        one detail: the first derived the format from the pattern with
+        `split(".")[-1]` and the second from `path.suffix`. Same answer
+        for every shipped pattern, and two places to change it.
+
+        Args:
+            path: The file to read.
+
+        Returns:
+            The record, or None when the file cannot be read.
+        """
+        try:
+            content = path.read_text(encoding="utf-8")
+            size = path.stat().st_size
+        except OSError:
+            return None
+
+        return ChangelogFile(
+            path=path,
+            filename=path.name,
+            format_type=(
+                path.suffix[len(SUFFIX_DOT) :].lower()
+                if path.suffix
+                else DEFAULT_CHANGELOG_FORMAT
+            ),
+            content=content,
+            size_bytes=size,
+        )
 
     def find_changelog_files(self, package_path: Path) -> list[ChangelogFile]:
         """Find all potential changelog files in the package.
@@ -164,72 +303,73 @@ class ChangelogDetector:
             package_path: Path to the package directory
 
         Returns:
-            List of detected changelog files
+            List of detected changelog files, exact-name matches first.
         """
-        changelog_files: list[ChangelogFile] = []
-
         if not package_path.is_dir():
-            return changelog_files
+            return []
 
-        # Check for changelog files in root directory
+        found: list[ChangelogFile] = []
+        seen: set[Path] = set()
+
         for pattern in self.CHANGELOG_PATTERNS:
-            changelog_path = package_path / pattern
-            if changelog_path.exists():
-                try:
-                    content = changelog_path.read_text(encoding="utf-8")
-                    changelog_files.append(
-                        ChangelogFile(
-                            path=changelog_path,
-                            filename=pattern,
-                            format_type=pattern.split(".")[-1].lower(),
-                            content=content,
-                            size_bytes=changelog_path.stat().st_size,
-                        )
-                    )
-                except Exception:
-                    # Skip files that can't be read
-                    continue
+            candidate = package_path / pattern
+            if not candidate.exists():
+                continue
+            entry = self._read_changelog(candidate)
+            if entry is None:
+                continue
+            found.append(entry)
+            seen.add(candidate)
 
-        # Also check for case-insensitive matches
-        for file_path in package_path.iterdir():
-            if file_path.is_file():
-                filename_lower = file_path.name.lower()
-                if any(
-                    pattern.lower() == filename_lower
-                    for pattern in self.CHANGELOG_PATTERNS
-                ):
-                    if not any(cf.path == file_path for cf in changelog_files):
-                        try:
-                            content = file_path.read_text(encoding="utf-8")
-                            changelog_files.append(
-                                ChangelogFile(
-                                    path=file_path,
-                                    filename=file_path.name,
-                                    format_type=file_path.suffix[1:].lower()
-                                    if file_path.suffix
-                                    else "txt",
-                                    content=content,
-                                    size_bytes=file_path.stat().st_size,
-                                )
-                            )
-                        except Exception:
-                            continue
+        # Names that differ from a pattern only by case. Membership
+        # against a prepared set, rather than an `any()` over the
+        # patterns inside an `any()` over what was already found.
+        known = {pattern.lower() for pattern in self.CHANGELOG_PATTERNS}
+        for candidate in package_path.iterdir():
+            if not candidate.is_file():
+                continue
+            if candidate.name.lower() not in known:
+                continue
+            if candidate in seen:
+                continue
+            entry = self._read_changelog(candidate)
+            if entry is None:
+                continue
+            found.append(entry)
+            seen.add(candidate)
 
-        return changelog_files
+        return found
 
 
 class KeepChangelogValidator:
     """Validates changelog follows Keep a Changelog format."""
 
-    REQUIRED_SECTIONS = [
-        "Added",
-        "Changed",
-        "Deprecated",
-        "Removed",
-        "Fixed",
-        "Security",
-    ]
-    VERSION_PATTERN = r"## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})"
+    # The section headings "Keep a Changelog" defines. A frozenset:
+    # the question asked of it is membership, and nothing adds to it at
+    # runtime.
+    #
+    # NOTHING READS THIS. `validate_format` checks the header, the
+    # version entries, their dates and whether they carry changes — it
+    # never checks that a section is one of these. Naming the vocabulary
+    # without checking against it is why that gap is invisible. Left
+    # declared rather than deleted because implementing the check would
+    # change scores, which is a decision rather than a cleanup.
+    REQUIRED_SECTIONS: Final[frozenset[str]] = frozenset(
+        {
+            "Added",
+            "Changed",
+            "Deprecated",
+            "Removed",
+            "Fixed",
+            "Security",
+        }
+    )
+    # A Keep-a-Changelog version heading: `## [1.2.3] - 2026-01-31`.
+    # Compiled once at class definition rather than re-read from a
+    # string on every line of every changelog.
+    VERSION_PATTERN: Final[re.Pattern[str]] = re.compile(
+        r"## \[(?P<version>\d+\.\d+\.\d+)\] - (?P<date>\d{4}-\d{2}-\d{2})"
+    )
 
     def validate_format(self, changelog_content: str) -> ChangelogValidationResult:
         """Validate changelog format compliance.
@@ -240,14 +380,14 @@ class KeepChangelogValidator:
         Returns:
             Validation result with format compliance details
         """
-        result = ChangelogValidationResult(is_valid=True, score=100.0)
+        result = ChangelogValidationResult(is_valid=True, score=PERFECT_SCORE)
 
         # Check for "Keep a Changelog" header
         if "keep a changelog" not in changelog_content.lower():
             result.add_warning(
                 "Changelog does not reference 'Keep a Changelog' standard"
             )
-            result.score -= 10
+            result.score -= PENALTY_NOT_KEEP_A_CHANGELOG
 
         # Parse version entries
         version_entries = self._parse_version_entries(changelog_content)
@@ -255,19 +395,19 @@ class KeepChangelogValidator:
 
         if not version_entries:
             result.add_error("No version entries found in changelog")
-            result.score -= 30
-        else:
-            # Validate version entry format
-            for entry in version_entries:
-                if not entry.date:
-                    result.add_warning(f"Version {entry.version} missing release date")
-                    result.score -= 5
+            result.score -= PENALTY_NO_VERSION_ENTRIES
+            return result
 
-                if not entry.changes:
-                    result.add_warning(
-                        f"Version {entry.version} has no categorized changes"
-                    )
-                    result.score -= 10
+        for entry in version_entries:
+            if not entry.date:
+                result.add_warning(f"Version {entry.version} missing release date")
+                result.score -= PENALTY_ENTRY_WITHOUT_DATE
+
+            if not entry.changes:
+                result.add_warning(
+                    f"Version {entry.version} has no categorized changes"
+                )
+                result.score -= PENALTY_ENTRY_WITHOUT_CHANGES
 
         return result
 
@@ -287,48 +427,52 @@ class KeepChangelogValidator:
 
         for line in lines:
             # Check for version header
-            version_match = re.match(self.VERSION_PATTERN, line)
+            version_match = self.VERSION_PATTERN.match(line)
             if version_match:
                 if current_entry:
                     entries.append(current_entry)
 
                 current_entry = VersionEntry(
-                    version=version_match.group(1), date=version_match.group(2)
+                    version=version_match.group("version"),
+                    date=version_match.group("date"),
                 )
                 current_section = None
                 continue
 
             # Check for section headers
-            if current_entry and line.startswith("### "):
-                section_name = line[4:].strip()
+            if current_entry and line.startswith(SECTION_PREFIX):
+                section_name = line[len(SECTION_PREFIX) :].strip()
                 current_section = section_name
                 if section_name not in current_entry.changes:
                     current_entry.changes[section_name] = []
                 continue
 
             # Add content to current section
-            if current_entry and current_section and line.strip().startswith("- "):
-                change_item = line.strip()[2:]
+            if (
+                current_entry
+                and current_section
+                and line.strip().startswith(CHANGE_ITEM_PREFIX)
+            ):
+                change_item = line.strip()[len(CHANGE_ITEM_PREFIX) :]
                 current_entry.changes[current_section].append(change_item)
 
-                # Check for breaking changes
-                if (
-                    "breaking" in change_item.lower()
-                    or "breaking change" in change_item.lower()
-                ):
+                # Lowercased once. This was six `.lower()` calls on the
+                # same string, one per comparison.
+                #
+                # The breaking-change test also read `"breaking" or
+                # "breaking change"`; any text containing the second
+                # contains the first, so that arm could never decide
+                # anything.
+                change = ChangelogProse.of(change_item)
+
+                if change.mentions(Topic.BREAKING):
                     current_entry.has_breaking_changes = True
 
-                # Check for migration guidance
-                if (
-                    "migration" in change_item.lower()
-                    or "upgrade" in change_item.lower()
-                ):
+                if change.mentions_any(Topic.MIGRATION, Topic.UPGRADE):
                     current_entry.migration_guidance = True
 
-                # Check for MIRI upgrade notes
-                if "miri" in change_item.lower() and (
-                    "upgrade" in change_item.lower()
-                    or "migration" in change_item.lower()
+                if change.mentions(Topic.MIRI) and change.mentions_any(
+                    Topic.UPGRADE, Topic.MIGRATION
                 ):
                     current_entry.miri_upgrade_notes = True
 
@@ -342,14 +486,17 @@ class KeepChangelogValidator:
 class VersionConsistencyValidator:
     """Validates version consistency across project files."""
 
-    VERSION_LOCATIONS = [
+    # Scanned in order; each hit keys the returned mapping by its own
+    # name, so nothing collides. A tuple because the scan order is the
+    # declaration's to state.
+    VERSION_LOCATIONS: Final[tuple[str, ...]] = (
         "pyproject.toml",
         "setup.py",
         "__init__.py",
         "_version.py",
         "CHANGELOG.md",
         "docs/conf.py",
-    ]
+    )
 
     def extract_versions(self, package_path: Path) -> dict[str, str]:
         """Extract version strings from all common locations.
@@ -360,22 +507,30 @@ class VersionConsistencyValidator:
         Returns:
             Dictionary mapping file paths to version strings
         """
-        versions = {}
+        versions: dict[str, str] = {}
 
+        # `_extract_version_from_file` already answers None for a file it
+        # cannot read, so the try/except that wrapped this call was
+        # catching nothing it raises.
         for location in self.VERSION_LOCATIONS:
             file_path = package_path / location
-            if file_path.exists():
-                try:
-                    version = self._extract_version_from_file(file_path)
-                    if version:
-                        versions[location] = version
-                except Exception:
-                    continue
+            if not file_path.exists():
+                continue
+            version = self._extract_version_from_file(file_path)
+            if not version:
+                continue
+            versions[location] = version
 
         return versions
 
     def _extract_version_from_file(self, file_path: Path) -> str | None:
-        """Extract version string from a specific file.
+        """The version a file declares, if it declares one.
+
+        This was a five-branch `elif` chain in which three branches ran
+        the same expression — `pyproject.toml`, `setup.py` and `conf.py`
+        all state a version as `version = "..."`. Three copies of one
+        derivation, and a fourth branch testing membership of a list
+        literal. The mapping below is that dispatch as data.
 
         Args:
             file_path: Path to the file
@@ -383,38 +538,19 @@ class VersionConsistencyValidator:
         Returns:
             Version string if found, None otherwise
         """
+        pattern = VERSION_PATTERN_BY_FILENAME.get(file_path.name)
+        if pattern is None and file_path.suffix == MARKDOWN_SUFFIX:
+            pattern = MARKDOWN_VERSION
+        if pattern is None:
+            return None
+
         try:
             content = file_path.read_text(encoding="utf-8")
+        except OSError:
+            return None
 
-            if file_path.name == "pyproject.toml":
-                # Extract from pyproject.toml: version = "1.0.0"
-                match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', content)
-                return match.group(1) if match else None
-
-            elif file_path.name == "setup.py":
-                # Extract from setup.py: version="1.0.0"
-                match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', content)
-                return match.group(1) if match else None
-
-            elif file_path.name in ["__init__.py", "_version.py"]:
-                # Extract from Python files: __version__ = "1.0.0"
-                match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', content)
-                return match.group(1) if match else None
-
-            elif file_path.name.endswith(".md"):
-                # Extract from changelog: ## [1.0.0] - 2023-01-01
-                match = re.search(r"## \[([^\]]+)\]", content)
-                return match.group(1) if match else None
-
-            elif file_path.name == "conf.py":
-                # Extract from Sphinx conf.py: version = "1.0.0"
-                match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', content)
-                return match.group(1) if match else None
-
-        except Exception:
-            pass
-
-        return None
+        match = pattern.search(content)
+        return match.group("version") if match else None
 
     def validate_consistency(
         self, versions: dict[str, str]
@@ -427,18 +563,18 @@ class VersionConsistencyValidator:
         Returns:
             Validation result with consistency analysis
         """
-        result = ChangelogValidationResult(is_valid=True, score=100.0)
+        result = ChangelogValidationResult(is_valid=True, score=PERFECT_SCORE)
 
         if not versions:
             result.add_error("No version information found in any standard locations")
-            result.score = 0.0
+            result.score = NO_SCORE
             return result
 
         # Check if all versions are the same
         unique_versions = set(versions.values())
 
         if len(unique_versions) == 1:
-            result.version_consistency_score = 100.0
+            result.version_consistency_score = PERFECT_SCORE
             result.add_suggestion(
                 "All version numbers are consistent across project files"
             )
@@ -492,38 +628,19 @@ class ChangelogQualityAnalyzer:
             miri_upgrade_path_documented=latest_entry.miri_upgrade_notes,
         )
 
-        # Calculate change description quality
         if latest_entry.changes:
-            total_changes = sum(
-                len(changes) for changes in latest_entry.changes.values()
+            metrics.change_description_quality = description_quality(
+                latest_entry.average_change_length()
             )
-            avg_length = sum(
-                len(change)
-                for changes in latest_entry.changes.values()
-                for change in changes
-            ) / max(total_changes, 1)
 
-            # Score based on description length and detail
-            if avg_length > 50:
-                metrics.change_description_quality = 100.0
-            elif avg_length > 30:
-                metrics.change_description_quality = 75.0
-            elif avg_length > 15:
-                metrics.change_description_quality = 50.0
-            else:
-                metrics.change_description_quality = 25.0
+        prose = ChangelogProse.joining(latest_entry.all_changes())
 
-        # Check for MIRI-specific content
-        all_change_text = " ".join(
-            " ".join(changes) for changes in latest_entry.changes.values()
-        ).lower()
-
-        if "metadata" in all_change_text and (
-            "schema" in all_change_text or "format" in all_change_text
+        if prose.mentions(Topic.METADATA) and prose.mentions_any(
+            Topic.SCHEMA, Topic.FORMAT
         ):
             metrics.metadata_schema_changes = True
 
-        if "agent" in all_change_text or "ai" in all_change_text:
+        if prose.mentions_any(Topic.AGENT, Topic.AI):
             metrics.agent_compatibility_notes = True
 
         return metrics
@@ -539,19 +656,21 @@ class ChangelogQualityAnalyzer:
         Returns:
             Analysis of MIRI upgrade documentation
         """
-        content_lower = changelog_content.lower()
+        prose = ChangelogProse.of(changelog_content)
 
         return MIRIUpgradeAnalysis(
-            has_version_migration_guide="migration" in content_lower
-            and "guide" in content_lower,
-            metadata_schema_changes_documented="metadata" in content_lower
-            and "schema" in content_lower,
-            breaking_api_changes_explained="breaking" in content_lower
-            and "api" in content_lower,
-            agent_compatibility_maintained="agent" in content_lower
-            and "compatible" in content_lower,
-            upgrade_automation_provided="upgrade" in content_lower
-            and ("script" in content_lower or "automation" in content_lower),
+            has_version_migration_guide=prose.mentions(Topic.MIGRATION, Topic.GUIDE),
+            metadata_schema_changes_documented=prose.mentions(
+                Topic.METADATA, Topic.SCHEMA
+            ),
+            breaking_api_changes_explained=prose.mentions(Topic.BREAKING, Topic.API),
+            agent_compatibility_maintained=prose.mentions(
+                Topic.AGENT, Topic.COMPATIBLE
+            ),
+            upgrade_automation_provided=(
+                prose.mentions(Topic.UPGRADE)
+                and prose.mentions_any(Topic.SCRIPT, Topic.AUTOMATION)
+            ),
         )
 
 
@@ -582,7 +701,7 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
         Returns:
             Complete changelog validation results
         """
-        result = ChangelogValidationResult(is_valid=True, score=100.0)
+        result = ChangelogValidationResult(is_valid=True, score=PERFECT_SCORE)
 
         # Handle wheel files by extracting them
         if self._is_wheel_file(package_path):
@@ -590,12 +709,12 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
             result.add_warning(
                 "Changelog validation for wheel files not yet implemented"
             )
-            result.score = 50.0
+            result.score = SCORE_WHEEL_UNSUPPORTED
             return result
 
         if not self._is_source_directory(package_path):
             result.add_error("Package path is not a valid directory")
-            result.score = 0.0
+            result.score = NO_SCORE
             return result
 
         # 1. Detect changelog files
@@ -604,7 +723,7 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
 
         if not changelog_files:
             result.add_error("No changelog file found (CHANGELOG-001)")
-            result.score -= 30
+            result.score -= PENALTY_NO_CHANGELOG
         else:
             result.add_suggestion("Changelog file detected")
 
@@ -641,8 +760,11 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
         result.absorb(consistency_result)
 
         # Adjust overall score based on version consistency
-        if result.version_consistency_score < 100:
-            result.score = min(result.score, result.version_consistency_score + 20)
+        if result.version_consistency_score < PERFECT_SCORE:
+            result.score = min(
+                result.score,
+                result.version_consistency_score + VERSION_CONSISTENCY_HEADROOM,
+            )
 
         # 5. Check for tool integration
         result.tool_integration_detected = self._detect_changelog_tools(package_path)
@@ -655,48 +777,39 @@ class ChangelogValidator(BaseValidator[ChangelogValidationResult]):
         return result
 
     def _detect_changelog_tools(self, package_path: Path) -> ToolPresence:
-        """Detect changelog management tools in the project.
+        """Which changelog-management tools the project configures.
+
+        Three blocks did this, one per tool, each opening a file and
+        searching it — and `pyproject.toml` was opened by all three.
+        Which files a tool declares itself in is `TOOL_SIGNATURES`; this
+        reads each file once.
 
         Args:
-            package_path: Path to the package directory
+            package_path: The project root.
 
         Returns:
-            Dictionary of detected tools
+            Whether each known tool was detected.
         """
-        tools = {"towncrier": False, "bumpversion": False, "setuptools_scm": False}
+        detected: ToolPresence = {
+            signature.name: False for signature in TOOL_SIGNATURES
+        }
+        contents: dict[str, str] = {}
 
-        # Check for towncrier
-        if (package_path / "pyproject.toml").exists():
-            try:
-                content = (package_path / "pyproject.toml").read_text()
-                if "towncrier" in content:
-                    tools["towncrier"] = True
-            except Exception:
-                pass
+        for signature in TOOL_SIGNATURES:
+            for filename in signature.config_files:
+                if filename not in contents:
+                    path = package_path / filename
+                    if not path.exists():
+                        continue
+                    try:
+                        contents[filename] = path.read_text()
+                    except OSError:
+                        continue
+                if signature.declared_in(contents.get(filename, "")):
+                    detected[signature.name] = True
+                    break
 
-        # Check for bumpversion
-        bumpversion_files = [".bumpversion.cfg", "setup.cfg", "pyproject.toml"]
-        for filename in bumpversion_files:
-            file_path = package_path / filename
-            if file_path.exists():
-                try:
-                    content = file_path.read_text()
-                    if "bumpversion" in content or "bump2version" in content:
-                        tools["bumpversion"] = True
-                        break
-                except Exception:
-                    continue
-
-        # Check for setuptools_scm
-        if (package_path / "pyproject.toml").exists():
-            try:
-                content = (package_path / "pyproject.toml").read_text()
-                if "setuptools_scm" in content or "setuptools-scm" in content:
-                    tools["setuptools_scm"] = True
-            except Exception:
-                pass
-
-        return tools
+        return detected
 
 
 # LinterReport declares `changelog_result: "ChangelogValidationResult"` as a
