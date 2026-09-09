@@ -4,6 +4,7 @@ Validate command implementation for miri-py CLI
 Handles MIRI Standard compliance validation with Rich output.
 """
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
@@ -17,6 +18,7 @@ from ..constants.files import ProjectDirectory
 from ..core.models import MessageSeverity
 from ..core.package_layout import locate_named_package
 from ..core.validator import MiriValidator, ValidationResult
+from .output import OutputFormat
 
 console = Console()
 
@@ -28,6 +30,105 @@ GROUP_STYLES: Final[dict[MessageSeverity, str]] = {
     MessageSeverity.WARNINGS: "yellow",
     MessageSeverity.SUGGESTIONS: "blue",
 }
+
+
+class ValidationScope(StrEnum):
+    """What a validation run covers.
+
+    This four-way choice was carried as three booleans and spelled out
+    three separate times: once as a nested conditional building the
+    label, once as an if/elif choosing which validator method to call,
+    and once more to repeat that choice when re-validating after fixes.
+    Three copies of one decision, each free to disagree with the others.
+
+    Attributes:
+        label: How the scope is described to the reader.
+    """
+
+    label: str
+
+    def __new__(cls, value: str, label: str) -> "ValidationScope":
+        """Build a member carrying its label.
+
+        Args:
+            value: The scope's name.
+            label: How it is described to the reader.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.label = label
+        return member
+
+    METADATA = ("metadata", "metadata")
+    SCHEMAS = ("schemas", "schemas")
+    EXAMPLES = ("examples", "examples")
+    PROJECT = ("project", "full project")
+
+    @classmethod
+    def chosen(
+        cls,
+        *,
+        metadata_only: bool,
+        schemas_only: bool,
+        examples_only: bool,
+    ) -> "ValidationScope":
+        """The scope the flags select.
+
+        Args:
+            metadata_only: Whether to validate metadata alone.
+            schemas_only: Whether to validate schemas alone.
+            examples_only: Whether to validate examples alone.
+
+        Returns:
+            The scope, defaulting to the whole project.
+        """
+        if metadata_only:
+            return cls.METADATA
+        if schemas_only:
+            return cls.SCHEMAS
+        if examples_only:
+            return cls.EXAMPLES
+        return cls.PROJECT
+
+    def run(self, validator: MiriValidator, project_path: Path) -> ValidationResult:
+        """Validate a project at this scope.
+
+        Args:
+            validator: The validator to run.
+            project_path: The project to validate.
+
+        Returns:
+            What it found.
+        """
+        return {
+            ValidationScope.METADATA: validator.validate_metadata,
+            ValidationScope.SCHEMAS: validator.validate_schemas,
+            ValidationScope.EXAMPLES: validator.validate_examples,
+            ValidationScope.PROJECT: validator.validate_project,
+        }[self](project_path)
+
+
+def _progress(console: Console, *, transient: bool, disabled: bool) -> Progress:
+    """A spinner for one phase of the run.
+
+    Args:
+        console: Where to draw it.
+        transient: Whether it clears when the phase ends.
+        disabled: Whether to draw anything at all.
+
+    Returns:
+        The progress display.
+    """
+    return Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        console=console,
+        transient=transient,
+        disable=disabled,
+    )
 
 
 def validate_command(
@@ -59,93 +160,34 @@ def validate_command(
     """
     try:
         validator = MiriValidator(strict=strict)
+        scope = ValidationScope.chosen(
+            metadata_only=metadata_only,
+            schemas_only=schemas_only,
+            examples_only=examples_only,
+        )
 
         if not quiet:
-            scope_text = (
-                "metadata"
-                if metadata_only
-                else (
-                    "schemas"
-                    if schemas_only
-                    else "examples"
-                    if examples_only
-                    else "full project"
-                )
-            )
             console.print(
                 f"🔍 Validating MIRI compliance for: [bold]{project_path}[/bold]"
             )
-            console.print(f"Scope: [bold]{scope_text}[/bold]")
+            console.print(f"Scope: [bold]{scope.label}[/bold]")
             if strict:
                 console.print("[yellow]Using strict validation rules[/yellow]")
 
-        # Determine validation scope and run with progress
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-            transient=not verbose,
-            disable=quiet,
-        ) as progress:
+        with _progress(console, transient=not verbose, disabled=quiet) as progress:
             task = progress.add_task("Running validation...", total=None)
-
-            if metadata_only:
-                result = validator.validate_metadata(project_path)
-                scope = "metadata"
-            elif schemas_only:
-                result = validator.validate_schemas(project_path)
-                scope = "schemas"
-            elif examples_only:
-                result = validator.validate_examples(project_path)
-                scope = "examples"
-            else:
-                result = validator.validate_project(project_path)
-                scope = "full project"
-
+            result = scope.run(validator, project_path)
             progress.update(task, description="✅ Validation completed")
 
-        # Apply auto-fixes if requested
         if fix_auto and not result.is_compliant:
-            if not quiet:
-                console.print("\n🔧 Applying automatic fixes...")
+            result = _fix_and_revalidate(
+                scope, validator, project_path, result, verbose=verbose, quiet=quiet
+            )
 
-            with Progress(
-                SpinnerColumn(),
-                TextColumn("[progress.description]{task.description}"),
-                console=console,
-                transient=not verbose,
-                disable=quiet,
-            ) as progress:
-                task = progress.add_task("Applying fixes...", total=None)
-                fixes_applied = _apply_auto_fixes(
-                    project_path, result, validator, quiet
-                )
-
-                if fixes_applied:
-                    progress.update(
-                        task, description=f"✅ Applied {fixes_applied} fixes"
-                    )
-
-                    # Re-validate after fixes
-                    task2 = progress.add_task("Re-validating...", total=None)
-                    if metadata_only:
-                        result = validator.validate_metadata(project_path)
-                    elif schemas_only:
-                        result = validator.validate_schemas(project_path)
-                    elif examples_only:
-                        result = validator.validate_examples(project_path)
-                    else:
-                        result = validator.validate_project(project_path)
-
-                    progress.update(task2, description="✅ Re-validation completed")
-                else:
-                    progress.update(task, description="⚠ No automatic fixes available")
-
-        # Output results
-        if output == "json":
-            _output_json(result, scope)
+        if output == OutputFormat.JSON:
+            _output_json(result, scope.label)
         else:
-            _output_text(result, scope, quiet, fix_auto)
+            _output_text(result, scope.label, quiet, fix_auto)
 
         return 0 if result.is_compliant else 1
 
@@ -154,6 +196,49 @@ def validate_command(
         if verbose:
             console.print_exception()
         return 1
+
+
+def _fix_and_revalidate(
+    scope: ValidationScope,
+    validator: MiriValidator,
+    project_path: Path,
+    result: ValidationResult,
+    *,
+    verbose: bool,
+    quiet: bool,
+) -> ValidationResult:
+    """Apply what fixes are available and validate again.
+
+    Args:
+        scope: What the run covers.
+        validator: The validator to re-run.
+        project_path: The project being fixed.
+        result: What the first run found.
+        verbose: Whether the progress display persists.
+        quiet: Whether to draw anything.
+
+    Returns:
+        The re-validated result, or the original when nothing was fixed.
+    """
+    if not quiet:
+        console.print("\n🔧 Applying automatic fixes...")
+
+    with _progress(console, transient=not verbose, disabled=quiet) as progress:
+        task = progress.add_task("Applying fixes...", total=None)
+        fixes_applied = _apply_auto_fixes(project_path, result, validator, quiet)
+
+        if not fixes_applied:
+            progress.update(task, description="⚠ No automatic fixes available")
+            return result
+
+        progress.update(task, description=f"✅ Applied {fixes_applied} fixes")
+        revalidation = progress.add_task("Re-validating...", total=None)
+        # The scope was re-derived from the three flags here, a third
+        # time; it is decided once now.
+        result = scope.run(validator, project_path)
+        progress.update(revalidation, description="✅ Re-validation completed")
+
+    return result
 
 
 def _output_text(

@@ -13,11 +13,61 @@ began, written five times. They ask `WheelArchive` for that now.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
 from ..identity import CheckIdentity
 from .archive import RECORD_NAME, WheelArchive
+
+# A RECORD line is `path,hash,size`; only the first two are read here.
+RECORD_FIELD_SEPARATOR: Final[str] = ","
+MIN_RECORD_FIELDS: Final[int] = 2
+
+# PEP 427 requires sha256, written `sha256=<urlsafe-base64>`. Below this
+# length the value cannot be a full digest.
+CHECKSUM_PREFIX: Final[str] = "sha256="
+MIN_CHECKSUM_LENGTH: Final[int] = 50
+
+# How much of a malformed checksum the message quotes.
+CHECKSUM_EXCERPT: Final[int] = 20
+
+# How many entries the issue context carries.
+MAX_REPORTED_ENTRIES: Final[int] = 3
+
+RECORD_MUST_BE_UNCHECKSUMMED: Final[str] = "RECORD file should have empty checksum"
+
+
+def _record_entry(line: str) -> tuple[str, str] | None:
+    """The path and checksum one RECORD line declares.
+
+    Args:
+        line: One line of the RECORD file.
+
+    Returns:
+        Its path and checksum, or None for a blank or short line.
+    """
+    if not line.strip():
+        return None
+    parts = line.split(RECORD_FIELD_SEPARATOR)
+    if len(parts) < MIN_RECORD_FIELDS:
+        return None
+    return parts[0], parts[1]
+
+
+def _checksum_problem(checksum: str) -> str:
+    """What is wrong with a checksum, if anything.
+
+    Args:
+        checksum: The value as the RECORD wrote it.
+
+    Returns:
+        A description, or "" when it is well formed.
+    """
+    if not checksum.startswith(CHECKSUM_PREFIX):
+        return f"Invalid checksum format: {checksum[:CHECKSUM_EXCERPT]}"
+    if len(checksum) < MIN_CHECKSUM_LENGTH:
+        return f"Checksum too short: {checksum}"
+    return ""
 
 
 class RecordContentChecks:
@@ -232,7 +282,15 @@ class RecordContentChecks:
     def _check_record_checksum_validation(
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
-        """Check RECORD file checksum validity."""
+        """Check RECORD file checksum validity.
+
+        Args:
+            wheel_path: The wheel to read.
+            config: The rule's validator config.
+
+        Returns:
+            One issue summarising the checksum problems, or none.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-064",
@@ -245,65 +303,54 @@ class RecordContentChecks:
         if not record_file or not wheel.has(record_file):
             return []
 
-        list(wheel.names)
-        wheel.dist_info_dir()
-        record_content = wheel.text_of(record_file)
-        record_lines = record_content.strip().split("\n")
-        issues: list[ValidationIssue] = []
+        # `list(wheel.names)` and `wheel.dist_info_dir()` were called
+        # here and their results discarded.
+        record_lines = wheel.text_of(record_file).strip().split("\n")
 
-        invalid_checksums = []
-        missing_checksums = []
-        for i, line in enumerate(record_lines, 1):
-            if line.strip():
-                parts = line.split(",")
-                if len(parts) >= 2:
-                    file_path = parts[0]
-                    checksum = parts[1]
+        invalid_checksums: list[tuple[int, str]] = []
+        missing_checksums: list[tuple[int, str]] = []
 
-                    # RECORD file itself should have empty checksum
-                    if file_path == record_file:
-                        if checksum:
-                            invalid_checksums.append(
-                                (
-                                    i,
-                                    "RECORD file should have empty checksum",
-                                )
-                            )
-                    else:
-                        # Other files should have sha256 checksum
-                        if not checksum:
-                            missing_checksums.append((i, file_path))
-                        elif not checksum.startswith("sha256="):
-                            invalid_checksums.append(
-                                (
-                                    i,
-                                    f"Invalid checksum format: {checksum[:20]}",
-                                )
-                            )
-                        elif len(checksum) < 50:  # sha256= + base64 should be longer
-                            invalid_checksums.append(
-                                (i, f"Checksum too short: {checksum}")
-                            )
+        for number, line in enumerate(record_lines, 1):
+            entry = _record_entry(line)
+            if entry is None:
+                continue
+            file_path, checksum = entry
+
+            if file_path == record_file:
+                # The RECORD lists itself without a checksum, since it
+                # cannot contain its own hash.
+                if checksum:
+                    invalid_checksums.append((number, RECORD_MUST_BE_UNCHECKSUMMED))
+                continue
+
+            if not checksum:
+                missing_checksums.append((number, file_path))
+                continue
+
+            problem = _checksum_problem(checksum)
+            if problem:
+                invalid_checksums.append((number, problem))
+
         total_issues = len(invalid_checksums) + len(missing_checksums)
-        if total_issues > 0:
-            issue_details = []
-            if invalid_checksums:
-                issue_details.append(f"{len(invalid_checksums)} invalid checksums")
-            if missing_checksums:
-                issue_details.append(f"{len(missing_checksums)} missing checksums")
+        if total_issues == 0:
+            return []
 
-            issues.append(
-                identity.issue(
-                    message=f"RECORD file has checksum issues: {', '.join(issue_details)}",
-                    file_path=str(wheel_path),
-                    line_number=None,
-                    column_number=None,
-                    context={
-                        "invalid_checksums": invalid_checksums[:3],
-                        "missing_checksums": missing_checksums[:3],
-                        "total_issues": total_issues,
-                    },
-                )
+        details = []
+        if invalid_checksums:
+            details.append(f"{len(invalid_checksums)} invalid checksums")
+        if missing_checksums:
+            details.append(f"{len(missing_checksums)} missing checksums")
+
+        return [
+            identity.issue(
+                message=f"RECORD file has checksum issues: {', '.join(details)}",
+                file_path=str(wheel_path),
+                line_number=None,
+                column_number=None,
+                context={
+                    "invalid_checksums": invalid_checksums[:MAX_REPORTED_ENTRIES],
+                    "missing_checksums": missing_checksums[:MAX_REPORTED_ENTRIES],
+                    "total_issues": total_issues,
+                },
             )
-
-        return issues
+        ]

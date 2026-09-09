@@ -17,7 +17,7 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Final
+from typing import IO, Final
 
 from ..constants.files import ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
@@ -103,6 +103,147 @@ def _stamped_info(name: str, reference: zipfile.ZipInfo) -> zipfile.ZipInfo:
     return info
 
 
+def _dist_info_of(members: list[str]) -> str:
+    """The wheel's single dist-info directory.
+
+    Args:
+        members: Every name in the archive.
+
+    Returns:
+        The directory name.
+
+    Raises:
+        WheelEnhanceError: When there is not exactly one.
+    """
+    dist_info_dirs = sorted(
+        {
+            name.split("/", 1)[0]
+            for name in members
+            if name.split("/", 1)[0].endswith(DIST_INFO_SUFFIX)
+        }
+    )
+    if len(dist_info_dirs) != 1:
+        raise WheelEnhanceError(
+            f"expected exactly one dist-info directory, found {dist_info_dirs}"
+        )
+    return dist_info_dirs[0]
+
+
+def _refuse_unenhanceable(
+    archive: zipfile.ZipFile, members: list[str], dist_info: str
+) -> None:
+    """Reject a wheel that must not be rewritten.
+
+    Args:
+        archive: The open wheel.
+        members: Every name in it.
+        dist_info: Its dist-info directory.
+
+    Raises:
+        WheelEnhanceError: When the wheel has no RECORD, carries RECORD
+            signatures a rewrite would invalidate, or declares more
+            uncompressed bytes than the budget allows.
+    """
+    record_member = f"{dist_info}/{RECORD_FILENAME}"
+    if record_member not in members:
+        raise WheelEnhanceError(f"wheel has no {record_member}")
+
+    signatures = [
+        f"{dist_info}/{signature_name}"
+        for signature_name in RECORD_SIGNATURE_FILENAMES
+        if f"{dist_info}/{signature_name}" in members
+    ]
+    if signatures:
+        raise WheelEnhanceError(
+            f"wheel carries RECORD signature(s) {signatures}; rewriting "
+            "the archive would invalidate them — enhance BEFORE signing, "
+            "or re-sign after enhancement"
+        )
+
+    declared_total = sum(info.file_size for info in archive.infolist())
+    if declared_total > MAX_TOTAL_UNCOMPRESSED_BYTES:
+        raise WheelEnhanceError(
+            f"wheel declares {declared_total} uncompressed bytes, over "
+            f"the {MAX_TOTAL_UNCOMPRESSED_BYTES}-byte enhancement budget"
+        )
+
+
+def _copy_within_budget(
+    archive: zipfile.ZipFile,
+    target: zipfile.ZipFile,
+    members: list[str],
+    skip: str,
+) -> None:
+    """Stream every member across, counting the bytes that arrive.
+
+    Declared sizes can lie, so the actual inflated bytes are counted
+    rather than trusted.
+
+    Args:
+        archive: The wheel being read.
+        target: The wheel being written.
+        members: Every name to copy.
+        skip: The one member to leave out — RECORD, rewritten last.
+
+    Raises:
+        WheelEnhanceError: When the archive inflates past the budget.
+    """
+    budget = MAX_TOTAL_UNCOMPRESSED_BYTES
+
+    for member in members:
+        if member == skip:
+            continue
+
+        info = archive.getinfo(member)
+        with (
+            archive.open(member) as source,
+            target.open(info, "w") as destination,
+        ):
+            budget = _stream(source, destination, budget)
+
+
+def _stream(source: IO[bytes], destination: IO[bytes], budget: int) -> int:
+    """Copy one member, spending from the shared budget.
+
+    Args:
+        source: The member being read.
+        destination: Where it is written.
+        budget: Bytes still allowed.
+
+    Returns:
+        What remains of the budget.
+
+    Raises:
+        WheelEnhanceError: When the budget runs out.
+    """
+    while chunk := source.read(COPY_CHUNK_BYTES):
+        budget -= len(chunk)
+        if budget < 0:
+            raise WheelEnhanceError(
+                "archive inflates past the "
+                f"{MAX_TOTAL_UNCOMPRESSED_BYTES}-byte "
+                "enhancement budget (decompression bomb?)"
+            )
+        destination.write(chunk)
+    return budget
+
+
+def _record_with(record_text: str, entry: str) -> str:
+    """The RECORD text with one entry added.
+
+    Args:
+        record_text: The RECORD as it stands.
+        entry: The line to add.
+
+    Returns:
+        The new RECORD text. RECORD's own line stays last, per
+        convention.
+    """
+    lines = [line for line in record_text.splitlines() if line.strip()]
+    lines.insert(max(len(lines) - 1, 0), entry)
+    return "\n".join(lines) + "\n"
+
+
 def enhance_wheel(wheel_path: Path) -> Path:
     """Inject AGENT_EXAMPLES.json (and RECORD entries) into a built wheel.
 
@@ -119,41 +260,10 @@ def enhance_wheel(wheel_path: Path) -> Path:
     """
     with zipfile.ZipFile(wheel_path) as archive:
         members = archive.namelist()
-        dist_info_dirs = sorted(
-            {
-                name.split("/", 1)[0]
-                for name in members
-                if name.split("/", 1)[0].endswith(DIST_INFO_SUFFIX)
-            }
-        )
-        if len(dist_info_dirs) != 1:
-            raise WheelEnhanceError(
-                f"expected exactly one dist-info directory, found {dist_info_dirs}"
-            )
-        dist_info = dist_info_dirs[0]
+        dist_info = _dist_info_of(members)
+        _refuse_unenhanceable(archive, members, dist_info)
+
         record_member = f"{dist_info}/{RECORD_FILENAME}"
-        if record_member not in members:
-            raise WheelEnhanceError(f"wheel has no {record_member}")
-
-        signatures = [
-            f"{dist_info}/{signature_name}"
-            for signature_name in RECORD_SIGNATURE_FILENAMES
-            if f"{dist_info}/{signature_name}" in members
-        ]
-        if signatures:
-            raise WheelEnhanceError(
-                f"wheel carries RECORD signature(s) {signatures}; rewriting "
-                "the archive would invalidate them — enhance BEFORE signing, "
-                "or re-sign after enhancement"
-            )
-
-        declared_total = sum(info.file_size for info in archive.infolist())
-        if declared_total > MAX_TOTAL_UNCOMPRESSED_BYTES:
-            raise WheelEnhanceError(
-                f"wheel declares {declared_total} uncompressed bytes, over "
-                f"the {MAX_TOTAL_UNCOMPRESSED_BYTES}-byte enhancement budget"
-            )
-
         index_member = f"{dist_info}/{AGENT_EXAMPLES_FILENAME}"
         if index_member in members:
             return wheel_path  # already enhanced
@@ -162,44 +272,20 @@ def enhance_wheel(wheel_path: Path) -> Path:
             json.dumps(build_examples_index(members), indent=2) + "\n"
         ).encode("utf-8")
         record_info = archive.getinfo(record_member)
+        new_entry = (
+            f"{index_member},{_record_digest(index_payload)},{len(index_payload)}"
+        )
+        record_text = archive.read(record_member).decode("utf-8")
 
         with tempfile.TemporaryDirectory(prefix="miri-enhance-") as staging:
             staged = Path(staging) / wheel_path.name
-            budget = MAX_TOTAL_UNCOMPRESSED_BYTES
             with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as target:
-                for member in members:
-                    if member == record_member:
-                        continue  # rewritten last, with the new entry
-                    # Stream member copies under the decompression budget:
-                    # declared sizes can lie, so the actual bytes are counted.
-                    info = archive.getinfo(member)
-                    with (
-                        archive.open(member) as source,
-                        target.open(info, "w") as destination,
-                    ):
-                        while chunk := source.read(COPY_CHUNK_BYTES):
-                            budget -= len(chunk)
-                            if budget < 0:
-                                raise WheelEnhanceError(
-                                    "archive inflates past the "
-                                    f"{MAX_TOTAL_UNCOMPRESSED_BYTES}-byte "
-                                    "enhancement budget (decompression bomb?)"
-                                )
-                            destination.write(chunk)
+                _copy_within_budget(archive, target, members, skip=record_member)
                 target.writestr(_stamped_info(index_member, record_info), index_payload)
-                record_text = archive.read(record_member).decode("utf-8")
-                new_entry = (
-                    f"{index_member},{_record_digest(index_payload)},"
-                    f"{len(index_payload)}"
-                )
-                record_lines = [
-                    line for line in record_text.splitlines() if line.strip()
-                ]
-                # RECORD's own line stays last, per convention.
-                record_lines.insert(max(len(record_lines) - 1, 0), new_entry)
                 target.writestr(
                     _stamped_info(record_member, record_info),
-                    "\n".join(record_lines) + "\n",
+                    _record_with(record_text, new_entry),
                 )
             shutil.move(str(staged), wheel_path)
+
     return wheel_path
