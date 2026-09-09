@@ -131,7 +131,7 @@ class TestUnroutedIsReported:
         branch, so this case produced no log line at all.
         """
         from miri_py.linter.linting import rule_execution
-        from miri_py.linter.models.results import (
+        from miri_py.linter.models.layers import (
             BestPracticesResult,
             ExternalToolsResult,
             MIRIComplianceResult,

@@ -14,8 +14,13 @@ Provides detailed analysis, validation, and metadata generation.
 import ast
 import re
 from pathlib import Path
-from typing import Any, TypeAlias
+from typing import Any, Final, TypeAlias
 
+from ..constants.metadata import (
+    COMPLEXITY_ADVANCED,
+    COMPLEXITY_BEGINNER,
+    COMPLEXITY_INTERMEDIATE,
+)
 from ..constants.validation import README_EXTENSIONS
 from ..core.types import ExampleMetadata, ExamplePattern
 from .docstring_parser import DocstringParser
@@ -31,6 +36,18 @@ from .example_annotations import (
 # `related_patterns`, which that TypedDict has no room for — and the
 # annotations here disagreed about which of the two it was.
 PatternRecord: TypeAlias = dict[str, Any]
+
+# How long one example of each complexity takes to read.
+MINUTES_PER_EXAMPLE: Final[dict[str, int]] = {
+    COMPLEXITY_BEGINNER: 2,
+    COMPLEXITY_INTERMEDIATE: 5,
+    COMPLEXITY_ADVANCED: 10,
+}
+DEFAULT_MINUTES_PER_EXAMPLE: Final[int] = 5
+
+# Under this the estimate is reported as a floor rather than a number.
+BRIEF_MINUTES: Final[int] = 5
+MINUTES_PER_HOUR: Final[int] = 60
 
 
 class ExampleExtractor:
@@ -749,20 +766,20 @@ class ExampleExtractor:
 
     def _estimate_time(self, complexity: str, example_count: int) -> str:
         """Estimate time needed to understand examples."""
-        base_time = {"beginner": 2, "intermediate": 5, "advanced": 10}.get(
-            complexity, 5
-        )
-
+        base_time = MINUTES_PER_EXAMPLE.get(complexity, DEFAULT_MINUTES_PER_EXAMPLE)
         total_minutes = base_time * example_count
 
-        if total_minutes < 5:
-            return "< 5 minutes"
-        elif total_minutes < 15 or total_minutes < 60:
+        if total_minutes < BRIEF_MINUTES:
+            return f"< {BRIEF_MINUTES} minutes"
+
+        # `total_minutes < 15 or total_minutes < 60` stood here, which
+        # is just `< 60` — the first test could never decide anything,
+        # and both branches returned the same string anyway.
+        if total_minutes < MINUTES_PER_HOUR:
             return f"{total_minutes} minutes"
-        else:
-            hours = total_minutes // 60
-            minutes = total_minutes % 60
-            if minutes == 0:
-                return f"{hours} hour{'s' if hours > 1 else ''}"
-            else:
-                return f"{hours}h {minutes}m"
+
+        hours = total_minutes // MINUTES_PER_HOUR
+        minutes = total_minutes % MINUTES_PER_HOUR
+        if minutes == 0:
+            return f"{hours} hour{'s' if hours > 1 else ''}"
+        return f"{hours}h {minutes}m"

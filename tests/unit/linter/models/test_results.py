@@ -8,24 +8,26 @@ import pytest
 from pydantic import ValidationError
 
 from miri_py.linter.integrations import ExternalToolResult
-from miri_py.linter.models.results import (
-    LEVELS_BY_FLOOR_DESCENDING,
+from miri_py.linter.models.layers import (
     APICoverageResult,
     BanditIssue,
     BanditSeverity,
     BestPracticesResult,
     CodeQualityMetrics,
-    ComplianceLevel,
     ExternalToolsResult,
-    FoundFile,
-    LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,
-    PackageInfo,
     PerformanceMetrics,
     QualityAssessmentResult,
     SecurityAssessment,
     StandardWHLResult,
+)
+from miri_py.linter.models.report import LinterReport
+from miri_py.linter.models.results import (
+    LEVELS_BY_FLOOR_DESCENDING,
+    ComplianceLevel,
+    FoundFile,
+    PackageInfo,
     ValidationResult,
 )
 from miri_py.linter.validators.changelog_validator import ChangelogValidationResult

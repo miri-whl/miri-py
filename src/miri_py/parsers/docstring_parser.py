@@ -17,7 +17,7 @@ from enum import Enum
 from typing import Final
 
 from ..constants.metadata import COMPLEXITY_MODERATE, COMPLEXITY_SIMPLE
-from ..core.types import CodeSection, ExampleMetadata
+from ..core.types import ExampleMetadata
 from .docstring_models import (
     DEFAULT_CODE_LANGUAGE,
     SECTION_HEADER_SUFFIX,
@@ -784,13 +784,7 @@ class DocstringParser:
             title=parsed.summary or UNTITLED,
             description=parsed.description,
             code_sections=[
-                CodeSection(
-                    code=block.code,
-                    language=block.language,
-                    title=block.title,
-                    executable=block.executable,
-                )
-                for block in parsed.runnable_examples()
+                block.as_code_section() for block in parsed.runnable_examples()
             ],
             complexity=(
                 COMPLEXITY_SIMPLE

@@ -32,12 +32,9 @@ from .constants.validation import (
 )
 from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
 from .linting import PackageDetection, RuleExecution
-from .models.results import (
-    ComplianceLevel,
-    LinterReport,
-    PackageInfo,
-    StandardWHLResult,
-)
+from .models.layers import StandardWHLResult
+from .models.report import LinterReport
+from .models.results import ComplianceLevel, PackageInfo
 from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
 from .validators.changelog_validator import (
@@ -473,7 +470,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         Returns:
             LinterReport with error information
         """
-        from .models.results import (
+        from .models.layers import (
             APICoverageResult,
             BestPracticesResult,
             CodeQualityMetrics,
@@ -537,7 +534,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         )
 
         # Create failed external tools result
-        from .models.results import ExternalToolsResult
+        from .models.layers import ExternalToolsResult
 
         external_tools_result = ExternalToolsResult(
             is_valid=False,

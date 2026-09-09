@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,7 +13,8 @@ from rich.table import Table
 
 from ...constants.validation import LintProfile
 from ...linter.main import MIRILinter
-from ...linter.models.results import LinterReport, ValidationResult
+from ...linter.models.report import LinterReport
+from ...linter.models.results import ValidationResult
 from ...linter.wheel_path import names_a_wheel
 from ..main import MIRIContext
 from ..output import (
@@ -92,6 +94,10 @@ class LintPayload(BaseModel):
                 size_bytes=report.package_info.size_bytes,
             ),
         )
+
+
+# Longer paths are shortened for the panel header.
+MAX_DISPLAY_PATH: Final[int] = 60
 
 
 def _is_valid_package_path(package_path: Path) -> bool:
@@ -238,7 +244,7 @@ def lint(
     display_path = str(abs_path)
 
     # Truncate very long paths for display
-    if len(display_path) > 60:
+    if len(display_path) > MAX_DISPLAY_PATH:
         display_path = "..." + display_path[-57:]
 
     # Rich prose is limited to rich format: in machine formats stdout must

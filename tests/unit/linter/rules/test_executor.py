@@ -34,22 +34,30 @@ class TestRuleExecutor:
         severity=RuleSeverity.ERROR,
         **kwargs,
     ):
-        """Create a properly mocked Rule with all required attributes."""
-        mock_rule = Mock(spec=Rule)
-        mock_rule.code = code
-        mock_rule.name = name
-        mock_rule.category = category
-        mock_rule.severity = severity
-        mock_rule.short_message = kwargs.get("short_message", "Default message")
-        mock_rule.long_message = kwargs.get("long_message", "Default long message")
-        mock_rule.fix_message = kwargs.get("fix_message", "Default fix message")
-        mock_rule.auto_fixable = kwargs.get("auto_fixable", False)
-        mock_rule.applies_to = kwargs.get("applies_to", ["all"])
-        mock_rule.python_versions = kwargs.get("python_versions", [])
-        mock_rule.config = kwargs.get("config", {})
-        mock_rule.validator_config = kwargs.get("validator_config", {})
-        mock_rule.validator_class = kwargs.get("validator_class", "test.validator")
-        return mock_rule
+        """A real Rule with the fields these tests exercise.
+
+        This built a `Mock(spec=Rule)` with each attribute assigned. A
+        mock cannot attribute a finding — `rule.issue(...)` on one
+        returns another mock — and it cannot catch the attribution
+        mistakes the real method exists to prevent.
+        """
+        return Rule(
+            code=code,
+            name=name,
+            category=category,
+            severity=severity,
+            short_message=kwargs.get("short_message", "Default message"),
+            long_message=kwargs.get("long_message", "Default long message"),
+            fix_message=kwargs.get("fix_message", "Default fix message"),
+            auto_fixable=kwargs.get("auto_fixable", False),
+            applies_to=kwargs.get("applies_to", ["all"]),
+            python_versions=kwargs.get("python_versions", []),
+            # `config` was set on the mock and is not a field on Rule —
+            # a mock accepts any attribute, so these tests were
+            # configuring something the model has no room for.
+            validator_config=kwargs.get("validator_config", {}),
+            validator_class=kwargs.get("validator_class", "test.validator"),
+        )
 
     def test_executor_initialization(self):
         """Test RuleExecutor initialization."""
@@ -216,22 +224,30 @@ class TestRuleExecutorAdvanced:
         severity=RuleSeverity.ERROR,
         **kwargs,
     ):
-        """Create a properly mocked Rule with all required attributes."""
-        mock_rule = Mock(spec=Rule)
-        mock_rule.code = code
-        mock_rule.name = name
-        mock_rule.category = category
-        mock_rule.severity = severity
-        mock_rule.short_message = kwargs.get("short_message", "Default message")
-        mock_rule.long_message = kwargs.get("long_message", "Default long message")
-        mock_rule.fix_message = kwargs.get("fix_message", "Default fix message")
-        mock_rule.auto_fixable = kwargs.get("auto_fixable", False)
-        mock_rule.applies_to = kwargs.get("applies_to", ["all"])
-        mock_rule.python_versions = kwargs.get("python_versions", [])
-        mock_rule.config = kwargs.get("config", {})
-        mock_rule.validator_config = kwargs.get("validator_config", {})
-        mock_rule.validator_class = kwargs.get("validator_class", "test.validator")
-        return mock_rule
+        """A real Rule with the fields these tests exercise.
+
+        This built a `Mock(spec=Rule)` with each attribute assigned. A
+        mock cannot attribute a finding — `rule.issue(...)` on one
+        returns another mock — and it cannot catch the attribution
+        mistakes the real method exists to prevent.
+        """
+        return Rule(
+            code=code,
+            name=name,
+            category=category,
+            severity=severity,
+            short_message=kwargs.get("short_message", "Default message"),
+            long_message=kwargs.get("long_message", "Default long message"),
+            fix_message=kwargs.get("fix_message", "Default fix message"),
+            auto_fixable=kwargs.get("auto_fixable", False),
+            applies_to=kwargs.get("applies_to", ["all"]),
+            python_versions=kwargs.get("python_versions", []),
+            # `config` was set on the mock and is not a field on Rule —
+            # a mock accepts any attribute, so these tests were
+            # configuring something the model has no room for.
+            validator_config=kwargs.get("validator_config", {}),
+            validator_class=kwargs.get("validator_class", "test.validator"),
+        )
 
     def test_execute_rule_with_none_rule(self):
         """Test execute_rule behavior with None rule."""
@@ -351,22 +367,30 @@ class TestRuleExecutorIntegration:
         severity=RuleSeverity.ERROR,
         **kwargs,
     ):
-        """Create a properly mocked Rule with all required attributes."""
-        mock_rule = Mock(spec=Rule)
-        mock_rule.code = code
-        mock_rule.name = name
-        mock_rule.category = category
-        mock_rule.severity = severity
-        mock_rule.short_message = kwargs.get("short_message", "Default message")
-        mock_rule.long_message = kwargs.get("long_message", "Default long message")
-        mock_rule.fix_message = kwargs.get("fix_message", "Default fix message")
-        mock_rule.auto_fixable = kwargs.get("auto_fixable", False)
-        mock_rule.applies_to = kwargs.get("applies_to", ["all"])
-        mock_rule.python_versions = kwargs.get("python_versions", [])
-        mock_rule.config = kwargs.get("config", {})
-        mock_rule.validator_config = kwargs.get("validator_config", {})
-        mock_rule.validator_class = kwargs.get("validator_class", "test.validator")
-        return mock_rule
+        """A real Rule with the fields these tests exercise.
+
+        This built a `Mock(spec=Rule)` with each attribute assigned. A
+        mock cannot attribute a finding — `rule.issue(...)` on one
+        returns another mock — and it cannot catch the attribution
+        mistakes the real method exists to prevent.
+        """
+        return Rule(
+            code=code,
+            name=name,
+            category=category,
+            severity=severity,
+            short_message=kwargs.get("short_message", "Default message"),
+            long_message=kwargs.get("long_message", "Default long message"),
+            fix_message=kwargs.get("fix_message", "Default fix message"),
+            auto_fixable=kwargs.get("auto_fixable", False),
+            applies_to=kwargs.get("applies_to", ["all"]),
+            python_versions=kwargs.get("python_versions", []),
+            # `config` was set on the mock and is not a field on Rule —
+            # a mock accepts any attribute, so these tests were
+            # configuring something the model has no room for.
+            validator_config=kwargs.get("validator_config", {}),
+            validator_class=kwargs.get("validator_class", "test.validator"),
+        )
 
     def test_executor_registry_integration(self):
         """Test executor integration with registry."""

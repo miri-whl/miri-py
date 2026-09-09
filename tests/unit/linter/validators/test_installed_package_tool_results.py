@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 
 from miri_py.linter.integrations import ExternalToolResult
-from miri_py.linter.models.results import StandardWHLResult
+from miri_py.linter.models.layers import StandardWHLResult
 
 TOOL_FIELDS = (
     "check_wheel_contents_result",

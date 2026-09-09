@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 
 from ...constants.mappings import ToolPresence
 from ...core.models import AppConfig
-from ..models.results import LinterReport, PackageInfo, ValidationResult
+from ..models.report import LinterReport
+from ..models.results import PackageInfo, ValidationResult
 from .base import BaseValidator
 from .changelog_vocabulary import TOOL_SIGNATURES, ChangelogProse, Topic
 

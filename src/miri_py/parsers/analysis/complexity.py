@@ -8,7 +8,13 @@ the import classifiers, neither read any parser state.
 from __future__ import annotations
 
 import ast
+from typing import Final
 
+from ...constants.metadata import (
+    COMPLEXITY_COMPLEX,
+    COMPLEXITY_MODERATE,
+    COMPLEXITY_SIMPLE,
+)
 from ...core.models import CodeComplexity
 
 
@@ -105,6 +111,36 @@ class ComplexityVisitor(ast.NodeVisitor):
         self._current_depth -= 1
 
 
+# A file is simple, then moderate, then complex, judged on both its
+# cyclomatic complexity and its length — a file passes a band only when
+# it is under both bounds. The four numbers were bare in the chain.
+COMPLEXITY_BANDS: Final[tuple[tuple[int, int, str], ...]] = (
+    (5, 50, COMPLEXITY_SIMPLE),
+    (10, 200, COMPLEXITY_MODERATE),
+)
+
+# The score weighs branching more heavily than length.
+MAX_COMPLEXITY_SCORE: Final[float] = 100.0
+CYCLOMATIC_WEIGHT: Final[int] = 2
+LINE_DIVISOR: Final[int] = 10
+
+
+def _complexity_level(cyclomatic: int, lines_of_code: int) -> str:
+    """Which band a file falls in.
+
+    Args:
+        cyclomatic: Its cyclomatic complexity.
+        lines_of_code: How long it is.
+
+    Returns:
+        The band's name; the last band is open-ended.
+    """
+    for max_cyclomatic, max_lines, level in COMPLEXITY_BANDS:
+        if cyclomatic <= max_cyclomatic and lines_of_code <= max_lines:
+            return level
+    return COMPLEXITY_COMPLEX
+
+
 def calculate_complexity(tree: ast.AST, content: str) -> CodeComplexity:
     """Calculate code complexity metrics."""
     complexity_visitor = ComplexityVisitor()
@@ -114,16 +150,11 @@ def calculate_complexity(tree: ast.AST, content: str) -> CodeComplexity:
     lines_of_code = len(content.splitlines())
     cyclomatic = complexity_visitor.complexity
 
-    # Determine complexity level based on metrics
-    if cyclomatic <= 5 and lines_of_code <= 50:
-        level = "simple"
-    elif cyclomatic <= 10 and lines_of_code <= 200:
-        level = "moderate"
-    else:
-        level = "complex"
-
-    # Calculate a complexity score (0-100)
-    score = min(100.0, (cyclomatic * 2) + (lines_of_code / 10))
+    level = _complexity_level(cyclomatic, lines_of_code)
+    score = min(
+        MAX_COMPLEXITY_SCORE,
+        (cyclomatic * CYCLOMATIC_WEIGHT) + (lines_of_code / LINE_DIVISOR),
+    )
 
     return CodeComplexity(
         level=level,

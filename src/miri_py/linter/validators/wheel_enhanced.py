@@ -11,7 +11,8 @@ from ..constants.messages import (
     INSTALLATION_DIST_INFO_MISSING,
 )
 from ..discovery_policy import ProvidedWheel
-from ..models.results import PackageInfo, StandardWHLResult
+from ..models.layers import StandardWHLResult
+from ..models.results import PackageInfo
 from ..wheel_discovery import WheelDiscoveryEngine, WheelDiscoveryResult
 from ..wheel_path import names_a_wheel
 from .standard_whl import StandardWHLValidator

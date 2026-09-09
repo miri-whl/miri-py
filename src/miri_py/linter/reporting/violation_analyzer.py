@@ -11,7 +11,13 @@ from enum import StrEnum
 from typing import Final
 
 from ...constants.mappings import CategoryTally, PepTally
-from ..models.results import LinterReport
+from ...constants.validation import (
+    MISSING_LICENSE,
+    MISSING_PACKAGE_INIT,
+    MISSING_README,
+    FileRule,
+)
+from ..models.report import LinterReport
 
 # How a violation announces its severity. Was a bare literal at every
 # comparison — thirteen of them in this module alone.
@@ -399,11 +405,23 @@ class ViolationAnalyzer:
             },
             # File Structure
             ViolationCategory.FILES_REQUIRED: {
-                "codes": ["FILE-001", "FILE-002", "FILE-006"],
-                "messages": ["missing readme", "missing license", "missing __init__"],
+                "codes": [
+                    str(FileRule.README),
+                    str(FileRule.LICENSE),
+                    str(FileRule.PACKAGE_INIT),
+                ],
+                "messages": [
+                    MISSING_README,
+                    MISSING_LICENSE,
+                    MISSING_PACKAGE_INIT,
+                ],
             },
             ViolationCategory.FILES_OPTIONAL: {
-                "codes": ["FILE-003", "FILE-004", "FILE-005"],
+                "codes": [
+                    str(FileRule.CHANGELOG),
+                    str(FileRule.MANIFEST),
+                    str(FileRule.PYPROJECT),
+                ],
                 "messages": [
                     "missing changelog",
                     "missing manifest",

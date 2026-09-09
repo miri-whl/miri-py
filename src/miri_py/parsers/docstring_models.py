@@ -22,6 +22,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.types import CodeSection
+
 # What `format` reports when nothing was recognised.
 FORMAT_NONE: Final[str] = "none"
 
@@ -122,6 +124,22 @@ class CodeBlock(BaseModel):
     executable: bool = Field(default=False)
     line_number: int = Field(default=0, ge=0)
     type: CodeBlockKind = Field(default=CodeBlockKind.CODE_BLOCK)
+
+    def as_code_section(self) -> CodeSection:
+        """This block as the metadata document carries it.
+
+        `extract_metadata` mapped four of these fields into a
+        `CodeSection` at the call site.
+
+        Returns:
+            The section.
+        """
+        return CodeSection(
+            code=self.code,
+            language=self.language,
+            title=self.title,
+            executable=self.executable,
+        )
 
 
 class DocstringValidation(BaseModel):

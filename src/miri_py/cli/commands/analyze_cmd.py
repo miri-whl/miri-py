@@ -625,7 +625,9 @@ def display_rich_analysis(
         Panel(
             summary_text,
             title="📊 Analysis Summary",
-            border_style="green" if summary.get("average_score", 0) >= 70 else "yellow",
+            border_style="green"
+            if summary.get("average_score", 0) >= GOOD_SUMMARY_SCORE
+            else "yellow",
         )
     )
 
@@ -686,6 +688,9 @@ DETAIL_FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("error_count", "{} errors"),
     ("total_issues", "{} issues"),
 )
+
+# Above this average the summary panel is drawn as healthy.
+GOOD_SUMMARY_SCORE: Final[float] = 70.0
 
 UNKNOWN_ERROR: Final[str] = "Unknown error"
 DETAIL_PRECISION: Final[int] = 1

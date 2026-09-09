@@ -304,6 +304,23 @@ class PackageRow(BaseModel):
     purl: str = Field(default="")
     documents: list[str] = Field(default_factory=list)
 
+    def names(self, package: str) -> bool:
+        """Whether this row is the package asked for.
+
+        The comparison was `row.package == package` at the call site.
+        It is exact rather than PEP 503-normalised, so a caller asking
+        for `zope-interface` does not match a row reading
+        `zope.interface`. Preserved as it was, and named here so the
+        choice is visible rather than incidental.
+
+        Args:
+            package: The name being looked for.
+
+        Returns:
+            True when this row carries that name.
+        """
+        return self.package == package
+
 
 class ListEnvelope(ResponseEnvelope):
     """§3.1 `list`: wrapped, capped, identified."""
@@ -329,7 +346,7 @@ class ListEnvelope(ResponseEnvelope):
             a listing is capped and may be filtered.
         """
         for row in self.packages:
-            if row.package == package:
+            if row.names(package):
                 return row
         return None
 

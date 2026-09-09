@@ -7,7 +7,7 @@ import pytest
 
 from miri_py.core.models import AppConfig
 from miri_py.linter.main import MIRILinter
-from miri_py.linter.models.results import ExternalToolsResult
+from miri_py.linter.models.layers import ExternalToolsResult
 
 
 class TestExternalToolsIntegration:

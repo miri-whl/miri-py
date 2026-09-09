@@ -11,7 +11,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from ..models.results import ExternalToolsResult, LinterReport, StandardWHLResult
+from ..models.layers import ExternalToolsResult, StandardWHLResult
+from ..models.report import LinterReport
 from .console_display import (
     ELLIPSIS,
     MAX_SHOWN_CATEGORY_EXAMPLES,
@@ -112,7 +113,7 @@ class EnhancedConsoleReporter:
                 header_text += f"\n📁 Wheel: [dim]{wheel_path}[/dim]"
 
         # Check for dist-info status (RED FLAG detection)
-        if wheel_discovery and wheel_discovery.dist_info_missing:
+        if wheel_discovery and wheel_discovery.has_red_flag():
             header_text += (
                 "\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
             )
@@ -573,7 +574,7 @@ class EnhancedConsoleReporter:
                     f"v{wheel_discovery.package_version}"
                 )
 
-            if wheel_discovery.dist_info_missing:
+            if wheel_discovery.has_red_flag():
                 content_lines.append(
                     "🚨 [red]RED FLAG: Missing .dist-info directory[/red]"
                 )

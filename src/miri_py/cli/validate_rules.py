@@ -6,6 +6,7 @@ to the MIRI Linter rule set schema.
 
 import sys
 from pathlib import Path
+from typing import Final
 
 import rich_click as click
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,6 +41,10 @@ class ValidateRulesPayload(BaseModel):
     files: list[RuleFileResult] = Field(default_factory=list)
     valid_count: int = Field(default=0)
     invalid_count: int = Field(default=0)
+
+
+# How many errors a file's report lists before summarising.
+MAX_SHOWN_ERRORS: Final[int] = 3
 
 
 @click.command("validate-rules")
@@ -239,7 +244,7 @@ def _display_validation_results(
                 # Show first few errors
                 for error in errors[:3]:
                     console.print(f"    • {error}", style="red")
-                if len(errors) > 3:
+                if len(errors) > MAX_SHOWN_ERRORS:
                     console.print(
                         f"    • ... and {len(errors) - 3} more errors", style="red dim"
                     )

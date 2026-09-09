@@ -17,7 +17,8 @@ from ..analyzers import (
 )
 from ..analyzers.base import AnalysisResult
 from ..constants.metrics import AnalyzerMetric
-from ..models.results import CodeQualityMetrics, PackageInfo, QualityAssessmentResult
+from ..models.layers import CodeQualityMetrics, QualityAssessmentResult
+from ..models.results import PackageInfo
 from .base import BaseValidator
 
 logger = logging.getLogger(__name__)

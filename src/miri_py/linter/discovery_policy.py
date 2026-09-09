@@ -148,6 +148,17 @@ class WheelDiscoverySummary(BaseModel):
     dist_info_missing: bool = Field(default=False)
     dist_info_path: str = Field(default="")
 
+    def has_red_flag(self) -> bool:
+        """Whether this discovery found something that blocks agents.
+
+        `dist_info_missing` was tested at four call sites; a wheel
+        without a dist-info directory cannot be introspected at all.
+
+        Returns:
+            True when the wheel is missing its dist-info.
+        """
+        return self.dist_info_missing
+
 
 class ProvidedWheel(BaseModel):
     """The wheel a caller handed us directly, as a discovery result.

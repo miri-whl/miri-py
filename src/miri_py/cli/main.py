@@ -349,14 +349,10 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     """
     from .output import ErrorCode, emit_error
 
-    detail = f"`{record.surface}` was removed in {record.removed_in}"
-    if record.note:
-        detail += f" — {record.note}"
-    suggestions = (
-        [f"use `miri {record.replacement}` instead"]
-        if record.replacement
-        else [f"there is no replacement: {record.note or 'the surface was withdrawn'}"]
-    )
+    # Both strings were built here from four of the record's fields,
+    # which is the record describing itself.
+    detail = record.detail()
+    suggestions = record.suggestions()
     Console(stderr=True).print(f"❌ [red]{detail}[/red]")
     if "--json" in sys.argv:
         emit_error(

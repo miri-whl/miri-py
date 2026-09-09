@@ -9,13 +9,13 @@ from pathlib import Path
 
 from ...core.models import AppConfig
 from ..analyzers import SecurityAnalyzer
-from ..models.results import (
+from ..models.layers import (
     BanditIssue,
     BestPracticesResult,
-    PackageInfo,
     PerformanceMetrics,
     SecurityAssessment,
 )
+from ..models.results import PackageInfo
 from .base import BaseValidator
 
 logger = logging.getLogger(__name__)

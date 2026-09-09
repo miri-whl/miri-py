@@ -14,12 +14,14 @@ import zipfile
 from pathlib import Path
 from typing import Final
 
+from ...constants.validation import FALLBACK_FILE_RULES
 from ...core.models import AppConfig
 from ...core.naming import same_distribution
 from ..constants import APPLIES_TO_WHEEL
 from ..constants.files import METADATA_FILENAME, PKG_INFO_FILENAME
 from ..integrations import ExternalToolResult
-from ..models.results import PackageInfo, StandardWHLResult
+from ..models.layers import StandardWHLResult
+from ..models.results import PackageInfo
 from ..rules.executor import RuleExecutor
 from ..rules.loader import RuleLoader
 from ..rules.registry import RuleRegistry
@@ -599,11 +601,7 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
             )
         except ValueError:
             # Fallback to specific file rules
-            target_rule_codes = [
-                "FILE-001",
-                "FILE-002",
-                "FILE-003",
-            ]  # README, LICENSE, CHANGELOG
+            target_rule_codes = [str(rule) for rule in FALLBACK_FILE_RULES]
             wheel_file_rules = []
             for code in target_rule_codes:
                 rule = self.rule_registry.get_rule(code)

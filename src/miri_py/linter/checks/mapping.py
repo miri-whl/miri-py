@@ -28,6 +28,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
+from ...constants.validation import FileRule
 from .registry import CheckRegistry
 
 
@@ -86,13 +87,13 @@ _CONFORMANCE: Final[dict[str, str]] = {
 
 # --- EXTENSION_CANDIDATE: quality signals for future MIRI-PYX checks ---------
 
-_EXTENSION_CANDIDATES: Final[frozenset] = frozenset(
+_EXTENSION_CANDIDATES: Final[frozenset[str]] = frozenset(
     {
         "WHL-004",  # wheel size
-        "FILE-001",  # README
-        "FILE-002",  # LICENSE
-        "FILE-003",  # CHANGELOG
-        "FILE-008",  # tests directory
+        str(FileRule.README),
+        str(FileRule.LICENSE),
+        str(FileRule.CHANGELOG),
+        str(FileRule.TESTS_DIRECTORY),
         "MIRI-003",  # docstring/API-doc quality
     }
 )

@@ -13,13 +13,8 @@ from ...constants.files import ProjectDirectory
 from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
-from ..models.results import (
-    APICoverageResult,
-    FoundFile,
-    MIRIComplianceResult,
-    MIRIMetadataInfo,
-    PackageInfo,
-)
+from ..models.layers import APICoverageResult, MIRIComplianceResult, MIRIMetadataInfo
+from ..models.results import FoundFile, PackageInfo
 from .base import BaseValidator
 
 # A metadata file's schema is its name with the version suffix:
@@ -28,6 +23,9 @@ JSON_SUFFIX: Final[str] = ".json"
 SCHEMA_V1_SUFFIX: Final[str] = "-v1.json"
 
 logger = logging.getLogger(__name__)
+
+# Consistency needs two files to compare.
+MIN_FILES_FOR_CONSISTENCY: Final[int] = 2
 
 
 class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
@@ -376,7 +374,7 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         # 3. Migration guide matches manifest versions
         # 4. API graph matches manifest API surface
 
-        if len(metadata_info.found_files) < 2:
+        if len(metadata_info.found_files) < MIN_FILES_FOR_CONSISTENCY:
             return True  # Can't check consistency with fewer than 2 files
 
         # For now, just check if files exist and are valid JSON

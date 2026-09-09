@@ -26,11 +26,8 @@ from pathlib import Path
 import pytest
 
 from miri_py.core.models import AppConfig
-from miri_py.linter.models.results import (
-    FoundFile,
-    MIRIComplianceResult,
-    MIRIMetadataInfo,
-)
+from miri_py.linter.models.layers import MIRIComplianceResult, MIRIMetadataInfo
+from miri_py.linter.models.results import FoundFile
 from miri_py.linter.validators.miri_compliance import MIRIComplianceValidator
 
 

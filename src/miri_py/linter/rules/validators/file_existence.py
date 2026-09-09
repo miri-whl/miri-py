@@ -5,12 +5,46 @@ Validates that required files exist in packages.
 
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from ....constants.validation import README_EXTENSIONS
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 from .identity import CheckIdentity
+
+# The names each required file may go by. Every comparison lowercases
+# both sides, so the case variants these lists carried — `["readme",
+# "README", "Readme"]` — were three spellings of one name.
+README_NAMES: Final[tuple[str, ...]] = ("readme",)
+LICENSE_NAMES: Final[tuple[str, ...]] = ("license", "licence")
+CHANGELOG_NAMES: Final[tuple[str, ...]] = (
+    "changelog",
+    "changes",
+    "history",
+    "news",
+)
+
+
+def _carries(file_list: list[str], names: tuple[str, ...]) -> bool:
+    """Whether any file is one of the named files.
+
+    Three methods ran the same triple loop over patterns, extensions and
+    file names, differing only in the pattern list.
+
+    Args:
+        file_list: Every file in the artifact.
+        names: The base names to look for, lowercase.
+
+    Returns:
+        True when a file starts with one of the names and any recognised
+        extension.
+    """
+    wanted = {f"{name}{extension}" for name in names for extension in README_EXTENSIONS}
+    return any(
+        file_name.lower().startswith(candidate)
+        for file_name in file_list
+        for candidate in wanted
+    )
 
 
 class FileExistenceValidator:
@@ -202,49 +236,34 @@ class FileExistenceValidator:
         return rule_code == "FILE-003" or "changelog" in config.get("check_files", [])
 
     def _has_readme_file(self, file_list: list[str]) -> bool:
-        """Check if README file exists in file list."""
-        readme_patterns = ["readme", "README", "Readme"]
-        readme_extensions = README_EXTENSIONS
+        """Whether the package carries a README.
 
-        for pattern in readme_patterns:
-            for ext in readme_extensions:
-                for file_name in file_list:
-                    if file_name.lower().startswith(pattern.lower() + ext.lower()):
-                        return True
-        return False
+        Args:
+            file_list: Every file in the artifact.
+
+        Returns:
+            True when one of them is a README.
+        """
+        return _carries(file_list, README_NAMES)
 
     def _has_license_file(self, file_list: list[str]) -> bool:
-        """Check if LICENSE file exists in file list."""
-        license_patterns = ["license", "LICENSE", "License", "licence", "LICENCE"]
-        # The same four values the README check uses, listed in a
-        # different order. Order does not matter to the membership loop
-        # below, so one vocabulary serves both.
-        license_extensions = README_EXTENSIONS
+        """Whether the package carries a LICENSE.
 
-        for pattern in license_patterns:
-            for ext in license_extensions:
-                for file_name in file_list:
-                    if file_name.lower().startswith(pattern.lower() + ext.lower()):
-                        return True
-        return False
+        Args:
+            file_list: Every file in the artifact.
+
+        Returns:
+            True when one of them is a licence.
+        """
+        return _carries(file_list, LICENSE_NAMES)
 
     def _has_changelog_file(self, file_list: list[str]) -> bool:
-        """Check if CHANGELOG file exists in file list."""
-        changelog_patterns = [
-            "changelog",
-            "CHANGELOG",
-            "changes",
-            "CHANGES",
-            "history",
-            "HISTORY",
-            "news",
-            "NEWS",
-        ]
-        changelog_extensions = [".md", ".rst", ".txt", ""]
+        """Whether the package carries a changelog.
 
-        for pattern in changelog_patterns:
-            for ext in changelog_extensions:
-                for file_name in file_list:
-                    if file_name.lower().startswith(pattern.lower() + ext.lower()):
-                        return True
-        return False
+        Args:
+            file_list: Every file in the artifact.
+
+        Returns:
+            True when one of them is a changelog.
+        """
+        return _carries(file_list, CHANGELOG_NAMES)

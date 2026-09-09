@@ -13,20 +13,19 @@ them at once is how a refactor stops being verifiable.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from ..constants.validation import PACKAGE_TYPE_INSTALLED, PACKAGE_TYPE_WHEEL
-from ..models.results import (
+from ..models.layers import (
     BestPracticesResult,
     ExternalToolsResult,
     MIRIComplianceResult,
-    PackageInfo,
     QualityAssessmentResult,
     StandardWHLResult,
-    ValidationResult,
 )
+from ..models.results import PackageInfo, ValidationResult
 from ..rules.location import builtin_definitions_dir
-from ..rules.models import RuleCategory
+from ..rules.models import RuleCategory, RuleSeverity
 from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
 if TYPE_CHECKING:
@@ -37,6 +36,9 @@ if TYPE_CHECKING:
     from ..rules import RuleLoader, RuleRegistry
     from ..rules.models import Rule, ValidationIssue
     from ..validators.changelog_validator import ChangelogValidationResult
+# Below this a wheel is too small to hold a real package.
+SUSPICIOUSLY_SMALL_BYTES: Final[int] = 1000
+
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +154,6 @@ class RuleExecution:
         Returns:
             List of validation issues found by this rule
         """
-        from ..rules.models import ValidationIssue
 
         # Every shipped rule declares the validator that implements it,
         # in `validator_class`. This method used to ignore that field and
@@ -176,28 +177,17 @@ class RuleExecution:
             if "version" in rule.code.lower():
                 if package_info.version == "unknown" or not package_info.version:
                     issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Package version is unknown or missing",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
+                        rule.issue(
+                            f"[{rule.code}] Package version is unknown or missing",
                             file_path=package_info.path,
                         )
                     )
                 else:
                     # Check version format for installed packages
                     issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity="warning",
-                            message=f"[{rule.code}] Version format validation: {package_info.version}",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
+                        rule.issue(
+                            f"[{rule.code}] Version format validation: {package_info.version}",
+                            severity=RuleSeverity.WARNING,
                             file_path=package_info.path,
                         )
                     )
@@ -205,14 +195,8 @@ class RuleExecution:
             elif "required" in rule.code.lower():
                 # Always flag required metadata checks for installed packages
                 issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Required metadata validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
+                    rule.issue(
+                        f"[{rule.code}] Required metadata validation: {rule.name}",
                         file_path=package_info.path,
                     )
                 )
@@ -220,14 +204,8 @@ class RuleExecution:
             elif "email" in rule.code.lower():
                 # Email format validation - always flag for installed packages
                 issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Email format validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
+                    rule.issue(
+                        f"[{rule.code}] Email format validation: {rule.name}",
                         file_path=package_info.path,
                     )
                 )
@@ -236,14 +214,8 @@ class RuleExecution:
             # Security validation rules - always flag for installed packages
             if package_info.package_type == PACKAGE_TYPE_INSTALLED:
                 issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Security check: {rule.name} for {package_info.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
+                    rule.issue(
+                        f"[{rule.code}] Security check: {rule.name} for {package_info.name}",
                         file_path=package_info.path,
                     )
                 )
@@ -251,30 +223,18 @@ class RuleExecution:
         elif rule.category == "wheel":
             # Wheel structure validation
             if package_info.package_type == PACKAGE_TYPE_WHEEL:
-                if package_info.size_bytes < 1000:
+                if package_info.size_bytes < SUSPICIOUSLY_SMALL_BYTES:
                     issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Wheel file appears to be very small ({package_info.size_bytes} bytes)",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
+                        rule.issue(
+                            f"[{rule.code}] Wheel file appears to be very small ({package_info.size_bytes} bytes)",
                             file_path=package_info.path,
                         )
                     )
             elif package_info.package_type == PACKAGE_TYPE_INSTALLED:
                 # Check wheel compliance for installed packages
                 issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Wheel compliance check: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
+                    rule.issue(
+                        f"[{rule.code}] Wheel compliance check: {rule.name}",
                         file_path=package_info.path,
                     )
                 )
@@ -282,14 +242,8 @@ class RuleExecution:
         elif rule.category in ["files", "pyproject"]:
             # File structure and pyproject.toml validation
             issues.append(
-                ValidationIssue(
-                    rule_code=rule.code,
-                    rule_name=rule.name,
-                    category=rule.category,
-                    severity=rule.severity,
-                    message=f"[{rule.code}] File structure check: {rule.name}",
-                    description=rule.long_message,
-                    fix_suggestion=rule.fix_message,
+                rule.issue(
+                    f"[{rule.code}] File structure check: {rule.name}",
                     file_path=package_info.path,
                 )
             )

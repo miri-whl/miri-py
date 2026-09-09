@@ -46,6 +46,30 @@ SHA256_PREFIX: Final[str] = "sha256="
 RECORD_FIELDS: Final[int] = 3
 
 
+# A RECORD line is `path,checksum,size`, read by position.
+PATH_FIELD: Final[int] = 0
+CHECKSUM_FIELD: Final[int] = 1
+SIZE_FIELD: Final[int] = 2
+
+
+def _field(fields: list[str], index: int) -> str:
+    """One field of a RECORD line, or "" when the line is short.
+
+    Each of the three was read with its own index and its own length
+    guard.
+
+    Args:
+        fields: The line, split on commas.
+        index: Which field to read.
+
+    Returns:
+        Its value, or "" when the line does not reach that far.
+    """
+    if index >= len(fields):
+        return ""
+    return fields[index]
+
+
 class RecordRow(BaseModel):
     """One parsed line of a RECORD file.
 
@@ -259,9 +283,9 @@ class WheelArchive(BaseModel):
             rows.append(
                 RecordRow(
                     line_number=number,
-                    path=fields[0] if fields else "",
-                    checksum=fields[1] if len(fields) > 1 else "",
-                    size=fields[2] if len(fields) > 2 else "",
+                    path=_field(fields, PATH_FIELD),
+                    checksum=_field(fields, CHECKSUM_FIELD),
+                    size=_field(fields, SIZE_FIELD),
                     malformed=len(fields) < RECORD_FIELDS,
                 )
             )

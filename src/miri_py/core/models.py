@@ -37,6 +37,11 @@ from miri_py.constants.metadata import (
     COMPLEXITY_UNKNOWN,
 )
 
+# Each limit was written twice: once in the comparison and once
+# into the message the caller reads.
+MAX_KEYWORD_LENGTH: Final[int] = 30
+MAX_TAG_LENGTH: Final[int] = 20
+
 
 class PackageInfo(BaseModel):
     """Package information model with validation."""
@@ -102,8 +107,10 @@ class PackageInfo(BaseModel):
     def validate_keywords(cls, v: list[str]) -> list[str]:
         """Validate individual keywords."""
         for keyword in v:
-            if len(keyword) > 30:
-                raise ValueError("Keywords must be 30 characters or less")
+            if len(keyword) > MAX_KEYWORD_LENGTH:
+                raise ValueError(
+                    f"Keywords must be {MAX_KEYWORD_LENGTH} characters or less"
+                )
         return [keyword.lower().strip() for keyword in v]
 
     @model_validator(mode="before")
@@ -570,8 +577,8 @@ class ExampleMetadata(BaseModel):
     # @validator("tags", each_item=True)
     def validate_tags(cls, v: str) -> str:
         """Validate individual tags."""
-        if len(v) > 20:
-            raise ValueError("Tags must be 20 characters or less")
+        if len(v) > MAX_TAG_LENGTH:
+            raise ValueError(f"Tags must be {MAX_TAG_LENGTH} characters or less")
         return v.lower().strip()
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")

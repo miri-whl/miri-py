@@ -11,19 +11,19 @@ import pytest
 
 from miri_py.core.models import AppConfig
 from miri_py.linter.main import MIRILinter
-from miri_py.linter.models.results import (
+from miri_py.linter.models.layers import (
     APICoverageResult,
     BestPracticesResult,
     CodeQualityMetrics,
-    LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,
-    PackageInfo,
     PerformanceMetrics,
     QualityAssessmentResult,
     SecurityAssessment,
     StandardWHLResult,
 )
+from miri_py.linter.models.report import LinterReport
+from miri_py.linter.models.results import PackageInfo
 
 
 def _real_definitions_dir() -> Path:

@@ -18,15 +18,14 @@ Example:
 """
 
 from .main import MIRILinter
-from .models.results import (
+from .models.layers import (
     BestPracticesResult,
-    ComplianceLevel,
-    LinterReport,
     MIRIComplianceResult,
     QualityAssessmentResult,
     StandardWHLResult,
-    ValidationResult,
 )
+from .models.report import LinterReport
+from .models.results import ComplianceLevel, ValidationResult
 
 __all__ = [
     "MIRILinter",

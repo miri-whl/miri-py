@@ -1,0 +1,371 @@
+"""One result per validation layer.
+
+Split out of `results`, which reached 1081 lines carrying the base
+result types, every layer's own result, and the report that gathers
+them.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    computed_field,
+    field_validator,
+)
+
+from ..discovery_policy import WheelDiscoverySummary
+from ..integrations import ExternalToolResult
+from .results import (
+    MAX_PERCENTAGE,
+    PERCENTAGE_MULTIPLIER,
+    ComplianceLevel,
+    FoundFile,
+    ValidationResult,
+)
+
+
+class StandardWHLResult(ValidationResult):
+    """Results from standard WHL validation (Layer 1)."""
+
+    wheel_structure_valid: bool = Field(
+        ..., description="Wheel file structure is valid"
+    )
+    metadata_complete: bool = Field(..., description="Required metadata is complete")
+    dependencies_valid: bool = Field(
+        ..., description="Dependencies are properly specified"
+    )
+    platform_compatible: bool = Field(..., description="Platform tags are appropriate")
+
+    # External tool results
+    check_wheel_contents_result: ExternalToolResult | None = Field(
+        None, description="check-wheel-contents output"
+    )
+    twine_check_result: ExternalToolResult | None = Field(
+        None, description="twine check output"
+    )
+    pydistcheck_result: ExternalToolResult | None = Field(
+        None, description="pydistcheck output"
+    )
+    pyroma_result: ExternalToolResult | None = Field(None, description="pyroma output")
+
+    # Wheel discovery information
+    wheel_source: str | None = Field(
+        None, description="How wheel was obtained (cache/downloaded/provided)"
+    )
+    wheel_discovery_result: WheelDiscoverySummary | None = Field(
+        None, description="Wheel discovery result details"
+    )
+
+    @property
+    def external_tools_passed(self) -> int:
+        """Count of external tools that passed validation."""
+        tools = [
+            self.check_wheel_contents_result,
+            self.twine_check_result,
+            self.pydistcheck_result,
+            self.pyroma_result,
+        ]
+        return sum(1 for tool in tools if tool is not None and bool(tool.passed))
+
+
+class MIRIMetadataInfo(BaseModel):
+    """Information about MIRI metadata files."""
+
+    found_files: dict[str, FoundFile] = Field(
+        default_factory=dict, description="Found MIRI files"
+    )
+    missing_files: list[str] = Field(
+        default_factory=list, description="Missing MIRI files"
+    )
+    completeness_score: float = Field(
+        0.0, ge=0, le=1, description="Completeness ratio (0-1)"
+    )
+
+    @property
+    def has_manifest(self) -> bool:
+        """Check if sdk-manifest.json is present."""
+        return "sdk-manifest.json" in self.found_files
+
+    @property
+    def has_patterns(self) -> bool:
+        """Check if usage-patterns.json is present."""
+        return "usage-patterns.json" in self.found_files
+
+
+class APICoverageResult(BaseModel):
+    """Results from API coverage analysis.
+
+    `coverage_percentage` was a third stored field alongside the two
+    counts it is computed from, and `miri_compliance` did that division
+    itself after assigning both. Nothing kept the three consistent: the
+    model had no `validate_assignment`, so the declared `le=100` never
+    ran on assignment either. It is derived here, so a stale or
+    contradictory percentage cannot be represented.
+
+    Attributes:
+        total_endpoints: API endpoints found in the source.
+        documented_endpoints: How many of them the manifest documents.
+        missing_endpoints: The undocumented ones, by name.
+        quality_score: Documentation quality. Still a placeholder that
+            mirrors capped coverage — see `_analyze_api_coverage`.
+    """
+
+    total_endpoints: int = Field(default=0, ge=0)
+    documented_endpoints: int = Field(default=0, ge=0)
+    missing_endpoints: list[str] = Field(default_factory=list)
+    quality_score: float = Field(default=0.0, ge=0, le=100)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def coverage_percentage(self) -> float:
+        """How much of the API surface is documented.
+
+        Returns:
+            Documented endpoints as a percentage of the total, or 0.0
+            when nothing was found. Not capped: a manifest listing more
+            endpoints than the source has exceeds 100, which is a real
+            signal and was what the caller's `min` guarded against.
+        """
+        if self.total_endpoints <= 0:
+            return 0.0
+        return (
+            self.documented_endpoints / self.total_endpoints
+        ) * PERCENTAGE_MULTIPLIER
+
+    def capped_coverage(self) -> float:
+        """Coverage clamped to the range a percentage may report.
+
+        Returns:
+            `coverage_percentage`, never above 100.
+        """
+        return min(self.coverage_percentage, MAX_PERCENTAGE)
+
+
+class MIRIComplianceResult(ValidationResult):
+    """Results from MIRI Standard compliance validation (Layer 2)."""
+
+    metadata_info: MIRIMetadataInfo = Field(..., description="MIRI metadata analysis")
+    schema_validation_passed: bool = Field(
+        False, description="All schemas validate successfully"
+    )
+    api_coverage: APICoverageResult = Field(
+        ..., description="API documentation coverage"
+    )
+    example_quality_score: float = Field(
+        0.0, ge=0, le=100, description="Code example quality score"
+    )
+    cross_file_consistency: bool = Field(False, description="MIRI files are consistent")
+
+    @property
+    def compliance_level(self) -> ComplianceLevel:
+        """Determine MIRI compliance level."""
+        return ComplianceLevel.from_percentage(self.score)
+
+
+class CodeQualityMetrics(BaseModel):
+    """Code quality assessment metrics."""
+
+    docstring_coverage: float = Field(
+        0.0, ge=0, le=100, description="Docstring coverage percentage"
+    )
+    type_annotation_coverage: float = Field(
+        0.0, ge=0, le=100, description="Type annotation coverage"
+    )
+    complexity_score: float = Field(
+        0.0, ge=0, le=100, description="Code complexity score (lower is better)"
+    )
+    pep8_compliance: float = Field(
+        0.0, ge=0, le=100, description="PEP 8 compliance percentage"
+    )
+    test_coverage: float = Field(
+        0.0, ge=0, le=100, description="Test coverage percentage"
+    )
+
+
+class QualityAssessmentResult(ValidationResult):
+    """Results from SDK quality assessment (Layer 3)."""
+
+    code_quality: CodeQualityMetrics = Field(..., description="Code quality metrics")
+    documentation_quality: float = Field(
+        0.0, ge=0, le=100, description="Documentation quality score"
+    )
+    readme_quality: float = Field(0.0, ge=0, le=100, description="README quality score")
+    example_code_quality: float = Field(
+        0.0, ge=0, le=100, description="Example code quality score"
+    )
+
+    @property
+    def overall_quality_score(self) -> float:
+        """Calculate overall quality score."""
+        return (
+            self.code_quality.docstring_coverage * 0.2
+            + self.code_quality.type_annotation_coverage * 0.15
+            + self.code_quality.pep8_compliance * 0.15
+            + self.code_quality.test_coverage * 0.2
+            + self.documentation_quality * 0.15
+            + self.readme_quality * 0.1
+            + self.example_code_quality * 0.05
+        )
+
+
+class BanditSeverity(StrEnum):
+    """Bandit's closed severity vocabulary (lowercased)."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    UNDEFINED = "undefined"
+
+
+class BanditIssue(BaseModel):
+    """One bandit finding, parsed from the tool's JSON output.
+
+    Attributes:
+        filename: File the issue was found in.
+        line_number: 1-indexed line of the finding.
+        test_name: Bandit test that fired (e.g. ``try_except_pass``).
+        issue_severity: Bandit severity, normalized to the closed set.
+        issue_text: Bandit's human-readable description.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    filename: str = Field(default="")
+    line_number: int = Field(default=0, ge=0)
+    test_name: str = Field(default="")
+    issue_severity: BanditSeverity = Field(default=BanditSeverity.UNDEFINED)
+    issue_text: str = Field(default="")
+
+    @field_validator("issue_severity", mode="before")
+    @classmethod
+    def _normalize_severity(cls, value: JsonValue) -> JsonValue:
+        """Map unknown or empty tool severities to UNDEFINED.
+
+        Args:
+            value: The raw severity from bandit's JSON output.
+
+        Returns:
+            A member value of BanditSeverity.
+        """
+        if isinstance(value, str) and value.lower() in set(BanditSeverity):
+            return value.lower()
+        return BanditSeverity.UNDEFINED
+
+
+class SecurityAssessment(BaseModel):
+    """Security assessment results."""
+
+    vulnerability_count: int = Field(
+        0, ge=0, description="Number of vulnerabilities found"
+    )
+    security_score: float = Field(
+        100.0, ge=0, le=100, description="Security score (higher is better)"
+    )
+    bandit_issues: list[BanditIssue] = Field(
+        default_factory=list, description="Bandit security issues"
+    )
+    dependency_vulnerabilities: list[str] = Field(
+        default_factory=list, description="Dependency vulnerabilities"
+    )
+
+
+class PerformanceMetrics(BaseModel):
+    """Performance assessment metrics."""
+
+    package_size_mb: float = Field(0.0, ge=0, description="Package size in MB")
+    import_time_ms: float | None = Field(
+        None, ge=0, description="Import time in milliseconds"
+    )
+    dependency_count: int = Field(0, ge=0, description="Number of dependencies")
+    performance_score: float = Field(
+        100.0, ge=0, le=100, description="Performance score"
+    )
+
+
+class BestPracticesResult(ValidationResult):
+    """Results from best practices validation (Layer 4)."""
+
+    security_assessment: SecurityAssessment = Field(
+        ..., description="Security analysis results"
+    )
+    performance_metrics: PerformanceMetrics = Field(
+        ..., description="Performance analysis results"
+    )
+    maintainability_score: float = Field(
+        0.0, ge=0, le=100, description="Maintainability score"
+    )
+
+    @property
+    def overall_best_practices_score(self) -> float:
+        """Calculate overall best practices score."""
+        return (
+            self.security_assessment.security_score * 0.4
+            + self.performance_metrics.performance_score * 0.3
+            + self.maintainability_score * 0.3
+        )
+
+
+class ExternalToolsResult(ValidationResult):
+    """Result from external tools validation.
+
+    This contains results from industry-standard external tools that validate
+    wheel files against packaging standards and best practices.
+    """
+
+    package_name: str = Field(..., description="Name of the validated package")
+    package_version: str = Field(..., description="Version of the validated package")
+    package_type: str = Field(
+        ..., description="Type of package (wheel, source, installed)"
+    )
+    validation_layer: str = Field(..., description="Validation layer name")
+
+    # External tool results
+    check_wheel_contents_result: ExternalToolResult | None = Field(
+        None, description="check-wheel-contents validation result"
+    )
+    twine_check_result: ExternalToolResult | None = Field(
+        None, description="twine check validation result"
+    )
+    pydistcheck_result: ExternalToolResult | None = Field(
+        None, description="pydistcheck validation result"
+    )
+    pyroma_result: ExternalToolResult | None = Field(
+        None, description="pyroma validation result"
+    )
+
+    # Summary metrics
+    tools_available: int = Field(0, description="Number of available tools")
+    tools_passed: int = Field(0, description="Number of tools that passed")
+    tools_failed: int = Field(0, description="Number of tools that failed")
+
+    def update_tool_counts(self) -> None:
+        """Update tool count summaries based on results."""
+        tool_results = [
+            self.check_wheel_contents_result,
+            self.twine_check_result,
+            self.pydistcheck_result,
+            self.pyroma_result,
+        ]
+
+        self.tools_available = 0
+        self.tools_passed = 0
+        self.tools_failed = 0
+
+        for result in tool_results:
+            if result is not None and result.available:
+                self.tools_available += 1
+                if result.passed:
+                    self.tools_passed += 1
+                else:
+                    self.tools_failed += 1
+
+    @property
+    def external_tools_passed(self) -> int:
+        """Get number of external tools that passed (for compatibility)."""
+        self.update_tool_counts()
+        return self.tools_passed

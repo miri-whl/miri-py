@@ -37,6 +37,24 @@ class _RawIndexEntry(BaseModel):
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
 
+    def matches(self, needle: str, symbol: str) -> bool:
+        """Whether a search term finds this entry.
+
+        The predicate was spelled at the call site as three clauses
+        over two objects.
+
+        Args:
+            needle: The lowercased search term; an empty one matches
+                everything.
+            symbol: The dotted name this entry is filed under.
+
+        Returns:
+            True when the term appears in the symbol or the purpose.
+        """
+        if not needle:
+            return True
+        return needle in symbol.lower() or needle in self.purpose.lower()
+
 
 class _ManifestSlice(BaseModel):
     """The slice of sdk-manifest.json the api-index operation reads."""

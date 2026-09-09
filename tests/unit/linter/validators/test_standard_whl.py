@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from miri_py.core.models import AppConfig
-from miri_py.linter.models.results import PackageInfo, StandardWHLResult
+from miri_py.linter.models.layers import StandardWHLResult
+from miri_py.linter.models.results import PackageInfo
 from miri_py.linter.validators.standard_whl import StandardWHLValidator
 
 

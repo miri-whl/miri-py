@@ -7,7 +7,7 @@ import pytest
 
 from miri_py.core.models import AppConfig
 from miri_py.linter.main import MIRILinter
-from miri_py.linter.models.results import LinterReport
+from miri_py.linter.models.report import LinterReport
 from miri_py.linter.validators.changelog_validator import ChangelogValidationResult
 
 
@@ -150,7 +150,7 @@ description = "Test package without changelog"
     ) -> None:
         """Test that changelog validation is included in the main pipeline."""
         # Mock other validators to focus on changelog
-        from miri_py.linter.models.results import (
+        from miri_py.linter.models.layers import (
             APICoverageResult,
             BestPracticesResult,
             CodeQualityMetrics,
@@ -239,7 +239,7 @@ description = "Test package without changelog"
     ) -> None:
         """Test that changelog validation affects overall score."""
         # Mock consistent results for other validators
-        from miri_py.linter.models.results import (
+        from miri_py.linter.models.layers import (
             APICoverageResult,
             BestPracticesResult,
             CodeQualityMetrics,
@@ -340,7 +340,7 @@ description = "Test package without changelog"
             quality_assessment_validator=Mock(),
             best_practices_validator=Mock(),
         ):
-            from miri_py.linter.models.results import (
+            from miri_py.linter.models.layers import (
                 APICoverageResult,
                 BestPracticesResult,
                 CodeQualityMetrics,
@@ -428,7 +428,7 @@ description = "Test package without changelog"
             quality_assessment_validator=Mock(),
             best_practices_validator=Mock(),
         ):
-            from miri_py.linter.models.results import (
+            from miri_py.linter.models.layers import (
                 APICoverageResult,
                 BestPracticesResult,
                 CodeQualityMetrics,

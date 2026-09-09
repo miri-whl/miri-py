@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from .models import Rule, RuleConfig, ValidationIssue
+from .models import Rule, RuleConfig, RuleSeverity, ValidationIssue
 from .registry import RuleRegistry
 
 
@@ -71,13 +71,8 @@ class RuleExecutor:
                 else:
                     # Handle string or other simple issue formats
                     validation_issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=str(issue),
-                            auto_fixable=rule.auto_fixable,
+                        rule.issue(
+                            str(issue),
                         )
                     )
 
@@ -89,12 +84,9 @@ class RuleExecutor:
 
             # Return error as validation issue
             return [
-                ValidationIssue(
-                    rule_code=rule.code,
-                    rule_name=rule.name,
-                    category=rule.category,
-                    severity="error",
-                    message=f"Rule execution failed: {e}",
+                rule.issue(
+                    f"Rule execution failed: {e}",
+                    severity=RuleSeverity.ERROR,
                     context={"execution_error": str(e)},
                 )
             ]
@@ -245,19 +237,16 @@ class RuleExecutor:
             with contextlib.suppress(KeyError, ValueError):
                 message = message.format(**issue_data["context"])
 
-        return ValidationIssue(
-            rule_code=rule.code,
-            rule_name=rule.name,
-            category=rule.category,
+        return rule.issue(
+            message,
             severity=issue_data.get("severity", rule.severity),
-            message=message,
             description=issue_data.get("description", rule.long_message),
             fix_suggestion=issue_data.get("fix_suggestion", rule.fix_message),
+            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
             file_path=issue_data.get("file_path"),
             line_number=issue_data.get("line_number"),
             column_number=issue_data.get("column_number"),
             context=issue_data.get("context", {}),
-            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
         )
 
     def clear_cache(self) -> None:

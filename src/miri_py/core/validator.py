@@ -38,6 +38,10 @@ FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
 
 TODO_PREFIX: Final[str] = "TODO: Add "
 
+# Quickstart plus at least one other, which is what the trailing
+# comment on the bare `2` said.
+MIN_EXAMPLE_FILES: Final[int] = 2
+
 
 class MiriValidator:
     """Main validation engine for MIRI compliance."""
@@ -408,7 +412,7 @@ class MiriValidator:
 
         # Check for example files
         example_files = list(examples_dir.rglob("*.py"))
-        if len(example_files) < 2:  # At least quickstart + one other
+        if len(example_files) < MIN_EXAMPLE_FILES:
             warnings.append("Consider adding more example files")
 
         # Validate example file structure

@@ -19,7 +19,8 @@ from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
 from ..integrations.pydistcheck import PyDistCheckIntegration
 from ..integrations.pyroma import PyromaIntegration
 from ..integrations.twine_check import TwineCheckIntegration
-from ..models.results import ExternalToolsResult, PackageInfo
+from ..models.layers import ExternalToolsResult
+from ..models.results import PackageInfo
 from .base import BaseValidator
 
 
