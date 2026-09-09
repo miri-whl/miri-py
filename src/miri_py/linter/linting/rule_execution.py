@@ -13,10 +13,8 @@ them at once is how a refactor stops being verifiable.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..constants.rules import BUILTIN_RULES_DIR
 from ..constants.validation import PACKAGE_TYPE_INSTALLED, PACKAGE_TYPE_WHEEL
 from ..models.results import (
     BestPracticesResult,
@@ -27,6 +25,7 @@ from ..models.results import (
     StandardWHLResult,
     ValidationResult,
 )
+from ..rules.location import builtin_definitions_dir
 from ..rules.models import RuleCategory
 from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
@@ -61,13 +60,11 @@ class RuleExecution:
     def _load_built_in_rules(self) -> None:
         """Load built-in validation rules from the rules directory."""
         try:
-            # `.parent.parent`: this module moved into `linting/`, and
-            # BUILTIN_RULES_DIR is relative to the linter package. A
-            # single `.parent` here resolves to `linting/rules/definitions`,
-            # which does not exist — and `_load_built_in_rules` swallows a
-            # missing directory with a warning, so the move would have
-            # silently returned every rule to zero.
-            rules_dir = Path(__file__).parent.parent / BUILTIN_RULES_DIR
+            # Resolved against this module's own `__file__` and a
+            # relative constant, which is what silently returned every
+            # rule to zero when this module moved into `linting/`. One
+            # resolver now answers for the package that owns the data.
+            rules_dir = builtin_definitions_dir()
             if rules_dir.exists():
                 rules = self.rule_loader.load_rules_from_directory(rules_dir)
                 # Register each rule (skip duplicates)

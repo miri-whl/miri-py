@@ -176,3 +176,83 @@ def test_the_linter_finds_the_definitions_it_ships() -> None:
             for rule in RuleSet.model_validate(json.loads(definition.read_text())).rules
         }
     ), "the linter loaded a different number of rules than are shipped"
+
+
+@pytest.mark.unit
+def test_every_caller_resolves_the_same_definitions_directory() -> None:
+    """One directory, one resolver.
+
+    Four call sites computed this path four different ways, each
+    anchored on its own module's `__file__` and three of them spelling
+    the directory as a bare string:
+
+        rule_execution    parent.parent / BUILTIN_RULES_DIR
+        loader            parent / "definitions"
+        schema_validator  parent / "definitions"
+        validate_rules    parent.parent / "linter" / "rules" / "definitions"
+
+    They agreed only because nothing had moved. Every one sits inside a
+    `try` that swallows the failure, so a relocated module turns into
+    "this package declares no rules" — which is what happened when
+    `rule_execution` moved into `linting/`.
+    """
+    from miri_py.linter.rules.location import builtin_definitions_dir
+
+    resolved = builtin_definitions_dir()
+
+    assert resolved.is_dir(), f"definitions directory not found at {resolved}"
+    assert list(resolved.rglob("*.json")), "definitions directory is empty"
+
+
+@pytest.mark.unit
+def test_the_resolver_is_independent_of_the_caller() -> None:
+    """Resolution answers for the package that owns the data.
+
+    The `__file__`-anchored forms answered for whichever module asked,
+    so relocating a caller moved the answer. This one cannot.
+    """
+    from miri_py.linter.rules.location import (
+        DEFINITIONS_DIR_NAME,
+        RULES_PACKAGE,
+        builtin_definitions_dir,
+    )
+
+    resolved = builtin_definitions_dir()
+
+    assert resolved.name == DEFINITIONS_DIR_NAME
+    assert RULES_PACKAGE.replace(".", "/") in resolved.as_posix()
+
+
+@pytest.mark.unit
+def test_no_caller_spells_the_directory_itself() -> None:
+    """No call site may go back to computing the path by hand.
+
+    This is the invariant that keeps the four spellings from returning:
+    a bare `"definitions"` joined onto a `__file__`-derived path is the
+    shape that silently zeroed the rule count.
+    """
+    import ast
+
+    src_root = Path(__file__).resolve().parents[4] / "src" / "miri_py"
+    offenders: list[str] = []
+
+    for path in src_root.rglob("*.py"):
+        if path.name == "location.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            # Only path joins count. `schema.get("definitions")` is the
+            # JSON Schema keyword and has nothing to do with this
+            # directory.
+            if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Div):
+                continue
+            if not isinstance(node.right, ast.Constant):
+                continue
+            if node.right.value != "definitions":
+                continue
+            offenders.append(f"{path.relative_to(src_root)}:{node.lineno}")
+
+    assert not offenders, (
+        "these sites spell the definitions directory themselves instead of "
+        f"calling builtin_definitions_dir(): {offenders}"
+    )

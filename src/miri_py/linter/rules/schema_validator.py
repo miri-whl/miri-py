@@ -20,6 +20,7 @@ except ImportError:
 from miri_py.core.models import AppConfig
 
 from ...constants.files import ProjectDirectory
+from .location import builtin_definitions_dir
 
 
 class RuleSchemaValidator:
@@ -207,8 +208,7 @@ def validate_rule_files_cli(rules_dir: Path | None = None) -> int:
         Exit code (0 for success, 1 for validation errors)
     """
     if rules_dir is None:
-        # Default to built-in rules directory
-        rules_dir = Path(__file__).parent / "definitions"
+        rules_dir = builtin_definitions_dir()
 
     validator = RuleSchemaValidator()
 

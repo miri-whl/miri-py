@@ -14,6 +14,7 @@ from rich.panel import Panel
 
 from miri_py.linter.rules.schema_validator import RuleSchemaValidator
 
+from ..linter.rules.location import builtin_definitions_dir
 from .main import MIRIContext
 from .output import ErrorCode, emit_error, emit_success, json_output_option
 
@@ -124,7 +125,7 @@ def validate_rules(
 
     # Default to built-in rules if no path specified
     if rules_path is None:
-        rules_path = Path(__file__).parent.parent / "linter" / "rules" / "definitions"
+        rules_path = builtin_definitions_dir()
 
     if not quiet:
         console.print(

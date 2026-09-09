@@ -14,7 +14,16 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.cli.commands.lint_cmd import _get_source, _rule_id_in
+from miri_py.cli.commands.lint_cmd import (
+    LAYERS,
+    MIRI_RULES_REFERENCE,
+    RULE_MARKERS,
+    TOOLS,
+    ToolSource,
+    _get_reference,
+    _get_source,
+    _rule_id_in,
+)
 
 
 class TestRuleIds:
@@ -85,3 +94,70 @@ class TestSourceAlwaysAString:
         looking at the rest of the text.
         """
         assert _get_source("[MIRI-x] mypy said so", "Quality") == "mypy"
+
+
+class TestOneVocabularyForBoth:
+    """`_get_source` and `_get_reference` read the same tables.
+
+    They were two chains over one closed set: the same four markers, the
+    same six tool words and the same two layer names, listed once in
+    each. A tool renamed in one and not the other would report its name
+    from one function and its URL from the other.
+    """
+
+    @pytest.mark.parametrize("tool", list(TOOLS))
+    def test_every_tool_answers_both_questions(self, tool: ToolSource) -> None:
+        """A tool that names itself yields its name and its reference."""
+        message = f"the {tool.marker} run failed"
+
+        assert _get_source(message, "Quality") == tool.name
+        assert _get_reference(message, "Quality") == tool.reference
+
+    @pytest.mark.parametrize("layer_name", sorted(LAYERS))
+    def test_every_named_layer_answers_both(self, layer_name: str) -> None:
+        """A layer with its own name yields it and its reference."""
+        layer = LAYERS[layer_name]
+
+        assert _get_source("plain message", layer_name) == layer.name
+        assert _get_reference("plain message", layer_name) == layer.reference
+
+    def test_markers_are_shared(self) -> None:
+        """One list of rule markers drives both functions."""
+        for marker in RULE_MARKERS:
+            message = f"{marker}X-1] something"
+
+            assert _get_reference(message, "Quality") == MIRI_RULES_REFERENCE
+
+    def test_tool_markers_are_distinct(self) -> None:
+        """No tool's marker is a substring of another's.
+
+        Matching is by substring in a lowercased message, so an
+        overlapping marker would make the first entry shadow the second.
+        """
+        markers = [tool.marker for tool in TOOLS]
+
+        for marker in markers:
+            others = [m for m in markers if m != marker]
+            assert not any(
+                marker in other for other in others
+            ), f"{marker!r} is contained in another marker"
+
+
+class TestReferences:
+    """Where a finding points."""
+
+    def test_pep_number_is_padded(self) -> None:
+        """PEP 427 is pep-0427, not pep-427."""
+        assert _get_reference("[PEP427] x", "Quality") == "peps.python.org/pep-0427"
+
+    def test_a_four_digit_pep_is_unchanged(self) -> None:
+        """Padding does not truncate an already-wide number."""
+        assert _get_reference("[PEP8000] x", "Quality") == "peps.python.org/pep-8000"
+
+    def test_pep_without_a_number_falls_back_to_the_index(self) -> None:
+        """A bare marker still points somewhere useful."""
+        assert _get_reference("[PEP] x", "Quality") == "peps.python.org"
+
+    def test_unknown_layer_gets_the_default(self) -> None:
+        """Anything unrecognised points at the standard itself."""
+        assert _get_reference("plain", "Best Practices") == "miri-standard.org"

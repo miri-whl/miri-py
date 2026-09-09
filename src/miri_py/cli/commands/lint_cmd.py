@@ -1,6 +1,7 @@
 """MIRI lint command - Enhanced package validation and compliance checking."""
 
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -536,22 +537,81 @@ PEP_MARKER: Final[str] = "[PEP"
 
 BRACKETS: Final[str] = "[]"
 
-# Tools that name themselves in the message, by the word to look for and
-# the name to report.
-_TOOL_NAMES: Final[tuple[tuple[str, str], ...]] = (
-    ("bandit", "bandit"),
-    ("safety", "safety"),
-    ("mypy", "mypy"),
-    ("check-wheel", "check-wheel-contents"),
-    ("twine", "twine check"),
-    ("pyroma", "pyroma"),
+
+@dataclass(frozen=True)
+class ToolSource:
+    """A tool that names itself in a finding message.
+
+    The six of these were listed twice — once in `_get_source` mapping
+    a word to a display name, once in `_get_reference` mapping the same
+    word to a URL. Two chains over one vocabulary, so a tool could be
+    renamed in one and not the other.
+
+    Attributes:
+        marker: The word to look for, matched against lowercased text.
+        name: What the finding reports as its source.
+        reference: Where the tool's documentation lives.
+    """
+
+    marker: str
+    name: str
+    reference: str
+
+
+@dataclass(frozen=True)
+class LayerSource:
+    """A validation layer that reports under a name of its own.
+
+    Attributes:
+        name: What findings from this layer report as their source.
+        reference: Where the layer's rules are documented.
+    """
+
+    name: str
+    reference: str
+
+
+TOOLS: Final[tuple[ToolSource, ...]] = (
+    ToolSource("bandit", "bandit", "bandit.readthedocs.io"),
+    ToolSource("safety", "safety", "pyup.io/safety"),
+    ToolSource("mypy", "mypy", "mypy.readthedocs.io"),
+    ToolSource("check-wheel", "check-wheel-contents", "peps.python.org/pep-0427"),
+    ToolSource("twine", "twine check", "twine.readthedocs.io"),
+    ToolSource("pyroma", "pyroma", "github.com/regebro/pyroma"),
 )
 
-# Layers that report under a name of their own.
-_LAYER_SOURCES: Final[dict[str, str]] = {
-    "Standard WHL": "WHL Standard",
-    "Changelog": "MIRI Changelog",
+LAYERS: Final[dict[str, LayerSource]] = {
+    "Standard WHL": LayerSource("WHL Standard", "peps.python.org/pep-0427"),
+    "Changelog": LayerSource("MIRI Changelog", "miri-standard.org/changelog"),
 }
+
+# Where a finding points when it names a rule, a PEP, or nothing.
+MIRI_RULES_REFERENCE: Final[str] = "miri-standard.org/rules"
+PEP_INDEX_REFERENCE: Final[str] = "peps.python.org"
+PEP_REFERENCE_PREFIX: Final[str] = "peps.python.org/pep-"
+DEFAULT_REFERENCE: Final[str] = "miri-standard.org"
+
+# PEP numbers are written to four digits: PEP 427 is pep-0427.
+PEP_NUMBER_WIDTH: Final[int] = 4
+
+# The markers that mean a finding names a MIRI rule.
+RULE_MARKERS: Final[tuple[str, ...]] = (MIRI_MARKER, FILE_MARKER, STRUCT_MARKER)
+
+
+def _tool_in(message: str) -> ToolSource | None:
+    """The tool a finding message names, if it names one.
+
+    Args:
+        message: The finding message text.
+
+    Returns:
+        The tool, or None when no tool names itself.
+    """
+    lowered = message.lower()
+    for tool in TOOLS:
+        if tool.marker in lowered:
+            return tool
+    return None
 
 
 def _rule_id_in(message: str) -> str:
@@ -602,16 +662,23 @@ def _get_source(message: str, layer_name: str) -> str:
     if rule_id:
         return rule_id
 
-    lowered = message.lower()
-    for marker, tool in _TOOL_NAMES:
-        if marker in lowered:
-            return tool
+    tool = _tool_in(message)
+    if tool is not None:
+        return tool.name
 
-    return _LAYER_SOURCES.get(layer_name, layer_name)
+    layer = LAYERS.get(layer_name)
+    if layer is not None:
+        return layer.name
+
+    return layer_name
 
 
 def _get_reference(message: str, layer_name: str) -> str:
     """Get reference URL for the issue.
+
+    An eleven-arm if/elif chain at nesting depth 10, restating the
+    marker, tool and layer vocabularies that `_get_source` matches on —
+    a third copy of one closed set.
 
     Args:
         message: The finding message text.
@@ -620,33 +687,24 @@ def _get_reference(message: str, layer_name: str) -> str:
     Returns:
         A documentation URL for the finding's rule or tool.
     """
-    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
-        return "miri-standard.org/rules"
-    elif "[PEP" in message:
-        import re
+    if any(marker in message for marker in RULE_MARKERS):
+        return MIRI_RULES_REFERENCE
 
-        match = re.search(r"\[PEP(\d+)", message)
-        if match:
-            return f"peps.python.org/pep-{match.group(1).zfill(4)}"
-        return "peps.python.org"
-    elif "bandit" in message.lower():
-        return "bandit.readthedocs.io"
-    elif "safety" in message.lower():
-        return "pyup.io/safety"
-    elif "mypy" in message.lower():
-        return "mypy.readthedocs.io"
-    elif "check-wheel" in message.lower():
-        return "peps.python.org/pep-0427"
-    elif "twine" in message.lower():
-        return "twine.readthedocs.io"
-    elif "pyroma" in message.lower():
-        return "github.com/regebro/pyroma"
-    elif layer_name == "Standard WHL":
-        return "peps.python.org/pep-0427"
-    elif layer_name == "Changelog":
-        return "miri-standard.org/changelog"
-    else:
-        return "miri-standard.org"
+    if PEP_MARKER in message:
+        match = _PEP_RULE.search(message)
+        if not match:
+            return PEP_INDEX_REFERENCE
+        return f"{PEP_REFERENCE_PREFIX}{match.group(1).zfill(PEP_NUMBER_WIDTH)}"
+
+    tool = _tool_in(message)
+    if tool is not None:
+        return tool.reference
+
+    layer = LAYERS.get(layer_name)
+    if layer is not None:
+        return layer.reference
+
+    return DEFAULT_REFERENCE
 
 
 def _get_suggestion_priority(suggestion: str) -> str:

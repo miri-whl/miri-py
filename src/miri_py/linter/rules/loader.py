@@ -8,6 +8,7 @@ import json
 import logging
 from pathlib import Path
 
+from .location import builtin_definitions_dir
 from .models import Rule, RuleSet
 from .registry import RuleRegistry
 from .schema_validator import RuleSchemaValidator
@@ -166,8 +167,7 @@ class RuleLoader:
         Loads rules from the built-in rules directory included
         with the MIRI linter package, organized by PEP and category.
         """
-        # Get the built-in rules directory
-        rules_dir = Path(__file__).parent / "definitions"
+        rules_dir = builtin_definitions_dir()
 
         if not rules_dir.exists():
             self.logger.warning("Built-in rules directory not found")

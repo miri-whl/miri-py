@@ -8,9 +8,116 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 logger = logging.getLogger(__name__)
+
+# pyroma announces its rating on a line reading "Your package scores 8/10".
+SCORE_MARKER: Final[str] = "Your package scores"
+SCORE_SEPARATOR: Final[str] = "/"
+
+# The words that mark an output line as a finding rather than prose.
+ISSUE_MARKERS: Final[frozenset[str]] = frozenset(
+    {"missing", "should", "could", "warning"}
+)
+
+# pyroma reads source distributions and directories, not wheels.
+WHEEL_SUFFIX: Final[str] = ".whl"
+
+TOOL_TIMEOUT_SECONDS: Final[int] = 30
+
+# The rating treated as a pass, and how many findings are tolerated when
+# the run itself succeeded.
+PASSING_SCORE: Final[int] = 7
+TOLERATED_ISSUES: Final[int] = 2
+NO_SCORE: Final[int] = 0
+
+ERROR_PREFIX: Final[str] = "Error: "
+
+
+def _score_in(line: str) -> int | None:
+    """The rating a pyroma output line announces, if it announces one.
+
+    Args:
+        line: One line of pyroma's stdout.
+
+    Returns:
+        The score, or None when the line is not the rating line or
+        carries no readable number. The loop this replaces used
+        `enumerate` and never read the index, and wrapped the parse in a
+        bare `except (ValueError, IndexError): pass`.
+    """
+    if SCORE_MARKER not in line:
+        return None
+
+    for part in line.split():
+        if SCORE_SEPARATOR not in part:
+            continue
+        try:
+            return int(part.split(SCORE_SEPARATOR)[0])
+        except ValueError:
+            return None
+
+    return None
+
+
+def _is_issue(line: str) -> bool:
+    """Whether an output line reports a finding.
+
+    Args:
+        line: One stripped line of pyroma's stdout.
+
+    Returns:
+        True when the line names one of the finding markers.
+    """
+    lowered = line.lower()
+    return any(marker in lowered for marker in ISSUE_MARKERS)
+
+
+def _parse_output(stdout: str) -> tuple[int, list[str]]:
+    """The rating and the findings in pyroma's stdout.
+
+    Args:
+        stdout: pyroma's raw stdout.
+
+    Returns:
+        The score, and the lines that report findings. The rating line
+        is never itself a finding, as in the chain this replaces.
+    """
+    score = NO_SCORE
+    issues: list[str] = []
+
+    for raw_line in stdout.strip().split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        if SCORE_MARKER in line:
+            found = _score_in(line)
+            if found is not None:
+                score = found
+            continue
+
+        if _is_issue(line):
+            issues.append(line)
+
+    return score, issues
+
+
+def _stderr_issues(stderr: str) -> list[str]:
+    """Findings taken from pyroma's stderr.
+
+    Args:
+        stderr: pyroma's raw stderr.
+
+    Returns:
+        One entry per non-empty line.
+    """
+    return [
+        f"{ERROR_PREFIX}{line.strip()}"
+        for line in stderr.strip().split("\n")
+        if line.strip()
+    ]
 
 
 class PyromaIntegration:
@@ -35,7 +142,9 @@ class PyromaIntegration:
         Tool availability is cached after first check for performance.
         """
         self.tool_name = "pyroma"
-        self._available = None
+        # Unannotated, mypy narrowed this to None and called the
+        # cached-availability assignment below a type error.
+        self._available: bool | None = None
 
     def is_available(self) -> bool:
         """Check if pyroma tool is available in PATH.
@@ -102,11 +211,11 @@ class PyromaIntegration:
                 "reason": "Tool not installed",
                 "suggestion": "Install with: pip install pyroma",
                 "issues": ["Tool not installed"],
-                "score": 0,
+                "score": NO_SCORE,
             }
 
         # Check if this is a wheel file - pyroma doesn't support wheels
-        if wheel_path.suffix.lower() == ".whl":
+        if wheel_path.suffix.lower() == WHEEL_SUFFIX:
             return {
                 "passed": False,
                 "available": False,
@@ -118,50 +227,20 @@ class PyromaIntegration:
             }
 
         try:
-            # Run pyroma
             result = subprocess.run(
                 [self.tool_name, str(wheel_path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=TOOL_TIMEOUT_SECONDS,
+                check=False,
             )
 
-            # Parse results
-            issues = []
-            score = 0
+            score, issues = _parse_output(result.stdout)
+            issues.extend(_stderr_issues(result.stderr))
 
-            if result.stdout:
-                lines = result.stdout.strip().split("\n")
-                for line in lines:
-                    if line.strip():
-                        # Look for score line
-                        if "Your package scores" in line:
-                            try:
-                                # Extract score (e.g., "Your package scores 8/10")
-                                parts = line.split()
-                                for _i, part in enumerate(parts):
-                                    if "/" in part:
-                                        score_part = part.split("/")[0]
-                                        score = int(score_part)
-                                        break
-                            except (ValueError, IndexError):
-                                pass
-
-                        # Look for issues/suggestions
-                        elif any(
-                            indicator in line.lower()
-                            for indicator in ["missing", "should", "could", "warning"]
-                        ):
-                            issues.append(line.strip())
-
-            if result.stderr:
-                error_lines = result.stderr.strip().split("\n")
-                for line in error_lines:
-                    if line.strip():
-                        issues.append(f"Error: {line.strip()}")
-
-            # Consider it passed if score is decent (7+/10) or no major issues
-            passed = score >= 7 or (result.returncode == 0 and len(issues) <= 2)
+            passed = score >= PASSING_SCORE or (
+                result.returncode == 0 and len(issues) <= TOLERATED_ISSUES
+            )
 
             return {
                 "passed": passed,
@@ -177,7 +256,9 @@ class PyromaIntegration:
             return {
                 "passed": False,
                 "error": "Tool timed out",
-                "issues": ["Validation timed out after 30 seconds"],
+                "issues": [
+                    f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"
+                ],
                 "score": 0,
             }
         except Exception as e:
