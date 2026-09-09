@@ -1,22 +1,37 @@
 """MIRI analyze-code command - Comprehensive code quality analysis."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...linter.integrations import (
+    ToolStatus,
     check_wheel_contents,
     pydistcheck,
     pyroma,
+    run_tool,
     twine_check,
 )
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from .analysis_report import (
+    AnalysisReport,
+    BanditReport,
+    MiriReport,
+    MypyReport,
+    PylintReport,
+    RadonReport,
+    RuffReport,
+    ToolReport,
+    report_for,
+)
 
 
 class AnalyzePayload(BaseModel):
@@ -206,7 +221,9 @@ def analyze_code(
 class CodeQualityAnalyzer:
     """Comprehensive code quality analyzer using multiple tools."""
 
-    def __init__(self, console, verbose: bool = False, quiet: bool = False):
+    def __init__(
+        self, console: Console, verbose: bool = False, quiet: bool = False
+    ) -> None:
         """Initialize the analyzer."""
         self.console = console
         self.verbose = verbose
@@ -246,13 +263,10 @@ class CodeQualityAnalyzer:
         if not available_tools:
             raise ValueError("No valid tools specified")
 
-        results = {
-            "package_path": str(package_path),
-            "tools_run": available_tools,
-            "tool_results": {},
-            "summary": {},
-            "timestamp": None,
-        }
+        report = AnalysisReport(
+            package_path=str(package_path),
+            tools_run=available_tools,
+        )
 
         # Run tools with progress tracking
         with Progress(
@@ -274,16 +288,15 @@ class CodeQualityAnalyzer:
 
                 try:
                     tool_result = self.available_tools[tool](package_path, timeout)
-                    results["tool_results"][tool] = tool_result
+                    report.record(tool, tool_result)
 
                     if self.verbose:
-                        self.console.print(
-                            f"✅ {tool}: {tool_result.get('status', 'completed')}"
-                        )
+                        self.console.print(f"✅ {tool}: {tool_result.status}")
 
                 except Exception as e:
-                    error_result = {"status": "error", "error": str(e), "score": 0.0}
-                    results["tool_results"][tool] = error_result
+                    report.record(
+                        tool, ToolReport(status=ToolStatus.ERROR, error=str(e))
+                    )
 
                     if self.verbose:
                         self.console.print(f"❌ {tool}: {e}")
@@ -292,19 +305,14 @@ class CodeQualityAnalyzer:
 
         # Include MIRI analysis if requested
         if include_miri:
-            results["tool_results"]["miri"] = self._run_miri_analysis(package_path)
+            report.record("miri", self._run_miri_analysis(package_path))
 
-        # Generate summary
-        results["summary"] = self._generate_summary(results["tool_results"])
+        report.summarise()
+        report.timestamp = datetime.now(UTC).isoformat(timespec="seconds")
 
-        # Add timestamp
-        from datetime import datetime
+        return report.to_wire()
 
-        results["timestamp"] = datetime.now().isoformat()
-
-        return results
-
-    def _run_pylint(self, package_path: Path, timeout: int) -> dict[str, Any]:
+    def _run_pylint(self, package_path: Path, timeout: int) -> ToolReport:
         """Run pylint analysis."""
         import json
         import subprocess
@@ -336,22 +344,22 @@ class CodeQualityAnalyzer:
                 if score_match:
                     score = float(score_match.group(1)) * 10  # Convert to 0-100 scale
 
-            return {
-                "status": "completed",
-                "score": score,
-                "messages": messages,
-                "message_count": len(messages),
-                "exit_code": result.returncode,
-            }
+            return PylintReport(
+                status=ToolStatus.COMPLETED,
+                score=score,
+                messages=messages,
+                message_count=len(messages),
+                exit_code=result.returncode,
+            )
 
         except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
+            return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
+            return ToolReport(status=ToolStatus.UNAVAILABLE)
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
-    def _run_mypy(self, package_path: Path, timeout: int) -> dict[str, Any]:
+    def _run_mypy(self, package_path: Path, timeout: int) -> ToolReport:
         """Run mypy type checking."""
         import subprocess
 
@@ -372,22 +380,22 @@ class CodeQualityAnalyzer:
             max_errors = 50  # Arbitrary threshold
             score = max(0, 100 - (error_count / max_errors * 100))
 
-            return {
-                "status": "completed",
-                "score": score,
-                "error_count": error_count,
-                "output": result.stdout,
-                "exit_code": result.returncode,
-            }
+            return MypyReport(
+                status=ToolStatus.COMPLETED,
+                score=score,
+                error_count=error_count,
+                output=result.stdout,
+                exit_code=result.returncode,
+            )
 
         except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
+            return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
+            return ToolReport(status=ToolStatus.UNAVAILABLE)
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
-    def _run_ruff(self, package_path: Path, timeout: int) -> dict[str, Any]:
+    def _run_ruff(self, package_path: Path, timeout: int) -> ToolReport:
         """Run ruff linting."""
         import json
         import subprocess
@@ -412,22 +420,22 @@ class CodeQualityAnalyzer:
             max_violations = 100  # Arbitrary threshold
             score = max(0, 100 - (violation_count / max_violations * 100))
 
-            return {
-                "status": "completed",
-                "score": score,
-                "violation_count": violation_count,
-                "violations": violations,
-                "exit_code": result.returncode,
-            }
+            return RuffReport(
+                status=ToolStatus.COMPLETED,
+                score=score,
+                violation_count=violation_count,
+                violations=violations,
+                exit_code=result.returncode,
+            )
 
         except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
+            return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
+            return ToolReport(status=ToolStatus.UNAVAILABLE)
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
-    def _run_bandit(self, package_path: Path, timeout: int) -> dict[str, Any]:
+    def _run_bandit(self, package_path: Path, timeout: int) -> ToolReport:
         """Run bandit security analysis."""
         import json
         import subprocess
@@ -459,24 +467,24 @@ class CodeQualityAnalyzer:
             # Scoring based on severity
             score = max(0, 100 - (high_severity * 20 + medium_severity * 10))
 
-            return {
-                "status": "completed",
-                "score": score,
-                "total_issues": len(results),
-                "high_severity": high_severity,
-                "medium_severity": medium_severity,
-                "results": results,
-                "exit_code": result.returncode,
-            }
+            return BanditReport(
+                status=ToolStatus.COMPLETED,
+                score=score,
+                total_issues=len(results),
+                high_severity=high_severity,
+                medium_severity=medium_severity,
+                results=results,
+                exit_code=result.returncode,
+            )
 
         except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
+            return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
+            return ToolReport(status=ToolStatus.UNAVAILABLE)
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
-    def _run_radon(self, package_path: Path, timeout: int) -> dict[str, Any]:
+    def _run_radon(self, package_path: Path, timeout: int) -> ToolReport:
         """Run radon complexity analysis."""
         import json
         import subprocess
@@ -513,83 +521,73 @@ class CodeQualityAnalyzer:
             # Scoring: lower complexity = higher score
             score = max(0, 100 - (avg_complexity * 10))
 
-            return {
-                "status": "completed",
-                "score": score,
-                "average_complexity": avg_complexity,
-                "function_count": function_count,
-                "complexity_data": complexity_data,
-                "exit_code": result.returncode,
-            }
+            return RadonReport(
+                status=ToolStatus.COMPLETED,
+                score=score,
+                average_complexity=avg_complexity,
+                function_count=function_count,
+                complexity_data=complexity_data,
+                exit_code=result.returncode,
+            )
 
         except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
+            return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
+            return ToolReport(status=ToolStatus.UNAVAILABLE)
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
-    def _run_check_wheel_contents(
-        self, package_path: Path, timeout: int
-    ) -> dict[str, Any]:
-        """Run check-wheel-contents analysis."""
-        try:
-            # Use existing integration
-            result = check_wheel_contents.CheckWheelContentsIntegration().run_analysis(
-                package_path
-            )
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+    def _run_check_wheel_contents(self, package_path: Path, timeout: int) -> ToolReport:
+        """Run check-wheel-contents against the package.
 
-    def _run_twine(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run twine check analysis."""
-        try:
-            # Use existing integration
-            result = twine_check.TwineCheckIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+        Args:
+            package_path: The wheel to analyse.
+            timeout: Unused; the integration sets its own.
 
-    def _run_pyroma(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run pyroma analysis."""
-        try:
-            # Use existing integration
-            result = pyroma.PyromaIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "rating": result.get("rating", "Unknown"),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+        Returns:
+            The tool's report entry.
+        """
+        return report_for(
+            run_tool(check_wheel_contents.CheckWheelContentsIntegration(), package_path)
+        )
 
-    def _run_pydistcheck(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run pydistcheck analysis."""
-        try:
-            # Use existing integration
-            result = pydistcheck.PydistcheckIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
+    def _run_twine(self, package_path: Path, timeout: int) -> ToolReport:
+        """Run twine check against the package.
 
-    def _run_miri_analysis(self, package_path: Path) -> dict[str, Any]:
+        Args:
+            package_path: The wheel to analyse.
+            timeout: Unused; the integration sets its own.
+
+        Returns:
+            The tool's report entry.
+        """
+        return report_for(run_tool(twine_check.TwineCheckIntegration(), package_path))
+
+    def _run_pyroma(self, package_path: Path, timeout: int) -> ToolReport:
+        """Run pyroma against the package.
+
+        Args:
+            package_path: The wheel to analyse.
+            timeout: Unused; the integration sets its own.
+
+        Returns:
+            The tool's report entry.
+        """
+        return report_for(run_tool(pyroma.PyromaIntegration(), package_path))
+
+    def _run_pydistcheck(self, package_path: Path, timeout: int) -> ToolReport:
+        """Run pydistcheck against the package.
+
+        Args:
+            package_path: The wheel to analyse.
+            timeout: Unused; the integration sets its own.
+
+        Returns:
+            The tool's report entry.
+        """
+        return report_for(run_tool(pydistcheck.PyDistCheckIntegration(), package_path))
+
+    def _run_miri_analysis(self, package_path: Path) -> ToolReport:
         """Run MIRI-specific analysis."""
         try:
             from ...linter.main import MIRILinter
@@ -597,58 +595,21 @@ class CodeQualityAnalyzer:
             linter = MIRILinter()
             result = linter.lint_package(package_path, profile="standard")
 
-            return {
-                "status": "completed",
-                "score": result.overall_score,
-                "is_valid": result.is_valid,
-                "errors": result.errors,
-                "warnings": result.warnings,
-                "suggestions": result.suggestions,
-            }
+            return MiriReport(
+                status=ToolStatus.COMPLETED,
+                score=result.overall_score,
+                is_valid=result.is_valid,
+                errors=result.errors,
+                warnings=result.warnings,
+                suggestions=result.suggestions,
+            )
         except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _generate_summary(self, tool_results: dict[str, Any]) -> dict[str, Any]:
-        """Generate analysis summary."""
-        completed_tools = [
-            tool
-            for tool, result in tool_results.items()
-            if result.get("status") == "completed"
-        ]
-
-        scores = [
-            result.get("score", 0.0)
-            for result in tool_results.values()
-            if result.get("status") == "completed" and "score" in result
-        ]
-
-        return {
-            "tools_run": len(tool_results),
-            "tools_completed": len(completed_tools),
-            "tools_failed": len(tool_results) - len(completed_tools),
-            "average_score": sum(scores) / len(scores) if scores else 0.0,
-            "min_score": min(scores) if scores else 0.0,
-            "max_score": max(scores) if scores else 0.0,
-            "overall_grade": self._calculate_grade(
-                sum(scores) / len(scores) if scores else 0.0
-            ),
-        }
-
-    def _calculate_grade(self, score: float) -> str:
-        """Calculate letter grade from score."""
-        if score >= 90:
-            return "A"
-        elif score >= 80:
-            return "B"
-        elif score >= 70:
-            return "C"
-        elif score >= 60:
-            return "D"
-        else:
-            return "F"
+            return ToolReport(status=ToolStatus.ERROR, error=str(e))
 
 
-def display_rich_analysis(console, results: dict[str, Any], verbose: bool) -> None:
+def display_rich_analysis(
+    console: Console, results: dict[str, Any], verbose: bool
+) -> None:
     """Display analysis results using Rich formatting."""
     summary = results.get("summary", {})
 
@@ -746,7 +707,7 @@ def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
             writer.writerow([tool, status, f"{score:.1f}", details])
 
 
-def display_table_analysis(console, results: dict[str, Any]) -> None:
+def display_table_analysis(console: Console, results: dict[str, Any]) -> None:
     """Display analysis results in simple table format."""
     console.print("\n[bold]Code Quality Analysis Results[/bold]")
     console.print("=" * 50)
