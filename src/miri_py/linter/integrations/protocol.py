@@ -149,8 +149,12 @@ class ToolOutcome(BaseModel):
                 error=str(result.get(RESULT_ERROR, "")),
             )
 
-        raw_issues = result.get(RESULT_ISSUES) or []
-        issues = [str(issue) for issue in raw_issues]
+        raw_issues = result.get(RESULT_ISSUES)
+        issues = (
+            [str(issue) for issue in raw_issues or []]
+            if (isinstance(raw_issues, list))
+            else []
+        )
         passed = bool(result.get(RESULT_PASSED))
 
         return cls(
@@ -198,7 +202,10 @@ class ToolOutcome(BaseModel):
         entry: dict[str, JsonValue] = {"status": str(self.status)}
         if self.ran():
             entry["score"] = self.score
-            entry["issues"] = self.issues
+            # `list` is invariant, so a `list[str]` is not a
+            # `list[JsonValue]` without being built as one.
+            issues: list[JsonValue] = list(self.issues)
+            entry["issues"] = issues
         if self.error:
             entry["error"] = self.error
         return entry

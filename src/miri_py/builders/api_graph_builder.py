@@ -175,9 +175,11 @@ class ApiGraphBuilder:
                         relationship=EdgeRelationship.RETURNS,
                     )
                 )
-        for class_name, analyzed in sorted(classes.items()):
+        # Reused the `analyzed` name from the function loop above, so
+        # this loop's ClassAnalysis was checked as a FunctionAnalysis.
+        for class_name, analyzed_class in sorted(classes.items()):
             returning_methods: dict[str, list[str]] = {}
-            for method_name, method in analyzed.methods.items():
+            for method_name, method in analyzed_class.methods.items():
                 if method.return_type in classes and method.return_type != class_name:
                     returning_methods.setdefault(str(method.return_type), []).append(
                         method_name

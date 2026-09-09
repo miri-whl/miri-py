@@ -7,6 +7,7 @@ including metadata files, schema validation, and content quality.
 import json
 import logging
 from pathlib import Path
+from typing import Final
 
 from ...constants.files import ProjectDirectory
 from ...core.models import AppConfig
@@ -20,6 +21,11 @@ from ..models.results import (
     PackageInfo,
 )
 from .base import BaseValidator
+
+# A metadata file's schema is its name with the version suffix:
+# `sdk-manifest.json` validates against `sdk-manifest-v1.json`.
+JSON_SUFFIX: Final[str] = ".json"
+SCHEMA_V1_SUFFIX: Final[str] = "-v1.json"
 
 logger = logging.getLogger(__name__)
 
@@ -220,20 +226,26 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
 
         for filename, file_info in metadata_info.found_files.items():
             try:
-                file_path = Path(file_info["path"])
+                # `found_files` holds FoundFile models. Subscripting one
+                # raised TypeError on the first iteration, which the
+                # `except` below turned into "could not run" — so schema
+                # validation never ran for any file, and every package
+                # carrying MIRI metadata failed this check.
+                file_path = Path(file_info.path)
 
-                # Load and validate against schema
                 with open(file_path, encoding="utf-8") as f:
                     data = json.load(f)
 
-                # Get appropriate schema
-                schema_name = filename.replace(".json", "-v1.json")
-                schema = self.schema_loader.load_schema(schema_name)
+                # `validate_data` takes a schema *name* and resolves it
+                # itself, reporting a missing schema as a failed result.
+                # It was handed the loaded schema document instead.
+                schema_name = filename.replace(JSON_SUFFIX, SCHEMA_V1_SUFFIX)
+                validation = self.schema_loader.validate_data(data, schema_name)
 
-                # Validate
-                is_valid = self.schema_loader.validate_data(data, schema)
-
-                if not is_valid:
+                # It returns a ValidationResult, not a bool. A pydantic
+                # model is always truthy, so the `if not ...` that stood
+                # here could never fire even had the loop reached it.
+                if not validation.is_compliant:
                     all_valid = False
                     result.add_error(f"Schema validation failed for {filename}")
 
@@ -256,13 +268,7 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
             API coverage analysis results
         """
         # Default result
-        result = APICoverageResult(
-            total_endpoints=0,
-            documented_endpoints=0,
-            coverage_percentage=0.0,
-            missing_endpoints=[],
-            quality_score=0.0,
-        )
+        result = APICoverageResult()
 
         try:
             # Extract actual API from source code
@@ -292,14 +298,9 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
                         documented_functions + documented_classes
                     )
 
-                # Calculate coverage percentage
-                if result.total_endpoints > 0:
-                    result.coverage_percentage = (
-                        result.documented_endpoints / result.total_endpoints
-                    ) * 100
-
-                # Calculate quality score (placeholder)
-                result.quality_score = min(result.coverage_percentage, 100.0)
+                # `coverage_percentage` is derived from the two counts
+                # above; the division that stood here is on the model.
+                result.quality_score = result.capped_coverage()
 
         except Exception as e:
             self.logger.warning(f"API coverage analysis failed: {e}")
@@ -381,7 +382,11 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         # For now, just check if files exist and are valid JSON
         try:
             for _filename, file_info in metadata_info.found_files.items():
-                file_path = Path(file_info["path"])
+                # Same subscript of a FoundFile as in `_validate_schemas`;
+                # the TypeError was swallowed into a warning and this
+                # check returned False for every package with two or
+                # more metadata files.
+                file_path = Path(file_info.path)
                 with open(file_path, encoding="utf-8") as f:
                     json.load(f)  # Just validate JSON structure
 

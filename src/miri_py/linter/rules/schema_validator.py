@@ -57,14 +57,17 @@ class RuleSchemaValidator:
                 return
 
             with open(self.schema_path, encoding="utf-8") as f:
-                self.schema = json.load(f)
+                schema: dict[str, Any] = json.load(f)
 
-            # Create validator
-            self.validator = Draft202012Validator(self.schema)
+            # Bound to the attribute only once it is known to be a
+            # document; the attribute is `dict | None`, and reading it
+            # back here handed `None` to both jsonschema calls as far as
+            # a type checker could tell.
+            self.schema = schema
+            self.validator = Draft202012Validator(schema)
 
-            # Check if schema itself is valid
             try:
-                Draft202012Validator.check_schema(self.schema)
+                Draft202012Validator.check_schema(schema)
                 self.logger.debug("Rule set schema loaded and validated successfully")
             except jsonschema.SchemaError as e:
                 self.logger.error(f"Invalid schema: {e}")

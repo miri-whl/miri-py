@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from ...parsers.analysis.results import ClassAnalysis, FunctionAnalysis
 from ..api_index import (
     ApiComponentType,
     ApiIndexEntry,
@@ -107,6 +108,37 @@ class AnalyzedDefinition(BaseModel):
         return cls.model_validate(analysis)
 
 
+def _by_thresholds(count: int, *, advanced: int, intermediate: int) -> ComplexityLevel:
+    """A complexity label for a count, against two floors.
+
+    The same three-step ladder was written twice, once per measure.
+
+    Args:
+        count: What was measured.
+        advanced: Above this, advanced.
+        intermediate: Above this, intermediate.
+
+    Returns:
+        The label.
+    """
+    if count > advanced:
+        return ComplexityLevel.ADVANCED
+    if count > intermediate:
+        return ComplexityLevel.INTERMEDIATE
+    return ComplexityLevel.BEGINNER
+
+
+# What the builders read, whichever model carries it. `AnalyzedDefinition`
+# slices a raw mapping and is the shape the tests still supply; the
+# parser hands production `ClassAnalysis` and `FunctionAnalysis`. The
+# builders were annotated for the first alone, so every production call
+# was an argument-type error — inside an `except Exception` that would
+# have reported it as "Could not analyze <file>".
+ClassLike: TypeAlias = ClassAnalysis | AnalyzedDefinition
+CallableLike: TypeAlias = FunctionAnalysis | AnalyzedDefinition
+DefinitionLike: TypeAlias = ClassLike | CallableLike
+
+
 class ApiEntryBuilder(BaseModel):
     """Builds API index entries from AST analyses.
 
@@ -119,7 +151,7 @@ class ApiEntryBuilder(BaseModel):
 
     package_dir: Path = Field(default=PACKAGE_DIR_UNKNOWN)
 
-    def is_cli_surface(self, info: AnalyzedDefinition) -> bool:
+    def is_cli_surface(self, info: CallableLike) -> bool:
         """Whether an analyzed function is a CLI command, not library API.
 
         Args:
@@ -134,7 +166,7 @@ class ApiEntryBuilder(BaseModel):
             for decorator in info.decorators
         )
 
-    def caller_parameters(self, info: AnalyzedDefinition) -> list[ApiParameter]:
+    def caller_parameters(self, info: CallableLike) -> list[ApiParameter]:
         """An item's parameters as a caller sees them.
 
         Args:
@@ -149,7 +181,7 @@ class ApiEntryBuilder(BaseModel):
             if parameter.name not in BINDING_PARAMETERS
         ]
 
-    def purpose_of(self, info: AnalyzedDefinition) -> str:
+    def purpose_of(self, info: DefinitionLike) -> str:
         """The first line of an analyzed item's docstring.
 
         Args:
@@ -185,7 +217,7 @@ class ApiEntryBuilder(BaseModel):
         return not name.startswith("_") or name in PUBLIC_DUNDERS
 
     def complexity_of(
-        self, item_info: AnalyzedDefinition, component_type: ApiComponentType
+        self, item_info: DefinitionLike, component_type: ApiComponentType
     ) -> ComplexityLevel:
         """Classify a code item's complexity from its analyzed surface.
 
@@ -201,22 +233,48 @@ class ApiEntryBuilder(BaseModel):
             The complexity label.
         """
         if component_type is ApiComponentType.CLASS:
-            method_count = len(item_info.methods)
-            if method_count > ADVANCED_METHOD_COUNT:
-                return ComplexityLevel.ADVANCED
-            if method_count > INTERMEDIATE_METHOD_COUNT:
-                return ComplexityLevel.INTERMEDIATE
-            return ComplexityLevel.BEGINNER
-        param_count = len(item_info.parameters)
-        if param_count > ADVANCED_PARAMETER_COUNT:
-            return ComplexityLevel.ADVANCED
-        if param_count > INTERMEDIATE_PARAMETER_COUNT:
-            return ComplexityLevel.INTERMEDIATE
-        return ComplexityLevel.BEGINNER
+            return _by_thresholds(
+                self._method_count(item_info),
+                advanced=ADVANCED_METHOD_COUNT,
+                intermediate=INTERMEDIATE_METHOD_COUNT,
+            )
+        return _by_thresholds(
+            self._parameter_count(item_info),
+            advanced=ADVANCED_PARAMETER_COUNT,
+            intermediate=INTERMEDIATE_PARAMETER_COUNT,
+        )
+
+    @staticmethod
+    def _method_count(item_info: DefinitionLike) -> int:
+        """How many methods a definition declares.
+
+        Args:
+            item_info: The analyzed definition.
+
+        Returns:
+            Its method count; zero for a callable, which has none.
+        """
+        if isinstance(item_info, FunctionAnalysis):
+            return 0
+        return len(item_info.methods)
+
+    @staticmethod
+    def _parameter_count(item_info: DefinitionLike) -> int:
+        """How many parameters a definition declares.
+
+        Args:
+            item_info: The analyzed definition.
+
+        Returns:
+            Its parameter count; zero for a class, which has none.
+        """
+        if isinstance(item_info, ClassAnalysis):
+            return 0
+        return len(item_info.parameters)
 
     def build_class(
         self,
-        class_info: AnalyzedDefinition,
+        class_info: ClassLike,
         source_file: Path,
         include_complexity: bool,
     ) -> ApiIndexEntry:
@@ -252,7 +310,7 @@ class ApiEntryBuilder(BaseModel):
         )
 
     def build_function(
-        self, func_info: AnalyzedDefinition, source_file: Path, include_complexity: bool
+        self, func_info: CallableLike, source_file: Path, include_complexity: bool
     ) -> ApiIndexEntry:
         """Build the API index entry for a function.
 

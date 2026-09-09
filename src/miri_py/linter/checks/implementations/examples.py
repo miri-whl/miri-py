@@ -44,7 +44,8 @@ def _indexed_example_names(document: JsonValue) -> list[str]:
         The file names declared by its entries (file/path/filename keys, or
         bare strings), basenames only.
     """
-    entries = document.get("examples", []) if isinstance(document, dict) else []
+    declared = document.get("examples") if isinstance(document, dict) else None
+    entries = declared if isinstance(declared, list) else []
     names: list[str] = []
     for entry in entries:
         if isinstance(entry, str):

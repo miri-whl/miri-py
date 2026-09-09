@@ -115,11 +115,12 @@ def validate_rules(
         console.print(f"📋 Rule Set Schema Version: {version or 'Unknown'}")
         return
 
-    # Set up console output level
+    # Rich's Console has `quiet`; it has no `verbose`. The assignment
+    # that stood here created a dynamic attribute nothing ever read, so
+    # it did nothing — the flag reaches its only consumer as the
+    # `verbose` parameter passed to `_display_validation_results`.
     if quiet:
         console.quiet = True
-    elif verbose:
-        console.verbose = True
 
     # Default to built-in rules if no path specified
     if rules_path is None:

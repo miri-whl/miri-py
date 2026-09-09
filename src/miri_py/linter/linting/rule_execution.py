@@ -25,7 +25,10 @@ from ..models.results import (
     PackageInfo,
     QualityAssessmentResult,
     StandardWHLResult,
+    ValidationResult,
 )
+from ..rules.models import RuleCategory
+from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
 if TYPE_CHECKING:
     # Imported for typing only: importing it at module level pulls
@@ -323,73 +326,40 @@ class RuleExecution:
 
         logger.info(f"Integrating {len(rule_issues)} rule issues into layer results")
 
-        # Group issues by category
-        issues_by_category: dict[str, list[ValidationIssue]] = {}
+        results: dict[ValidationLayer, ValidationResult] = {
+            ValidationLayer.STANDARD_WHL: standard_whl_result,
+            ValidationLayer.EXTERNAL_TOOLS: external_tools_result,
+            ValidationLayer.MIRI_COMPLIANCE: miri_compliance_result,
+            ValidationLayer.QUALITY_ASSESSMENT: quality_assessment_result,
+            ValidationLayer.BEST_PRACTICES: best_practices_result,
+            ValidationLayer.CHANGELOG: changelog_result,
+        }
+
+        # `category` is a RuleCategory, and RuleCategory is a StrEnum, so
+        # the `isinstance(..., str)` test that stood here was true for
+        # every value and its `.value` branch never ran.
+        issues_by_category: dict[RuleCategory, list[ValidationIssue]] = {}
         for issue in rule_issues:
-            category = (
-                issue.category
-                if isinstance(issue.category, str)
-                else issue.category.value
-            )
-            if category not in issues_by_category:
-                issues_by_category[category] = []
-            issues_by_category[category].append(issue)
+            issues_by_category.setdefault(issue.category, []).append(issue)
 
         logger.info(f"Issues grouped by category: {list(issues_by_category.keys())}")
 
-        # Integrate into appropriate layers
         for category, issues in issues_by_category.items():
             logger.info(f"Processing {len(issues)} issues in category '{category}'")
 
-            if category in ["metadata", "wheel", "files", "pyproject"]:
-                # Add to standard WHL layer
-                standard_whl_result.record_issues(issues)
-
-            elif category in [
-                "external_tools",
-                "twine",
-                "check_wheel_contents",
-                "pydistcheck",
-                "pyroma",
-            ]:
-                # Add to external tools layer
-                external_tools_result.record_issues(issues)
-
-            elif category in ["miri-metadata", "miri-api", "miri-patterns", "miri"]:
-                # Add to MIRI compliance layer
-                miri_compliance_result.record_issues(issues)
-
-            elif category in [
-                "performance",
-                "style",
-                "typing",
-                "docs",
-                "testing",
-                "quality",
-                "documentation",
-            ]:
-                # Add to quality assessment layer
-                # This layer never invalidated on its own errors. Preserved
-                # rather than corrected: changing it moves scores.
-                quality_assessment_result.record_issues(
-                    issues, invalidates_on_error=False
+            layer = layer_for(category)
+            if layer is None:
+                # The chain this replaced had no terminal branch, so an
+                # unrouted category vanished without a line in the log.
+                logger.warning(
+                    f"no layer routes rule category '{category}'; "
+                    f"{len(issues)} issue(s) were not recorded"
                 )
+                continue
 
-            elif category in ["security", "best_practices"]:
-                # Add to best practices layer
-                # This layer never invalidated on its own errors. Preserved
-                # rather than corrected: changing it moves scores.
-                best_practices_result.record_issues(issues, invalidates_on_error=False)
-
-            elif category in [
-                "changelog",
-                "documentation",
-                "versioning",
-                "miri_compatibility",
-                "maintenance",
-            ]:
-                # Add to changelog validation layer
-                changelog_result.record_issues(issues)
+            results[layer].record_issues(
+                issues, invalidates_on_error=invalidates_on_error(layer)
+            )
 
         logger.info("Rule issue integration completed")
 

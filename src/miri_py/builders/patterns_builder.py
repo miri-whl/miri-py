@@ -8,7 +8,7 @@ nothing is defaulted or invented for patterns that declare none.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -91,7 +91,7 @@ class PatternsBuilder:
 
     def build_patterns(
         self,
-        patterns: list[ExtractedPattern] | list[Mapping[str, Any]],
+        patterns: Sequence[ExtractedPattern] | Sequence[Mapping[str, Any]],
         include_complexity: bool = True,
     ) -> dict[str, Any]:
         """Build the complete usage patterns document.

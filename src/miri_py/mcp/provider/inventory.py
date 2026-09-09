@@ -93,7 +93,11 @@ class InstalledInventory(BaseModel):
             if not package.startswith("_") and distributions:
                 candidates[package] = tuple(sorted(set(distributions)))
         for distribution in importlib_metadata.distributions():
-            name = distribution.metadata.get("Name")
+            # `Distribution.name` reads the same header. The
+            # `PackageMetadata` protocol does not declare `.get`, so
+            # reaching through `.metadata` typed as an error while
+            # working by accident on the email.Message behind it.
+            name = distribution.name
             if not name:
                 continue
             guessed = name.replace("-", "_")

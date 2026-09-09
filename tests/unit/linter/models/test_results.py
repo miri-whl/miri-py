@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from miri_py.linter.integrations import ExternalToolResult
 from miri_py.linter.models.results import (
+    LEVELS_BY_FLOOR_DESCENDING,
     APICoverageResult,
     BanditIssue,
     BanditSeverity,
@@ -60,6 +61,37 @@ class TestComplianceLevel:
         assert ComplianceLevel.from_percentage(110) == ComplianceLevel.EXEMPLARY
         assert ComplianceLevel.from_percentage(24.9) == ComplianceLevel.NONE
         assert ComplianceLevel.from_percentage(25.0) == ComplianceLevel.BASIC
+
+    def test_every_level_carries_its_floor(self) -> None:
+        """The band boundaries live on the members.
+
+        They were bare numbers in an if/elif chain and, separately,
+        trailing comments on the members. A comment cannot be wrong
+        loudly, so the two could drift apart unnoticed.
+        """
+        assert ComplianceLevel.NONE.floor == 0.0
+        assert ComplianceLevel.BASIC.floor == 25.0
+        assert ComplianceLevel.STANDARD.floor == 50.0
+        assert ComplianceLevel.ENHANCED.floor == 75.0
+        assert ComplianceLevel.EXEMPLARY.floor == 90.0
+
+    def test_scan_order_is_derived_from_the_floors(self) -> None:
+        """The order is computed, not restated."""
+        floors = [level.floor for level in LEVELS_BY_FLOOR_DESCENDING]
+
+        assert floors == sorted(floors, reverse=True)
+        assert set(LEVELS_BY_FLOOR_DESCENDING) == set(ComplianceLevel)
+
+    @pytest.mark.parametrize("level", list(ComplianceLevel))
+    def test_a_levels_own_floor_earns_it(self, level: ComplianceLevel) -> None:
+        """Each floor resolves back to the level that declares it."""
+        assert ComplianceLevel.from_percentage(level.floor) is level
+
+    def test_wire_values_are_unchanged(self) -> None:
+        """Attaching data to the members did not change what serialises."""
+        assert ComplianceLevel.ENHANCED.value == "enhanced"
+        assert ComplianceLevel.ENHANCED == "enhanced"
+        assert json.dumps({"level": ComplianceLevel.BASIC}) == '{"level": "basic"}'
 
 
 class TestValidationResult:
@@ -319,29 +351,69 @@ class TestAPICoverageResult:
         assert result.missing_endpoints == ["func1", "func2"]
         assert result.quality_score == 78.5
 
-    def test_api_coverage_validation(self) -> None:
-        """Test API coverage validation."""
-        # Documented endpoints can't exceed total
-        with pytest.raises(ValidationError):
+    def test_more_documented_than_found_exceeds_full_coverage(self) -> None:
+        """A manifest listing more endpoints than the source carries.
+
+        The test that stood here claimed to prove documented endpoints
+        cannot exceed the total. It never did: it passed a
+        `coverage_percentage` of 120.0 and the ValidationError came from
+        that field's `le=100` bound, not from the relationship between
+        the two counts, which the model never constrained.
+
+        The relationship is genuinely allowed — a manifest can document
+        an endpoint the AST scan does not find — and the resulting
+        over-100 figure is the signal `capped_coverage` exists to bound.
+        """
+        result = APICoverageResult(total_endpoints=50, documented_endpoints=60)
+
+        assert result.coverage_percentage == 120.0
+        assert result.capped_coverage() == 100.0
+
+    def test_coverage_is_derived_from_the_counts(self) -> None:
+        """The percentage follows the two counts it is computed from."""
+        assert APICoverageResult().coverage_percentage == 0.0
+        assert (
             APICoverageResult(
-                total_endpoints=50,
-                documented_endpoints=60,  # More than total
-                coverage_percentage=120.0,
-            )
+                total_endpoints=100, documented_endpoints=50
+            ).coverage_percentage
+            == 50.0
+        )
+        assert (
+            APICoverageResult(
+                total_endpoints=100, documented_endpoints=100
+            ).coverage_percentage
+            == 100.0
+        )
 
-    def test_coverage_percentage_validation(self) -> None:
-        """Test coverage percentage validation."""
-        # Valid percentages
-        APICoverageResult(coverage_percentage=0.0)
-        APICoverageResult(coverage_percentage=50.5)
-        APICoverageResult(coverage_percentage=100.0)
+    def test_no_endpoints_is_not_a_division(self) -> None:
+        """An empty surface reports zero rather than dividing by it."""
+        assert (
+            APICoverageResult(
+                total_endpoints=0, documented_endpoints=0
+            ).coverage_percentage
+            == 0.0
+        )
 
-        # Invalid percentages
-        with pytest.raises(ValidationError):
-            APICoverageResult(coverage_percentage=-1.0)
+    def test_coverage_cannot_be_set_independently(self) -> None:
+        """The percentage has no setter, so it cannot go stale.
 
-        with pytest.raises(ValidationError):
-            APICoverageResult(coverage_percentage=101.0)
+        It was a third stored field beside the two counts it derives
+        from, with nothing keeping the three consistent.
+        """
+        result = APICoverageResult(total_endpoints=10, documented_endpoints=5)
+
+        with pytest.raises(AttributeError):
+            result.coverage_percentage = 99.0  # type: ignore[misc]
+
+        assert result.coverage_percentage == 50.0
+
+    def test_coverage_still_serialises(self) -> None:
+        """Consumers of the JSON output see the same key."""
+        dumped = APICoverageResult(
+            total_endpoints=4, documented_endpoints=3
+        ).model_dump()
+
+        assert dumped["coverage_percentage"] == 75.0
 
 
 class TestCodeQualityMetrics:

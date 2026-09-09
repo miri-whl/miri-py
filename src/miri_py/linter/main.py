@@ -83,7 +83,10 @@ class MIRILinter(PackageDetection, RuleExecution):
         # Initialize validators
         self.standard_whl_validator = StandardWHLValidator(self.config)
         self.external_tools_validator = ExternalToolsValidator(self.config)
-        self.enhanced_wheel_validator = EnhancedWheelValidator(logger)
+        # Every sibling here is handed `self.config`; this one alone was
+        # handed the logger, which the base validator stored as its
+        # config. Nothing read it back, so it never raised.
+        self.enhanced_wheel_validator = EnhancedWheelValidator(self.config, logger)
         self.miri_compliance_validator = MIRIComplianceValidator(self.config)
         self.quality_assessment_validator = QualityAssessmentValidator(self.config)
         self.best_practices_validator = BestPracticesValidator(self.config)

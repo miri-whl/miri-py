@@ -277,6 +277,18 @@ def analyze_parameters(args: ast.arguments) -> list[AnalyzedParameter]:
     return analyzed
 
 
-def is_generator_function(node: ast.FunctionDef) -> bool:
-    """Check if function is a generator (contains yield)."""
+def is_generator_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether a function body yields.
+
+    Accepts async definitions too: `AsyncFunctionDef` is a sibling of
+    `FunctionDef`, not a subclass, and an async generator is exactly as
+    much a generator. The walk below never cared about the distinction;
+    only the annotation did.
+
+    Args:
+        node: The function definition, sync or async.
+
+    Returns:
+        True when the body contains a yield.
+    """
     return any(isinstance(child, ast.Yield | ast.YieldFrom) for child in ast.walk(node))

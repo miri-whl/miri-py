@@ -1,7 +1,9 @@
 """MIRI lint command - Enhanced package validation and compliance checking."""
 
+import re
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -265,15 +267,15 @@ def lint(
         task = progress.add_task("Running validation...", total=None)
 
         try:
-            # Configure linter options
-            linter_options = {
-                "profile": profile,
-                "include_external_tools": external_tools,
-                "fail_on_severity": fail_on,
-            }
-
-            # Run validation
-            result = linter.lint_package(package_path, **linter_options)
+            # Passed as `**linter_options` from a dict literal, which
+            # joins to `dict[str, object]` and made every one of
+            # `lint_package`'s typed parameters an argument error.
+            result = linter.lint_package(
+                package_path,
+                profile=profile,
+                include_external_tools=external_tools,
+                fail_on_severity=fail_on,
+            )
 
             progress.update(task, description="✅ Validation complete")
 
@@ -521,55 +523,91 @@ def _get_tool_type(message: str, layer_name: str) -> str:
         return "Third-party"
 
 
+# A finding that names a rule carries its id in brackets. The marker
+# selects which pattern applies; the pattern extracts the id.
+_MIRI_RULE: Final[re.Pattern[str]] = re.compile(r"\[MIRI-[A-Z]+-\d+\]")
+_BRACKETED_RULE: Final[re.Pattern[str]] = re.compile(r"\[([A-Z]+-\d+)\]")
+_PEP_RULE: Final[re.Pattern[str]] = re.compile(r"\[PEP(\d+)")
+
+MIRI_MARKER: Final[str] = "[MIRI-"
+FILE_MARKER: Final[str] = "[FILE-"
+STRUCT_MARKER: Final[str] = "[STRUCT-"
+PEP_MARKER: Final[str] = "[PEP"
+
+BRACKETS: Final[str] = "[]"
+
+# Tools that name themselves in the message, by the word to look for and
+# the name to report.
+_TOOL_NAMES: Final[tuple[tuple[str, str], ...]] = (
+    ("bandit", "bandit"),
+    ("safety", "safety"),
+    ("mypy", "mypy"),
+    ("check-wheel", "check-wheel-contents"),
+    ("twine", "twine check"),
+    ("pyroma", "pyroma"),
+)
+
+# Layers that report under a name of their own.
+_LAYER_SOURCES: Final[dict[str, str]] = {
+    "Standard WHL": "WHL Standard",
+    "Changelog": "MIRI Changelog",
+}
+
+
+def _rule_id_in(message: str) -> str:
+    """The rule id a finding message declares, if it declares one.
+
+    Args:
+        message: The finding message text.
+
+    Returns:
+        The rule id as it should be shown, or "" when the message
+        carries no recognisable one.
+    """
+    if MIRI_MARKER in message:
+        match = _MIRI_RULE.search(message)
+        if match:
+            return match.group(0).strip(BRACKETS)
+
+    if FILE_MARKER in message or STRUCT_MARKER in message:
+        match = _BRACKETED_RULE.search(message)
+        if match:
+            return f"MIRI {match.group(1)}"
+
+    if PEP_MARKER in message:
+        match = _PEP_RULE.search(message)
+        if match:
+            return f"PEP {match.group(1)}"
+
+    return ""
+
+
 def _get_source(message: str, layer_name: str) -> str:
     """Extract source tool/rule from message.
+
+    The chain this replaces returned a rule id only from inside
+    `if match:`, with nothing after it — so a message carrying a marker
+    whose pattern did not match fell off the end and returned None,
+    despite the declared `str`. `"[MIRI-x]"` and `"[PEP] no digits"`
+    both did exactly that.
 
     Args:
         message: The finding message text.
         layer_name: The validation layer that produced the finding.
 
     Returns:
-        The rule id or tool name the finding originates from.
+        The rule id, the tool name, or the layer's own name.
     """
-    if "[MIRI-" in message:
-        # Extract MIRI rule ID
-        import re
+    rule_id = _rule_id_in(message)
+    if rule_id:
+        return rule_id
 
-        match = re.search(r"\[MIRI-[A-Z]+-\d+\]", message)
-        if match:
-            return match.group(0).replace("[", "").replace("]", "")
-    elif "[FILE-" in message or "[STRUCT-" in message:
-        # Extract MIRI rule ID
-        import re
+    lowered = message.lower()
+    for marker, tool in _TOOL_NAMES:
+        if marker in lowered:
+            return tool
 
-        match = re.search(r"\[([A-Z]+-\d+)\]", message)
-        if match:
-            return f"MIRI {match.group(1)}"
-    elif "[PEP" in message:
-        # Extract PEP reference
-        import re
-
-        match = re.search(r"\[PEP(\d+)", message)
-        if match:
-            return f"PEP {match.group(1)}"
-    elif "bandit" in message.lower():
-        return "bandit"
-    elif "safety" in message.lower():
-        return "safety"
-    elif "mypy" in message.lower():
-        return "mypy"
-    elif "check-wheel" in message.lower():
-        return "check-wheel-contents"
-    elif "twine" in message.lower():
-        return "twine check"
-    elif "pyroma" in message.lower():
-        return "pyroma"
-    elif layer_name == "Standard WHL":
-        return "WHL Standard"
-    elif layer_name == "Changelog":
-        return "MIRI Changelog"
-    else:
-        return layer_name
+    return _LAYER_SOURCES.get(layer_name, layer_name)
 
 
 def _get_reference(message: str, layer_name: str) -> str:

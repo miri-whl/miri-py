@@ -29,7 +29,7 @@ HEALTH_METHOD_WEIGHTED_LINEAR: Final[str] = "weighted_linear"
 # a profile's weights is a NEW profile version — existing versions are frozen.
 # Weights per severity name LOW/MINOR/MEDIUM/HIGH/CRITICAL, seeded from the
 # linter's pre-existing scoring presets.
-HEALTH_PROFILES: Final[dict] = {
+HEALTH_PROFILES: Final[dict[str, dict[str, float]]] = {
     "strict@1": {
         "LOW": 0.5,
         "MINOR": 1.5,
@@ -165,20 +165,11 @@ HEALTH_METHODS: Final[tuple] = (
 # Implementation-default annex parameters, echoed into the report's scoring
 # declaration; these are miri-py defaults pending standardization, never
 # silent (scoring-v1: annex scores must declare their parameters).
-DEFAULT_ANNEX_PARAMETERS: Final[dict] = {
-    HEALTH_METHOD_EXPONENTIAL_DECAY: {"sensitivity_factor": 0.05},
-    HEALTH_METHOD_TIERED_PENALTY: {
-        "escalation_factor": 1.2,
-        "caps": {
-            "LOW": 5.0,
-            "MINOR": 10.0,
-            "MEDIUM": 25.0,
-            "HIGH": 40.0,
-            "CRITICAL": 60.0,
-        },
-    },
-    HEALTH_METHOD_RISK_WEIGHTED: {"risk_threshold": 100.0, "frequency_weight": 1.0},
-}
+# The values themselves live on the parameter models in `scoring`
+# (`ExponentialDecayParameters`, `TieredPenaltyParameters`,
+# `RiskWeightedParameters`) as field defaults, so each number sits with
+# the field it configures and its bounds. They cannot live here: the
+# models need `Severity`, and `models` imports this module.
 
 
 # ── Conformance profiles (linter-checklist "Conformance Profiles") ──

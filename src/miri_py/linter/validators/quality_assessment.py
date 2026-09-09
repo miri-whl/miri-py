@@ -152,6 +152,14 @@ def _read_metric(result: AnalysisResult | None, metric: AnalyzerMetric) -> float
     Returns:
         The value, or 0.0 when the analyzer failed or omitted it.
     """
-    if not (getattr(result, "success", False) and getattr(result, "metrics", None)):
+    # `getattr` with a default on a typed object hides exactly the
+    # mistake it looks like it is guarding against — a renamed field
+    # reads as a missing one and silently returns the default.
+    if result is None:
         return 0.0
-    return result.metrics.get(metric, 0.0) or 0.0
+    if not result.success:
+        return 0.0
+    if not result.metrics:
+        return 0.0
+    value = result.metrics.get(metric, 0.0)
+    return float(value or 0.0)

@@ -420,10 +420,13 @@ class KeepChangelogValidator:
         Returns:
             List of parsed version entries
         """
-        entries = []
+        entries: list[VersionEntry] = []
         lines = content.split("\n")
-        current_entry = None
-        current_section = None
+        # Unannotated, mypy narrowed these to None and called every
+        # branch that uses them unreachable — they are rebound inside
+        # the loop.
+        current_entry: VersionEntry | None = None
+        current_section: str | None = None
 
         for line in lines:
             # Check for version header

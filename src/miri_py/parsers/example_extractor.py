@@ -14,10 +14,22 @@ Provides detailed analysis, validation, and metadata generation.
 import ast
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 from ..core.types import ExampleMetadata, ExamplePattern
 from .docstring_parser import DocstringParser
+from .example_annotations import (
+    assess_complexity,
+    metadata_in,
+    steps_in,
+)
+
+# One extracted pattern as the builders consume it: a JSON document
+# whose exact keys vary by extractor. `ExamplePattern` does not describe
+# it — these records carry `code`, `explanation`, `variations` and
+# `related_patterns`, which that TypedDict has no room for — and the
+# annotations here disagreed about which of the two it was.
+PatternRecord: TypeAlias = dict[str, Any]
 
 
 class ExampleExtractor:
@@ -74,8 +86,16 @@ class ExampleExtractor:
 
     def extract_from_directory(
         self, directory: Path, include_tests: bool = True, include_docs: bool = True
-    ) -> list[ExampleMetadata]:
+    ) -> list[PatternRecord | ExampleMetadata]:
         """Extract examples from all relevant files in a directory.
+
+        The list is mixed, and the declared `list[ExampleMetadata]` was
+        wrong: Python files go through `extract_from_file`, which builds
+        `ExamplePattern` records, while documentation goes through
+        `extract_from_documentation`, which builds `ExampleMetadata`.
+        Typed for what it returns rather than for what the name suggests
+        — unifying the two shapes changes what lands in
+        `usage-patterns.json` and is a decision, not a cleanup.
 
         Args:
             directory: Directory containing example files
@@ -83,9 +103,10 @@ class ExampleExtractor:
             include_docs: Whether to extract examples from documentation files
 
         Returns:
-            List of extracted example metadata
+            The patterns found in source files and the metadata found in
+            documentation, in discovery order.
         """
-        examples = []
+        examples: list[PatternRecord | ExampleMetadata] = []
 
         # Extract from Python source files
         for py_file in directory.rglob("*.py"):
@@ -239,7 +260,7 @@ class ExampleExtractor:
 
     def extract_from_file(
         self, file_path: Path, include_complexity: bool = True
-    ) -> list[dict[str, Any]]:
+    ) -> list[PatternRecord]:
         """Extract patterns from a single Python file.
 
         Args:
@@ -265,7 +286,7 @@ class ExampleExtractor:
             # Extract code sections
             self._extract_code_sections(content)
 
-            pattern = {
+            pattern: PatternRecord = {
                 "id": pattern_id,
                 "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
                 "description": metadata.get("description", ""),
@@ -294,7 +315,7 @@ class ExampleExtractor:
 
     def extract_from_tests(
         self, tests_dir: Path, include_complexity: bool = True
-    ) -> list[dict[str, Any]]:
+    ) -> list[PatternRecord]:
         """Extract patterns from test files.
 
         Args:
@@ -304,7 +325,7 @@ class ExampleExtractor:
         Returns:
             List of extracted test patterns
         """
-        patterns: list[ExamplePattern] = []
+        patterns: list[PatternRecord] = []
 
         for test_file in tests_dir.rglob("test_*.py"):
             try:
@@ -318,58 +339,15 @@ class ExampleExtractor:
         return patterns
 
     def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
-        """Extract metadata from file docstring."""
-        metadata: dict[str, Any] = {}
+        """The metadata a file docstring declares.
 
-        if not docstring:
-            return metadata
+        Args:
+            docstring: The module docstring, or None when there is none.
 
-        lines = docstring.split("\n")
-
-        # Extract title/name (first line)
-        if lines:
-            metadata["name"] = lines[0].strip()
-
-        # Extract description (lines before metadata)
-        description_lines = []
-        metadata_started = False
-
-        for line in lines[1:]:
-            line = line.strip()
-
-            if line.startswith("Complexity:"):
-                metadata["complexity"] = line.split(":", 1)[1].strip().lower()
-                metadata_started = True
-            elif line.startswith("Category:"):
-                metadata["category"] = line.split(":", 1)[1].strip().lower()
-                metadata_started = True
-            elif line.startswith("Tags:"):
-                tags_str = line.split(":", 1)[1].strip()
-                metadata["tags"] = [t.strip() for t in tags_str.split(",")]
-                metadata_started = True
-            elif line.startswith("Estimated time:"):
-                metadata["estimated_time"] = line.split(":", 1)[1].strip()
-                metadata_started = True
-            elif line.startswith("Prerequisites:"):
-                prereq_str = line.split(":", 1)[1].strip()
-                if prereq_str.lower() != "none":
-                    metadata["prerequisites"] = [
-                        p.strip() for p in prereq_str.split(",")
-                    ]
-                metadata_started = True
-            elif line.startswith("Related patterns:"):
-                related_str = line.split(":", 1)[1].strip()
-                metadata["related_patterns"] = [
-                    p.strip() for p in related_str.split(",")
-                ]
-                metadata_started = True
-            elif not metadata_started and line:
-                description_lines.append(line)
-
-        if description_lines:
-            metadata["description"] = " ".join(description_lines)
-
-        return metadata
+        Returns:
+            The declared fields, keyed as the pattern records expect.
+        """
+        return dict(metadata_in(docstring))
 
     def _generate_pattern_id(self, file_path: Path) -> str:
         """Generate a pattern ID from file path."""
@@ -387,34 +365,16 @@ class ExampleExtractor:
         return [{"name": "main", "code": content}]
 
     def _extract_steps(self, content: str, docstring: str | None) -> list[str]:
-        """Extract step-by-step explanation from code and docstring."""
-        steps: list[str] = []
+        """The step-by-step explanation an example carries.
 
-        # Look for numbered comments in code
-        step_pattern = r"#\s*(\d+)\.?\s*(.+)"
+        Args:
+            content: The example's source.
+            docstring: Its module docstring, when it has one.
 
-        for line in content.split("\n"):
-            match = re.match(step_pattern, line.strip())
-            if match:
-                step_num, step_desc = match.groups()
-                steps.append(f"{step_num}. {step_desc}")
-
-        # If no numbered steps found, extract from docstring
-        if not steps and docstring:
-            lines = docstring.split("\n")
-            in_steps = False
-
-            for line in lines:
-                line = line.strip()
-                if line.lower().startswith("steps:"):
-                    in_steps = True
-                    continue
-                elif in_steps and line.startswith("-"):
-                    steps.append(line[1:].strip())
-                elif in_steps and line and not line.startswith(" "):
-                    break
-
-        return steps
+        Returns:
+            The steps, in order.
+        """
+        return steps_in(content, docstring)
 
     def _analyze_code_complexity(self, tree: ast.AST) -> dict[str, Any]:
         """Analyze code complexity."""
@@ -439,8 +399,19 @@ class ExampleExtractor:
 
     def _extract_test_patterns(
         self, test_file: Path, include_complexity: bool
-    ) -> list[dict[str, Any]]:
-        """Extract patterns from a test file."""
+    ) -> list[PatternRecord]:
+        """Extract patterns from a test file.
+
+        Declared `list[dict[str, Any]]` while its own local was
+        `list[ExamplePattern]` — the annotation and the body disagreed.
+
+        Args:
+            test_file: The test module to read.
+            include_complexity: Whether to record complexity.
+
+        Returns:
+            The patterns found.
+        """
         # Simplified test pattern extraction
         # In a full implementation, this would analyze test methods
         # and extract usage patterns from them
@@ -449,14 +420,14 @@ class ExampleExtractor:
             content = test_file.read_text(encoding="utf-8")
             tree = ast.parse(content)
 
-            patterns: list[ExamplePattern] = []
+            patterns: list[PatternRecord] = []
 
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
                     # Extract test as a usage pattern
                     pattern_id = f"test_{node.name[5:]}"  # Remove 'test_' prefix
 
-                    pattern = {
+                    pattern: PatternRecord = {
                         "id": pattern_id,
                         "name": f"Test: {node.name[5:].replace('_', ' ').title()}",
                         "description": ast.get_docstring(node)
@@ -727,33 +698,15 @@ class ExampleExtractor:
             return False
 
     def _assess_complexity(self, code: str) -> str:
-        """Assess the complexity level of code."""
-        try:
-            tree = ast.parse(code)
+        """How involved a code example is.
 
-            # Count complexity indicators
-            complexity_score = 0
-            lines = len(code.split("\n"))
+        Args:
+            code: The example's source.
 
-            for node in ast.walk(tree):
-                if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
-                    complexity_score += 1
-                elif isinstance(node, ast.FunctionDef | ast.ClassDef):
-                    complexity_score += 2
-                elif isinstance(node, ast.ListComp | ast.DictComp | ast.SetComp):
-                    complexity_score += 1
-
-            # Determine complexity level
-            # Vocabulary matches the usage-patterns-v1 schema enum.
-            if complexity_score == 0 and lines <= 5:
-                return "beginner"
-            elif complexity_score <= 2 and lines <= 20:
-                return "intermediate"
-            else:
-                return "advanced"
-
-        except SyntaxError:
-            return "beginner"
+        Returns:
+            A level from the usage-patterns-v1 schema enum.
+        """
+        return assess_complexity(code)
 
     def generate_usage_patterns(
         self, examples: list[ExampleMetadata]

@@ -100,7 +100,7 @@ jobs:
           poetry run python - <<'EOF'
           import re
 
-          CEILING = 86
+          CEILING = 26
 
           with open("mypy.txt", encoding="utf-8") as handle:
               output = handle.read()

@@ -43,7 +43,7 @@ class DistInfoFileChecks:
             filename="RECORD",
             default_rule_code="PEP427-040",
             default_rule_name="RECORD File Validation",
-            default_severity="error",
+            default_severity=RuleSeverity.ERROR,
             message="Missing RECORD file in .dist-info directory",
         )
 
@@ -65,7 +65,7 @@ class DistInfoFileChecks:
             filename="INSTALLER",
             default_rule_code="PEP427-041",
             default_rule_name="INSTALLER File Validation",
-            default_severity="info",
+            default_severity=RuleSeverity.INFO,
             message=(
                 "Missing INSTALLER file - consider adding to track "
                 "installation provenance"
@@ -159,7 +159,7 @@ class DistInfoFileChecks:
             filename="top_level.txt",
             default_rule_code="PEP427-044",
             default_rule_name="Top Level File Validation",
-            default_severity="warning",
+            default_severity=RuleSeverity.WARNING,
             message="Missing top_level.txt file in .dist-info directory",
         )
 
@@ -171,7 +171,7 @@ class DistInfoFileChecks:
         filename: str,
         default_rule_code: str,
         default_rule_name: str,
-        default_severity: str,
+        default_severity: RuleSeverity,
         message: str,
     ) -> list[ValidationIssue]:
         """Report a file missing from the wheel's .dist-info directory.

@@ -10,7 +10,9 @@ Validates Python packages for MIRI Standard compliance including:
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
+
+from pydantic import JsonValue
 
 from miri_py.constants.files import DIR_DOCS, DIR_EXAMPLES, DIR_TEMPLATES
 from miri_py.constants.validation import ComplianceLevel
@@ -19,6 +21,22 @@ from ..constants.files import ProjectDirectory
 from .models import ValidationResult
 from .package_layout import find_package_directory, has_miri_config
 from .schema_loader import SchemaLoader
+
+# What a missing required field is filled in with, by field name. These
+# were eight string literals in an if/elif chain whose branches also
+# disagreed about the value type. The document is serialised straight
+# after being built and never mutated, so the structured placeholders
+# are safe to share.
+FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
+    "sdk_version": "1.0.0",
+    "generated_at": "2023-01-01T00:00:00Z",
+    "miri_version": "1.0",
+    "quick_reference": {},
+    "api_index": {},
+    "patterns": [],
+}
+
+TODO_PREFIX: Final[str] = "TODO: Add "
 
 
 class MiriValidator:
@@ -734,22 +752,13 @@ validation_level = "standard"
         if not schema_info:
             return "{}"
 
-        template = {}
+        # Inferred `dict[str, str]` from the first branch of the chain
+        # this replaces, so the two structured placeholders below were
+        # type errors.
+        template: dict[str, JsonValue] = {}
 
-        # Add required fields with placeholder values
         for field in schema_info.get("required_fields", []):
-            if field == "sdk_version":
-                template[field] = "1.0.0"
-            elif field == "generated_at":
-                template[field] = "2023-01-01T00:00:00Z"
-            elif field == "miri_version":
-                template[field] = "1.0"
-            elif field in ["quick_reference", "api_index"]:
-                template[field] = {}
-            elif field == "patterns":
-                template[field] = []
-            else:
-                template[field] = f"TODO: Add {field}"
+            template[field] = FIELD_PLACEHOLDERS.get(field, f"{TODO_PREFIX}{field}")
 
         return json.dumps(template, indent=2)
 

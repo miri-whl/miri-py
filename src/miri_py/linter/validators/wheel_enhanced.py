@@ -3,6 +3,7 @@
 import logging
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_FOUND_CACHE,
@@ -25,13 +26,20 @@ class EnhancedWheelValidator(StandardWHLValidator):
     3. RED FLAG detection for installation issues
     """
 
-    def __init__(self, logger: logging.Logger | None = None) -> None:
+    def __init__(self, config: AppConfig, logger: logging.Logger | None = None) -> None:
         """Initialize enhanced wheel validator.
 
+        The single argument here was a logger, forwarded to
+        `StandardWHLValidator.__init__`, which takes an `AppConfig` —
+        so the logger would have been stored as `self.config` and every
+        later `self.config.<field>` raised AttributeError. Nothing
+        constructs this class today, which is why it went unnoticed.
+
         Args:
-            logger: Optional logger for validation operations
+            config: Validation configuration, for the base validator.
+            logger: Optional logger for discovery operations.
         """
-        super().__init__(logger)
+        super().__init__(config)
         self.wheel_discovery = WheelDiscoveryEngine(logger)
 
     def validate_with_discovery(

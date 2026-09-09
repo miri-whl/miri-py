@@ -1,0 +1,314 @@
+"""How an example annotates itself, and how involved it is.
+
+Three groups of logic the extractor kept inline, each of which was a
+chain of literals:
+
+* the `Label:` lines a file docstring may declare — six of them, matched
+  by a six-arm if/elif chain in which `line.split(":", 1)[1].strip()`
+  was written out six times and every branch separately had to remember
+  to set `metadata_started`;
+* the two ways an example writes its steps, numbered in code comments or
+  bulleted under a `Steps:` heading;
+* the weights and bands that classify an example's complexity, which
+  were bare numbers in a three-arm chain.
+
+Split out because the extractor was over the 700-line cap with them.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
+
+from pydantic import JsonValue
+
+from ..constants.metadata import (
+    COMPLEXITY_ADVANCED,
+    COMPLEXITY_BEGINNER,
+    COMPLEXITY_INTERMEDIATE,
+)
+
+
+class ValueShape(StrEnum):
+    """How the text after a label's colon becomes its value."""
+
+    TEXT = "text"
+    LOWERCASED = "lowercased"
+    LIST = "list"
+    LIST_UNLESS_NONE = "list_unless_none"
+
+
+# What separates a label from its value, and list items from each other.
+LABEL_SEPARATOR: Final[str] = ":"
+LIST_SEPARATOR: Final[str] = ","
+
+# `Prerequisites: none` declares that there are none, which is not the
+# same as declaring one prerequisite called "none".
+NONE_LITERAL: Final[str] = "none"
+
+
+@dataclass(frozen=True)
+class DocstringLabel:
+    """One `Label:` line the extractor reads out of a file docstring.
+
+    The six of these were a six-arm if/elif chain: each label a bare
+    string, `line.split(":", 1)[1].strip()` written out six times, and
+    every branch separately responsible for remembering to set
+    `metadata_started` — which is what made the chain eight levels deep.
+
+    Attributes:
+        label: The text before the colon, as an author writes it.
+        field: The key the value is recorded under.
+        shape: How the text after the colon becomes the value.
+    """
+
+    label: str
+    field: str
+    shape: ValueShape
+
+    def matches(self, line: str) -> bool:
+        """Whether a line declares this label.
+
+        Args:
+            line: One stripped docstring line.
+
+        Returns:
+            True when the line opens with this label and a colon.
+        """
+        return line.startswith(f"{self.label}{LABEL_SEPARATOR}")
+
+    def value_in(self, line: str) -> JsonValue:
+        """The value this line declares.
+
+        Args:
+            line: A line this label matches.
+
+        Returns:
+            The parsed value, or None when the line declares an
+            explicit absence — recorded by no key at all, as before.
+        """
+        text = line.split(LABEL_SEPARATOR, 1)[1].strip()
+
+        if self.shape is ValueShape.LOWERCASED:
+            return text.lower()
+
+        if self.shape is ValueShape.LIST:
+            return [part.strip() for part in text.split(LIST_SEPARATOR)]
+
+        if self.shape is ValueShape.LIST_UNLESS_NONE:
+            if text.lower() == NONE_LITERAL:
+                return None
+            return [part.strip() for part in text.split(LIST_SEPARATOR)]
+
+        return text
+
+
+# The labels a file docstring may declare, in no significant order —
+# a line matches at most one.
+DOCSTRING_LABELS: Final[tuple[DocstringLabel, ...]] = (
+    DocstringLabel("Complexity", "complexity", ValueShape.LOWERCASED),
+    DocstringLabel("Category", "category", ValueShape.LOWERCASED),
+    DocstringLabel("Tags", "tags", ValueShape.LIST),
+    DocstringLabel("Estimated time", "estimated_time", ValueShape.TEXT),
+    DocstringLabel("Prerequisites", "prerequisites", ValueShape.LIST_UNLESS_NONE),
+    DocstringLabel("Related patterns", "related_patterns", ValueShape.LIST),
+)
+
+
+# A numbered step written as a code comment: `# 1. Do the thing`.
+_NUMBERED_STEP: Final[re.Pattern[str]] = re.compile(
+    r"#\s*(?P<number>\d+)\.?\s*(?P<text>.+)"
+)
+
+# The docstring heading that opens a bulleted step list, and the bullet.
+STEPS_HEADING: Final[str] = "steps:"
+BULLET: Final[str] = "-"
+
+# What each kind of node contributes to an example's complexity score.
+BRANCH_WEIGHT: Final[int] = 1
+DEFINITION_WEIGHT: Final[int] = 2
+COMPREHENSION_WEIGHT: Final[int] = 1
+
+# The bands, which were bare numbers in the chain that classified them.
+BEGINNER_MAX_LINES: Final[int] = 5
+INTERMEDIATE_MAX_SCORE: Final[int] = 2
+INTERMEDIATE_MAX_LINES: Final[int] = 20
+
+
+def numbered_steps(content: str) -> list[str]:
+    """Steps written as numbered comments in the source.
+
+    Args:
+        content: The example's source.
+
+    Returns:
+        Each numbered comment, renumbered as it was written.
+    """
+    steps: list[str] = []
+    for line in content.split("\n"):
+        match = _NUMBERED_STEP.match(line.strip())
+        if not match:
+            continue
+        steps.append(f"{match.group('number')}. {match.group('text')}")
+    return steps
+
+
+def bulleted_steps(docstring: str) -> list[str]:
+    """Steps written as a bulleted list under a `Steps:` heading.
+
+    Args:
+        docstring: The module docstring.
+
+    Returns:
+        Each bullet, in order, ending at the first line that is neither
+        a bullet nor blank.
+    """
+    steps: list[str] = []
+    in_steps = False
+
+    for raw_line in docstring.split("\n"):
+        line = raw_line.strip()
+
+        if line.lower().startswith(STEPS_HEADING):
+            in_steps = True
+            continue
+
+        if not in_steps:
+            continue
+
+        if line.startswith(BULLET):
+            steps.append(line.removeprefix(BULLET).strip())
+            continue
+
+        # The chain here also tested `not line.startswith(" ")`, which
+        # a stripped line can never satisfy.
+        if line:
+            break
+
+    return steps
+
+
+def complexity_weight(node: ast.AST) -> int:
+    """What one node contributes to a complexity score.
+
+    Args:
+        node: A node from the example's syntax tree.
+
+    Returns:
+        Its weight; zero for nodes that do not count.
+    """
+    if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
+        return BRANCH_WEIGHT
+    if isinstance(node, ast.FunctionDef | ast.ClassDef):
+        return DEFINITION_WEIGHT
+    if isinstance(node, ast.ListComp | ast.DictComp | ast.SetComp):
+        return COMPREHENSION_WEIGHT
+    return 0
+
+
+def label_for(line: str) -> DocstringLabel | None:
+    """The label a docstring line declares, if it declares one.
+
+    Args:
+        line: One stripped docstring line.
+
+    Returns:
+        The matching label, or None for prose.
+    """
+    for label in DOCSTRING_LABELS:
+        if label.matches(line):
+            return label
+    return None
+
+
+def assess_complexity(code: str) -> str:
+    """How involved a code example is.
+
+    Args:
+        code: The example's source.
+
+    Returns:
+        A level from the usage-patterns-v1 schema enum. Source that does
+        not parse is reported as the simplest level.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return COMPLEXITY_BEGINNER
+
+    score = sum(complexity_weight(node) for node in ast.walk(tree))
+    lines = len(code.split("\n"))
+
+    if score == 0 and lines <= BEGINNER_MAX_LINES:
+        return COMPLEXITY_BEGINNER
+    if score <= INTERMEDIATE_MAX_SCORE and lines <= INTERMEDIATE_MAX_LINES:
+        return COMPLEXITY_INTERMEDIATE
+    return COMPLEXITY_ADVANCED
+
+
+def steps_in(content: str, docstring: str | None) -> list[str]:
+    """The step-by-step explanation an example carries.
+
+    Args:
+        content: The example's source.
+        docstring: Its module docstring, when it has one.
+
+    Returns:
+        Numbered steps from code comments, or the bulleted steps under a
+        `Steps:` heading when the code declares none.
+    """
+    numbered = numbered_steps(content)
+    if numbered:
+        return numbered
+    if not docstring:
+        return []
+    return bulleted_steps(docstring)
+
+
+def metadata_in(docstring: str | None) -> dict[str, JsonValue]:
+    """The metadata a file docstring declares.
+
+    Args:
+        docstring: The module docstring, or None when there is none.
+
+    Returns:
+        The declared fields, plus `name` from the first line and
+        `description` from the prose before the first label.
+    """
+    metadata: dict[str, JsonValue] = {}
+
+    if not docstring:
+        return metadata
+
+    # `split` always yields at least one element, so the `if lines:`
+    # guard the extractor had here could not be false.
+    lines = docstring.split("\n")
+    metadata["name"] = lines[0].strip()
+
+    description_lines: list[str] = []
+    metadata_started = False
+
+    for raw_line in lines[1:]:
+        line = raw_line.strip()
+        label = label_for(line)
+
+        if label is None:
+            # Prose before the first label is the description; anything
+            # after it belongs to no field.
+            if line and not metadata_started:
+                description_lines.append(line)
+            continue
+
+        metadata_started = True
+        value = label.value_in(line)
+        if value is None:
+            continue
+        metadata[label.field] = value
+
+    if description_lines:
+        metadata["description"] = " ".join(description_lines)
+
+    return metadata

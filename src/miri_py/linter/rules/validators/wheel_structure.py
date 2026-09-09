@@ -77,10 +77,6 @@ class WheelStructureCheck(StrEnum):
 # today because the names happen to line up, but it turns a typo into a
 # runtime AttributeError instead of an import-time failure, and it hides
 # from every tool that looks for callers.
-logger = logging.getLogger(__name__)
-
-WHEEL_SUFFIX: Final[str] = ".whl"
-
 _CHECK_METHODS: Final[dict[WheelStructureCheck, str]] = {
     WheelStructureCheck.ZIP_INTEGRITY: "_check_zip_integrity",
     WheelStructureCheck.DIST_INFO_DIRECTORY: "_check_dist_info_directory",

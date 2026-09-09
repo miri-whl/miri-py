@@ -10,11 +10,36 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    computed_field,
+    field_validator,
+)
 
 from ..constants.validation import PackageType
 from ..discovery_policy import WheelDiscoverySummary
 from ..integrations import ExternalToolResult
+
+# A ratio becomes a percentage by this factor, and a percentage does not
+# exceed this. Both were written as bare 100 / 100.0 at the sites that
+# derived coverage.
+PERCENTAGE_MULTIPLIER: Final[float] = 100.0
+MAX_PERCENTAGE: Final[float] = 100.0
+
+# Where each improvement suggestion starts being worth making. The test
+# coverage target was written twice on adjacent lines — once in the
+# comparison, once spelled into the message the reader sees — so the
+# advice could disagree with the rule that produced it.
+MIRI_COMPLIANCE_TARGET: Final[float] = 75.0
+TEST_COVERAGE_TARGET: Final[float] = 80.0
+DOCSTRING_COVERAGE_TARGET: Final[float] = 90.0
+NO_VULNERABILITIES: Final[int] = 0
+
+# How many suggestions a report carries.
+MAX_SUGGESTIONS: Final[int] = 10
 
 if TYPE_CHECKING:
     from ..scoring import ViolationCount
@@ -64,34 +89,59 @@ class FoundFile(BaseModel):
 
 
 class ComplianceLevel(StrEnum):
-    """MIRI compliance levels with percentage ranges."""
+    """MIRI compliance levels, each carrying the score it starts at.
 
-    NONE = "none"  # 0-25%
-    BASIC = "basic"  # 25-50%
-    STANDARD = "standard"  # 50-75%
-    ENHANCED = "enhanced"  # 75-90%
-    EXEMPLARY = "exemplary"  # 90-100%
+    The boundaries were written twice: as bare numbers in an if/elif
+    chain, and again as trailing comments on the members (`# 75-90%`).
+    Two spellings of one set of numbers, and only one of them ran — a
+    comment cannot be wrong loudly.
+
+    Each member owns its floor now, so the band and the name cannot
+    drift apart, and `from_percentage` reads the bands rather than
+    restating them.
+
+    Attributes:
+        floor: The lowest percentage that earns this level.
+    """
+
+    floor: float
+
+    def __new__(cls, value: str, floor: float) -> "ComplianceLevel":
+        """Build a member carrying its band floor.
+
+        Args:
+            value: The level's wire name, unchanged.
+            floor: The lowest percentage that earns it.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.floor = floor
+        return member
+
+    NONE = ("none", 0.0)
+    BASIC = ("basic", 25.0)
+    STANDARD = ("standard", 50.0)
+    ENHANCED = ("enhanced", 75.0)
+    EXEMPLARY = ("exemplary", 90.0)
 
     @classmethod
     def from_percentage(cls, percentage: float) -> "ComplianceLevel":
-        """Determine compliance level from percentage score.
+        """The level a score earns.
 
         Args:
-            percentage: Score from 0-100
+            percentage: Score from 0-100.
 
         Returns:
-            Appropriate compliance level
+            The highest level whose floor the score reaches, or NONE
+            when it reaches none of them.
         """
-        if percentage >= 90:
-            return cls.EXEMPLARY
-        elif percentage >= 75:
-            return cls.ENHANCED
-        elif percentage >= 50:
-            return cls.STANDARD
-        elif percentage >= 25:
-            return cls.BASIC
-        else:
-            return cls.NONE
+        for level in LEVELS_BY_FLOOR_DESCENDING:
+            if percentage >= level.floor:
+                return level
+        return cls.NONE
 
 
 class ValidationProfile(BaseModel):
@@ -376,6 +426,12 @@ class StandardWHLResult(ValidationResult):
         return sum(1 for tool in tools if tool is not None and bool(tool.passed))
 
 
+# The levels, highest floor first — the order `from_percentage` asks in.
+LEVELS_BY_FLOOR_DESCENDING: Final[tuple[ComplianceLevel, ...]] = tuple(
+    sorted(ComplianceLevel, key=lambda level: level.floor, reverse=True)
+)
+
+
 class MIRIMetadataInfo(BaseModel):
     """Information about MIRI metadata files."""
 
@@ -401,19 +457,52 @@ class MIRIMetadataInfo(BaseModel):
 
 
 class APICoverageResult(BaseModel):
-    """Results from API coverage analysis."""
+    """Results from API coverage analysis.
 
-    total_endpoints: int = Field(0, ge=0, description="Total API endpoints found")
-    documented_endpoints: int = Field(0, ge=0, description="Documented API endpoints")
-    coverage_percentage: float = Field(
-        0.0, ge=0, le=100, description="Documentation coverage percentage"
-    )
-    missing_endpoints: list[str] = Field(
-        default_factory=list, description="Undocumented endpoints"
-    )
-    quality_score: float = Field(
-        0.0, ge=0, le=100, description="Documentation quality score"
-    )
+    `coverage_percentage` was a third stored field alongside the two
+    counts it is computed from, and `miri_compliance` did that division
+    itself after assigning both. Nothing kept the three consistent: the
+    model had no `validate_assignment`, so the declared `le=100` never
+    ran on assignment either. It is derived here, so a stale or
+    contradictory percentage cannot be represented.
+
+    Attributes:
+        total_endpoints: API endpoints found in the source.
+        documented_endpoints: How many of them the manifest documents.
+        missing_endpoints: The undocumented ones, by name.
+        quality_score: Documentation quality. Still a placeholder that
+            mirrors capped coverage — see `_analyze_api_coverage`.
+    """
+
+    total_endpoints: int = Field(default=0, ge=0)
+    documented_endpoints: int = Field(default=0, ge=0)
+    missing_endpoints: list[str] = Field(default_factory=list)
+    quality_score: float = Field(default=0.0, ge=0, le=100)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def coverage_percentage(self) -> float:
+        """How much of the API surface is documented.
+
+        Returns:
+            Documented endpoints as a percentage of the total, or 0.0
+            when nothing was found. Not capped: a manifest listing more
+            endpoints than the source has exceeds 100, which is a real
+            signal and was what the caller's `min` guarded against.
+        """
+        if self.total_endpoints <= 0:
+            return 0.0
+        return (
+            self.documented_endpoints / self.total_endpoints
+        ) * PERCENTAGE_MULTIPLIER
+
+    def capped_coverage(self) -> float:
+        """Coverage clamped to the range a percentage may report.
+
+        Returns:
+            `coverage_percentage`, never above 100.
+        """
+        return min(self.coverage_percentage, MAX_PERCENTAGE)
 
 
 class MIRIComplianceResult(ValidationResult):
@@ -880,26 +969,34 @@ class LinterReport(BaseModel):
             )
 
         # High priority: MIRI compliance gaps
-        if self.miri_compliance_result.score < 75:
+        if self.miri_compliance_result.score < MIRI_COMPLIANCE_TARGET:
             if not self.miri_compliance_result.metadata_info.has_manifest:
                 suggestions.append("📋 Add sdk-manifest.json to document API surface")
             if not self.miri_compliance_result.metadata_info.has_patterns:
                 suggestions.append("📋 Add usage-patterns.json with code examples")
 
         # Medium priority: Quality improvements
-        if self.quality_assessment_result.code_quality.test_coverage < 80:
+        if self.quality_assessment_result.code_quality.test_coverage < (
+            TEST_COVERAGE_TARGET
+        ):
             suggestions.append(
-                "🧪 Increase test coverage to 80%+ for better reliability"
+                f"🧪 Increase test coverage to {TEST_COVERAGE_TARGET:.0f}%+ "
+                f"for better reliability"
             )
 
-        if self.quality_assessment_result.code_quality.docstring_coverage < 90:
+        if self.quality_assessment_result.code_quality.docstring_coverage < (
+            DOCSTRING_COVERAGE_TARGET
+        ):
             suggestions.append("📝 Add docstrings to improve API documentation")
 
         # Low priority: Best practices
-        if self.best_practices_result.security_assessment.vulnerability_count > 0:
+        if (
+            self.best_practices_result.security_assessment.vulnerability_count
+            > NO_VULNERABILITIES
+        ):
             suggestions.append("🔒 Address security vulnerabilities")
 
-        return suggestions[:10]  # Limit to top 10 suggestions
+        return suggestions[:MAX_SUGGESTIONS]
 
 
 class ExternalToolsResult(ValidationResult):

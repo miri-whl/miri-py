@@ -50,7 +50,7 @@ def _importable(candidates: Iterable[Path]) -> list[Path]:
     """
     return sorted(
         directory
-        for directory in candidates  # type: ignore[attr-defined]
+        for directory in candidates
         if directory.is_dir()
         and not directory.name.startswith(".")
         and (directory / "__init__.py").is_file()

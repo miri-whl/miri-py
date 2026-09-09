@@ -622,17 +622,12 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
             self.logger.warning("No wheel file validation rules found")
             return
 
-        # Prepare package context for rule execution
-        package_context = {
-            "package_path": wheel_path,
-            "package_type": APPLIES_TO_WHEEL,
-            "package_info": (
-                package_info.model_dump()
-                if hasattr(package_info, "model_dump")
-                else package_info.__dict__
-            ),
-            "config": self.config,
-        }
+        # `package_info` is a PackageInfo, so `model_dump` is always
+        # there; the `hasattr` fallback to `__dict__` that stood here
+        # could never fire. The dict it fed was built only to be
+        # subscripted twice on the next lines — its `package_type` and
+        # `config` keys were read by nobody — and subscripting a
+        # `dict[str, object]` is what made both arguments untyped.
 
         # Execute the rules and collect violations
         violations = []
@@ -641,8 +636,8 @@ class StandardWHLValidator(BaseValidator[StandardWHLResult]):
             try:
                 rule_violations = self.rule_executor.execute_rule(
                     rule,
-                    package_context["package_path"],
-                    package_context["package_info"],
+                    wheel_path,
+                    package_info.model_dump(),
                     config=None,  # Use default config for now
                 )
                 violations.extend(rule_violations)

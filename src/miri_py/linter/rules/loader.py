@@ -298,11 +298,12 @@ class RuleLoader:
         if rule_codes is None:
             rules = list(self.registry)
         else:
-            rules = [
-                self.registry.get_rule(code)
-                for code in rule_codes
-                if self.registry.get_rule(code) is not None
-            ]
+            # Looked the rule up twice per code — once to test it, once
+            # to keep it — and the comprehension still typed as
+            # `list[Rule | None]` because the two calls are unrelated to
+            # a type checker.
+            found = (self.registry.get_rule(code) for code in rule_codes)
+            rules = [rule for rule in found if rule is not None]
 
         rule_data = [rule.dict() for rule in rules]
 

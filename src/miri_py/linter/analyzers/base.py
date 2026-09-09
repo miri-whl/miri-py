@@ -4,7 +4,7 @@ import logging
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +21,11 @@ class AnalysisResult:
     success: bool
     error_message: str | None = None
     raw_output: str | None = None
-    metrics: dict[str, Any] = None
-
-    def __post_init__(self) -> None:
-        if self.metrics is None:
-            self.metrics = {}
+    # Declared as `dict[str, Any] = None` and repaired in
+    # `__post_init__`, which is the mutable-default dance a
+    # `default_factory` exists to remove — and it made the declared type
+    # a lie that mypy called unreachable.
+    metrics: dict[str, Any] = field(default_factory=dict)
 
 
 class BaseAnalyzer(ABC):

@@ -220,8 +220,16 @@ class DocumentGeneration:
             raise ValueError("Package directory not found")
         examples_dir = self.package_dir / ProjectDirectory.EXAMPLES
         if examples_dir.exists():
+            # `include_complexity` was passed positionally into this
+            # call's second parameter, which is `include_tests` — the
+            # protocol declares `(directory, include_complexity)` and
+            # the implementation declares
+            # `(directory, include_tests, include_docs)`. Both are
+            # bools, so it bound silently and meant something else:
+            # generating with complexity off skipped test examples.
+            # Complexity is a `build_patterns` concern, applied below.
             example_patterns = self.example_extractor.extract_from_directory(
-                examples_dir, include_complexity
+                examples_dir
             )
             patterns.extend(example_patterns)
 

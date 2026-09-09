@@ -40,8 +40,14 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
     """
 
     def __init__(self, config: AppConfig | None = None) -> None:
-        """Initialize external tools validator."""
-        super().__init__(config)
+        """Initialize external tools validator.
+
+        Args:
+            config: Validation configuration. Defaults are read from the
+                environment when none is given; the base validator
+                requires a real one.
+        """
+        super().__init__(config if config is not None else AppConfig())
         self.logger = logging.getLogger(__name__)
 
         # Initialize external tool integrations

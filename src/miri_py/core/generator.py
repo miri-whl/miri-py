@@ -100,10 +100,12 @@ class MetadataGenerator(DocumentGeneration):
         self.project_path = Path(project_path)
         self.force = force
 
-        # Find package directory
-        self.package_dir = self._find_package_directory()
-        if not self.package_dir:
+        # Narrowed before the attribute is bound, so `package_dir` is a
+        # Path rather than `Path | None` for every later reader.
+        package_dir = self._find_package_directory()
+        if package_dir is None:
             raise ValueError("Could not find package directory")
+        self.package_dir = package_dir
 
         # Built after the guard, so it never has to carry the
         # unknown-directory sentinel: past this line the directory is

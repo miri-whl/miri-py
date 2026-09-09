@@ -143,18 +143,45 @@ class _EvidenceVisitor(ast.NodeVisitor):
                 name, f"Read via {how} in {self._location()}"
             )
 
+    def _visit_named_scope(
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+    ) -> None:
+        """Visit a body with its owner's name on the scope stack.
+
+        The three visitors were two aliases of one method, which
+        `NodeVisitor` types with different node parameters — so the
+        aliases needed an `assignment` ignore to exist at all.
+
+        Args:
+            node: The definition being entered.
+        """
+        self._scope.append(node.name)
+        self.generic_visit(node)
+        self._scope.pop()
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Track the enclosing function name while visiting its body.
 
         Args:
             node: The function definition being entered.
         """
-        self._scope.append(node.name)
-        self.generic_visit(node)
-        self._scope.pop()
+        self._visit_named_scope(node)
 
-    visit_AsyncFunctionDef = visit_FunctionDef  # same scope handling
-    visit_ClassDef = visit_FunctionDef  # type: ignore[assignment]
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Track the enclosing async function name while visiting its body.
+
+        Args:
+            node: The async function definition being entered.
+        """
+        self._visit_named_scope(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Track the enclosing class name while visiting its body.
+
+        Args:
+            node: The class definition being entered.
+        """
+        self._visit_named_scope(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         """Record os.getenv / os.environ.get calls.
