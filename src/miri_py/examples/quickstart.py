@@ -13,8 +13,7 @@ from pathlib import Path
 from miri_py.linter.checks import get_registry
 from miri_py.linter.checks.report import build_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
-
-from ..linter.wheel_filename import WheelFilename
+from miri_py.linter.wheel_filename import WheelFilename
 
 
 def score_wheel(wheel_path: Path) -> dict:
