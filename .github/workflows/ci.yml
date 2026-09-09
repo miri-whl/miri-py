@@ -83,6 +83,43 @@ jobs:
       # of, so the claim rests entirely on our own tests until the real
       # tools exist. That makes the map the load-bearing artifact, and an
       # unenforced map goes stale silently: a check id can lose its last
+      # Type errors were 392 when mypy was switched off in pre-commit
+      # "until type errors are fixed", and nothing has gated them since.
+      # Most of that count was never real: the pydantic mypy plugin was
+      # not enabled, so mypy could not read `Field(default=...)` and
+      # reported every optional field as a missing argument.
+      #
+      # A ceiling, not a floor. It only moves down, and a PR that adds a
+      # type error has to say so by editing this line.
+      - name: Types — mypy at or below its pinned ceiling
+        run: |
+          set +e
+          poetry run mypy src/miri_py > mypy.txt 2>&1
+          set -e
+          poetry run python - <<'EOF'
+          import re
+
+          CEILING = 163
+
+          with open("mypy.txt", encoding="utf-8") as handle:
+              output = handle.read()
+
+          assert "INTERNAL ERROR" not in output, (
+              "mypy crashed; the run is incomplete\n" + output[-2000:]
+          )
+
+          match = re.search(r"Found (\d+) errors?", output)
+          found = int(match.group(1)) if match else 0
+          assert found <= CEILING, (
+              f"mypy reports {found} errors, ceiling is {CEILING}. "
+              f"Fix them, or lower the ceiling deliberately if you have."
+          )
+          if found < CEILING:
+              print(f"mypy at {found}, under the {CEILING} ceiling — lower it.")
+          else:
+              print(f"mypy holds at {found}")
+          EOF
+
       # pin — by a test being renamed, skipped, or deleted — while the
       # suite stays green and the README keeps citing the old number.
       #

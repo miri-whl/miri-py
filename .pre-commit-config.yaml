@@ -32,7 +32,10 @@ repos:
         exclude: ^validation-frameworks/agent-code-quality/results/.*$
         pass_filenames: false
         
-      # Temporarily disabled mypy until type errors are fixed (392 errors in 38 files)
+      # Still off in pre-commit: 163 errors remain, so it would fail on
+      # every commit. CI now holds a ceiling that only moves down (see
+      # the mypy step in .github/workflows/ci.yml); re-enable this hook
+      # when that ceiling reaches zero.
       # - id: mypy
       #   name: Type check with mypy
       #   entry: poetry run mypy src/miri_py
