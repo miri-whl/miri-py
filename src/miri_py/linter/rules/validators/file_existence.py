@@ -76,13 +76,13 @@ class FileExistenceValidator:
                     file_list
                 ):
                     issues.append(
-                        ValidationIssue(
-                            rule_code=config.get("rule_code", "FILE-001"),
-                            rule_name=config.get("rule_name", "Missing README File"),
-                            category=config.get(
-                                "category", RuleCategory.FILE_STRUCTURE
-                            ),
-                            severity=config.get("severity", RuleSeverity.ERROR),
+                        CheckIdentity.resolve(
+                            config,
+                            code="FILE-001",
+                            name="Missing README File",
+                            category=RuleCategory.FILE_STRUCTURE,
+                            severity=RuleSeverity.ERROR,
+                        ).issue(
                             message="Package is missing a README file",
                             file_path=str(wheel_path),
                             line_number=None,
@@ -95,15 +95,13 @@ class FileExistenceValidator:
                 if self._should_check_license(config):
                     if not self._has_license_file(file_list):
                         issues.append(
-                            ValidationIssue(
-                                rule_code=config.get("rule_code", "FILE-002"),
-                                rule_name=config.get(
-                                    "rule_name", "Missing LICENSE File"
-                                ),
-                                category=config.get(
-                                    "category", RuleCategory.FILE_STRUCTURE
-                                ),
-                                severity=config.get("severity", RuleSeverity.ERROR),
+                            CheckIdentity.resolve(
+                                config,
+                                code="FILE-002",
+                                name="Missing LICENSE File",
+                                category=RuleCategory.FILE_STRUCTURE,
+                                severity=RuleSeverity.ERROR,
+                            ).issue(
                                 message="Package is missing a LICENSE file",
                                 file_path=str(wheel_path),
                                 line_number=None,
@@ -116,15 +114,13 @@ class FileExistenceValidator:
                 if self._should_check_changelog(config):
                     if not self._has_changelog_file(file_list):
                         issues.append(
-                            ValidationIssue(
-                                rule_code=config.get("rule_code", "FILE-003"),
-                                rule_name=config.get(
-                                    "rule_name", "Missing CHANGELOG File"
-                                ),
-                                category=config.get(
-                                    "category", RuleCategory.FILE_STRUCTURE
-                                ),
-                                severity=config.get("severity", RuleSeverity.WARNING),
+                            CheckIdentity.resolve(
+                                config,
+                                code="FILE-003",
+                                name="Missing CHANGELOG File",
+                                category=RuleCategory.FILE_STRUCTURE,
+                                severity=RuleSeverity.WARNING,
+                            ).issue(
                                 message="Package is missing a CHANGELOG file",
                                 file_path=str(wheel_path),
                                 line_number=None,
@@ -135,10 +131,13 @@ class FileExistenceValidator:
 
         except zipfile.BadZipFile:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "FILE-000"),
-                    rule_name=config.get("rule_name", "Unreadable wheel archive"),
-                    category=config.get("category", RuleCategory.FILE_STRUCTURE),
+                CheckIdentity.resolve(
+                    config,
+                    code="FILE-000",
+                    name="Unreadable wheel archive",
+                    category=RuleCategory.FILE_STRUCTURE,
+                    severity=RuleSeverity.CRITICAL,
+                ).issue(
                     severity="critical",
                     message="Cannot read wheel file: invalid ZIP format",
                     file_path=str(wheel_path),

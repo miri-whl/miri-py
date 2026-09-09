@@ -158,6 +158,13 @@ class StructureChecks:
         self, wheel_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Check wheel file size."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="WHL-004",
+            name="Reasonable Wheel Size",
+            category=RuleCategory.WHEEL_STRUCTURE,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         max_size_mb = config.get("max_size_mb", 100)
@@ -168,11 +175,7 @@ class StructureChecks:
 
         if file_size_mb > max_size_mb:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "WHL-004"),
-                    rule_name=config.get("rule_name", "Reasonable Wheel Size"),
-                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
-                    severity=config.get("severity", RuleSeverity.WARNING),
+                identity.issue(
                     message=f"Wheel file is very large ({file_size_mb:.1f}MB > {max_size_mb}MB) - may contain unnecessary files",
                     file_path=str(wheel_path),
                     line_number=None,
@@ -182,10 +185,7 @@ class StructureChecks:
             )
         elif file_size_mb > warn_size_mb:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "WHL-004"),
-                    rule_name=config.get("rule_name", "Reasonable Wheel Size"),
-                    category=config.get("category", RuleCategory.WHEEL_STRUCTURE),
+                identity.issue(
                     severity="info",
                     message=f"Wheel file is large ({file_size_mb:.1f}MB) - consider reviewing contents",
                     file_path=str(wheel_path),

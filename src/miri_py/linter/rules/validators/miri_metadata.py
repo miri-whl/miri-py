@@ -220,6 +220,13 @@ class MiriMetadataValidator:
         self, wheel_zip: zipfile.ZipFile, filename: str, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate MIRI file content from wheel."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI File Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         try:
@@ -234,10 +241,7 @@ class MiriMetadataValidator:
 
         except Exception as e:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-001"),
-                    rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", RuleCategory.MIRI_METADATA),
+                identity.issue(
                     severity="warning",
                     message=f"Failed to validate {filename} content: {e}",
                     file_path=(
@@ -257,6 +261,13 @@ class MiriMetadataValidator:
         self, file_path: Path, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate MIRI file content from file path."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI File Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         try:
@@ -265,10 +276,7 @@ class MiriMetadataValidator:
 
         except Exception as e:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-001"),
-                    rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", RuleCategory.MIRI_METADATA),
+                identity.issue(
                     severity="warning",
                     message=f"Failed to validate {file_path.name} content: {e}",
                     file_path=str(file_path),
@@ -284,6 +292,13 @@ class MiriMetadataValidator:
         self, filename: str, content: str, config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate JSON content of MIRI files."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI File Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         try:
@@ -300,10 +315,7 @@ class MiriMetadataValidator:
 
         except json.JSONDecodeError as e:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-001"),
-                    rule_name=config.get("rule_name", "MIRI File Present"),
-                    category=config.get("category", RuleCategory.MIRI_METADATA),
+                identity.issue(
                     severity="error",
                     message=f"{filename} contains invalid JSON: {e}",
                     file_path=filename,
@@ -319,6 +331,13 @@ class MiriMetadataValidator:
         self, data: dict[str, Any], config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate sdk-manifest.json structure."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-001",
+            name="MIRI Manifest Present",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         # Read the requirement from the vendored schema rather than
@@ -331,10 +350,7 @@ class MiriMetadataValidator:
         for field in _manifest_required_fields():
             if field not in data:
                 issues.append(
-                    ValidationIssue(
-                        rule_code=config.get("rule_code", "MIRI-001"),
-                        rule_name=config.get("rule_name", "MIRI Manifest Present"),
-                        category=config.get("category", RuleCategory.MIRI_METADATA),
+                    identity.issue(
                         severity="warning",
                         message=f"sdk-manifest.json is missing required field: {field}",
                         file_path="sdk-manifest.json",
@@ -350,14 +366,18 @@ class MiriMetadataValidator:
         self, data: dict[str, Any], config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate usage-patterns.json structure."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-002",
+            name="Usage Patterns Documented",
+            category=RuleCategory.MIRI_PATTERNS,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         if "patterns" not in data:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-002"),
-                    rule_name=config.get("rule_name", "Usage Patterns Documented"),
-                    category=config.get("category", RuleCategory.MIRI_PATTERNS),
+                identity.issue(
                     severity="warning",
                     message='usage-patterns.json is missing "patterns" field',
                     file_path="usage-patterns.json",
@@ -373,16 +393,20 @@ class MiriMetadataValidator:
         self, data: dict[str, Any], config: dict[str, Any]
     ) -> list[ValidationIssue]:
         """Validate migration-guide.json structure."""
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-004",
+            name="Migration Guide Available",
+            category=RuleCategory.MIRI_METADATA,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         required_fields = ["from_version", "to_version", "breaking_changes"]
         for field in required_fields:
             if field not in data:
                 issues.append(
-                    ValidationIssue(
-                        rule_code=config.get("rule_code", "MIRI-004"),
-                        rule_name=config.get("rule_name", "Migration Guide Available"),
-                        category=config.get("category", RuleCategory.MIRI_METADATA),
+                    identity.issue(
                         severity="warning",
                         message=f"migration-guide.json is missing required field: {field}",
                         file_path="migration-guide.json",

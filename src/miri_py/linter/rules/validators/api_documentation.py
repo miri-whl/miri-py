@@ -10,6 +10,7 @@ from typing import Any
 
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
+from .identity import CheckIdentity
 
 # The nodes that carry both a docstring and a name. `ast.get_docstring`
 # accepts exactly these plus Module.
@@ -153,6 +154,13 @@ class ApiDocumentationValidator:
         Returns:
             What the definition is missing.
         """
+        identity = CheckIdentity.resolve(
+            config,
+            code="MIRI-003",
+            name="API Documentation Quality",
+            category=RuleCategory.MIRI_API,
+            severity=RuleSeverity.WARNING,
+        )
         issues = []
 
         docstring = ast.get_docstring(node)
@@ -161,11 +169,7 @@ class ApiDocumentationValidator:
 
         if not docstring:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-003"),
-                    rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", RuleCategory.MIRI_API),
-                    severity=config.get("severity", RuleSeverity.WARNING),
+                identity.issue(
                     message=f'Public {_node_kind(node)} "{node.name}" is missing a docstring',
                     file_path=file_path,
                     line_number=node.lineno,
@@ -178,10 +182,7 @@ class ApiDocumentationValidator:
             )
         elif len(docstring) < min_length:
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-003"),
-                    rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", RuleCategory.MIRI_API),
+                identity.issue(
                     severity="info",
                     message=f'Public {_node_kind(node)} "{node.name}" has a short docstring ({len(docstring)} chars)',
                     file_path=file_path,
@@ -196,10 +197,7 @@ class ApiDocumentationValidator:
             )
         elif require_examples and "example" not in docstring.lower():
             issues.append(
-                ValidationIssue(
-                    rule_code=config.get("rule_code", "MIRI-003"),
-                    rule_name=config.get("rule_name", "API Documentation Quality"),
-                    category=config.get("category", RuleCategory.MIRI_API),
+                identity.issue(
                     severity="info",
                     message=f'Public {_node_kind(node)} "{node.name}" docstring lacks usage examples',
                     file_path=file_path,
