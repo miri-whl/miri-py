@@ -7,24 +7,22 @@ when Miri metadata is stripped (conformance check MIRI-PY-040).
 import json
 from pathlib import Path
 
-from .constants.files import ProjectDirectory
-
 _PACKAGE_ROOT = Path(__file__).parent
 
 
 def get_examples_dir() -> Path:
     """Directory containing embedded examples."""
-    return _PACKAGE_ROOT / ProjectDirectory.EXAMPLES
+    return _PACKAGE_ROOT / "examples"
 
 
 def get_docs_dir() -> Path:
     """Directory containing embedded documentation."""
-    return _PACKAGE_ROOT / ProjectDirectory.DOCS
+    return _PACKAGE_ROOT / "docs"
 
 
 def get_templates_dir() -> Path:
     """Directory containing code templates."""
-    return _PACKAGE_ROOT / ProjectDirectory.TEMPLATES
+    return _PACKAGE_ROOT / "templates"
 
 
 def get_agent_metadata() -> dict:

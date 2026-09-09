@@ -139,7 +139,7 @@ class TestGraph:
     """§3.8 — the neighbourhood of one symbol, ordered but not continuable."""
 
     @pytest.mark.unit
-    def test_an_unknown_symbol_is_present_and_empty(self) -> None:
+    def test_an_unknown_symbol_is_present_and_empty(self, own_agent_metadata) -> None:
         """The subtlest rule in §3.8.
 
         A graph declaring no relationships for a name is NOT the document
@@ -149,8 +149,13 @@ class TestGraph:
 
         Driven against this package rather than a fixture: none of the
         upstream variants ship an `api-graph.json`, so a fixture-based
-        test would skip and the walk would go unexercised. miri_py ships
-        a real one.
+        test would skip and the walk would go unexercised.
+
+        `own_agent_metadata` is what makes that true. The graph is a
+        build artifact, gitignored, and `include-api-graph` is false in
+        this project's own config — so it exists on a machine where
+        someone has run a build and nowhere else. Asking for the fixture
+        is how the test stops depending on ambient developer state.
         """
         envelope = MetadataProvider().graph(GRAPH_PACKAGE, "NoSuchSymbolAnywhere")
 
@@ -160,7 +165,7 @@ class TestGraph:
         assert envelope.edges == []
 
     @pytest.mark.unit
-    def test_a_known_symbol_returns_its_neighbourhood(self) -> None:
+    def test_a_known_symbol_returns_its_neighbourhood(self, own_agent_metadata) -> None:
         """The walk reaches neighbours and reports its depth."""
         envelope = MetadataProvider().graph(GRAPH_PACKAGE, GRAPH_SYMBOL, depth=1)
 
@@ -169,7 +174,7 @@ class TestGraph:
         assert envelope.depth == 1
 
     @pytest.mark.unit
-    def test_depth_bounds_the_walk(self) -> None:
+    def test_depth_bounds_the_walk(self, own_agent_metadata) -> None:
         """More hops reach at least as much, never less."""
         provider = MetadataProvider()
         near = provider.graph(GRAPH_PACKAGE, GRAPH_SYMBOL, depth=1)
@@ -178,7 +183,7 @@ class TestGraph:
         assert set(near.nodes) <= set(far.nodes)
 
     @pytest.mark.unit
-    def test_the_cap_wins_over_depth(self) -> None:
+    def test_the_cap_wins_over_depth(self, own_agent_metadata) -> None:
         """§3.8: depth bounds the walk, the cap bounds the answer.
 
         A neighbourhood cut short reports `truncated`, because a caller
@@ -215,7 +220,9 @@ class TestGraph:
         assert envelope.error.code.value == "INVALID_INPUT"
 
     @pytest.mark.unit
-    def test_every_returned_edge_is_internal_to_the_answer(self) -> None:
+    def test_every_returned_edge_is_internal_to_the_answer(
+        self, own_agent_metadata
+    ) -> None:
         """An edge may not point at a node the caller was not given.
 
         A dangling edge is worse than a missing one: it names a symbol

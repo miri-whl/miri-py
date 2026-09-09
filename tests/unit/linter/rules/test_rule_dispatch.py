@@ -113,7 +113,7 @@ class TestDiscrimination:
 
     @pytest.mark.unit
     def test_this_project_satisfies_every_structural_rule(
-        self, linter: MIRILinter
+        self, linter: MIRILinter, own_agent_metadata
     ) -> None:
         """Dogfooding, with one honest exception.
 
@@ -264,8 +264,13 @@ class TestManifestRequirementsComeFromTheSchema:
         ), "back to a hardcoded field list that the schema does not define"
 
     @pytest.mark.unit
-    def test_our_own_manifest_satisfies_them(self) -> None:
-        """Dogfooding the fix: the false positive is gone and stays gone."""
+    def test_our_own_manifest_satisfies_them(self, own_agent_metadata) -> None:
+        """Dogfooding the fix: the false positive is gone and stays gone.
+
+        Takes `own_agent_metadata` because the manifest is a gitignored
+        build artifact. Reading it directly passed on any machine where
+        a build had been run and failed everywhere else.
+        """
         import json
 
         from miri_py.linter.rules.validators.miri_metadata import (
