@@ -84,8 +84,8 @@ class EnhancedConsoleReporter:
         wheel_discovery = report.standard_whl_result.wheel_discovery_result
         wheel_source = report.standard_whl_result.wheel_source
 
-        if wheel_discovery and wheel_discovery.get("wheel_path"):
-            wheel_path = wheel_discovery.get("wheel_path")
+        if wheel_discovery and wheel_discovery.wheel_path:
+            wheel_path = wheel_discovery.wheel_path
             if wheel_source:
                 header_text += (
                     f"\n📁 Wheel: [dim]{wheel_path}[/dim] ([cyan]{wheel_source}[/cyan])"
@@ -94,12 +94,12 @@ class EnhancedConsoleReporter:
                 header_text += f"\n📁 Wheel: [dim]{wheel_path}[/dim]"
 
         # Check for dist-info status (RED FLAG detection)
-        if wheel_discovery and wheel_discovery.get("dist_info_missing"):
+        if wheel_discovery and wheel_discovery.dist_info_missing:
             header_text += (
                 "\n🚨 [red bold]RED FLAG: Missing .dist-info directory[/red bold]"
             )
-        elif wheel_discovery and wheel_discovery.get("dist_info_path"):
-            dist_info_path = wheel_discovery.get("dist_info_path")
+        elif wheel_discovery and wheel_discovery.dist_info_path:
+            dist_info_path = wheel_discovery.dist_info_path
             header_text += f"\n🗂️  Dist-Info: [dim]{dist_info_path}[/dim]"
 
         self.console.print(Panel(header_text, style="blue", padding=(1, 2)))
@@ -430,8 +430,8 @@ class EnhancedConsoleReporter:
                 available_tools_count += 1
 
                 # Check if tool is available or not
-                available = result.get("available", True)
-                passed = result.get("passed", False)
+                available = result.available
+                passed = result.passed
 
                 if available is False:
                     # Tool not available (e.g., for installed packages)
@@ -441,8 +441,8 @@ class EnhancedConsoleReporter:
                     )
 
                     # Show reason and suggestion
-                    reason = result.get("reason", "Tool not available")
-                    suggestion = result.get("suggestion", "")
+                    reason = result.reason or "Tool not available"
+                    suggestion = result.suggestion
                     content_lines.append(f"  • {reason}")
                     if suggestion:
                         content_lines.append(f"  • 💡 {suggestion}")
@@ -465,7 +465,7 @@ class EnhancedConsoleReporter:
                         passed_tools_count += 1
 
                     # Add issues if any
-                    issues = result.get("issues", [])
+                    issues = result.issues
                     if issues and available is not False:
                         # Show first 3 issues for each tool
                         for issue in issues[:3]:

@@ -223,3 +223,74 @@ def run_tool(tool: ExternalTool, wheel_path: Path) -> ToolOutcome:
         return ToolOutcome.of(tool.validate(wheel_path))
     except Exception as error:  # subprocess boundary
         return ToolOutcome.failed(error)
+
+
+# What the linter records for a tool that is not installed. Four call
+# sites in `external_tools.py` built this same five-key dict by hand,
+# differing only in the install hint.
+REASON_NOT_INSTALLED: Final[str] = "Tool not installed"
+
+
+class ExternalToolResult(BaseModel):
+    """One external tool's result, as the linter records it.
+
+    Distinct from `ToolOutcome`, which normalises a run for the
+    `analyze-code` report. This is the shape the linter's own layer
+    stores and the console renders, and it is published in a
+    `LinterReport` — so its field names are a contract.
+
+    `passed` is three-valued on purpose: True and False are verdicts,
+    and None means the tool was available but did not run. The console
+    renders all three differently.
+
+    `extra="allow"`: each tool adds its own keys — twine's stdout and
+    returncode, pyroma's score — and those reach the report.
+
+    Attributes:
+        passed: The verdict, or None when the tool did not run.
+        available: Whether the tool could run at all.
+        reason: Why it could not, when it could not.
+        suggestion: How to make it available.
+        issues: What it complained about.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    passed: bool | None = Field(default=None)
+    available: bool = Field(default=True)
+    reason: str = Field(default="")
+    suggestion: str = Field(default="")
+    issues: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def not_installed(cls, install_hint: str) -> ExternalToolResult:
+        """The result for a tool that is not on the machine.
+
+        Args:
+            install_hint: How to install it, e.g. "pip install twine".
+
+        Returns:
+            The record.
+        """
+        return cls(
+            passed=None,
+            available=False,
+            reason=REASON_NOT_INSTALLED,
+            suggestion=install_hint,
+        )
+
+    def ran(self) -> bool:
+        """Whether the tool produced a verdict.
+
+        Returns:
+            True only when it was available and reached a conclusion.
+        """
+        return self.available and self.passed is not None
+
+    def failed(self) -> bool:
+        """Whether the tool ran and rejected the package.
+
+        Returns:
+            True for an available tool that reported a failure.
+        """
+        return self.ran() and self.passed is False

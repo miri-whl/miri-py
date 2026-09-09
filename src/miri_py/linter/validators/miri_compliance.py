@@ -14,6 +14,7 @@ from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
 from ..models.results import (
     APICoverageResult,
+    FoundFile,
     MIRIComplianceResult,
     MIRIMetadataInfo,
     PackageInfo,
@@ -139,12 +140,11 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
             file_path = self._find_metadata_file(package_path, filename)
 
             if file_path:
-                found_files[filename] = {
-                    "path": str(file_path),
-                    "description": description,
-                    "size": file_path.stat().st_size,
-                    "exists": True,
-                }
+                found_files[filename] = FoundFile(
+                    path=str(file_path),
+                    description=description,
+                    size=file_path.stat().st_size,
+                )
             else:
                 missing_files.append(filename)
 
@@ -281,7 +281,7 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
                 # Get documented API from manifest
                 manifest_file = metadata_info.found_files.get("sdk-manifest.json")
                 if manifest_file:
-                    manifest_path = Path(manifest_file["path"])
+                    manifest_path = Path(manifest_file.path)
                     with open(manifest_path, encoding="utf-8") as f:
                         manifest_data = json.load(f)
 
@@ -330,7 +330,7 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
             return 0.0
 
         try:
-            patterns_path = Path(patterns_file["path"])
+            patterns_path = Path(patterns_file.path)
             with open(patterns_path, encoding="utf-8") as f:
                 patterns_data = json.load(f)
 

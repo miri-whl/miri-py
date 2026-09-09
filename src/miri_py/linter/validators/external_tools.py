@@ -9,15 +9,16 @@ import logging
 from pathlib import Path
 
 from ..constants.validation import VALIDATION_LAYER_EXTERNAL_TOOLS
-from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
-from ..integrations.pydistcheck import PyDistCheckIntegration
-from ..integrations.pyroma import PyromaIntegration
-from ..integrations.twine_check import TwineCheckIntegration
 
 # The linter's PackageInfo, not core.models' -- they share a name and
 # not a shape. This file read `.package_type`, which only the linter's
 # has, while annotating the other; it worked because the caller passes
 # the right one, and the annotation simply said otherwise.
+from ..integrations import ExternalTool, ExternalToolResult
+from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
+from ..integrations.pydistcheck import PyDistCheckIntegration
+from ..integrations.pyroma import PyromaIntegration
+from ..integrations.twine_check import TwineCheckIntegration
 from ..models.results import ExternalToolsResult, PackageInfo
 from .base import BaseValidator
 
@@ -93,91 +94,120 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
         )
         return result
 
+    def _record_tool(
+        self,
+        tool: ExternalTool,
+        wheel_path: Path,
+        label: str,
+        install_hint: str,
+    ) -> ExternalToolResult:
+        """Run one tool and record what it says.
+
+        Four methods did this, differing only in the tool, the log line
+        and the install hint — and each read the raw dict with `.get`
+        before storing it, so the same keys were spelled out four times.
+
+        Warnings are not raised here: pyroma emits a summary line before
+        its issues, and folding that in would have reordered the output.
+
+        Args:
+            tool: The integration to run.
+            wheel_path: The wheel to validate.
+            label: What to call the tool in the log.
+            install_hint: How to install it, when it is missing.
+
+        Returns:
+            The recorded result.
+        """
+        if not tool.is_available():
+            return ExternalToolResult.not_installed(install_hint)
+
+        self.logger.info(f"Running {label} validation")
+        return ExternalToolResult.model_validate(tool.validate(wheel_path))
+
+    @staticmethod
+    def _warn_issues(
+        result: ExternalToolsResult, recorded: ExternalToolResult, prefix: str
+    ) -> None:
+        """Report each issue a failing tool raised.
+
+        Args:
+            result: The layer result to warn into.
+            recorded: What the tool reported.
+            prefix: What to prefix each issue with.
+        """
+        if recorded.passed:
+            return
+        for issue in recorded.issues:
+            result.add_warning(f"{prefix}: {issue}")
+
     def _run_check_wheel_contents(
         self, wheel_path: Path, result: ExternalToolsResult
     ) -> None:
-        """Run check-wheel-contents validation."""
-        if self.check_wheel_contents.is_available():
-            self.logger.info("Running check-wheel-contents validation")
-            check_result = self.check_wheel_contents.validate(wheel_path)
-            result.check_wheel_contents_result = check_result
+        """Run check-wheel-contents validation.
 
-            if not check_result.get("passed", False):
-                for issue in check_result.get("issues", []):
-                    result.add_warning(f"Wheel structure: {issue}")
-        else:
-            result.check_wheel_contents_result = {
-                "passed": None,
-                "available": False,
-                "reason": "Tool not installed",
-                "suggestion": "Install with: pip install check-wheel-contents",
-                "issues": [],
-            }
+        Args:
+            wheel_path: The wheel to validate.
+            result: The layer result to record into.
+        """
+        recorded = self._record_tool(
+            self.check_wheel_contents,
+            wheel_path,
+            "check-wheel-contents",
+            "pip install check-wheel-contents",
+        )
+        result.check_wheel_contents_result = recorded
+        self._warn_issues(result, recorded, "Wheel structure")
 
     def _run_twine_check(self, wheel_path: Path, result: ExternalToolsResult) -> None:
-        """Run twine check validation."""
-        if self.twine_check.is_available():
-            self.logger.info("Running twine check validation")
-            twine_result = self.twine_check.validate(wheel_path)
-            result.twine_check_result = twine_result
+        """Run twine check validation.
 
-            if not twine_result.get("passed", False):
-                for issue in twine_result.get("issues", []):
-                    result.add_warning(f"PyPI readiness: {issue}")
-        else:
-            result.twine_check_result = {
-                "passed": None,
-                "available": False,
-                "reason": "Tool not installed",
-                "suggestion": "Install with: pip install twine",
-                "issues": [],
-            }
+        Args:
+            wheel_path: The wheel to validate.
+            result: The layer result to record into.
+        """
+        recorded = self._record_tool(
+            self.twine_check, wheel_path, "twine check", "pip install twine"
+        )
+        result.twine_check_result = recorded
+        self._warn_issues(result, recorded, "PyPI readiness")
 
     def _run_pydistcheck(self, wheel_path: Path, result: ExternalToolsResult) -> None:
-        """Run pydistcheck validation."""
-        if self.pydistcheck.is_available():
-            self.logger.info("Running pydistcheck validation")
-            pydist_result = self.pydistcheck.validate(wheel_path)
-            result.pydistcheck_result = pydist_result
+        """Run pydistcheck validation.
 
-            if not pydist_result.get("passed", False):
-                for issue in pydist_result.get("issues", []):
-                    result.add_warning(f"Distribution quality: {issue}")
-        else:
-            result.pydistcheck_result = {
-                "passed": None,
-                "available": False,
-                "reason": "Tool not installed",
-                "suggestion": "Install with: pip install pydistcheck",
-                "issues": [],
-            }
+        Args:
+            wheel_path: The wheel to validate.
+            result: The layer result to record into.
+        """
+        recorded = self._record_tool(
+            self.pydistcheck, wheel_path, "pydistcheck", "pip install pydistcheck"
+        )
+        result.pydistcheck_result = recorded
+        self._warn_issues(result, recorded, "Distribution quality")
 
     def _run_pyroma(self, wheel_path: Path, result: ExternalToolsResult) -> None:
-        """Run pyroma validation."""
-        if self.pyroma.is_available():
-            self.logger.info("Running pyroma validation")
-            pyroma_result = self.pyroma.validate(wheel_path)
-            result.pyroma_result = pyroma_result
+        """Run pyroma validation.
 
-            if not pyroma_result.get("passed", False):
-                # Check if it's unavailable due to wheel format limitations
-                if not pyroma_result.get("available", True):
-                    result.add_warning(
-                        "Pyroma validation not available for wheel files"
-                    )
-                else:
-                    result.add_warning("Package quality issues found (pyroma)")
+        pyroma is the one that differs: it answers `available: False` for
+        a wheel rather than failing, which deserves its own message
+        instead of being reported as a quality problem. That summary line
+        precedes the issues, which is why it is spelled out here.
 
-                for issue in pyroma_result.get("issues", []):
-                    result.add_warning(f"Metadata quality: {issue}")
-        else:
-            result.pyroma_result = {
-                "passed": None,
-                "available": False,
-                "reason": "Tool not installed",
-                "suggestion": "Install with: pip install pyroma",
-                "issues": [],
-            }
+        Args:
+            wheel_path: The wheel to validate.
+            result: The layer result to record into.
+        """
+        recorded = self._record_tool(
+            self.pyroma, wheel_path, "pyroma", "pip install pyroma"
+        )
+        result.pyroma_result = recorded
+
+        if not recorded.passed:
+            if not recorded.available:
+                result.add_warning("Pyroma validation not available for wheel files")
+            else:
+                result.add_warning("Package quality issues found (pyroma)")
+        self._warn_issues(result, recorded, "Metadata quality")
 
     def _set_tools_not_available_for_package_type(
         self, result: ExternalToolsResult, package_info: PackageInfo
@@ -234,9 +264,9 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
         passed_tools = 0
 
         for tool_result in tool_results:
-            if tool_result and tool_result.get("available", True):
+            if tool_result is not None and tool_result.available:
                 available_tools += 1
-                if tool_result.get("passed", False):
+                if tool_result.passed:
                     passed_tools += 1
 
         # Calculate base score from tool pass rate

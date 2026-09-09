@@ -8,15 +8,59 @@ from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from ..constants.validation import PackageType
+from ..discovery_policy import WheelDiscoverySummary
+from ..integrations import ExternalToolResult
 
 if TYPE_CHECKING:
     from ..scoring import ViolationCount
     from ..validators.changelog_validator import ChangelogValidationResult
+
+
+@runtime_checkable
+class ReportableIssue(Protocol):
+    """What `record_issues` needs from whatever it is handed.
+
+    It reads a severity and a message and nothing else. A Protocol says
+    that, and keeps the models package from importing the rules package
+    to name a concrete class.
+    """
+
+    @property
+    def severity(self) -> str:
+        """The issue's severity, as a string or an enum member."""
+        ...
+
+    @property
+    def message(self) -> str:
+        """What to report."""
+        ...
+
+
+class FoundFile(BaseModel):
+    """One MIRI metadata file that was located.
+
+    Four keys, built at a single call site and carried as
+    `dict[str, dict[str, Any]]`.
+
+    Attributes:
+        path: Where the file is.
+        description: What the file is for.
+        size: Its size in bytes.
+        exists: Whether it is present. Always True — the map only holds
+            files that were found — and kept because it is published.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    path: str = Field(default="")
+    description: str = Field(default="")
+    size: int = Field(default=0, ge=0)
+    exists: bool = Field(default=True)
 
 
 class ComplianceLevel(StrEnum):
@@ -108,7 +152,7 @@ class ValidationResult(BaseModel):
     suggestions: list[str] = Field(
         default_factory=list, description="Improvement suggestions"
     )
-    metadata: dict[str, Any] = Field(
+    metadata: dict[str, JsonValue] = Field(
         default_factory=dict, description="Additional metadata"
     )
 
@@ -189,7 +233,7 @@ class ValidationResult(BaseModel):
         return any(CRITICAL_MARKER in message.upper() for message in self.errors)
 
     def record_issues(
-        self, issues: Iterable[Any], *, invalidates_on_error: bool = True
+        self, issues: Iterable[ReportableIssue], *, invalidates_on_error: bool = True
     ) -> None:
         """Fold a validator's issues into this layer's result.
 
@@ -205,19 +249,19 @@ class ValidationResult(BaseModel):
         move scores, and a refactor is the wrong place to do it.
 
         Args:
-            issues: The validator's issues. Each carries a `severity`
-                that may be a string or an enum, which every copy of
-                this loop was normalizing for itself.
+            issues: The validator's issues. Each carries a severity
+                and a message; `ReportableIssue` names exactly those
+                two, which is all this loop reads.
             invalidates_on_error: Whether an error marks the layer
                 invalid. True is the behaviour `add_error` documents;
                 False preserves the two layers that never did it.
         """
         for issue in issues:
-            severity = (
-                issue.severity
-                if isinstance(issue.severity, str)
-                else issue.severity.value
-            )
+            # `RuleSeverity` is a StrEnum, so a member *is* a str and the
+            # `.value` branch this used to carry could never run. The
+            # comment on the parameter said severity "may be a string or
+            # an enum"; for a StrEnum those are the same thing.
+            severity = str(issue.severity)
             if severity in ERROR_SEVERITIES:
                 if invalidates_on_error:
                     self.add_error(issue.message)
@@ -301,22 +345,22 @@ class StandardWHLResult(ValidationResult):
     platform_compatible: bool = Field(..., description="Platform tags are appropriate")
 
     # External tool results
-    check_wheel_contents_result: dict[str, Any] | None = Field(
+    check_wheel_contents_result: ExternalToolResult | None = Field(
         None, description="check-wheel-contents output"
     )
-    twine_check_result: dict[str, Any] | None = Field(
+    twine_check_result: ExternalToolResult | None = Field(
         None, description="twine check output"
     )
-    pydistcheck_result: dict[str, Any] | None = Field(
+    pydistcheck_result: ExternalToolResult | None = Field(
         None, description="pydistcheck output"
     )
-    pyroma_result: dict[str, Any] | None = Field(None, description="pyroma output")
+    pyroma_result: ExternalToolResult | None = Field(None, description="pyroma output")
 
     # Wheel discovery information
     wheel_source: str | None = Field(
         None, description="How wheel was obtained (cache/downloaded/provided)"
     )
-    wheel_discovery_result: dict[str, Any] | None = Field(
+    wheel_discovery_result: WheelDiscoverySummary | None = Field(
         None, description="Wheel discovery result details"
     )
 
@@ -329,13 +373,13 @@ class StandardWHLResult(ValidationResult):
             self.pydistcheck_result,
             self.pyroma_result,
         ]
-        return sum(1 for tool in tools if tool and tool.get("passed", False))
+        return sum(1 for tool in tools if tool is not None and bool(tool.passed))
 
 
 class MIRIMetadataInfo(BaseModel):
     """Information about MIRI metadata files."""
 
-    found_files: dict[str, dict[str, Any]] = Field(
+    found_files: dict[str, FoundFile] = Field(
         default_factory=dict, description="Found MIRI files"
     )
     missing_files: list[str] = Field(
@@ -469,7 +513,7 @@ class BanditIssue(BaseModel):
 
     @field_validator("issue_severity", mode="before")
     @classmethod
-    def _normalize_severity(cls, value: object) -> object:
+    def _normalize_severity(cls, value: JsonValue) -> JsonValue:
         """Map unknown or empty tool severities to UNDEFINED.
 
         Args:
@@ -873,16 +917,16 @@ class ExternalToolsResult(ValidationResult):
     validation_layer: str = Field(..., description="Validation layer name")
 
     # External tool results
-    check_wheel_contents_result: dict[str, Any] | None = Field(
+    check_wheel_contents_result: ExternalToolResult | None = Field(
         None, description="check-wheel-contents validation result"
     )
-    twine_check_result: dict[str, Any] | None = Field(
+    twine_check_result: ExternalToolResult | None = Field(
         None, description="twine check validation result"
     )
-    pydistcheck_result: dict[str, Any] | None = Field(
+    pydistcheck_result: ExternalToolResult | None = Field(
         None, description="pydistcheck validation result"
     )
-    pyroma_result: dict[str, Any] | None = Field(
+    pyroma_result: ExternalToolResult | None = Field(
         None, description="pyroma validation result"
     )
 
@@ -905,9 +949,9 @@ class ExternalToolsResult(ValidationResult):
         self.tools_failed = 0
 
         for result in tool_results:
-            if result and result.get("available", True):
+            if result is not None and result.available:
                 self.tools_available += 1
-                if result.get("passed", False):
+                if result.passed:
                     self.tools_passed += 1
                 else:
                     self.tools_failed += 1

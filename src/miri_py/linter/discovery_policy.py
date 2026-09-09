@@ -111,6 +111,36 @@ class WheelDiscoveryPolicy(BaseModel):
         return str(getattr(result, "error", None) or "Wheel discovery failed")
 
 
+class WheelDiscoverySummary(BaseModel):
+    """What the standard result records about how a wheel was found.
+
+    Five fields, built by hand into a dict and carried as
+    `dict[str, Any] | None` on the result — so the producer and the
+    consumer agreed on the keys only by convention.
+
+    Attributes:
+        wheel_path: Where the wheel is.
+        source: How it was obtained.
+        package_name: The distribution it holds.
+        package_version: That distribution's version.
+        dist_info_missing: Whether its `.dist-info` was absent.
+        dist_info_path: Where that directory is, when present. The
+            console renders a "Dist-Info" line from this and the
+            summary did not carry it, so the line could never
+            display — the field exists on `ProvidedWheel` and was
+            dropped on the way into the summary.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    wheel_path: str = Field(default="")
+    source: str = Field(default="")
+    package_name: str = Field(default="")
+    package_version: str = Field(default="")
+    dist_info_missing: bool = Field(default=False)
+    dist_info_path: str = Field(default="")
+
+
 class ProvidedWheel(BaseModel):
     """The wheel a caller handed us directly, as a discovery result.
 
@@ -163,7 +193,7 @@ class ProvidedWheel(BaseModel):
             package_version=package.version,
         )
 
-    def summary(self) -> dict[str, object]:
+    def summary(self) -> WheelDiscoverySummary:
         """The subset the standard result carries for reporting.
 
         Derived from the fields above rather than restated, which is what
@@ -172,10 +202,11 @@ class ProvidedWheel(BaseModel):
         Returns:
             The reporting summary.
         """
-        return {
-            "wheel_path": self.wheel_path,
-            "source": self.source,
-            "package_name": self.package_name,
-            "package_version": self.package_version,
-            "dist_info_missing": self.dist_info_missing,
-        }
+        return WheelDiscoverySummary(
+            wheel_path=self.wheel_path,
+            source=self.source,
+            package_name=self.package_name,
+            package_version=self.package_version,
+            dist_info_missing=self.dist_info_missing,
+            dist_info_path=str(self.dist_info_path or ""),
+        )

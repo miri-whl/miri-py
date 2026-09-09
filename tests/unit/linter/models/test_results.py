@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from miri_py.linter.integrations import ExternalToolResult
 from miri_py.linter.models.results import (
     APICoverageResult,
     BanditIssue,
@@ -15,6 +16,7 @@ from miri_py.linter.models.results import (
     CodeQualityMetrics,
     ComplianceLevel,
     ExternalToolsResult,
+    FoundFile,
     LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,
@@ -245,11 +247,14 @@ class TestStandardWHLResult:
         # No external tool results
         assert result.external_tools_passed == 0
 
-        # Add some external tool results
-        result.check_wheel_contents_result = {"passed": True}
-        result.twine_check_result = {"passed": True}
-        result.pydistcheck_result = {"passed": False}
-        result.pyroma_result = {"passed": True, "score": 8}
+        # Add some external tool results. These are `ExternalToolResult`
+        # now rather than bare dicts: the four fields shared one shape
+        # across two models and it was spelled `dict[str, Any] | None`
+        # in both.
+        result.check_wheel_contents_result = ExternalToolResult(passed=True)
+        result.twine_check_result = ExternalToolResult(passed=True)
+        result.pydistcheck_result = ExternalToolResult(passed=False)
+        result.pyroma_result = ExternalToolResult(passed=True, score=8)
 
         assert result.external_tools_passed == 3  # 3 out of 4 passed
 
@@ -259,12 +264,14 @@ class TestMIRIMetadataInfo:
 
     def test_create_metadata_info(self) -> None:
         """Test creating MIRIMetadataInfo."""
+        # `found_files` values are `FoundFile` now: four keys built at a
+        # single call site and carried as `dict[str, dict[str, Any]]`.
         found_files = {
-            "sdk-manifest.json": {
-                "path": Path("/test/sdk-manifest.json"),
-                "size": 1024,
-                "description": "SDK manifest",
-            }
+            "sdk-manifest.json": FoundFile(
+                path="/test/sdk-manifest.json",
+                size=1024,
+                description="SDK manifest",
+            )
         }
 
         metadata_info = MIRIMetadataInfo(
@@ -274,6 +281,7 @@ class TestMIRIMetadataInfo:
         )
 
         assert metadata_info.found_files == found_files
+        assert metadata_info.found_files["sdk-manifest.json"].size == 1024
         assert metadata_info.missing_files == ["usage-patterns.json"]
         assert metadata_info.completeness_score == 0.25
 
