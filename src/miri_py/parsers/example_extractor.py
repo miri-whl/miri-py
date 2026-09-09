@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from typing import Any, TypeAlias
 
+from ..constants.validation import README_EXTENSIONS
 from ..core.types import ExampleMetadata, ExamplePattern
 from .docstring_parser import DocstringParser
 from .example_annotations import (
@@ -136,7 +137,7 @@ class ExampleExtractor:
 
             # Check for README files
             for readme in directory.glob("README*"):
-                if readme.suffix.lower() in [".md", ".rst", ".txt", ""]:
+                if readme.suffix.lower() in README_EXTENSIONS:
                     try:
                         readme_examples = self.extract_from_documentation(readme)
                         examples.extend(readme_examples)

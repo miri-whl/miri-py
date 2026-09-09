@@ -8,9 +8,74 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 logger = logging.getLogger(__name__)
+
+# The words that mark an output line as a finding rather than prose.
+ISSUE_MARKERS: Final[frozenset[str]] = frozenset(
+    {"warning", "error", "issue", "problem"}
+)
+
+# pydistcheck indents the detail lines under a finding.
+DETAIL_INDENT: Final[str] = "  "
+
+TOOL_TIMEOUT_SECONDS: Final[int] = 60
+
+ERROR_PREFIX: Final[str] = "Error: "
+
+
+def _is_finding(line: str) -> bool:
+    """Whether an output line reports something.
+
+    Args:
+        line: One stripped line of stdout.
+
+    Returns:
+        True when it names a marker.
+    """
+    lowered = line.lower()
+    return any(marker in lowered for marker in ISSUE_MARKERS)
+
+
+def _stdout_issues(stdout: str) -> list[str]:
+    """The findings in pydistcheck's stdout.
+
+    Args:
+        stdout: Its raw stdout.
+
+    Returns:
+        One entry per finding or detail line.
+    """
+    issues: list[str] = []
+
+    for raw_line in stdout.strip().split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        # The `elif` here also re-tested `line.strip()`, which the guard
+        # above had already guaranteed.
+        if _is_finding(line) or raw_line.startswith(DETAIL_INDENT):
+            issues.append(line)
+
+    return issues
+
+
+def _stderr_issues(stderr: str) -> list[str]:
+    """Findings taken from pydistcheck's stderr.
+
+    Args:
+        stderr: Its raw stderr.
+
+    Returns:
+        One entry per non-empty line.
+    """
+    return [
+        f"{ERROR_PREFIX}{line.strip()}"
+        for line in stderr.strip().split("\n")
+        if line.strip()
+    ]
 
 
 class PyDistCheckIntegration:
@@ -36,7 +101,9 @@ class PyDistCheckIntegration:
         Tool availability is cached after first check for performance.
         """
         self.tool_name = "pydistcheck"
-        self._available = None
+        # Unannotated, mypy narrowed this to None and called the
+        # cached-availability assignment a type error.
+        self._available: bool | None = None
 
     def is_available(self) -> bool:
         """Check if pydistcheck tool is available in PATH.
@@ -96,42 +163,19 @@ class PyDistCheckIntegration:
             }
 
         try:
-            # Run pydistcheck
             result = subprocess.run(
                 [self.tool_name, str(wheel_path)],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=TOOL_TIMEOUT_SECONDS,
+                check=False,
             )
 
-            # pydistcheck returns 0 for success, non-zero for issues
-            passed = result.returncode == 0
-            issues = []
-
-            if result.stdout:
-                # Parse stdout for analysis results
-                lines = result.stdout.strip().split("\n")
-                for line in lines:
-                    if line.strip():
-                        # Look for warning/error indicators
-                        if any(
-                            indicator in line.lower()
-                            for indicator in ["warning", "error", "issue", "problem"]
-                        ):
-                            issues.append(line.strip())
-                        elif line.startswith("  ") and line.strip():
-                            # Indented lines often contain details
-                            issues.append(line.strip())
-
-            if result.stderr:
-                # Parse stderr for errors
-                error_lines = result.stderr.strip().split("\n")
-                for line in error_lines:
-                    if line.strip():
-                        issues.append(f"Error: {line.strip()}")
+            issues = _stdout_issues(result.stdout)
+            issues.extend(_stderr_issues(result.stderr))
 
             return {
-                "passed": passed,
+                "passed": result.returncode == 0,
                 "issues": issues,
                 "stdout": result.stdout,
                 "stderr": result.stderr,
@@ -143,7 +187,9 @@ class PyDistCheckIntegration:
             return {
                 "passed": False,
                 "error": "Tool timed out",
-                "issues": ["Validation timed out after 60 seconds"],
+                "issues": [
+                    f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"
+                ],
             }
         except Exception as e:
             logger.warning(f"pydistcheck failed: {e}")

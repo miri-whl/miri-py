@@ -4,6 +4,8 @@ Validate command implementation for miri-py CLI
 Handles MIRI Standard compliance validation with Rich output.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -17,6 +19,7 @@ from rich.table import Table
 from ..constants.files import ProjectDirectory
 from ..core.models import MessageSeverity
 from ..core.package_layout import locate_named_package
+from ..core.templates import ProjectTemplates
 from ..core.validator import MiriValidator, ValidationResult
 from .output import OutputFormat
 
@@ -411,60 +414,118 @@ def _can_auto_fix(error: str) -> bool:
     return any(pattern in error for pattern in auto_fixable_patterns)
 
 
+@dataclass(frozen=True)
+class MissingFileFix:
+    """A file this command knows how to create.
+
+    The four fixes were four near-identical blocks — the same package
+    lookup, the same `mkdir`, the same `write_text`, the same `return
+    True` — differing only in which error selects them, where the file
+    goes, what it is called, and how its content is produced.
+
+    Attributes:
+        marker: The error text that selects this fix.
+        directory: Where the file goes, under the package.
+        filename: What the file is called.
+        content: How its text is produced, from the templates and the
+            package name.
+    """
+
+    marker: str
+    directory: str
+    filename: str
+    content: Callable[[ProjectTemplates, str], str]
+
+
+def _module_docstring(role: str, package_name: str) -> str:
+    """A bare module docstring for a generated `__init__`.
+
+    Args:
+        role: What the module is for.
+        package_name: The package it belongs to.
+
+    Returns:
+        The file's contents.
+    """
+    return f'"""\n{role} module for {package_name}\n"""\n'
+
+
+INIT_FILENAME: Final[str] = "__init__.py"
+QUICKSTART_FILENAME: Final[str] = "quickstart.py"
+
+FIXES: Final[tuple[MissingFileFix, ...]] = (
+    MissingFileFix(
+        marker="Missing examples/__init__.py",
+        directory=ProjectDirectory.EXAMPLES,
+        filename=INIT_FILENAME,
+        content=lambda templates, package: templates.get_examples_init_template(
+            package
+        ),
+    ),
+    MissingFileFix(
+        marker="Missing docs/__init__.py",
+        directory=ProjectDirectory.DOCS,
+        filename=INIT_FILENAME,
+        content=lambda _templates, package: _module_docstring("Docs", package),
+    ),
+    MissingFileFix(
+        marker="Missing templates/__init__.py",
+        directory=ProjectDirectory.TEMPLATES,
+        filename=INIT_FILENAME,
+        content=lambda _templates, package: _module_docstring("Templates", package),
+    ),
+    MissingFileFix(
+        marker="Missing quickstart.py",
+        directory=ProjectDirectory.EXAMPLES,
+        filename=QUICKSTART_FILENAME,
+        content=lambda templates, package: templates.get_quickstart_template(package),
+    ),
+)
+
+
+def _fix_for(error: str) -> MissingFileFix | None:
+    """The fix an error message selects, if any.
+
+    Args:
+        error: The validation error text.
+
+    Returns:
+        The matching fix, or None when nothing is known to fix it.
+    """
+    for fix in FIXES:
+        if fix.marker in error:
+            return fix
+    return None
+
+
 def _apply_fix(project_path: Path, error: str) -> bool:
-    """Apply a specific fix for an error."""
+    """Apply a specific fix for an error.
+
+    Args:
+        project_path: The project being fixed.
+        error: The validation error to act on.
+
+    Returns:
+        True when a file was written.
+    """
     from ..core.templates import ProjectTemplates
 
-    templates = ProjectTemplates()
+    fix = _fix_for(error)
+    if fix is None:
+        return False
 
-    # Fix missing __init__.py files
-    if "Missing examples/__init__.py" in error:
-        package_name = _detect_package_name(project_path)
-        if package_name:
-            package_dir = locate_named_package(project_path, package_name)
-            if package_dir:
-                init_file = package_dir / ProjectDirectory.EXAMPLES / "__init__.py"
-                init_file.parent.mkdir(parents=True, exist_ok=True)
-                content = templates.get_examples_init_template(package_name)
-                init_file.write_text(content)
-                return True
+    package_name = _detect_package_name(project_path)
+    if not package_name:
+        return False
 
-    elif "Missing docs/__init__.py" in error:
-        package_name = _detect_package_name(project_path)
-        if package_name:
-            package_dir = locate_named_package(project_path, package_name)
-            if package_dir:
-                init_file = package_dir / ProjectDirectory.DOCS / "__init__.py"
-                init_file.parent.mkdir(parents=True, exist_ok=True)
-                content = f'"""\nDocs module for {package_name}\n"""\n'
-                init_file.write_text(content)
-                return True
+    package_dir = locate_named_package(project_path, package_name)
+    if package_dir is None:
+        return False
 
-    elif "Missing templates/__init__.py" in error:
-        package_name = _detect_package_name(project_path)
-        if package_name:
-            package_dir = locate_named_package(project_path, package_name)
-            if package_dir:
-                init_file = package_dir / ProjectDirectory.TEMPLATES / "__init__.py"
-                init_file.parent.mkdir(parents=True, exist_ok=True)
-                content = f'"""\nTemplates module for {package_name}\n"""\n'
-                init_file.write_text(content)
-                return True
-
-    elif "Missing quickstart.py" in error:
-        package_name = _detect_package_name(project_path)
-        if package_name:
-            package_dir = locate_named_package(project_path, package_name)
-            if package_dir:
-                quickstart_file = (
-                    package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
-                )
-                quickstart_file.parent.mkdir(parents=True, exist_ok=True)
-                content = templates.get_quickstart_template(package_name)
-                quickstart_file.write_text(content)
-                return True
-
-    return False
+    target = package_dir / fix.directory / fix.filename
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(fix.content(ProjectTemplates(), package_name))
+    return True
 
 
 def _detect_package_name(project_path: Path) -> str:

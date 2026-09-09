@@ -1,14 +1,15 @@
 """Validation rules and error constants."""
 
-from enum import Enum
+from enum import StrEnum
 from typing import Final
 
-
-# Python < 3.11 compatibility for StrEnum
-class StrEnum(str, Enum):
-    """String enumeration for Python < 3.11 compatibility."""
-
-    pass
+# A `class StrEnum(str, Enum)` shim stood here, labelled "Python < 3.11
+# compatibility" — and shadowed the real `enum.StrEnum` imported on the
+# line above it. The project requires 3.11, where `StrEnum` landed, so
+# the shim could never be needed; it only changed behaviour. The two
+# differ: `str()` and f-string interpolation give the member's value
+# under `enum.StrEnum` and "ClassName.MEMBER" under the mixin, so every
+# enum in this module formatted itself the wrong way.
 
 
 # Validation Levels
@@ -58,3 +59,27 @@ OPTIONAL_METADATA_FIELDS: Final[list[str]] = [
     "homepage",
     "repository",
 ]
+
+
+class LintProfile(StrEnum):
+    """A validation profile the linter can run under.
+
+    The CLI offered four of these as `--profile` choices while a config
+    validator listed three, so the two had already drifted: `miri-full`
+    was selectable but absent from the list that checked it. That
+    validator was dead — its decorator was commented out — so nothing
+    caught the disagreement.
+    """
+
+    BASIC = "basic"
+    STANDARD = "standard"
+    STRICT = "strict"
+    MIRI_FULL = "miri-full"
+
+
+# The extensions a README may carry, including none at all.
+README_EXTENSIONS: Final[tuple[str, ...]] = (".md", ".rst", ".txt", "")
+
+# How pip is asked where its wheel cache lives. Spelled twice, with
+# different error handling at each site.
+PIP_CACHE_DIR_COMMAND: Final[tuple[str, ...]] = ("pip", "cache", "dir")

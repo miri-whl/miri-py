@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ....constants.validation import README_EXTENSIONS
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
 from .identity import CheckIdentity
@@ -203,7 +204,7 @@ class FileExistenceValidator:
     def _has_readme_file(self, file_list: list[str]) -> bool:
         """Check if README file exists in file list."""
         readme_patterns = ["readme", "README", "Readme"]
-        readme_extensions = [".md", ".rst", ".txt", ""]
+        readme_extensions = README_EXTENSIONS
 
         for pattern in readme_patterns:
             for ext in readme_extensions:
@@ -215,7 +216,10 @@ class FileExistenceValidator:
     def _has_license_file(self, file_list: list[str]) -> bool:
         """Check if LICENSE file exists in file list."""
         license_patterns = ["license", "LICENSE", "License", "licence", "LICENCE"]
-        license_extensions = [".txt", ".md", ".rst", ""]
+        # The same four values the README check uses, listed in a
+        # different order. Order does not matter to the membership loop
+        # below, so one vocabulary serves both.
+        license_extensions = README_EXTENSIONS
 
         for pattern in license_patterns:
             for ext in license_extensions:

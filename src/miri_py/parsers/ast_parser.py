@@ -151,30 +151,33 @@ class MiriASTParser:
             analysis: The analysis being filled in.
             decorators: Every decorator name seen so far, added to here.
         """
-        if isinstance(node, ast.ClassDef):
-            if self._is_included(node.name):
+        if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            # The class branch and the function branch were the same
+            # `_is_included` guard and the same `decorators.update`,
+            # differing only in which analyzer they called.
+            if not self._is_included(node.name):
+                return
+            decorators.update(dotted_name(d) for d in node.decorator_list)
+            if isinstance(node, ast.ClassDef):
                 analysis.classes[node.name] = analyze_class(node)
-                decorators.update(dotted_name(d) for d in node.decorator_list)
+                return
+            analysis.functions[node.name] = analyze_function(node)
+            return
 
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            # One branch, not two. They differed only in which analyzer
-            # they called, and those two analyzers set different fields.
-            if self._is_included(node.name):
-                analysis.functions[node.name] = analyze_function(node)
-                decorators.update(dotted_name(d) for d in node.decorator_list)
-
-        elif isinstance(node, ast.Import | ast.ImportFrom):
+        if isinstance(node, ast.Import | ast.ImportFrom):
             record = ImportRecord.of(node)
             analysis.imports.record(
                 categorize_import(record, self._current_module or ""), record
             )
+            return
 
-        elif isinstance(node, ast.Assign):
+        if isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     analysis.record_variable(target.id, describe_value(node.value))
+            return
 
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             analysis.record_variable(
                 node.target.id,
                 AnnotatedVariable(

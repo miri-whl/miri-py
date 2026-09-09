@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -678,6 +678,37 @@ def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:
         json.dump(results, f, indent=2, ensure_ascii=False, default=str)
 
 
+# What a tool's detail column reports, by the key it publishes. Each
+# runner names its own count, so the first key present wins — which is
+# what the if/elif chain did.
+DETAIL_FIELDS: Final[tuple[tuple[str, str], ...]] = (
+    ("violation_count", "{} violations"),
+    ("error_count", "{} errors"),
+    ("total_issues", "{} issues"),
+)
+
+UNKNOWN_ERROR: Final[str] = "Unknown error"
+DETAIL_PRECISION: Final[int] = 1
+
+
+def _detail_for(result: dict[str, Any], status: str) -> str:
+    """What the CSV's detail column says about one tool.
+
+    Args:
+        result: The tool's entry in the report.
+        status: What became of its run.
+
+    Returns:
+        The detail text, or "" when the tool reported no count.
+    """
+    for key, template in DETAIL_FIELDS:
+        if key in result:
+            return str(template.format(result[key]))
+    if status == ToolStatus.ERROR:
+        return str(result.get("error", UNKNOWN_ERROR))
+    return ""
+
+
 def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
     """Save analysis results to CSV file."""
     import csv
@@ -693,18 +724,14 @@ def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
             status = result.get("status", "unknown")
             score = result.get("score", 0.0)
 
-            # Details based on tool type
-            details = ""
-            if "violation_count" in result:
-                details = f"{result['violation_count']} violations"
-            elif "error_count" in result:
-                details = f"{result['error_count']} errors"
-            elif "total_issues" in result:
-                details = f"{result['total_issues']} issues"
-            elif status == "error":
-                details = result.get("error", "Unknown error")
-
-            writer.writerow([tool, status, f"{score:.1f}", details])
+            writer.writerow(
+                [
+                    tool,
+                    status,
+                    f"{score:.{DETAIL_PRECISION}f}",
+                    _detail_for(result, status),
+                ]
+            )
 
 
 def display_table_analysis(console: Console, results: dict[str, Any]) -> None:

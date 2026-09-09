@@ -47,7 +47,9 @@ class TwineCheckIntegration:
         Tool availability is cached after first check for performance.
         """
         self.tool_name = TOOL_TWINE
-        self._available = None
+        # Unannotated, mypy narrows this to None and calls the
+        # cached-availability assignment a type error.
+        self._available: bool | None = None
 
     def is_available(self) -> bool:
         """Check if twine tool is available in PATH.

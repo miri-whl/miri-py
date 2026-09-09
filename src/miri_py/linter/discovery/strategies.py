@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
+from ...constants.validation import PIP_CACHE_DIR_COMMAND
 from .models import (
     DiscoveryStrategy,
     PackageIdentifier,
@@ -45,7 +46,7 @@ class PipCacheStrategy(BaseDiscoveryStrategy):
         """Get pip cache directory from pip configuration."""
         try:
             result = subprocess.run(
-                ["pip", "cache", "dir"], capture_output=True, text=True, check=True
+                list(PIP_CACHE_DIR_COMMAND), capture_output=True, text=True, check=True
             )
             return Path(result.stdout.strip())
         except (subprocess.CalledProcessError, FileNotFoundError):

@@ -10,6 +10,7 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ...constants.validation import LintProfile
 from ...linter.main import MIRILinter
 from ...linter.models.results import LinterReport, ValidationResult
 from ...linter.wheel_path import names_a_wheel
@@ -120,8 +121,8 @@ def _is_valid_package_path(package_path: Path) -> bool:
 @click.option(
     "--profile",
     "-p",
-    type=click.Choice(["basic", "standard", "strict", "miri-full"]),
-    default="standard",
+    type=click.Choice([profile.value for profile in LintProfile]),
+    default=LintProfile.STANDARD.value,
     help="Validation profile to use",
 )
 @click.option(

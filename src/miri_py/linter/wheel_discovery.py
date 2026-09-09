@@ -5,7 +5,10 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
+from ..constants.validation import PIP_CACHE_DIR_COMMAND
+from ..core.naming import normalize_name
 from .constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_DOWNLOAD_START,
@@ -14,6 +17,72 @@ from .constants.messages import (
     INFO_WHEEL_NOT_FOUND,
 )
 from .discovery_policy import WheelDiscoverySummary
+
+METADATA_FILENAME: Final[str] = "METADATA"
+DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+
+# The two METADATA fields this reads. They were sliced off by a
+# hardcoded `line[5:]` and `line[8:]` — the lengths of the field names,
+# written as numbers.
+NAME_FIELD: Final[str] = "Name:"
+VERSION_FIELD: Final[str] = "Version:"
+
+# A dist-info directory is named `<name>-<version>.dist-info`, and a
+# version starts with a digit.
+_NAME_AND_VERSION: Final[re.Pattern[str]] = re.compile(
+    r"^(?P<name>.+)-(?P<version>[0-9].*)$"
+)
+
+
+def _metadata_identity(metadata_file: Path) -> tuple[str, str] | None:
+    """The name and version a METADATA file declares.
+
+    The loop this replaces returned as soon as it saw `Version:`, using
+    whatever `name` held — so a METADATA listing `Version:` before
+    `Name:` raised UnboundLocalError, which the surrounding
+    `except (OSError, UnicodeDecodeError)` did not catch. Field order is
+    not fixed by the spec.
+
+    Args:
+        metadata_file: The METADATA file to read.
+
+    Returns:
+        Its name and version, or None when the file is unreadable or
+        does not declare both.
+    """
+    try:
+        text = metadata_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+    name = ""
+    version = ""
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith(NAME_FIELD):
+            name = line.removeprefix(NAME_FIELD).strip()
+        elif line.startswith(VERSION_FIELD):
+            version = line.removeprefix(VERSION_FIELD).strip()
+        if name and version:
+            return name, version
+
+    return None
+
+
+def _identity_from_directory_name(dist_info_dir: Path) -> tuple[str, str] | None:
+    """The name and version a dist-info directory's name declares.
+
+    Args:
+        dist_info_dir: The directory.
+
+    Returns:
+        Its name and version, or None when the name does not parse.
+    """
+    stem = dist_info_dir.name.removesuffix(DIST_INFO_SUFFIX)
+    match = _NAME_AND_VERSION.match(stem)
+    if not match:
+        return None
+    return match.group("name"), match.group("version")
 
 
 @dataclass
@@ -143,64 +212,46 @@ class WheelDiscoveryEngine:
         """Extract package name and version from the package path.
 
         Args:
-            package_path: Path to the installed package
+            package_path: Path to the installed package.
 
         Returns:
-            Tuple of (package_name, version) or None if not found
+            Its name and version, or None when neither the METADATA nor
+            the directory name yields them.
         """
-        # Look for .dist-info directory in the same parent directory
+        dist_info_dir = self._dist_info_for(package_path)
+        if dist_info_dir is None:
+            return None
+
+        from_metadata = _metadata_identity(dist_info_dir / METADATA_FILENAME)
+        if from_metadata is not None:
+            return from_metadata
+
+        return _identity_from_directory_name(dist_info_dir)
+
+    def _dist_info_for(self, package_path: Path) -> Path | None:
+        """The dist-info directory describing a package.
+
+        Args:
+            package_path: An installed package, or a dist-info directory.
+
+        Returns:
+            The directory, or None when none matches.
+        """
+        if package_path.name.endswith(DIST_INFO_SUFFIX):
+            return package_path
+
         site_packages = package_path.parent
+        package_name = package_path.name
 
-        # Handle both package directories and .dist-info directories
-        if package_path.name.endswith(".dist-info"):
-            dist_info_dir = package_path
-        else:
-            # Find corresponding .dist-info directory
-            package_name = package_path.name
-            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
+        for candidate in (package_name, normalize_name(package_name)):
+            found = sorted(site_packages.glob(f"{candidate}-*{DIST_INFO_SUFFIX}"))
+            if found:
+                return found[0]
 
-            if not dist_info_dirs:
-                # Try with underscores replaced with hyphens (common package naming)
-                alt_name = package_name.replace("_", "-")
-                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
-
-            if not dist_info_dirs:
-                # Try finding any .dist-info that contains our package in RECORD
-                for dist_info in site_packages.glob("*.dist-info"):
-                    if self._package_in_dist_info(package_name, dist_info):
-                        dist_info_dirs = [dist_info]
-                        break
-
-            if not dist_info_dirs:
-                return None
-
-            dist_info_dir = dist_info_dirs[0]
-
-        # Try to get name and version from METADATA file first (more reliable)
-        metadata_file = dist_info_dir / "METADATA"
-        if metadata_file.exists():
-            try:
-                with open(metadata_file, encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line.startswith("Name:"):
-                            name = line[5:].strip()
-                        elif line.startswith("Version:"):
-                            version = line[8:].strip()
-                            return name, version
-            except (OSError, UnicodeDecodeError):
-                pass
-
-        # Fallback: Parse name and version from .dist-info directory name
-        dist_info_name = dist_info_dir.name
-        if dist_info_name.endswith(".dist-info"):
-            name_version = dist_info_name[:-10]  # Remove '.dist-info'
-
-            # Find the last hyphen that separates name from version
-            # Version usually starts with a digit
-            match = re.match(r"^(.+)-([0-9].*)$", name_version)
-            if match:
-                return match.group(1), match.group(2)
+        # Last resort: a dist-info whose RECORD mentions this package.
+        for dist_info in sorted(site_packages.glob(f"*{DIST_INFO_SUFFIX}")):
+            if self._package_in_dist_info(package_name, dist_info):
+                return dist_info
 
         return None
 
@@ -319,7 +370,10 @@ class WheelDiscoveryEngine:
             # Get pip cache directory
             if not self._pip_cache_dir:
                 result = subprocess.run(
-                    ["pip", "cache", "dir"], capture_output=True, text=True, timeout=10
+                    list(PIP_CACHE_DIR_COMMAND),
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 if result.returncode == 0:
                     self._pip_cache_dir = Path(result.stdout.strip())
