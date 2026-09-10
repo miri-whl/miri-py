@@ -14,20 +14,37 @@ input to any score.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from importlib import metadata as importlib_metadata
 from typing import Any, Final
 
+from ..._version import package_version
 from .constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
     CONFORMANCE_PROFILE_FULL,
     CORE_PROFILE_CHECK_IDS,
     DEFAULT_HEALTH_PROFILE,
+    HEALTH_METHOD_WEIGHTED_LINEAR,
 )
 from .findings import CheckOutcome
+from .lint_report import (
+    ConformanceDetail,
+    HealthDetail,
+    LintReport,
+    ReportArtifact,
+    ReportChecklist,
+    ReportLinter,
+    ReportOutcome,
+    ReportScores,
+    ReportSection,
+    ReportViolation,
+    WireStatus,
+)
 from .models import CheckDefinition
 from .registry import CheckRegistry
 from .scoring import score, section_scores
+
+# Violation density is published to four decimal places.
+DENSITY_PRECISION: Final[int] = 4
 
 
 def _core_conforming(must_failures: list[str]) -> bool:
@@ -58,15 +75,17 @@ TARGET_PYTHON_WHEEL: Final[str] = "python-wheel"
 
 
 def _linter_version() -> str:
-    """The installed miri-py version, best effort.
+    """The miri-py version this report was produced by.
+
+    A third copy of the same `importlib.metadata` lookup, with its own
+    fallback string — so an uninstalled checkout stamped "unknown" into
+    the report while `miri_py.__version__` answered a real number. One
+    source now; see `miri_py._version`.
 
     Returns:
-        The distribution version, or "unknown" outside an installation.
+        The version.
     """
-    try:
-        return importlib_metadata.version("miri-py")
-    except importlib_metadata.PackageNotFoundError:
-        return "unknown"
+    return package_version()
 
 
 def docs_url_for(check_id: str) -> str:
@@ -111,44 +130,137 @@ def docs_url_of(definition: CheckDefinition) -> str:
     return docs_url_for(definition.id)
 
 
-# lint-report-v1 wire values for outcome statuses.
-_STATUS_WIRE: Final[dict] = {
-    "passed": "pass",
-    "failed": "fail",
-    "skipped": "skipped",
-}
+def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
+    """One outcome as the report carries it.
 
-
-def _serialize_outcome(outcome: CheckOutcome) -> dict[str, Any]:
-    """Serialize one outcome per lint-report-v1.
-
-    The schema's spellings are `id`, `status` in {pass, fail, skipped},
-    and `violations` as an integer count; the rich violation objects ride
-    along as `violation_detail` (the schema tolerates extras). `check_id`
-    is kept as a compat extra for early consumers.
+    Optional fields stay None so `exclude_none` omits them, which is
+    what the `if` guards around each `entry[...] = ...` did.
 
     Args:
-        outcome: The check outcome to serialize.
+        outcome: The check outcome.
 
     Returns:
-        The report entry; optional fields are omitted, never null.
+        The report entry.
     """
-    entry: dict[str, Any] = {
-        "id": outcome.check_id,
-        "check_id": outcome.check_id,
-        "status": _STATUS_WIRE[outcome.status.value],
-    }
-    if outcome.skip_reason is not None:
-        entry["skip_reason"] = outcome.skip_reason.value
-    if outcome.violations:
-        entry["violations"] = len(outcome.violations)
-        entry["violation_detail"] = outcome.violation_details()
-    if outcome.population is not None:
-        entry["population"] = outcome.population
-        density = outcome.violation_density
-        if density is not None:
-            entry["violation_density"] = round(density, 4)
-    return entry
+    violations = len(outcome.violations) if outcome.violations else None
+    density = outcome.violation_density if outcome.population is not None else None
+
+    return ReportOutcome(
+        id=outcome.check_id,
+        check_id=outcome.check_id,
+        status=WireStatus.of(outcome.status),
+        skip_reason=outcome.skip_reason,
+        violations=violations,
+        violation_detail=[
+            ReportViolation.model_validate(detail)
+            for detail in outcome.violation_details()
+        ]
+        if outcome.violations
+        else None,
+        population=outcome.population,
+        violation_density=round(density, DENSITY_PRECISION)
+        if density is not None
+        else None,
+    )
+
+
+def build_lint_report(
+    outcomes: list[CheckOutcome],
+    registry: CheckRegistry,
+    artifact_name: str,
+    artifact_version: str,
+    purl: str | None = None,
+    profile: str = DEFAULT_HEALTH_PROFILE,
+    method: str | None = None,
+    artifact: ReportArtifact | None = None,
+) -> LintReport:
+    """Build the lint-report-v1 document as a model.
+
+    `build_report` returns the same thing as a dict, because that is the
+    published API and `examples/quickstart.py` calls it. Everything
+    inside this package that reads a report should take the model.
+
+    Args:
+        outcomes: One outcome per active check.
+        registry: The vendored definitions and provenance.
+        artifact_name: Name of the linted artifact.
+        artifact_version: Version of the linted artifact.
+        purl: Package URL of the artifact, when known.
+        profile: Health profile to score under.
+        method: Declared health method; baseline when None.
+        artifact: The wheel's own description, when the caller read it.
+            Its name, version and purl are overwritten by the arguments
+            above, which stay authoritative.
+
+    Returns:
+        The report.
+    """
+    result = score(outcomes, registry, profile, method or HEALTH_METHOD_WEIGHTED_LINEAR)
+    conformance = result.conformance
+
+    return LintReport(
+        # schema_version is the standard's spelling (MIRI-CLI-010); the
+        # schema requires nothing else — no duplicate report_version.
+        schema_version=REPORT_VERSION,
+        target=TARGET_PYTHON_WHEEL,
+        # Top-level mirror per lint-report-v1: non-empty means
+        # non-conforming.
+        must_failures=list(conformance.must_failures),
+        # The caller may hand over the wheel's own description; the
+        # name and version arguments stay authoritative either way,
+        # since `build_report` is published API and callers pass them.
+        artifact=(artifact or ReportArtifact()).model_copy(
+            update={
+                "name": artifact_name,
+                "version": artifact_version,
+                "purl": purl,
+            }
+        ),
+        checklist=ReportChecklist(
+            standard_version=registry.provenance.standard_version,
+            checklist_version=result.checklist_version,
+            checks_commit_sha=result.checks_commit_sha,
+            content_sha256=registry.provenance.content_sha256,
+            docs_base_url=CHECK_DOCS_BASE_URL,
+        ),
+        linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
+        generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        scores=ReportScores(
+            conformance=conformance.score,
+            health=result.health.score,
+            grade=conformance.band.value,
+            profile=CONFORMANCE_PROFILE_FULL,
+            is_conforming=conformance.is_conforming,
+            core_conforming=_core_conforming(conformance.must_failures),
+            conformance_detail=ConformanceDetail(
+                score=conformance.score,
+                raw_score=conformance.raw_score,
+                is_conforming=conformance.is_conforming,
+                band=conformance.band.value,
+                must_failures=list(conformance.must_failures),
+                forfeited=list(conformance.forfeited),
+            ),
+            health_detail=HealthDetail(
+                score=result.health.score,
+                method=result.health.method,
+                profile=result.health.profile,
+                violation_count=result.health.violation_count,
+                parameters=result.health.parameters,
+            ),
+        ),
+        sections=[
+            ReportSection(
+                category=section.category,
+                earned=section.earned,
+                possible=section.possible,
+                passed=section.passed,
+                failed=section.failed,
+                skipped=section.skipped,
+            )
+            for section in section_scores(outcomes, registry)
+        ],
+        outcomes=[_report_outcome(outcome) for outcome in outcomes],
+    )
 
 
 def build_report(
@@ -174,74 +286,6 @@ def build_report(
     Returns:
         A dict conforming to the lint-report-v1.json draft schema.
     """
-    from .constants import HEALTH_METHOD_WEIGHTED_LINEAR
-
-    result = score(outcomes, registry, profile, method or HEALTH_METHOD_WEIGHTED_LINEAR)
-    artifact: dict[str, Any] = {
-        "name": artifact_name,
-        "version": artifact_version,
-    }
-    if purl is not None:
-        artifact["purl"] = purl
-    return {
-        # schema_version is the standard's spelling (MIRI-CLI-010); the
-        # schema requires nothing else — no duplicate report_version.
-        "schema_version": REPORT_VERSION,
-        "target": TARGET_PYTHON_WHEEL,
-        # Top-level mirror per lint-report-v1: non-empty means non-conforming.
-        "must_failures": result.conformance.must_failures,
-        "artifact": artifact,
-        "checklist": {
-            "checklist_version": result.checklist_version,
-            "checks_commit_sha": result.checks_commit_sha,
-            "content_sha256": registry.provenance.content_sha256,
-            "docs_base_url": CHECK_DOCS_BASE_URL,
-        },
-        "linter": {
-            "name": LINTER_NAME,
-            "version": _linter_version(),
-        },
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        # scores follows lint-report-v1's flattened shape (numbers + grade +
-        # conformance profile); the rich breakdowns ride along as *_detail
-        # extras the schema explicitly tolerates.
-        "scores": {
-            "conformance": result.conformance.score,
-            "health": result.health.score,
-            "grade": result.conformance.band.value,
-            "profile": CONFORMANCE_PROFILE_FULL,
-            "is_conforming": result.conformance.is_conforming,
-            "core_conforming": _core_conforming(result.conformance.must_failures),
-            "conformance_detail": {
-                "score": result.conformance.score,
-                "raw_score": result.conformance.raw_score,
-                "is_conforming": result.conformance.is_conforming,
-                "band": result.conformance.band.value,
-                "must_failures": result.conformance.must_failures,
-                "forfeited": result.conformance.forfeited,
-            },
-            "health_detail": {
-                "score": result.health.score,
-                "method": result.health.method,
-                "profile": result.health.profile,
-                "violation_count": result.health.violation_count,
-                **(
-                    {"parameters": result.health.parameters}
-                    if result.health.parameters is not None
-                    else {}
-                ),
-            },
-        },
-        "sections": [
-            {
-                "category": section.category,
-                "earned": section.earned,
-                "possible": section.possible,
-                "passed": section.passed,
-                "failed": section.failed,
-                "skipped": section.skipped,
-            }
-            for section in section_scores(outcomes, registry)
-        ],
-        "outcomes": [_serialize_outcome(outcome) for outcome in outcomes],
-    }
+    return build_lint_report(
+        outcomes, registry, artifact_name, artifact_version, purl, profile, method
+    ).as_document()

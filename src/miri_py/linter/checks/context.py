@@ -27,8 +27,17 @@ from .constants import (
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
     FILE_USAGE_PATTERNS,
+    HEADER_AUTHOR,
+    HEADER_HOME_PAGE,
+    HEADER_LICENSE,
+    HEADER_LICENSE_EXPRESSION,
     HEADER_NAME,
+    HEADER_PROJECT_URL,
+    HEADER_REQUIRES_PYTHON,
+    HEADER_SUMMARY,
     HEADER_VERSION,
+    METADATA_UNDECLARED,
+    PROJECT_URL_HOME_LABELS,
     SBOMS_DIR_NAME,
     SCHEMA_API_GRAPH,
     SCHEMA_LIFECYCLE,
@@ -129,6 +138,91 @@ class WheelContext:
             return email.message_from_string(text)
         except Exception:
             return None
+
+    @cached_property
+    def declared_summary(self) -> str:
+        """The one-line Summary the wheel declares about itself.
+
+        Returns:
+            The summary, or "" when METADATA declares none.
+        """
+        return self._header(HEADER_SUMMARY)
+
+    @cached_property
+    def declared_author(self) -> str:
+        """Who the wheel says wrote it.
+
+        Returns:
+            The author, or "" when METADATA declares none.
+        """
+        return self._header(HEADER_AUTHOR)
+
+    @cached_property
+    def declared_license(self) -> str:
+        """The licence the wheel declares.
+
+        Core metadata 2.4 spells this `License-Expression`; earlier
+        versions spell it `License`, and a wheel may carry either.
+
+        Returns:
+            The licence, or "" when METADATA declares none.
+        """
+        return self._header(HEADER_LICENSE_EXPRESSION) or self._header(HEADER_LICENSE)
+
+    @cached_property
+    def declared_requires_python(self) -> str:
+        """The Python versions the wheel says it supports.
+
+        Returns:
+            The specifier, or "" when METADATA declares none.
+        """
+        return self._header(HEADER_REQUIRES_PYTHON)
+
+    @cached_property
+    def declared_homepage(self) -> str:
+        """Where the wheel says it lives.
+
+        `Home-page` is the older spelling; a modern wheel declares
+        `Project-URL: Label, https://…` instead and may carry several,
+        so the first recognised label wins.
+
+        Returns:
+            The URL, or "" when METADATA declares none.
+        """
+        home = self._header(HEADER_HOME_PAGE)
+        if home:
+            return home
+
+        headers = self.metadata_headers
+        if headers is None:
+            return ""
+        entries: dict[str, str] = {}
+        for raw in headers.get_all(HEADER_PROJECT_URL) or []:
+            label, separator, url = str(raw).partition(",")
+            if separator:
+                entries.setdefault(label.strip().lower(), url.strip())
+        for label in PROJECT_URL_HOME_LABELS:
+            if label in entries:
+                return entries[label]
+        return next(iter(entries.values()), "")
+
+    def _header(self, name: str) -> str:
+        """One METADATA header, as text.
+
+        Args:
+            name: The header name.
+
+        Returns:
+            Its value with surrounding whitespace removed, or "" when
+            the header is absent or the wheel has no METADATA. Core
+            metadata writes "UNKNOWN" for an undeclared field, which is
+            not a value and is treated as absent.
+        """
+        headers = self.metadata_headers
+        if headers is None:
+            return ""
+        value = str(headers.get(name) or "").strip()
+        return "" if value.upper() == METADATA_UNDECLARED else value
 
     @cached_property
     def declared_name(self) -> str | None:
@@ -233,6 +327,26 @@ class WheelContext:
             for name in self.names
             if name.startswith(prefix) and not name.endswith("/")
         ]
+
+    @cached_property
+    def package_import_name(self) -> str:
+        """The import name of the package this wheel ships.
+
+        The top-level directory that holds an `__init__.py` and is not
+        the dist-info. MIRI-PY-014 needs it to answer the standard's
+        "never imports the package it ships in" clause.
+
+        Returns:
+            The import name, or "" when the wheel ships no importable
+            package — a namespace-only or data-only wheel.
+        """
+        for name in self.names:
+            parts = name.split("/")
+            if len(parts) == MIN_NESTED_PATH_SEGMENTS and parts[-1] == "__init__.py":
+                top = parts[0]
+                if not top.endswith(DIST_INFO_SUFFIX):
+                    return top
+        return ""
 
     @cached_property
     def example_files(self) -> list[str]:

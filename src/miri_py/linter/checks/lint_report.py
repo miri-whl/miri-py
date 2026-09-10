@@ -1,0 +1,345 @@
+"""The lint-report-v1 document, as a model rather than a nested dict.
+
+`build_report` assembled this out of dict literals five levels deep and
+returned `dict[str, Any]`, and the two consumers — `score_cmd` and
+`pdf_report` — read it back through forty-one `["key"]` and `.get("key")`
+chains. Every field it carries already came from a typed model
+(`ConformanceScore`, `HealthScore`, `SectionScore`, `CheckOutcome`); the
+dict was only the shape they were flattened into.
+
+`build_report` still returns that dict, because it is the published API
+and `examples/quickstart.py` — which ships in `usage-patterns.json` —
+calls it. `build_lint_report` returns the model, and `to_wire` produces
+the same document. The wire form is what the schema pins, so the
+optional keys stay optional: `purl`, `skip_reason`, `violations`,
+`population` and `parameters` are omitted rather than published as null,
+which is what the `if` guards around each of them did.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from .findings import OutcomeStatus, SkipReason
+
+# A section that has no points available is drawn full rather than
+# empty: nothing was asked of it, so nothing is missing.
+FULL_PERCENT: Final[float] = 100.0
+
+
+class WireStatus(StrEnum):
+    """What lint-report-v1 calls each outcome status.
+
+    Three values, held in `report._STATUS_WIRE` as a bare `dict` keyed
+    by the internal spelling, and compared against as string literals in
+    `pdf_report`.
+    """
+
+    PASS = "pass"  # noqa: S105 — a wire status, not a credential
+    FAIL = "fail"
+    SKIPPED = "skipped"
+
+    @classmethod
+    def of(cls, status: OutcomeStatus) -> WireStatus:
+        """The wire spelling of an internal outcome status.
+
+        `report._STATUS_WIRE` held this as a dict keyed by the internal
+        string, so a fourth `OutcomeStatus` would have raised `KeyError`
+        at report time rather than failing to type-check here.
+
+        Args:
+            status: The outcome's status.
+
+        Returns:
+            What lint-report-v1 calls it.
+        """
+        if status is OutcomeStatus.PASSED:
+            return cls.PASS
+        if status is OutcomeStatus.FAILED:
+            return cls.FAIL
+        return cls.SKIPPED
+
+
+class ReportModel(BaseModel):
+    """Base for every part of the report.
+
+    `exclude_none` at dump time is what keeps an unset optional key out
+    of the document rather than publishing it as null.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This part as the report publishes it.
+
+        Returns:
+            The JSON-ready object, without its unset optional keys.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+class ReportArtifact(ReportModel):
+    """What was linted.
+
+    The report named the artifact and said nothing about it, so a reader
+    meeting the package for the first time had forty check results and
+    no idea what they were about. Every field below is the wheel's own
+    METADATA, quoted rather than derived — a report about a package
+    should be able to say what the package claims to be.
+
+    Attributes:
+        name: The distribution name.
+        version: Its version.
+        purl: Its package URL, omitted when not known.
+        summary: The one-line `Summary` header.
+        author: The `Author` header.
+        license: `License-Expression` (core metadata 2.4) or `License`.
+        requires_python: The `Requires-Python` specifier.
+        homepage: `Home-page`, or the first recognised `Project-URL`.
+    """
+
+    name: str = ""
+    version: str = ""
+    purl: str | None = None
+    summary: str = ""
+    author: str = ""
+    license: str = ""
+    requires_python: str = ""
+    homepage: str = ""
+
+    def has_description(self) -> bool:
+        """Whether the wheel declares anything worth showing.
+
+        Returns:
+            True when any descriptive field is populated. A wheel that
+            declares none gets no block rather than an empty one.
+        """
+        return bool(
+            self.summary
+            or self.author
+            or self.license
+            or self.requires_python
+            or self.homepage
+        )
+
+
+class ReportChecklist(ReportModel):
+    """Which checklist the run was scored against.
+
+    Attributes:
+        standard_version: The MIRI Standard release these checks come
+            from. Distinct from `checklist_version`: the standard is at
+            0.4.0 while the Python checklist inside it stamps
+            0.2-draft, and only the second was published — so a report
+            named a version without saying which one it was.
+        checklist_version: The checklist's version.
+        checks_commit_sha: The upstream commit the definitions came from.
+        content_sha256: The hash of those definitions.
+        docs_base_url: Where each check is documented.
+    """
+
+    standard_version: str = ""
+    checklist_version: str = ""
+    checks_commit_sha: str = ""
+    content_sha256: str = ""
+    docs_base_url: str = ""
+
+
+class ReportLinter(ReportModel):
+    """What produced the report.
+
+    Attributes:
+        name: The linter's name.
+        version: Its version.
+    """
+
+    name: str = ""
+    version: str = ""
+
+
+class ConformanceDetail(ReportModel):
+    """The conformance score, in full.
+
+    Attributes:
+        score: The capped score. An `int`, matching
+            `ConformanceScore.score` — annotating it `float` publishes
+            `79.0` where the schema and every prior report said `79`.
+        raw_score: Before the MUST-failure cap; an `int` for the same
+            reason.
+        is_conforming: Whether it conforms.
+        band: Gold, Silver, Bronze or none.
+        must_failures: The MUST checks that failed.
+        forfeited: The checks that forfeited their weight.
+    """
+
+    score: int = 0
+    raw_score: int = 0
+    is_conforming: bool = False
+    band: str = ""
+    must_failures: list[str] = Field(default_factory=list)
+    forfeited: list[str] = Field(default_factory=list)
+
+
+class HealthDetail(ReportModel):
+    """The health score, in full.
+
+    Attributes:
+        score: The score.
+        method: Which scoring method produced it.
+        profile: Which profile it ran under.
+        violation_count: How many violations it weighed.
+        parameters: The method's settings, omitted when it declares none.
+    """
+
+    score: float = 0.0
+    method: str = ""
+    profile: str = ""
+    violation_count: int = 0
+    parameters: dict[str, JsonValue] | None = None
+
+
+class ReportScores(ReportModel):
+    """Both scores, flattened as lint-report-v1 wants them.
+
+    The rich breakdowns ride along as `*_detail` extras, which the
+    schema explicitly tolerates.
+
+    Attributes:
+        conformance: The conformance score, an `int` like the detail.
+        health: The health score, a `float`.
+        grade: The conformance band.
+        profile: The conformance profile.
+        is_conforming: Whether the artifact conforms.
+        core_conforming: Whether the core profile conforms.
+        conformance_detail: The conformance score in full.
+        health_detail: The health score in full.
+    """
+
+    conformance: int = 0
+    health: float = 0.0
+    grade: str = ""
+    profile: str = ""
+    is_conforming: bool = False
+    core_conforming: bool = False
+    conformance_detail: ConformanceDetail = Field(default_factory=ConformanceDetail)
+    health_detail: HealthDetail = Field(default_factory=HealthDetail)
+
+
+class ReportSection(ReportModel):
+    """One checklist category's contribution.
+
+    Attributes:
+        category: The category name.
+        earned: Points earned.
+        possible: Points available.
+        passed: Checks counted at full weight.
+        failed: Checks that failed.
+        skipped: Checks that forfeited.
+    """
+
+    category: str = ""
+    earned: int = 0
+    possible: int = 0
+    passed: int = 0
+    failed: int = 0
+    skipped: int = 0
+
+    @property
+    def percent(self) -> float:
+        """The share of this section's points that were earned.
+
+        A plain property rather than a `computed_field`: the wire
+        document is pinned by the schema, and a computed field would
+        publish this key into it.
+
+        Returns:
+            0-100, and 100 for a section with nothing to earn.
+        """
+        if self.possible == 0:
+            return FULL_PERCENT
+        return FULL_PERCENT * self.earned / self.possible
+
+
+class ReportViolation(ReportModel):
+    """One violation, as the report publishes it.
+
+    `Violation.detail()` produces exactly this — `location` an absent
+    key rather than null when unknown, and `check_id` deliberately
+    omitted because the outcome that nests it already carries one.
+
+    Attributes:
+        severity: How bad it is.
+        message: What it says.
+        location: Where, when known.
+    """
+
+    severity: str = ""
+    message: str = ""
+    location: str | None = None
+
+
+class ReportOutcome(ReportModel):
+    """One check's outcome, as the report publishes it.
+
+    The schema's spellings are `id`, `status` in {pass, fail, skipped},
+    and `violations` as an integer count; the rich violation objects
+    ride along as `violation_detail`. `check_id` is a compat extra for
+    early consumers.
+
+    Attributes:
+        id: The check's id.
+        check_id: The same, under the older name.
+        status: pass, fail or skipped. The readers compared this
+            against bare strings, one of which (`"fail"`) sat two
+            lines from a `WireStatus.FAIL` comparison doing the
+            same job. Required, and deliberately: every default
+            available is a lie about a check that did not report
+            one, and `pass` is the dangerous lie.
+        skip_reason: Why it did not run, omitted when it did.
+        violations: How many, omitted when none.
+        violation_detail: The violations themselves, omitted when
+            none. Typed, because `pdf_report` reads `.message` off
+            each one for the detail column.
+        population: What the check measured against, when it measured.
+        violation_density: Violations per unit of population.
+    """
+
+    id: str = ""
+    check_id: str = ""
+    status: WireStatus
+    skip_reason: SkipReason | None = None
+    violations: int | None = None
+    violation_detail: list[ReportViolation] | None = None
+    population: int | None = None
+    violation_density: float | None = None
+
+
+class LintReport(ReportModel):
+    """A lint-report-v1 document.
+
+    Attributes:
+        schema_version: The standard's spelling (MIRI-CLI-010).
+        target: What kind of artifact was linted.
+        must_failures: Top-level mirror; non-empty means non-conforming.
+        artifact: What was linted.
+        checklist: Which checklist it was scored against.
+        linter: What produced the report.
+        generated_at: When.
+        scores: Both scores.
+        sections: Per-category contributions.
+        outcomes: One entry per active check.
+    """
+
+    schema_version: str = ""
+    target: str = ""
+    must_failures: list[str] = Field(default_factory=list)
+    artifact: ReportArtifact = Field(default_factory=ReportArtifact)
+    checklist: ReportChecklist = Field(default_factory=ReportChecklist)
+    linter: ReportLinter = Field(default_factory=ReportLinter)
+    generated_at: str = ""
+    scores: ReportScores = Field(default_factory=ReportScores)
+    sections: list[ReportSection] = Field(default_factory=list)
+    outcomes: list[ReportOutcome] = Field(default_factory=list)

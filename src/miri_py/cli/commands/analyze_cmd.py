@@ -10,11 +10,9 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from ...linter.integrations import (
-    ToolStatus,
-)
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from .analysis_report import AnalysisReport
 from .code_quality import CodeQualityAnalyzer
 
 # The output formats `--format` accepts, and where each writes when no
@@ -31,21 +29,12 @@ DEFAULT_CSV_PATH: Final[Path] = Path("code-analysis-results.csv")
 STATUS_COMPLETED: Final[str] = "completed"
 STATUS_ERROR: Final[str] = "error"
 STATUS_TIMEOUT: Final[str] = "timeout"
-UNKNOWN_STATUS: Final[str] = "unknown"
 
 STATUS_DISPLAYS: Final[dict[str, str]] = {
     STATUS_COMPLETED: "\u2705 PASS",
     STATUS_ERROR: "\u274c ERROR",
     STATUS_TIMEOUT: "\u23f1\ufe0f TIMEOUT",
 }
-
-# The counts a completed tool may report, in the order the detail column
-# prefers them.
-COUNT_KEYS: Final[tuple[tuple[str, str], ...]] = (
-    ("violation_count", "issues"),
-    ("error_count", "errors"),
-    ("total_issues", "issues"),
-)
 
 
 class AnalyzePayload(BaseModel):
@@ -201,7 +190,7 @@ def analyze_code(
         raise click.exceptions.Exit(1) from e
 
     _present(miri_ctx, console, package_path, tools, output, format, results)
-    return results
+    return results.to_wire()
 
 
 def _present(
@@ -211,7 +200,7 @@ def _present(
     tools: list[str],
     output: Path | None,
     format: str,
-    results: dict[str, Any],
+    report: AnalysisReport,
 ) -> None:
     """Write the analysis out in whichever form was asked for.
 
@@ -222,7 +211,7 @@ def _present(
         tools: Which tools were requested.
         output: Where a file-writing format should write.
         format: The requested format.
-        results: The analysis document.
+        report: What the run produced.
     """
     if miri_ctx.json_output:
         # The shared flag puts the payload on stdout. `--format json`
@@ -232,36 +221,36 @@ def _present(
             AnalyzePayload(
                 package=str(package_path),
                 tools_requested=sorted(tools) if tools else [],
-                results=results,
+                results=report.to_wire(),
             )
         )
         return
 
     if format == FORMAT_RICH:
-        display_rich_analysis(console, results, miri_ctx.verbose)
+        display_rich_analysis(console, report, miri_ctx.verbose)
         return
 
     if format == FORMAT_TABLE:
-        display_table_analysis(console, results)
+        display_table_analysis(console, report)
         return
 
     if format == FORMAT_CSV:
         _save_and_report(
-            miri_ctx, console, save_csv_analysis, results, output, DEFAULT_CSV_PATH
+            miri_ctx, console, save_csv_analysis, report, output, DEFAULT_CSV_PATH
         )
         return
 
     if format == FORMAT_JSON or output:
         _save_and_report(
-            miri_ctx, console, save_json_analysis, results, output, DEFAULT_JSON_PATH
+            miri_ctx, console, save_json_analysis, report, output, DEFAULT_JSON_PATH
         )
 
 
 def _save_and_report(
     miri_ctx: MIRIContext,
     console: Console,
-    save: Callable[[dict[str, Any], Path], None],
-    results: dict[str, Any],
+    save: Callable[[AnalysisReport, Path], None],
+    report: AnalysisReport,
     output: Path | None,
     default: Path,
 ) -> None:
@@ -271,39 +260,39 @@ def _save_and_report(
         miri_ctx: The shared CLI context.
         console: Where to print.
         save: Which writer to use.
-        results: The analysis document.
+        report: What the run produced.
         output: Where to write, when the caller named a path.
         default: Where to write otherwise.
     """
     destination = output or default
-    save(results, destination)
+    save(report, destination)
     if not miri_ctx.quiet:
         console.print(f"✅ Results saved to: {destination}")
 
 
 def display_rich_analysis(
-    console: Console, results: dict[str, Any], verbose: bool
+    console: Console, report: AnalysisReport, verbose: bool
 ) -> None:
     """Display analysis results using Rich formatting.
 
     Args:
         console: Where to print.
-        results: The analysis document.
+        report: What the run produced.
         verbose: Accepted for signature compatibility; the table shows
             the same columns either way.
     """
-    summary = results.get("summary", {})
-    average = summary.get("average_score", 0)
+    summary = report.summary
+    average = summary.average_score
 
     console.print(
         Panel(
             (
                 f"Average Score: [bold green]{average:.1f}/100[/bold green] "
-                f"([bold]{summary.get('overall_grade', 'F')}[/bold])\n"
-                f"Tools Completed: {summary.get('tools_completed', 0)}"
-                f"/{summary.get('tools_run', 0)}\n"
-                f"Score Range: {summary.get('min_score', 0):.1f} - "
-                f"{summary.get('max_score', 0):.1f}"
+                f"([bold]{summary.overall_grade}[/bold])\n"
+                f"Tools Completed: {summary.tools_completed}"
+                f"/{summary.tools_run}\n"
+                f"Score Range: {summary.min_score:.1f} - "
+                f"{summary.max_score:.1f}"
             ),
             title="📊 Analysis Summary",
             border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
@@ -316,14 +305,12 @@ def display_rich_analysis(
     table.add_column("Score", style="white", justify="right")
     table.add_column("Details", style="dim")
 
-    for tool, result in results.get("tool_results", {}).items():
-        status = result.get("status", UNKNOWN_STATUS)
-        score = result.get("score", 0.0)
+    for tool, result in report.tool_results.items():
         table.add_row(
             tool,
-            _status_display(status),
-            f"{score:.1f}" if score > 0 else "-",
-            _status_detail(status, result),
+            _status_display(result.status),
+            f"{result.score:.1f}" if result.score else "-",
+            result.detail(),
         )
 
     console.print("\n")
@@ -343,43 +330,18 @@ def _status_display(status: str) -> str:
     return known if known else f"❓ {status.upper()}"
 
 
-def _status_detail(status: str, result: dict[str, Any]) -> str:
-    """The detail column for one tool.
+def save_json_analysis(report: AnalysisReport, output_path: Path) -> None:
+    """Save analysis results to JSON file.
 
     Args:
-        status: What the tool reported.
-        result: Its full result.
-
-    Returns:
-        A count of what it found, its error, or an empty string.
+        report: What the run produced.
+        output_path: Where to write it.
     """
-    if status == STATUS_ERROR:
-        return str(result.get("error", "Unknown error"))
-    if status != STATUS_COMPLETED:
-        return ""
-
-    for key, noun in COUNT_KEYS:
-        if key in result:
-            return f"{result[key]} {noun}"
-    return ""
-
-
-def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:
-    """Save analysis results to JSON file."""
     import json
 
     with output_path.open("w") as f:
-        json.dump(results, f, indent=2, ensure_ascii=False, default=str)
+        json.dump(report.to_wire(), f, indent=2, ensure_ascii=False, default=str)
 
-
-# What a tool's detail column reports, by the key it publishes. Each
-# runner names its own count, so the first key present wins — which is
-# what the if/elif chain did.
-DETAIL_FIELDS: Final[tuple[tuple[str, str], ...]] = (
-    ("violation_count", "{} violations"),
-    ("error_count", "{} errors"),
-    ("total_issues", "{} issues"),
-)
 
 # Above this average the summary panel is drawn as healthy.
 GOOD_SUMMARY_SCORE: Final[float] = 70.0
@@ -388,26 +350,13 @@ UNKNOWN_ERROR: Final[str] = "Unknown error"
 DETAIL_PRECISION: Final[int] = 1
 
 
-def _detail_for(result: dict[str, Any], status: str) -> str:
-    """What the CSV's detail column says about one tool.
+def save_csv_analysis(report: AnalysisReport, output_path: Path) -> None:
+    """Save analysis results to CSV file.
 
     Args:
-        result: The tool's entry in the report.
-        status: What became of its run.
-
-    Returns:
-        The detail text, or "" when the tool reported no count.
+        report: What the run produced.
+        output_path: Where to write it.
     """
-    for key, template in DETAIL_FIELDS:
-        if key in result:
-            return str(template.format(result[key]))
-    if status == ToolStatus.ERROR:
-        return str(result.get("error", UNKNOWN_ERROR))
-    return ""
-
-
-def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
-    """Save analysis results to CSV file."""
     import csv
 
     with output_path.open("w", newline="") as f:
@@ -417,33 +366,30 @@ def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
         writer.writerow(["Tool", "Status", "Score", "Details"])
 
         # Tool results
-        for tool, result in results.get("tool_results", {}).items():
-            status = result.get("status", "unknown")
-            score = result.get("score", 0.0)
-
+        for tool, result in report.tool_results.items():
             writer.writerow(
                 [
                     tool,
-                    status,
-                    f"{score:.{DETAIL_PRECISION}f}",
-                    _detail_for(result, status),
+                    result.status,
+                    f"{result.score or 0.0:.{DETAIL_PRECISION}f}",
+                    result.detail(),
                 ]
             )
 
 
-def display_table_analysis(console: Console, results: dict[str, Any]) -> None:
-    """Display analysis results in simple table format."""
+def display_table_analysis(console: Console, report: AnalysisReport) -> None:
+    """Display analysis results in simple table format.
+
+    Args:
+        console: Where to print.
+        report: What the run produced.
+    """
     console.print("\n[bold]Code Quality Analysis Results[/bold]")
     console.print("=" * 50)
 
-    for tool, result in results.get("tool_results", {}).items():
-        status = result.get("status", "unknown")
-        score = result.get("score", 0.0)
-
-        console.print(f"{tool:20} | {status:10} | {score:6.1f}")
+    for tool, result in report.tool_results.items():
+        console.print(f"{tool:20} | {result.status:10} | {result.score or 0.0:6.1f}")
 
     console.print("=" * 50)
-
-    summary = results.get("summary", {})
-    console.print(f"Average Score: {summary.get('average_score', 0):.1f}/100")
-    console.print(f"Overall Grade: {summary.get('overall_grade', 'F')}")
+    console.print(f"Average Score: {report.summary.average_score:.1f}/100")
+    console.print(f"Overall Grade: {report.summary.overall_grade}")

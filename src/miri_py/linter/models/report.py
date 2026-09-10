@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -117,6 +118,19 @@ def _severity_of(
     return default
 
 
+class FailLevel(StrEnum):
+    """Minimum finding severity that fails a lint run (`--fail-on`).
+
+    Declared in `cli/commands/lint_cmd.py` beside the `determine_success`
+    function that read the report's fields to answer it. The threshold
+    grades a report, so the report answers it.
+    """
+
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
+
+
 class LinterReport(BaseModel):
     """Complete MIRI linter validation report."""
 
@@ -171,6 +185,26 @@ class LinterReport(BaseModel):
             and self.best_practices_result.is_valid
             and self.changelog_result.is_valid
         )
+
+    def passes(self, level: FailLevel) -> bool:
+        """Whether this report clears a failure threshold.
+
+        `determine_success` in `lint_cmd` read three of the report's
+        fields to answer this — `len(result.errors) == 0`,
+        `len(result.warnings) == 0`, `result.is_valid` — with the
+        threshold enum declared beside it.
+
+        Args:
+            level: The lowest severity that fails the run.
+
+        Returns:
+            True when nothing at or above the threshold was found.
+        """
+        if level is FailLevel.ERROR:
+            return self.total_errors == 0
+        if level is FailLevel.WARNING:
+            return self.total_errors == 0 and self.total_warnings == 0
+        return self.is_valid
 
     @property
     def total_errors(self) -> int:
@@ -242,24 +276,27 @@ class LinterReport(BaseModel):
             Calculated overall score (0-100)
         """
         from ..scoring import ScoringFactory
+        from ..scoring.base import ScoringPreset
 
         # Use balanced package quality scoring by default
         if scoring_method is None:
-            scoring_method = "package_quality_balanced"
+            scoring_method = ScoringPreset.PACKAGE_QUALITY_BALANCED
 
-        # Create scoring method instance
+        # Create scoring method instance. The preset test was a literal
+        # list of three of the nine shipped presets, so selecting one of
+        # the other six fell through to `create_method`, raised for a
+        # name that is not a method, and was silently scored as balanced
+        # by the fallback below.
         try:
-            if scoring_method in [
-                "package_quality_strict",
-                "package_quality_balanced",
-                "package_quality_lenient",
-            ]:
+            if ScoringFactory.is_preset(scoring_method):
                 scorer = ScoringFactory.create_preset(scoring_method)
             else:
                 scorer = ScoringFactory.create_method(scoring_method)
         except ValueError:
             # Fallback to balanced preset if method not found
-            scorer = ScoringFactory.create_preset("package_quality_balanced")
+            scorer = ScoringFactory.create_preset(
+                ScoringPreset.PACKAGE_QUALITY_BALANCED
+            )
 
         # Convert violations to the new format
         violations = self._convert_to_violation_count()

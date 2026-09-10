@@ -89,15 +89,23 @@ class ValidatorConfig(BaseModel):
         Returns:
             The validated config.
         """
-        settings: dict[str, JsonValue] = dict(rule.validator_config)
-
-        settings["rule_code"] = rule.code
-        settings["rule_name"] = rule.name
-        settings["severity"] = rule.severity
-        settings["category"] = rule.category
-
-        if overrides:
-            settings.update(overrides)
+        # The four identity keys were written as string literals that
+        # had to match this model's own field names, with nothing
+        # checking that they did — so a renamed field would have been
+        # carried as an unknown extra by `extra="allow"` and read back
+        # as its default forever. Dumping the identity produces the
+        # spellings from the declaration.
+        identity = cls(
+            rule_code=rule.code,
+            rule_name=rule.name,
+            severity=rule.severity,
+            category=rule.category,
+        )
+        settings: dict[str, JsonValue] = {
+            **rule.validator_config,
+            **identity.model_dump(),
+            **(overrides or {}),
+        }
 
         return cls.model_validate(settings)
 

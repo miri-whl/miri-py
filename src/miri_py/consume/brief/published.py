@@ -1,0 +1,254 @@
+"""The publisher-authored documents, as models rather than dict probes.
+
+`readers.py` marks the boundary: above it everything is typed, below it
+nothing is trusted. That property is kept — this file is still the
+untrusted side — but the shape of each document is now declared instead
+of being probed field by field with `.get` and a coercion at every site.
+
+Two things every model here needs, and both are stated once on the base
+rather than at each read:
+
+`extra="allow"` — a publisher may declare more than the consumer reads,
+and a document carrying an unknown key is not thereby invalid.
+
+Null is absent. JSON distinguishes a missing key from an explicit
+`null`, and a reader that runs both through `str()` turns the second
+into the literal "None" and shows it to a user as though the package had
+said it. `_text` handled that at each call; the base drops null values
+before validation, so the field's own default applies instead.
+
+Nothing here raises. A publisher document that is the wrong shape yields
+a model of defaults, because a malformed document means the package said
+nothing — not that the consumer should fail.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+
+
+class PublishedModel(BaseModel):
+    """Base for anything a publisher wrote.
+
+    Attributes are declared by the subclasses; this carries only the two
+    properties every publisher document needs.
+    """
+
+    model_config = ConfigDict(extra="allow", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_absent(cls, data: Any) -> Any:
+        """Drop explicit nulls so each field's default applies.
+
+        Args:
+            data: Whatever the publisher supplied.
+
+        Returns:
+            The same mapping without its null values, or the input
+            unchanged when it is not a mapping.
+        """
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in data.items() if value is not None}
+
+    @classmethod
+    def of(cls, value: Any) -> Any:
+        """Read one value that should be an object of this shape.
+
+        Args:
+            value: Whatever the publisher put there.
+
+        Returns:
+            The model, or one of defaults when the value is not an
+            object or does not validate. A publisher's malformed block
+            means the package said nothing.
+        """
+        if not isinstance(value, dict):
+            return cls()
+        try:
+            return cls.model_validate(value)
+        except ValueError:
+            return cls()
+
+
+class PublishedSupport(PublishedModel):
+    """The `support` block of a lifecycle document.
+
+    Attributes:
+        status: Where in its life the package says it is.
+        eol_date: When support ends, as the package states it.
+        replacement: What supersedes it.
+        security_policy: Where its security policy is published.
+    """
+
+    status: str = ""
+    eol_date: str = ""
+    replacement: str = ""
+    security_policy: str = ""
+
+
+class PublishedLifecycle(PublishedModel):
+    """A lifecycle document, as the consumer reads it.
+
+    Attributes:
+        support: What the package says about its own support.
+        advisory_sources: Where it publishes advisories. Left as raw
+            JSON because the field admits a list, a single object or a
+            bare string, and `urls()` flattens all three.
+        update_check: Where it publishes update information, same shape.
+    """
+
+    support: PublishedSupport = Field(default_factory=PublishedSupport)
+    advisory_sources: JsonValue = None
+    update_check: JsonValue = None
+
+    def advisory_urls(self) -> list[str]:
+        """Every advisory URL the package declares.
+
+        Returns:
+            The raw URLs, unguarded — the caller guards them.
+        """
+        return _urls_in(self.advisory_sources)
+
+    def update_urls(self) -> list[str]:
+        """Every update-check URL the package declares.
+
+        Returns:
+            The raw URLs, unguarded — the caller guards them.
+        """
+        return _urls_in(self.update_check)
+
+
+class PublishedTestDouble(PublishedModel):
+    """One entry of `supported_test_doubles`.
+
+    Attributes:
+        name: What the double is called.
+        import_path: Where to import it from.
+        purpose: What it stands in for.
+    """
+
+    name: str = ""
+    import_path: str = ""
+    purpose: str = ""
+
+
+class PublishedAntipattern(PublishedModel):
+    """One entry of a pattern's `antipatterns`.
+
+    Attributes:
+        name: What the misuse is called.
+        severity: How bad it is, as the package states it.
+        why: The explanation, which is publisher text and is scanned
+            for directives before it is shown.
+        wrong_code: What not to write.
+        right_code: What to write instead.
+    """
+
+    name: str = ""
+    severity: str = ""
+    why: str = ""
+    wrong_code: str = ""
+    right_code: str = ""
+
+
+class PublishedExplanation(PublishedModel):
+    """A pattern's `explanation` block.
+
+    Attributes:
+        key_points: Publisher prose, scanned before it is shown.
+        security_note: More of the same.
+    """
+
+    key_points: list[JsonValue] = Field(default_factory=list)
+    security_note: str = ""
+
+    def points(self) -> list[str]:
+        """The key points that are actually text.
+
+        Returns:
+            Each point as a string, skipping anything that is not one.
+        """
+        return [point for point in self.key_points if isinstance(point, str)]
+
+
+class PublishedPattern(PublishedModel):
+    """One entry of a usage-patterns document.
+
+    Attributes:
+        description: Publisher prose, scanned before it is shown.
+        explanation: Its explanation block.
+        antipatterns: The misuses it warns about.
+    """
+
+    description: str = ""
+    explanation: PublishedExplanation = Field(default_factory=PublishedExplanation)
+    antipatterns: list[PublishedAntipattern] = Field(default_factory=list)
+
+
+class PublishedTestPattern(PublishedModel):
+    """One entry of a test-patterns document.
+
+    `requires_network` and `requires_credentials` were read as
+    `entry.get(key) is True` — a strict identity check, so a publisher
+    writing `"true"` or `1` declared nothing. Kept strict: a gate that
+    opens on a truthy string is a gate that opens by accident.
+
+    Attributes:
+        identifier: The pattern's id, as `id` on the wire.
+        name: What the pattern is called.
+        requires_network: Whether running it would reach the network.
+        requires_credentials: Whether running it would need secrets.
+    """
+
+    identifier: str = Field(default="", validation_alias="id")
+    name: str = ""
+    requires_network: JsonValue = None
+    requires_credentials: JsonValue = None
+
+    def needs_network(self) -> bool:
+        """Whether the package declared this pattern reaches the network.
+
+        Returns:
+            True only for a literal JSON `true`.
+        """
+        return self.requires_network is True
+
+    def needs_credentials(self) -> bool:
+        """Whether the package declared this pattern needs secrets.
+
+        Returns:
+            True only for a literal JSON `true`.
+        """
+        return self.requires_credentials is True
+
+
+def _urls_in(value: JsonValue) -> list[str]:
+    """Collect declared URLs from one lifecycle field.
+
+    The field may be a list of objects, a single object, or a bare
+    string, so all three are accepted at this boundary.
+
+    Args:
+        value: Whatever the publisher put there.
+
+    Returns:
+        Raw URL strings, unguarded — the caller guards them.
+    """
+    entries = value if isinstance(value, list) else [value]
+    urls: list[str] = []
+
+    for entry in entries:
+        if isinstance(entry, str) and entry:
+            urls.append(entry)
+            continue
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url")
+        if isinstance(url, str) and url:
+            urls.append(url)
+
+    return urls

@@ -303,6 +303,33 @@ def content_hash(files: dict[str, str], schema_text: str) -> str:
 CHECKLIST_DOC_PATH: Final[str] = "standards/python/linter-checklist.md"
 _SPEC_VERSION_PATTERN: Final = re.compile(r"\*Specification Version:\s*([\w.+-]+)\*")
 
+# Where the standard declares its own release. The checklist carries a
+# separate `*Specification Version*` — 0.2-draft while the standard is
+# 0.4.0 — and the two were conflated because only the checklist's was
+# recorded. A report that names one version must say which.
+SITE_CONFIG_PATH: Final[str] = "website/site.yaml"
+STANDARD_VERSION_UNKNOWN: Final[str] = "unknown"
+
+
+def standard_version(site_config: str) -> str:
+    """The MIRI Standard release the pinned commit belongs to.
+
+    Args:
+        site_config: Content of `website/site.yaml` at the pin.
+
+    Returns:
+        The declared version, or "unknown" when the file does not
+        declare one — the sync must not fail over provenance metadata.
+    """
+    try:
+        document = yaml.safe_load(site_config)
+    except yaml.YAMLError:
+        return STANDARD_VERSION_UNKNOWN
+    if not isinstance(document, dict):
+        return STANDARD_VERSION_UNKNOWN
+    declared = document.get("version")
+    return str(declared) if declared is not None else STANDARD_VERSION_UNKNOWN
+
 
 def checklist_version(files: dict[str, str], checklist_doc: str) -> str:
     """The standard's CURRENT checklist version.
@@ -334,6 +361,7 @@ def write_mirror(
     schema_text: str,
     sha: str,
     version_doc: str,
+    standard: str,
 ) -> None:
     """Write one family's vendored mirror and its provenance record.
 
@@ -344,6 +372,7 @@ def write_mirror(
             mirror verifies standalone).
         sha: The upstream commit synced at.
         version_doc: Content of the family's specification document.
+        standard: The MIRI Standard release the pin belongs to.
     """
     data_dir = family.data_dir
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -357,6 +386,7 @@ def write_mirror(
         "upstream_path": family.checks_path,
         "target": family.target,
         "commit_sha": sha,
+        "standard_version": standard,
         "checklist_version": checklist_version(files, version_doc),
         "synced_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "content_sha256": content_hash(files, schema_text),
@@ -416,10 +446,11 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
 
+    standard = standard_version(fetch_file(SITE_CONFIG_PATH, args.sha))
     for family in FAMILIES:
         files = per_family[family.target]
         version_doc = fetch_file(family.version_doc, args.sha)
-        write_mirror(family, files, schema_text, args.sha, version_doc)
+        write_mirror(family, files, schema_text, args.sha, version_doc, standard)
         location = family.data_dir.relative_to(REPO_ROOT)
         print(f"  {family.target:<14} {len(files):>3} definitions -> {location}")
 

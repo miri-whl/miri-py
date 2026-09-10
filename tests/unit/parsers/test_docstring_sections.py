@@ -158,21 +158,21 @@ class TestExtractMetadata:
             "    Examples:\n        >>> f()\n"
         )
 
-        assert metadata["title"] == "Sum."
-        assert metadata["complexity"] == COMPLEXITY_SIMPLE
-        assert len(metadata["code_sections"]) == 1
+        assert metadata.title == "Sum."
+        assert metadata.complexity == COMPLEXITY_SIMPLE
+        assert len(metadata.code_sections) == 1
 
     def test_untitled_when_there_is_no_summary(self, parser: DocstringParser) -> None:
         """An empty docstring still produces a titled record."""
-        assert parser.extract_metadata("")["title"] == "Untitled"
+        assert parser.extract_metadata("").title == "Untitled"
 
     def test_many_parameters_are_not_simple(self, parser: DocstringParser) -> None:
         """Past the limit, complexity steps up."""
         args = "\n".join(f"        p{i} (int): one." for i in range(4))
         metadata = parser.extract_metadata(f"Sum.\n\n    Args:\n{args}\n")
 
-        assert len(metadata["code_sections"]) == 0
-        assert metadata["complexity"] == COMPLEXITY_MODERATE
+        assert len(metadata.code_sections) == 0
+        assert metadata.complexity == COMPLEXITY_MODERATE
 
 
 class TestFormatDispatch:

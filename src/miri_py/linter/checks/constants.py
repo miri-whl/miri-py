@@ -62,6 +62,31 @@ DEFAULT_HEALTH_PROFILE: Final[str] = "balanced@1"
 HEADER_METADATA_VERSION: Final[str] = "Metadata-Version"
 HEADER_NAME: Final[str] = "Name"
 HEADER_VERSION: Final[str] = "Version"
+
+# What the wheel says it is, for a reader of the report who has not met
+# the package before. Core metadata 2.x; `License-Expression` is the
+# 2.4 spelling and `License` the older one, so both are read.
+HEADER_SUMMARY: Final[str] = "Summary"
+HEADER_AUTHOR: Final[str] = "Author"
+HEADER_LICENSE: Final[str] = "License"
+HEADER_LICENSE_EXPRESSION: Final[str] = "License-Expression"
+HEADER_REQUIRES_PYTHON: Final[str] = "Requires-Python"
+HEADER_HOME_PAGE: Final[str] = "Home-page"
+HEADER_PROJECT_URL: Final[str] = "Project-URL"
+
+# `Project-URL` entries are "Label, https://…"; these labels name the
+# project's own home, in the order a reader would prefer them.
+# Core metadata writes this where a field was not declared; it is not a
+# value and must not be shown to a reader as one.
+METADATA_UNDECLARED: Final[str] = "UNKNOWN"
+
+PROJECT_URL_HOME_LABELS: Final[tuple[str, ...]] = (
+    "homepage",
+    "home",
+    "source",
+    "repository",
+    "documentation",
+)
 CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 
 # Required .dist-info member basenames (PEP 427).
@@ -80,6 +105,19 @@ SCHEMA_SDK_MANIFEST: Final[str] = "sdk-manifest-v1.json"
 SCHEMA_USAGE_PATTERNS: Final[str] = "usage-patterns-v1.json"
 SCHEMA_MIGRATION_GUIDE: Final[str] = "migration-guide-v1.json"
 SCHEMA_API_GRAPH: Final[str] = "api-graph-v1.json"
+
+# The documents the specification defines for agent-metadata/.
+# MIRI-PY-006 fires when the directory holds none of them, which is a
+# clause that needs the list. `lifecycle.json` is declared further down
+# with its own schema; it is named here as a literal to keep this tuple
+# beside the other four rather than splitting the list in two.
+SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
+    FILE_SDK_MANIFEST,
+    FILE_USAGE_PATTERNS,
+    FILE_MIGRATION_GUIDE,
+    FILE_API_GRAPH,
+    "lifecycle.json",
+)
 
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
@@ -114,6 +152,10 @@ FILE_AGENT_EXAMPLES: Final[str] = "AGENT_EXAMPLES.json"
 FILE_TEMPLATES_INDEX: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 DOCS_DIR_NAME: Final[str] = "docs"
+
+# A markdown heading line, for telling a documentation file with
+# body content from one that is only section titles.
+MARKDOWN_HEADING_PREFIX: Final[str] = "#"
 DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
 DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
 FILE_EXT_PY: Final[str] = ".py"
@@ -138,20 +180,20 @@ SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
     {"deprecated", "eol"}
 )
 
-# Five-tier section-score scale for the report graphs. Thresholds reuse the
-# checklist's band cutoffs (Bronze/Silver/Gold); the top tier is reserved for
-# a perfect section. Renderers map these tiers onto the five-color palette.
-SECTION_TIER_PERFECT: Final[str] = "perfect"
-SECTION_TIER_GOLD: Final[str] = "gold"
-SECTION_TIER_SILVER: Final[str] = "silver"
-SECTION_TIER_BRONZE: Final[str] = "bronze"
-SECTION_TIER_CRITICAL: Final[str] = "critical"
-
 # Docs-site URL convention for per-check deep explanations. The page names
 # derive from the stable check IDs (lowercased), so links never go stale as
 # long as the convention holds; a standard-declared canonical field in the
 # checklist metadata is the intended long-term source (upstream ask pending).
 CHECK_DOCS_BASE_URL: Final[str] = "https://miri-whl.github.io/checks/python/"
+
+# The committee-owned check definitions themselves, in the upstream
+# repository. The report pins a `checks_commit_sha`; pointing at the
+# tree *at that sha* is what makes the pin checkable — a reader can see
+# the exact definitions the score was computed against, not whatever
+# main says today.
+CHECKS_SOURCE_TREE: Final[str] = (
+    "https://github.com/miri-whl/miri-standard/tree/{sha}/standards/python/checks"
+)
 CHECK_DOCS_PAGE_SUFFIX: Final[str] = ".html"
 
 # Annex health-score methods (scoring-v1 draft): available only as declared

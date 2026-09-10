@@ -1,0 +1,81 @@
+"""The README's scoreboard must match what the tool measures.
+
+Its `python-wheel` row said 90/100 gold with health 99 while the tool
+reported 79/100 silver by default, `cli` said 41/43 after both remaining
+checks gained tests, and `consumer` said 15 checks after the 0.4.0
+re-pin added two. The claim is public and the numbers were written by
+hand, so nothing noticed.
+"""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import CheckRegistry
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+README = PROJECT_ROOT / "README.md"
+
+# (family, subdirectory under checks/data)
+FAMILIES = (("cli", "cli"), ("surface", "surface"), ("consumer", "consumer"))
+
+
+def scoreboard_row(family_marker: str) -> str:
+    """The README table row naming a family."""
+    for line in README.read_text(encoding="utf-8").splitlines():
+        if line.startswith("|") and family_marker in line:
+            return line
+    raise AssertionError(f"no scoreboard row for {family_marker}")
+
+
+@pytest.mark.unit
+class TestScoreboardCounts:
+    """Every check count is the number of definitions we vendor."""
+
+    @pytest.mark.parametrize(("family", "subdir"), FAMILIES)
+    def test_the_row_states_the_vendored_count(self, family: str, subdir: str):
+        """A re-pin that adds checks must move the README with it."""
+        vendored = len(
+            list((PROJECT_ROOT / "src/miri_py/linter/checks/data" / subdir).glob("MIRI-*.yaml"))
+        )
+        row = scoreboard_row(f"MIRI-{family.upper()}-*")
+        assert f"| {vendored} |" in row, (family, vendored, row)
+        assert f"{vendored}/{vendored} pinned" in row, (family, vendored, row)
+
+    def test_the_python_wheel_row_states_the_vendored_count(self):
+        """python-wheel is scored, not pinned, but the count still counts."""
+        vendored = len(list(CheckRegistry.load().active()))
+        assert f"| {vendored} |" in scoreboard_row("MIRI-PY-*")
+
+
+@pytest.mark.unit
+class TestScoreboardScore:
+    """The headline is the default run, not the best case."""
+
+    def test_the_row_leads_with_the_offline_score(self):
+        """A reader reproduces the headline with `miri score`, no flags.
+
+        The row led with the capability ceiling, which is a number no
+        default run produces.
+        """
+        row = scoreboard_row("MIRI-PY-*")
+        offline, _, rest = row.partition("by default")
+        assert rest, "the row must name a default score"
+        assert re.search(r"\*\*\d+/100, \w+\*\* by default", row), row
+
+    def test_the_claimed_scores_are_the_measured_ones(self):
+        """Both numbers in the row come from a real run.
+
+        Read from the report we generate for our own wheel rather than
+        re-running `miri score` here: the ladder is verified in the
+        dogfood gate, and this test pins that the README quotes it.
+        """
+        report = PROJECT_ROOT / ".generated/json/miri_py-0.2.0-py3-none-any.json"
+        if not report.exists():
+            pytest.skip("no generated report; run `miri score --format json`")
+        scores = json.loads(report.read_text(encoding="utf-8"))["scores"]
+        row = scoreboard_row("MIRI-PY-*")
+        assert f"**{scores['conformance']}/100, {scores['grade']}** by default" in row
+        assert f"health {scores['health']:.0f}" in row

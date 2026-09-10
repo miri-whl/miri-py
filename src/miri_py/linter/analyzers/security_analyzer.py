@@ -4,13 +4,13 @@ import ast
 import json
 import logging
 from collections import Counter
-from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
 from pydantic import ValidationError
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ..models.layers import BanditSeverity
 from ..wheel_path import is_readable_wheel
 from .base import (
     MAX_REPORTED_ISSUES,
@@ -100,18 +100,6 @@ def _docstring_counts(tree: ast.AST) -> Counter[str]:
             counts[DOCUMENTED_FUNCTIONS] += 1
 
     return counts
-
-
-class BanditSeverity(StrEnum):
-    """A severity bandit reports.
-
-    Counted by a three-arm if/elif into three separately-named counters,
-    which is the same tally written three times.
-    """
-
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
 
 
 def _bandit_findings(

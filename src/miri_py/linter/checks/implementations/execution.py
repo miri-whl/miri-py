@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Final
 
 from ..context import AGENT_METADATA_DIR, WheelContext
-from ..findings import CheckOutcome, Violation
+from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ..subprocess_runner import extract_wheel, run_untrusted_code
 from ._shared import _single_violation
@@ -148,7 +148,9 @@ def check_runtime_warnings(
     """
     markers = _wheel_deprecation_markers(context)
     if not markers:
-        return CheckOutcome.passed(definition)
+        # Conditional: nothing is marked deprecated, so no runtime
+        # warning is expected to fire.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     population = (
         len(markers) if definition.severity.population_unit is not None else None
     )

@@ -58,11 +58,22 @@ class TestSilentRemovals:
         outcome = outcome_030(current, None, registry)
         assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
 
-    def test_stable_surface_passes(self, tmp_path: Path, registry: CheckRegistry):
-        """No removals between releases passes."""
+    def test_stable_surface_is_not_applicable(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A release that removes nothing has no removal to announce.
+
+        Reported as a pass before, which read as "removals were checked
+        and announced" about a release with no removals. The checklist
+        awards a not-applicable skip full weight, so the score is
+        unchanged.
+        """
         previous = wheel_with_api(tmp_path, "prev", ["stable_api", "helper"])
         current = wheel_with_api(tmp_path, "curr", ["stable_api", "helper", "new_api"])
-        assert outcome_030(current, previous, registry).status is OutcomeStatus.PASSED
+        outcome = outcome_030(current, previous, registry)
+        assert outcome.status is OutcomeStatus.SKIPPED
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+        assert outcome.counts_full_weight
 
     def test_silent_removal_fails(self, tmp_path: Path, registry: CheckRegistry):
         """An interface that vanishes without prior deprecation is flagged."""

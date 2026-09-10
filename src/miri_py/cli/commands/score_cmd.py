@@ -20,17 +20,13 @@ from ...linter.checks.constants import (
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHODS,
     HEALTH_PROFILES,
-    SECTION_TIER_BRONZE,
-    SECTION_TIER_CRITICAL,
-    SECTION_TIER_GOLD,
-    SECTION_TIER_PERFECT,
-    SECTION_TIER_SILVER,
 )
 from ...linter.checks.context import WheelContext
 from ...linter.checks.findings import CheckOutcome
-from ...linter.checks.report import build_report
+from ...linter.checks.lint_report import LintReport, ReportArtifact
+from ...linter.checks.presentation import SectionTier
+from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
-from ...linter.checks.scoring import section_tier
 from ...linter.wheel_filename import WheelFilename
 from ..main import MIRIContext
 from ..output import (
@@ -58,15 +54,19 @@ _BAND_STYLES: Final[dict] = {
 }
 
 
-def _artifact_identity(wheel_path: Path) -> tuple:
-    """Resolve the artifact's name and version for the report.
+def _artifact_of(wheel_path: Path) -> ReportArtifact:
+    """What the wheel says it is.
+
+    Was `_artifact_identity`, returning only a name and a version — so
+    the report could say which package it had scored and nothing about
+    what that package is. The rest of the block is METADATA quoted back.
 
     Args:
         wheel_path: The wheel being scored.
 
     Returns:
-        (name, version), from METADATA when readable, else from the
-        filename's distribution and version segments.
+        The artifact block, with identity from METADATA when readable
+        and from the filename otherwise.
     """
     context = WheelContext(wheel_path)
     # Fall back to the filename only when the wheel does not declare its
@@ -76,13 +76,20 @@ def _artifact_identity(wheel_path: Path) -> tuple:
     filename = WheelFilename.of(wheel_path)
     fallback_name = filename.distribution if filename else wheel_path.stem
     fallback_version = filename.version if filename else "unknown"
-    return (
-        context.declared_name or fallback_name,
-        context.declared_version or fallback_version,
+    return ReportArtifact(
+        name=context.declared_name or fallback_name,
+        version=context.declared_version or fallback_version,
+        summary=context.declared_summary,
+        author=context.declared_author,
+        license=context.declared_license,
+        requires_python=context.declared_requires_python,
+        homepage=context.declared_homepage,
     )
 
 
-def _render_summary(console: Console, report: dict, registry: CheckRegistry) -> None:
+def _render_summary(
+    console: Console, report: LintReport, registry: CheckRegistry
+) -> None:
     """Render the two-score summary panel.
 
     Args:
@@ -90,60 +97,50 @@ def _render_summary(console: Console, report: dict, registry: CheckRegistry) -> 
         report: The lint-report-v1 document.
         registry: The vendored definitions (names for the MUST failures).
     """
-    conformance = report["scores"]["conformance_detail"]
-    health = report["scores"]["health_detail"]
-    band = conformance["band"]
+    conformance = report.scores.conformance_detail
+    health = report.scores.health_detail
+    band = conformance.band
     band_style = _BAND_STYLES.get(band, "bold")
-    verdict = "CONFORMING" if conformance["is_conforming"] else "NON-CONFORMING"
+    verdict = "CONFORMING" if conformance.is_conforming else "NON-CONFORMING"
     lines = [
-        f"Conformance: [bold]{conformance['score']}[/bold]/100 "
+        f"Conformance: [bold]{conformance.score}[/bold]/100 "
         f"([{band_style}]{band.upper()}[/{band_style}]) — {verdict}",
-        f"Health:      [bold]{health['score']}[/bold]/100 "
-        f"via {health['method']}/{health['profile']} "
-        f"({health['violation_count']} violation(s))",
+        f"Health:      [bold]{health.score}[/bold]/100 "
+        f"via {health.method}/{health.profile} "
+        f"({health.violation_count} violation(s))",
     ]
-    if conformance["must_failures"]:
+    if conformance.must_failures:
         lines.append("[red]MUST failures — non-conforming regardless of score:[/red]")
         lines.extend(
             f"  [red]•[/red] {check_id} — {registry.get(check_id).name}"
-            for check_id in conformance["must_failures"]
+            for check_id in conformance.must_failures
         )
-    if conformance["forfeited"]:
+    if conformance.forfeited:
         lines.append(
             f"[yellow]Forfeited (skipped):[/yellow] "
-            f"{len(conformance['forfeited'])} check(s)"
+            f"{len(conformance.forfeited)} check(s)"
         )
     console.print(
         Panel(
             "\n".join(lines),
-            title=f"MIRI Score — {report['artifact']['name']} "
-            f"{report['artifact']['version']}",
+            title=f"MIRI Score — {report.artifact.name} " f"{report.artifact.version}",
             border_style=band_style.split()[-1],
         )
     )
 
 
 _SECTION_BAR_WIDTH: Final[int] = 24
-
-# Five-tier section colors (UC Berkeley emergency palette): blue for a
-# perfect section, then green/yellow/orange/red down the band cutoffs.
-_SECTION_TIER_STYLES: Final[dict] = {
-    SECTION_TIER_PERFECT: "#6ab4fa",
-    SECTION_TIER_GOLD: "#01c761",
-    SECTION_TIER_SILVER: "#ffbd2d",
-    SECTION_TIER_BRONZE: "#ff911c",
-    SECTION_TIER_CRITICAL: "#ff4c40",
-}
+_FULL_BAR: Final[float] = 100.0
 
 
-def _render_sections(console: Console, report: dict) -> None:
+def _render_sections(console: Console, report: LintReport) -> None:
     """Render the per-section score bars.
 
     Args:
         console: The Rich console to print to.
         report: The lint-report-v1 document (its ``sections`` array).
     """
-    sections = report.get("sections", [])
+    sections = report.sections
     if not sections:
         return
     table = Table(
@@ -156,14 +153,13 @@ def _render_sections(console: Console, report: dict) -> None:
     table.add_column("Score", justify="right")
     table.add_column("")
     for section in sections:
-        possible = section["possible"]
-        percent = 100.0 if possible == 0 else 100.0 * section["earned"] / possible
-        style = _SECTION_TIER_STYLES[section_tier(percent)]
-        filled = round(_SECTION_BAR_WIDTH * percent / 100.0)
+        percent = section.percent
+        style = SectionTier.for_percent(percent).color
+        filled = round(_SECTION_BAR_WIDTH * percent / _FULL_BAR)
         bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
         table.add_row(
-            section["category"],
-            f"{section['earned']} / {section['possible']}",
+            section.category,
+            f"{section.earned} / {section.possible}",
             f"[{style}]{bar}[/{style}]",
         )
     console.print(table)
@@ -207,7 +203,7 @@ def _render_checks_table(
         table.add_row(
             definition.id,
             definition.name,
-            definition.level.value[0],
+            definition.level.initial,
             str(definition.weight),
             _STATUS_GLYPHS[outcome.status],
             detail,
@@ -215,19 +211,24 @@ def _render_checks_table(
     console.print(table)
 
 
-def _render_footer(console: Console, report: dict) -> None:
+def _render_footer(console: Console, report: LintReport) -> None:
     """Render the provenance footer.
 
     Args:
         console: The Rich console to print to.
         report: The lint-report-v1 document.
     """
-    checklist = report["checklist"]
+    checklist = report.checklist
+    # Labelled. This read "Checklist 0.2-draft @ cc5d0a4fece9 · miri-py
+    # 0.2.0", which puts the checklist's version beside the tool's with
+    # nothing saying which is which, and omits the one a reader is most
+    # likely to want: the MIRI Standard release being scored against.
     console.print(
-        f"[dim]Checklist {checklist['checklist_version']} @ "
-        f"{checklist['checks_commit_sha'][:12]} · "
-        f"{report['linter']['name']} {report['linter']['version']} · "
-        f"run {report['generated_at']}[/dim]"
+        f"[dim]MIRI Standard {checklist.standard_version} · "
+        f"checklist {checklist.checklist_version} @ "
+        f"{checklist.checks_commit_sha[:12]} · "
+        f"scored by {report.linter.name} {report.linter.version} · "
+        f"run {report.generated_at}[/dim]"
     )
 
 
@@ -361,13 +362,28 @@ def score(
         LinterCapabilities(execution=execute, network=network),
         previous_wheel_paths=list(previous_releases),
     )
-    name, version = _artifact_identity(wheel_path)
-    report = build_report(
-        outcomes, registry, name, version, profile=profile, method=method
+    artifact = _artifact_of(wheel_path)
+    report = build_lint_report(
+        outcomes,
+        registry,
+        artifact.name,
+        artifact.version,
+        profile=profile,
+        method=method,
+        artifact=artifact,
     )
 
     if selected is OutputFormat.PDF:
-        _write_pdf(ctx, miri_ctx, console, report, registry, output, name, version)
+        _write_pdf(
+            ctx,
+            miri_ctx,
+            console,
+            report,
+            registry,
+            output,
+            artifact.name,
+            artifact.version,
+        )
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
@@ -376,7 +392,7 @@ def score(
         _render_checks_table(console, registry, outcomes)
         _render_footer(console, report)
 
-    if not report["scores"]["is_conforming"]:
+    if not report.scores.is_conforming:
         ctx.exit(1)
 
 
@@ -424,7 +440,7 @@ def _write_pdf(
     ctx: click.Context,
     miri_ctx: MIRIContext,
     console: Console,
-    report: dict,
+    report: LintReport,
     registry: CheckRegistry,
     output: Path | None,
     name: str,
@@ -460,7 +476,7 @@ def _write_pdf(
 def _write_json(
     miri_ctx: MIRIContext,
     console: Console,
-    report: dict,
+    report: LintReport,
     output: Path | None,
 ) -> None:
     """Write the report as JSON, to a file or to stdout.
@@ -471,7 +487,7 @@ def _write_json(
         report: The score report.
         output: Where to write, when the caller named a path.
     """
-    document = json.dumps(report, indent=2)
+    document = json.dumps(report.as_document(), indent=2)
     if output is None:
         click.echo(document)
         return

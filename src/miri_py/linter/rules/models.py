@@ -6,6 +6,7 @@ including rules, categories, severity levels, and validation issues.
 
 from __future__ import annotations
 
+import contextlib
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,39 @@ def _every_category() -> list[RuleCategory]:
         All the categories.
     """
     return list(RuleCategory)
+
+
+class ValidatorCacheInfo(BaseModel):
+    """What the rule executor has loaded.
+
+    A dict literal with two keys, returned as `dict[str, Any]`.
+
+    Attributes:
+        cached_validators: How many validator instances are held.
+        validator_classes: Their dotted paths.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    cached_validators: int = Field(default=0)
+    validator_classes: list[str] = Field(default_factory=list)
+
+
+class ValidatorReference(BaseModel):
+    """Where a rule's validator class lives.
+
+    Attributes:
+        module_path: The module to import.
+        class_name: The class to take from it.
+        dotted: The two joined, as the rule definition wrote them —
+            which is what the executor caches by.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    module_path: str = Field(default="")
+    class_name: str = Field(default="")
+    dotted: str = Field(default="")
 
 
 class Rule(BaseModel):
@@ -125,6 +159,86 @@ class Rule(BaseModel):
         validate_assignment=True, extra="forbid", use_enum_values=True
     )
 
+    def validator_reference(self) -> ValidatorReference:
+        """Where this rule's validator is declared.
+
+        `validator_class` is a dotted path, and the executor read it
+        five times in one method — once to check the cache, once to
+        split, once to import, once to store, once to name in the error.
+
+        Returns:
+            The reference.
+
+        Raises:
+            ValueError: When the field is not a dotted path, which is
+                the case `rsplit(".", 1)` answered with a module path of
+                "" and an `ImportError` naming an empty module.
+        """
+        module_path, separator, class_name = self.validator_class.rpartition(".")
+        if not separator or not module_path or not class_name:
+            raise ValueError(
+                f"Rule {self.code} names a validator that is not a dotted "
+                f"path: {self.validator_class!r}"
+            )
+        return ValidatorReference(
+            module_path=module_path,
+            class_name=class_name,
+            dotted=self.validator_class,
+        )
+
+    def is_enabled_under(self, config: RuleConfig) -> bool:
+        """Whether this rule runs under a configuration.
+
+        The registry asked this in three steps, and the third read:
+
+            if rule.enabled or rule.code not in config.disabled_rules:
+
+        — where the first step had already `continue`d for every rule in
+        `disabled_rules`, so the right-hand side was always true and
+        `rule.enabled` was never consulted. A rule shipped disabled ran
+        anyway, as long as its category was on. The no-config path did
+        honour `enabled`, so the two paths disagreed about the same
+        rule.
+
+        Args:
+            config: The rule configuration.
+
+        Returns:
+            True when the rule is enabled, its category is on, and it is
+            not explicitly disabled.
+        """
+        if self.code in config.disabled_rules:
+            return False
+        if self.category not in config.enabled_categories:
+            return False
+        return self.enabled
+
+    def matches(
+        self,
+        categories: list[RuleCategory] | None = None,
+        severities: list[RuleSeverity] | None = None,
+        tags: list[str] | None = None,
+    ) -> bool:
+        """Whether this rule passes a set of filters.
+
+        The three tests were three separate list comprehensions in
+        `RuleRegistry.filter_rules`, each rebuilding the list.
+
+        Args:
+            categories: Categories to include; None for all.
+            severities: Severities to include; None for all.
+            tags: Tags to include; None for all. A rule matches when it
+                carries any of them.
+
+        Returns:
+            True when every supplied filter admits this rule.
+        """
+        if categories and self.category not in categories:
+            return False
+        if severities and self.severity not in severities:
+            return False
+        return not (tags and not any(tag in self.tags for tag in tags))
+
     def issue(
         self,
         message: str,
@@ -180,6 +294,84 @@ class Rule(BaseModel):
             context={} if context is None else context,
             auto_fixable=(self.auto_fixable if auto_fixable is None else auto_fixable),
         )
+
+
+class ReportedIssue(BaseModel):
+    """One finding a validator reported as a dict rather than a model.
+
+    Every validator this package ships returns `list[ValidationIssue]`.
+    A custom validator may return dicts instead — that is a documented
+    extension point, and therefore a boundary — so the dict is parsed
+    here once instead of being read back through nine `.get` calls with
+    a `rule.*` fallback spelled out at each one.
+
+    `Rule.issue` already falls back to the rule for every field, so a
+    value left unset here simply does not override it. That is why every
+    field is optional and why none of them repeats a default.
+
+    Attributes:
+        message: What to say, or None to use the rule's short message.
+        severity: How bad, or None for the rule's own severity.
+        description: The long form, or None for the rule's.
+        fix_suggestion: How to repair it, or None for the rule's.
+        auto_fixable: Whether a tool can repair it.
+        file_path: Where the finding is.
+        line_number: Which line.
+        column_number: Which column.
+        context: Values the message is formatted with.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    message: str | None = None
+    severity: RuleSeverity | None = None
+    description: str | None = None
+    fix_suggestion: str | None = None
+    auto_fixable: bool | None = None
+    file_path: Path | None = None
+    line_number: int | None = None
+    column_number: int | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+    def as_issue(self, rule: Rule) -> ValidationIssue:
+        """This report as a finding attributed to the rule that raised it.
+
+        Args:
+            rule: The rule whose validator reported it.
+
+        Returns:
+            The finding.
+        """
+        return rule.issue(
+            self.formatted_message(rule),
+            severity=self.severity,
+            description=self.description,
+            fix_suggestion=self.fix_suggestion,
+            auto_fixable=self.auto_fixable,
+            file_path=self.file_path,
+            line_number=self.line_number,
+            column_number=self.column_number,
+            context=self.context,
+        )
+
+    def formatted_message(self, rule: Rule) -> str:
+        """The message with its context substituted in.
+
+        Args:
+            rule: The rule, for its short message when none was reported.
+
+        Returns:
+            The message. A context that does not satisfy the template
+            leaves the original standing, which is what the surrounding
+            `suppress` did.
+        """
+        message = self.message if self.message is not None else rule.short_message
+        if not self.context:
+            return message
+
+        with contextlib.suppress(KeyError, ValueError, IndexError):
+            return message.format(**self.context)
+        return message
 
 
 class ValidationIssue(BaseModel):

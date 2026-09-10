@@ -10,7 +10,7 @@ import json
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from pydantic import JsonValue
 from rich.console import Console
@@ -84,7 +84,7 @@ class CodeQualityAnalyzer:
         include_miri: bool = True,
         parallel: bool = True,
         timeout: int = 300,
-    ) -> dict[str, Any]:
+    ) -> AnalysisReport:
         """Run comprehensive code quality analysis.
 
         Args:
@@ -95,7 +95,7 @@ class CodeQualityAnalyzer:
             timeout: Seconds each tool is given.
 
         Returns:
-            The report, as a document.
+            The report.
 
         Raises:
             ValueError: If none of the named tools is available.
@@ -132,7 +132,7 @@ class CodeQualityAnalyzer:
         report.summarise()
         report.timestamp = datetime.now(UTC).isoformat(timespec="seconds")
 
-        return report.to_wire()
+        return report
 
     def _run_one(self, tool: str, package_path: Path, timeout: int) -> ToolReport:
         """Run one tool, reporting a tool that fails as a tool error.

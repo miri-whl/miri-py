@@ -3,11 +3,19 @@ Type definitions for MIRI-py.
 
 This module contains TypedDict classes and other type definitions
 for structured data used throughout the application.
+
+The example types are models rather than `TypedDict(total=False)`. A
+total=False TypedDict types a dict without constraining it: every key is
+optional, so a read type-checks and raises `KeyError`, and a producer
+that omits a key is indistinguishable from one that sets it empty.
 """
+
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import TypedDict
 
 
@@ -58,44 +66,120 @@ class APIFunctionInfo(TypedDict, total=False):
     returns: str
 
 
-class ExamplePattern(TypedDict, total=False):
-    """Type definition for example pattern information."""
+class CodeSection(BaseModel):
+    """One runnable block inside an example.
 
-    id: str
-    name: str
-    description: str
-    examples: list["ExampleMetadata"]
-    complexity: str
-    category: str
-    tags: list[str]
-    estimated_time: str | None
-    prerequisites: list[str]
+    Attributes:
+        code: The block itself.
+        language: What it is written in.
+        title: What the block is called.
+        executable: Whether it is meant to be run.
+        line_start: Where it begins in its source, when known.
+        line_end: Where it ends, when known.
+    """
 
+    model_config = ConfigDict(frozen=True)
 
-class CodeSection(TypedDict, total=False):
-    """Type definition for code section information."""
-
-    code: str
-    language: str
-    title: str
-    executable: bool
-    line_start: int | None
-    line_end: int | None
+    code: str = ""
+    language: str = ""
+    title: str = ""
+    executable: bool = False
+    line_start: int | None = None
+    line_end: int | None = None
 
 
-class ExampleMetadata(TypedDict, total=False):
-    """Type definition for example metadata."""
+class ExampleMetadata(BaseModel):
+    """One example, as the extractors produce it.
 
-    title: str
-    description: str
-    code_sections: list[CodeSection]
-    complexity: str
-    tags: list[str]
-    use_case: str
-    source_file: str
-    validation_status: str
-    estimated_time: str | None
-    prerequisites: list[str]
+    A `TypedDict(total=False)`, which is a dict with an annotation: every
+    key optional, so `example["use_case"]` type-checked and raised
+    `KeyError` at runtime for any producer that had not set it, and
+    `example["validation_status"] = ...` rebound a key rather than
+    building a new record. Two of the three producers set nine of the
+    ten keys and the third set six.
+
+    Attributes:
+        title: What the example is called.
+        description: What it shows.
+        code_sections: Its runnable blocks.
+        complexity: How hard it is, as the assessor labelled it.
+        tags: Free-form labels.
+        use_case: What it is an example of.
+        source_file: Where it came from.
+        validation_status: Whether its code parses — "pending" until
+            syntax checking runs.
+        estimated_time: How long it takes to read, when estimated.
+        prerequisites: What a reader needs first.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = ""
+    description: str = ""
+    code_sections: list[CodeSection] = Field(default_factory=list)
+    complexity: str = ""
+    tags: list[str] = Field(default_factory=list)
+    use_case: str = ""
+    source_file: str = ""
+    validation_status: str = ""
+    estimated_time: str | None = None
+    prerequisites: list[str] = Field(default_factory=list)
+
+    def validated(self, status: str) -> ExampleMetadata:
+        """This example with its syntax verdict recorded.
+
+        Args:
+            status: The verdict.
+
+        Returns:
+            A new record; this one is unchanged.
+        """
+        return self.model_copy(update={"validation_status": status})
+
+    def as_pattern_record(self) -> dict[str, Any]:
+        """This example as the patterns builder receives it.
+
+        `extract_from_directory` returns a mixed list — pattern records
+        for source files, example metadata for documentation — and the
+        builder validates whatever it gets into its own slice.
+        Unifying those two shapes changes what lands in
+        `usage-patterns.json`, which is a decision rather than a
+        cleanup, so this reproduces the dict the model replaced:
+        `exclude_unset` emits exactly the keys each producer set, and
+        no more.
+
+        Returns:
+            The record.
+        """
+        return self.model_dump(mode="json", exclude_unset=True)
+
+
+class ExamplePattern(BaseModel):
+    """A group of examples that share a use case and a complexity.
+
+    Attributes:
+        id: The pattern's identifier.
+        name: What the group is called.
+        description: What it covers.
+        examples: The examples in it.
+        complexity: The complexity they share.
+        category: The use case they share.
+        tags: Every tag any member carries.
+        estimated_time: How long the group takes to read.
+        prerequisites: What a reader needs first.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = ""
+    name: str = ""
+    description: str = ""
+    examples: list[ExampleMetadata] = Field(default_factory=list)
+    complexity: str = ""
+    category: str = ""
+    tags: list[str] = Field(default_factory=list)
+    estimated_time: str | None = None
+    prerequisites: list[str] = Field(default_factory=list)
 
 
 class ManifestSchema(TypedDict, total=False):
@@ -109,10 +193,10 @@ class ManifestSchema(TypedDict, total=False):
     # below in this same module; these four fields pointed at
     # `dict[str, Any]` anyway, so the shapes were written twice and
     # linked nowhere.
-    quick_reference: "QuickReference"
-    api_index: dict[str, "APIItem"]
-    error_handling: "ErrorHandling"
-    configuration: "Configuration"
+    quick_reference: QuickReference
+    api_index: dict[str, APIItem]
+    error_handling: ErrorHandling
+    configuration: Configuration
 
 
 class QuickReference(TypedDict, total=False):
@@ -207,7 +291,13 @@ ErrorList = list[str]
 WarningList = list[str]
 SuggestionList = list[str]
 
-# Metadata types
+# Metadata types.
+#
+# `ConfigDict = dict[str, Any]` stood here, one name away from
+# pydantic's `ConfigDict`, which this codebase uses in some forty model
+# definitions — including two in this module now. Nothing imported the
+# alias; anything that had would have got a plain dict where it meant a
+# model config, or shadowed the real one on a star import.
 MetadataDict = dict[str, Any]
-ConfigDict = dict[str, Any]
+ConfigMapping = dict[str, Any]
 EnvironmentDict = dict[str, str]

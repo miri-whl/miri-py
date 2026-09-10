@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from miri_py.core.types import CodeSection, ExampleMetadata
 from miri_py.parsers.example_extractor import ExampleExtractor
 
 
@@ -495,10 +496,10 @@ def func(name: str) -> str:
             # Should find examples from docstrings
             if examples:
                 example = examples[0]
-                assert isinstance(example, dict)
-                assert "title" in example
-                assert "code_sections" in example
-                assert example["complexity"] in [
+                assert isinstance(example, ExampleMetadata)
+                assert example.title
+                assert example.code_sections
+                assert example.complexity in [
                     "beginner",
                     "intermediate",
                     "advanced",
@@ -547,7 +548,7 @@ except ValueError as e:
             python_examples = [
                 ex
                 for ex in examples
-                if any(cs["language"] == "python" for cs in ex["code_sections"])
+                if any(cs.language == "python" for cs in ex.code_sections)
             ]
             assert len(python_examples) >= 0  # May be 0 if parsing fails
 
@@ -694,39 +695,41 @@ result = mymodule.func()
             code_lines, title, source_file, line_number
         )
 
-        assert isinstance(example, dict)
-        assert example["title"] == title
-        assert len(example["code_sections"]) == 1
-        assert example["code_sections"][0]["code"] == "x = 1\ny = x + 1\nprint(y)"
-        assert "inline" in example["tags"]
-        assert "comment" in example["tags"]
+        assert isinstance(example, ExampleMetadata)
+        assert example.title == title
+        assert len(example.code_sections) == 1
+        assert example.code_sections[0].code == "x = 1\ny = x + 1\nprint(y)"
+        assert "inline" in example.tags
+        assert "comment" in example.tags
 
     def test_generate_usage_patterns(self):
         """Test generating usage patterns from examples."""
         # Create sample examples
         examples = [
-            {
-                "title": "Simple Example",
-                "description": "A simple example",
-                "code_sections": [
-                    {"code": "x = 1", "language": "python", "title": "Simple"}
+            ExampleMetadata(
+                title="Simple Example",
+                description="A simple example",
+                code_sections=[
+                    CodeSection(code="x = 1", language="python", title="Simple")
                 ],
-                "complexity": "simple",
-                "tags": ["basic"],
-                "use_case": "documentation",
-                "source_file": "test.py",
-            },
-            {
-                "title": "Complex Example",
-                "description": "A complex example",
-                "code_sections": [
-                    {"code": "class X: pass", "language": "python", "title": "Complex"}
+                complexity="simple",
+                tags=["basic"],
+                use_case="documentation",
+                source_file="test.py",
+            ),
+            ExampleMetadata(
+                title="Complex Example",
+                description="A complex example",
+                code_sections=[
+                    CodeSection(
+                        code="class X: pass", language="python", title="Complex"
+                    )
                 ],
-                "complexity": "complex",
-                "tags": ["advanced"],
-                "use_case": "documentation",
-                "source_file": "test.py",
-            },
+                complexity="complex",
+                tags=["advanced"],
+                use_case="documentation",
+                source_file="test.py",
+            ),
         ]
 
         patterns = self.extractor.generate_usage_patterns(examples)
@@ -735,10 +738,10 @@ result = mymodule.func()
         assert len(patterns) > 0
 
         for pattern in patterns:
-            assert "id" in pattern
-            assert "name" in pattern
-            assert "examples" in pattern
-            assert "complexity" in pattern
+            assert pattern.id
+            assert pattern.name
+            assert pattern.examples
+            assert pattern.complexity
 
     def test_estimate_time(self):
         """Test time estimation."""

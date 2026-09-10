@@ -22,6 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
 from ...linter.integrations import ToolOutcome, ToolStatus
 
+# What a failed tool reports when it gave no reason.
+UNKNOWN_ERROR: Final[str] = "Unknown error"
+
 # Grade boundaries, in percent.
 GRADE_A_FLOOR: Final[float] = 90.0
 GRADE_B_FLOOR: Final[float] = 80.0
@@ -98,6 +101,23 @@ class ToolReport(BaseModel):
         """
         return self.completed() and self.score is not None
 
+    def detail(self) -> str:
+        """One line about what this tool found.
+
+        The CSV and the Rich table both asked for this by probing the
+        published document for `violation_count`, then `error_count`,
+        then `total_issues` — three string keys, tried in order, against
+        a document whose subclasses each declare exactly one of them.
+        Each subclass answers for itself now.
+
+        Returns:
+            The detail text, or the failure reason when the tool did not
+            run, or an empty string when it has nothing to add.
+        """
+        if self.status is ToolStatus.ERROR:
+            return self.error or UNKNOWN_ERROR
+        return ""
+
 
 class SubprocessToolReport(ToolReport):
     """A report from a tool run as a subprocess.
@@ -124,6 +144,14 @@ class PylintReport(SubprocessToolReport):
     messages: list[JsonValue] = Field(default_factory=list)
     message_count: int = Field(default=0, ge=0)
 
+    def detail(self) -> str:
+        """How many messages pylint raised.
+
+        Returns:
+            The count, or the base answer when the run failed.
+        """
+        return super().detail() or f"{self.message_count} messages"
+
 
 class MypyReport(SubprocessToolReport):
     """What mypy found.
@@ -136,6 +164,14 @@ class MypyReport(SubprocessToolReport):
     error_count: int = Field(default=0, ge=0)
     output: str = Field(default="")
 
+    def detail(self) -> str:
+        """How many errors mypy reported.
+
+        Returns:
+            The count, or the base answer when the run failed.
+        """
+        return super().detail() or f"{self.error_count} errors"
+
 
 class RuffReport(SubprocessToolReport):
     """What ruff found.
@@ -147,6 +183,14 @@ class RuffReport(SubprocessToolReport):
 
     violation_count: int = Field(default=0, ge=0)
     violations: list[JsonValue] = Field(default_factory=list)
+
+    def detail(self) -> str:
+        """How many violations ruff reported.
+
+        Returns:
+            The count, or the base answer when the run failed.
+        """
+        return super().detail() or f"{self.violation_count} violations"
 
 
 class BanditReport(SubprocessToolReport):
@@ -164,6 +208,14 @@ class BanditReport(SubprocessToolReport):
     medium_severity: int = Field(default=0, ge=0)
     results: list[JsonValue] = Field(default_factory=list)
 
+    def detail(self) -> str:
+        """How many findings bandit reported.
+
+        Returns:
+            The count, or the base answer when the run failed.
+        """
+        return super().detail() or f"{self.total_issues} issues"
+
 
 class RadonReport(SubprocessToolReport):
     """What radon measured.
@@ -177,6 +229,14 @@ class RadonReport(SubprocessToolReport):
     average_complexity: float = Field(default=0.0, ge=0.0)
     function_count: int = Field(default=0, ge=0)
     complexity_data: JsonValue = Field(default=None)
+
+    def detail(self) -> str:
+        """The average complexity radon measured.
+
+        Returns:
+            The figure, or the base answer when the run failed.
+        """
+        return super().detail() or f"{self.average_complexity:.1f} avg complexity"
 
 
 class MiriReport(ToolReport):

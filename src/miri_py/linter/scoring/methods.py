@@ -6,6 +6,7 @@ from violation data, with configurable parameters.
 """
 
 import math
+from typing import Final
 
 from .base import (
     FREQUENCY_ONE_TIME,
@@ -13,7 +14,6 @@ from .base import (
     ScoringMethod,
     ScoringMethodInfo,
     ViolationCount,
-    ViolationSeverity,
 )
 from .settings import (
     ExponentialDecaySettings,
@@ -21,6 +21,12 @@ from .settings import (
     TieredPenaltySettings,
     WeightedLinearSettings,
 )
+
+# How a severity is scaled before it is counted. The exponential method
+# squares it; the risk-weighted one cubes it. Both were bare literals
+# beside five hand-written terms.
+SQUARED: Final[int] = 2
+CUBED: Final[int] = 3
 
 # How metadata names the recurrence of a violation.
 FREQUENCY_TYPE_KEY: str = "frequency_type"
@@ -36,17 +42,17 @@ class WeightedLinearDeduction(ScoringMethod):
     """
 
     def settings(self) -> WeightedLinearSettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
 
         Raises:
-            ValidationError: When a weight is missing or negative. It
-                subclasses ValueError, which is what the hand-rolled
-                check raised.
+            ValueError: When the config was built for another method.
+                The settings themselves are validated where they are
+                built, which is where a bad weight should be rejected.
         """
-        return WeightedLinearSettings.model_validate(self.config.parameters)
+        return self.settings_as(WeightedLinearSettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters.
@@ -104,12 +110,15 @@ class ExponentialDecaySystem(ScoringMethod):
     """
 
     def settings(self) -> ExponentialDecaySettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return ExponentialDecaySettings.model_validate(self.config.parameters)
+        return self.settings_as(ExponentialDecaySettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters."""
@@ -124,14 +133,9 @@ class ExponentialDecaySystem(ScoringMethod):
         """Calculate score using exponential decay."""
         k = self.settings().sensitivity_factor
 
-        # Calculate weighted sum using squared severity levels
-        weighted_sum = (
-            violations.low * (ViolationSeverity.LOW**2)
-            + violations.minor * (ViolationSeverity.MINOR**2)
-            + violations.medium * (ViolationSeverity.MEDIUM**2)
-            + violations.high * (ViolationSeverity.HIGH**2)
-            + violations.critical * (ViolationSeverity.CRITICAL**2)
-        )
+        # Severity squared, which is what the five hand-written terms
+        # this replaces computed.
+        weighted_sum = violations.weighted_by(lambda severity: severity**SQUARED)
 
         # Apply exponential decay
         decay_factor = math.exp(-k * weighted_sum)
@@ -179,12 +183,15 @@ class TieredPenaltySystem(ScoringMethod):
     """
 
     def settings(self) -> TieredPenaltySettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return TieredPenaltySettings.model_validate(self.config.parameters)
+        return self.settings_as(TieredPenaltySettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters.
@@ -251,11 +258,7 @@ class TieredPenaltySystem(ScoringMethod):
                 "Difficult to predict behavior",
                 "Requires extensive testing",
             ),
-            configuration={
-                "base_weights": self.config.parameters["base_weights"],
-                "escalation_factors": self.config.parameters["escalation_factors"],
-                "caps": self.config.parameters["caps"],
-            },
+            configuration=self.settings(),
         )
 
 
@@ -271,12 +274,15 @@ class RiskWeightedComposite(ScoringMethod):
     """
 
     def settings(self) -> RiskWeightedSettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return RiskWeightedSettings.model_validate(self.config.parameters)
+        return self.settings_as(RiskWeightedSettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters."""
@@ -296,12 +302,10 @@ class RiskWeightedComposite(ScoringMethod):
 
         frequency_weight = settings.frequency_weights.for_frequency(frequency_type)
 
-        # Calculate risk score using cubed severity levels
-        risk_score = 0.0
-        for severity, count in violations.by_severity().items():
-            if count > 0:
-                severity_cubed = severity.value**3
-                risk_score += severity_cubed * count * frequency_weight
+        # Severity cubed, then scaled by how often the violations recur.
+        risk_score = frequency_weight * violations.weighted_by(
+            lambda severity: severity**CUBED
+        )
 
         # Apply logistic function to map risk to health score
         health_score = base_score / (1 + risk_score / threshold)
@@ -333,8 +337,5 @@ class RiskWeightedComposite(ScoringMethod):
                 "Threshold parameter needs calibration",
                 "May be overkill for simple use cases",
             ),
-            configuration={
-                "risk_threshold": self.config.parameters["risk_threshold"],
-                "frequency_weights": self.config.parameters["frequency_weights"],
-            },
+            configuration=self.settings(),
         )

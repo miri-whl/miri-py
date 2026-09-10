@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.linter.checks.findings import SkipReason
 from tests.unit.linter.checks.test_identity_security import (
     LIFECYCLE_MEMBER,
     VALID_LIFECYCLE,
@@ -92,13 +93,25 @@ class TestCoherentDeprecations:
         for check_id in E_STATIC_CHECKS:
             assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
 
-    def test_vacuous_pass_without_deprecations(
+    def test_no_deprecations_is_not_applicable_rather_than_a_pass(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """No markers and no inventory is coherent by definition."""
+        """A check that examined nothing must not report a pass.
+
+        The standard marks these four conditional, and the checklist
+        awards a not-applicable skip full weight — so this changes what
+        the report says, not what it scores. It used to report `pass`,
+        which is why every wheel with no deprecations collected the same
+        13 points in this section and read as though its markers had
+        been inspected.
+        """
         outcomes = outcome_map(lifecycle_wheel(tmp_path), registry)
         for check_id in ["MIRI-PY-028", "MIRI-PY-029", "MIRI-PY-031", "MIRI-PY-032"]:
-            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+            outcome = outcomes[check_id]
+            assert outcome.status is OutcomeStatus.SKIPPED, check_id
+            assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE, check_id
+            # Full weight either way: the score does not move.
+            assert outcome.counts_full_weight, check_id
 
 
 @pytest.mark.unit

@@ -1,0 +1,104 @@
+"""The version is declared once, and everything that reports it agrees."""
+
+import tomllib
+from pathlib import Path
+
+import pytest
+
+import miri_py
+from miri_py._version import package_version
+from miri_py.core.version_manager import VersionManager
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def pyproject_version() -> str:
+    """The version `pyproject.toml` declares, read independently."""
+    with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+        return tomllib.load(handle)["project"]["version"]
+
+
+@pytest.mark.unit
+class TestOneDeclaration:
+    """Every reporter resolves to the same number."""
+
+    def test_the_resolved_version_is_what_pyproject_declares(self):
+        """The one lookup traces back to the one declaration."""
+        assert package_version() == pyproject_version()
+
+    def test_every_reporter_agrees(self):
+        """Three copies of the same `importlib.metadata` lookup stood in
+        `__init__`, `VersionManager.get_version` and the lint report's
+        `_linter_version`, each with its own fallback — so an
+        uninstalled checkout stamped "unknown" into a report while
+        `__version__` answered a real number."""
+        from miri_py.linter.checks.report import _linter_version
+
+        reported = {
+            miri_py.__version__,
+            package_version(),
+            VersionManager.get_version(),
+            VersionManager.get_miri_version(),
+            _linter_version(),
+        }
+        assert len(reported) == 1, f"reporters disagree: {sorted(reported)}"
+
+
+@pytest.mark.unit
+class TestOnlyOnePlace:
+    """The number is written down exactly once."""
+
+    def test_the_repository_carries_no_second_literal(self):
+        """`VERSION` held a second copy that nothing kept in step with
+        the declaration, so a half-landed bump reported two different
+        versions depending on whether the package was installed."""
+        assert not (PROJECT_ROOT / "VERSION").exists(), (
+            "VERSION is a second copy of the number; pyproject.toml is "
+            "the one the build backend reads"
+        )
+
+    def test_no_module_reports_the_current_version_from_a_literal(self):
+        """A version literal that means "what we are now" is a copy that
+        cannot be bumped.
+
+        Historical records are exempt and deliberately so: a changelog
+        entry and a deprecation record state what was true of a past
+        release, and bumping to 0.5.0 must not rewrite "deprecated since
+        0.2.0". `upgrade_cmd` carries a stale `--target-version` default
+        on a command that answers NOT_IMPLEMENTED; it is recorded rather
+        than tracked, because the flag names the standard's version, not
+        this package's.
+        """
+        historical = {
+            "src/miri_py/cli/deprecations.py",
+            "src/miri_py/cli/commands/changelog_cmd.py",
+            "src/miri_py/cli/commands/upgrade_cmd.py",
+        }
+        declared = pyproject_version()
+        offenders = [
+            name
+            for path in (PROJECT_ROOT / "src").rglob("*.py")
+            if (name := path.relative_to(PROJECT_ROOT).as_posix()) not in historical
+            and f'"{declared}"' in path.read_text(encoding="utf-8")
+        ]
+        assert offenders == [], f"version literal in: {offenders}"
+
+    def test_only_one_module_looks_the_version_up(self):
+        """Three modules each ran their own `importlib.metadata` lookup
+        with their own fallback, one answering the literal "unknown"."""
+        source = (PROJECT_ROOT / "src").rglob("*.py")
+        lookups = [
+            path.relative_to(PROJECT_ROOT).as_posix()
+            for path in source
+            if 'version("miri-py")' in path.read_text(encoding="utf-8")
+            or "version(DISTRIBUTION_NAME)" in path.read_text(encoding="utf-8")
+        ]
+        assert lookups == ["src/miri_py/_version.py"], lookups
+
+    def test_the_consistency_check_passes_on_this_repo(self):
+        """`validate_version_consistency` existed with no callers. This
+        is the caller: a release that bumps one location and not another
+        fails here rather than shipping two versions."""
+        report = VersionManager.validate_version_consistency()
+        assert report.is_consistent, "\n".join(report.inconsistencies)
+        assert report.canonical_version == pyproject_version()

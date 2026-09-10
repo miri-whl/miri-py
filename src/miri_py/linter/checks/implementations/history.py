@@ -60,7 +60,11 @@ def check_no_silent_removals(
         return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
     removed = sorted(previous_surface - current_surface)
     if not removed:
-        return CheckOutcome.passed(definition)
+        # Conditional: the release removed nothing, so there is no
+        # removal to have announced. Reported as not applicable rather
+        # than as a pass, which read as "removals were checked and were
+        # announced" about a release with no removals.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     announced = [
         str(entry.get(FIELD_DEPRECATED, ""))
         for entry in _migration_deprecations(previous)
@@ -109,7 +113,8 @@ def check_grace_period(
         return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
     removed = sorted(previous_surface - current_surface)
     if not removed:
-        return CheckOutcome.passed(definition)
+        # Conditional: nothing was removed, so no grace period applies.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     windows = [
         [
             str(entry.get(FIELD_DEPRECATED, ""))

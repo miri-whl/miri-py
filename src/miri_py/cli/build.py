@@ -5,9 +5,9 @@ MIRI Build Command
 Creates MIRI-enhanced wheel packages with integrated metadata and validation.
 """
 
-import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Final
 
@@ -23,7 +23,6 @@ from miri_py.core.generator import MetadataGenerator, PlannedDocument
 from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
-from ..linter.wheel_filename import WheelFilename
 from ..linter.wheel_path import names_a_wheel
 from .main import MIRIContext
 from .output import (
@@ -36,11 +35,21 @@ from .output import (
 )
 
 # The PEP 427 build tag a MIRI-enhanced wheel carries.
-MIRI_BUILD_TAG: Final[str] = "miri"
+# `--miri-suffix` copied each wheel to `pkg-1.0-miri-py3-none-any.whl`.
+# PEP 427 requires a build tag to begin with a digit, so that filename is
+# invalid — a packaging conformance tool must not be able to emit one.
+# Miri-ness is detectable from the wheel's own metadata, which is the
+# standard's mechanism and needs no filename convention.
 
 # How many validation errors the failure table lists before it
 # summarises the rest.
 MAX_REPORTED_ERRORS: Final[int] = 5
+
+# Slack on the "was this file written by this run" comparison. Some
+# filesystems record modification times to the second, so a wheel
+# written in the same second the build started can carry a stamp just
+# below it.
+MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
 
 
 class BuildPlan(BaseModel):
@@ -60,7 +69,6 @@ class BuildPlan(BaseModel):
     metadata_documents: list[PlannedDocument] = Field(default_factory=list)
     build_command: list[str] = Field(default_factory=list)
     enhance_dist_info: bool = Field(default=True)
-    miri_suffix: bool = Field(default=False)
     existing_artifacts: list[str] = Field(default_factory=list)
 
     def steps(self) -> list[str]:
@@ -80,8 +88,6 @@ class BuildPlan(BaseModel):
         lines.append(f"run: {' '.join(self.build_command)}")
         if self.enhance_dist_info:
             lines.append("inject AGENT_EXAMPLES.json into the new wheel's dist-info")
-        if self.miri_suffix:
-            lines.append("copy each new wheel to a '-miri-' suffixed name")
         return lines
 
 
@@ -205,22 +211,38 @@ def _run_build_command(
     progress.update(task, description="✅ Package built")
 
 
-def _wheels_this_run_built(plan: "BuildPlan", output_dir: Path) -> list[Path]:
+def _wheels_this_run_built(
+    plan: "BuildPlan", output_dir: Path, started_at: float
+) -> list[Path]:
     """The wheels this invocation produced, and only those.
 
-    Globbing the output directory would return artifacts from earlier
-    builds that this invocation was never asked to touch.
+    A wheel counted as this run's only when its path had not been there
+    before — but a rebuild of an unchanged version writes the same
+    filename, so from the second build onward every wheel looked
+    pre-existing. The list came back empty, `_enhance_dist_info` looped
+    over nothing, reported "Dist-info enhanced", and shipped a wheel
+    with no `AGENT_EXAMPLES.json` in it: MIRI-PY-016 is a MUST, so the
+    artifact scored NON-CONFORMING while the build said it succeeded.
+
+    An overwritten wheel is one this invocation produced. Modification
+    time says so; the path check stays for a filesystem whose timestamps
+    are too coarse to separate the two.
 
     Args:
         plan: Carries what was already present before the build.
         output_dir: Where artifacts land.
+        started_at: When the build command started, as a monotonic-safe
+            wall clock reading.
 
     Returns:
-        The new wheels.
+        The wheels this run wrote.
     """
     already_there = set(plan.existing_artifacts)
     return [
-        wheel for wheel in output_dir.glob("*.whl") if str(wheel) not in already_there
+        wheel
+        for wheel in output_dir.glob("*.whl")
+        if str(wheel) not in already_there
+        or wheel.stat().st_mtime >= started_at - MTIME_GRANULARITY_SECONDS
     ]
 
 
@@ -252,49 +274,10 @@ def _enhance_dist_info(
             console.print(f"[yellow]Enhancement warning: {error}[/yellow]")
 
 
-def _add_miri_suffix(
-    wheels: list[Path],
-    output_dir: Path,
-    progress: Progress,
-    console: Console,
-    verbose: bool,
-) -> list[Path]:
-    """Copy each wheel to a name carrying the MIRI build tag.
-
-    Copied rather than moved, so the original artifact survives.
-
-    Args:
-        wheels: The wheels this run built.
-        output_dir: Where the copies go.
-        progress: The progress display.
-        console: Where to narrate.
-        verbose: Whether to narrate each rename.
-
-    Returns:
-        The tagged copies.
-    """
-    task = progress.add_task("🏷️ Adding MIRI suffix...", total=None)
-    tagged: list[Path] = []
-
-    for wheel in wheels:
-        filename = WheelFilename.of(wheel)
-        if filename is None or MIRI_BUILD_TAG in filename.build:
-            continue
-        renamed = output_dir / filename.with_build_tag(MIRI_BUILD_TAG).rendered()
-        shutil.copy2(wheel, renamed)
-        tagged.append(renamed)
-        if verbose:
-            console.print(f"   🔄 {wheel.name} → {renamed.name}")
-
-    progress.update(task, description="✅ MIRI wheels created")
-    return tagged
-
-
 def _report_build_configuration(
     console: Console,
     project_path: Path,
     output_dir: Path,
-    miri_suffix: bool,
     generate_metadata: bool,
     validate_first: bool,
     wheel_only: bool,
@@ -305,7 +288,6 @@ def _report_build_configuration(
         console: Where to print.
         project_path: The project root.
         output_dir: Where artifacts will land.
-        miri_suffix: Whether tagged copies will be made.
         generate_metadata: Whether metadata will be regenerated.
         validate_first: Whether validation gates the build.
         wheel_only: Whether a source distribution is skipped.
@@ -315,7 +297,6 @@ def _report_build_configuration(
             f"[bold]MIRI Enhanced Build[/bold]\n\n"
             f"📁 Project: {project_path}\n"
             f"📦 Output: {output_dir}\n"
-            f"🏷️  MIRI Suffix: {'Yes' if miri_suffix else 'No'}\n"
             f"✅ Generate Metadata: {'Yes' if generate_metadata else 'No'}\n"
             f"🔍 Validate First: {'Yes' if validate_first else 'No'}\n"
             f"🚀 Build Type: "
@@ -330,7 +311,6 @@ def _report_build_result(
     console: Console,
     plan: BuildPlan,
     built_wheels: list[Path],
-    miri_wheels: list[Path],
     output_dir: Path,
 ) -> None:
     """Print what the build produced, for a person.
@@ -339,7 +319,6 @@ def _report_build_result(
         console: Where to print.
         plan: What the build set out to do.
         built_wheels: The wheels this run produced.
-        miri_wheels: The MIRI-tagged copies, if any.
         output_dir: Where they landed.
     """
     result_table = Table(title="🎉 Build Results", show_header=True)
@@ -397,16 +376,6 @@ def _report_build_result(
     show_default="project/dist",
 )
 @click.option(
-    "--miri-suffix",
-    is_flag=True,
-    default=False,
-    help="Add '-miri' to the wheel filename. WARNING: produces a "
-    "PEP 427-invalid build tag (must start with a digit); Miri-ness is "
-    "detectable from the wheel's own metadata, which is the standard's "
-    "mechanism. Off by default.",
-    show_default=True,
-)
-@click.option(
     "--validate-first",
     is_flag=True,
     default=False,
@@ -441,7 +410,6 @@ def build(
     ctx: click.Context,
     project_path: Path,
     output_dir: Path | None,
-    miri_suffix: bool,
     validate_first: bool,
     generate_metadata: bool,
     wheel_only: bool,
@@ -463,7 +431,6 @@ def build(
 
         `miri build`                    Build current project with MIRI metadata
         `miri build --validate-first`   Validate compliance before building
-        `miri build --no-miri-suffix`   Build without -miri suffix
         `miri build --output-dir ./pkg` Custom output directory
     """
     try:
@@ -480,7 +447,6 @@ def build(
         plan = _plan_build(
             project_path=project_path,
             output_dir=output_dir,
-            miri_suffix=miri_suffix,
             validate_first=validate_first,
             generate_metadata=generate_metadata,
             wheel_only=wheel_only,
@@ -503,7 +469,6 @@ def build(
                 console,
                 project_path,
                 output_dir,
-                miri_suffix,
                 generate_metadata,
                 validate_first,
                 wheel_only,
@@ -521,18 +486,13 @@ def build(
             if plan.generate_metadata:
                 _generate_metadata(project_path, progress, console, verbose)
 
+            started_at = time.time()
             _run_build_command(
                 plan, project_path, output_dir, progress, console, machine
             )
 
-            built_wheels = _wheels_this_run_built(plan, output_dir)
+            built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
             _enhance_dist_info(built_wheels, progress, console, verbose)
-
-            miri_wheels = (
-                _add_miri_suffix(built_wheels, output_dir, progress, console, verbose)
-                if plan.miri_suffix and built_wheels
-                else []
-            )
 
             progress.stop()
 
@@ -542,15 +502,13 @@ def build(
                 BuildPayload(
                     dry_run=False,
                     plan=plan,
-                    artifacts=sorted(
-                        str(path) for path in [*built_wheels, *miri_wheels]
-                    ),
+                    artifacts=sorted(str(path) for path in built_wheels),
                 )
             )
             return
 
         if not quiet:
-            _report_build_result(console, plan, built_wheels, miri_wheels, output_dir)
+            _report_build_result(console, plan, built_wheels, output_dir)
 
         # Return success
         sys.exit(0)
@@ -573,7 +531,6 @@ build_command = build
 def _plan_build(
     project_path: Path,
     output_dir: Path,
-    miri_suffix: bool,
     validate_first: bool,
     generate_metadata: bool,
     wheel_only: bool,
@@ -583,7 +540,6 @@ def _plan_build(
     Args:
         project_path: The project to build.
         output_dir: Where artifacts land.
-        miri_suffix: Whether to also emit `-miri-` named copies.
         validate_first: Whether to validate before building.
         generate_metadata: Whether to regenerate metadata first.
         wheel_only: Whether to skip the sdist.
@@ -618,7 +574,6 @@ def _plan_build(
         generate_metadata=generate_metadata,
         metadata_documents=documents,
         build_command=command,
-        miri_suffix=miri_suffix,
         existing_artifacts=sorted(str(path) for path in output_dir.glob("*.whl"))
         if output_dir.is_dir()
         else [],

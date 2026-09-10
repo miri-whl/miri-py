@@ -6,20 +6,31 @@ and allows for custom method registration.
 """
 
 from collections.abc import Callable
-from enum import StrEnum
 from typing import Final
 
-from pydantic import JsonValue
-
 from ...constants.mappings import Descriptions
-from .base import ScoringConfig, ScoringMethod
+from .base import (
+    NoSettings,
+    ScoringConfig,
+    ScoringMethod,
+    ScoringMethodName,
+    ScoringPreset,
+)
 from .methods import (
     ExponentialDecaySystem,
     RiskWeightedComposite,
     TieredPenaltySystem,
     WeightedLinearDeduction,
 )
-from .settings import FrequencyWeights, SeverityWeights
+from .settings import (
+    ExponentialDecaySettings,
+    FrequencyWeights,
+    RiskWeightedSettings,
+    SettingValue,
+    SeverityWeights,
+    TieredPenaltySettings,
+    WeightedLinearSettings,
+)
 
 # The shipped defaults, as models rather than string-keyed dicts.
 # `SeverityWeights` and `FrequencyWeights` already declare exactly these
@@ -63,20 +74,6 @@ DEFAULT_FREQUENCY_WEIGHTS: Final[FrequencyWeights] = FrequencyWeights(
 )
 
 
-class ScoringMethodName(StrEnum):
-    """The scoring methods this factory ships.
-
-    Each name was written three times — once in `_methods`, once in the
-    `_get_default_config` chain, and once inside the config builder it
-    dispatches to.
-    """
-
-    WEIGHTED_LINEAR = "weighted_linear"
-    EXPONENTIAL_DECAY = "exponential_decay"
-    TIERED_PENALTY = "tiered_penalty"
-    RISK_WEIGHTED = "risk_weighted"
-
-
 class ScoringFactory:
     """Factory for creating and managing scoring methods."""
 
@@ -103,31 +100,38 @@ class ScoringFactory:
 
     @classmethod
     def get_available_methods(cls) -> Descriptions:
-        """Get list of available scoring methods.
+        """Every registered method, by the name it calls itself.
+
+        The temporary config this built carried no settings at all, and
+        every shipped method needs some — so `get_method_info()` raised
+        for all four, the bare `except Exception` swallowed it, and the
+        answer was always the title-cased registry key. "Weighted
+        Linear" where the method calls itself "Weighted Linear
+        Deduction", and so for the other three: the `try` block could
+        never succeed. Asking for a method's default configuration is
+        what makes the question answerable.
 
         Returns:
-            Dictionary mapping method names to descriptions
+            Registry key to the method's own name, falling back to the
+            title-cased key for a registered method that cannot be
+            configured from its defaults.
         """
-        descriptions = {}
+        descriptions: dict[str, str] = {}
         for name, method_class in cls._methods.items():
-            # Create temporary instance to get description
             try:
-                temp_config = ScoringConfig(
-                    method_name=name,
-                    description="Temporary config for description",
-                    parameters={},
-                )
-                temp_instance = method_class(temp_config)
-                info = temp_instance.get_method_info()
-                descriptions[name] = info.name
-            except Exception:
+                method = method_class(cls._get_default_config(name))
+                descriptions[name] = method.get_method_info().name
+            except (ValueError, TypeError):
                 descriptions[name] = name.replace("_", " ").title()
 
         return descriptions
 
     @classmethod
     def create_method(
-        cls, method_name: str, config: ScoringConfig | None = None, **kwargs: JsonValue
+        cls,
+        method_name: str,
+        config: ScoringConfig | None = None,
+        **kwargs: SettingValue,
     ) -> ScoringMethod:
         """Create a scoring method instance.
 
@@ -157,6 +161,25 @@ class ScoringFactory:
         return method_class(config)
 
     @classmethod
+    def is_preset(cls, name: str) -> bool:
+        """Whether a name selects one of the shipped presets.
+
+        `report.py` answered this with a literal list of three of the
+        nine, so selecting any of the other six — nist_compliance,
+        safety_critical and the rest — fell through to `create_method`,
+        raised `ValueError` for a name that is not a method, and was
+        caught by a fallback that silently scored the package as
+        balanced instead.
+
+        Args:
+            name: The name a caller selected.
+
+        Returns:
+            True when a preset carries that name.
+        """
+        return name in cls._preset_configs
+
+    @classmethod
     def create_preset(cls, preset_name: str) -> ScoringMethod:
         """Create a scoring method using a predefined preset.
 
@@ -178,7 +201,7 @@ class ScoringFactory:
 
     @classmethod
     def _get_default_config(
-        cls, method_name: str, **kwargs: JsonValue
+        cls, method_name: str, **kwargs: SettingValue
     ) -> ScoringConfig:
         """Get default configuration for a method.
 
@@ -199,123 +222,166 @@ class ScoringFactory:
         builder = builders.get(method_name)
         if builder is None:
             # A method this factory does not ship gets a config carrying
-            # whatever it was handed.
+            # no settings. It used to carry `parameters=kwargs` — raw
+            # keyword arguments, unvalidated — and the shipped methods
+            # then read that dict with a bare `[]`, so a custom config
+            # for a shipped method name failed with `KeyError` deep
+            # inside the score calculation instead of at construction.
+            # A method that needs settings declares them.
             return ScoringConfig(
                 method_name=method_name,
                 description=f"Custom {method_name} scoring method",
-                parameters=kwargs,
+                parameters=NoSettings(),
             )
 
         return builder(**kwargs)
 
     @classmethod
-    def _get_weighted_linear_config(cls, **kwargs: JsonValue) -> ScoringConfig:
-        """Get default weighted linear deduction configuration."""
+    def _get_weighted_linear_config(cls, **kwargs: SettingValue) -> ScoringConfig:
+        """Get default weighted linear deduction configuration.
+
+        The four builders each dumped a typed default to a dict so that
+        `methods.py` could read it back by string key. The settings model
+        is the thing; it goes in as itself.
+
+        Args:
+            **kwargs: Override settings, as a caller supplies them.
+
+        Returns:
+            The configuration.
+
+        Raises:
+            ValidationError: When an override is not a valid setting. It
+                subclasses ValueError.
+        """
         return ScoringConfig(
             method_name=ScoringMethodName.WEIGHTED_LINEAR,
             description="Weighted Linear Deduction (Industry Standard)",
-            parameters={
-                "weights": kwargs.get("weights", DEFAULT_LINEAR_WEIGHTS.model_dump())
-            },
+            parameters=WeightedLinearSettings.model_validate(
+                {"weights": kwargs.get("weights", DEFAULT_LINEAR_WEIGHTS)}
+            ),
         )
 
     @classmethod
-    def _get_exponential_decay_config(cls, **kwargs: JsonValue) -> ScoringConfig:
-        """Get default exponential decay configuration."""
-        sensitivity_factor = kwargs.get(
-            "sensitivity_factor", DEFAULT_SENSITIVITY_FACTOR
-        )
+    def _get_exponential_decay_config(cls, **kwargs: SettingValue) -> ScoringConfig:
+        """Get default exponential decay configuration.
 
+        Args:
+            **kwargs: Override settings.
+
+        Returns:
+            The configuration.
+
+        Raises:
+            ValidationError: When an override is not a valid setting.
+        """
         return ScoringConfig(
             method_name=ScoringMethodName.EXPONENTIAL_DECAY,
             description="Exponential Decay System",
-            parameters={"sensitivity_factor": sensitivity_factor},
+            parameters=ExponentialDecaySettings.model_validate(
+                {
+                    "sensitivity_factor": kwargs.get(
+                        "sensitivity_factor", DEFAULT_SENSITIVITY_FACTOR
+                    )
+                }
+            ),
         )
 
     @classmethod
-    def _get_tiered_penalty_config(cls, **kwargs: JsonValue) -> ScoringConfig:
-        """Get default tiered penalty configuration."""
+    def _get_tiered_penalty_config(cls, **kwargs: SettingValue) -> ScoringConfig:
+        """Get default tiered penalty configuration.
+
+        Args:
+            **kwargs: Override settings.
+
+        Returns:
+            The configuration.
+
+        Raises:
+            ValidationError: When an override is not a valid setting.
+        """
         return ScoringConfig(
             method_name=ScoringMethodName.TIERED_PENALTY,
             description="Tiered Penalty System with Caps",
-            parameters={
-                "base_weights": kwargs.get(
-                    "base_weights", DEFAULT_BASE_WEIGHTS.model_dump()
-                ),
-                "escalation_factors": kwargs.get(
-                    "escalation_factors", DEFAULT_ESCALATION_FACTORS.model_dump()
-                ),
-                "caps": kwargs.get("caps", DEFAULT_CAPS.model_dump()),
-            },
+            parameters=TieredPenaltySettings.model_validate(
+                {
+                    "base_weights": kwargs.get("base_weights", DEFAULT_BASE_WEIGHTS),
+                    "escalation_factors": kwargs.get(
+                        "escalation_factors", DEFAULT_ESCALATION_FACTORS
+                    ),
+                    "caps": kwargs.get("caps", DEFAULT_CAPS),
+                }
+            ),
         )
 
     @classmethod
-    def _get_risk_weighted_config(cls, **kwargs: JsonValue) -> ScoringConfig:
-        """Get default risk-weighted composite configuration."""
-        risk_threshold = kwargs.get("risk_threshold", DEFAULT_RISK_THRESHOLD)
-        frequency_weights = kwargs.get(
-            "frequency_weights", DEFAULT_FREQUENCY_WEIGHTS.model_dump()
-        )
+    def _get_risk_weighted_config(cls, **kwargs: SettingValue) -> ScoringConfig:
+        """Get default risk-weighted composite configuration.
 
+        Args:
+            **kwargs: Override settings.
+
+        Returns:
+            The configuration.
+
+        Raises:
+            ValidationError: When an override is not a valid setting.
+        """
         return ScoringConfig(
             method_name=ScoringMethodName.RISK_WEIGHTED,
             description="Risk-Weighted Composite Score",
-            parameters={
-                "risk_threshold": risk_threshold,
-                "frequency_weights": frequency_weights,
-            },
+            parameters=RiskWeightedSettings.model_validate(
+                {
+                    "risk_threshold": kwargs.get(
+                        "risk_threshold", DEFAULT_RISK_THRESHOLD
+                    ),
+                    "frequency_weights": kwargs.get(
+                        "frequency_weights", DEFAULT_FREQUENCY_WEIGHTS
+                    ),
+                }
+            ),
         )
 
 
-# Initialize preset configurations
+# Initialize preset configurations. Each weight table was a dict literal
+# restating `SeverityWeights`' five field names, or `FrequencyWeights`'
+# three, with nothing checking that the spellings matched.
 ScoringFactory._preset_configs = {
     # Industry standard presets
-    "nist_compliance": ScoringFactory._get_weighted_linear_config(
-        weights={
-            "low": 1.0,
-            "minor": 2.0,
-            "medium": 5.0,
-            "high": 12.0,
-            "critical": 30.0,
-        }
+    ScoringPreset.NIST_COMPLIANCE: ScoringFactory._get_weighted_linear_config(
+        weights=SeverityWeights(
+            low=1.0, minor=2.0, medium=5.0, high=12.0, critical=30.0
+        )
     ),
-    "iso27001_audit": ScoringFactory._get_weighted_linear_config(
-        weights={
-            "low": 0.5,
-            "minor": 1.5,
-            "medium": 4.0,
-            "high": 10.0,
-            "critical": 25.0,
-        }
+    ScoringPreset.ISO27001_AUDIT: ScoringFactory._get_weighted_linear_config(
+        weights=SeverityWeights(
+            low=0.5, minor=1.5, medium=4.0, high=10.0, critical=25.0
+        )
     ),
-    "devops_monitoring": ScoringFactory._get_exponential_decay_config(
+    ScoringPreset.DEVOPS_MONITORING: ScoringFactory._get_exponential_decay_config(
         sensitivity_factor=0.03
     ),
-    "sre_dashboard": ScoringFactory._get_exponential_decay_config(
+    ScoringPreset.SRE_DASHBOARD: ScoringFactory._get_exponential_decay_config(
         sensitivity_factor=0.05
     ),
-    "financial_risk": ScoringFactory._get_risk_weighted_config(
+    ScoringPreset.FINANCIAL_RISK: ScoringFactory._get_risk_weighted_config(
         risk_threshold=150.0,
-        frequency_weights={"one_time": 1.0, "recurring": 2.0, "systemic": 3.0},
+        frequency_weights=FrequencyWeights(one_time=1.0, recurring=2.0, systemic=3.0),
     ),
-    "safety_critical": ScoringFactory._get_risk_weighted_config(
+    ScoringPreset.SAFETY_CRITICAL: ScoringFactory._get_risk_weighted_config(
         risk_threshold=50.0,
-        frequency_weights={"one_time": 1.5, "recurring": 2.5, "systemic": 4.0},
+        frequency_weights=FrequencyWeights(one_time=1.5, recurring=2.5, systemic=4.0),
     ),
     # Package quality specific presets (more realistic for real-world packages)
-    "package_quality_strict": ScoringFactory._get_weighted_linear_config(
-        weights={
-            "low": 0.5,
-            "minor": 1.5,
-            "medium": 4.0,
-            "high": 10.0,
-            "critical": 20.0,
-        }
+    ScoringPreset.PACKAGE_QUALITY_STRICT: ScoringFactory._get_weighted_linear_config(
+        weights=SeverityWeights(
+            low=0.5, minor=1.5, medium=4.0, high=10.0, critical=20.0
+        )
     ),
-    "package_quality_balanced": ScoringFactory._get_weighted_linear_config(
-        weights={"low": 0.2, "minor": 0.8, "medium": 2.0, "high": 5.0, "critical": 10.0}
+    ScoringPreset.PACKAGE_QUALITY_BALANCED: ScoringFactory._get_weighted_linear_config(
+        weights=SeverityWeights(low=0.2, minor=0.8, medium=2.0, high=5.0, critical=10.0)
     ),
-    "package_quality_lenient": ScoringFactory._get_weighted_linear_config(
-        weights={"low": 0.1, "minor": 0.4, "medium": 1.0, "high": 2.5, "critical": 5.0}
+    ScoringPreset.PACKAGE_QUALITY_LENIENT: ScoringFactory._get_weighted_linear_config(
+        weights=SeverityWeights(low=0.1, minor=0.4, medium=1.0, high=2.5, critical=5.0)
     ),
 }

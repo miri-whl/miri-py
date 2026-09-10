@@ -132,8 +132,14 @@ jobs:
       # own measurement. `JsonValue` is not counted: it is a real
       # recursive union that says what a subprocess result or a written
       # document actually is.
+      # 238 -> 75. The ceiling is a ratchet, and at 238 against an
+      # actual 73 it had stopped being one: every conversion since the
+      # encapsulation audit was invisible to it, and a regression of a
+      # hundred and sixty annotations would have passed. Set just above
+      # the current count so the next regression is caught and the next
+      # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 238
+        run: poetry run python scripts/untyped_audit.py --ceiling 75
 
       - name: Conformance map — every family at its pinned coverage
         run: |

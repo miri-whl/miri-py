@@ -12,6 +12,7 @@ from ..constants import (
     FILE_EXT_PY,
     FILE_PROMPT_TEMPLATES,
     FILE_TEMPLATES_INDEX,
+    MARKDOWN_HEADING_PREFIX,
 )
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
@@ -22,7 +23,14 @@ from ._shared import _single_violation
 def check_embedded_docs(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-037: docs/ directory with API reference and troubleshooting.
+    """MIRI-PY-037: docs/ holds a real API reference and troubleshooting.
+
+    Two of three clauses were implemented. The third reads "Either file
+    is a stub — zero-length or headings with no body content", and it is
+    the one that matters: a wheel shipping `docs/api_reference.md`
+    containing the single line `# API` satisfied a check whose point is
+    that an agent can read the docs. The project's own test fixture was
+    exactly that file.
 
     Args:
         context: The wheel under analysis.
@@ -36,18 +44,55 @@ def check_embedded_docs(
         for name in context.names
         if f"/{DOCS_DIR_NAME}/" in name and not name.endswith("/")
     ]
-    problems: list[str] = []
     if not doc_members:
-        problems.append(f"no {DOCS_DIR_NAME}/ directory in the package")
-    else:
-        basenames = [name.rsplit("/", 1)[-1] for name in doc_members]
-        if not any(name.startswith(DOC_API_REFERENCE_PREFIX) for name in basenames):
-            problems.append("docs/ lacks an api_reference document")
-        if not any(name.startswith(DOC_TROUBLESHOOTING_PREFIX) for name in basenames):
-            problems.append("docs/ lacks a troubleshooting document")
+        return _single_violation(
+            definition, context, [f"no {DOCS_DIR_NAME}/ directory in the package"]
+        )
+
+    problems: list[str] = []
+    for label, prefix in (
+        ("api_reference", DOC_API_REFERENCE_PREFIX),
+        ("troubleshooting", DOC_TROUBLESHOOTING_PREFIX),
+    ):
+        member = next(
+            (
+                name
+                for name in doc_members
+                if name.rsplit("/", 1)[-1].startswith(prefix)
+            ),
+            None,
+        )
+        if member is None:
+            problems.append(f"docs/ lacks a {label} document")
+            continue
+        stub = _stub_reason(context.read_text(member) or "")
+        if stub:
+            problems.append(f"docs/{member.rsplit('/', 1)[-1]} {stub}")
+
     if problems:
         return _single_violation(definition, context, problems)
     return CheckOutcome.passed(definition)
+
+
+def _stub_reason(text: str) -> str:
+    """Why a documentation file is a stub, if it is.
+
+    Args:
+        text: The file's content.
+
+    Returns:
+        The reason, or "" when the file has body content.
+    """
+    if not text.strip():
+        return "is zero-length"
+    body = [
+        line
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith(MARKDOWN_HEADING_PREFIX)
+    ]
+    if not body:
+        return "is headings with no body content"
+    return ""
 
 
 def check_templates_coherent(

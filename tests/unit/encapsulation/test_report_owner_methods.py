@@ -15,13 +15,21 @@ from miri_py.core.models import ValidationResult
 def _result(**kwargs) -> ValidationResult:
     """A compliance result with the required fields filled in.
 
+    `is_compliant` defaulted to True regardless of the errors passed in,
+    which every one of the model's eighteen production construction
+    sites derives from `errors` — so this built a state the codebase
+    never produces, and the model now refuses.
+
     Args:
         **kwargs: Field overrides.
 
     Returns:
         The result.
     """
-    defaults = {"is_compliant": True, "compliance_level": "full"}
+    defaults = {
+        "is_compliant": not kwargs.get("errors"),
+        "compliance_level": "full" if not kwargs.get("errors") else "partial",
+    }
     return ValidationResult(**{**defaults, **kwargs})
 
 

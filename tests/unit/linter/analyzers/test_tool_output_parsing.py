@@ -179,17 +179,33 @@ class TestBandit:
         assert counts[BanditSeverity.HIGH] == 1
         assert counts[BanditSeverity.MEDIUM] == 1
 
-    def test_unknown_severity_is_reported_but_not_tallied(
+    def test_unknown_severity_lands_in_undefined(
         self, logger: logging.Logger
     ) -> None:
-        """It appears among the findings and in no severity bucket.
+        """It is reported, and counted as undefined rather than nowhere.
 
-        The elif chain behaved the same way; preserved deliberately.
+        This asserted `sum(counts.values()) == 0` — the finding appeared
+        among the findings and in no bucket at all — because the
+        analyzer had its own three-member `BanditSeverity` with no
+        UNDEFINED. That enum was a duplicate of the one in
+        `models/layers.py`, which has the fourth member for exactly this
+        case, and merging them means an unrecognised severity is now
+        counted where the vocabulary says it belongs.
+
+        No published number moves: `BanditFindings` reads only the three
+        real buckets, and they are still zero here.
         """
         counts, findings = _bandit_findings(self._report("unknown"), logger)
 
         assert len(findings) == 1
-        assert sum(counts.values()) == 0
+        assert findings[0].issue_severity is BanditSeverity.UNDEFINED
+        assert counts[BanditSeverity.UNDEFINED] == 1
+        for member in (
+            BanditSeverity.HIGH,
+            BanditSeverity.MEDIUM,
+            BanditSeverity.LOW,
+        ):
+            assert counts[member] == 0, member
 
     def test_unparseable_output_is_reported(
         self, logger: logging.Logger, caplog: pytest.LogCaptureFixture

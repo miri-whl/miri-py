@@ -15,10 +15,10 @@ from miri_py.linter.checks import (
     section_scores,
 )
 from miri_py.linter.checks.models import Severity
+from miri_py.linter.checks.presentation import SectionTier
 from miri_py.linter.checks.scoring import (
     ExponentialDecayParameters,
     TieredPenaltyParameters,
-    section_tier,
 )
 
 
@@ -346,10 +346,22 @@ class TestSectionTier:
 
     def test_tiers_follow_band_cutoffs(self):
         """Blue only at 100%; then gold/silver/bronze/critical bands."""
-        assert section_tier(100.0) == "perfect"
-        assert section_tier(99.9) == "gold"
-        assert section_tier(90.0) == "gold"
-        assert section_tier(75.0) == "silver"
-        assert section_tier(50.0) == "bronze"
-        assert section_tier(49.9) == "critical"
-        assert section_tier(0.0) == "critical"
+        for_percent = SectionTier.for_percent
+        assert for_percent(100.0) is SectionTier.PERFECT
+        assert for_percent(99.9) is SectionTier.GOLD
+        assert for_percent(90.0) is SectionTier.GOLD
+        assert for_percent(75.0) is SectionTier.SILVER
+        assert for_percent(50.0) is SectionTier.BRONZE
+        assert for_percent(49.9) is SectionTier.CRITICAL
+        assert for_percent(0.0) is SectionTier.CRITICAL
+
+    def test_tier_values_are_the_css_class_names(self):
+        """The member value is what the PDF template writes."""
+        assert SectionTier.PERFECT == "perfect"
+        assert SectionTier.CRITICAL == "critical"
+
+    def test_every_tier_carries_its_own_colour(self):
+        """The colour lived in a dict in `score_cmd`; it lives here now."""
+        colours = {tier.color for tier in SectionTier}
+        assert len(colours) == len(SectionTier)
+        assert all(colour.startswith("#") for colour in colours)

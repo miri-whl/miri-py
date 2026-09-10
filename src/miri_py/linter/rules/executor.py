@@ -4,16 +4,23 @@ Coordinates the execution of validation rules and collects results
 into structured validation issues.
 """
 
-import contextlib
 import importlib
 import logging
 from pathlib import Path
 from typing import Any
 
 from ..models.results import PackageInfo
-from .models import Rule, RuleConfig, RuleSeverity, ValidationIssue
+from .models import (
+    ReportedIssue,
+    Rule,
+    RuleConfig,
+    RuleSeverity,
+    ValidationIssue,
+    ValidatorCacheInfo,
+)
 from .registry import RuleRegistry
 from .validators.config import ValidatorConfig
+from .validators.protocol import RuleValidator
 
 
 class RuleExecutor:
@@ -31,7 +38,7 @@ class RuleExecutor:
         """
         self.registry = registry
         self.logger = logging.getLogger(__name__)
-        self._validator_cache: dict[str, Any] = {}
+        self._validator_cache: dict[str, RuleValidator] = {}
 
     def execute_rule(
         self,
@@ -147,34 +154,51 @@ class RuleExecutor:
         enabled_rules = self.registry.get_enabled_rules(config)
         return self.execute_rules(enabled_rules, package_path, package_info, config)
 
-    def _get_validator(self, rule: Rule) -> Any:
+    def _get_validator(self, rule: Rule) -> RuleValidator:
         """Get or create a validator instance for a rule.
+
+        Declared `Any`, so the one place in this package that loads code
+        by dotted path had no idea what it had loaded: a class that does
+        not implement the interface got as far as `.validate(...)`
+        before failing, inside a broad `except` that reported it as a
+        finding against the rule. The protocol is checked here instead,
+        and the mismatch is named.
 
         Args:
             rule: Rule requiring a validator
 
         Returns:
             Validator instance
+
+        Raises:
+            ImportError: When the class cannot be loaded, or does not
+                implement `RuleValidator`.
         """
-        if rule.validator_class in self._validator_cache:
-            return self._validator_cache[rule.validator_class]
+        reference = rule.validator_reference()
+        cached = self._validator_cache.get(reference.dotted)
+        if cached is not None:
+            return cached
 
         try:
-            # Import the validator class
-            module_path, class_name = rule.validator_class.rsplit(".", 1)
-            module = importlib.import_module(module_path)
-            validator_class = getattr(module, class_name)
-
-            # Create validator instance
+            module = importlib.import_module(reference.module_path)
+            validator_class = getattr(module, reference.class_name)
             validator = validator_class(
                 ValidatorConfig.model_validate(rule.validator_config)
             )
-            self._validator_cache[rule.validator_class] = validator
+        except Exception as error:
+            raise ImportError(
+                f"Failed to load validator {reference.dotted}: {error}"
+            ) from error
 
-            return validator
+        if not isinstance(validator, RuleValidator):
+            raise ImportError(
+                f"{reference.dotted} does not implement RuleValidator: "
+                "it has no validate method taking a package path, a "
+                "package info and a config"
+            )
 
-        except Exception as e:
-            raise ImportError(f"Failed to load validator {rule.validator_class}: {e}")
+        self._validator_cache[reference.dotted] = validator
+        return validator
 
     def _get_rule_config(
         self, rule: Rule, config: RuleConfig | None
@@ -222,44 +246,32 @@ class RuleExecutor:
     ) -> ValidationIssue:
         """Create a ValidationIssue from rule and issue data.
 
+        The nine `.get` calls that stood here — each with its own
+        `rule.*` fallback — are `ReportedIssue`, which parses the dict
+        once and hands the rule what it carries. `Rule.issue` already
+        falls back for every field, so the fallbacks were written twice.
+
         Args:
             rule: Rule that generated the issue
-            issue_data: Issue data dictionary
+            issue_data: Issue data dictionary, from a custom validator
 
         Returns:
             ValidationIssue object
         """
-        # Format message with context
-        message = issue_data.get("message", rule.short_message)
-        if "context" in issue_data:
-            # If formatting fails, the original message stands.
-            with contextlib.suppress(KeyError, ValueError):
-                message = message.format(**issue_data["context"])
-
-        return rule.issue(
-            message,
-            severity=issue_data.get("severity", rule.severity),
-            description=issue_data.get("description", rule.long_message),
-            fix_suggestion=issue_data.get("fix_suggestion", rule.fix_message),
-            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
-            file_path=issue_data.get("file_path"),
-            line_number=issue_data.get("line_number"),
-            column_number=issue_data.get("column_number"),
-            context=issue_data.get("context", {}),
-        )
+        return ReportedIssue.model_validate(issue_data).as_issue(rule)
 
     def clear_cache(self) -> None:
         """Clear the validator instance cache."""
         self._validator_cache.clear()
         self.logger.debug("Cleared validator cache")
 
-    def get_validator_info(self) -> dict[str, Any]:
+    def get_validator_info(self) -> ValidatorCacheInfo:
         """Get information about loaded validators.
 
         Returns:
-            Dictionary with validator information
+            What the cache holds.
         """
-        return {
-            "cached_validators": len(self._validator_cache),
-            "validator_classes": list(self._validator_cache.keys()),
-        }
+        return ValidatorCacheInfo(
+            cached_validators=len(self._validator_cache),
+            validator_classes=list(self._validator_cache),
+        )

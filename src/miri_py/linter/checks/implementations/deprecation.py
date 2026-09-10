@@ -23,7 +23,7 @@ from ..constants import (
     SUPPORT_STATUSES_NEEDING_REPLACEMENT,
 )
 from ..context import DIST_INFO_SUFFIX, WheelContext
-from ..findings import CheckOutcome, Violation
+from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ._shared import _lifecycle_document, _single_violation
 
@@ -101,8 +101,16 @@ def check_pep702_markers(
         The check outcome (pass, fail with violations, or skip).
     """
     markers = _wheel_deprecation_markers(context)
+    entries = _migration_deprecations(context)
+    if not markers and not entries:
+        # The standard marks this check conditional: a wheel that
+        # declares no deprecations and carries no markers has nothing
+        # for it to examine. It used to fall through both loops and
+        # report `pass`, which reads as "we checked the markers and they
+        # were fine" about a wheel with no markers.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     violations: list[Violation] = []
-    for entry in _migration_deprecations(context):
+    for entry in entries:
         listed = str(entry.get(FIELD_DEPRECATED, ""))
         matching = [
             marker for marker in markers if _names_match(listed, marker.qualified_name)
@@ -150,7 +158,10 @@ def check_inventory_derived(
     """
     markers = _wheel_deprecation_markers(context)
     if not markers:
-        return CheckOutcome.passed(definition)
+        # Conditional: nothing in source is marked deprecated, so there
+        # is no inventory to derive. Reported as not applicable rather
+        # than as a pass, which claimed an inventory had been checked.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     listed_names = [
         str(entry.get(FIELD_DEPRECATED, ""))
         for entry in _migration_deprecations(context)
@@ -217,7 +228,9 @@ def check_replacements_resolve(
     """
     entries = _migration_deprecations(context)
     if not entries:
-        return CheckOutcome.passed(definition)
+        # Conditional: no deprecation declares a replacement, so there
+        # is nothing to resolve.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     known = _manifest_names(context)
     violations: list[Violation] = []
     for entry in entries:
@@ -250,6 +263,14 @@ def check_removal_versions(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
+    entries = _migration_deprecations(context)
+    if not entries:
+        # Conditional, and tested before the version is read: with no
+        # deprecations there is no removal version to compare, so a
+        # wheel whose METADATA declares no version failed this check
+        # for a reason it is not about — MIRI-PY-002 and 003 already
+        # answer a missing version.
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     current_raw = context.declared_version
     if current_raw is None:
         return _single_violation(definition, context, ["no wheel version to compare"])
@@ -260,7 +281,7 @@ def check_removal_versions(
             definition, context, [f"wheel version {current_raw!r} unparsable"]
         )
     violations: list[Violation] = []
-    for entry in _migration_deprecations(context):
+    for entry in entries:
         raw = entry.get(FIELD_REMOVAL_VERSION)
         if raw is None:
             continue

@@ -12,7 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..constants.mappings import Descriptions
 from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
-from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
+from .constants.scoring import (
+    DEFAULT_SCORING_METHOD,
+    PRESET_DISPLAY_NAMES,
+    SCORING_METHOD_DISPLAY_NAMES,
+    SCORING_METHODS_IMPLEMENTED,
+)
 from .scoring import ScoringFactory
 from .scoring.base import ScoringMethod
 
@@ -80,19 +85,17 @@ class LinterConfig(BaseModel):
         """
         methods = ScoringFactory.get_available_methods()
 
-        # Add preset descriptions
-        presets = SCORING_METHOD_DISPLAY_NAMES.copy()
-
-        # Add additional presets not in constants
-        additional_presets = {
-            "nist_compliance": "NIST Compliance Framework",
-            "iso27001_audit": "ISO 27001 Audit",
-            "devops_monitoring": "DevOps Monitoring",
-            "sre_dashboard": "SRE Dashboard",
-            "financial_risk": "Financial Risk Assessment",
-            "safety_critical": "Safety-Critical Systems",
+        # Only what a caller can actually select. This merged the whole
+        # display-name table in, three entries of which — security_focused,
+        # documentation_focused and miri_compliance — are implemented
+        # nowhere, so the listing advertised methods that raise
+        # `ValueError` when chosen.
+        presets = {
+            name: display
+            for name, display in SCORING_METHOD_DISPLAY_NAMES.items()
+            if name in SCORING_METHODS_IMPLEMENTED
         }
-        presets.update(additional_presets)
+        presets.update(PRESET_DISPLAY_NAMES)
 
         return {**methods, **presets}
 

@@ -23,7 +23,7 @@ from ..constants.metadata import (
     COMPLEXITY_INTERMEDIATE,
 )
 from ..constants.validation import README_EXTENSIONS
-from ..core.types import ExampleMetadata
+from ..core.types import CodeSection, ExampleMetadata
 from .docstring_models import DEFAULT_CODE_LANGUAGE
 from .docstring_parser import DocstringParser
 from .example_annotations import (
@@ -307,31 +307,29 @@ class ExampleExtractor(PatternExtraction):
                 # Determine context from surrounding text
                 context = self._extract_context_from_markdown(content, code_block)
 
-                example: ExampleMetadata = {
-                    "title": context.get(
-                        "title", f"Example {i + 1} from {doc_path.name}"
-                    ),
-                    "description": context.get(
+                example = ExampleMetadata(
+                    title=context.get("title", f"Example {i + 1} from {doc_path.name}"),
+                    description=context.get(
                         "description", f"Code example from {doc_path.name}"
                     ),
-                    "code_sections": [
-                        {
-                            "code": code_block,
-                            "language": "python",
-                            "title": f"Example {i + 1}",
-                            "executable": self._is_executable_python(code_block),
-                        }
+                    code_sections=[
+                        CodeSection(
+                            code=code_block,
+                            language="python",
+                            title=f"Example {i + 1}",
+                            executable=self._is_executable_python(code_block),
+                        )
                     ],
-                    "complexity": self._assess_complexity(code_block),
-                    "tags": ["documentation", "example"],
-                    "use_case": "documentation",
-                    "source_file": str(doc_path),
-                    "validation_status": "pending",
-                }
+                    complexity=self._assess_complexity(code_block),
+                    tags=["documentation", "example"],
+                    use_case="documentation",
+                    source_file=str(doc_path),
+                    validation_status="pending",
+                )
 
                 # Validate syntax if requested
                 if self.validate_syntax:
-                    example["validation_status"] = (
+                    example = example.validated(
                         "valid"
                         if self._validate_python_syntax(code_block)
                         else "invalid"
@@ -390,27 +388,27 @@ class ExampleExtractor(PatternExtraction):
             if not code.strip():
                 continue
 
-            example: ExampleMetadata = {
-                "title": f"{context_name} - Example {i + 1}",
-                "description": parsed.summary or f"Example from {context_name}",
-                "code_sections": [
-                    {
-                        "code": code,
-                        "language": code_example.language,
-                        "title": code_example.title or f"Code Example {i + 1}",
-                        "executable": code_example.executable,
-                    }
+            example = ExampleMetadata(
+                title=f"{context_name} - Example {i + 1}",
+                description=parsed.summary or f"Example from {context_name}",
+                code_sections=[
+                    CodeSection(
+                        code=code,
+                        language=code_example.language,
+                        title=code_example.title or f"Code Example {i + 1}",
+                        executable=code_example.executable,
+                    )
                 ],
-                "complexity": self._assess_complexity(code),
-                "tags": ["docstring", "example"],
-                "use_case": "documentation",
-                "source_file": source_location,
-                "validation_status": "pending",
-            }
+                complexity=self._assess_complexity(code),
+                tags=["docstring", "example"],
+                use_case="documentation",
+                source_file=source_location,
+                validation_status="pending",
+            )
 
             # Validate syntax if requested
             if self.validate_syntax and code_example.language == "python":
-                example["validation_status"] = (
+                example = example.validated(
                     "valid" if self._validate_python_syntax(code) else "invalid"
                 )
 
@@ -518,26 +516,26 @@ class ExampleExtractor(PatternExtraction):
 
         readable_name = node.name[len(TEST_FUNCTION_PREFIX) :].replace("_", " ").title()
 
-        return {
-            "title": f"Test: {readable_name}",
-            "description": (
+        return ExampleMetadata(
+            title=f"Test: {readable_name}",
+            description=(
                 ast.get_docstring(node) or f"Test case demonstrating {readable_name}"
             ),
-            "code_sections": [
-                {
-                    "code": test_code,
-                    "language": DEFAULT_CODE_LANGUAGE,
-                    "title": f"Test Method: {node.name}",
-                    "executable": True,
-                }
+            code_sections=[
+                CodeSection(
+                    code=test_code,
+                    language=DEFAULT_CODE_LANGUAGE,
+                    title=f"Test Method: {node.name}",
+                    executable=True,
+                )
             ],
-            "complexity": self._assess_complexity(test_code),
-            "tags": list(TEST_EXAMPLE_TAGS),
-            "use_case": TEST_USE_CASE,
+            complexity=self._assess_complexity(test_code),
+            tags=list(TEST_EXAMPLE_TAGS),
+            use_case=TEST_USE_CASE,
             # A test module parsed, so its tests are syntactically valid.
-            "validation_status": VALIDATION_STATUS_VALID,
-            "source_file": f"{file_path}:{node.lineno}",
-        }
+            validation_status=VALIDATION_STATUS_VALID,
+            source_file=f"{file_path}:{node.lineno}",
+        )
 
     def _create_comment_example(
         self, code_lines: list[str], title: str, source_file: str, line_number: int
@@ -545,25 +543,25 @@ class ExampleExtractor(PatternExtraction):
         """Create an ExampleMetadata object from comment-based example."""
         code = "\n".join(code_lines)
 
-        return {
-            "title": title or "Inline Example",
-            "description": f"Example from inline comments in {Path(source_file).name}",
-            "code_sections": [
-                {
-                    "code": code,
-                    "language": "python",
-                    "title": "Inline Example",
-                    "executable": self._is_executable_python(code),
-                }
+        return ExampleMetadata(
+            title=title or "Inline Example",
+            description=f"Example from inline comments in {Path(source_file).name}",
+            code_sections=[
+                CodeSection(
+                    code=code,
+                    language="python",
+                    title="Inline Example",
+                    executable=self._is_executable_python(code),
+                )
             ],
-            "complexity": self._assess_complexity(code),
-            "tags": ["inline", "comment", "example"],
-            "use_case": "documentation",
-            "source_file": f"{source_file}:{line_number}",
-            "validation_status": (
+            complexity=self._assess_complexity(code),
+            tags=["inline", "comment", "example"],
+            use_case="documentation",
+            source_file=f"{source_file}:{line_number}",
+            validation_status=(
                 "valid" if self._validate_python_syntax(code) else "invalid"
             ),
-        }
+        )
 
     def _extract_context_from_markdown(
         self, content: str, code_block: str

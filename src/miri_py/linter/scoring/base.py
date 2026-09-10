@@ -7,11 +7,12 @@ Defines the core abstractions for configurable scoring methodologies.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
-from typing import Any, Final
+from typing import Final, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
 # How often a violation recurs, which weights its risk. Declared
 # here rather than in `settings` because both the published
@@ -43,8 +44,11 @@ class ScoringMethodInfo(BaseModel):
             them. Only `WeightedLinearDeduction` sets this.
         sensitivity_factor: The decay constant. Only
             `ExponentialDecaySystem` sets this.
-        configuration: The remaining settings, for the two methods whose
-            configuration does not reduce to either of the above.
+        configuration: The method's own settings, for the two methods
+            whose configuration does not reduce to either of the above.
+            Each built this as a dict literal restating the settings
+            model's own field names, read out of `parameters` with a
+            bare `[]`.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -59,7 +63,7 @@ class ScoringMethodInfo(BaseModel):
 
     weights: dict[str, float] | None = None
     sensitivity_factor: float | None = None
-    configuration: dict[str, JsonValue] | None = None
+    configuration: SerializeAsAny[MethodSettings] | None = None
 
     def as_document(self) -> dict[str, JsonValue]:
         """This method's information as the report publishes it.
@@ -122,20 +126,112 @@ class ViolationCount:
             ViolationSeverity.CRITICAL: self.critical,
         }
 
+    def weighted_by(self, weight: Callable[[ViolationSeverity], float]) -> float:
+        """These counts summed, each multiplied by its severity's weight.
+
+        Three scoring methods computed this, and all three wrote the
+        five terms out by hand — `violations.low * w(LOW) + ... +
+        violations.critical * w(CRITICAL)` — differing only in what `w`
+        is: a configured weight, the severity squared, the severity
+        cubed. Adding a sixth severity meant finding all three.
+
+        Args:
+            weight: What one violation of a given severity costs.
+
+        Returns:
+            The weighted total.
+        """
+        return sum(
+            count * weight(severity) for severity, count in self.by_severity().items()
+        )
+
+
+class ScoringMethodName(StrEnum):
+    """The scoring methods this factory ships.
+
+    Each name was written three times — once in `_methods`, once in the
+    `_get_default_config` chain, and once inside the config builder it
+    dispatches to.
+    """
+
+    WEIGHTED_LINEAR = "weighted_linear"
+    EXPONENTIAL_DECAY = "exponential_decay"
+    TIERED_PENALTY = "tiered_penalty"
+    RISK_WEIGHTED = "risk_weighted"
+
+
+SettingsT = TypeVar("SettingsT", bound="MethodSettings")
+
+
+class ScoringPreset(StrEnum):
+    """The preset configurations the factory ships.
+
+    Nine names, written as bare string keys in the preset table and
+    restated as literals wherever one was selected — `report.py` chose
+    "package_quality_lenient" by literal while the constant meant to name
+    it said "package_quality_permissive", a preset that does not exist.
+    """
+
+    NIST_COMPLIANCE = "nist_compliance"
+    ISO27001_AUDIT = "iso27001_audit"
+    DEVOPS_MONITORING = "devops_monitoring"
+    SRE_DASHBOARD = "sre_dashboard"
+    FINANCIAL_RISK = "financial_risk"
+    SAFETY_CRITICAL = "safety_critical"
+    PACKAGE_QUALITY_STRICT = "package_quality_strict"
+    PACKAGE_QUALITY_BALANCED = "package_quality_balanced"
+    PACKAGE_QUALITY_LENIENT = "package_quality_lenient"
+
+
+class MethodSettings(BaseModel):
+    """What one scoring method needs configured.
+
+    Each method declares its own settings in `scoring.settings`; this is
+    what they have in common, and what `ScoringConfig` can name. The
+    field it lands in was a `dict[str, Any]`, so the settings a method
+    needs were declared in one module, dumped to a dict in a second, and
+    read back by string key in a third — with a bare `[]`, so a config
+    built through the factory's custom-method branch raised `KeyError`
+    inside the scoring calculation rather than being rejected when it
+    was built.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+
+class NoSettings(MethodSettings):
+    """A method that needs nothing configured.
+
+    The default, because a `ScoringConfig` has to hold something and
+    "nothing configured" is a real answer for a custom method.
+    """
+
 
 class ScoringConfig(BaseModel):
-    """Base configuration for scoring methods."""
+    """How one scoring method is configured.
 
-    method_name: str = Field(..., description="Name of the scoring method")
+    Attributes:
+        method_name: Which method. Declared `str` while the factory
+            dispatched on a `ScoringMethodName` member.
+        description: Human-readable description.
+        max_score: The most this method can award.
+        min_score: The least.
+        parameters: The method's own settings. `SerializeAsAny` so a
+            subclass's fields survive `model_dump`, which is what the
+            published `configuration` block is built from.
+    """
+
+    method_name: ScoringMethodName | str = Field(
+        ..., description="Name of the scoring method"
+    )
     description: str = Field(..., description="Human-readable description")
 
     # Common parameters
     max_score: float = Field(default=100.0, ge=0, description="Maximum possible score")
     min_score: float = Field(default=0.0, ge=0, description="Minimum possible score")
 
-    # Method-specific parameters stored as flexible dict
-    parameters: dict[str, Any] = Field(
-        default_factory=dict, description="Method-specific parameters"
+    parameters: SerializeAsAny[MethodSettings] = Field(
+        default_factory=NoSettings, description="Method-specific settings"
     )
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")
@@ -152,6 +248,33 @@ class ScoringMethod(ABC):
         """
         self.config = config
         self.validate_config()
+
+    def settings_as(self, wanted: type[SettingsT]) -> SettingsT:
+        """This method's settings, as the type it needs.
+
+        Each method read its settings out of a `dict[str, Any]` with a
+        bare `[]`, so a config built for another method — or for none —
+        raised `KeyError` in the middle of a score calculation. The
+        mismatch is answered here, once, and named.
+
+        Args:
+            wanted: The settings type this method requires.
+
+        Returns:
+            The settings.
+
+        Raises:
+            ValueError: When the config carries settings of another
+                kind, which is what `validate_config` is documented to
+                raise.
+        """
+        settings = self.config.parameters
+        if isinstance(settings, wanted):
+            return settings
+        raise ValueError(
+            f"{self.config.method_name} needs {wanted.__name__}, "
+            f"but its configuration carries {type(settings).__name__}"
+        )
 
     @abstractmethod
     def calculate_score(

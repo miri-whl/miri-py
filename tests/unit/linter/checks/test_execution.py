@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.linter.checks.findings import SkipReason
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
 from tests.unit.linter.checks.test_implementations import build_wheel
 
@@ -86,14 +87,25 @@ class TestExecutableWheel:
     """A wheel built for execution passes all four sandbox checks."""
 
     def test_execution_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
-        """015/036/040 pass; 035 passes vacuously (no markers)."""
+        """015/036/040 pass; 035 is not applicable with no markers.
+
+        035 used to report a vacuous pass here — the docstring said so —
+        for a wheel that marks nothing deprecated and so can raise no
+        deprecation warning.
+        """
         wheel = build_wheel(tmp_path, EXECUTION_OVERRIDES)
         outcomes = outcome_map_exec(wheel, registry)
-        for check_id in ["MIRI-PY-015", "MIRI-PY-035", "MIRI-PY-036", "MIRI-PY-040"]:
+        for check_id in ["MIRI-PY-015", "MIRI-PY-036", "MIRI-PY-040"]:
             assert outcomes[check_id].status is OutcomeStatus.PASSED, (
                 check_id,
                 outcomes[check_id].violations,
             )
+        assert outcomes["MIRI-PY-035"].status is OutcomeStatus.SKIPPED
+        assert (
+            outcomes["MIRI-PY-035"].skip_reason
+            is SkipReason.CONDITION_NOT_APPLICABLE
+        )
+        assert outcomes["MIRI-PY-035"].counts_full_weight
 
 
 @pytest.mark.unit

@@ -79,6 +79,19 @@ class Level(str, Enum):
     MUST = "MUST"
     SHOULD = "SHOULD"
 
+    @property
+    def initial(self) -> str:
+        """The single-letter form the narrow report columns use.
+
+        Two renderers wrote `definition.level.value[0]` — a bare index
+        into an enum value, which is a spelling of "M" that only works
+        while no two levels share a first letter.
+
+        Returns:
+            "M" or "S".
+        """
+        return self.value[0]
+
 
 class CheckStatus(str, Enum):
     """Withdrawn checks keep their file and ID; weight is redistributed."""
@@ -248,6 +261,10 @@ class CheckProvenance(BaseModel):
         upstream_repo: The standard repository the mirror came from.
         upstream_path: Path of the checks directory in that repository.
         commit_sha: Pinned upstream commit the mirror was synced at.
+        standard_version: The MIRI Standard release the pin belongs to
+            (0.4.0 at `cc5d0a4`). Distinct from `checklist_version`,
+            which is the checklist's own stamp inside that release
+            (0.2-draft) — a report naming one number must say which.
         checklist_version: Checklist version of the synced definitions.
         synced_at: UTC timestamp of the sync.
         content_sha256: Hash over the schema plus all definition files.
@@ -259,6 +276,7 @@ class CheckProvenance(BaseModel):
     upstream_repo: str
     upstream_path: str
     commit_sha: str
+    standard_version: str = ""
     checklist_version: str
     synced_at: str
     content_sha256: str

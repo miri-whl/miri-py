@@ -5,12 +5,20 @@ This module contains all the Pydantic models used throughout the application
 for data validation, serialization, and configuration management.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from miri_py.constants.config import (
@@ -324,6 +332,22 @@ class LabelledMessages(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class IssueCounts(BaseModel):
+    """How many findings of each kind a result carries.
+
+    Attributes:
+        errors: How many must be fixed.
+        warnings: How many should be addressed.
+        suggestions: How many would improve things.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    errors: int = Field(default=0)
+    warnings: int = Field(default=0)
+    suggestions: int = Field(default=0)
+
+
 class ValidationResult(BaseModel):
     """Result of MIRI compliance validation.
 
@@ -456,13 +480,45 @@ class ValidationResult(BaseModel):
             )
         return v
 
-    # @validator("is_compliant")
-    def validate_compliance_consistency(cls, v: bool, values: dict[str, Any]) -> bool:
-        """Ensure compliance status is consistent with errors."""
-        errors = values.get("errors", [])
-        if v and errors:
+    @model_validator(mode="after")
+    def validate_compliance_consistency(self) -> ValidationResult:
+        """A result cannot claim compliance while listing errors.
+
+        This stood here with `# @validator("is_compliant")` commented
+        out above it, so pydantic never called it and it was a plain
+        method nothing invoked — the guarantee was written and not
+        enforced. Every one of the eighteen construction sites derives
+        `is_compliant` from `errors` (`not errors`, `len(errors) == 0`,
+        or a literal False), so enabling it rejects nothing the codebase
+        does today; it stops the next caller that sets the two
+        independently.
+
+        Returns:
+            This result.
+
+        Raises:
+            ValueError: When a compliant result carries errors.
+        """
+        if self.is_compliant and self.errors:
             raise ValueError("Cannot be compliant if there are errors")
-        return v
+        return self
+
+    def counts(self) -> IssueCounts:
+        """How many of each kind this result carries.
+
+        `len(result.errors)`, `len(result.warnings)` and
+        `len(result.suggestions)` were written out at six sites in
+        `cli/validate.py` alone — three for the summary table and three
+        again for the machine payload's summary.
+
+        Returns:
+            The three counts.
+        """
+        return IssueCounts(
+            errors=len(self.errors),
+            warnings=len(self.warnings),
+            suggestions=len(self.suggestions),
+        )
 
     @property
     def has_issues(self) -> bool:

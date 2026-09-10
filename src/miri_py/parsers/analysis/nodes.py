@@ -22,6 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field
 # What `type_annotation` reports when a node is not a form it can render.
 ANNOTATION_UNKNOWN: Final[str] = "Any"
 
+# How `tuple[str, ...]` writes its second parameter.
+ELLIPSIS_TEXT: Final[str] = "..."
+
 # The parser's output format.
 #
 # These dicts ARE the agent-metadata documents — they are handed to
@@ -135,6 +138,17 @@ def dotted_name(node: ast.AST) -> str:
 def type_annotation(node: ast.AST) -> str:
     """An annotation node rendered back to source-like text.
 
+    A subscript rendered its slice with `dotted_name`, which answers
+    `str(node.__class__.__name__)` for anything that is not a name, an
+    attribute, a call or a constant. Every generic with more than one
+    parameter has an `ast.Tuple` slice, so `dict[str, Any]` published as
+    `dict[Tuple]` — sixty times in this package's own SDK manifest,
+    alongside `Callable[Tuple]`, `Mapping[Tuple]` and `tuple[Tuple]`.
+    Unions were worse: `str | None` is a `BinOp`, which reached neither
+    branch and published as "unknown".
+
+    The annotation is a tree, so it renders as one.
+
     Args:
         node: The annotation expression.
 
@@ -147,9 +161,19 @@ def type_annotation(node: ast.AST) -> str:
     if isinstance(node, ast.Attribute):
         return f"{dotted_name(node.value)}.{node.attr}"
     if isinstance(node, ast.Subscript):
-        return f"{dotted_name(node.value)}[{dotted_name(node.slice)}]"
+        return f"{type_annotation(node.value)}[{type_annotation(node.slice)}]"
+    if isinstance(node, ast.Tuple):
+        return ", ".join(type_annotation(element) for element in node.elts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return f"{type_annotation(node.left)} | {type_annotation(node.right)}"
+    if isinstance(node, ast.List):
+        # `Callable[[int, str], bool]` — the parameter list is a real
+        # list node, and it prints with its brackets.
+        return f"[{', '.join(type_annotation(element) for element in node.elts)}]"
     if isinstance(node, ast.Constant):
-        return str(node.value)
+        # `tuple[str, ...]` — `str(Ellipsis)` is the word "Ellipsis",
+        # which is not how anyone writes or reads that annotation.
+        return ELLIPSIS_TEXT if node.value is Ellipsis else str(node.value)
     return ANNOTATION_UNKNOWN
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.core.schema_loader import SchemaLoader
+from miri_py.core.types import ExampleMetadata
 from miri_py.parsers.analysis import DirectoryAnalysis, FailedAnalysis, FileAnalysis
 from miri_py.parsers.ast_parser import MiriASTParser
 from miri_py.parsers.docstring_parser import DocstringParser
@@ -68,24 +69,16 @@ class TestFullPipeline:
 
         return api_index
 
-    def _fix_example_format(self, examples):
-        """Fix example format to match what generate_usage_patterns expects."""
-        fixed_examples = []
-        for example in examples:
-            if isinstance(example, dict):
-                # Ensure required fields are present
-                fixed_example = {
-                    "title": example.get("title", "Unknown"),
-                    "description": example.get("description", ""),
-                    "code_sections": example.get("code_sections", []),
-                    "complexity": example.get("complexity", "simple"),
-                    "tags": example.get("tags", []),
-                    "use_case": example.get("use_case", "general"),
-                    "source_file": example.get("source_file", "unknown"),
-                    "validation_status": example.get("validation_status", "unknown"),
-                }
-                fixed_examples.append(fixed_example)
-        return fixed_examples
+    def _example_metadata(self, entries):
+        """The `ExampleMetadata` entries in a mixed extraction.
+
+        This used to rebuild each dict field by field with a default per
+        key — the work the model now does — and silently dropped every
+        entry that was not a dict. `extract_from_directory` returns a
+        mixed list by design, so the filter stays; the defaulting is
+        gone.
+        """
+        return [entry for entry in entries if isinstance(entry, ExampleMetadata)]
 
     def test_full_pipeline_simple_package(self):
         """Test the complete pipeline with a simple Python package."""
@@ -241,21 +234,20 @@ MIN_PRECISION: int = 0
 
                 # Verify examples were found
                 assert len(examples) > 0
-                example_titles = [ex["title"] for ex in examples]
+                example_titles = [ex.title for ex in examples]
                 assert any("Calculator" in title for title in example_titles)
 
                 # Step 3: Generate Usage Patterns
-                fixed_examples = self._fix_example_format(examples)
                 usage_patterns = self.example_extractor.generate_usage_patterns(
-                    fixed_examples
+                    self._example_metadata(examples)
                 )
 
                 # Verify patterns were generated
                 assert len(usage_patterns) > 0
                 for pattern in usage_patterns:
-                    assert "id" in pattern
-                    assert "name" in pattern
-                    assert "examples" in pattern
+                    assert pattern.id
+                    assert pattern.name
+                    assert pattern.examples
 
                 # Step 4: Build SDK Manifest
                 package_info = {
@@ -280,7 +272,9 @@ MIN_PRECISION: int = 0
                 assert len(quick_ref["key_methods"]) > 0
 
                 # Step 5: Build Usage Patterns Document
-                patterns_doc = self.patterns_builder.build_patterns(usage_patterns)
+                patterns_doc = self.patterns_builder.build_patterns(
+                    [pattern.model_dump(mode="json") for pattern in usage_patterns]
+                )
 
                 # Verify patterns document structure
                 assert patterns_doc["version"] == "1.0"
@@ -448,10 +442,19 @@ def helper_function(value: Any) -> str:
             # Should find examples from docstrings
             assert len(examples) > 0
 
-            # Generate patterns from examples
-            fixed_examples = self._fix_example_format(examples)
-            patterns = self.example_extractor.generate_usage_patterns(fixed_examples)
-            assert len(patterns) > 0
+            # A package of .py files yields pattern records; example
+            # metadata comes from documentation, and this fixture has
+            # none. The helper that stood here rebuilt every entry as a
+            # dict with a default per key, which gave each pattern
+            # record a `use_case` the extractor never produced — so
+            # `generate_usage_patterns` grouped records under a key its
+            # input did not carry, and this assertion passed on
+            # manufactured data.
+            metadata = self._example_metadata(examples)
+            assert metadata == []
+            assert self.example_extractor.generate_usage_patterns(metadata) == []
+
+            patterns = examples
 
             # Build documents
             package_info = {

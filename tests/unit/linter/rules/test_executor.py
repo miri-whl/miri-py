@@ -147,7 +147,7 @@ class TestRuleExecutor:
     def test_get_validator_info_basic(self):
         """Test get_validator_info basic functionality."""
         info = self.executor.get_validator_info()
-        assert isinstance(info, dict)
+        assert info.cached_validators == len(info.validator_classes)
 
     def test_rule_applies_basic(self):
         """Test _rule_applies with basic mock data."""
@@ -359,7 +359,8 @@ class TestRuleExecutorAdvanced:
 
         # Get validator info should work
         info = self.executor.get_validator_info()
-        assert isinstance(info, dict)
+        assert info.cached_validators == 0
+        assert info.validator_classes == []
 
     def test_rule_config_handling(self):
         """Test rule configuration handling."""
@@ -476,7 +477,7 @@ class TestRuleExecutorIntegration:
 
         # Get info
         info = self.executor.get_validator_info()
-        assert isinstance(info, dict)
+        assert info.cached_validators == 0
 
         # Registry should still be accessible
         assert self.executor.registry == self.registry

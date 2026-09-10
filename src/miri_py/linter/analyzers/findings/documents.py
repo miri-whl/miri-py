@@ -27,6 +27,13 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+# One `BanditIssue`, not two. See the note on the model itself.
+from ...models.layers import BanditIssue
+
+# What a package scores when its security was never measured. Was a
+# bare 95.0 written twice at the one consumer.
+ASSUMED_SECURE_SCORE: float = 95.0
+
 
 class MetricsDocument(BaseModel):
     """One analyzer's published metrics.
@@ -171,6 +178,48 @@ class SecurityMetrics(MetricsDocument):
 
     wheel_analysis: bool | None = None
     note: str | None = None
+
+    def score(self) -> float:
+        """What the findings earned, or the unmeasured default.
+
+        `| None` here means *not measured* — a wheel has no source to
+        scan — which is not the same as scoring zero. The three
+        defaults below were spelled out at the one consumer that reads
+        this document.
+
+        Returns:
+            The score, or `ASSUMED_SECURE_SCORE` when nothing was
+            measured.
+        """
+        return (
+            self.security_score
+            if self.security_score is not None
+            else ASSUMED_SECURE_SCORE
+        )
+
+    def vulnerabilities(self) -> int:
+        """How many findings there were.
+
+        Returns:
+            The count, or zero when nothing was measured.
+        """
+        return self.vulnerability_count or 0
+
+    def issues(self) -> list[BanditIssue]:
+        """The findings themselves, as models.
+
+        The published document carries them as raw JSON — that is what
+        the report writes — so this is the parse point for a consumer
+        that wants them typed.
+
+        Returns:
+            The findings, skipping any entry that is not an object.
+        """
+        return [
+            BanditIssue.model_validate(entry)
+            for entry in self.bandit_issues or []
+            if isinstance(entry, dict)
+        ]
 
 
 class BanditDetails(MetricsDocument):
