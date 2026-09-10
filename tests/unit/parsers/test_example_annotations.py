@@ -20,6 +20,9 @@ from miri_py.constants.metadata import (
     COMPLEXITY_INTERMEDIATE,
 )
 from miri_py.parsers.example_annotations import (
+    DEFAULT_CATEGORY,
+    DEFAULT_COMPLEXITY,
+    DEFAULT_ESTIMATED_TIME,
     DOCSTRING_LABELS,
     ValueShape,
     assess_complexity,
@@ -97,16 +100,30 @@ class TestMetadata:
             "    Prerequisites: none\n"
         )
 
-        assert result["name"] == "Quickstart demo"
-        assert result["description"] == "Shows the basic flow. Second prose line."
-        assert result["complexity"] == "beginner"
-        assert result["tags"] == ["cli", "quickstart"]
-        assert "prerequisites" not in result
+        assert result.name == "Quickstart demo"
+        assert result.description == "Shows the basic flow. Second prose line."
+        assert result.complexity == "beginner"
+        assert result.tags == ["cli", "quickstart"]
+        # "Prerequisites: none" declares none, so the field keeps its
+        # default rather than the word.
+        assert result.prerequisites == []
 
     def test_no_docstring(self) -> None:
-        """Nothing declared, nothing returned."""
-        assert metadata_in(None) == {}
-        assert metadata_in("") == {}
+        """Nothing declared means every field takes its default.
+
+        This asserted an empty mapping, and the reader then supplied a
+        default per key at each read — the same eight defaults written
+        in two places. They are declared on the model now.
+        """
+        for declared in (metadata_in(None), metadata_in("")):
+            assert declared.name == ""
+            assert declared.description == ""
+            assert declared.complexity == DEFAULT_COMPLEXITY
+            assert declared.category == DEFAULT_CATEGORY
+            assert declared.estimated_time == DEFAULT_ESTIMATED_TIME
+            assert declared.tags == []
+            assert declared.prerequisites == []
+            assert declared.related_patterns == []
 
     def test_prose_after_a_label_is_not_description(self) -> None:
         """Only prose before the first label describes the example."""
@@ -115,11 +132,11 @@ class TestMetadata:
             "    Category: Setup\n\n    Trailing note.\n"
         )
 
-        assert result["description"] == "Real description."
+        assert result.description == "Real description."
 
     def test_name_comes_from_the_first_line(self) -> None:
         """`split` always yields a first line, so this never fails."""
-        assert metadata_in("Only a title")["name"] == "Only a title"
+        assert metadata_in("Only a title").name == "Only a title"
 
 
 class TestSteps:

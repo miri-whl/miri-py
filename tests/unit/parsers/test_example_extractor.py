@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from miri_py.core.types import CodeSection, ExampleMetadata
+from miri_py.parsers.example_annotations import ExampleAnnotations
 from miri_py.parsers.example_extractor import ExampleExtractor
 
 
@@ -189,16 +190,16 @@ def test_user_workflow():
         metadata = self.extractor._extract_metadata_from_docstring(docstring)
 
         assert (
-            metadata["description"]
+            metadata.description
             == "Example with metadata. This example shows how to use metadata fields."
         )
-        assert metadata["complexity"] == "intermediate"
-        assert "example" in metadata["tags"]
-        assert "metadata" in metadata["tags"]
-        assert "test" in metadata["tags"]
-        assert metadata["estimated_time"] == "10 minutes"
-        assert "Basic Python knowledge" in metadata["prerequisites"]
-        assert "basic-usage" in metadata["related_patterns"]
+        assert metadata.complexity == "intermediate"
+        assert "example" in metadata.tags
+        assert "metadata" in metadata.tags
+        assert "test" in metadata.tags
+        assert metadata.estimated_time == "10 minutes"
+        assert "Basic Python knowledge" in metadata.prerequisites
+        assert "basic-usage" in metadata.related_patterns
 
     def test_extract_metadata_from_docstring_minimal(self):
         """Test extracting metadata from minimal docstring."""
@@ -206,14 +207,15 @@ def test_user_workflow():
 
         metadata = self.extractor._extract_metadata_from_docstring(docstring)
 
-        assert metadata["name"] == "Simple example description."
-        # Only name is extracted from minimal docstring
+        assert metadata.name == "Simple example description."
+        # Only the name is declared; the rest take their defaults.
 
     def test_extract_metadata_from_docstring_none(self):
         """Test extracting metadata from None docstring."""
         metadata = self.extractor._extract_metadata_from_docstring(None)
 
-        assert metadata == {}  # Empty dict for None input
+        # Was an empty dict; the defaults are declared on the model now.
+        assert metadata == ExampleAnnotations()
 
     def test_extract_steps_from_code(self):
         """Test extracting steps from code with comments."""
@@ -679,8 +681,13 @@ result = mymodule.func()
             markdown_content, code_block
         )
 
-        assert isinstance(context, dict)
-        # May or may not find title depending on exact matching
+        # This asserted `isinstance(context, dict)` and noted that it
+        # "may or may not find title" — which is true of any return
+        # value and tests nothing. The behaviour is definite: scanning
+        # back from the block, the nearest prose line is the
+        # description and the nearest heading is the title.
+        assert context.title == "Usage Example"
+        assert context.description == "Here's how to use it:"
         if "title" in context:
             assert context["title"] == "Usage Example"
 

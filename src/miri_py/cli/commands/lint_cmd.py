@@ -1,5 +1,7 @@
 """MIRI lint command - Enhanced package validation and compliance checking."""
 
+from __future__ import annotations
+
 from pathlib import Path
 from typing import Final
 
@@ -26,6 +28,42 @@ from ..output import (
     resolve_output_format,
 )
 from .finding_source import _get_reference, _get_source, tool_family
+
+
+class IssueRow(BaseModel):
+    """One line of the errors or warnings table.
+
+    Attributes:
+        message: What the layer reported.
+        tool_type: Which tool family it came from.
+        source: The standard or tool that defines the rule.
+        reference: Where to read about it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    message: str = Field(default="")
+    tool_type: str = Field(default="")
+    source: str = Field(default="")
+    reference: str = Field(default="")
+
+    @classmethod
+    def classify(cls, message: str, layer_name: str) -> IssueRow:
+        """One reported message, with its provenance worked out.
+
+        Args:
+            message: What the layer reported.
+            layer_name: The layer that reported it.
+
+        Returns:
+            The row.
+        """
+        return cls(
+            message=message,
+            tool_type=_get_tool_type(message, layer_name),
+            source=_get_source(message, layer_name),
+            reference=_get_reference(message, layer_name),
+        )
 
 
 class LintPackageInfo(BaseModel):
@@ -58,7 +96,7 @@ class LintPayload(BaseModel):
     package_info: LintPackageInfo = Field(default_factory=LintPackageInfo)
 
     @classmethod
-    def from_report(cls, report: LinterReport) -> "LintPayload":
+    def from_report(cls, report: LinterReport) -> LintPayload:
         """Build the payload from a linter report.
 
         Args:
@@ -346,46 +384,33 @@ def display_rich_results(
     )
 
     # Collect all issues with metadata for detailed tables
-    all_errors = []
-    all_warnings = []
+    all_errors: list[IssueRow] = []
+    all_warnings: list[IssueRow] = []
 
     # Helper function to extract issues with metadata
     def extract_issues(
         layer_result: ValidationResult, layer_name: str
-    ) -> tuple[list[dict], list[dict]]:
+    ) -> tuple[list[IssueRow], list[IssueRow]]:
         """Collect a layer's errors and warnings as display rows.
+
+        The two loops here were the same four-key dict literal written
+        twice, differing only in which list they read; the two tables
+        below then read those keys back by name.
 
         Args:
             layer_result: The layer's validation result object.
             layer_name: Display name for the layer column.
 
         Returns:
-            (errors, warnings) row dicts for the Rich tables.
+            (errors, warnings) rows for the Rich tables.
         """
-        errors = []
-        warnings = []
-
-        for error in layer_result.errors:
-            errors.append(
-                {
-                    "message": error,
-                    "tool_type": _get_tool_type(error, layer_name),
-                    "source": _get_source(error, layer_name),
-                    "reference": _get_reference(error, layer_name),
-                }
-            )
-
-        for warning in layer_result.warnings:
-            warnings.append(
-                {
-                    "message": warning,
-                    "tool_type": _get_tool_type(warning, layer_name),
-                    "source": _get_source(warning, layer_name),
-                    "reference": _get_reference(warning, layer_name),
-                }
-            )
-
-        return errors, warnings
+        return (
+            [IssueRow.classify(message, layer_name) for message in layer_result.errors],
+            [
+                IssueRow.classify(message, layer_name)
+                for message in layer_result.warnings
+            ],
+        )
 
     # Every layer, named once. These were six `if hasattr(result, …)`
     # blocks; `LinterReport` declares all six as required fields, so each
@@ -422,10 +447,10 @@ def display_rich_results(
         for i, error in enumerate(all_errors, 1):
             error_table.add_row(
                 str(i),
-                error["tool_type"],
-                error["source"],
-                error["reference"],
-                error["message"],
+                error.tool_type,
+                error.source,
+                error.reference,
+                error.message,
             )
 
         console.print(error_table)
@@ -453,10 +478,10 @@ def display_rich_results(
         for i, warning in enumerate(all_warnings, 1):
             warning_table.add_row(
                 str(i),
-                warning["tool_type"],
-                warning["source"],
-                warning["reference"],
-                warning["message"],
+                warning.tool_type,
+                warning.source,
+                warning.reference,
+                warning.message,
             )
 
         console.print(warning_table)
