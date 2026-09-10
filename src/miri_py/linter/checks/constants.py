@@ -62,6 +62,31 @@ DEFAULT_HEALTH_PROFILE: Final[str] = "balanced@1"
 HEADER_METADATA_VERSION: Final[str] = "Metadata-Version"
 HEADER_NAME: Final[str] = "Name"
 HEADER_VERSION: Final[str] = "Version"
+
+# What the wheel says it is, for a reader of the report who has not met
+# the package before. Core metadata 2.x; `License-Expression` is the
+# 2.4 spelling and `License` the older one, so both are read.
+HEADER_SUMMARY: Final[str] = "Summary"
+HEADER_AUTHOR: Final[str] = "Author"
+HEADER_LICENSE: Final[str] = "License"
+HEADER_LICENSE_EXPRESSION: Final[str] = "License-Expression"
+HEADER_REQUIRES_PYTHON: Final[str] = "Requires-Python"
+HEADER_HOME_PAGE: Final[str] = "Home-page"
+HEADER_PROJECT_URL: Final[str] = "Project-URL"
+
+# `Project-URL` entries are "Label, https://…"; these labels name the
+# project's own home, in the order a reader would prefer them.
+# Core metadata writes this where a field was not declared; it is not a
+# value and must not be shown to a reader as one.
+METADATA_UNDECLARED: Final[str] = "UNKNOWN"
+
+PROJECT_URL_HOME_LABELS: Final[tuple[str, ...]] = (
+    "homepage",
+    "home",
+    "source",
+    "repository",
+    "documentation",
+)
 CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 
 # Required .dist-info member basenames (PEP 427).

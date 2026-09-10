@@ -23,7 +23,7 @@ from ...linter.checks.constants import (
 )
 from ...linter.checks.context import WheelContext
 from ...linter.checks.findings import CheckOutcome
-from ...linter.checks.lint_report import LintReport
+from ...linter.checks.lint_report import LintReport, ReportArtifact
 from ...linter.checks.presentation import SectionTier
 from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
@@ -54,15 +54,19 @@ _BAND_STYLES: Final[dict] = {
 }
 
 
-def _artifact_identity(wheel_path: Path) -> tuple:
-    """Resolve the artifact's name and version for the report.
+def _artifact_of(wheel_path: Path) -> ReportArtifact:
+    """What the wheel says it is.
+
+    Was `_artifact_identity`, returning only a name and a version — so
+    the report could say which package it had scored and nothing about
+    what that package is. The rest of the block is METADATA quoted back.
 
     Args:
         wheel_path: The wheel being scored.
 
     Returns:
-        (name, version), from METADATA when readable, else from the
-        filename's distribution and version segments.
+        The artifact block, with identity from METADATA when readable
+        and from the filename otherwise.
     """
     context = WheelContext(wheel_path)
     # Fall back to the filename only when the wheel does not declare its
@@ -72,9 +76,14 @@ def _artifact_identity(wheel_path: Path) -> tuple:
     filename = WheelFilename.of(wheel_path)
     fallback_name = filename.distribution if filename else wheel_path.stem
     fallback_version = filename.version if filename else "unknown"
-    return (
-        context.declared_name or fallback_name,
-        context.declared_version or fallback_version,
+    return ReportArtifact(
+        name=context.declared_name or fallback_name,
+        version=context.declared_version or fallback_version,
+        summary=context.declared_summary,
+        author=context.declared_author,
+        license=context.declared_license,
+        requires_python=context.declared_requires_python,
+        homepage=context.declared_homepage,
     )
 
 
@@ -210,10 +219,15 @@ def _render_footer(console: Console, report: LintReport) -> None:
         report: The lint-report-v1 document.
     """
     checklist = report.checklist
+    # Labelled. This read "Checklist 0.2-draft @ cc5d0a4fece9 · miri-py
+    # 0.2.0", which puts the checklist's version beside the tool's with
+    # nothing saying which is which, and omits the one a reader is most
+    # likely to want: the MIRI Standard release being scored against.
     console.print(
-        f"[dim]Checklist {checklist.checklist_version} @ "
+        f"[dim]MIRI Standard {checklist.standard_version} · "
+        f"checklist {checklist.checklist_version} @ "
         f"{checklist.checks_commit_sha[:12]} · "
-        f"{report.linter.name} {report.linter.version} · "
+        f"scored by {report.linter.name} {report.linter.version} · "
         f"run {report.generated_at}[/dim]"
     )
 
@@ -348,13 +362,28 @@ def score(
         LinterCapabilities(execution=execute, network=network),
         previous_wheel_paths=list(previous_releases),
     )
-    name, version = _artifact_identity(wheel_path)
+    artifact = _artifact_of(wheel_path)
     report = build_lint_report(
-        outcomes, registry, name, version, profile=profile, method=method
+        outcomes,
+        registry,
+        artifact.name,
+        artifact.version,
+        profile=profile,
+        method=method,
+        artifact=artifact,
     )
 
     if selected is OutputFormat.PDF:
-        _write_pdf(ctx, miri_ctx, console, report, registry, output, name, version)
+        _write_pdf(
+            ctx,
+            miri_ctx,
+            console,
+            report,
+            registry,
+            output,
+            artifact.name,
+            artifact.version,
+        )
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:

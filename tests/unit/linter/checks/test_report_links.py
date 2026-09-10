@@ -51,6 +51,82 @@ class TestCheckIdsLinkOut:
 
 
 @pytest.mark.unit
+class TestGlossary:
+    """Every mark in the tables is explained where it is used."""
+
+    def test_the_glossary_explains_each_mark(self, tmp_path: Path, registry):
+        """The one-line legend named the dot and not the arrow, and said
+        check ids link to their fix card — which stopped being true when
+        the id became a link to the standard and the arrow took over the
+        jump."""
+        import jinja2
+
+        from miri_py.linter.checks import pdf_report as module
+
+        report = build_lint_report(
+            run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
+        )
+        source = module.resources.files(module.TEMPLATE_PACKAGE)
+        text = (source / module.TEMPLATE_DIR / module.TEMPLATE_NAME).read_text()
+        categories, failures = _presentation_rows(report, registry)
+        html = jinja2.Environment(
+            autoescape=True, undefined=jinja2.StrictUndefined
+        ).from_string(text).render(
+            report=report,
+            categories=categories,
+            failures=failures,
+            sections=module._section_bars(report),
+            first_move=module._first_move(
+                report, registry, module._failed_ids(report)
+            ),
+            skip_summary=module._skip_summary(report),
+            verdict_line=module._verdict_line(report),
+            core_line=module._core_line(report),
+            bronze_threshold=50,
+            silver_threshold=75,
+            gold_threshold=90,
+            checks_source_url="https://example.invalid",
+            generated_display="x",
+            logo_base64="",
+        )
+
+        assert "How to read the check tables" in html
+        for mark in ("\u2193", "\u25cf", "LVL", "WT", "RESULT"):
+            assert mark in html, mark
+        for phrase in (
+            "not applicable",
+            "not assessed",
+            "MUST",
+            "SHOULD",
+            "Miri Core",
+        ):
+            assert phrase in html, phrase
+        # The stale claim must not come back.
+        assert "Failed check ids link to their fix card" not in html
+
+        # The footer labels which version is which. Three version-shaped
+        # numbers appear in a report — the checklist's, the linter's and
+        # the report format's — and an unlabelled footer invited reading
+        # the linter's as the standard's.
+        for label in (
+            "Standard",
+            "Checklist",
+            "Scored by",
+            "Report format",
+            "Health scoring",
+        ):
+            assert f"<dt>{label}</dt>" in html, label
+        assert "not the version of the standard" in html
+        assert f"lint-report-v{report.schema_version}" in html
+        # The standard's own release, which was published nowhere.
+        assert report.checklist.standard_version
+        assert f"MIRI {report.checklist.standard_version}" in html
+        assert report.checklist.standard_version != (
+            report.checklist.checklist_version
+        ), "the two versions must not be conflated"
+
+
+@pytest.mark.unit
 class TestTemplateFieldsResolve:
     """A renamed field must fail the render, not blank a line."""
 

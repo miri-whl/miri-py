@@ -84,27 +84,64 @@ class ReportModel(BaseModel):
 class ReportArtifact(ReportModel):
     """What was linted.
 
+    The report named the artifact and said nothing about it, so a reader
+    meeting the package for the first time had forty check results and
+    no idea what they were about. Every field below is the wheel's own
+    METADATA, quoted rather than derived — a report about a package
+    should be able to say what the package claims to be.
+
     Attributes:
         name: The distribution name.
         version: Its version.
         purl: Its package URL, omitted when not known.
+        summary: The one-line `Summary` header.
+        author: The `Author` header.
+        license: `License-Expression` (core metadata 2.4) or `License`.
+        requires_python: The `Requires-Python` specifier.
+        homepage: `Home-page`, or the first recognised `Project-URL`.
     """
 
     name: str = ""
     version: str = ""
     purl: str | None = None
+    summary: str = ""
+    author: str = ""
+    license: str = ""
+    requires_python: str = ""
+    homepage: str = ""
+
+    def has_description(self) -> bool:
+        """Whether the wheel declares anything worth showing.
+
+        Returns:
+            True when any descriptive field is populated. A wheel that
+            declares none gets no block rather than an empty one.
+        """
+        return bool(
+            self.summary
+            or self.author
+            or self.license
+            or self.requires_python
+            or self.homepage
+        )
 
 
 class ReportChecklist(ReportModel):
     """Which checklist the run was scored against.
 
     Attributes:
+        standard_version: The MIRI Standard release these checks come
+            from. Distinct from `checklist_version`: the standard is at
+            0.4.0 while the Python checklist inside it stamps
+            0.2-draft, and only the second was published — so a report
+            named a version without saying which one it was.
         checklist_version: The checklist's version.
         checks_commit_sha: The upstream commit the definitions came from.
         content_sha256: The hash of those definitions.
         docs_base_url: Where each check is documented.
     """
 
+    standard_version: str = ""
     checklist_version: str = ""
     checks_commit_sha: str = ""
     content_sha256: str = ""

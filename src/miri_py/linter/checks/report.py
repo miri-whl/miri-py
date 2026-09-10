@@ -172,6 +172,7 @@ def build_lint_report(
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
     method: str | None = None,
+    artifact: ReportArtifact | None = None,
 ) -> LintReport:
     """Build the lint-report-v1 document as a model.
 
@@ -187,6 +188,9 @@ def build_lint_report(
         purl: Package URL of the artifact, when known.
         profile: Health profile to score under.
         method: Declared health method; baseline when None.
+        artifact: The wheel's own description, when the caller read it.
+            Its name, version and purl are overwritten by the arguments
+            above, which stay authoritative.
 
     Returns:
         The report.
@@ -202,10 +206,18 @@ def build_lint_report(
         # Top-level mirror per lint-report-v1: non-empty means
         # non-conforming.
         must_failures=list(conformance.must_failures),
-        artifact=ReportArtifact(
-            name=artifact_name, version=artifact_version, purl=purl
+        # The caller may hand over the wheel's own description; the
+        # name and version arguments stay authoritative either way,
+        # since `build_report` is published API and callers pass them.
+        artifact=(artifact or ReportArtifact()).model_copy(
+            update={
+                "name": artifact_name,
+                "version": artifact_version,
+                "purl": purl,
+            }
         ),
         checklist=ReportChecklist(
+            standard_version=registry.provenance.standard_version,
             checklist_version=result.checklist_version,
             checks_commit_sha=result.checks_commit_sha,
             content_sha256=registry.provenance.content_sha256,

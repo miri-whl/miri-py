@@ -45,6 +45,31 @@
   h2 { font-size: 11pt; color: #1e7a46; border-bottom: 1px solid #cfd9d2;
        padding-bottom: 3px; margin: 18px 0 6px; }
   .legend { font-size: 7.5pt; color: #67776d; margin: 2px 0 6px; }
+  /* The glossary is read once, deliberately, so it is set at body size
+     rather than as a footnote. The one-line legend under the first
+     table is the reminder; this is the explanation. */
+  .glossary { margin: 4px 0 10px; }
+  .glossary dl { margin: 0; display: grid; grid-template-columns: 84px 1fr;
+                 gap: 4px 10px; align-items: baseline; }
+  .glossary dt { font-size: 8.5pt; font-weight: bold; text-align: right;
+                 color: #1c2b23; }
+  .glossary dd { margin: 0; font-size: 8.5pt; color: #3b4b42; }
+  .glossary em { font-style: normal; font-weight: bold; color: #a07d1a; }
+  .footer dl { margin: 0; display: grid; grid-template-columns: 84px 1fr;
+               gap: 2px 10px; align-items: baseline; }
+  .footer dt { text-align: right; font-weight: bold; }
+  .footer dd { margin: 0; }
+  /* What the wheel says it is. Set apart from every number on the page:
+     this is the package's own claim, quoted, not something Miri
+     measured. */
+  .summary { font-size: 9pt; color: #3b4b42; margin-top: 3px; max-width: 62ch; }
+  .about { margin: 16px 0 4px; padding: 7px 10px; background: #f4f7f5;
+           border-left: 3px solid #cfd9d2; break-inside: avoid; }
+  .about-label { display: block; font-size: 7.5pt; text-transform: uppercase;
+                 letter-spacing: 0.5px; color: #67776d; margin-bottom: 3px; }
+  .about-item { font-size: 8.5pt; color: #3b4b42; margin-right: 14px; }
+  .about-item strong { color: #67776d; font-weight: normal; }
+  .about-note { font-size: 7.5pt; color: #8a998f; margin-top: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
   th { text-align: left; color: #67776d; font-size: 7.5pt; text-transform: uppercase;
        letter-spacing: 0.5px; border-bottom: 1.5px solid #1c2b23; padding: 3px 6px; }
@@ -106,8 +131,11 @@
              font-family: Menlo, Consolas, monospace; white-space: pre-wrap;
              word-break: break-word; }
   .violation .docs { margin-top: 3px; font-size: 8pt; }
+  /* Provenance, so it is legible rather than a footnote: at 7.5pt the
+     labels that tell a checklist version from a tool version cost more
+     to read than they save in space. */
   .footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #cfd9d2;
-            font-size: 7.5pt; color: #67776d; }
+            font-size: 8pt; color: #4a5a51; }
   /* Page-break hygiene: never slice a card, banner, bar row, or table row
      in half, and keep every heading attached to what follows it. */
   .violation, .must-banner, .section-row, .scores, .card, .skips { break-inside: avoid; page-break-inside: avoid; }
@@ -123,6 +151,9 @@
       <h1>MIRI Conformance Report</h1>
       <div class="artifact">{{ report.artifact.name }} {{ report.artifact.version }}
         {%- if report.artifact.purl %} · {{ report.artifact.purl }}{% endif %}</div>
+      {%- if report.artifact.summary %}
+      <div class="summary">{{ report.artifact.summary }}</div>
+      {%- endif %}
       <div class="generated">Report run: {{ generated_display }}</div>
     </div>
   </div>
@@ -206,6 +237,71 @@
   </div>
   {% endif %}
 
+  {% if report.artifact.has_description() %}
+  <div class="about">
+    <span class="about-label">About this wheel</span>
+    {%- if report.artifact.author %}
+    <span class="about-item"><strong>By</strong> {{ report.artifact.author }}</span>
+    {%- endif %}
+    {%- if report.artifact.license %}
+    <span class="about-item"><strong>Licence</strong> {{ report.artifact.license }}</span>
+    {%- endif %}
+    {%- if report.artifact.requires_python %}
+    <span class="about-item"><strong>Python</strong> {{ report.artifact.requires_python }}</span>
+    {%- endif %}
+    {%- if report.artifact.homepage %}
+    <span class="about-item"><a href="{{ report.artifact.homepage }}">{{ report.artifact.homepage }}</a></span>
+    {%- endif %}
+    <div class="about-note">Quoted from the wheel's own METADATA. Miri does
+      not verify these claims; the checks below assess the metadata the
+      standard defines.</div>
+  </div>
+  {% endif %}
+
+  <h2>How to read the check tables</h2>
+  <div class="glossary">
+    <dl>
+      <dt><a class="check-id" href="{{ report.checklist.docs_base_url }}index.html">MIRI-PY-000</a></dt>
+      <dd>The check id, underlined because it is a link: it opens that
+        check's definition on the standard, which states what the check
+        requires and what makes it fire.</dd>
+
+      <dt><span class="jump">&#8595;</span></dt>
+      <dd>Shown only on a failed check. Jumps to that check's fix card
+        further down this report, where the violation, the reason and
+        the suggested fix are written out.</dd>
+
+      <dt><span class="core-dot">&#9679;</span></dt>
+      <dd>A Miri Core profile check &mdash; the smaller set that defines
+        the conformance on-ramp. Passing every Core check is the first
+        milestone; the full checklist is the second.</dd>
+
+      <dt>LVL</dt>
+      <dd><strong>M</strong> = MUST: one failure makes the wheel
+        non-conforming whatever the score.
+        <strong>S</strong> = SHOULD: a failure costs the check's weight
+        and nothing more.</dd>
+
+      <dt>WT</dt>
+      <dd>The points this check contributes. Weights are fixed by the
+        standard, not by this tool.</dd>
+
+      <dt>RESULT</dt>
+      <dd><span class="status-passed">pass</span> and
+        <span class="status-failed">fail</span> mean the check examined
+        this wheel and reached a verdict.
+        <span class="status-skipped">skipped</span> means it did not
+        run, and the Detail column says which of two reasons applies:
+        <em>not applicable</em> &mdash; the check's trigger is absent, so
+        there was nothing to examine (a wheel that declares no
+        deprecations has no deprecation markers to inventory); or
+        <em>not assessed</em> &mdash; the check needs a capability this
+        run did not have, and names the flag that enables it. Both are
+        credited at full weight, so a skipped check never counts against
+        the wheel. Neither tells you anything about the wheel.</dd>
+    </dl>
+  </div>
+
   {% for table in categories %}
   <h2>{{ table.category }}
     {%- if table.section %}
@@ -227,8 +323,9 @@
     </tr>
     {% endfor %}
   </table>
-  {% if loop.first %}<div class="legend">● = Miri Core profile check (the conformance
-    on-ramp). Failed check ids link to their fix card.</div>{% endif %}
+  {% if loop.first %}<div class="legend">Check ids link to the standard;
+    &#8595; jumps to the fix card; &#9679; marks a Miri Core check. See
+    "How to read the check tables" above.</div>{% endif %}
   {% endfor %}
 
   {% if failures %}
@@ -264,14 +361,35 @@
   {% endfor %}
   {% endif %}
 
+  <!-- Every field is labelled. The footer used to read
+       "Checklist 0.2-draft @ cc5d0a4fece9 · miri-py 0.2.0 · …", which
+       puts three unlabelled version numbers on one line and invites the
+       reading that miri-py 0.2.0 is the standard's version. It is the
+       tool's. The report-format version was absent entirely, and the
+       timestamp repeated the header's "Report run" verbatim. -->
   <div class="footer">
-    Checklist {{ report.checklist.checklist_version }} @
-    <a href="{{ checks_source_url }}" title="The check definitions this report was scored against">{{ report.checklist.checks_commit_sha[:12] }}</a>
-    · <a href="{{ report.checklist.docs_base_url }}index.html">all checks</a>
-    · {{ report.linter.name }} {{ report.linter.version }}
-    · health method {{ report.scores.health_detail.method }}
-    · profile {{ report.scores.health_detail.profile }}
-    · generated {{ report.generated_at }}
+    <dl>
+      <dt>Standard</dt>
+      <dd><strong>MIRI {{ report.checklist.standard_version }}</strong> &mdash;
+        the release these checks come from, and the version this report
+        scores against</dd>
+
+      <dt>Checklist</dt>
+      <dd>{{ report.checklist.checklist_version }}, definitions at
+        <a href="{{ checks_source_url }}" title="The check definitions this report was scored against">{{ report.checklist.checks_commit_sha[:12] }}</a>
+        &mdash; <a href="{{ report.checklist.docs_base_url }}index.html">browse all {{ report.outcomes | length }} checks</a></dd>
+
+      <dt>Scored by</dt>
+      <dd>{{ report.linter.name }} {{ report.linter.version }} &mdash; the tool
+        that produced this report, not the version of the standard</dd>
+
+      <dt>Report format</dt>
+      <dd>lint-report-v{{ report.schema_version }}</dd>
+
+      <dt>Health scoring</dt>
+      <dd>{{ report.scores.health_detail.method }} method,
+        {{ report.scores.health_detail.profile }} profile</dd>
+    </dl>
   </div>
 </body>
 </html>
