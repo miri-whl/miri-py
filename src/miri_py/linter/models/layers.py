@@ -225,6 +225,21 @@ class BanditSeverity(StrEnum):
 class BanditIssue(BaseModel):
     """One bandit finding, parsed from the tool's JSON output.
 
+    There were two classes of this name — this one and a second in
+    `analyzers/findings/documents.py` — and both were live on one call
+    path: the security analyzer produced the other, `SecurityAssessment`
+    declared this one, and pydantic compares by class identity. An empty
+    findings list validated, which is why it never showed locally; the
+    first real bandit finding raised "Input should be a valid dictionary
+    or instance of BanditIssue" about an instance of BanditIssue. That
+    made `miri lint` crash on any machine where bandit is installed and
+    reports something.
+
+    This is the survivor because its severity is the closed vocabulary
+    rather than a bare lowercased string: an unrecognised severity lands
+    in UNDEFINED and is counted, where the other silently matched no
+    bucket at all.
+
     Attributes:
         filename: File the issue was found in.
         line_number: 1-indexed line of the finding.
@@ -233,7 +248,10 @@ class BanditIssue(BaseModel):
         issue_text: Bandit's human-readable description.
     """
 
-    model_config = ConfigDict(frozen=True)
+    # `extra="ignore"` comes from the model this absorbed: bandit reports
+    # more per finding than is read here, and the field names are
+    # bandit's own, so a raw report entry parses itself.
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
     filename: str = Field(default="")
     line_number: int = Field(default=0, ge=0)

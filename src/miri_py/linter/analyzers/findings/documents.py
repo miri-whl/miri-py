@@ -25,54 +25,14 @@ scored zero rather than that nothing was looked at.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import BaseModel, ConfigDict, JsonValue
+
+# One `BanditIssue`, not two. See the note on the model itself.
+from ...models.layers import BanditIssue
 
 # What a package scores when its security was never measured. Was a
 # bare 95.0 written twice at the one consumer.
 ASSUMED_SECURE_SCORE: float = 95.0
-
-
-class BanditIssue(BaseModel):
-    """One finding bandit reported.
-
-    Built as a five-key dict literal inside the parse loop, and carried
-    as `list[dict[str, JsonValue]]` from there to the published report.
-
-    Attributes:
-        filename: Where the finding is.
-        line_number: Which line.
-        test_name: bandit's own name for the check.
-        issue_severity: Its severity, lowercased as the loop stored it.
-        issue_text: What bandit said about it.
-    """
-
-    # `extra="ignore"`: bandit reports more per finding than this reads,
-    # and the field names below are bandit's own, so the record parses
-    # itself. The loop that built this pulled each field out with a
-    # string key and a hand-written default — five magic strings for a
-    # shape the model already declares.
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    filename: str = Field(default="")
-    line_number: int = Field(default=0, ge=0)
-    test_name: str = Field(default="")
-    issue_severity: str = Field(default="")
-    issue_text: str = Field(default="")
-
-    @field_validator("issue_severity", mode="before")
-    @classmethod
-    def _lowercased(cls, value: JsonValue) -> str:
-        """Normalise the severity as the parse loop did.
-
-        bandit writes `HIGH`; the counters compare lowercase.
-
-        Args:
-            value: The severity as bandit wrote it.
-
-        Returns:
-            It, lowercased.
-        """
-        return str(value or "").lower()
 
 
 class MetricsDocument(BaseModel):
