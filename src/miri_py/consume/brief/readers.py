@@ -28,6 +28,12 @@ from ..models import (
     TestPattern,
 )
 from ..urls import guard_all
+from .published import (
+    PublishedLifecycle,
+    PublishedPattern,
+    PublishedTestDouble,
+    PublishedTestPattern,
+)
 
 
 def _text(value: Any) -> str:
@@ -87,18 +93,17 @@ def _read_lifecycle(envelope: DocumentEnvelope, purl: str) -> LifecycleFacts:
         The facts as the package states them, with every URL through
         the guard before it can reach output (MIRI-CONSUMER-031).
     """
-    document = _payload(envelope)
-    support = document.get("support")
-    support = support if isinstance(support, dict) else {}
-    replacement = _text(support.get("replacement"))
+    lifecycle = PublishedLifecycle.of(_payload(envelope))
+    support = lifecycle.support
+
     return LifecycleFacts(
-        status=_text(support.get("status")),
-        eol_date=_text(support.get("eol_date")),
-        replacement=replacement,
-        replacement_namespace_differs=_namespace_differs(purl, replacement),
-        security_policy=_text(support.get("security_policy")),
-        advisory_sources=guard_all(_urls_under(document, "advisory_sources")),
-        update_check=guard_all(_urls_under(document, "update_check")),
+        status=support.status,
+        eol_date=support.eol_date,
+        replacement=support.replacement,
+        replacement_namespace_differs=_namespace_differs(purl, support.replacement),
+        security_policy=support.security_policy,
+        advisory_sources=guard_all(lifecycle.advisory_urls()),
+        update_check=guard_all(lifecycle.update_urls()),
     )
 
 
@@ -128,29 +133,6 @@ def _namespace_differs(purl: str, replacement: str) -> bool:
     return _coordinates(purl) != _coordinates(replacement)
 
 
-def _urls_under(document: dict[str, Any], key: str) -> list[str]:
-    """Collect declared URLs from one lifecycle field.
-
-    Args:
-        document: The publisher's parsed lifecycle body.
-        key: The field to read.
-
-    Returns:
-        Raw URL strings, unguarded — the caller guards them. The
-        field may be a list of objects, a single object, or a bare
-        string, so all three are accepted at this boundary.
-    """
-    value = document.get(key)
-    entries = value if isinstance(value, list) else [value]
-    urls: list[str] = []
-    for entry in entries:
-        if isinstance(entry, dict) and _text(entry.get("url")):
-            urls.append(_text(entry["url"]))
-        elif isinstance(entry, str) and entry:
-            urls.append(entry)
-    return urls
-
-
 def _read_antipatterns(patterns: list[Any]) -> list[Antipattern]:
     """The author's declared misuse warnings.
 
@@ -166,22 +148,17 @@ def _read_antipatterns(patterns: list[Any]) -> list[Antipattern]:
         cannot reach the code without having passed the warning
         (MIRI-CONSUMER-040).
     """
-    found: list[Antipattern] = []
-    for pattern in patterns:
-        if not isinstance(pattern, dict):
-            continue
-        for entry in pattern.get("antipatterns") or []:
-            if not isinstance(entry, dict):
-                continue
-            found.append(
-                Antipattern(
-                    name=_text(entry.get("name")),
-                    severity=_text(entry.get("severity")),
-                    why=_text(entry.get("why")),
-                    wrong_code=_text(entry.get("wrong_code")),
-                    right_code=_text(entry.get("right_code")),
-                )
-            )
+    found = [
+        Antipattern(
+            name=entry.name,
+            severity=entry.severity,
+            why=entry.why,
+            wrong_code=entry.wrong_code,
+            right_code=entry.right_code,
+        )
+        for pattern in patterns
+        for entry in PublishedPattern.of(pattern).antipatterns
+    ]
     return sorted(found, key=lambda entry: not entry.is_blocking())
 
 
@@ -198,27 +175,21 @@ def _scan_directives(patterns: list[Any]) -> DirectiveScan:
         marker matched (MIRI-CONSUMER-020).
     """
     scanner = DirectiveScanner()
-    for index, pattern in enumerate(patterns):
-        if not isinstance(pattern, dict):
-            continue
+
+    for index, raw in enumerate(patterns):
+        pattern = PublishedPattern.of(raw)
+        scanner.check(f"patterns[{index}].description", pattern.description)
+
+        for point in pattern.explanation.points():
+            scanner.check(f"patterns[{index}].explanation.key_points", point)
         scanner.check(
-            f"patterns[{index}].description",
-            _text(pattern.get("description")),
+            f"patterns[{index}].explanation.security_note",
+            pattern.explanation.security_note,
         )
-        explanation = pattern.get("explanation")
-        if isinstance(explanation, dict):
-            for point in explanation.get("key_points") or []:
-                scanner.check(f"patterns[{index}].explanation.key_points", _text(point))
-            scanner.check(
-                f"patterns[{index}].explanation.security_note",
-                _text(explanation.get("security_note")),
-            )
-        for position, entry in enumerate(pattern.get("antipatterns") or []):
-            if isinstance(entry, dict):
-                scanner.check(
-                    f"patterns[{index}].antipatterns[{position}].why",
-                    _text(entry.get("why")),
-                )
+
+        for position, entry in enumerate(pattern.antipatterns):
+            scanner.check(f"patterns[{index}].antipatterns[{position}].why", entry.why)
+
     return scanner.result()
 
 
@@ -232,19 +203,24 @@ def _read_test_doubles(envelope: DocumentEnvelope) -> list[TestDouble]:
         Only declared entries. Nothing is added to this list that the
         package did not name (MIRI-CONSUMER-041).
     """
-    document = _payload(envelope)
+    declared = _payload(envelope).get("supported_test_doubles") or []
     doubles: list[TestDouble] = []
-    for entry in document.get("supported_test_doubles") or []:
-        if isinstance(entry, dict):
-            doubles.append(
-                TestDouble(
-                    name=_text(entry.get("name")),
-                    import_path=_text(entry.get("import_path")),
-                    purpose=_text(entry.get("purpose")),
-                )
-            )
-        elif isinstance(entry, str):
+
+    for entry in declared:
+        if isinstance(entry, str):
             doubles.append(TestDouble(name=entry))
+            continue
+        if not isinstance(entry, dict):
+            continue
+        published = PublishedTestDouble.of(entry)
+        doubles.append(
+            TestDouble(
+                name=published.name,
+                import_path=published.import_path,
+                purpose=published.purpose,
+            )
+        )
+
     return doubles
 
 
@@ -259,17 +235,16 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
         running it; this consumer executes none of them
         (MIRI-CONSUMER-020).
     """
-    document = _payload(envelope)
-    patterns: list[TestPattern] = []
-    for entry in document.get("patterns") or []:
-        if not isinstance(entry, dict):
-            continue
-        patterns.append(
-            TestPattern(
-                identifier=_text(entry.get("id")),
-                name=_text(entry.get("name")),
-                requires_network=entry.get("requires_network") is True,
-                requires_credentials=entry.get("requires_credentials") is True,
-            )
+    declared = _payload(envelope).get("patterns") or []
+
+    return [
+        TestPattern(
+            identifier=published.identifier,
+            name=published.name,
+            requires_network=published.needs_network(),
+            requires_credentials=published.needs_credentials(),
         )
-    return patterns
+        for entry in declared
+        if isinstance(entry, dict)
+        for published in [PublishedTestPattern.of(entry)]
+    ]

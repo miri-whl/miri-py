@@ -4,14 +4,19 @@ Coordinates the execution of validation rules and collects results
 into structured validation issues.
 """
 
-import contextlib
 import importlib
 import logging
 from pathlib import Path
 from typing import Any
 
 from ..models.results import PackageInfo
-from .models import Rule, RuleConfig, RuleSeverity, ValidationIssue
+from .models import (
+    ReportedIssue,
+    Rule,
+    RuleConfig,
+    RuleSeverity,
+    ValidationIssue,
+)
 from .registry import RuleRegistry
 from .validators.config import ValidatorConfig
 
@@ -222,31 +227,19 @@ class RuleExecutor:
     ) -> ValidationIssue:
         """Create a ValidationIssue from rule and issue data.
 
+        The nine `.get` calls that stood here — each with its own
+        `rule.*` fallback — are `ReportedIssue`, which parses the dict
+        once and hands the rule what it carries. `Rule.issue` already
+        falls back for every field, so the fallbacks were written twice.
+
         Args:
             rule: Rule that generated the issue
-            issue_data: Issue data dictionary
+            issue_data: Issue data dictionary, from a custom validator
 
         Returns:
             ValidationIssue object
         """
-        # Format message with context
-        message = issue_data.get("message", rule.short_message)
-        if "context" in issue_data:
-            # If formatting fails, the original message stands.
-            with contextlib.suppress(KeyError, ValueError):
-                message = message.format(**issue_data["context"])
-
-        return rule.issue(
-            message,
-            severity=issue_data.get("severity", rule.severity),
-            description=issue_data.get("description", rule.long_message),
-            fix_suggestion=issue_data.get("fix_suggestion", rule.fix_message),
-            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
-            file_path=issue_data.get("file_path"),
-            line_number=issue_data.get("line_number"),
-            column_number=issue_data.get("column_number"),
-            context=issue_data.get("context", {}),
-        )
+        return ReportedIssue.model_validate(issue_data).as_issue(rule)
 
     def clear_cache(self) -> None:
         """Clear the validator instance cache."""

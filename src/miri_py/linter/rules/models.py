@@ -6,6 +6,7 @@ including rules, categories, severity levels, and validation issues.
 
 from __future__ import annotations
 
+import contextlib
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -180,6 +181,84 @@ class Rule(BaseModel):
             context={} if context is None else context,
             auto_fixable=(self.auto_fixable if auto_fixable is None else auto_fixable),
         )
+
+
+class ReportedIssue(BaseModel):
+    """One finding a validator reported as a dict rather than a model.
+
+    Every validator this package ships returns `list[ValidationIssue]`.
+    A custom validator may return dicts instead — that is a documented
+    extension point, and therefore a boundary — so the dict is parsed
+    here once instead of being read back through nine `.get` calls with
+    a `rule.*` fallback spelled out at each one.
+
+    `Rule.issue` already falls back to the rule for every field, so a
+    value left unset here simply does not override it. That is why every
+    field is optional and why none of them repeats a default.
+
+    Attributes:
+        message: What to say, or None to use the rule's short message.
+        severity: How bad, or None for the rule's own severity.
+        description: The long form, or None for the rule's.
+        fix_suggestion: How to repair it, or None for the rule's.
+        auto_fixable: Whether a tool can repair it.
+        file_path: Where the finding is.
+        line_number: Which line.
+        column_number: Which column.
+        context: Values the message is formatted with.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    message: str | None = None
+    severity: RuleSeverity | None = None
+    description: str | None = None
+    fix_suggestion: str | None = None
+    auto_fixable: bool | None = None
+    file_path: Path | None = None
+    line_number: int | None = None
+    column_number: int | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+    def as_issue(self, rule: Rule) -> ValidationIssue:
+        """This report as a finding attributed to the rule that raised it.
+
+        Args:
+            rule: The rule whose validator reported it.
+
+        Returns:
+            The finding.
+        """
+        return rule.issue(
+            self.formatted_message(rule),
+            severity=self.severity,
+            description=self.description,
+            fix_suggestion=self.fix_suggestion,
+            auto_fixable=self.auto_fixable,
+            file_path=self.file_path,
+            line_number=self.line_number,
+            column_number=self.column_number,
+            context=self.context,
+        )
+
+    def formatted_message(self, rule: Rule) -> str:
+        """The message with its context substituted in.
+
+        Args:
+            rule: The rule, for its short message when none was reported.
+
+        Returns:
+            The message. A context that does not satisfy the template
+            leaves the original standing, which is what the surrounding
+            `suppress` did.
+        """
+        message = self.message if self.message is not None else rule.short_message
+        if not self.context:
+            return message
+
+        with contextlib.suppress(KeyError, ValueError, IndexError):
+            return message.format(**self.context)
+        return message
 
 
 class ValidationIssue(BaseModel):

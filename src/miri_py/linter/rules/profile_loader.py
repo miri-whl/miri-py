@@ -4,15 +4,108 @@ This module provides functionality to load and apply validation profiles
 that define specific sets of rules for different validation contexts.
 """
 
-import json
 import logging
 from pathlib import Path
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from ..models.results import ValidationProfile
 from .models import Rule
 from .registry import RuleRegistry
 
 logger = logging.getLogger(__name__)
+
+
+class ProfileIdentity(BaseModel):
+    """What a profile calls itself.
+
+    Attributes:
+        name: The profile's name.
+        description: What it selects, in prose.
+        version: Its version.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    # Required, because `ValidationProfile` requires them. Defaulting
+    # these to "" would let an incomplete profile load with blanks
+    # instead of being rejected, which is what
+    # `test_load_profile_from_file_missing_required_fields` guards.
+    name: str
+    description: str
+    version: str
+
+
+class ProfileBody(BaseModel):
+    """Which rules a profile selects.
+
+    Attributes:
+        applies_to: The package types it covers.
+        rule_codes: The rules it enables. The two shipped file formats
+            name this differently — `rule_codes` in the flat one,
+            `enabled_rules` in the nested one — which is why the loader
+            had two branches reading two keys for one thing.
+        categories: The rule categories it enables.
+        tags: The rule tags it enables.
+        target_score: The score the profile aims at. Declared by every
+            nested profile with a real value (80, 85, 95) and read by
+            nothing — `ValidationProfile` declares the field and the
+            loader never filled it. Carried through now; still nothing
+            reads it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    # Required for the same reason as the identity fields above.
+    applies_to: list[str]
+    rule_codes: list[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("rule_codes", "enabled_rules"),
+    )
+    categories: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    target_score: float | None = None
+
+
+class ProfileDocument(BaseModel):
+    """A profile file, in either shipped format.
+
+    The nested format puts identity under `metadata` and selection under
+    `profile`; the flat format puts both at the top level. `extra="allow"`
+    keeps `disabled_rules` and `rule_overrides`, which every nested
+    profile declares and nothing reads.
+
+    Attributes:
+        metadata: The nested format's identity block.
+        profile: The nested format's selection block.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    metadata: ProfileIdentity | None = None
+    profile: ProfileBody | None = None
+
+    def as_profile(self) -> ValidationProfile:
+        """This document as the profile the registry uses.
+
+        Returns:
+            The profile, read from whichever format the file used.
+        """
+        identity = self.metadata or ProfileIdentity.model_validate(
+            self.model_extra or {}
+        )
+        body = self.profile or ProfileBody.model_validate(self.model_extra or {})
+
+        return ValidationProfile(
+            name=identity.name,
+            description=identity.description,
+            version=identity.version,
+            applies_to=body.applies_to,
+            rule_codes=body.rule_codes,
+            categories=body.categories,
+            tags=body.tags,
+            target_score=body.target_score,
+        )
 
 
 class ProfileLoader:
@@ -28,55 +121,39 @@ class ProfileLoader:
         self.profiles: dict[str, ValidationProfile] = {}
 
     def load_profile_from_file(self, profile_path: Path) -> ValidationProfile:
-        """Load a validation profile from JSON file.
+        """Load one profile from its JSON file.
+
+        Two file formats ship, and the loader read each with its own
+        branch and its own string keys — `enabled_rules` in one,
+        `rule_codes` in the other, for the same thing. `ProfileDocument`
+        reads both as one shape.
 
         Args:
-            profile_path: Path to profile JSON file
+            profile_path: The file to read.
 
         Returns:
-            Loaded validation profile
+            The profile.
 
         Raises:
-            FileNotFoundError: If profile file doesn't exist
-            ValueError: If profile format is invalid
+            FileNotFoundError: If profile file doesn't exist.
+            ValueError: If profile format is invalid.
         """
         if not profile_path.exists():
             raise FileNotFoundError(f"Profile file not found: {profile_path}")
 
         try:
-            with open(profile_path, encoding="utf-8") as f:
-                data = json.load(f)
-
-            # Handle both old and new profile formats
-            if "metadata" in data and "profile" in data:
-                # New format with metadata and profile sections
-                metadata = data["metadata"]
-                profile_data = data["profile"]
-                profile = ValidationProfile(
-                    name=metadata["name"],
-                    description=metadata["description"],
-                    version=metadata["version"],
-                    applies_to=profile_data["applies_to"],
-                    rule_codes=profile_data.get("enabled_rules", []),
-                    categories=profile_data.get("categories", []),
-                    tags=profile_data.get("tags", []),
-                )
-            else:
-                # Old format - direct structure
-                profile = ValidationProfile(
-                    name=data["name"],
-                    description=data["description"],
-                    version=data["version"],
-                    applies_to=data["applies_to"],
-                    rule_codes=data.get("rule_codes", []),
-                    categories=data.get("categories", []),
-                    tags=data.get("tags", []),
-                )
-
-            return profile
-
-        except (json.JSONDecodeError, KeyError) as e:
-            raise ValueError(f"Invalid profile format in {profile_path}: {e}")
+            document = ProfileDocument.model_validate_json(
+                profile_path.read_text(encoding="utf-8")
+            )
+            # Inside the try: a document that parses but names no
+            # description, version or applies_to fails here rather than
+            # at `model_validate_json`, and the caller is promised one
+            # error for "this file is not a profile".
+            return document.as_profile()
+        except (OSError, UnicodeDecodeError, ValidationError) as error:
+            raise ValueError(
+                f"Invalid profile format in {profile_path}: {error}"
+            ) from error
 
     def load_built_in_profiles(self) -> None:
         """Load all built-in validation profiles."""
