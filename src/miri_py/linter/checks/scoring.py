@@ -34,12 +34,6 @@ from .constants import (
     HEALTH_METHODS,
     HEALTH_PROFILES,
     MUST_FAILURE_SCORE_CAP,
-    PERFECT_THRESHOLD,
-    SECTION_TIER_BRONZE,
-    SECTION_TIER_CRITICAL,
-    SECTION_TIER_GOLD,
-    SECTION_TIER_PERFECT,
-    SECTION_TIER_SILVER,
     SILVER_THRESHOLD,
 )
 from .findings import CheckOutcome, OutcomeStatus
@@ -340,30 +334,6 @@ def section_scores(
         tallies[definition.category].record(definition.weight, outcome)
 
     return [tallies[category].scored(category) for category in order]
-
-
-def section_tier(percent: float) -> str:
-    """Five-tier rating of a section's earned percentage, for report graphs.
-
-    Thresholds reuse the checklist's band cutoffs; a perfect section gets
-    its own top tier (rendered blue in the five-color palette, exactly like
-    a 25/25 category).
-
-    Args:
-        percent: The section's earned share of its possible points, 0-100.
-
-    Returns:
-        One of the SECTION_TIER_* names.
-    """
-    if percent >= PERFECT_THRESHOLD:
-        return SECTION_TIER_PERFECT
-    if percent >= GOLD_THRESHOLD:
-        return SECTION_TIER_GOLD
-    if percent >= SILVER_THRESHOLD:
-        return SECTION_TIER_SILVER
-    if percent >= BRONZE_THRESHOLD:
-        return SECTION_TIER_BRONZE
-    return SECTION_TIER_CRITICAL
 
 
 def _band_for(score: int, is_conforming: bool) -> GradeBand:

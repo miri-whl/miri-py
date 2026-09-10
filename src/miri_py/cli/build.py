@@ -8,6 +8,7 @@ Creates MIRI-enhanced wheel packages with integrated metadata and validation.
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Final
 
@@ -41,6 +42,12 @@ MIRI_BUILD_TAG: Final[str] = "miri"
 # How many validation errors the failure table lists before it
 # summarises the rest.
 MAX_REPORTED_ERRORS: Final[int] = 5
+
+# Slack on the "was this file written by this run" comparison. Some
+# filesystems record modification times to the second, so a wheel
+# written in the same second the build started can carry a stamp just
+# below it.
+MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
 
 
 class BuildPlan(BaseModel):
@@ -205,22 +212,38 @@ def _run_build_command(
     progress.update(task, description="✅ Package built")
 
 
-def _wheels_this_run_built(plan: "BuildPlan", output_dir: Path) -> list[Path]:
+def _wheels_this_run_built(
+    plan: "BuildPlan", output_dir: Path, started_at: float
+) -> list[Path]:
     """The wheels this invocation produced, and only those.
 
-    Globbing the output directory would return artifacts from earlier
-    builds that this invocation was never asked to touch.
+    A wheel counted as this run's only when its path had not been there
+    before — but a rebuild of an unchanged version writes the same
+    filename, so from the second build onward every wheel looked
+    pre-existing. The list came back empty, `_enhance_dist_info` looped
+    over nothing, reported "Dist-info enhanced", and shipped a wheel
+    with no `AGENT_EXAMPLES.json` in it: MIRI-PY-016 is a MUST, so the
+    artifact scored NON-CONFORMING while the build said it succeeded.
+
+    An overwritten wheel is one this invocation produced. Modification
+    time says so; the path check stays for a filesystem whose timestamps
+    are too coarse to separate the two.
 
     Args:
         plan: Carries what was already present before the build.
         output_dir: Where artifacts land.
+        started_at: When the build command started, as a monotonic-safe
+            wall clock reading.
 
     Returns:
-        The new wheels.
+        The wheels this run wrote.
     """
     already_there = set(plan.existing_artifacts)
     return [
-        wheel for wheel in output_dir.glob("*.whl") if str(wheel) not in already_there
+        wheel
+        for wheel in output_dir.glob("*.whl")
+        if str(wheel) not in already_there
+        or wheel.stat().st_mtime >= started_at - MTIME_GRANULARITY_SECONDS
     ]
 
 
@@ -521,11 +544,12 @@ def build(
             if plan.generate_metadata:
                 _generate_metadata(project_path, progress, console, verbose)
 
+            started_at = time.time()
             _run_build_command(
                 plan, project_path, output_dir, progress, console, machine
             )
 
-            built_wheels = _wheels_this_run_built(plan, output_dir)
+            built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
             _enhance_dist_info(built_wheels, progress, console, verbose)
 
             miri_wheels = (

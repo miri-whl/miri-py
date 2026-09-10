@@ -5,13 +5,15 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.checks import CheckRegistry
+from miri_py.linter.checks.lint_report import LintReport
 from miri_py.linter.checks.pdf_report import (
     PdfRenderError,
     ReportArtifact,
     _presentation_rows,
     render_pdf,
 )
-from miri_py.linter.checks.report import build_report
+from miri_py.linter.checks.presentation import SectionTier
+from miri_py.linter.checks.report import build_lint_report
 from miri_py.linter.checks.runner import run_checks
 from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
 from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
@@ -31,11 +33,15 @@ def registry() -> CheckRegistry:
     return CheckRegistry.load()
 
 
-def silver_report(tmp_path: Path, registry: CheckRegistry) -> dict:
-    """A lint-report-v1 document for the maximal offline fixture."""
+def silver_report(tmp_path: Path, registry: CheckRegistry) -> LintReport:
+    """A lint report for the maximal offline fixture.
+
+    The model, not the document: `pdf_report` renders from the model,
+    and `build_report` returns the wire form for published callers.
+    """
     wheel = build_wheel(tmp_path, {**RICH_OVERRIDES, **COHERENT_OVERRIDES})
     outcomes = run_checks(wheel, registry)
-    return build_report(outcomes, registry, "example-pkg", "1.2.0")
+    return build_lint_report(outcomes, registry, "example-pkg", "1.2.0")
 
 
 @pytest.mark.unit
@@ -49,26 +55,27 @@ class TestPresentationRows:
         categories, _failures = _presentation_rows(
             silver_report(tmp_path, registry), registry
         )
-        row_count = sum(len(rows) for _category, rows in categories)
+        row_count = sum(len(table.rows) for table in categories)
         assert row_count == 40
-        assert categories[0][0] == "Packaging Baseline"
+        assert categories[0].category == "Packaging Baseline"
+        assert categories[0].section is not None
 
     def test_failures_carry_standard_fixes(
         self, tmp_path: Path, registry: CheckRegistry
     ):
         """Failed checks pair their violations with suggested_fix."""
-        report = build_report(
+        report = build_lint_report(
             run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
         )
         _categories, failures = _presentation_rows(report, registry)
         assert failures
-        assert all(failure["suggested_fix"] for failure in failures)
-        assert all(failure["why"] for failure in failures)
-        assert all(failure["compliant"] for failure in failures)
+        assert all(failure.suggested_fix for failure in failures)
+        assert all(failure.why for failure in failures)
+        assert all(failure.compliant for failure in failures)
         # The definitions declare their own canonical page URLs; the
         # earlier lower-cased construction 404s on the real site.
         assert all(
-            failure["docs_url"].endswith(f"{failure['check_id']}.html")
+            failure.docs_url.endswith(f"{failure.check_id}.html")
             for failure in failures
         )
 
@@ -80,8 +87,9 @@ class TestPresentationRows:
 
         report = silver_report(tmp_path, registry)
         bars = _section_bars(report)
-        assert len(bars) == len(report["sections"])
-        assert all(0.0 <= bar["percent"] <= 100.0 for bar in bars)
+        assert len(bars) == len(report.sections)
+        assert all(0.0 <= bar.percent <= 100.0 for bar in bars)
+        assert all(bar.tier is SectionTier.for_percent(bar.percent) for bar in bars)
 
 
 @pytest.mark.unit
@@ -115,7 +123,7 @@ class TestGracefulDegradation:
 class TestFirstMoveTriage:
     """Root-cause aggregation: N MUST failures → M root artifacts."""
 
-    def _report(self) -> dict:
+    def _report(self) -> LintReport:
         """A minimal report shaped like the Patitur non-conforming run."""
         must = [
             "MIRI-PY-006",
@@ -124,11 +132,15 @@ class TestFirstMoveTriage:
             "MIRI-PY-018",
             "MIRI-PY-019",
         ]
-        return {
-            "must_failures": must,
-            "outcomes": [{"check_id": check_id, "status": "fail"} for check_id in must],
-            "scores": {"conformance_detail": {}, "core_conforming": False},
-        }
+        return LintReport.model_validate(
+            {
+                "must_failures": must,
+                "outcomes": [
+                    {"check_id": check_id, "status": "fail"} for check_id in must
+                ],
+                "scores": {"conformance_detail": {}, "core_conforming": False},
+            }
+        )
 
     def test_cascade_root_walks_to_the_ultimate_parent(self):
         """019 → 018 → 006 when the whole chain failed."""
@@ -149,25 +161,25 @@ class TestFirstMoveTriage:
         from miri_py.linter.checks.pdf_report import _first_move
 
         report = self._report()
-        failed = {entry["check_id"] for entry in report["outcomes"]}
+        failed = {entry.check_id for entry in report.outcomes}
         block = _first_move(report, registry, failed)
 
         assert block is not None
-        assert block["total"] == 5
-        roots = {group["root"]: group["clears"] for group in block["groups"]}
+        assert block.total == 5
+        roots = {group.root: group.clears for group in block.groups}
         assert set(roots) == {"MIRI-PY-006", "MIRI-PY-016"}
         assert set(roots["MIRI-PY-006"]) == {
             "MIRI-PY-007",
             "MIRI-PY-018",
             "MIRI-PY-019",
         }
-        assert block["command"]
+        assert block.command
 
     def test_no_must_failures_means_no_block(self, registry: CheckRegistry):
         """A conforming wheel renders no first-move banner."""
         from miri_py.linter.checks.pdf_report import _first_move
 
-        report = {"must_failures": [], "outcomes": []}
+        report = LintReport()
         assert _first_move(report, registry, set()) is None
 
 
@@ -224,8 +236,9 @@ class TestSkipAndVerdictPresentation:
     def test_skip_summary_separates_environmental_from_not_applicable(self):
         from miri_py.linter.checks.pdf_report import _skip_summary
 
-        report = {
-            "outcomes": [
+        report = LintReport.model_validate(
+            {
+                "outcomes": [
                 {
                     "check_id": "MIRI-PY-005",
                     "status": "skipped",
@@ -237,13 +250,14 @@ class TestSkipAndVerdictPresentation:
                     "skip_reason": "condition_not_applicable",
                 },
                 {"check_id": "MIRI-PY-001", "status": "pass"},
-            ]
-        }
+                ]
+            }
+        )
         summary = _skip_summary(report)
 
         assert summary is not None
-        assert summary["not_applicable"] == 1
-        assert summary["environmental"] == [
+        assert summary.not_applicable == 1
+        assert [entry.model_dump() for entry in summary.environmental] == [
             {"flag": "--network", "count": 1, "ids": ["MIRI-PY-005"]}
         ]
 
@@ -251,12 +265,17 @@ class TestSkipAndVerdictPresentation:
         """The round-3 DX garble: band printed twice when non-conforming."""
         from miri_py.linter.checks.pdf_report import _verdict_line
 
-        report = {
-            "scores": {
-                "conformance_detail": {"is_conforming": False, "band": "non-conforming"}
-            },
-            "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
-        }
+        report = LintReport.model_validate(
+            {
+                "scores": {
+                    "conformance_detail": {
+                        "is_conforming": False,
+                        "band": "non-conforming",
+                    }
+                },
+                "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
+            }
+        )
         line = _verdict_line(report)
 
         assert line.count("CONFORMING") == 1
@@ -265,15 +284,17 @@ class TestSkipAndVerdictPresentation:
     def test_core_line_counts_the_on_ramp_distance(self):
         from miri_py.linter.checks.pdf_report import _core_line
 
-        report = {
-            "scores": {"core_conforming": False},
-            "must_failures": ["MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"],
-        }
+        report = LintReport.model_validate(
+            {
+                "scores": {"core_conforming": False},
+                "must_failures": ["MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"],
+            }
+        )
         # 018 and 019 are Core; 006 is not.
         assert "2 Core check(s) from conforming" in _core_line(report)
 
     def test_core_line_conforming(self):
         from miri_py.linter.checks.pdf_report import _core_line
 
-        report = {"scores": {"core_conforming": True}}
+        report = LintReport.model_validate({"scores": {"core_conforming": True}})
         assert _core_line(report) == "Miri Core profile: CONFORMING"

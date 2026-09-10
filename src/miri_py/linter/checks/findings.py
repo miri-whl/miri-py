@@ -41,6 +41,27 @@ class SkipReason(str, Enum):
         """
         return self is not SkipReason.CONDITION_NOT_APPLICABLE
 
+    @property
+    def recovery_flag(self) -> str:
+        """The `miri score` flag that would let the check run.
+
+        The PDF renderer held this as an `ENVIRONMENTAL_SKIP_FLAGS`
+        dict keyed by the reason's wire string, so a renamed reason
+        would have dropped its flag and rendered the raw reason with
+        its underscores swapped for spaces.
+
+        Returns:
+            The flag, or "" for a reason no flag recovers — a check
+            whose trigger is simply absent has nothing to enable.
+        """
+        if self is SkipReason.NETWORK_UNAVAILABLE:
+            return "--network"
+        if self is SkipReason.EXECUTION_DISABLED:
+            return "--execute"
+        if self is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
+            return "--previous-release"
+        return ""
+
 
 class OutcomeStatus(str, Enum):
     """Result of running one check against one wheel."""

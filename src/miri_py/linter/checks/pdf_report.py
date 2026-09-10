@@ -18,11 +18,11 @@ import json
 import re
 from datetime import datetime
 from importlib import resources
+from itertools import groupby
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import jinja2
-from pydantic import BaseModel, ConfigDict
 
 from .constants import (
     BRONZE_THRESHOLD,
@@ -30,9 +30,28 @@ from .constants import (
     GOLD_THRESHOLD,
     SILVER_THRESHOLD,
 )
+from .findings import SkipReason
+from .lint_report import (
+    LintReport,
+    ReportArtifact,
+    ReportOutcome,
+    ReportSection,
+    WireStatus,
+)
+from .models import CheckDefinition
+from .presentation import (
+    CategoryTable,
+    CheckRow,
+    EnvironmentalSkip,
+    FailureCard,
+    FirstMove,
+    FirstMoveGroup,
+    SectionBar,
+    SectionTier,
+    SkipSummary,
+)
 from .registry import CheckRegistry
 from .report import docs_url_of
-from .scoring import section_tier
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
 TEMPLATE_DIR: Final[str] = "templates"
@@ -61,15 +80,6 @@ CHECK_PREREQUISITE: Final[dict[str, str]] = {
     "MIRI-PY-033": "MIRI-PY-018",
 }
 
-# Environmental skip reasons and the capability flag that recovers each —
-# these are "not assessed here", never the wheel's fault.
-ENVIRONMENTAL_SKIP_FLAGS: Final[dict[str, str]] = {
-    "network_unavailable": "--network",
-    "execution_disabled": "--execute",
-    "previous_release_unavailable": "--previous-release",
-}
-SKIP_NOT_APPLICABLE: Final[str] = "condition_not_applicable"
-
 # The one command that (re)generates every metadata artifact the MUST
 # checks look for — shown up top when those checks fail.
 GENERATE_COMMAND: Final[str] = "pip install miri-py && miri build"
@@ -92,6 +102,10 @@ _EXAMPLE_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
 _EXAMPLE_PURL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"pkg:pypi/[A-Za-z0-9._-]+@[A-Za-z0-9.!+_-]+"
 )
+
+
+# The bar graph shows one decimal place.
+BAR_PRECISION: Final[int] = 1
 
 
 class PdfRenderError(Exception):
@@ -127,59 +141,7 @@ def _logo_base64() -> str:
     return base64.b64encode(logo_bytes).decode("ascii")
 
 
-class OutcomeViolation(BaseModel):
-    """One violation recorded against a check outcome.
-
-    Attributes:
-        message: What the check reported.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    message: str = ""
-
-
-class OutcomeEntry(BaseModel):
-    """One check's outcome, as the score report records it.
-
-    Read out of the report's `outcomes` array, which is a
-    `dict[str, Any]` document — so `entry["status"]` and
-    `violations[0]["message"]` were `Any`, and the two functions below
-    were declared to return `str` while returning whatever the JSON
-    happened to hold.
-
-    Attributes:
-        check_id: Which check this is about.
-        status: pass, fail or skipped.
-        violation_detail: What the check reported, when it failed.
-        skip_reason: Why it did not run, when it did not.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    check_id: str = ""
-    status: str = ""
-    violation_detail: tuple[OutcomeViolation, ...] = ()
-    skip_reason: str = ""
-
-
-class ReportArtifact(BaseModel):
-    """The scored wheel's identity, as the report records it.
-
-    Attributes:
-        name: The distribution name.
-        version: Its version.
-        purl: Its package URL.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    name: str = ""
-    version: str = ""
-    purl: str = ""
-
-
-def _outcome_detail(entry: OutcomeEntry) -> str:
+def _outcome_detail(entry: ReportOutcome) -> str:
     """One-line detail for a report outcome entry.
 
     Args:
@@ -191,20 +153,25 @@ def _outcome_detail(entry: OutcomeEntry) -> str:
         environmental skip is never the wheel's fault); empty for passes.
     """
     violations = entry.violation_detail
-    if entry.status == "fail" and violations:
+    if entry.status is WireStatus.FAIL and violations:
         detail = violations[0].message
         if len(violations) > 1:
             detail += f" (+{len(violations) - 1} more)"
         return detail
-    if entry.status == "skipped":
-        reason = entry.skip_reason
-        if reason == SKIP_NOT_APPLICABLE:
-            return "not applicable"
-        flag = ENVIRONMENTAL_SKIP_FLAGS.get(reason)
-        if flag:
-            return f"not assessed — re-run with {flag}"
-        return reason.replace("_", " ")
-    return ""
+    if entry.status is not WireStatus.SKIPPED:
+        return ""
+    reason = entry.skip_reason
+    if reason is None:
+        return ""
+    if reason is SkipReason.CONDITION_NOT_APPLICABLE:
+        return "not applicable"
+    flag = reason.recovery_flag
+    if flag:
+        return f"not assessed — re-run with {flag}"
+    # Only reachable for a reason the standard adds that no flag
+    # recovers; `.name` rather than `.value` because a `str`-mixin
+    # enum's `.value` is untyped.
+    return reason.name.lower().replace("_", " ")
 
 
 def _localize(text: str, artifact: ReportArtifact) -> str:
@@ -221,7 +188,7 @@ def _localize(text: str, artifact: ReportArtifact) -> str:
     """
     name = artifact.name.strip()
     version = artifact.version.strip()
-    purl = artifact.purl.strip()
+    purl = (artifact.purl or "").strip()
     if not name:
         return text
     localized = (
@@ -274,8 +241,8 @@ def _cascade_root(check_id: str, failed_ids: set[str]) -> str:
 
 
 def _first_move(
-    report: dict[str, Any], registry: CheckRegistry, failed_ids: set[str]
-) -> dict[str, Any] | None:
+    report: LintReport, registry: CheckRegistry, failed_ids: set[str]
+) -> FirstMove | None:
     """The root-cause triage block: N MUST failures → M root artifacts.
 
     Args:
@@ -284,12 +251,12 @@ def _first_move(
         failed_ids: All failed check ids in this report.
 
     Returns:
-        {total, groups, command} where each group is one root MUST
-        failure with the cascade children it clears; None when the wheel
-        has no MUST failures. The generate command appears only when a
-        root is a metadata artifact the build tooling produces.
+        One group per root MUST failure with the cascade children it
+        clears; None when the wheel has no MUST failures. The generate
+        command appears only when a root is a metadata artifact the
+        build tooling produces.
     """
-    must_failures = list(report.get("must_failures", []))
+    must_failures = list(report.must_failures)
     if not must_failures:
         return None
     groups: dict[str, list[str]] = {}
@@ -300,56 +267,51 @@ def _first_move(
             groups[root].append(check_id)
     ordered = sorted(groups.items(), key=lambda item: -len(item[1]))
     show_command = any(root in METADATA_ARTIFACT_CHECKS for root, _ in ordered)
-    return {
-        "total": len(must_failures),
-        "groups": [
-            {
-                "root": root,
-                "name": registry.get(root).name,
-                "clears": clears,
-            }
+    return FirstMove(
+        total=len(must_failures),
+        groups=[
+            FirstMoveGroup(root=root, name=registry.get(root).name, clears=clears)
             for root, clears in ordered
         ],
-        "command": GENERATE_COMMAND if show_command else "",
-    }
+        command=GENERATE_COMMAND if show_command else "",
+    )
 
 
-def _skip_summary(report: dict[str, Any]) -> dict[str, Any] | None:
+def _skip_summary(report: LintReport) -> SkipSummary | None:
     """Group skipped checks into environmental vs not-applicable.
 
     Args:
         report: The lint-report-v1 document.
 
     Returns:
-        {environmental: [{flag, count, ids}], not_applicable: int}, or
-        None when nothing was skipped.
+        The environmental skips grouped by the flag that recovers them,
+        with a count of the not-applicable ones; None when nothing was
+        skipped.
     """
-    environmental: dict[str, list[str]] = {}
+    environmental: dict[SkipReason, list[str]] = {}
     not_applicable = 0
-    for entry in report["outcomes"]:
-        if entry["status"] != "skipped":
+    for entry in report.outcomes:
+        if entry.status is not WireStatus.SKIPPED:
             continue
-        reason = entry.get("skip_reason", "")
-        if reason == SKIP_NOT_APPLICABLE:
+        reason = entry.skip_reason
+        if reason is None:
+            continue
+        if reason is SkipReason.CONDITION_NOT_APPLICABLE:
             not_applicable += 1
-        elif reason in ENVIRONMENTAL_SKIP_FLAGS:
-            environmental.setdefault(reason, []).append(entry["check_id"])
+            continue
+        environmental.setdefault(reason, []).append(entry.check_id)
     if not environmental and not not_applicable:
         return None
-    return {
-        "environmental": [
-            {
-                "flag": ENVIRONMENTAL_SKIP_FLAGS[reason],
-                "count": len(ids),
-                "ids": ids,
-            }
+    return SkipSummary(
+        environmental=[
+            EnvironmentalSkip(flag=reason.recovery_flag, count=len(ids), ids=ids)
             for reason, ids in environmental.items()
         ],
-        "not_applicable": not_applicable,
-    }
+        not_applicable=not_applicable,
+    )
 
 
-def _verdict_line(report: dict[str, Any]) -> str:
+def _verdict_line(report: LintReport) -> str:
     """The Conformance card's one-line verdict.
 
     Args:
@@ -359,17 +321,17 @@ def _verdict_line(report: dict[str, Any]) -> str:
         Band + CONFORMING for a conforming wheel; otherwise the honest
         gate statement with the MUST-failure count as the hero number.
     """
-    detail = report["scores"]["conformance_detail"]
-    if detail["is_conforming"]:
-        return f"{detail['band'].upper()} · CONFORMING"
-    count = len(report.get("must_failures", []))
+    detail = report.scores.conformance_detail
+    if detail.is_conforming:
+        return f"{detail.band.upper()} · CONFORMING"
+    count = len(report.must_failures)
     return (
         f"NOT YET CONFORMING — {count} MUST check(s) failing; "
         "the gate decides, not the score"
     )
 
 
-def _core_line(report: dict[str, Any]) -> str:
+def _core_line(report: LintReport) -> str:
     """The Conformance card's Miri Core on-ramp line.
 
     Args:
@@ -379,11 +341,11 @@ def _core_line(report: dict[str, Any]) -> str:
         Core conformance status, with the failing Core-check count as the
         distance to the on-ramp when not yet Core-conforming.
     """
-    if report["scores"].get("core_conforming"):
+    if report.scores.core_conforming:
         return "Miri Core profile: CONFORMING"
     core_failing = sorted(
         check_id
-        for check_id in report.get("must_failures", [])
+        for check_id in report.must_failures
         if check_id in CORE_PROFILE_CHECK_IDS
     )
     if not core_failing:
@@ -394,96 +356,161 @@ def _core_line(report: dict[str, Any]) -> str:
     )
 
 
+def _section_bar(section: ReportSection) -> SectionBar:
+    """One section's bar row.
+
+    Args:
+        section: The report's section entry.
+
+    Returns:
+        The row, with the percentage rounded for display and its tier
+        picked from the unrounded value.
+    """
+    percent = section.percent
+    return SectionBar(
+        category=section.category,
+        earned=section.earned,
+        possible=section.possible,
+        percent=round(percent, BAR_PRECISION),
+        tier=SectionTier.for_percent(percent),
+    )
+
+
+def _failure_card(
+    definition: CheckDefinition, entry: ReportOutcome, artifact: ReportArtifact
+) -> FailureCard:
+    """One failed check's fix card.
+
+    Args:
+        definition: The check's canonical definition.
+        entry: Its outcome in this report.
+        artifact: The scored wheel, for localizing example copy.
+
+    Returns:
+        The card. `blocked_by` is filled in by the caller, which is the
+        only place that knows what else failed.
+    """
+    return FailureCard(
+        check_id=definition.id,
+        name=definition.name,
+        level=definition.level.value,
+        severity=definition.severity.default.value,
+        violations=list(entry.violation_detail or []),
+        why=definition.long_description,
+        suggested_fix=_localize(definition.suggested_fix, artifact),
+        compliant=_format_target(_localize(definition.examples.compliant, artifact)),
+        docs_url=docs_url_of(definition),
+    )
+
+
 def _presentation_rows(
-    report: dict[str, Any], registry: CheckRegistry
-) -> tuple[list, list]:
+    report: LintReport, registry: CheckRegistry
+) -> tuple[list[CategoryTable], list[FailureCard]]:
     """Shape the report's outcomes for the template.
 
     Args:
-        report: The lint-report-v1 document.
+        report: The lint report.
         registry: Canonical definitions for names, categories, and fixes.
 
     Returns:
-        (categories, failures): category-grouped row lists in checklist
-        order, and failed checks with their violations, rationale
-        (``why``), suggested fix, compliant target state, and docs link.
+        (categories, failures): one table per checklist category, each
+        carrying its section score, and one card per failed check.
         Cascade children (their failed prerequisite is the real fix)
         carry ``blocked_by`` and render as compact cards; example copy is
         localized to the scored wheel's identity.
     """
-    by_id = {entry["check_id"]: entry for entry in report["outcomes"]}
-    failed_ids = {
-        entry["check_id"] for entry in report["outcomes"] if entry["status"] == "fail"
-    }
-    artifact = ReportArtifact.model_validate(report.get("artifact", {}))
-    categories: list = []
-    failures: list = []
-    for definition in registry.active():
-        raw_entry = by_id.get(definition.id)
-        if raw_entry is None:
-            continue
-        entry = OutcomeEntry.model_validate(raw_entry)
-        row = {
-            "check_id": definition.id,
-            "name": definition.name,
-            "level": definition.level.value[0],
-            "weight": definition.weight,
-            "status": entry.status,
-            "detail": _outcome_detail(entry),
-            "core": definition.id in CORE_PROFILE_CHECK_IDS,
-            "failed": entry.status == "fail",
-        }
-        if not categories or categories[-1][0] != definition.category:
-            categories.append((definition.category, []))
-        categories[-1][1].append(row)
-        if entry.status == "fail":
-            parent = CHECK_PREREQUISITE.get(definition.id)
+    by_id = {entry.check_id: entry for entry in report.outcomes}
+    failed_ids = _failed_ids(report)
+    bars = {bar.category: bar for bar in _section_bars(report)}
+    artifact = report.artifact
+    categories: list[CategoryTable] = []
+    failures: list[FailureCard] = []
+
+    for category, definitions in groupby(registry.active(), _category_of):
+        rows: list[CheckRow] = []
+        for definition in definitions:
+            entry = by_id.get(definition.id)
+            if entry is None:
+                continue
+            rows.append(_check_row(definition, entry))
+            if entry.status is not WireStatus.FAIL:
+                continue
+            parent = CHECK_PREREQUISITE.get(definition.id, "")
             failures.append(
-                {
-                    "check_id": definition.id,
-                    "name": definition.name,
-                    "level": definition.level.value,
-                    "severity": definition.severity.default.value,
-                    "violations": [v.model_dump() for v in entry.violation_detail],
-                    "why": definition.long_description,
-                    "suggested_fix": _localize(definition.suggested_fix, artifact),
-                    "compliant": _format_target(
-                        _localize(definition.examples.compliant, artifact)
-                    ),
-                    "docs_url": docs_url_of(definition),
-                    "blocked_by": parent if parent in failed_ids else "",
-                }
+                _failure_card(definition, entry, artifact).model_copy(
+                    update={"blocked_by": parent if parent in failed_ids else ""}
+                )
             )
+        if not rows:
+            continue
+        categories.append(
+            CategoryTable(category=category, rows=rows, section=bars.get(category))
+        )
+
     return categories, failures
 
 
-def _section_bars(report: dict[str, Any]) -> list:
-    """Shape the report's section scores for the bar graph.
+def _category_of(definition: CheckDefinition) -> str:
+    """The category a check belongs to.
 
     Args:
-        report: The lint-report-v1 document.
+        definition: The check's canonical definition.
 
     Returns:
-        One row per section with the earned percentage and five-tier color
-        class precomputed (a zero-possible section renders a full bar).
+        Its category, which is contiguous in checklist order and is
+        therefore what the tables group by.
     """
-    bars: list = []
-    for section in report.get("sections", []):
-        possible = section["possible"]
-        percent = 100.0 if possible == 0 else 100.0 * section["earned"] / possible
-        bars.append(
-            {
-                **section,
-                "percent": round(percent, 1),
-                "tier": section_tier(percent),
-            }
-        )
-    return bars
+    return definition.category
 
 
-def render_pdf(
-    report: dict[str, Any], registry: CheckRegistry, output_path: Path
-) -> None:
+def _check_row(definition: CheckDefinition, entry: ReportOutcome) -> CheckRow:
+    """One check's line in its category table.
+
+    Args:
+        definition: The check's canonical definition.
+        entry: Its outcome in this report.
+
+    Returns:
+        The row.
+    """
+    return CheckRow(
+        check_id=definition.id,
+        name=definition.name,
+        level=definition.level.initial,
+        weight=definition.weight,
+        status=entry.status,
+        detail=_outcome_detail(entry),
+        core=definition.id in CORE_PROFILE_CHECK_IDS,
+    )
+
+
+def _section_bars(report: LintReport) -> list[SectionBar]:
+    """The report's sections as bar-graph rows.
+
+    Args:
+        report: The lint report.
+
+    Returns:
+        One row per section, in report order.
+    """
+    return [_section_bar(section) for section in report.sections]
+
+
+def _failed_ids(report: LintReport) -> set[str]:
+    """Every check that failed in this report.
+
+    Args:
+        report: The lint report.
+
+    Returns:
+        Their check ids.
+    """
+    return {
+        entry.check_id for entry in report.outcomes if entry.status is WireStatus.FAIL
+    }
+
+
+def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -> None:
     """Render a lint-report-v1 document as a branded PDF.
 
     Args:
@@ -500,25 +527,19 @@ def render_pdf(
     ).read_text()
     template = jinja2.Environment(autoescape=True).from_string(template_text)
     categories, failures = _presentation_rows(report, registry)
-    sections = _section_bars(report)
-    section_by_category = {section["category"]: section for section in sections}
-    failed_ids = {
-        entry["check_id"] for entry in report["outcomes"] if entry["status"] == "fail"
-    }
     html = template.render(
         report=report,
         categories=categories,
         failures=failures,
-        sections=sections,
-        section_by_category=section_by_category,
-        first_move=_first_move(report, registry, failed_ids),
+        sections=_section_bars(report),
+        first_move=_first_move(report, registry, _failed_ids(report)),
         skip_summary=_skip_summary(report),
         verdict_line=_verdict_line(report),
         core_line=_core_line(report),
         bronze_threshold=BRONZE_THRESHOLD,
         silver_threshold=SILVER_THRESHOLD,
         gold_threshold=GOLD_THRESHOLD,
-        generated_display=_generated_display(report["generated_at"]),
+        generated_display=_generated_display(report.generated_at),
         logo_base64=_logo_base64(),
     )
     from .chrome_pdf import ChromeNotFoundError, render_html_to_pdf

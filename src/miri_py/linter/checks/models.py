@@ -79,6 +79,19 @@ class Level(str, Enum):
     MUST = "MUST"
     SHOULD = "SHOULD"
 
+    @property
+    def initial(self) -> str:
+        """The single-letter form the narrow report columns use.
+
+        Two renderers wrote `definition.level.value[0]` — a bare index
+        into an enum value, which is a spelling of "M" that only works
+        while no two levels share a first letter.
+
+        Returns:
+            "M" or "S".
+        """
+        return self.value[0]
+
 
 class CheckStatus(str, Enum):
     """Withdrawn checks keep their file and ID; weight is redistributed."""

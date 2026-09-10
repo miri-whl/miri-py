@@ -200,10 +200,10 @@
   </div>
   {% endif %}
 
-  {% for category, rows in categories %}
-  <h2>{{ category }}
-    {%- if category in section_by_category %}
-    <span class="sec-score">{{ section_by_category[category].earned }} / {{ section_by_category[category].possible }} pts</span>
+  {% for table in categories %}
+  <h2>{{ table.category }}
+    {%- if table.section %}
+    <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts</span>
     {%- endif %}</h2>
   <table>
     <thead>
@@ -211,7 +211,7 @@
         <th style="width:5%">Lvl</th><th style="width:5%">Wt</th>
         <th style="width:10%">Result</th><th>Detail</th></tr>
     </thead>
-    {% for row in rows %}
+    {% for row in table.rows %}
     <tr>
       <td>{% if row.failed %}<a href="#chk-{{ row.check_id }}">{{ row.check_id }}</a>{% else %}{{ row.check_id }}{% endif %}{% if row.core %} <span class="core-dot" title="Miri Core">●</span>{% endif %}</td>
       <td>{{ row.name }}</td>

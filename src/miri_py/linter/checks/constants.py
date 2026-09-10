@@ -138,15 +138,6 @@ SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
     {"deprecated", "eol"}
 )
 
-# Five-tier section-score scale for the report graphs. Thresholds reuse the
-# checklist's band cutoffs (Bronze/Silver/Gold); the top tier is reserved for
-# a perfect section. Renderers map these tiers onto the five-color palette.
-SECTION_TIER_PERFECT: Final[str] = "perfect"
-SECTION_TIER_GOLD: Final[str] = "gold"
-SECTION_TIER_SILVER: Final[str] = "silver"
-SECTION_TIER_BRONZE: Final[str] = "bronze"
-SECTION_TIER_CRITICAL: Final[str] = "critical"
-
 # Docs-site URL convention for per-check deep explanations. The page names
 # derive from the stable check IDs (lowercased), so links never go stale as
 # long as the convention holds; a standard-declared canonical field in the
