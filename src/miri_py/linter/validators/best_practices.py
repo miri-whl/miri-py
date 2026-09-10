@@ -7,10 +7,13 @@ security, performance, and maintainability standards.
 import logging
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from ...core.models import AppConfig
 from ..analyzers import SecurityAnalyzer
+from ..analyzers.base import AnalysisResult
+from ..analyzers.findings.documents import SecurityMetrics
 from ..models.layers import (
-    BanditIssue,
     BestPracticesResult,
     PerformanceMetrics,
     SecurityAssessment,
@@ -61,27 +64,17 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
         self.logger.info("Running security analysis...")
         security_result = self.security_analyzer.analyze(package_path)
 
-        # Extract real security metrics
-        security_score = 95.0  # Default
-        vulnerability_count = 0
-        bandit_issues: list[BanditIssue] = []
+        # `AnalysisResult.metrics` is a dict because it is the published
+        # boundary — see `analyzers/findings/__init__`. This is the
+        # consumer side of that boundary, so it parses once into the
+        # model the analyzer built, rather than reading three string keys
+        # back out of a document it already had typed.
+        measured = _security_metrics(security_result)
 
-        if security_result.success and security_result.metrics:
-            security_score = security_result.metrics.get("security_score", 95.0)
-            vulnerability_count = security_result.metrics.get("vulnerability_count", 0)
-            # Analyzer metrics are a tool boundary: parse each raw issue
-            # dict into the typed model here.
-            bandit_issues = [
-                BanditIssue.model_validate(issue)
-                for issue in security_result.metrics.get("bandit_issues", [])
-                if isinstance(issue, dict)
-            ]
-
-        # Create security assessment with REAL values
         security_assessment = SecurityAssessment(
-            vulnerability_count=vulnerability_count,  # ✅ REAL
-            security_score=security_score,  # ✅ REAL
-            bandit_issues=bandit_issues,  # ✅ REAL
+            vulnerability_count=measured.vulnerabilities(),
+            security_score=measured.score(),
+            bandit_issues=measured.issues(),
             dependency_vulnerabilities=[],  # TODO: Implement dependency analysis
         )
 
@@ -107,7 +100,31 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
         self.logger.info(
             f"Best practices validation complete. Score: {result.score:.1f}/100"
         )
-        self.logger.info(f"  - Security Score: {security_score:.1f}/100")
-        self.logger.info(f"  - Vulnerabilities Found: {vulnerability_count}")
+        self.logger.info(f"  - Security Score: {measured.score():.1f}/100")
+        self.logger.info(f"  - Vulnerabilities Found: {measured.vulnerabilities()}")
 
         return result
+
+
+def _security_metrics(result: AnalysisResult) -> SecurityMetrics:
+    """The security analyzer's document, as the model that built it.
+
+    Args:
+        result: What the analyzer returned.
+
+    Returns:
+        Its metrics, or an empty document when the run did not succeed —
+        the three defaults the caller used to spell out live on
+        `SecurityMetrics` now.
+    """
+    if not result.success or not result.metrics:
+        return SecurityMetrics()
+
+    try:
+        return SecurityMetrics.model_validate(result.metrics)
+    except ValidationError:
+        # A document the analyzer produced should always validate; if it
+        # does not, that is a defect in the analyzer, not a reason to
+        # report a package as insecure.
+        logger.warning("security metrics did not validate; treating as unmeasured")
+        return SecurityMetrics()

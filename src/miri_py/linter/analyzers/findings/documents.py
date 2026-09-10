@@ -25,7 +25,54 @@ scored zero rather than that nothing was looked at.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+
+# What a package scores when its security was never measured. Was a
+# bare 95.0 written twice at the one consumer.
+ASSUMED_SECURE_SCORE: float = 95.0
+
+
+class BanditIssue(BaseModel):
+    """One finding bandit reported.
+
+    Built as a five-key dict literal inside the parse loop, and carried
+    as `list[dict[str, JsonValue]]` from there to the published report.
+
+    Attributes:
+        filename: Where the finding is.
+        line_number: Which line.
+        test_name: bandit's own name for the check.
+        issue_severity: Its severity, lowercased as the loop stored it.
+        issue_text: What bandit said about it.
+    """
+
+    # `extra="ignore"`: bandit reports more per finding than this reads,
+    # and the field names below are bandit's own, so the record parses
+    # itself. The loop that built this pulled each field out with a
+    # string key and a hand-written default — five magic strings for a
+    # shape the model already declares.
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    filename: str = Field(default="")
+    line_number: int = Field(default=0, ge=0)
+    test_name: str = Field(default="")
+    issue_severity: str = Field(default="")
+    issue_text: str = Field(default="")
+
+    @field_validator("issue_severity", mode="before")
+    @classmethod
+    def _lowercased(cls, value: JsonValue) -> str:
+        """Normalise the severity as the parse loop did.
+
+        bandit writes `HIGH`; the counters compare lowercase.
+
+        Args:
+            value: The severity as bandit wrote it.
+
+        Returns:
+            It, lowercased.
+        """
+        return str(value or "").lower()
 
 
 class MetricsDocument(BaseModel):
@@ -171,6 +218,48 @@ class SecurityMetrics(MetricsDocument):
 
     wheel_analysis: bool | None = None
     note: str | None = None
+
+    def score(self) -> float:
+        """What the findings earned, or the unmeasured default.
+
+        `| None` here means *not measured* — a wheel has no source to
+        scan — which is not the same as scoring zero. The three
+        defaults below were spelled out at the one consumer that reads
+        this document.
+
+        Returns:
+            The score, or `ASSUMED_SECURE_SCORE` when nothing was
+            measured.
+        """
+        return (
+            self.security_score
+            if self.security_score is not None
+            else ASSUMED_SECURE_SCORE
+        )
+
+    def vulnerabilities(self) -> int:
+        """How many findings there were.
+
+        Returns:
+            The count, or zero when nothing was measured.
+        """
+        return self.vulnerability_count or 0
+
+    def issues(self) -> list[BanditIssue]:
+        """The findings themselves, as models.
+
+        The published document carries them as raw JSON — that is what
+        the report writes — so this is the parse point for a consumer
+        that wants them typed.
+
+        Returns:
+            The findings, skipping any entry that is not an object.
+        """
+        return [
+            BanditIssue.model_validate(entry)
+            for entry in self.bandit_issues or []
+            if isinstance(entry, dict)
+        ]
 
 
 class BanditDetails(MetricsDocument):

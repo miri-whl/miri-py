@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
+from miri_py.cli.commands.analysis_report import AnalysisReport
 from miri_py.cli.main import miri
 
 
@@ -178,12 +179,22 @@ class TestUnifiedCLICommands:
         """Test analyze-code command with temporary directory."""
         # Mock the analyzer
         mock_analyzer_instance = Mock()
-        mock_analyzer_instance.analyze_package.return_value = {
-            "package_path": "/tmp/test",
-            "tools_run": ["ruff"],
-            "tool_results": {"ruff": {"status": "completed", "score": 85.0}},
-            "summary": {"average_score": 85.0, "overall_grade": "B"},
-        }
+        # `analyze_package` returns the model, not a document. A dict
+        # here made the command raise `AttributeError` on `to_wire()`,
+        # and the assertion below — which accepted exit code 1 — passed
+        # anyway.
+        mock_analyzer_instance.analyze_package.return_value = (
+            AnalysisReport.model_validate(
+                {
+                    "package_path": "/tmp/test",
+                    "tools_run": ["ruff"],
+                    "tool_results": {
+                        "ruff": {"status": "completed", "score": 85.0}
+                    },
+                    "summary": {"average_score": 85.0, "overall_grade": "B"},
+                }
+            )
+        )
         mock_analyzer.return_value = mock_analyzer_instance
 
         with self.runner.isolated_filesystem():
@@ -191,12 +202,9 @@ class TestUnifiedCLICommands:
             Path("test_file.py").write_text("print('hello')")
 
             result = self.runner.invoke(miri, ["analyze-code", ".", "--format", "json"])
-            # Command should execute without crashing
-            assert result.exit_code in [
-                0,
-                1,
-                2,
-            ]  # May fail due to missing tools, but shouldn't crash
+
+            assert result.exit_code == 0, result.output
+            assert result.exception is None, result.exception
 
     def test_remaining_commands_run_without_crashing(self):
         """Registered commands run; the coming-soon stubs are gone."""
