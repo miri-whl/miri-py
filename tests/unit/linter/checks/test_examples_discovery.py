@@ -12,9 +12,15 @@ from tests.unit.linter.checks.test_implementations import (
     outcome_map,
 )
 
+# A quickstart imports the package it ships in and shows it being used.
+# This was `print("hello")` in a try/except — enough for MIRI-PY-014 when
+# that check tested only that the file existed, and nothing a reader
+# could learn the package from.
 QUICKSTART = '''"""Quickstart."""
+import example_pkg
+
 try:
-    print("hello")
+    print(example_pkg.__version__)
 except ValueError:
     raise
 '''
@@ -24,8 +30,18 @@ RICH_OVERRIDES = {
     f"{DIST_INFO}/AGENT_EXAMPLES.json": json.dumps(
         {"examples": [{"file": "quickstart.py"}]}
     ),
-    "example_pkg/docs/api_reference.md": "# API\n",
-    "example_pkg/docs/troubleshooting.md": "# Help\n",
+    # Body content, not just a heading. These were "# API" and "# Help",
+    # which MIRI-PY-037's third clause calls a stub — "headings with no
+    # body content" — and which passed while that clause went
+    # unimplemented.
+    "example_pkg/docs/api_reference.md": (
+        "# API\n\nexample_pkg exposes `greet(name)`, which returns a "
+        "greeting string.\n"
+    ),
+    "example_pkg/docs/troubleshooting.md": (
+        "# Help\n\nIf the import fails, check that the package is "
+        "installed in the active environment.\n"
+    ),
 }
 
 

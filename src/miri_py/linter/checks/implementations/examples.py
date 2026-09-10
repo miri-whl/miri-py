@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from typing import Final
 
@@ -17,7 +18,16 @@ from ._shared import _single_violation
 def check_quickstart_exists(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-014: examples/quickstart.py is present.
+    """MIRI-PY-014: examples/quickstart.py is present and is a quickstart.
+
+    The check tested presence only, which is two thirds short of what it
+    declares. Its third `fires_when` clause reads "quickstart.py exists
+    but never imports the package it ships in, or contains no executable
+    statements (empty stub)" — so a zero-byte file, a file holding a
+    single comment, and a file whose only statement is `pass` all
+    satisfied "Quickstart exists". The point of the check is that an
+    agent can read one file and see the package used; an empty stub
+    shows nothing.
 
     Args:
         context: The wheel under analysis.
@@ -26,13 +36,102 @@ def check_quickstart_exists(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    if any(name.endswith(f"/{FILE_QUICKSTART}") for name in context.example_files):
-        return CheckOutcome.passed(definition)
-    return _single_violation(
-        definition,
-        context,
-        [f"no {EXAMPLES_DIR_NAME}/{FILE_QUICKSTART} in the package"],
-    )
+    quickstarts = [
+        name for name in context.example_files if name.endswith(f"/{FILE_QUICKSTART}")
+    ]
+    if not quickstarts:
+        return _single_violation(
+            definition,
+            context,
+            [f"no {EXAMPLES_DIR_NAME}/{FILE_QUICKSTART} in the package"],
+        )
+
+    member = quickstarts[0]
+    source = context.read_text(member) or ""
+    problems = _quickstart_problems(source, context)
+    if problems:
+        return _single_violation(definition, context, problems)
+    return CheckOutcome.passed(definition)
+
+
+def _quickstart_problems(source: str, context: WheelContext) -> list[str]:
+    """What stops a quickstart from being one.
+
+    Args:
+        source: The file's text.
+        context: The wheel under analysis, for the package's own name.
+
+    Returns:
+        One message per problem, empty when the file is a quickstart.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        return [f"{FILE_QUICKSTART} does not parse: {error.msg}"]
+
+    body = [node for node in tree.body if not _is_inert(node)]
+    if not body:
+        return [f"{FILE_QUICKSTART} contains no executable statements (empty stub)"]
+
+    package = context.package_import_name
+    if package and not _imports_package(tree, package):
+        return [
+            f"{FILE_QUICKSTART} never imports {package!r}, " "the package it ships in"
+        ]
+    return []
+
+
+def _is_inert(node: ast.stmt) -> bool:
+    """Whether a top-level statement does nothing.
+
+    A module docstring, a bare string, and `pass` are all present in the
+    file and absent from what it demonstrates.
+
+    Args:
+        node: A top-level statement.
+
+    Returns:
+        True when the statement shows nothing.
+    """
+    if isinstance(node, ast.Pass):
+        return True
+    return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+
+
+def _imports_package(tree: ast.Module, package: str) -> bool:
+    """Whether a module imports the package it ships in.
+
+    Args:
+        tree: The parsed quickstart.
+        package: The package's import name.
+
+    Returns:
+        True when any import names that package or a module inside it.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(_same_package(alias.name, package) for alias in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            # A relative import inside the package resolves to it.
+            if node.level:
+                return True
+            if node.module and _same_package(node.module, package):
+                return True
+    return False
+
+
+def _same_package(dotted: str, package: str) -> bool:
+    """Whether a dotted import names a package or something inside it.
+
+    Args:
+        dotted: The imported name.
+        package: The package's import name.
+
+    Returns:
+        True for the package itself and for any submodule of it.
+    """
+    return dotted == package or dotted.startswith(f"{package}.")
 
 
 # The keys an index entry may carry its file name under. The index

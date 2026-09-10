@@ -81,6 +81,19 @@ SCHEMA_USAGE_PATTERNS: Final[str] = "usage-patterns-v1.json"
 SCHEMA_MIGRATION_GUIDE: Final[str] = "migration-guide-v1.json"
 SCHEMA_API_GRAPH: Final[str] = "api-graph-v1.json"
 
+# The documents the specification defines for agent-metadata/.
+# MIRI-PY-006 fires when the directory holds none of them, which is a
+# clause that needs the list. `lifecycle.json` is declared further down
+# with its own schema; it is named here as a literal to keep this tuple
+# beside the other four rather than splitting the list in two.
+SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
+    FILE_SDK_MANIFEST,
+    FILE_USAGE_PATTERNS,
+    FILE_MIGRATION_GUIDE,
+    FILE_API_GRAPH,
+    "lifecycle.json",
+)
+
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
@@ -114,6 +127,10 @@ FILE_AGENT_EXAMPLES: Final[str] = "AGENT_EXAMPLES.json"
 FILE_TEMPLATES_INDEX: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 DOCS_DIR_NAME: Final[str] = "docs"
+
+# A markdown heading line, for telling a documentation file with
+# body content from one that is only section titles.
+MARKDOWN_HEADING_PREFIX: Final[str] = "#"
 DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
 DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
 FILE_EXT_PY: Final[str] = ".py"

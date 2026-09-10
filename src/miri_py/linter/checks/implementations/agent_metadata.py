@@ -11,6 +11,7 @@ from ..constants import (
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
     FILE_USAGE_PATTERNS,
+    SPECIFIED_METADATA_FILES,
 )
 from ..context import WheelContext
 from ..findings import CheckOutcome, OutcomeStatus, SkipReason, Violation
@@ -21,7 +22,14 @@ from ._shared import _schema_check, _single_violation
 def check_agent_metadata_present(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-006: the agent-metadata/ directory exists in the package.
+    """MIRI-PY-006: the agent-metadata/ directory exists and holds files.
+
+    One of three clauses was implemented. The definition also fires when
+    "the directory exists but contains none of the files the
+    specification defines" and when "the directory's files are present
+    but unreadable (zero-byte or undecodable)" — so a wheel shipping an
+    empty `agent-metadata/`, or one holding nothing but zero-byte files,
+    passed the check that the whole cascade hangs off.
 
     Args:
         context: The wheel under analysis.
@@ -30,9 +38,41 @@ def check_agent_metadata_present(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    if context.has_agent_metadata_dir:
-        return CheckOutcome.passed(definition)
-    return _single_violation(definition, context, ["no agent-metadata/ directory"])
+    if not context.has_agent_metadata_dir:
+        return _single_violation(definition, context, ["no agent-metadata/ directory"])
+
+    files = context.agent_metadata_files
+    if not files:
+        return _single_violation(
+            definition, context, ["agent-metadata/ contains no files"]
+        )
+
+    if not set(files) & set(SPECIFIED_METADATA_FILES):
+        return _single_violation(
+            definition,
+            context,
+            [
+                "agent-metadata/ contains none of the files the "
+                f"specification defines ({', '.join(SPECIFIED_METADATA_FILES)})"
+            ],
+        )
+
+    unreadable = [
+        basename
+        for basename, member in sorted(files.items())
+        if not (context.read_text(member) or "").strip()
+    ]
+    if unreadable:
+        return _single_violation(
+            definition,
+            context,
+            [
+                f"agent-metadata/{basename} is zero-byte or unreadable"
+                for basename in unreadable
+            ],
+        )
+
+    return CheckOutcome.passed(definition)
 
 
 def check_sdk_manifest(

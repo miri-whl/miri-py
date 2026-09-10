@@ -235,6 +235,26 @@ class WheelContext:
         ]
 
     @cached_property
+    def package_import_name(self) -> str:
+        """The import name of the package this wheel ships.
+
+        The top-level directory that holds an `__init__.py` and is not
+        the dist-info. MIRI-PY-014 needs it to answer the standard's
+        "never imports the package it ships in" clause.
+
+        Returns:
+            The import name, or "" when the wheel ships no importable
+            package — a namespace-only or data-only wheel.
+        """
+        for name in self.names:
+            parts = name.split("/")
+            if len(parts) == MIN_NESTED_PATH_SEGMENTS and parts[-1] == "__init__.py":
+                top = parts[0]
+                if not top.endswith(DIST_INFO_SUFFIX):
+                    return top
+        return ""
+
+    @cached_property
     def example_files(self) -> list[str]:
         """Python example member paths under any examples/ directory.
 
