@@ -6,6 +6,7 @@ from violation data, with configurable parameters.
 """
 
 import math
+from typing import Final
 
 from .base import (
     FREQUENCY_ONE_TIME,
@@ -13,7 +14,6 @@ from .base import (
     ScoringMethod,
     ScoringMethodInfo,
     ViolationCount,
-    ViolationSeverity,
 )
 from .settings import (
     ExponentialDecaySettings,
@@ -21,6 +21,12 @@ from .settings import (
     TieredPenaltySettings,
     WeightedLinearSettings,
 )
+
+# How a severity is scaled before it is counted. The exponential method
+# squares it; the risk-weighted one cubes it. Both were bare literals
+# beside five hand-written terms.
+SQUARED: Final[int] = 2
+CUBED: Final[int] = 3
 
 # How metadata names the recurrence of a violation.
 FREQUENCY_TYPE_KEY: str = "frequency_type"
@@ -124,14 +130,9 @@ class ExponentialDecaySystem(ScoringMethod):
         """Calculate score using exponential decay."""
         k = self.settings().sensitivity_factor
 
-        # Calculate weighted sum using squared severity levels
-        weighted_sum = (
-            violations.low * (ViolationSeverity.LOW**2)
-            + violations.minor * (ViolationSeverity.MINOR**2)
-            + violations.medium * (ViolationSeverity.MEDIUM**2)
-            + violations.high * (ViolationSeverity.HIGH**2)
-            + violations.critical * (ViolationSeverity.CRITICAL**2)
-        )
+        # Severity squared, which is what the five hand-written terms
+        # this replaces computed.
+        weighted_sum = violations.weighted_by(lambda severity: severity**SQUARED)
 
         # Apply exponential decay
         decay_factor = math.exp(-k * weighted_sum)
@@ -296,12 +297,10 @@ class RiskWeightedComposite(ScoringMethod):
 
         frequency_weight = settings.frequency_weights.for_frequency(frequency_type)
 
-        # Calculate risk score using cubed severity levels
-        risk_score = 0.0
-        for severity, count in violations.by_severity().items():
-            if count > 0:
-                severity_cubed = severity.value**3
-                risk_score += severity_cubed * count * frequency_weight
+        # Severity cubed, then scaled by how often the violations recur.
+        risk_score = frequency_weight * violations.weighted_by(
+            lambda severity: severity**CUBED
+        )
 
         # Apply logistic function to map risk to health score
         health_score = base_score / (1 + risk_score / threshold)

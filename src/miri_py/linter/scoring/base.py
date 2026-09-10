@@ -7,6 +7,7 @@ Defines the core abstractions for configurable scoring methodologies.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import Any, Final
@@ -121,6 +122,25 @@ class ViolationCount:
             ViolationSeverity.HIGH: self.high,
             ViolationSeverity.CRITICAL: self.critical,
         }
+
+    def weighted_by(self, weight: Callable[[ViolationSeverity], float]) -> float:
+        """These counts summed, each multiplied by its severity's weight.
+
+        Three scoring methods computed this, and all three wrote the
+        five terms out by hand — `violations.low * w(LOW) + ... +
+        violations.critical * w(CRITICAL)` — differing only in what `w`
+        is: a configured weight, the severity squared, the severity
+        cubed. Adding a sixth severity meant finding all three.
+
+        Args:
+            weight: What one violation of a given severity costs.
+
+        Returns:
+            The weighted total.
+        """
+        return sum(
+            count * weight(severity) for severity, count in self.by_severity().items()
+        )
 
 
 class ScoringConfig(BaseModel):

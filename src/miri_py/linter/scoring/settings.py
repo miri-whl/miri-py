@@ -93,13 +93,7 @@ class SeverityWeights(BaseModel):
         Returns:
             The total deduction.
         """
-        return (
-            violations.low * self.low
-            + violations.minor * self.minor
-            + violations.medium * self.medium
-            + violations.high * self.high
-            + violations.critical * self.critical
-        )
+        return violations.weighted_by(self.for_severity)
 
 
 class FrequencyWeights(BaseModel):

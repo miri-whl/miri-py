@@ -1,9 +1,13 @@
 """MIRI doctor command - System health and configuration diagnostics."""
 
+from __future__ import annotations
+
 import subprocess
 import sys
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,15 +21,186 @@ from ...core.version_manager import VersionManager
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
+# Said once rather than on each side of the pass/warn choice.
+VENV_MESSAGE: Final[str] = "Virtual environment recommended for isolation"
+
+
+@dataclass(frozen=True)
+class Dependency:
+    """One package the diagnostics probe for by importing it.
+
+    Attributes:
+        module: What to import.
+        description: What it provides, as the report words it.
+        required: Whether its absence fails the run. That is the only
+            thing separating the two probe loops this replaces: a
+            required dependency reports as a failure and adds an issue,
+            an optional one reports as a warning and adds a
+            recommendation.
+    """
+
+    module: str
+    description: str
+    required: bool
+
+
+@dataclass(frozen=True)
+class ExternalTool:
+    """One command-line tool the diagnostics probe for by running it.
+
+    Attributes:
+        command: What to invoke.
+        description: What it does, as the report words it.
+    """
+
+    command: str
+    description: str
+
+
+# Tuples, not frozensets. Iteration order is the order these appear in
+# the report, and a frozenset iterates in hash order — the rows would
+# shuffle between runs. A frozenset is the right container for a
+# membership test; these are all ordered walks.
+CORE_MODULES: Final[tuple[str, ...]] = (
+    "miri_py.cli",
+    "miri_py.core",
+    "miri_py.linter",
+    "miri_py.parsers",
+    "miri_py.builders",
+)
+
+DEPENDENCIES: Final[tuple[Dependency, ...]] = (
+    Dependency("click", "CLI framework", required=True),
+    Dependency("rich", "Terminal formatting", required=True),
+    Dependency("pydantic", "Data validation", required=True),
+    Dependency("pathlib", "Path handling", required=True),
+    Dependency("typing", "Type annotations", required=True),
+    Dependency("yaml", "YAML support", required=False),
+    Dependency("tomli", "TOML support (Python < 3.11)", required=False),
+    Dependency("requests", "HTTP requests", required=False),
+    Dependency("jinja2", "Template rendering", required=False),
+)
+
+TOOL_VERSION_FLAG: Final[str] = "--version"
+TOOL_PROBE_TIMEOUT_SECONDS: Final[int] = 5
+
+EXTERNAL_TOOLS: Final[tuple[ExternalTool, ...]] = (
+    ExternalTool("pylint", "Code quality analysis"),
+    ExternalTool("mypy", "Static type checking"),
+    ExternalTool("ruff", "Fast Python linter"),
+    ExternalTool("bandit", "Security analysis"),
+    ExternalTool("radon", "Complexity analysis"),
+    ExternalTool("twine", "Package validation"),
+    ExternalTool("check-wheel-contents", "Wheel validation"),
+    ExternalTool("pyroma", "Package quality rating"),
+)
+
+
+class Section(StrEnum):
+    """A diagnostic section, and the key it publishes under.
+
+    Seven of them, each written as a string literal at its `record`
+    call. `DiagnosticResult.checks` was `dict[str, Any]` holding a dict
+    of dicts — two levels of string keys, the outer one exactly this set
+    and the inner one the name of each check.
+    """
+
+    PYTHON_ENVIRONMENT = "python_environment"
+    MIRI_INSTALLATION = "miri_installation"
+    DEPENDENCIES = "dependencies"
+    EXTERNAL_TOOLS = "external_tools"
+    CONFIGURATION = "configuration"
+    FILE_SYSTEM = "file_system"
+    PERFORMANCE = "performance"
+
+
+class CheckStatus(StrEnum):
+    """How one diagnostic check came out.
+
+    The four glyphs were written thirty-one times between them, once per
+    dict literal, with the word beside the glyph each time.
+    """
+
+    PASS = "✅ PASS"  # noqa: S105 — a check verdict, not a credential
+    FAIL = "❌ FAIL"
+    WARN = "⚠️ WARN"
+    INFO = "ℹ️ INFO"
+
 
 class DiagnosticCheck(BaseModel):
-    """One diagnostic finding (status glyph, observed value, guidance)."""
+    """One diagnostic finding (status glyph, observed value, guidance).
+
+    Attributes:
+        status: How the check came out.
+        value: What was observed.
+        message: What to do about it.
+    """
 
     model_config = ConfigDict(frozen=True, extra="allow")
 
+    # Excluded from serialisation: the published document keys each
+    # finding by its name, so carrying it as a field as well would add a
+    # `name` key to every check object on the wire.
+    name: str = Field(default="", exclude=True)
     status: str = Field(default="")
     value: str = Field(default="")
     message: str = Field(default="")
+
+    @classmethod
+    def passing(cls, name: str, value: str, message: str) -> DiagnosticCheck:
+        """A check that found what it wanted.
+
+        Args:
+            name: What the check is called.
+            value: What was observed.
+            message: What that means.
+
+        Returns:
+            The finding.
+        """
+        return cls(name=name, status=CheckStatus.PASS, value=value, message=message)
+
+    @classmethod
+    def failing(cls, name: str, value: str, message: str) -> DiagnosticCheck:
+        """A check that found a problem.
+
+        Args:
+            name: What the check is called.
+            value: What was observed.
+            message: What is wrong and what to do.
+
+        Returns:
+            The finding.
+        """
+        return cls(name=name, status=CheckStatus.FAIL, value=value, message=message)
+
+    @classmethod
+    def warning(cls, name: str, value: str, message: str) -> DiagnosticCheck:
+        """A check that found something short of a problem.
+
+        Args:
+            name: What the check is called.
+            value: What was observed.
+            message: What that means.
+
+        Returns:
+            The finding.
+        """
+        return cls(name=name, status=CheckStatus.WARN, value=value, message=message)
+
+    @classmethod
+    def informational(cls, name: str, value: str, message: str) -> DiagnosticCheck:
+        """A check that reports rather than judges.
+
+        Args:
+            name: What the check is called.
+            value: What was observed.
+            message: What that means.
+
+        Returns:
+            The finding.
+        """
+        return cls(name=name, status=CheckStatus.INFO, value=value, message=message)
 
 
 class DoctorPayload(BaseModel):
@@ -133,7 +308,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         emit_success(
             DoctorPayload(
                 is_healthy=results.is_healthy,
-                checks=results.checks,
+                checks=results.as_document(),
                 issues=list(results.issues),
                 fixes_applied=list(results.fixes_applied),
                 recommendations=list(results.recommendations),
@@ -158,15 +333,108 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
 
 
 class DiagnosticResult:
-    """Result of a diagnostic check."""
+    """Everything one `miri doctor` run found.
+
+    `checks` was a `dict[str, Any]` holding a dict of dicts, and every
+    section built its findings as `{"status": …, "value": …,
+    "message": …}` literals — thirty-one of them, with the status glyph
+    and its word retyped at each.
+
+    Attributes:
+        is_healthy: Whether anything failed.
+        findings: The checks each section produced, in order. A
+            check carries its own name, so nothing here is keyed by
+            one — the published nesting is built by `as_document`.
+        issues: What failed, in the order found.
+        fixes_applied: What `--fix` repaired.
+        recommendations: What to do next.
+    """
 
     def __init__(self) -> None:
         """Initialize diagnostic result."""
         self.is_healthy = True
-        self.checks: dict[str, Any] = {}
+        self.findings: dict[Section, list[DiagnosticCheck]] = {}
         self.issues: list[str] = []
         self.fixes_applied: list[str] = []
         self.recommendations: list[str] = []
+
+    def record(self, section: Section, findings: list[DiagnosticCheck]) -> None:
+        """Record one section's findings.
+
+        Args:
+            section: Which diagnostic section.
+            findings: Its checks, in the order they ran.
+        """
+        self.findings[section] = findings
+
+    def total_checks(self) -> int:
+        """How many checks ran across every section.
+
+        Returns:
+            The count.
+        """
+        return sum(len(checks) for checks in self.findings.values())
+
+    def as_document(self) -> dict[str, dict[str, DiagnosticCheck]]:
+        """The findings as the payload publishes them.
+
+        The wire format nests by section and then by check name. Built
+        here, at the boundary, rather than being the shape the
+        diagnostics assemble into — which is what made every finding a
+        `checks["some_name"] = ...` assignment.
+
+        Returns:
+            The published document.
+        """
+        return {
+            section.value: {check.name: check for check in checks}
+            for section, checks in self.findings.items()
+        }
+
+    def fail(self, issue: str) -> None:
+        """Record a problem, which makes the run unhealthy.
+
+        `is_healthy = False` and `issues.append(...)` were written as a
+        pair at eight sites and came apart at two more — see
+        `note_issue` and `mark_unhealthy`.
+
+        Args:
+            issue: What went wrong.
+        """
+        self.mark_unhealthy()
+        self.note_issue(issue)
+
+    def note_issue(self, issue: str) -> None:
+        """List a problem without changing the verdict.
+
+        `_check_performance` does this for a very slow import: the issue
+        is listed and the run still reports healthy. Preserved because
+        `is_healthy` is the command's exit code, and flipping it would
+        start failing runs that pass today. Named so it reads as a
+        decision rather than a forgotten half of `fail`.
+
+        Args:
+            issue: What went wrong.
+        """
+        self.issues.append(issue)
+
+    def mark_unhealthy(self) -> None:
+        """Fail the run without listing why.
+
+        `_check_performance` does this when the import timing itself
+        raises: the run reports unhealthy with nothing in `issues` to
+        explain it. Preserved for the same reason as `note_issue`, and
+        named for the same reason.
+        """
+        self.is_healthy = False
+
+    def recommend(self, action: str) -> None:
+        """Record something the user should consider doing.
+
+        Args:
+            action: What to do.
+        """
+        self.recommendations.append(action)
 
 
 class SystemDiagnostics:
@@ -211,7 +479,7 @@ class SystemDiagnostics:
 
     def _check_python_environment(self, result: DiagnosticResult) -> None:
         """Check Python environment and version."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
         # Python version
         python_version = sys.version_info
@@ -220,210 +488,213 @@ class SystemDiagnostics:
         )
 
         if python_version >= (3, 8):
-            checks["python_version"] = {
-                "status": "✅ PASS",
-                "value": version_str,
-                "message": "Python version is supported",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "python_version",
+                    version_str,
+                    "Python version is supported",
+                )
+            )
         else:
-            checks["python_version"] = {
-                "status": "❌ FAIL",
-                "value": version_str,
-                "message": "Python 3.8+ required",
-            }
-            result.is_healthy = False
-            result.issues.append("Python version too old (3.8+ required)")
+            checks.append(
+                DiagnosticCheck.failing(
+                    "python_version",
+                    version_str,
+                    "Python 3.8+ required",
+                )
+            )
+            result.fail("Python version too old (3.8+ required)")
 
         # Virtual environment
         in_venv = hasattr(sys, "real_prefix") or (
             hasattr(sys, "base_prefix") and sys.base_prefix != sys.prefix
         )
 
-        checks["virtual_environment"] = {
-            "status": "✅ PASS" if in_venv else "⚠️ WARN",
-            "value": "Active" if in_venv else "Not detected",
-            "message": "Virtual environment recommended for isolation",
-        }
+        checks.append(
+            DiagnosticCheck.passing(
+                "virtual_environment",
+                "Active",
+                VENV_MESSAGE,
+            )
+            if in_venv
+            else DiagnosticCheck.warning(
+                "virtual_environment",
+                "Not detected",
+                VENV_MESSAGE,
+            )
+        )
 
         if not in_venv:
-            result.recommendations.append("Consider using a virtual environment")
+            result.recommend("Consider using a virtual environment")
 
         # Python executable
         python_exe = sys.executable
-        checks["python_executable"] = {
-            "status": "✅ PASS",
-            "value": python_exe,
-            "message": "Python executable located",
-        }
+        checks.append(
+            DiagnosticCheck.passing(
+                "python_executable",
+                python_exe,
+                "Python executable located",
+            )
+        )
 
-        result.checks["python_environment"] = checks
+        result.record(Section.PYTHON_ENVIRONMENT, checks)
 
     def _check_miri_installation(self, result: DiagnosticResult) -> None:
         """Check MIRI installation and core components."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
         # MIRI version
         try:
             miri_version = VersionManager.get_version()
-            checks["miri_version"] = {
-                "status": "✅ PASS",
-                "value": miri_version,
-                "message": "MIRI version detected",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "miri_version",
+                    miri_version,
+                    "MIRI version detected",
+                )
+            )
         except Exception as e:
-            checks["miri_version"] = {
-                "status": "❌ FAIL",
-                "value": "Unknown",
-                "message": f"Cannot determine MIRI version: {e}",
-            }
-            result.is_healthy = False
-            result.issues.append("MIRI version not detected")
+            checks.append(
+                DiagnosticCheck.failing(
+                    "miri_version",
+                    "Unknown",
+                    f"Cannot determine MIRI version: {e}",
+                )
+            )
+            result.fail("MIRI version not detected")
 
-        # Core modules
-        core_modules = [
-            "miri_py.cli",
-            "miri_py.core",
-            "miri_py.linter",
-            "miri_py.parsers",
-            "miri_py.builders",
-        ]
-
-        for module in core_modules:
+        for module in CORE_MODULES:
             try:
                 __import__(module)
-                checks[f"module_{module}"] = {
-                    "status": "✅ PASS",
-                    "value": "Available",
-                    "message": f"Module {module} imported successfully",
-                }
+                checks.append(
+                    DiagnosticCheck.passing(
+                        f"module_{module}",
+                        "Available",
+                        f"Module {module} imported successfully",
+                    )
+                )
             except ImportError as e:
-                checks[f"module_{module}"] = {
-                    "status": "❌ FAIL",
-                    "value": "Missing",
-                    "message": f"Cannot import {module}: {e}",
-                }
-                result.is_healthy = False
-                result.issues.append(f"Core module {module} not available")
+                checks.append(
+                    DiagnosticCheck.failing(
+                        f"module_{module}",
+                        "Missing",
+                        f"Cannot import {module}: {e}",
+                    )
+                )
+                result.fail(f"Core module {module} not available")
 
-        result.checks["miri_installation"] = checks
+        result.record(Section.MIRI_INSTALLATION, checks)
 
     def _check_dependencies(self, result: DiagnosticResult) -> None:
         """Check required dependencies."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
-        # Core dependencies
-        core_deps = [
-            ("click", "CLI framework"),
-            ("rich", "Terminal formatting"),
-            ("pydantic", "Data validation"),
-            ("pathlib", "Path handling"),
-            ("typing", "Type annotations"),
-        ]
+        for dependency in DEPENDENCIES:
+            checks.append(self._probe_dependency(dependency, result))
 
-        for dep, description in core_deps:
-            try:
-                __import__(dep)
-                checks[f"dep_{dep}"] = {
-                    "status": "✅ PASS",
-                    "value": "Available",
-                    "message": f"{description} available",
-                }
-            except ImportError:
-                checks[f"dep_{dep}"] = {
-                    "status": "❌ FAIL",
-                    "value": "Missing",
-                    "message": f"{description} not available",
-                }
-                result.is_healthy = False
-                result.issues.append(f"Required dependency {dep} missing")
+        result.record(Section.DEPENDENCIES, checks)
 
-        # Optional dependencies
-        optional_deps = [
-            ("yaml", "YAML support"),
-            ("tomli", "TOML support (Python < 3.11)"),
-            ("requests", "HTTP requests"),
-            ("jinja2", "Template rendering"),
-        ]
+    @staticmethod
+    def _probe_dependency(
+        dependency: Dependency, result: DiagnosticResult
+    ) -> DiagnosticCheck:
+        """Import one dependency and report what happened.
 
-        for dep, description in optional_deps:
-            try:
-                __import__(dep)
-                checks[f"optional_{dep}"] = {
-                    "status": "✅ PASS",
-                    "value": "Available",
-                    "message": f"{description} available",
-                }
-            except ImportError:
-                checks[f"optional_{dep}"] = {
-                    "status": "⚠️ WARN",
-                    "value": "Missing",
-                    "message": f"{description} not available (optional)",
-                }
-                result.recommendations.append(
-                    f"Consider installing {dep} for {description}"
+        Two loops did this — one for required packages and one for
+        optional ones — differing only in the check-name prefix, the
+        severity, the message suffix, and whether a miss is an issue or
+        a recommendation. All four now come off `Dependency.required`.
+
+        Args:
+            dependency: What to import.
+            result: The run, for recording an issue or a recommendation.
+
+        Returns:
+            The finding.
+        """
+        prefix = "dep" if dependency.required else "optional"
+        name = f"{prefix}_{dependency.module}"
+
+        try:
+            __import__(dependency.module)
+        except ImportError:
+            if dependency.required:
+                result.fail(f"Required dependency {dependency.module} missing")
+                return DiagnosticCheck.failing(
+                    name, "Missing", f"{dependency.description} not available"
                 )
+            result.recommend(
+                f"Consider installing {dependency.module} "
+                f"for {dependency.description}"
+            )
+            return DiagnosticCheck.warning(
+                name,
+                "Missing",
+                f"{dependency.description} not available (optional)",
+            )
 
-        result.checks["dependencies"] = checks
+        return DiagnosticCheck.passing(
+            name, "Available", f"{dependency.description} available"
+        )
 
     def _check_external_tools(self, result: DiagnosticResult) -> None:
         """Check availability of external tools."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
-        # Quality analysis tools
-        tools = [
-            ("pylint", "Code quality analysis"),
-            ("mypy", "Static type checking"),
-            ("ruff", "Fast Python linter"),
-            ("bandit", "Security analysis"),
-            ("radon", "Complexity analysis"),
-            ("twine", "Package validation"),
-            ("check-wheel-contents", "Wheel validation"),
-            ("pyroma", "Package quality rating"),
-        ]
-
-        for tool, description in tools:
+        for tool in EXTERNAL_TOOLS:
             try:
                 result_cmd = subprocess.run(
-                    [tool, "--version"], capture_output=True, text=True, timeout=5
+                    [tool.command, TOOL_VERSION_FLAG],
+                    capture_output=True,
+                    text=True,
+                    timeout=TOOL_PROBE_TIMEOUT_SECONDS,
                 )
 
                 if result_cmd.returncode == 0:
                     version = result_cmd.stdout.strip().split("\n")[0]
-                    checks[f"tool_{tool}"] = {
-                        "status": "✅ PASS",
-                        "value": version,
-                        "message": f"{description} available",
-                    }
+                    checks.append(
+                        DiagnosticCheck.passing(
+                            f"tool_{tool.command}",
+                            version,
+                            f"{tool.description} available",
+                        )
+                    )
                 else:
-                    checks[f"tool_{tool}"] = {
-                        "status": "⚠️ WARN",
-                        "value": "Not working",
-                        "message": f"{description} not responding correctly",
-                    }
-                    result.recommendations.append(f"Check {tool} installation")
+                    checks.append(
+                        DiagnosticCheck.warning(
+                            f"tool_{tool.command}",
+                            "Not working",
+                            f"{tool.description} not responding correctly",
+                        )
+                    )
+                    result.recommend(f"Check {tool.command} installation")
 
             except (subprocess.TimeoutExpired, FileNotFoundError):
-                checks[f"tool_{tool}"] = {
-                    "status": "⚠️ WARN",
-                    "value": "Not found",
-                    "message": f"{description} not available",
-                }
-                result.recommendations.append(f"Install {tool} for {description}")
+                checks.append(
+                    DiagnosticCheck.warning(
+                        f"tool_{tool.command}",
+                        "Not found",
+                        f"{tool.description} not available",
+                    )
+                )
+                result.recommend(f"Install {tool.command} for {tool.description}")
 
-        result.checks["external_tools"] = checks
+        result.record(Section.EXTERNAL_TOOLS, checks)
 
     def _check_configuration(self, result: DiagnosticResult) -> None:
         """Check MIRI configuration files and settings."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
         # Check for pyproject.toml
         pyproject_path = Path("pyproject.toml")
         if pyproject_path.exists():
-            checks["pyproject_toml"] = {
-                "status": "✅ PASS",
-                "value": "Found",
-                "message": "pyproject.toml configuration file exists",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "pyproject_toml",
+                    "Found",
+                    "pyproject.toml configuration file exists",
+                )
+            )
 
             # Validate TOML syntax
             try:
@@ -431,69 +702,79 @@ class SystemDiagnostics:
 
                 with pyproject_path.open("rb") as f:
                     tomli.load(f)
-                checks["pyproject_syntax"] = {
-                    "status": "✅ PASS",
-                    "value": "Valid",
-                    "message": "pyproject.toml syntax is valid",
-                }
+                checks.append(
+                    DiagnosticCheck.passing(
+                        "pyproject_syntax",
+                        "Valid",
+                        "pyproject.toml syntax is valid",
+                    )
+                )
             except Exception as e:
-                checks["pyproject_syntax"] = {
-                    "status": "❌ FAIL",
-                    "value": "Invalid",
-                    "message": f"pyproject.toml syntax error: {e}",
-                }
-                result.is_healthy = False
-                result.issues.append("Invalid pyproject.toml syntax")
+                checks.append(
+                    DiagnosticCheck.failing(
+                        "pyproject_syntax",
+                        "Invalid",
+                        f"pyproject.toml syntax error: {e}",
+                    )
+                )
+                result.fail("Invalid pyproject.toml syntax")
         else:
-            checks["pyproject_toml"] = {
-                "status": "⚠️ WARN",
-                "value": "Not found",
-                "message": "No pyproject.toml found in current directory",
-            }
-            result.recommendations.append(
-                "Create pyproject.toml for project configuration"
+            checks.append(
+                DiagnosticCheck.warning(
+                    "pyproject_toml",
+                    "Not found",
+                    "No pyproject.toml found in current directory",
+                )
             )
+            result.recommend("Create pyproject.toml for project configuration")
 
         # Check VERSION file
         version_file = Path("VERSION")
         if version_file.exists():
-            checks["version_file"] = {
-                "status": "✅ PASS",
-                "value": "Found",
-                "message": "VERSION file exists",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "version_file",
+                    "Found",
+                    "VERSION file exists",
+                )
+            )
         else:
-            checks["version_file"] = {
-                "status": "⚠️ WARN",
-                "value": "Not found",
-                "message": "No VERSION file found",
-            }
-            result.recommendations.append("Consider using centralized VERSION file")
+            checks.append(
+                DiagnosticCheck.warning(
+                    "version_file",
+                    "Not found",
+                    "No VERSION file found",
+                )
+            )
+            result.recommend("Consider using centralized VERSION file")
 
-        result.checks["configuration"] = checks
+        result.record(Section.CONFIGURATION, checks)
 
     def _check_file_system(self, result: DiagnosticResult) -> None:
         """Check file system permissions and structure."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
         # Current directory permissions
         current_dir = Path.cwd()
 
         # Read permission
         if current_dir.is_dir():
-            checks["current_dir_read"] = {
-                "status": "✅ PASS",
-                "value": "Readable",
-                "message": "Current directory is readable",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "current_dir_read",
+                    "Readable",
+                    "Current directory is readable",
+                )
+            )
         else:
-            checks["current_dir_read"] = {
-                "status": "❌ FAIL",
-                "value": "Not readable",
-                "message": "Cannot read current directory",
-            }
-            result.is_healthy = False
-            result.issues.append("Current directory not readable")
+            checks.append(
+                DiagnosticCheck.failing(
+                    "current_dir_read",
+                    "Not readable",
+                    "Cannot read current directory",
+                )
+            )
+            result.fail("Current directory not readable")
 
         # Write permission (test with temporary file)
         try:
@@ -501,19 +782,22 @@ class SystemDiagnostics:
             temp_file.write_text("test")
             temp_file.unlink()
 
-            checks["current_dir_write"] = {
-                "status": "✅ PASS",
-                "value": "Writable",
-                "message": "Current directory is writable",
-            }
+            checks.append(
+                DiagnosticCheck.passing(
+                    "current_dir_write",
+                    "Writable",
+                    "Current directory is writable",
+                )
+            )
         except Exception:
-            checks["current_dir_write"] = {
-                "status": "❌ FAIL",
-                "value": "Not writable",
-                "message": "Cannot write to current directory",
-            }
-            result.is_healthy = False
-            result.issues.append("Current directory not writable")
+            checks.append(
+                DiagnosticCheck.failing(
+                    "current_dir_write",
+                    "Not writable",
+                    "Cannot write to current directory",
+                )
+            )
+            result.fail("Current directory not writable")
 
         # Check common directories
         # `REQUIRED_DIRECTORIES` already declared these three.
@@ -521,23 +805,27 @@ class SystemDiagnostics:
         for dir_name in common_dirs:
             dir_path = current_dir / dir_name
             if dir_path.exists():
-                checks[f"dir_{dir_name}"] = {
-                    "status": "✅ PASS",
-                    "value": "Found",
-                    "message": f"{dir_name}/ directory exists",
-                }
+                checks.append(
+                    DiagnosticCheck.passing(
+                        f"dir_{dir_name}",
+                        "Found",
+                        f"{dir_name}/ directory exists",
+                    )
+                )
             else:
-                checks[f"dir_{dir_name}"] = {
-                    "status": "ℹ️ INFO",
-                    "value": "Not found",
-                    "message": f"{dir_name}/ directory not found (optional)",
-                }
+                checks.append(
+                    DiagnosticCheck.informational(
+                        f"dir_{dir_name}",
+                        "Not found",
+                        f"{dir_name}/ directory not found (optional)",
+                    )
+                )
 
-        result.checks["file_system"] = checks
+        result.record(Section.FILE_SYSTEM, checks)
 
     def _check_performance(self, result: DiagnosticResult) -> None:
         """Check system performance characteristics."""
-        checks = {}
+        checks: list[DiagnosticCheck] = []
 
         # Import time test
         import time
@@ -547,35 +835,45 @@ class SystemDiagnostics:
             import_time = (time.time() - start_time) * 1000
 
             if import_time < FAST_IMPORT_MS:
-                checks["import_performance"] = {
-                    "status": "✅ PASS",
-                    "value": f"{import_time:.1f}ms",
-                    "message": "MIRI imports quickly",
-                }
+                checks.append(
+                    DiagnosticCheck.passing(
+                        "import_performance",
+                        f"{import_time:.1f}ms",
+                        "MIRI imports quickly",
+                    )
+                )
             elif import_time < ACCEPTABLE_IMPORT_MS:
-                checks["import_performance"] = {
-                    "status": "⚠️ WARN",
-                    "value": f"{import_time:.1f}ms",
-                    "message": "MIRI imports slowly",
-                }
-                result.recommendations.append("Consider optimizing import performance")
+                checks.append(
+                    DiagnosticCheck.warning(
+                        "import_performance",
+                        f"{import_time:.1f}ms",
+                        "MIRI imports slowly",
+                    )
+                )
+                result.recommend("Consider optimizing import performance")
             else:
-                checks["import_performance"] = {
-                    "status": "❌ FAIL",
-                    "value": f"{import_time:.1f}ms",
-                    "message": "MIRI imports very slowly",
-                }
-                result.issues.append("Poor import performance")
+                checks.append(
+                    DiagnosticCheck.failing(
+                        "import_performance",
+                        f"{import_time:.1f}ms",
+                        "MIRI imports very slowly",
+                    )
+                )
+                # Listed without failing the run — see `note_issue`.
+                result.note_issue("Poor import performance")
 
         except Exception as e:
-            checks["import_performance"] = {
-                "status": "❌ FAIL",
-                "value": "Error",
-                "message": f"Cannot test import performance: {e}",
-            }
-            result.is_healthy = False
+            checks.append(
+                DiagnosticCheck.failing(
+                    "import_performance",
+                    "Error",
+                    f"Cannot test import performance: {e}",
+                )
+            )
+            # Fails the run with nothing listed — see `mark_unhealthy`.
+            result.mark_unhealthy()
 
-        result.checks["performance"] = checks
+        result.record(Section.PERFORMANCE, checks)
 
     def display_results(self, result: DiagnosticResult) -> None:
         """Display diagnostic results using Rich formatting."""
@@ -591,7 +889,7 @@ class SystemDiagnostics:
         self.console.print(
             Panel(
                 f"System Status: {status_text}\n"
-                f"Checks Run: {sum(len(checks) for checks in result.checks.values())}\n"
+                f"Checks Run: {result.total_checks()}\n"
                 f"Issues: {len(result.issues)}\n"
                 f"Recommendations: {len(result.recommendations)}",
                 title="🏥 Diagnostic Summary",
@@ -600,12 +898,12 @@ class SystemDiagnostics:
         )
 
         # Detailed results by category
-        for category, checks in result.checks.items():
+        for section, checks in result.findings.items():
             if not checks:
                 continue
 
             self.console.print(
-                f"\n[bold cyan]{category.replace('_', ' ').title()}:[/bold cyan]"
+                f"\n[bold cyan]{section.replace('_', ' ').title()}:[/bold cyan]"
             )
 
             table = Table(show_header=True, header_style="bold magenta")
@@ -614,12 +912,12 @@ class SystemDiagnostics:
             table.add_column("Value", style="dim")
             table.add_column("Message", style="white")
 
-            for check_name, check_data in checks.items():
+            for check in checks:
                 table.add_row(
-                    check_name.replace(f"{category}_", "").replace("_", " ").title(),
-                    check_data["status"],
-                    check_data["value"],
-                    check_data["message"],
+                    check.name.replace(f"{section}_", "").replace("_", " ").title(),
+                    check.status,
+                    check.value,
+                    check.message,
                 )
 
             self.console.print(table)
