@@ -24,10 +24,10 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **90/100, gold** (health 99, zero MUST failures) | `miri score` run against our own wheel — see the caveat below |
-| `MIRI-CLI-*` cli | 43 | the **subject** | 41/43 pinned | our own tests |
+| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **79/100, silver** by default; **90/100, gold** with every capability (health 100, zero MUST failures) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
-| `MIRI-CONSUMER-*` consumer | 15 | the **subject** | 15/15 pinned | our own tests, driven against upstream fixtures |
+| `MIRI-CONSUMER-*` consumer | 17 | the **subject** | 17/17 pinned | our own tests, driven against upstream fixtures |
 
 **Read the third column before the fourth.** For `python-wheel` we implement
 the scorer, so the number is measured. For the other three families no scorer
@@ -41,11 +41,24 @@ pinned and which are unclaimed. The unclaimed list is the remaining work.
 
 Two further honesties:
 
-- **The 90 needs capabilities.** It is 79 offline and 89 with `--execute`;
-  reaching 90 also needs `--network`. The difference is forfeited checks, not
-  failed ones — checks that cannot be evaluated without evidence the run was
-  not given. The remaining non-passes (005, 027, 030, 034) are gated on
-  publishing, not on code.
+- **The default is 79; 90 needs capabilities.** The table leads with the
+  number a reader reproduces by running `miri score` with no flags, because a
+  headline should be the default and not the ceiling. The full ladder, measured
+  against checklist 0.2-draft @ `cc5d0a4`:
+
+  | Run | Score |
+  | --- | --- |
+  | `miri score` (default, offline) | 79/100 silver |
+  | `--network` | 80/100 silver |
+  | `--execute` | 89/100 silver |
+  | `--execute --network` | **90/100 gold** |
+
+  The difference is forfeited checks, not failed ones — checks that cannot be
+  evaluated without evidence the run was not given. **Zero checks fail at any
+  capability level.** The remaining non-passes (005, 027, 030, 034) are gated
+  on publishing, not on code: 030 and 034 need a previous release, 027 needs
+  the repository public so its `SECURITY.md` URL resolves, and 005 needs PEP
+  740 attestations, which only a publish produces.
 - **The consumer suite does not drive our own surface.** Consumer Conformance
   §6 forbids the reference consumer and reference surface sharing the code
   under test, and ours did. It now runs against recordings authored from the
