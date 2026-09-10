@@ -47,8 +47,9 @@ these same files.
    gracefully when a tool is missing.
 2. **Rule engine** (`rules/`): declarative rule definitions as JSON (`rules/definitions/{pep,miri,category}/`,
    codes like `PEP427-001`), executed via `rules/validators/` classes, filtered by `rules/profiles/`.
-   **Known gap**: many definitions reference validator modules that don't exist, so a large share of declared
-   rules never execute — see the Phase 4.0 plan before extending this area.
+   All 16 rule definitions carry a `validator_class` and all 16 resolve (this was once a known gap; it is
+   closed). The engine is legacy relative to `linter/checks/` — `miri lint` warns as much — so see the
+   Phase 4.0 plan before extending this area.
 
 **Scoring** (`linter/scoring/`): four pluggable methods (weighted linear, exponential decay, tiered penalty,
 risk-weighted) with strict/balanced/lenient presets via `factory.py`.

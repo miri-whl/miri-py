@@ -59,6 +59,39 @@ def _every_category() -> list[RuleCategory]:
     return list(RuleCategory)
 
 
+class ValidatorCacheInfo(BaseModel):
+    """What the rule executor has loaded.
+
+    A dict literal with two keys, returned as `dict[str, Any]`.
+
+    Attributes:
+        cached_validators: How many validator instances are held.
+        validator_classes: Their dotted paths.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    cached_validators: int = Field(default=0)
+    validator_classes: list[str] = Field(default_factory=list)
+
+
+class ValidatorReference(BaseModel):
+    """Where a rule's validator class lives.
+
+    Attributes:
+        module_path: The module to import.
+        class_name: The class to take from it.
+        dotted: The two joined, as the rule definition wrote them —
+            which is what the executor caches by.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    module_path: str = Field(default="")
+    class_name: str = Field(default="")
+    dotted: str = Field(default="")
+
+
 class Rule(BaseModel):
     """A validation rule definition.
 
@@ -125,6 +158,86 @@ class Rule(BaseModel):
     model_config = ConfigDict(
         validate_assignment=True, extra="forbid", use_enum_values=True
     )
+
+    def validator_reference(self) -> ValidatorReference:
+        """Where this rule's validator is declared.
+
+        `validator_class` is a dotted path, and the executor read it
+        five times in one method — once to check the cache, once to
+        split, once to import, once to store, once to name in the error.
+
+        Returns:
+            The reference.
+
+        Raises:
+            ValueError: When the field is not a dotted path, which is
+                the case `rsplit(".", 1)` answered with a module path of
+                "" and an `ImportError` naming an empty module.
+        """
+        module_path, separator, class_name = self.validator_class.rpartition(".")
+        if not separator or not module_path or not class_name:
+            raise ValueError(
+                f"Rule {self.code} names a validator that is not a dotted "
+                f"path: {self.validator_class!r}"
+            )
+        return ValidatorReference(
+            module_path=module_path,
+            class_name=class_name,
+            dotted=self.validator_class,
+        )
+
+    def is_enabled_under(self, config: RuleConfig) -> bool:
+        """Whether this rule runs under a configuration.
+
+        The registry asked this in three steps, and the third read:
+
+            if rule.enabled or rule.code not in config.disabled_rules:
+
+        — where the first step had already `continue`d for every rule in
+        `disabled_rules`, so the right-hand side was always true and
+        `rule.enabled` was never consulted. A rule shipped disabled ran
+        anyway, as long as its category was on. The no-config path did
+        honour `enabled`, so the two paths disagreed about the same
+        rule.
+
+        Args:
+            config: The rule configuration.
+
+        Returns:
+            True when the rule is enabled, its category is on, and it is
+            not explicitly disabled.
+        """
+        if self.code in config.disabled_rules:
+            return False
+        if self.category not in config.enabled_categories:
+            return False
+        return self.enabled
+
+    def matches(
+        self,
+        categories: list[RuleCategory] | None = None,
+        severities: list[RuleSeverity] | None = None,
+        tags: list[str] | None = None,
+    ) -> bool:
+        """Whether this rule passes a set of filters.
+
+        The three tests were three separate list comprehensions in
+        `RuleRegistry.filter_rules`, each rebuilding the list.
+
+        Args:
+            categories: Categories to include; None for all.
+            severities: Severities to include; None for all.
+            tags: Tags to include; None for all. A rule matches when it
+                carries any of them.
+
+        Returns:
+            True when every supplied filter admits this rule.
+        """
+        if categories and self.category not in categories:
+            return False
+        if severities and self.severity not in severities:
+            return False
+        return not (tags and not any(tag in self.tags for tag in tags))
 
     def issue(
         self,

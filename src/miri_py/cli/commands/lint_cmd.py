@@ -1,6 +1,5 @@
 """MIRI lint command - Enhanced package validation and compliance checking."""
 
-from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
@@ -13,7 +12,7 @@ from rich.table import Table
 
 from ...constants.validation import LintProfile
 from ...linter.main import MIRILinter
-from ...linter.models.report import LinterReport
+from ...linter.models.report import FailLevel, LinterReport
 from ...linter.models.results import ValidationResult
 from ...linter.wheel_path import names_a_wheel
 from ..main import MIRIContext
@@ -27,14 +26,6 @@ from ..output import (
     resolve_output_format,
 )
 from .finding_source import _get_reference, _get_source, tool_family
-
-
-class FailLevel(StrEnum):
-    """Minimum finding severity that fails a lint run (`--fail-on`)."""
-
-    ERROR = "error"
-    WARNING = "warning"
-    INFO = "info"
 
 
 class LintPackageInfo(BaseModel):
@@ -594,9 +585,4 @@ def determine_success(result: LinterReport, fail_on: str) -> bool:
     Returns:
         True when no findings at or above the threshold exist.
     """
-    level = FailLevel(fail_on)
-    if level is FailLevel.ERROR:
-        return len(result.errors) == 0
-    if level is FailLevel.WARNING:
-        return len(result.errors) == 0 and len(result.warnings) == 0
-    return result.is_valid
+    return result.passes(FailLevel(fail_on))

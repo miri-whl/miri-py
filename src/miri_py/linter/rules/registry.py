@@ -98,6 +98,10 @@ class RuleRegistry:
     def get_enabled_rules(self, config: RuleConfig | None = None) -> list[Rule]:
         """Get all enabled rules based on configuration.
 
+        The rule decides. The three-step version here asked the same
+        question twice and got the wrong answer the second time — see
+        `Rule.is_enabled_under`.
+
         Args:
             config: Rule configuration (uses defaults if None)
 
@@ -107,22 +111,7 @@ class RuleRegistry:
         if config is None:
             return [rule for rule in self._rules.values() if rule.enabled]
 
-        enabled_rules = []
-
-        for rule in self._rules.values():
-            # Check if rule is explicitly disabled
-            if rule.code in config.disabled_rules:
-                continue
-
-            # Check if rule category is enabled
-            if rule.category not in config.enabled_categories:
-                continue
-
-            # Check if rule is enabled by default or explicitly enabled
-            if rule.enabled or rule.code not in config.disabled_rules:
-                enabled_rules.append(rule)
-
-        return enabled_rules
+        return [rule for rule in self._rules.values() if rule.is_enabled_under(config)]
 
     def filter_rules(
         self,
@@ -144,25 +133,9 @@ class RuleRegistry:
         Returns:
             Filtered list of rules
         """
-        rules = list(self._rules.values())
+        rules = self.get_enabled_rules(config) if enabled_only else self._rules.values()
 
-        # Filter by enabled status
-        if enabled_only:
-            rules = self.get_enabled_rules(config)
-
-        # Filter by categories
-        if categories:
-            rules = [rule for rule in rules if rule.category in categories]
-
-        # Filter by severities
-        if severities:
-            rules = [rule for rule in rules if rule.severity in severities]
-
-        # Filter by tags
-        if tags:
-            rules = [rule for rule in rules if any(tag in rule.tags for tag in tags)]
-
-        return rules
+        return [rule for rule in rules if rule.matches(categories, severities, tags)]
 
     def get_rule_codes(self) -> set[str]:
         """Get all registered rule codes.

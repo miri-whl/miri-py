@@ -269,28 +269,20 @@ def _output_text(
         )
     )
 
-    # Create summary table
+    # Create summary table. The three rows were the same "count in its
+    # own colour, or a green zero" expression written three times, each
+    # with its own `len(...)` beside its own truthiness test.
+    counts = result.counts()
     summary_table = Table(show_header=False, box=None, padding=(0, 1))
-    summary_table.add_row(
-        "Errors:",
-        f"[red]{len(result.errors)}[/red]" if result.errors else "[green]0[/green]",
-    )
-    summary_table.add_row(
-        "Warnings:",
-        (
-            f"[yellow]{len(result.warnings)}[/yellow]"
-            if result.warnings
-            else "[green]0[/green]"
-        ),
-    )
-    summary_table.add_row(
-        "Suggestions:",
-        (
-            f"[blue]{len(result.suggestions)}[/blue]"
-            if result.suggestions
-            else "[green]0[/green]"
-        ),
-    )
+    for label, count, colour in (
+        ("Errors:", counts.errors, "red"),
+        ("Warnings:", counts.warnings, "yellow"),
+        ("Suggestions:", counts.suggestions, "blue"),
+    ):
+        summary_table.add_row(
+            label,
+            f"[{colour}]{count}[/{colour}]" if count else "[green]0[/green]",
+        )
 
     console.print(
         Panel(summary_table, title="[bold]Summary[/bold]", border_style="blue")
@@ -356,6 +348,7 @@ def _output_json(result: ValidationResult, scope: str) -> None:
     """
     from .output import emit_success
 
+    counts = result.counts()
     emit_success(
         ValidationPayload(
             scope=scope,
@@ -365,9 +358,9 @@ def _output_json(result: ValidationResult, scope: str) -> None:
             warnings=list(result.warnings),
             suggestions=list(result.suggestions),
             summary=ValidationSummary(
-                error_count=len(result.errors),
-                warning_count=len(result.warnings),
-                suggestion_count=len(result.suggestions),
+                error_count=counts.errors,
+                warning_count=counts.warnings,
+                suggestion_count=counts.suggestions,
             ),
         )
     )
