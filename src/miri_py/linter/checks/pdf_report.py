@@ -26,6 +26,7 @@ import jinja2
 
 from .constants import (
     BRONZE_THRESHOLD,
+    CHECKS_SOURCE_TREE,
     CORE_PROFILE_CHECK_IDS,
     GOLD_THRESHOLD,
     SILVER_THRESHOLD,
@@ -481,6 +482,7 @@ def _check_row(definition: CheckDefinition, entry: ReportOutcome) -> CheckRow:
         status=entry.status,
         detail=_outcome_detail(entry),
         core=definition.id in CORE_PROFILE_CHECK_IDS,
+        docs_url=docs_url_of(definition),
     )
 
 
@@ -525,7 +527,15 @@ def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -
     template_text = (
         resources.files(TEMPLATE_PACKAGE) / TEMPLATE_DIR / TEMPLATE_NAME
     ).read_text()
-    template = jinja2.Environment(autoescape=True).from_string(template_text)
+    # StrictUndefined, deliberately. The footer read
+    # `report.checklist.version` where the model declares
+    # `checklist_version`, and jinja renders an unknown attribute as the
+    # empty string — so every PDF this tool has produced said
+    # "Checklist  @ cc5d0a4fece9" with the version silently missing. A
+    # renamed field must fail the render, not blank a line.
+    template = jinja2.Environment(
+        autoescape=True, undefined=jinja2.StrictUndefined
+    ).from_string(template_text)
     categories, failures = _presentation_rows(report, registry)
     html = template.render(
         report=report,
@@ -539,6 +549,9 @@ def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -
         bronze_threshold=BRONZE_THRESHOLD,
         silver_threshold=SILVER_THRESHOLD,
         gold_threshold=GOLD_THRESHOLD,
+        checks_source_url=CHECKS_SOURCE_TREE.format(
+            sha=report.checklist.checks_commit_sha
+        ),
         generated_display=_generated_display(report.generated_at),
         logo_base64=_logo_base64(),
     )

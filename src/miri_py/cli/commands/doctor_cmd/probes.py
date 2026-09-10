@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Final
 
 from ....constants.validation import REQUIRED_DIRECTORIES
+from ....core.pyproject import PyprojectDocument
 from ....core.version_manager import VersionManager
 from .catalog import (
     CORE_MODULES,
@@ -44,6 +45,9 @@ ACCEPTABLE_IMPORT_MS: Final[int] = 500
 # measures a `sys.modules` lookup, because `miri_py` is already imported
 # by the command that is asking.
 IMPORT_PROBE_TIMEOUT_SECONDS: Final[int] = 30
+
+# A second copy of the version, if a project keeps one.
+VERSION_FILENAME: Final[str] = "VERSION"
 IMPORT_PROBE_ARGUMENT: Final[str] = "import miri_py"
 MILLISECONDS_PER_SECOND: Final[float] = 1000.0
 
@@ -307,27 +311,58 @@ def check_configuration(result: DiagnosticResult) -> None:
         )
         result.recommend("Create pyproject.toml for project configuration")
 
-    # Check VERSION file
-    version_file = Path("VERSION")
-    if version_file.exists():
+    # Check that the project declares a version, and declares it once.
+    # This probed for a `VERSION` file and recommended "Consider using
+    # centralized VERSION file" when it was absent — advice this project
+    # itself no longer follows, and advice that adds a second copy of a
+    # number `pyproject.toml` already carries. A version belongs in the
+    # declaration the build backend reads.
+    declared = _declared_project_version(pyproject_path)
+    if declared:
         checks.append(
             DiagnosticCheck.passing(
-                "version_file",
-                "Found",
-                "VERSION file exists",
+                "version_declared",
+                declared,
+                "pyproject.toml declares a version",
             )
         )
     else:
         checks.append(
             DiagnosticCheck.warning(
-                "version_file",
-                "Not found",
-                "No VERSION file found",
+                "version_declared",
+                "Not declared",
+                "pyproject.toml declares no version",
             )
         )
-        result.recommend("Consider using centralized VERSION file")
+        result.recommend("Declare the version in pyproject.toml")
+
+    if Path(VERSION_FILENAME).exists():
+        checks.append(
+            DiagnosticCheck.informational(
+                "version_file",
+                "Found",
+                f"{VERSION_FILENAME} is a second copy of the version; "
+                "pyproject.toml is the one the build reads",
+            )
+        )
 
     result.record(Section.CONFIGURATION, checks)
+
+
+def _declared_project_version(pyproject_path: Path) -> str:
+    """The version a project's pyproject declares.
+
+    Args:
+        pyproject_path: Path to the file.
+
+    Returns:
+        The declared version, or "" when the file is unreadable or
+        declares none.
+    """
+    document = PyprojectDocument.read(pyproject_path.parent)
+    if document is None or document.project is None:
+        return ""
+    return document.project.version
 
 
 def check_file_system(result: DiagnosticResult) -> None:

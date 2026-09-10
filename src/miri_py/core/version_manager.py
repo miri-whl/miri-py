@@ -16,6 +16,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from .._version import package_version
 from ..constants.files import FILE_PYPROJECT_TOML
 from ..constants.metadata import (
     FIELD_GENERATED_AT,
@@ -38,11 +39,13 @@ class VersionSource(StrEnum):
     PYTHON = "python"
     MARKDOWN = "markdown"
     JSON = "json"
+    PLAIN = "plain"
 
 
 # The Python files that conventionally declare a package's version.
 PYTHON_VERSION_FILES: Final[frozenset[str]] = frozenset({"__init__.py", "conf.py"})
 
+VERSION_FILENAME: Final[str] = "VERSION"
 MARKDOWN_SUFFIX: Final[str] = ".md"
 JSON_SUFFIX: Final[str] = ".json"
 
@@ -137,8 +140,13 @@ class VersionConsistencyReport(BaseModel):
 # Where this project states its version. A mutable class-level list of
 # five bare literals, one of which restated `FILE_PYPROJECT_TOML` — a
 # constant this module already imports and uses two methods below.
+#
+# `VERSION` was not among them, and it is the one file most likely to
+# drift: nothing reads it any more (see `miri_py._version`), so nothing
+# would notice it disagreeing with the declaration.
 VERSION_LOCATIONS: Final[tuple[str, ...]] = (
     FILE_PYPROJECT_TOML,
+    "VERSION",
     "src/miri_py/__init__.py",
     "docs/conf.py",
     "CHANGELOG.md",
@@ -216,41 +224,33 @@ class VersionManager:
     @classmethod
     def get_project_root(cls) -> Path:
         """Get the project root directory."""
-        # Start from this file and go up until we find VERSION file
-        current = Path(__file__).parent
+        # The marker was a `VERSION` file, which is the second copy of
+        # the number this project no longer keeps — see
+        # `miri_py._version`. A project root is the directory holding
+        # the declaration.
+        current = Path(__file__).resolve().parent
         while current != current.parent:
-            if (current / "VERSION").exists():
+            if (current / FILE_PYPROJECT_TOML).exists():
                 return current
             current = current.parent
 
         # Fallback: assume we're in src/miri_py/core/
-        return Path(__file__).parent.parent.parent.parent
+        return Path(__file__).resolve().parent.parent.parent.parent
 
     @classmethod
     def get_version(cls) -> str:
         """Get the canonical version.
 
-        Installed distributions answer from package metadata; a development
-        checkout answers from the repository's VERSION file. Never requires
-        repo files when running from an installed wheel.
+        Installed distributions answer from package metadata; a
+        development checkout answers from the `pyproject.toml`
+        declaration the build stamps that metadata from. It read the
+        repository's `VERSION` file, a second literal nothing kept in
+        step with the declaration — see `miri_py._version`.
 
         Returns:
             The version string.
-
-        Raises:
-            FileNotFoundError: When neither distribution metadata nor a
-                VERSION file is available.
         """
-        from importlib.metadata import PackageNotFoundError, version
-
-        try:
-            return version("miri-py")
-        except PackageNotFoundError:
-            pass
-        version_file = cls.get_project_root() / "VERSION"
-        if not version_file.exists():
-            raise FileNotFoundError(f"VERSION file not found at {version_file}")
-        return version_file.read_text().strip()
+        return package_version()
 
     @classmethod
     def get_miri_version(cls) -> str:
@@ -283,6 +283,8 @@ class VersionManager:
         """
         if file_path.name == FILE_PYPROJECT_TOML:
             return cls._extract_from_toml
+        if file_path.name == VERSION_FILENAME:
+            return cls._extract_from_version_file
         if file_path.name in PYTHON_VERSION_FILES:
             return cls._extract_from_python
         if file_path.suffix == MARKDOWN_SUFFIX:
@@ -290,6 +292,31 @@ class VersionManager:
         if file_path.suffix == JSON_SUFFIX:
             return cls._extract_from_json
         return None
+
+    @classmethod
+    def _extract_from_version_file(
+        cls, file_path: Path, content: str
+    ) -> list[VersionInfo]:
+        """The bare version string a `VERSION` file holds.
+
+        Args:
+            file_path: The file the content came from.
+            content: Its text — the whole file is the version.
+
+        Returns:
+            One entry, or none when the file is empty.
+        """
+        declared = content.strip()
+        if not declared:
+            return []
+        return [
+            VersionInfo(
+                file_path=file_path,
+                version=declared,
+                location=VERSION_FILENAME,
+                source_type=VersionSource.PLAIN,
+            )
+        ]
 
     @classmethod
     def _extract_from_toml(cls, file_path: Path, content: str) -> list[VersionInfo]:

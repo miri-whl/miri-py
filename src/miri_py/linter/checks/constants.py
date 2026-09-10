@@ -143,6 +143,15 @@ SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
 # long as the convention holds; a standard-declared canonical field in the
 # checklist metadata is the intended long-term source (upstream ask pending).
 CHECK_DOCS_BASE_URL: Final[str] = "https://miri-whl.github.io/checks/python/"
+
+# The committee-owned check definitions themselves, in the upstream
+# repository. The report pins a `checks_commit_sha`; pointing at the
+# tree *at that sha* is what makes the pin checkable — a reader can see
+# the exact definitions the score was computed against, not whatever
+# main says today.
+CHECKS_SOURCE_TREE: Final[str] = (
+    "https://github.com/miri-whl/miri-standard/tree/{sha}/standards/python/checks"
+)
 CHECK_DOCS_PAGE_SUFFIX: Final[str] = ".html"
 
 # Annex health-score methods (scoring-v1 draft): available only as declared

@@ -53,6 +53,12 @@
   .status-failed { color: #b3423a; font-weight: bold; }
   .status-skipped { color: #a07d1a; }
   .core-dot { color: #1e7a46; font-weight: bold; }
+  /* A check id is a link to its definition on the standard. Underlined
+     rather than coloured alone: this is printed as often as it is
+     clicked, and colour is the only cue a printed page loses. */
+  .check-id { color: inherit; text-decoration: underline;
+              text-decoration-color: #b9d8c6; text-underline-offset: 2px; }
+  .jump { color: #1e7a46; text-decoration: none; font-weight: bold; }
   .sections { margin: 4px 0 6px; }
   .section-row { display: flex; align-items: center; margin: 3px 0; font-size: 8.5pt; }
   .section-row .sec-name { width: 30%; color: #1c2b23; }
@@ -213,7 +219,7 @@
     </thead>
     {% for row in table.rows %}
     <tr>
-      <td>{% if row.failed %}<a href="#chk-{{ row.check_id }}">{{ row.check_id }}</a>{% else %}{{ row.check_id }}{% endif %}{% if row.core %} <span class="core-dot" title="Miri Core">●</span>{% endif %}</td>
+      <td><a class="check-id" href="{{ row.docs_url }}" title="Read {{ row.check_id }} on the standard">{{ row.check_id }}</a>{% if row.failed %} <a class="jump" href="#chk-{{ row.check_id }}" title="Jump to the fix">↓</a>{% endif %}{% if row.core %} <span class="core-dot" title="Miri Core">●</span>{% endif %}</td>
       <td>{{ row.name }}</td>
       <td>{{ row.level }}</td><td>{{ row.weight }}</td>
       <td class="status-{{ row.status }}">{{ row.status }}</td>
@@ -236,6 +242,7 @@
     <span class="check">{{ failure.check_id }} — {{ failure.name }}</span> —
     blocked by <a href="#chk-{{ failure.blocked_by }}">{{ failure.blocked_by }}</a>:
     fix that first; this check re-evaluates once its artifact exists.
+    <div class="docs">Full write-up: <a href="{{ failure.docs_url }}">{{ failure.docs_url }}</a></div>
   </div>
   {% else %}
   <div class="violation sev-{{ failure.severity | lower }}" id="chk-{{ failure.check_id }}">
@@ -258,7 +265,9 @@
   {% endif %}
 
   <div class="footer">
-    Checklist {{ report.checklist.version }} @ {{ report.checklist.checks_commit_sha[:12] }}
+    Checklist {{ report.checklist.checklist_version }} @
+    <a href="{{ checks_source_url }}" title="The check definitions this report was scored against">{{ report.checklist.checks_commit_sha[:12] }}</a>
+    · <a href="{{ report.checklist.docs_base_url }}index.html">all checks</a>
     · {{ report.linter.name }} {{ report.linter.version }}
     · health method {{ report.scores.health_detail.method }}
     · profile {{ report.scores.health_detail.profile }}

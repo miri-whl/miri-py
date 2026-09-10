@@ -14,9 +14,9 @@ input to any score.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from importlib import metadata as importlib_metadata
 from typing import Any, Final
 
+from ..._version import package_version
 from .constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
@@ -75,15 +75,17 @@ TARGET_PYTHON_WHEEL: Final[str] = "python-wheel"
 
 
 def _linter_version() -> str:
-    """The installed miri-py version, best effort.
+    """The miri-py version this report was produced by.
+
+    A third copy of the same `importlib.metadata` lookup, with its own
+    fallback string — so an uninstalled checkout stamped "unknown" into
+    the report while `miri_py.__version__` answered a real number. One
+    source now; see `miri_py._version`.
 
     Returns:
-        The distribution version, or "unknown" outside an installation.
+        The version.
     """
-    try:
-        return importlib_metadata.version("miri-py")
-    except importlib_metadata.PackageNotFoundError:
-        return "unknown"
+    return package_version()
 
 
 def docs_url_for(check_id: str) -> str:

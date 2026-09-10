@@ -115,6 +115,10 @@ class CheckRow(PresentationModel):
         status: pass, fail or skipped.
         detail: The one-line explanation of that status.
         core: Whether it belongs to the Miri Core profile.
+        docs_url: The check's page on the standard. Every row carries
+            one: only the two root failures in a forty-check report
+            linked anywhere outside the document, and a passing or
+            skipped id linked nowhere at all.
     """
 
     check_id: str = ""
@@ -124,6 +128,7 @@ class CheckRow(PresentationModel):
     status: WireStatus
     detail: str = ""
     core: bool = False
+    docs_url: str = ""
 
     @property
     def failed(self) -> bool:
