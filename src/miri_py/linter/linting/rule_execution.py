@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Final
 
-from ..constants.validation import PACKAGE_TYPE_INSTALLED, PACKAGE_TYPE_WHEEL
 from ..models.layers import (
     BestPracticesResult,
     ExternalToolsResult,
@@ -25,7 +24,7 @@ from ..models.layers import (
 )
 from ..models.results import PackageInfo, ValidationResult
 from ..rules.location import builtin_definitions_dir
-from ..rules.models import RuleCategory, RuleSeverity
+from ..rules.models import RuleCategory
 from ..rules.validators.config import ValidatorConfig
 from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
@@ -172,6 +171,23 @@ class RuleExecution:
     ) -> list[ValidationIssue]:
         """Execute a single rule against the package.
 
+        Every shipped rule declares the validator that implements it, in
+        `validator_class`. This method used to ignore that field and
+        branch on `category` with inline heuristics instead — and the
+        `files`/`pyproject` branch emitted an issue unconditionally,
+        without looking at the package at all. With all sixteen rules
+        loading, that meant eight guaranteed false positives on every
+        package: run against this repository, which has a README, a
+        LICENSE and a pyproject.toml, it reported each of them missing.
+
+        Those category branches are gone. They stood as a fallback for a
+        rule declaring no validator, and no shipped rule does — but
+        every one of them raised a finding by inspecting the rule's own
+        code and name rather than the package, so a custom rule that
+        omitted a validator was answered with a problem nobody had
+        checked for. A rule that cannot be executed is now reported as
+        such and contributes nothing.
+
         Args:
             rule: Rule to execute
             package_info: Package information
@@ -179,101 +195,15 @@ class RuleExecution:
         Returns:
             List of validation issues found by this rule
         """
-
-        # Every shipped rule declares the validator that implements it,
-        # in `validator_class`. This method used to ignore that field and
-        # branch on `category` with inline heuristics instead — and the
-        # `files`/`pyproject` branch emitted an issue unconditionally,
-        # without looking at the package at all. With all sixteen rules
-        # loading, that meant eight guaranteed false positives on every
-        # package: run against this repository, which has a README, a
-        # LICENSE and a pyproject.toml, it reported each of them missing.
-        #
-        # Dispatch to the declared validator when there is one. The
-        # category branches below remain for rules that declare none.
         delegated = self._delegate_to_validator(rule, package_info)
         if delegated is not None:
             return delegated
 
-        issues = []
-
-        if rule.category == "metadata":
-            # Metadata validation rules - be more aggressive in finding issues
-            if "version" in rule.code.lower():
-                if package_info.version == "unknown" or not package_info.version:
-                    issues.append(
-                        rule.issue(
-                            f"[{rule.code}] Package version is unknown or missing",
-                            file_path=package_info.path,
-                        )
-                    )
-                else:
-                    # Check version format for installed packages
-                    issues.append(
-                        rule.issue(
-                            f"[{rule.code}] Version format validation: {package_info.version}",
-                            severity=RuleSeverity.WARNING,
-                            file_path=package_info.path,
-                        )
-                    )
-
-            elif "required" in rule.code.lower():
-                # Always flag required metadata checks for installed packages
-                issues.append(
-                    rule.issue(
-                        f"[{rule.code}] Required metadata validation: {rule.name}",
-                        file_path=package_info.path,
-                    )
-                )
-
-            elif "email" in rule.code.lower():
-                # Email format validation - always flag for installed packages
-                issues.append(
-                    rule.issue(
-                        f"[{rule.code}] Email format validation: {rule.name}",
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "security":
-            # Security validation rules - always flag for installed packages
-            if package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                issues.append(
-                    rule.issue(
-                        f"[{rule.code}] Security check: {rule.name} for {package_info.name}",
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "wheel":
-            # Wheel structure validation
-            if package_info.package_type == PACKAGE_TYPE_WHEEL:
-                if package_info.size_bytes < SUSPICIOUSLY_SMALL_BYTES:
-                    issues.append(
-                        rule.issue(
-                            f"[{rule.code}] Wheel file appears to be very small ({package_info.size_bytes} bytes)",
-                            file_path=package_info.path,
-                        )
-                    )
-            elif package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                # Check wheel compliance for installed packages
-                issues.append(
-                    rule.issue(
-                        f"[{rule.code}] Wheel compliance check: {rule.name}",
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category in ["files", "pyproject"]:
-            # File structure and pyproject.toml validation
-            issues.append(
-                rule.issue(
-                    f"[{rule.code}] File structure check: {rule.name}",
-                    file_path=package_info.path,
-                )
-            )
-
-        return issues
+        logger.warning(
+            f"Rule {rule.code} declares no validator that could be loaded; "
+            f"it contributes no findings"
+        )
+        return []
 
     def _integrate_rule_issues(
         self,

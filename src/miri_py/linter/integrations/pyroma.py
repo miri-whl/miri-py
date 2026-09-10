@@ -8,9 +8,24 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
+
+from .protocol import (
+    REASON_NOT_INSTALLED,
+    REASON_TIMED_OUT,
+    ExternalToolResult,
+)
 
 logger = logging.getLogger(__name__)
+
+# pyroma reads a project, not a built wheel.
+ERROR_WHEELS_UNSUPPORTED: Final[str] = "pyroma does not support wheel files"
+REASON_WHEELS_UNSUPPORTED: Final[str] = (
+    "pyroma only supports source distributions (.tar.gz) and directories"
+)
+SUGGESTION_USE_SOURCE: Final[str] = (
+    "Use pyroma on the source package or installed package directory"
+)
 
 # pyroma announces its rating on a line reading "Your package scores 8/10".
 SCORE_MARKER: Final[str] = "Your package scores"
@@ -166,65 +181,47 @@ class PyromaIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Validate package metadata quality using pyroma tool.
 
-        Runs pyroma to assess the quality of package metadata and provide
-        a rating with suggestions for improvement.
-
-        Note: pyroma does not support wheel files (.whl), only source distributions
-        and directories. For wheel files, this returns a "not available" result.
+        pyroma does not support wheel files — only source distributions
+        and directories — so a wheel is reported unavailable rather than
+        failed.
 
         Args:
-            wheel_path: Path to the wheel file (.whl) to validate
+            wheel_path: Path to the file to validate
 
         Returns:
-            Dict[str, Any]: Validation results containing:
-                - passed (bool): Whether validation passed
-                - available (bool): Whether tool can validate this file type
-                - error (str): Error message if tool unavailable
-                - reason (str): Explanation for unavailability
-                - suggestion (str): Suggestion for alternative validation
-                - issues (List[str]): List of validation issues found
-                - score (Optional[int]): Pyroma quality score (0-10)
-                - stdout (str): Raw stdout from pyroma
-                - stderr (str): Raw stderr from pyroma
-                - returncode (int): Exit code from pyroma
-
-        Raises:
-            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
-            OSError: If there are issues running the external tool
+            What pyroma reported, with its score and raw output as
+            extras.
 
         Example:
             >>> integration = PyromaIntegration()
-            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result["passed"]:
-            ...     print(f"Metadata quality score: {result['score']}/10")
-            >>> else:
-            ...     print(f"Quality issues: {result['issues']}")
+            >>> result = integration.validate(Path("pkg-1.0.tar.gz"))
+            >>> if result.passed:
+            ...     print("Metadata quality is good")
         """
         if not self.is_available():
-            return {
-                "passed": False,
-                "available": False,
-                "error": "pyroma not available",
-                "reason": "Tool not installed",
-                "suggestion": "Install with: pip install pyroma",
-                "issues": ["Tool not installed"],
-                "score": NO_SCORE,
-            }
+            return ExternalToolResult(
+                passed=False,
+                available=False,
+                reason=REASON_NOT_INSTALLED,
+                error="pyroma not available",
+                suggestion=self.install_instructions(),
+                issues=[REASON_NOT_INSTALLED],
+                score=NO_SCORE,
+            )
 
-        # Check if this is a wheel file - pyroma doesn't support wheels
         if wheel_path.suffix.lower() == WHEEL_SUFFIX:
-            return {
-                "passed": False,
-                "available": False,
-                "error": "pyroma does not support wheel files",
-                "reason": "pyroma only supports source distributions (.tar.gz) and directories",
-                "suggestion": "Use pyroma on the source package or installed package directory",
-                "issues": ["Wheel files not supported by pyroma"],
-                "score": 0,
-            }
+            return ExternalToolResult(
+                passed=False,
+                available=False,
+                reason=REASON_WHEELS_UNSUPPORTED,
+                error=ERROR_WHEELS_UNSUPPORTED,
+                suggestion=SUGGESTION_USE_SOURCE,
+                issues=["Wheel files not supported by pyroma"],
+                score=NO_SCORE,
+            )
 
         try:
             result = subprocess.run(
@@ -234,41 +231,39 @@ class PyromaIntegration:
                 timeout=TOOL_TIMEOUT_SECONDS,
                 check=False,
             )
-
-            score, issues = _parse_output(result.stdout)
-            issues.extend(_stderr_issues(result.stderr))
-
-            passed = score >= PASSING_SCORE or (
-                result.returncode == 0 and len(issues) <= TOLERATED_ISSUES
-            )
-
-            return {
-                "passed": passed,
-                "issues": issues,
-                "score": score,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "returncode": result.returncode,
-            }
-
         except subprocess.TimeoutExpired:
             logger.warning("pyroma timed out")
-            return {
-                "passed": False,
-                "error": "Tool timed out",
-                "issues": [
-                    f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"
-                ],
-                "score": 0,
-            }
-        except Exception as e:
-            logger.warning(f"pyroma failed: {e}")
-            return {
-                "passed": False,
-                "error": str(e),
-                "issues": [f"Tool execution failed: {e}"],
-                "score": 0,
-            }
+            return ExternalToolResult(
+                passed=False,
+                reason=REASON_TIMED_OUT,
+                error=REASON_TIMED_OUT,
+                issues=[f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"],
+                score=NO_SCORE,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning(f"pyroma failed: {error}")
+            return ExternalToolResult(
+                passed=False,
+                reason=str(error),
+                error=str(error),
+                issues=[f"Tool execution failed: {error}"],
+                score=NO_SCORE,
+            )
+
+        score, issues = _parse_output(result.stdout)
+        issues.extend(_stderr_issues(result.stderr))
+        passed = score >= PASSING_SCORE or (
+            result.returncode == 0 and len(issues) <= TOLERATED_ISSUES
+        )
+
+        return ExternalToolResult(
+            passed=passed,
+            issues=issues,
+            score=score,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            returncode=result.returncode,
+        )
 
     def install_instructions(self) -> str:
         """Get installation instructions for the tool.

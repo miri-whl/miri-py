@@ -553,22 +553,26 @@ class MiriContextServer:
         if request.is_notification():
             return None
 
-        if request.method == METHOD_INITIALIZE:
-            result = self._initialize_result()
-        elif request.method == METHOD_TOOLS_LIST:
-            result = {"tools": [tool.to_wire() for tool in TOOLS]}
-        elif request.method == METHOD_PING:
-            result = {}
-        elif request.method == METHOD_TOOLS_CALL:
+        # `tools/call` answers for itself: it can fail with an invalid
+        # -params error rather than producing a result.
+        if request.method == METHOD_TOOLS_CALL:
             return self._tools_call_response(request)
-        else:
+
+        results: dict[str, Callable[[], dict[str, JsonValue]]] = {
+            METHOD_INITIALIZE: self._initialize_result,
+            METHOD_TOOLS_LIST: lambda: {"tools": [tool.to_wire() for tool in TOOLS]},
+            METHOD_PING: dict,
+        }
+
+        build = results.get(request.method)
+        if build is None:
             return _protocol_error(
                 request.id,
                 JSONRPC_METHOD_NOT_FOUND,
                 f"unknown method {request.method!r}",
             )
 
-        return JsonRpcResponse(id=request.id, result=result).to_wire()
+        return JsonRpcResponse(id=request.id, result=build()).to_wire()
 
     def _tools_call_response(
         self, request: JsonRpcRequest

@@ -8,7 +8,9 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
+
+from .protocol import REASON_TIMED_OUT, ExternalToolResult
 
 logger = logging.getLogger(__name__)
 
@@ -125,42 +127,27 @@ class PyDistCheckIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Validate Python distribution using pydistcheck tool.
 
-        Runs pydistcheck to analyze the wheel file for common distribution
-        issues, structural problems, and packaging inconsistencies.
+        Runs pydistcheck to analyze the wheel file for common
+        distribution issues, structural problems, and packaging
+        inconsistencies.
 
         Args:
             wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Dict[str, Any]: Validation results containing:
-                - passed (bool): Whether validation passed
-                - error (str): Error message if tool unavailable
-                - issues (List[str]): List of validation issues found
-                - stdout (str): Raw stdout from pydistcheck
-                - stderr (str): Raw stderr from pydistcheck
-                - returncode (int): Exit code from pydistcheck
-
-        Raises:
-            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
-            OSError: If there are issues running the external tool
+            What pydistcheck reported, with its raw output as extras.
 
         Example:
             >>> integration = PyDistCheckIntegration()
-            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result["passed"]:
+            >>> result = integration.validate(Path("pkg-1.0-py3-none-any.whl"))
+            >>> if result.passed:
             ...     print("Distribution validation passed!")
-            >>> else:
-            ...     print(f"Distribution issues: {result['issues']}")
         """
         if not self.is_available():
-            return {
-                "passed": False,
-                "error": "pydistcheck not available",
-                "issues": ["Tool not installed"],
-            }
+            return ExternalToolResult.not_installed(self.install_instructions())
 
         try:
             result = subprocess.run(
@@ -170,34 +157,31 @@ class PyDistCheckIntegration:
                 timeout=TOOL_TIMEOUT_SECONDS,
                 check=False,
             )
-
-            issues = _stdout_issues(result.stdout)
-            issues.extend(_stderr_issues(result.stderr))
-
-            return {
-                "passed": result.returncode == 0,
-                "issues": issues,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "returncode": result.returncode,
-            }
-
         except subprocess.TimeoutExpired:
             logger.warning("pydistcheck timed out")
-            return {
-                "passed": False,
-                "error": "Tool timed out",
-                "issues": [
-                    f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"
-                ],
-            }
-        except Exception as e:
-            logger.warning(f"pydistcheck failed: {e}")
-            return {
-                "passed": False,
-                "error": str(e),
-                "issues": [f"Tool execution failed: {e}"],
-            }
+            return ExternalToolResult(
+                passed=False,
+                reason=REASON_TIMED_OUT,
+                error=REASON_TIMED_OUT,
+                issues=[f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"],
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning(f"pydistcheck failed: {error}")
+            return ExternalToolResult(
+                passed=False,
+                reason=str(error),
+                error=str(error),
+                issues=[f"Tool execution failed: {error}"],
+            )
+
+        return ExternalToolResult(
+            passed=result.returncode == 0,
+            issues=[*_stdout_issues(result.stdout), *_stderr_issues(result.stderr)],
+            error=result.stderr,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            returncode=result.returncode,
+        )
 
     def install_instructions(self) -> str:
         """Get installation instructions for the pydistcheck tool.

@@ -12,6 +12,7 @@ began, written five times. They ask `WheelArchive` for that now.
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 from typing import Final
 
@@ -26,6 +27,11 @@ MIN_RECORD_FIELDS: Final[int] = 2
 
 # A well-formed entry is exactly `path,hash,size`.
 RECORD_FIELD_COUNT: Final[int] = 3
+
+# The `.data/` directory a wheel may carry, and the archive's
+# path separator.
+DATA_DIR_MARKER: Final[str] = ".data/"
+ARCHIVE_PATH_SEPARATOR: Final[str] = "/"
 
 # PEP 427 requires sha256, written `sha256=<urlsafe-base64>`. Below this
 # length the value cannot be a full digest.
@@ -215,7 +221,18 @@ class RecordContentChecks:
     def _check_record_data_metadata(
         self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
-        """Check if RECORD indicates .data directory usage (informational)."""
+        """Report what RECORD says about the wheel's .data directory.
+
+        Informational: this reports what is there rather than judging it.
+
+        Args:
+            wheel_path: The wheel to inspect.
+            config: The rule's validator config.
+
+        Returns:
+            One finding summarising the .data entries, or none when the
+            wheel has no .data directory.
+        """
         identity = CheckIdentity.resolve(
             config,
             code="PEP427-063",
@@ -228,44 +245,38 @@ class RecordContentChecks:
         if not record_file or not wheel.has(record_file):
             return []
 
-        list(wheel.names)
-        wheel.dist_info_dir()
-        record_content = wheel.text_of(record_file)
-        record_content.strip().split("\n")
-        issues: list[ValidationIssue] = []
+        # Three statements above this discarded their results:
+        # `list(wheel.names)`, `wheel.dist_info_dir()` and
+        # `record_content.strip().split("\n")`.
+        entries = [
+            _record_path(line)
+            for line in wheel.text_of(record_file).splitlines()
+            if DATA_DIR_MARKER in line
+        ]
+        if not entries:
+            return []
 
-        data_entries = []
-        for line in record_content.split("\n"):
-            if line.strip() and ".data/" in line:
-                parts = line.split(",")
-                if parts:
-                    data_entries.append(parts[0])
-        if data_entries:
-            # Categorize by .data subdirectory
-            data_categories = {}
-            for entry in data_entries:
-                if ".data/" in entry:
-                    subdir = entry.split(".data/")[1].split("/")[0]
-                    if subdir not in data_categories:
-                        data_categories[subdir] = 0
-                    data_categories[subdir] += 1
+        categories = Counter(
+            entry.split(DATA_DIR_MARKER)[1].split(ARCHIVE_PATH_SEPARATOR)[0]
+            for entry in entries
+            if DATA_DIR_MARKER in entry
+        )
+        summary = ", ".join(f"{name}({count})" for name, count in categories.items())
 
-            categories_str = ", ".join(f"{k}({v})" for k, v in data_categories.items())
-
-            issues.append(
-                identity.issue(
-                    message=f"RECORD tracks {len(data_entries)} .data directory files: {categories_str}",
-                    file_path=str(wheel_path),
-                    line_number=None,
-                    column_number=None,
-                    context={
-                        "data_categories": data_categories,
-                        "total_files": len(data_entries),
-                    },
-                )
+        return [
+            identity.issue(
+                message=(
+                    f"RECORD tracks {len(entries)} .data directory files: {summary}"
+                ),
+                file_path=str(wheel_path),
+                line_number=None,
+                column_number=None,
+                context={
+                    "data_categories": dict(categories),
+                    "total_files": len(entries),
+                },
             )
-
-        return issues
+        ]
 
     def _check_record_checksum_validation(
         self, wheel_path: Path, config: ValidatorConfig
@@ -384,3 +395,15 @@ def _malformed_record_lines(
         )
 
     return malformed
+
+
+def _record_path(line: str) -> str:
+    """The archive path one RECORD line names.
+
+    Args:
+        line: One line of the file.
+
+    Returns:
+        Its first field, which is the member's path.
+    """
+    return line.split(RECORD_FIELD_SEPARATOR)[0]

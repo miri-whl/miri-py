@@ -8,18 +8,20 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Final
 
 from ..constants.integrations import (
     DEFAULT_TOOL_TIMEOUT,
-    RESULT_KEY_ERROR,
-    RESULT_KEY_ISSUES,
-    RESULT_KEY_OUTPUT,
-    RESULT_KEY_PASSED,
     TOOL_TWINE,
     TWINE_CHECK_COMMAND,
     TWINE_CHECK_SUCCESS_PATTERN,
 )
+from .protocol import REASON_TIMED_OUT, ExternalToolResult
+
+# twine marks a file it is happy with.
+TWINE_PASSED_MARKER: Final[str] = "PASSED"
+
+TWINE_INSTALL_HINT: Final[str] = "pip install twine"
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ class TwineCheckIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Validate package metadata using twine check command.
 
         Runs 'twine check' to validate that package metadata will render
@@ -81,87 +83,53 @@ class TwineCheckIntegration:
             wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Dict[str, Any]: Validation results containing:
-                - passed (bool): Whether validation passed
-                - error (str): Error message if tool unavailable
-                - issues (List[str]): List of validation issues found
-                - stdout (str): Raw stdout from twine check
-                - stderr (str): Raw stderr from twine check
-                - returncode (int): Exit code from twine check
-
-        Raises:
-            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
-            OSError: If there are issues running the external tool
+            What twine reported. The raw stdout, stderr and exit code
+            ride along as extras, which `ExternalToolResult` allows and
+            the report carries.
 
         Example:
             >>> integration = TwineCheckIntegration()
-            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result[RESULT_KEY_PASSED]:
+            >>> result = integration.validate(Path("pkg-1.0-py3-none-any.whl"))
+            >>> if result.passed:
             ...     print("Metadata validation passed!")
-            >>> else:
-            ...     print(f"Metadata issues: {result['issues']}")
         """
         if not self.is_available():
-            return {
-                RESULT_KEY_PASSED: False,
-                RESULT_KEY_ERROR: "twine not available",
-                RESULT_KEY_ISSUES: ["Tool not installed"],
-            }
+            return ExternalToolResult.not_installed(TWINE_INSTALL_HINT)
 
         try:
-            # Run twine check
             result = subprocess.run(
                 [self.tool_name, TWINE_CHECK_COMMAND, str(wheel_path)],
                 capture_output=True,
                 text=True,
                 timeout=DEFAULT_TOOL_TIMEOUT,
             )
-
-            # Parse results
-            passed = result.returncode == 0
-            issues = []
-
-            if result.stdout:
-                # Parse stdout for issues
-                lines = result.stdout.strip().split("\n")
-                for line in lines:
-                    if line.strip() and "PASSED" not in line:
-                        # Skip the "Checking..." lines and success messages
-                        if (
-                            not line.startswith(TWINE_CHECK_SUCCESS_PATTERN)
-                            and line.strip()
-                        ):
-                            issues.append(line.strip())
-
-            if result.stderr:
-                # Parse stderr for errors
-                error_lines = result.stderr.strip().split("\n")
-                for line in error_lines:
-                    if line.strip():
-                        issues.append(f"Error: {line.strip()}")
-
-            return {
-                RESULT_KEY_PASSED: passed,
-                RESULT_KEY_ISSUES: issues,
-                RESULT_KEY_OUTPUT: result.stdout,
-                RESULT_KEY_ERROR: result.stderr,
-                "returncode": result.returncode,
-            }
-
         except subprocess.TimeoutExpired:
             logger.warning("twine check timed out")
-            return {
-                RESULT_KEY_PASSED: False,
-                RESULT_KEY_ERROR: "Tool timed out",
-                "issues": ["Validation timed out after 30 seconds"],
-            }
-        except Exception as e:
-            logger.warning(f"twine check failed: {e}")
-            return {
-                "passed": False,
-                "error": str(e),
-                "issues": [f"Tool execution failed: {e}"],
-            }
+            return ExternalToolResult(
+                passed=False,
+                reason=REASON_TIMED_OUT,
+                error=REASON_TIMED_OUT,
+                issues=[f"Validation timed out after {DEFAULT_TOOL_TIMEOUT} seconds"],
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning(f"twine check failed: {error}")
+            return ExternalToolResult(
+                passed=False,
+                reason=str(error),
+                error=str(error),
+                issues=[f"Tool execution failed: {error}"],
+            )
+
+        return ExternalToolResult(
+            passed=result.returncode == 0,
+            issues=[
+                *_reported_issues(result.stdout),
+                *(f"Error: {line}" for line in _nonblank(result.stderr)),
+            ],
+            output=result.stdout,
+            error=result.stderr,
+            returncode=result.returncode,
+        )
 
     def install_instructions(self) -> str:
         """Get installation instructions for the twine tool.
@@ -177,3 +145,37 @@ class TwineCheckIntegration:
             ...     print(f"Install with: {integration.install_instructions()}")
         """
         return "pip install twine"
+
+
+def _nonblank(text: str) -> list[str]:
+    """The non-blank lines of a tool's output, stripped.
+
+    Args:
+        text: What the tool wrote.
+
+    Returns:
+        Its meaningful lines.
+    """
+    return [line.strip() for line in text.strip().splitlines() if line.strip()]
+
+
+def _reported_issues(stdout: str) -> list[str]:
+    """The lines of twine's stdout that report a problem.
+
+    twine writes a "Checking ..." line per file and a PASSED marker, and
+    the rest is what it objects to. The condition this replaces tested
+    `line.strip()` twice, once in the outer `if` and again in the inner
+    one.
+
+    Args:
+        stdout: twine's standard output.
+
+    Returns:
+        The problem lines.
+    """
+    return [
+        line
+        for line in _nonblank(stdout)
+        if TWINE_PASSED_MARKER not in line
+        and not line.startswith(TWINE_CHECK_SUCCESS_PATTERN)
+    ]

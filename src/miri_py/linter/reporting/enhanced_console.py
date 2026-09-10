@@ -15,6 +15,7 @@ from rich.table import Table
 from ..integrations import ExternalToolResult
 from ..models.layers import ExternalToolsResult, StandardWHLResult
 from ..models.report import LinterReport
+from ..wheel_discovery import WheelSource
 from .console_display import (
     ELLIPSIS,
     MAX_SHOWN_CATEGORY_EXAMPLES,
@@ -469,20 +470,12 @@ class EnhancedConsoleReporter:
 
         # Show wheel source information
         if wheel_source:
-            if wheel_source == "provided":
-                content_lines.append(
-                    "📁 Wheel Source: [green]Direct wheel file provided[/green]"
-                )
-            elif wheel_source == "cache":
-                content_lines.append(
-                    "💾 Wheel Source: [green]Found in pip cache[/green]"
-                )
-            elif wheel_source == "download":
-                content_lines.append(
-                    "⬇️  Wheel Source: [green]Downloaded from PyPI[/green]"
-                )
-            else:
-                content_lines.append(f"📦 Wheel Source: {wheel_source}")
+            known = WheelSource.named(wheel_source)
+            content_lines.append(
+                f"{known.icon} Wheel Source: [green]{known.description}[/green]"
+                if known
+                else f"📦 Wheel Source: {wheel_source}"
+            )
 
         # `wheel_discovery` is a WheelDiscoverySummary. The block that
         # stood here guarded on `isinstance(wheel_discovery, dict)`,

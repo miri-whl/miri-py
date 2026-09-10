@@ -37,6 +37,9 @@ from .analysis_report import (
 )
 
 # radon's complexity command, asked for JSON.
+# What the MIRI analysis is recorded under in the report.
+MIRI_TOOL_NAME: Final[str] = "miri"
+
 RADON_COMMAND: Final[str] = "radon"
 RADON_SUBCOMMAND: Final[str] = "cc"
 RADON_JSON_FLAG: Final[str] = "-j"
@@ -82,25 +85,31 @@ class CodeQualityAnalyzer:
         parallel: bool = True,
         timeout: int = 300,
     ) -> dict[str, Any]:
-        """Run comprehensive code quality analysis."""
+        """Run comprehensive code quality analysis.
 
-        # Determine which tools to run
-        tools_to_run = tools or list(self.available_tools.keys())
+        Args:
+            package_path: The package to analyse.
+            tools: Which tools to run; every available tool by default.
+            include_miri: Whether to add the MIRI analysis.
+            parallel: Accepted and unused — the tools run in sequence.
+            timeout: Seconds each tool is given.
 
-        # Filter available tools
-        available_tools = [
-            tool for tool in tools_to_run if tool in self.available_tools
-        ]
+        Returns:
+            The report, as a document.
 
-        if not available_tools:
+        Raises:
+            ValueError: If none of the named tools is available.
+        """
+        requested = tools or list(self.available_tools)
+        available = [tool for tool in requested if tool in self.available_tools]
+        if not available:
             raise ValueError("No valid tools specified")
 
         report = AnalysisReport(
             package_path=str(package_path),
-            tools_run=available_tools,
+            tools_run=available,
         )
 
-        # Run tools with progress tracking
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
@@ -109,40 +118,45 @@ class CodeQualityAnalyzer:
             console=self.console,
             disable=self.quiet,
         ) as progress:
-            main_task = progress.add_task(
-                "Running code analysis...", total=len(available_tools)
-            )
+            task = progress.add_task("Running code analysis...", total=len(available))
 
-            for i, tool in enumerate(available_tools):
-                progress.update(
-                    main_task, description=f"Running {tool}...", completed=i
-                )
+            for index, tool in enumerate(available):
+                progress.update(task, description=f"Running {tool}...", completed=index)
+                report.record(tool, self._run_one(tool, package_path, timeout))
 
-                try:
-                    tool_result = self.available_tools[tool](package_path, timeout)
-                    report.record(tool, tool_result)
+            progress.update(task, completed=len(available))
 
-                    if self.verbose:
-                        self.console.print(f"✅ {tool}: {tool_result.status}")
-
-                except Exception as e:
-                    report.record(
-                        tool, ToolReport(status=ToolStatus.ERROR, error=str(e))
-                    )
-
-                    if self.verbose:
-                        self.console.print(f"❌ {tool}: {e}")
-
-            progress.update(main_task, completed=len(available_tools))
-
-        # Include MIRI analysis if requested
         if include_miri:
-            report.record("miri", self._run_miri_analysis(package_path))
+            report.record(MIRI_TOOL_NAME, self._run_miri_analysis(package_path))
 
         report.summarise()
         report.timestamp = datetime.now(UTC).isoformat(timespec="seconds")
 
         return report.to_wire()
+
+    def _run_one(self, tool: str, package_path: Path, timeout: int) -> ToolReport:
+        """Run one tool, reporting a tool that fails as a tool error.
+
+        Args:
+            tool: Which tool to run.
+            package_path: The package to analyse.
+            timeout: Seconds it is given.
+
+        Returns:
+            What it reported, or an error report.
+        """
+        try:
+            result = self.available_tools[tool](package_path, timeout)
+        except Exception as error:
+            # Each runner shells out; one failing tool must not stop the
+            # rest of the analysis.
+            if self.verbose:
+                self.console.print(f"❌ {tool}: {error}")
+            return ToolReport(status=ToolStatus.ERROR, error=str(error))
+
+        if self.verbose:
+            self.console.print(f"✅ {tool}: {result.status}")
+        return result
 
     def _run_pylint(self, package_path: Path, timeout: int) -> ToolReport:
         """Run pylint analysis."""

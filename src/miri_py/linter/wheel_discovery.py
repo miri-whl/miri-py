@@ -4,6 +4,7 @@ import logging
 import re
 import subprocess
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
@@ -26,8 +27,74 @@ DIST_INFO_SUFFIX: Final[str] = ".dist-info"
 # pip nests cached wheels under this subdirectory.
 PIP_WHEELS_SUBDIR: Final[str] = "wheels"
 
+# How a wheel is fetched when it is not on the machine.
+PIP_DOWNLOAD_COMMAND: Final[tuple[str, ...]] = (
+    "pip",
+    "download",
+    "--only-binary=:all:",
+    "--no-deps",
+)
+PIP_DEST_FLAG: Final[str] = "--dest"
+DOWNLOAD_TIMEOUT_SECONDS: Final[int] = 60
+
+MIRI_CACHE_PARENT: Final[str] = ".cache"
+MIRI_WHEEL_CACHE_NAME: Final[str] = "miri-wheels"
+
 # How long to wait for `pip cache dir` to answer.
 PIP_CACHE_TIMEOUT_SECONDS: Final[int] = 10
+
+
+class WheelSource(StrEnum):
+    """Where the wheel under analysis came from.
+
+    A closed set, written as four literals across three modules — and
+    the console matched a fifth spelling. `_find_in_pip_cache` emits
+    `downloaded`, `enhanced_console` matched `download`, so the
+    "Downloaded from PyPI" line has never once printed; the same is
+    true of `dist-info`, which the console has no branch for at all.
+
+    Attributes:
+        icon: The glyph the console prints beside it.
+        description: What the console says about it.
+    """
+
+    icon: str
+    description: str
+
+    PROVIDED = ("provided", "📁", "Direct wheel file provided")
+    CACHE = ("cache", "💾", "Found in pip cache")
+    DOWNLOADED = ("downloaded", "⬇️ ", "Downloaded from PyPI")
+    DIST_INFO = ("dist-info", "📦", "Located from installed dist-info")
+
+    def __new__(cls, value: str, icon: str, description: str) -> "WheelSource":
+        """Attach the console wording to the member.
+
+        Args:
+            value: The wire value, which is what gets stored.
+            icon: The glyph beside it.
+            description: What the console says.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.icon = icon
+        member.description = description
+        return member
+
+    @classmethod
+    def named(cls, value: str) -> "WheelSource | None":
+        """The member for a stored value, if it names one.
+
+        Args:
+            value: What was recorded.
+
+        Returns:
+            Its member, or None for a value outside the set.
+        """
+        return next((member for member in cls if member.value == value), None)
+
 
 RECORD_FILENAME: Final[str] = "RECORD"
 RECORD_FIELD_SEPARATOR: Final[str] = ","
@@ -101,7 +168,7 @@ class WheelDiscoveryResult:
     """Result of wheel discovery operation."""
 
     wheel_path: Path | None = None
-    source: str | None = None  # "cache", "downloaded", "provided"
+    source: str | None = None  # a `WheelSource` value
     package_name: str | None = None
     package_version: str | None = None
     error: str | None = None
@@ -181,7 +248,7 @@ class WheelDiscoveryEngine:
             self.logger.info(INFO_WHEEL_FOUND_CACHE.format(path=wheel_path))
             return WheelDiscoveryResult(
                 wheel_path=wheel_path,
-                source="cache",
+                source=WheelSource.CACHE,
                 package_name=package_name,
                 package_version=package_version,
                 dist_info_missing=dist_info_missing,
@@ -195,7 +262,7 @@ class WheelDiscoveryEngine:
         if wheel_path:
             return WheelDiscoveryResult(
                 wheel_path=wheel_path,
-                source="dist-info",
+                source=WheelSource.DIST_INFO,
                 package_name=package_name,
                 package_version=package_version,
                 dist_info_missing=dist_info_missing,
@@ -380,27 +447,13 @@ class WheelDiscoveryEngine:
         if not wheels_dir.exists():
             return None
 
-        # pip's cache nests wheels under hash-named directories, so the
-        # search is recursive. A distribution is written with either
-        # separator, so all three spellings are tried.
-        patterns = (
-            f"{package_name}-{package_version}-*{WHEEL_SUFFIX}",
-            f"{package_name.replace('-', '_')}-{package_version}-*{WHEEL_SUFFIX}",
-            f"{package_name.replace('_', '-')}-{package_version}-*{WHEEL_SUFFIX}",
+        # pip nests cached wheels under hash-named directories, so this
+        # search is recursive.
+        return _first_matching_wheel(
+            wheels_dir,
+            _wheel_name_patterns(package_name, package_version),
+            recursive=True,
         )
-
-        try:
-            return next(
-                (
-                    found
-                    for pattern in patterns
-                    for found in wheels_dir.rglob(pattern)
-                    if found.is_file()
-                ),
-                None,
-            )
-        except OSError:
-            return None
 
     def _pip_cache_directory(self) -> Path | None:
         """Where pip keeps its cache, asked once per discovery.
@@ -465,68 +518,52 @@ class WheelDiscoveryEngine:
             )
         )
 
-        if cache_dir is None:
-            cache_dir = Path.home() / ".cache" / "miri-wheels"
+        target = cache_dir or _default_wheel_cache_dir()
+        target.mkdir(parents=True, exist_ok=True)
 
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        def failure(reason: str) -> WheelDiscoveryResult:
+            return WheelDiscoveryResult(
+                package_name=package_name,
+                package_version=package_version,
+                error=reason,
+            )
 
         try:
-            # Use pip download to get the wheel
             result = subprocess.run(
                 [
-                    "pip",
-                    "download",
-                    "--only-binary=:all:",
-                    "--no-deps",
-                    "--dest",
-                    str(cache_dir),
+                    *PIP_DOWNLOAD_COMMAND,
+                    PIP_DEST_FLAG,
+                    str(target),
                     f"{package_name}=={package_version}",
                 ],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=DOWNLOAD_TIMEOUT_SECONDS,
             )
+        except (
+            subprocess.TimeoutExpired,
+            subprocess.SubprocessError,
+            OSError,
+        ) as error:
+            return failure(f"Download error: {error}")
 
-            if result.returncode != 0:
-                return WheelDiscoveryResult(
-                    package_name=package_name,
-                    package_version=package_version,
-                    error=f"Download failed: {result.stderr}",
-                )
+        if result.returncode != 0:
+            return failure(f"Download failed: {result.stderr}")
 
-            # Find the downloaded wheel file
-            wheel_patterns = [
-                f"{package_name}-{package_version}-*.whl",
-                f"{package_name.replace('-', '_')}-{package_version}-*.whl",
-                f"{package_name.replace('_', '-')}-{package_version}-*.whl",
-            ]
+        downloaded = _first_matching_wheel(
+            target, _wheel_name_patterns(package_name, package_version), recursive=False
+        )
+        if downloaded is None:
+            return failure("Downloaded wheel file not found")
 
-            for pattern in wheel_patterns:
-                for wheel_file in cache_dir.glob(pattern):
-                    if wheel_file.is_file():
-                        self.logger.info(
-                            INFO_WHEEL_DOWNLOAD_SUCCESS.format(path=wheel_file)
-                        )
-                        return WheelDiscoveryResult(
-                            wheel_path=wheel_file,
-                            source="downloaded",
-                            package_name=package_name,
-                            package_version=package_version,
-                            cleanup_needed=True,
-                        )
-
-            return WheelDiscoveryResult(
-                package_name=package_name,
-                package_version=package_version,
-                error="Downloaded wheel file not found",
-            )
-
-        except (subprocess.TimeoutExpired, subprocess.SubprocessError, OSError) as e:
-            return WheelDiscoveryResult(
-                package_name=package_name,
-                package_version=package_version,
-                error=f"Download error: {str(e)}",
-            )
+        self.logger.info(INFO_WHEEL_DOWNLOAD_SUCCESS.format(path=downloaded))
+        return WheelDiscoveryResult(
+            wheel_path=downloaded,
+            source=WheelSource.DOWNLOADED,
+            package_name=package_name,
+            package_version=package_version,
+            cleanup_needed=True,
+        )
 
     def cleanup_wheel(self, discovery_result: WheelDiscoveryResult) -> bool:
         """Clean up a downloaded wheel file.
@@ -563,3 +600,64 @@ def _record_path(line: str) -> str:
     if RECORD_FIELD_SEPARATOR not in stripped:
         return ""
     return stripped.split(RECORD_FIELD_SEPARATOR)[0]
+
+
+def _wheel_name_patterns(package_name: str, package_version: str) -> tuple[str, ...]:
+    """The filenames a wheel for this release might carry.
+
+    A distribution is written with either separator, so all three
+    spellings are tried. These were built twice — once for the cache
+    search and once for the download — and the two copies would have to
+    be changed together.
+
+    Args:
+        package_name: The distribution name.
+        package_version: Its version.
+
+    Returns:
+        The glob patterns to try, in order.
+    """
+    return (
+        f"{package_name}-{package_version}-*{WHEEL_SUFFIX}",
+        f"{package_name.replace('-', '_')}-{package_version}-*{WHEEL_SUFFIX}",
+        f"{package_name.replace('_', '-')}-{package_version}-*{WHEEL_SUFFIX}",
+    )
+
+
+def _first_matching_wheel(
+    directory: Path, patterns: tuple[str, ...], *, recursive: bool
+) -> Path | None:
+    """The first wheel in a directory matching any of several patterns.
+
+    Args:
+        directory: Where to look.
+        patterns: The globs to try, in order.
+        recursive: Whether to descend into subdirectories.
+
+    Returns:
+        The first match, or None when there is none or the directory
+        cannot be read.
+    """
+    search = directory.rglob if recursive else directory.glob
+    try:
+        return next(
+            (
+                found
+                for pattern in patterns
+                for found in search(pattern)
+                if found.is_file()
+            ),
+            None,
+        )
+    except OSError:
+        return None
+
+
+def _default_wheel_cache_dir() -> Path:
+    """Where downloaded wheels are kept when no directory is given.
+
+    Returns:
+        The default cache directory, resolved against the user home at
+        call time rather than at import.
+    """
+    return Path.home() / MIRI_CACHE_PARENT / MIRI_WHEEL_CACHE_NAME

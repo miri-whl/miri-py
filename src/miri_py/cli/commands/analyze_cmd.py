@@ -1,5 +1,6 @@
 """MIRI analyze-code command - Comprehensive code quality analysis."""
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
@@ -15,6 +16,36 @@ from ...linter.integrations import (
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 from .code_quality import CodeQualityAnalyzer
+
+# The output formats `--format` accepts, and where each writes when no
+# path is given.
+FORMAT_RICH: Final[str] = "rich"
+FORMAT_JSON: Final[str] = "json"
+FORMAT_CSV: Final[str] = "csv"
+FORMAT_TABLE: Final[str] = "table"
+
+DEFAULT_JSON_PATH: Final[Path] = Path("code-analysis-results.json")
+DEFAULT_CSV_PATH: Final[Path] = Path("code-analysis-results.csv")
+
+# How each tool status is shown, and what a status means.
+STATUS_COMPLETED: Final[str] = "completed"
+STATUS_ERROR: Final[str] = "error"
+STATUS_TIMEOUT: Final[str] = "timeout"
+UNKNOWN_STATUS: Final[str] = "unknown"
+
+STATUS_DISPLAYS: Final[dict[str, str]] = {
+    STATUS_COMPLETED: "\u2705 PASS",
+    STATUS_ERROR: "\u274c ERROR",
+    STATUS_TIMEOUT: "\u23f1\ufe0f TIMEOUT",
+}
+
+# The counts a completed tool may report, in the order the detail column
+# prefers them.
+COUNT_KEYS: Final[tuple[tuple[str, str], ...]] = (
+    ("violation_count", "issues"),
+    ("error_count", "errors"),
+    ("total_issues", "issues"),
+)
 
 
 class AnalyzePayload(BaseModel):
@@ -169,7 +200,30 @@ def analyze_code(
             console.print_exception()
         raise click.exceptions.Exit(1) from e
 
-    # Display results
+    _present(miri_ctx, console, package_path, tools, output, format, results)
+    return results
+
+
+def _present(
+    miri_ctx: MIRIContext,
+    console: Console,
+    package_path: Path,
+    tools: list[str],
+    output: Path | None,
+    format: str,
+    results: dict[str, Any],
+) -> None:
+    """Write the analysis out in whichever form was asked for.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        package_path: What was analysed.
+        tools: Which tools were requested.
+        output: Where a file-writing format should write.
+        format: The requested format.
+        results: The analysis document.
+    """
     if miri_ctx.json_output:
         # The shared flag puts the payload on stdout. `--format json`
         # keeps its own behaviour — it writes a file — which is why the
@@ -181,51 +235,81 @@ def analyze_code(
                 results=results,
             )
         )
-    elif format == "rich":
-        display_rich_analysis(console, results, miri_ctx.verbose)
-    elif format == "json" or output:
-        save_json_analysis(results, output or Path("code-analysis-results.json"))
-        if not miri_ctx.quiet:
-            console.print(
-                f"✅ Results saved to: {output or 'code-analysis-results.json'}"
-            )
-    elif format == "csv":
-        save_csv_analysis(results, output or Path("code-analysis-results.csv"))
-        if not miri_ctx.quiet:
-            console.print(
-                f"✅ Results saved to: {output or 'code-analysis-results.csv'}"
-            )
-    elif format == "table":
-        display_table_analysis(console, results)
+        return
 
-    return results
+    if format == FORMAT_RICH:
+        display_rich_analysis(console, results, miri_ctx.verbose)
+        return
+
+    if format == FORMAT_TABLE:
+        display_table_analysis(console, results)
+        return
+
+    if format == FORMAT_CSV:
+        _save_and_report(
+            miri_ctx, console, save_csv_analysis, results, output, DEFAULT_CSV_PATH
+        )
+        return
+
+    if format == FORMAT_JSON or output:
+        _save_and_report(
+            miri_ctx, console, save_json_analysis, results, output, DEFAULT_JSON_PATH
+        )
+
+
+def _save_and_report(
+    miri_ctx: MIRIContext,
+    console: Console,
+    save: Callable[[dict[str, Any], Path], None],
+    results: dict[str, Any],
+    output: Path | None,
+    default: Path,
+) -> None:
+    """Write the results to a file and say where they went.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        save: Which writer to use.
+        results: The analysis document.
+        output: Where to write, when the caller named a path.
+        default: Where to write otherwise.
+    """
+    destination = output or default
+    save(results, destination)
+    if not miri_ctx.quiet:
+        console.print(f"✅ Results saved to: {destination}")
 
 
 def display_rich_analysis(
     console: Console, results: dict[str, Any], verbose: bool
 ) -> None:
-    """Display analysis results using Rich formatting."""
-    summary = results.get("summary", {})
+    """Display analysis results using Rich formatting.
 
-    # Summary panel
-    summary_text = (
-        f"Average Score: [bold green]{summary.get('average_score', 0):.1f}/100[/bold green] "
-        f"([bold]{summary.get('overall_grade', 'F')}[/bold])\n"
-        f"Tools Completed: {summary.get('tools_completed', 0)}/{summary.get('tools_run', 0)}\n"
-        f"Score Range: {summary.get('min_score', 0):.1f} - {summary.get('max_score', 0):.1f}"
-    )
+    Args:
+        console: Where to print.
+        results: The analysis document.
+        verbose: Accepted for signature compatibility; the table shows
+            the same columns either way.
+    """
+    summary = results.get("summary", {})
+    average = summary.get("average_score", 0)
 
     console.print(
         Panel(
-            summary_text,
+            (
+                f"Average Score: [bold green]{average:.1f}/100[/bold green] "
+                f"([bold]{summary.get('overall_grade', 'F')}[/bold])\n"
+                f"Tools Completed: {summary.get('tools_completed', 0)}"
+                f"/{summary.get('tools_run', 0)}\n"
+                f"Score Range: {summary.get('min_score', 0):.1f} - "
+                f"{summary.get('max_score', 0):.1f}"
+            ),
             title="📊 Analysis Summary",
-            border_style="green"
-            if summary.get("average_score", 0) >= GOOD_SUMMARY_SCORE
-            else "yellow",
+            border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
         )
     )
 
-    # Tool results table
     table = Table(show_header=True, header_style="bold magenta")
     table.add_column("Tool", style="cyan", no_wrap=True)
     table.add_column("Status", style="white")
@@ -233,37 +317,51 @@ def display_rich_analysis(
     table.add_column("Details", style="dim")
 
     for tool, result in results.get("tool_results", {}).items():
-        status = result.get("status", "unknown")
+        status = result.get("status", UNKNOWN_STATUS)
         score = result.get("score", 0.0)
-
-        # Status formatting
-        if status == "completed":
-            status_display = "✅ PASS"
-        elif status == "error":
-            status_display = "❌ ERROR"
-        elif status == "timeout":
-            status_display = "⏱️ TIMEOUT"
-        else:
-            status_display = f"❓ {status.upper()}"
-
-        # Details
-        details = ""
-        if status == "completed":
-            if "violation_count" in result:
-                details = f"{result['violation_count']} issues"
-            elif "error_count" in result:
-                details = f"{result['error_count']} errors"
-            elif "total_issues" in result:
-                details = f"{result['total_issues']} issues"
-        elif status == "error":
-            details = result.get("error", "Unknown error")
-
         table.add_row(
-            tool, status_display, f"{score:.1f}" if score > 0 else "-", details
+            tool,
+            _status_display(status),
+            f"{score:.1f}" if score > 0 else "-",
+            _status_detail(status, result),
         )
 
     console.print("\n")
     console.print(table)
+
+
+def _status_display(status: str) -> str:
+    """How a tool status is shown in the table.
+
+    Args:
+        status: What the tool reported.
+
+    Returns:
+        The display string.
+    """
+    known = STATUS_DISPLAYS.get(status)
+    return known if known else f"❓ {status.upper()}"
+
+
+def _status_detail(status: str, result: dict[str, Any]) -> str:
+    """The detail column for one tool.
+
+    Args:
+        status: What the tool reported.
+        result: Its full result.
+
+    Returns:
+        A count of what it found, its error, or an empty string.
+    """
+    if status == STATUS_ERROR:
+        return str(result.get("error", "Unknown error"))
+    if status != STATUS_COMPLETED:
+        return ""
+
+    for key, noun in COUNT_KEYS:
+        if key in result:
+            return f"{result[key]} {noun}"
+    return ""
 
 
 def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:

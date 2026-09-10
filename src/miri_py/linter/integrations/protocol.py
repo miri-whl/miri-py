@@ -70,7 +70,7 @@ class ExternalTool(Protocol):
         """
         ...
 
-    def validate(self, wheel_path: Path) -> dict[str, JsonValue]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Run the tool against one wheel.
 
         Args:
@@ -134,8 +134,14 @@ class ToolOutcome(BaseModel):
         return cls(status=ToolStatus.ERROR, error=str(error))
 
     @classmethod
-    def of(cls, result: dict[str, JsonValue]) -> ToolOutcome:
-        """Read one integration's raw result.
+    def of(cls, result: ExternalToolResult) -> ToolOutcome:
+        """Read one integration's result.
+
+        The four integrations returned `dict[str, Any]` and this read it
+        back with five string keys, while `ExternalToolsValidator` did
+        `ExternalToolResult.model_validate(...)` on the very same dict —
+        so the shape was declared in one place and read by key in
+        another. They return the model now.
 
         Args:
             result: What `validate` returned.
@@ -143,39 +149,28 @@ class ToolOutcome(BaseModel):
         Returns:
             The normalised outcome.
         """
-        if result.get(RESULT_AVAILABLE) is False:
-            return cls(
-                status=ToolStatus.UNAVAILABLE,
-                error=str(result.get(RESULT_ERROR, "")),
-            )
-
-        raw_issues = result.get(RESULT_ISSUES)
-        issues = (
-            [str(issue) for issue in raw_issues or []]
-            if (isinstance(raw_issues, list))
-            else []
-        )
-        passed = bool(result.get(RESULT_PASSED))
+        if not result.available:
+            return cls(status=ToolStatus.UNAVAILABLE, error=result.error)
 
         return cls(
             status=ToolStatus.COMPLETED,
-            score=cls._score_from(result, passed=passed),
-            issues=issues,
-            error=str(result.get(RESULT_ERROR, "")),
+            score=cls._score_from(result, passed=bool(result.passed)),
+            issues=list(result.issues),
+            error=result.error,
         )
 
     @staticmethod
-    def _score_from(result: dict[str, JsonValue], *, passed: bool) -> float:
+    def _score_from(result: ExternalToolResult, *, passed: bool) -> float:
         """The tool's score in percent.
 
         Args:
-            result: The raw result.
+            result: The tool's result.
             passed: Whether the tool reported success.
 
         Returns:
             The score, scaled to percent.
         """
-        raw = result.get(RESULT_SCORE)
+        raw = (result.model_extra or {}).get(RESULT_SCORE)
         if isinstance(raw, int | float) and not isinstance(raw, bool):
             # Only pyroma reports one, and it rates out of ten.
             return min(float(raw) * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
@@ -236,6 +231,7 @@ def run_tool(tool: ExternalTool, wheel_path: Path) -> ToolOutcome:
 # sites in `external_tools.py` built this same five-key dict by hand,
 # differing only in the install hint.
 REASON_NOT_INSTALLED: Final[str] = "Tool not installed"
+REASON_TIMED_OUT: Final[str] = "Tool timed out"
 
 
 class ExternalToolResult(BaseModel):
@@ -256,7 +252,15 @@ class ExternalToolResult(BaseModel):
     Attributes:
         passed: The verdict, or None when the tool did not run.
         available: Whether the tool could run at all.
-        reason: Why it could not, when it could not.
+        reason: Why it could not, when it could not — the long form,
+            which the console renders.
+        error: The short form of the same thing, which `ToolOutcome`
+            reads. The two are different strings: pyroma sets `error` to
+            "pyroma does not support wheel files" and `reason` to
+            "pyroma only supports source distributions (.tar.gz) and
+            directories". Declared rather than left as an extra, because
+            two consumers were reading two different keys off one dict
+            and only one of them was a declared field.
         suggestion: How to make it available.
         issues: What it complained about.
     """
@@ -266,6 +270,7 @@ class ExternalToolResult(BaseModel):
     passed: bool | None = Field(default=None)
     available: bool = Field(default=True)
     reason: str = Field(default="")
+    error: str = Field(default="")
     suggestion: str = Field(default="")
     issues: list[str] = Field(default_factory=list)
 

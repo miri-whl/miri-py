@@ -17,19 +17,23 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from pydantic import JsonValue
 
 from ...builders.api_graph_builder import ApiGraphBuilder
 from ...builders.manifest_builder import collect_source_evidence
 from ...constants.files import ProjectDirectory
+from ...constants.metadata import MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
 from .atomic import atomic_write_json, atomic_write_text
 from .lifecycle import SupportBlock
 from .package_facts import read_package_info
 from .templates import ArtifactTemplate, discovery_marker
+
+# A leading underscore marks a name as not part of the public API.
+PRIVATE_PREFIX: Final[str] = "_"
 
 if TYPE_CHECKING:
     from ...builders.lifecycle_builder import LifecycleBuilder
@@ -122,11 +126,12 @@ class DocumentGeneration:
 
         Args:
             include_complexity: Include complexity analysis
-        """
-        # Ensure output directory exists
-        self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        manifest_path = self.output_dir / "sdk-manifest.json"
+        Raises:
+            ValueError: If the package directory could not be found.
+        """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        manifest_path = self.output_dir / MIRI_MANIFEST_FILE
 
         if manifest_path.exists() and not self.force:
             print(f"SDK manifest already exists: {manifest_path}", file=sys.stderr)
@@ -134,50 +139,15 @@ class DocumentGeneration:
 
         print("Analyzing source code for SDK manifest...", file=sys.stderr)
 
-        # Get package info
-        package_info = read_package_info(self.package_dir, self.project_path)
-
-        # Analyze source files
-        api_index: dict[str, ApiIndexEntry] = {}
         if not self.package_dir:
             raise ValueError("Package directory not found")
+
+        package_info = read_package_info(self.package_dir, self.project_path)
         source_files = self.sources.describable_sources()
 
+        api_index: dict[str, ApiIndexEntry] = {}
         for source_file in source_files:
-            try:
-                file_analysis = self.ast_parser.analyze_file(source_file)
-                # A file that would not parse used to be handled by
-                # probing for a key; now the two outcomes are
-                # different types and the failure has to be answered.
-                if not isinstance(file_analysis, FileAnalysis):
-                    print(f"Warning: {file_analysis.error}", file=sys.stderr)
-                    continue
-
-                # Extract classes and functions
-                # Validate at the boundary: `analyze_file` returns the
-                # parser's raw dicts, and everything downstream of here
-                # works in typed models.
-                for class_name, class_info in file_analysis.classes.items():
-                    api_index[class_name] = self.entries.build_class(
-                        class_info, source_file, include_complexity
-                    )
-
-                for func_name, func_info in file_analysis.functions.items():
-                    if func_name.startswith("_"):  # Skip private functions
-                        continue
-                    if self.entries.is_cli_surface(func_info):
-                        # click decorators wrap the function into a Command
-                        # object whose real signature is not the declared
-                        # parameters; the CLI surface belongs to --describe,
-                        # not the library api_index (MIRI-PY-036 verifies
-                        # entries against inspect.signature).
-                        continue
-                    api_index[func_name] = self.entries.build_function(
-                        func_info, source_file, include_complexity
-                    )
-
-            except Exception as e:
-                print(f"Warning: Could not analyze {source_file}: {e}", file=sys.stderr)
+            api_index.update(self._entries_in(source_file, include_complexity))
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.
@@ -188,10 +158,56 @@ class DocumentGeneration:
             evidence=collect_source_evidence(source_files, root=self.package_dir),
         )
 
-        # Write manifest
         atomic_write_json(manifest_path, manifest)
-
         print(f"✓ SDK manifest generated: {manifest_path}", file=sys.stderr)
+
+    def _entries_in(
+        self, source_file: Path, include_complexity: bool
+    ) -> dict[str, ApiIndexEntry]:
+        """The api_index entries one source file contributes.
+
+        Args:
+            source_file: The file to analyse.
+            include_complexity: Include complexity analysis.
+
+        Returns:
+            Its entries, or none when the file could not be analysed.
+        """
+        try:
+            file_analysis = self.ast_parser.analyze_file(source_file)
+        except Exception as error:
+            # A source file can fail to analyse in any number of ways,
+            # and one bad file must not stop the sweep.
+            print(f"Warning: Could not analyze {source_file}: {error}", file=sys.stderr)
+            return {}
+
+        # A file that would not parse used to be handled by probing for
+        # a key; now the two outcomes are different types and the
+        # failure has to be answered.
+        if not isinstance(file_analysis, FileAnalysis):
+            print(f"Warning: {file_analysis.error}", file=sys.stderr)
+            return {}
+
+        entries: dict[str, ApiIndexEntry] = {
+            name: self.entries.build_class(info, source_file, include_complexity)
+            for name, info in file_analysis.classes.items()
+        }
+
+        for name, info in file_analysis.functions.items():
+            if name.startswith(PRIVATE_PREFIX):
+                continue
+            if self.entries.is_cli_surface(info):
+                # click decorators wrap the function into a Command
+                # object whose real signature is not the declared
+                # parameters; the CLI surface belongs to --describe, not
+                # the library api_index (MIRI-PY-036 verifies entries
+                # against inspect.signature).
+                continue
+            entries[name] = self.entries.build_function(
+                info, source_file, include_complexity
+            )
+
+        return entries
 
     def generate_usage_patterns(
         self, from_tests: bool = False, include_complexity: bool = True

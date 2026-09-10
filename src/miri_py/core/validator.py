@@ -24,6 +24,12 @@ from miri_py.constants.files import (
 from miri_py.constants.validation import ComplianceLevel
 
 from ..constants.files import ProjectDirectory
+from ..constants.metadata import (
+    MIRI_API_GRAPH_FILE,
+    MIRI_MANIFEST_FILE,
+    MIRI_MIGRATION_FILE,
+    MIRI_PATTERNS_FILE,
+)
 from .models import ValidationResult
 from .package_layout import (
     find_metadata_directory,
@@ -55,6 +61,24 @@ PACKAGE_DATA_DIRECTORIES: Final[tuple[str, ...]] = (
     ProjectDirectory.EXAMPLES,
     ProjectDirectory.DOCS,
     ProjectDirectory.TEMPLATES,
+)
+
+# The metadata documents a project must carry, and those it may.
+REQUIRED_METADATA_DOCUMENTS: Final[tuple[str, ...]] = (
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+)
+OPTIONAL_METADATA_DOCUMENTS: Final[tuple[str, ...]] = (
+    MIRI_MIGRATION_FILE,
+    MIRI_API_GRAPH_FILE,
+)
+
+# A document's schema is its name with the version suffix.
+JSON_SUFFIX: Final[str] = ".json"
+SCHEMA_V1_SUFFIX: Final[str] = "-v1.json"
+
+WARNING_NO_METADATA_DIRECTORY: Final[str] = (
+    "No agent-metadata directory found (will be auto-generated)"
 )
 
 TOOL_MIRI: Final[str] = "miri"
@@ -330,79 +354,78 @@ class MiriValidator(ValidationReporting):
     def _validate_metadata_files(
         self, project_path: Path
     ) -> tuple[list[str], list[str]]:
-        """Validate agent metadata files."""
+        """Validate agent metadata files.
+
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        package_dir = self._find_package_directory(project_path)
+        if not package_dir:
+            return [], []
+
+        metadata_dir = self._find_metadata_directory(package_dir)
+        if not metadata_dir.exists():
+            return [], [WARNING_NO_METADATA_DIRECTORY]
+
         errors: list[str] = []
         warnings: list[str] = []
 
-        package_dir = self._find_package_directory(project_path)
-        if not package_dir:
-            return errors, warnings
-
-        metadata_dir = self._find_metadata_directory(package_dir)
-
-        # Check if metadata directory exists
-        if not metadata_dir.exists():
-            warnings.append(
-                "No agent-metadata directory found (will be auto-generated)"
-            )
-            return errors, warnings
-
-        # Required metadata files
-        required_files = ["sdk-manifest.json", "usage-patterns.json"]
-        for filename in required_files:
-            file_path = metadata_dir / filename
-            if not file_path.exists():
+        for filename in REQUIRED_METADATA_DOCUMENTS:
+            path = metadata_dir / filename
+            if not path.exists():
                 errors.append(f"Missing required metadata file: {filename}")
-            else:
-                # Validate JSON structure
-                try:
-                    with open(file_path) as f:
-                        data = json.load(f)
+                continue
+            found_errors, found_warnings = self._read_metadata_document(
+                path, filename, errors_as_warnings=False
+            )
+            errors.extend(found_errors)
+            warnings.extend(found_warnings)
 
-                    # Validate against schema using enhanced SchemaLoader
-                    schema_name = filename.replace(".json", "-v1.json")
-                    validation_result = self.schema_loader.validate_data(
-                        data, schema_name
-                    )
-
-                    labelled = validation_result.labelled(filename)
-                    errors.extend(labelled.errors)
-                    warnings.extend(labelled.warnings)
-
-                except json.JSONDecodeError as e:
-                    errors.append(f"Invalid JSON in {filename}: {e}")
-                except Exception as e:
-                    errors.append(f"Error reading {filename}: {e}")
-
-        # Optional metadata files
-        optional_files = ["migration-guide.json", "api-graph.json"]
-        for filename in optional_files:
-            file_path = metadata_dir / filename
-            if file_path.exists():
-                try:
-                    with open(file_path) as f:
-                        data = json.load(f)
-
-                    # Validate against schema using enhanced SchemaLoader
-                    schema_name = filename.replace(".json", "-v1.json")
-                    validation_result = self.schema_loader.validate_data(
-                        data, schema_name
-                    )
-
-                    # An optional file's schema failure is not fatal, so its
-                    # errors arrive as warnings. Named rather than implied by
-                    # a second copy of the loop.
-                    labelled = validation_result.labelled(
-                        filename, errors_as_warnings=True
-                    )
-                    warnings.extend(labelled.warnings)
-
-                except json.JSONDecodeError as e:
-                    warnings.append(f"Invalid JSON in {filename}: {e}")
-                except Exception as e:
-                    warnings.append(f"Error reading {filename}: {e}")
+        for filename in OPTIONAL_METADATA_DOCUMENTS:
+            path = metadata_dir / filename
+            if not path.exists():
+                continue
+            # An optional file's schema failure is not fatal, so its
+            # errors arrive as warnings. Named rather than implied by a
+            # second copy of the loop, which is what stood here.
+            _, found_warnings = self._read_metadata_document(
+                path, filename, errors_as_warnings=True
+            )
+            warnings.extend(found_warnings)
 
         return errors, warnings
+
+    def _read_metadata_document(
+        self, path: Path, filename: str, *, errors_as_warnings: bool
+    ) -> tuple[list[str], list[str]]:
+        """Read one metadata document and validate it against its schema.
+
+        Args:
+            path: Where the document is.
+            filename: Its name, which names its schema and labels its
+                findings.
+            errors_as_warnings: Whether a schema failure is fatal.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        try:
+            document = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            message = f"Invalid JSON in {filename}: {error}"
+            return ([], [message]) if errors_as_warnings else ([message], [])
+        except (OSError, UnicodeDecodeError) as error:
+            message = f"Error reading {filename}: {error}"
+            return ([], [message]) if errors_as_warnings else ([message], [])
+
+        schema_name = filename.replace(JSON_SUFFIX, SCHEMA_V1_SUFFIX)
+        outcome = self.schema_loader.validate_data(document, schema_name)
+        labelled = outcome.labelled(filename, errors_as_warnings=errors_as_warnings)
+
+        return list(labelled.errors), list(labelled.warnings)
 
     def _validate_examples(self, project_path: Path) -> tuple[list[str], list[str]]:
         """Validate example files."""

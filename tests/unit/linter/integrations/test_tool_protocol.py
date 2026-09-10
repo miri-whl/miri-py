@@ -30,6 +30,7 @@ from miri_py.linter.integrations import (
     TwineCheckIntegration,
     run_tool,
 )
+from miri_py.linter.integrations.protocol import ExternalToolResult
 
 REAL_INTEGRATIONS = [
     CheckWheelContentsIntegration,
@@ -60,7 +61,7 @@ class _FakeTool:
         """
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Return the configured result, or raise it.
 
         Args:
@@ -74,7 +75,7 @@ class _FakeTool:
         """
         if isinstance(self._result, Exception):
             raise self._result
-        return dict(self._result or {})
+        return ExternalToolResult.model_validate(self._result or {})
 
     def install_instructions(self) -> str:
         """How to install this tool.
@@ -193,7 +194,7 @@ def test_the_wire_entry_always_names_a_status() -> None:
     for outcome in (
         ToolOutcome.unavailable(_FakeTool(available=False)),
         ToolOutcome.failed(OSError("boom")),
-        ToolOutcome.of({"passed": True}),
+        ToolOutcome.of(ExternalToolResult(passed=True)),
     ):
         assert outcome.to_wire()["status"] in {s.value for s in ToolStatus}
 

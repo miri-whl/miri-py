@@ -143,19 +143,17 @@ def _definitions_in(tree: ast.Module, file: str) -> Iterator[tuple[str, _Definit
         (qualified name, definition) pairs, in source order.
     """
     for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            yield node.name, _Definition.of_class(node, file)
-            for member in node.body:
-                if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
-                    yield (
-                        f"{node.name}.{member.name}",
-                        _Definition.of_callable(member, file, DefinitionKind.METHOD),
-                    )
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             yield (
                 node.name,
                 _Definition.of_callable(node, file, DefinitionKind.FUNCTION),
             )
+            continue
+        if not isinstance(node, ast.ClassDef):
+            continue
+
+        yield node.name, _Definition.of_class(node, file)
+        yield from _methods_of(node, file)
 
 
 class _SourceScan(BaseModel):
@@ -234,3 +232,21 @@ def _scan_source(root: Path) -> _SourceScan:
         for name, definition in _definitions_in(tree, str(module.relative_to(root))):
             definitions.setdefault(name, definition)
     return _SourceScan(definitions=definitions, unreadable=unreadable)
+
+
+def _methods_of(node: ast.ClassDef, file: str) -> Iterator[tuple[str, _Definition]]:
+    """Every method one class declares directly.
+
+    Args:
+        node: The class.
+        file: Package-relative module path.
+
+    Yields:
+        (qualified name, definition) pairs, in source order.
+    """
+    for member in node.body:
+        if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield (
+                f"{node.name}.{member.name}",
+                _Definition.of_callable(member, file, DefinitionKind.METHOD),
+            )

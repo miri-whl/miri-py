@@ -6,6 +6,7 @@ Handles project initialization and MIRI Standard setup using Rich for output.
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
@@ -292,6 +293,37 @@ def _create_directory_structure(
                 )
 
 
+# Every MIRI table opens with this, and any other table ends the run.
+MIRI_TABLE_PREFIX: Final[str] = "[tool.miri"
+TOML_TABLE_OPEN: Final[str] = "["
+
+
+def _without_miri_sections(content: str) -> str:
+    """A pyproject.toml with every `[tool.miri...]` table removed.
+
+    Args:
+        content: The file's text.
+
+    Returns:
+        The text with the MIRI tables dropped, so the freshly written
+        configuration replaces rather than duplicates them.
+    """
+    kept: list[str] = []
+    inside = False
+
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(MIRI_TABLE_PREFIX):
+            inside = True
+            continue
+        if inside and stripped.startswith(TOML_TABLE_OPEN):
+            inside = False
+        if not inside:
+            kept.append(line)
+
+    return "\n".join(kept)
+
+
 def _update_pyproject_toml(
     project_path: Path, package_name: str, compliance_level: str
 ) -> None:
@@ -331,25 +363,8 @@ strict-validation = false
 """
 
     if pyproject_path.exists():
-        content = pyproject_path.read_text()
-
-        # Remove existing [tool.miri] section if present
-        lines = content.split("\n")
-        new_lines = []
-        in_miri_section = False
-
-        for line in lines:
-            if line.strip().startswith("[tool.miri"):
-                in_miri_section = True
-                continue
-            elif line.strip().startswith("[") and in_miri_section:
-                in_miri_section = False
-
-            if not in_miri_section:
-                new_lines.append(line)
-
-        # Add MIRI configuration
-        content = "\n".join(new_lines).rstrip() + miri_config
+        existing = _without_miri_sections(pyproject_path.read_text())
+        content = existing.rstrip() + miri_config
     else:
         # Create minimal pyproject.toml
         content = f"""[build-system]

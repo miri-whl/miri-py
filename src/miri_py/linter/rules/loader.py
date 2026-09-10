@@ -17,6 +17,31 @@ from .schema_validator import RuleSchemaValidator
 # Rule definitions are JSON.
 RULE_FILE_PATTERN: Final[str] = "*.json"
 
+# A custom rule file holding a whole set names itself so.
+RULE_SET_FILENAME_PREFIX: Final[str] = "ruleset_"
+
+# Where custom rules are looked for, in order.
+MIRI_CONFIG_DIR: Final[str] = ".miri"
+RULES_DIR_NAME: Final[str] = "rules"
+SYSTEM_RULES_DIR: Final[Path] = Path("/etc/miri/rules")
+
+
+def _custom_rule_locations() -> tuple[Path, ...]:
+    """Where custom rules are looked for, in order.
+
+    A function rather than a constant because two of the three are
+    resolved against the current directory and the user's home, and a
+    module-level constant would fix them at import time.
+
+    Returns:
+        The directories to search.
+    """
+    return (
+        Path.cwd() / MIRI_CONFIG_DIR / RULES_DIR_NAME,
+        Path.home() / MIRI_CONFIG_DIR / RULES_DIR_NAME,
+        SYSTEM_RULES_DIR,
+    )
+
 
 class RuleLoader:
     """Loads validation rules from various sources.
@@ -225,49 +250,45 @@ class RuleLoader:
         """Load custom rules from user-specified location.
 
         Args:
-            rules_path: Path to custom rules directory or file
-                       If None, looks for rules in standard locations
+            rules_path: Path to custom rules directory or file. When
+                None, the standard locations are searched in order.
         """
-        if rules_path is None:
-            # Look for rules in standard locations
-            possible_paths = [
-                Path.cwd() / ".miri" / "rules",
-                Path.home() / ".miri" / "rules",
-                Path("/etc/miri/rules"),
-            ]
+        target = rules_path or _first_existing(_custom_rule_locations())
+        if target is None:
+            self.logger.debug("No custom rules directory found")
+            return
 
-            for path in possible_paths:
-                if path.exists():
-                    rules_path = path
-                    break
+        if target.is_file():
+            self._load_custom_file(target)
+            return
 
-            if rules_path is None:
-                self.logger.debug("No custom rules directory found")
-                return
+        if not target.is_dir():
+            self.logger.warning(f"Custom rules path not found: {target}")
+            return
 
-        if rules_path.is_file():
-            # Single rule or rule set file
+        for rule in self.load_rules_from_directory(target):
             try:
-                if rules_path.name.startswith("ruleset_"):
-                    rule_set = self.load_rule_set_from_file(rules_path)
-                    self.registry.register_rule_set(rule_set)
-                else:
-                    rule = self.load_rule_from_file(rules_path)
-                    self.registry.register_rule(rule)
-            except Exception as e:
-                self.logger.error(f"Failed to load custom rules from {rules_path}: {e}")
+                self.registry.register_rule(rule)
+            except Exception as error:
+                # A rule may be rejected for any reason the registry
+                # decides; one bad rule must not stop the rest.
+                self.logger.error(f"Failed to register rule {rule.code}: {error}")
 
-        elif rules_path.is_dir():
-            # Directory of rules
-            rules = self.load_rules_from_directory(rules_path)
-            for rule in rules:
-                try:
-                    self.registry.register_rule(rule)
-                except Exception as e:
-                    self.logger.error(f"Failed to register rule {rule.code}: {e}")
+    def _load_custom_file(self, path: Path) -> None:
+        """Load one custom rule file, which may hold a rule or a set.
 
-        else:
-            self.logger.warning(f"Custom rules path not found: {rules_path}")
+        Args:
+            path: The file to load.
+        """
+        try:
+            if path.name.startswith(RULE_SET_FILENAME_PREFIX):
+                self.registry.register_rule_set(self.load_rule_set_from_file(path))
+            else:
+                self.registry.register_rule(self.load_rule_from_file(path))
+        except Exception as error:
+            # A user-supplied file may fail in any way; report it and
+            # carry on with the rules that did load.
+            self.logger.error(f"Failed to load custom rules from {path}: {error}")
 
     def load_all_rules(self, custom_rules_path: Path | None = None) -> None:
         """Load all rules from built-in and custom sources.
@@ -356,3 +377,15 @@ class RuleLoader:
             # acting on them, and any failure to load is a finding.
             return f"Invalid rule file {rule_file}: {error}"
         return None
+
+
+def _first_existing(candidates: tuple[Path, ...]) -> Path | None:
+    """The first of several paths that exists.
+
+    Args:
+        candidates: Where to look, in order.
+
+    Returns:
+        The first that exists, or None.
+    """
+    return next((path for path in candidates if path.exists()), None)

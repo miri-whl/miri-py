@@ -41,6 +41,9 @@ from ..output import (
     resolve_output_format,
 )
 
+# The default filename a PDF report is written to.
+PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
+
 _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
     OutcomeStatus.FAILED: "[red]✗ fail[/red]",
@@ -349,26 +352,7 @@ def score(
     # without opt-in ABORTS — a stderr warning is not consent.
     env_consent = os.environ.get(ENV_MIRI_EXECUTE) == ENV_FLAG_ENABLED
     if execute and not assume_yes and not env_consent:
-        warning = (
-            f"--execute will RUN CODE FROM {wheel_path.name} with your "
-            "privileges, filesystem, and environment. The network block is "
-            "best-effort and bypassable; use a disposable container for "
-            "untrusted wheels."
-        )
-        if sys.stdin.isatty():
-            click.echo(warning, err=True)
-            if not click.confirm("Execute the wheel's code?", err=True):
-                ctx.exit(2)
-        else:
-            message = (
-                "refusing --execute on a non-interactive run without "
-                f"explicit consent: pass --yes or set {ENV_MIRI_EXECUTE}="
-                f"{ENV_FLAG_ENABLED}. {warning}"
-            )
-            if selected.is_machine():
-                emit_error(ErrorCode.EXECUTE_NOT_CONFIRMED, message, exit_code=2)
-            click.echo(f"error: {message}", err=True)
-            ctx.exit(2)
+        _require_execute_consent(ctx, wheel_path, selected)
 
     registry = get_registry()
     outcomes = run_checks(
@@ -383,32 +367,115 @@ def score(
     )
 
     if selected is OutputFormat.PDF:
-        from ...linter.checks.pdf_report import PdfRenderError, render_pdf
-
-        target = output or Path(f"{name}-{version}-miri-report.pdf")
-        try:
-            render_pdf(report, registry, target)
-        except PdfRenderError as exc:
-            if miri_ctx.json_output:
-                emit_error(ErrorCode.RENDER_FAILED, str(exc), exit_code=2)
-            console.print(f"[red]{exc}[/red]")
-            ctx.exit(2)
-        if not miri_ctx.quiet:
-            console.print(f"PDF report written to [green]{target}[/green]")
+        _write_pdf(ctx, miri_ctx, console, report, registry, output, name, version)
     elif selected is OutputFormat.JSON:
-        document = json.dumps(report, indent=2)
-        if output is not None:
-            output.write_text(document + "\n")
-            if not miri_ctx.quiet and not miri_ctx.json_output:
-                console.print(f"Report written to [green]{output}[/green]")
-        else:
-            click.echo(document)
-    else:
-        if not miri_ctx.quiet:
-            _render_summary(console, report, registry)
-            _render_sections(console, report)
-            _render_checks_table(console, registry, outcomes)
-            _render_footer(console, report)
+        _write_json(miri_ctx, console, report, output)
+    elif not miri_ctx.quiet:
+        _render_summary(console, report, registry)
+        _render_sections(console, report)
+        _render_checks_table(console, registry, outcomes)
+        _render_footer(console, report)
 
     if not report["scores"]["is_conforming"]:
         ctx.exit(1)
+
+
+def _require_execute_consent(
+    ctx: click.Context, wheel_path: Path, selected: OutputFormat
+) -> None:
+    """Refuse `--execute` unless the caller has consented on this path.
+
+    `--execute` runs the wheel's code with the caller's privileges, so
+    it requires explicit consent on EVERY path: an interactive yes on a
+    terminal, or `--yes` / `MIRI_EXECUTE=1` elsewhere. A non-interactive
+    run without opt-in aborts — a stderr warning is not consent.
+
+    Args:
+        ctx: The click context, for exiting.
+        wheel_path: The wheel whose code would run.
+        selected: The output format, which decides how a refusal is
+            reported.
+    """
+    warning = (
+        f"--execute will RUN CODE FROM {wheel_path.name} with your "
+        "privileges, filesystem, and environment. The network block is "
+        "best-effort and bypassable; use a disposable container for "
+        "untrusted wheels."
+    )
+
+    if sys.stdin.isatty():
+        click.echo(warning, err=True)
+        if not click.confirm("Execute the wheel's code?", err=True):
+            ctx.exit(2)
+        return
+
+    message = (
+        "refusing --execute on a non-interactive run without "
+        f"explicit consent: pass --yes or set {ENV_MIRI_EXECUTE}="
+        f"{ENV_FLAG_ENABLED}. {warning}"
+    )
+    if selected.is_machine():
+        emit_error(ErrorCode.EXECUTE_NOT_CONFIRMED, message, exit_code=2)
+    click.echo(f"error: {message}", err=True)
+    ctx.exit(2)
+
+
+def _write_pdf(
+    ctx: click.Context,
+    miri_ctx: MIRIContext,
+    console: Console,
+    report: dict,
+    registry: CheckRegistry,
+    output: Path | None,
+    name: str,
+    version: str,
+) -> None:
+    """Render the report as a PDF.
+
+    Args:
+        ctx: The click context, for exiting on a render failure.
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        report: The score report.
+        registry: The check definitions.
+        output: Where to write, when the caller named a path.
+        name: The distribution name, for the default filename.
+        version: Its version, likewise.
+    """
+    from ...linter.checks.pdf_report import PdfRenderError, render_pdf
+
+    target = output or Path(f"{name}-{version}{PDF_REPORT_SUFFIX}")
+    try:
+        render_pdf(report, registry, target)
+    except PdfRenderError as failure:
+        if miri_ctx.json_output:
+            emit_error(ErrorCode.RENDER_FAILED, str(failure), exit_code=2)
+        console.print(f"[red]{failure}[/red]")
+        ctx.exit(2)
+
+    if not miri_ctx.quiet:
+        console.print(f"PDF report written to [green]{target}[/green]")
+
+
+def _write_json(
+    miri_ctx: MIRIContext,
+    console: Console,
+    report: dict,
+    output: Path | None,
+) -> None:
+    """Write the report as JSON, to a file or to stdout.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        report: The score report.
+        output: Where to write, when the caller named a path.
+    """
+    document = json.dumps(report, indent=2)
+    if output is None:
+        click.echo(document)
+        return
+
+    output.write_text(document + "\n")
+    if not miri_ctx.quiet and not miri_ctx.json_output:
+        console.print(f"Report written to [green]{output}[/green]")

@@ -45,53 +45,55 @@ class RuleExecutor:
         Args:
             rule: Rule to execute
             package_path: Path to package being validated
-            package_info: Package information dictionary
+            package_info: Package information
             config: Rule configuration
 
         Returns:
             List of validation issues found by the rule
         """
         try:
-            # Get or create validator instance
             validator = self._get_validator(rule)
-
-            # Apply rule-specific configuration
-            rule_config = self._get_rule_config(rule, config)
-
-            # Execute validation
-            issues = validator.validate(
-                package_path=package_path, package_info=package_info, config=rule_config
+            reported = validator.validate(
+                package_path=package_path,
+                package_info=package_info,
+                config=self._get_rule_config(rule, config),
             )
-
-            # Convert to ValidationIssue objects if needed
-            validation_issues = []
-            for issue in issues:
-                if isinstance(issue, ValidationIssue):
-                    validation_issues.append(issue)
-                elif isinstance(issue, dict):
-                    validation_issues.append(self._create_validation_issue(rule, issue))
-                else:
-                    # Handle string or other simple issue formats
-                    validation_issues.append(
-                        rule.issue(
-                            str(issue),
-                        )
-                    )
-
-            self.logger.debug(f"Rule {rule.code} found {len(validation_issues)} issues")
-            return validation_issues
-
-        except Exception as e:
-            self.logger.error(f"Error executing rule {rule.code}: {e}")
-
-            # Return error as validation issue
+            issues = [self._as_issue(rule, item) for item in reported]
+        except Exception as error:
+            # Deliberately broad: a validator is loaded by dotted path
+            # and may fail in any way, and one broken rule must not stop
+            # the others. The failure is reported as a finding so it is
+            # visible rather than silently absent.
+            self.logger.error(f"Error executing rule {rule.code}: {error}")
             return [
                 rule.issue(
-                    f"Rule execution failed: {e}",
+                    f"Rule execution failed: {error}",
                     severity=RuleSeverity.ERROR,
-                    context={"execution_error": str(e)},
+                    context={"execution_error": str(error)},
                 )
             ]
+
+        self.logger.debug(f"Rule {rule.code} found {len(issues)} issues")
+        return issues
+
+    def _as_issue(self, rule: Rule, reported: object) -> ValidationIssue:
+        """One thing a validator reported, as a finding.
+
+        Validators return `ValidationIssue` directly; the dict and bare
+        string forms are older shapes still accepted here.
+
+        Args:
+            rule: The rule that reported it.
+            reported: What the validator returned.
+
+        Returns:
+            The finding.
+        """
+        if isinstance(reported, ValidationIssue):
+            return reported
+        if isinstance(reported, dict):
+            return self._create_validation_issue(rule, reported)
+        return rule.issue(str(reported))
 
     def execute_rules(
         self,

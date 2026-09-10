@@ -8,9 +8,18 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Final
+
+from .protocol import REASON_TIMED_OUT, ExternalToolResult
 
 logger = logging.getLogger(__name__)
+
+# How long the tool is given, in seconds. Was a bare `30` in the
+# call and the number 30 again in the timeout message.
+CHECK_TIMEOUT_SECONDS: Final[int] = 30
+
+# The tool announces each file it looks at on its own line.
+CHECKING_LINE_PREFIX: Final[str] = "checking"
 
 
 class CheckWheelContentsIntegration:
@@ -60,89 +69,57 @@ class CheckWheelContentsIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
-        """Validate wheel contents using check-wheel-contents tool.
-
-        Runs the check-wheel-contents tool to validate that the wheel file
-        follows Python packaging best practices and contains expected files.
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
+        """Validate wheel contents using the check-wheel-contents tool.
 
         Args:
             wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Dict[str, Any]: Validation results containing:
-                - passed (bool): Whether validation passed
-                - error (str): Error message if tool unavailable
-                - issues (List[str]): List of validation issues found
-
-        Raises:
-            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
-            OSError: If there are issues running the external tool
-
-        Example:
-            >>> integration = CheckWheelContentsIntegration()
-            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result["passed"]:
-            ...     print("Wheel validation passed!")
-            >>> else:
-            ...     print(f"Issues found: {result['issues']}")
+            What the tool reported, with its raw output as extras.
         """
         if not self.is_available():
-            return {
-                "passed": False,
-                "error": "check-wheel-contents not available",
-                "issues": ["Tool not installed"],
-            }
+            return ExternalToolResult.not_installed(self.install_instructions())
 
         try:
-            # Run check-wheel-contents
             result = subprocess.run(
                 [self.tool_name, str(wheel_path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=CHECK_TIMEOUT_SECONDS,
             )
-
-            # Parse results
-            passed = result.returncode == 0
-            issues = []
-
-            if result.stdout:
-                # Parse stdout for issues
-                lines = result.stdout.strip().split("\n")
-                for line in lines:
-                    if line.strip() and not line.startswith("checking"):
-                        issues.append(line.strip())
-
-            if result.stderr:
-                # Parse stderr for errors
-                error_lines = result.stderr.strip().split("\n")
-                for line in error_lines:
-                    if line.strip():
-                        issues.append(f"Error: {line.strip()}")
-
-            return {
-                "passed": passed,
-                "issues": issues,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "returncode": result.returncode,
-            }
-
         except subprocess.TimeoutExpired:
             logger.warning("check-wheel-contents timed out")
-            return {
-                "passed": False,
-                "error": "Tool timed out",
-                "issues": ["Validation timed out after 30 seconds"],
-            }
-        except Exception as e:
-            logger.warning(f"check-wheel-contents failed: {e}")
-            return {
-                "passed": False,
-                "error": str(e),
-                "issues": [f"Tool execution failed: {e}"],
-            }
+            return ExternalToolResult(
+                passed=False,
+                reason=REASON_TIMED_OUT,
+                error=REASON_TIMED_OUT,
+                issues=[f"Validation timed out after {CHECK_TIMEOUT_SECONDS} seconds"],
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning(f"check-wheel-contents failed: {error}")
+            return ExternalToolResult(
+                passed=False,
+                reason=str(error),
+                error=str(error),
+                issues=[f"Tool execution failed: {error}"],
+            )
+
+        return ExternalToolResult(
+            passed=result.returncode == 0,
+            issues=[
+                *(
+                    line
+                    for line in _nonblank(result.stdout)
+                    if not line.startswith(CHECKING_LINE_PREFIX)
+                ),
+                *(f"Error: {line}" for line in _nonblank(result.stderr)),
+            ],
+            error=result.stderr,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            returncode=result.returncode,
+        )
 
     def install_instructions(self) -> str:
         """Get installation instructions for the tool.
@@ -151,3 +128,15 @@ class CheckWheelContentsIntegration:
             Installation instructions
         """
         return "pip install check-wheel-contents"
+
+
+def _nonblank(text: str) -> list[str]:
+    """The non-blank lines of a tool's output, stripped.
+
+    Args:
+        text: What the tool wrote.
+
+    Returns:
+        Its meaningful lines.
+    """
+    return [line.strip() for line in text.strip().splitlines() if line.strip()]

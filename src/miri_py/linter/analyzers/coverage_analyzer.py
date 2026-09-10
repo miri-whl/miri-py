@@ -212,7 +212,7 @@ class CoverageAnalyzer(BaseAnalyzer):
             CoverageMetrics.measured(
                 report.totals,
                 test_files=len(test_paths),
-                files_analyzed=len(report.files),
+                files_analyzed=report.file_count(),
             ).as_metrics(),
             "".join(log),
         )

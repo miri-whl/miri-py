@@ -210,7 +210,10 @@ def validate_rules(
 
 
 def _display_validation_results(
-    console: Console, valid_files: list, invalid_files: list, verbose: bool
+    console: Console,
+    valid_files: list[str],
+    invalid_files: list[tuple[str, list[str]]],
+    verbose: bool,
 ) -> None:
     """Display validation results in a formatted table.
 
@@ -220,48 +223,51 @@ def _display_validation_results(
         invalid_files: List of (file_path, errors) tuples for invalid files
         verbose: Whether to show detailed error information
     """
-    total_files = len(valid_files) + len(invalid_files)
-
-    # Summary statistics
     console.print("\n📊 Validation Summary:")
-    console.print(f"  • Total files: {total_files}")
+    console.print(f"  • Total files: {len(valid_files) + len(invalid_files)}")
     console.print(f"  • Valid: {len(valid_files)}", style="green")
     console.print(
         f"  • Invalid: {len(invalid_files)}", style="red" if invalid_files else "green"
     )
 
-    # Show invalid files with errors
     if invalid_files:
         console.print("\n❌ Files with validation errors:")
-
         for file_path, errors in invalid_files:
             console.print(f"\n  📄 {file_path}", style="red bold")
+            _print_errors(console, errors, verbose=verbose)
 
-            if verbose:
-                for error in errors:
-                    console.print(f"    • {error}", style="red")
-            else:
-                # Show first few errors
-                for error in errors[:3]:
-                    console.print(f"    • {error}", style="red")
-                if len(errors) > MAX_SHOWN_ERRORS:
-                    console.print(
-                        f"    • ... and {len(errors) - 3} more errors", style="red dim"
-                    )
-
-    # Show valid files in verbose mode
     if verbose and valid_files:
         console.print("\n✅ Valid files:")
         for file_path in valid_files:
             console.print(f"  • {file_path}", style="green")
 
-    # Final status
     if invalid_files:
         console.print(
             f"\n❌ Validation failed for {len(invalid_files)} files", style="red bold"
         )
     else:
         console.print("\n✅ All rule files are valid!", style="green bold")
+
+
+def _print_errors(console: Console, errors: list[str], *, verbose: bool) -> None:
+    """Print one file's errors, trimmed unless asked for all of them.
+
+    The trim was written as a bare `[:3]` and a bare `- 3` while the
+    guard beside them read `MAX_SHOWN_ERRORS` — three spellings of one
+    number, two of which would not follow if the constant changed.
+
+    Args:
+        console: Rich console for output.
+        errors: What the file's validation reported.
+        verbose: Whether to show every error.
+    """
+    shown = errors if verbose else errors[:MAX_SHOWN_ERRORS]
+    for error in shown:
+        console.print(f"    • {error}", style="red")
+
+    hidden = len(errors) - len(shown)
+    if hidden:
+        console.print(f"    • ... and {hidden} more errors", style="red dim")
 
 
 def _emit_machine_report(validator: RuleSchemaValidator, rules_path: Path) -> None:

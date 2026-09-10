@@ -56,6 +56,17 @@ class CoverageReport(BaseModel):
     totals: CoverageTotals = Field(default_factory=CoverageTotals)
     files: dict[str, JsonValue] = Field(default_factory=dict)
 
+    def file_count(self) -> int:
+        """How many files the report covered.
+
+        The only thing any caller wants from `files`, derived at the
+        reader as `len(report.files)`.
+
+        Returns:
+            The number of files in the report.
+        """
+        return len(self.files)
+
 
 class CoverageMetrics(BaseModel):
     """What a coverage run measured.
