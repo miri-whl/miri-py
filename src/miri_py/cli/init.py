@@ -6,6 +6,7 @@ Handles project initialization and MIRI Standard setup using Rich for output.
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
@@ -14,7 +15,11 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ..constants.files import ProjectDirectory
-from ..core.package_layout import has_miri_config, locate_named_package
+from ..core.package_layout import (
+    detect_package_name,
+    has_miri_config,
+    locate_named_package,
+)
 from ..core.templates import ProjectTemplates
 
 
@@ -169,52 +174,9 @@ def init_command(
         return 1
 
 
-def _detect_package_name(project_path: Path) -> str | None:
-    """Detect package name from project structure."""
-    # Check pyproject.toml
-    pyproject_path = project_path / "pyproject.toml"
-    if pyproject_path.exists():
-        try:
-            import tomllib
-
-            with open(pyproject_path, "rb") as f:
-                data = tomllib.load(f)
-                if "project" in data and "name" in data["project"]:
-                    return str(data["project"]["name"]).replace("-", "_")
-        except ImportError:
-            # Fallback for Python < 3.11
-            try:
-                import tomli
-
-                with open(pyproject_path, "rb") as f:
-                    data = tomli.load(f)
-                    if "project" in data and "name" in data["project"]:
-                        return str(data["project"]["name"]).replace("-", "_")
-            except ImportError:
-                pass
-
-    # Check src/ directory
-    src_dir = project_path / ProjectDirectory.SRC
-    if src_dir.exists():
-        package_dirs = [
-            d for d in src_dir.iterdir() if d.is_dir() and not d.name.startswith(".")
-        ]
-        if len(package_dirs) == 1:
-            return package_dirs[0].name
-
-    # Check for direct package directory
-    package_dirs = [
-        d
-        for d in project_path.iterdir()
-        if d.is_dir()
-        and not d.name.startswith(".")
-        and d.name not in {"tests", "docs", "examples", "scripts"}
-    ]
-
-    if len(package_dirs) == 1:
-        return package_dirs[0].name
-
-    return None
+# The shared detector, under the name this module's callers and the
+# tests that patch it already use.
+_detect_package_name = detect_package_name
 
 
 def plan_init(
@@ -331,6 +293,37 @@ def _create_directory_structure(
                 )
 
 
+# Every MIRI table opens with this, and any other table ends the run.
+MIRI_TABLE_PREFIX: Final[str] = "[tool.miri"
+TOML_TABLE_OPEN: Final[str] = "["
+
+
+def _without_miri_sections(content: str) -> str:
+    """A pyproject.toml with every `[tool.miri...]` table removed.
+
+    Args:
+        content: The file's text.
+
+    Returns:
+        The text with the MIRI tables dropped, so the freshly written
+        configuration replaces rather than duplicates them.
+    """
+    kept: list[str] = []
+    inside = False
+
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(MIRI_TABLE_PREFIX):
+            inside = True
+            continue
+        if inside and stripped.startswith(TOML_TABLE_OPEN):
+            inside = False
+        if not inside:
+            kept.append(line)
+
+    return "\n".join(kept)
+
+
 def _update_pyproject_toml(
     project_path: Path, package_name: str, compliance_level: str
 ) -> None:
@@ -370,25 +363,8 @@ strict-validation = false
 """
 
     if pyproject_path.exists():
-        content = pyproject_path.read_text()
-
-        # Remove existing [tool.miri] section if present
-        lines = content.split("\n")
-        new_lines = []
-        in_miri_section = False
-
-        for line in lines:
-            if line.strip().startswith("[tool.miri"):
-                in_miri_section = True
-                continue
-            elif line.strip().startswith("[") and in_miri_section:
-                in_miri_section = False
-
-            if not in_miri_section:
-                new_lines.append(line)
-
-        # Add MIRI configuration
-        content = "\n".join(new_lines).rstrip() + miri_config
+        existing = _without_miri_sections(pyproject_path.read_text())
+        content = existing.rstrip() + miri_config
     else:
         # Create minimal pyproject.toml
         content = f"""[build-system]

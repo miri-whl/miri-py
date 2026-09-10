@@ -4,6 +4,8 @@ Defines the core data structures for the MIRI linter rule system,
 including rules, categories, severity levels, and validation issues.
 """
 
+from __future__ import annotations
+
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,18 @@ class RuleCategory(StrEnum):
     MIRI_METADATA = "miri-metadata"  # MIRI standard files
     MIRI_API = "miri-api"  # API documentation
     MIRI_PATTERNS = "miri-patterns"  # Usage patterns
+
+
+def _every_category() -> list[RuleCategory]:
+    """Every rule category, as the default enabled set.
+
+    Written as `lambda: list(RuleCategory)`, which types as `list[str]`
+    because the members are strings.
+
+    Returns:
+        All the categories.
+    """
+    return list(RuleCategory)
 
 
 class Rule(BaseModel):
@@ -110,6 +124,62 @@ class Rule(BaseModel):
     model_config = ConfigDict(
         validate_assignment=True, extra="forbid", use_enum_values=True
     )
+
+    def issue(
+        self,
+        message: str,
+        *,
+        severity: RuleSeverity | None = None,
+        description: str | None = None,
+        fix_suggestion: str | None = None,
+        file_path: Path | None = None,
+        line_number: int | None = None,
+        column_number: int | None = None,
+        context: dict[str, Any] | None = None,
+        auto_fixable: bool | None = None,
+    ) -> ValidationIssue:
+        """One finding attributed to this rule.
+
+        Eleven call sites wrote the same six fields out by hand —
+        `rule_code=rule.code, rule_name=rule.name,
+        category=rule.category, severity=rule.severity,
+        description=rule.long_message,
+        fix_suggestion=rule.fix_message` — before adding whatever was
+        specific to the finding. Six chances per site to attribute a
+        finding to the wrong rule, and eleven places to fix if the
+        attribution ever changes.
+
+        Args:
+            message: What to tell the caller.
+            severity: Overrides this rule's severity, for a finding
+                that is milder or worse than the rule's default.
+            description: Overrides the rule's long message.
+            fix_suggestion: Overrides the rule's fix message.
+            file_path: Where the finding is.
+            line_number: Which line.
+            column_number: Which column.
+            context: Anything else worth carrying.
+            auto_fixable: Overrides whether this rule can auto-fix.
+
+        Returns:
+            The finding, attributed to this rule.
+        """
+        return ValidationIssue(
+            rule_code=self.code,
+            rule_name=self.name,
+            category=self.category,
+            severity=self.severity if severity is None else severity,
+            message=message,
+            description=self.long_message if description is None else description,
+            fix_suggestion=(
+                self.fix_message if fix_suggestion is None else fix_suggestion
+            ),
+            file_path=file_path,
+            line_number=line_number,
+            column_number=column_number,
+            context={} if context is None else context,
+            auto_fixable=(self.auto_fixable if auto_fixable is None else auto_fixable),
+        )
 
 
 class ValidationIssue(BaseModel):
@@ -184,7 +254,7 @@ class RuleConfig(BaseModel):
 
     # Global settings
     enabled_categories: list[RuleCategory] = Field(
-        default_factory=lambda: list(RuleCategory),
+        default_factory=_every_category,
         description="Enabled rule categories",
     )
     disabled_rules: list[str] = Field(

@@ -11,7 +11,7 @@ from pathlib import Path
 from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.core.schema_loader import SchemaLoader
-from miri_py.parsers.analysis import FailedAnalysis, FileAnalysis
+from miri_py.parsers.analysis import DirectoryAnalysis, FailedAnalysis, FileAnalysis
 from miri_py.parsers.ast_parser import MiriASTParser
 from miri_py.parsers.docstring_parser import DocstringParser
 from miri_py.parsers.example_extractor import ExampleExtractor
@@ -424,11 +424,11 @@ def helper_function(value: Any) -> str:
             directory_analysis = self.ast_parser.analyze_directory(package_dir)
 
             # Verify directory analysis
-            assert isinstance(directory_analysis, dict)
-            assert "files" in directory_analysis
-            assert "summary" in directory_analysis
+            assert isinstance(directory_analysis, DirectoryAnalysis)
+            assert directory_analysis.files
+            assert directory_analysis.summary.total_files > 0
 
-            files = directory_analysis["files"]
+            files = directory_analysis.files
             assert len(files) >= 3  # __init__.py, core.py, utils.py
 
             # Check that we found the expected classes and functions

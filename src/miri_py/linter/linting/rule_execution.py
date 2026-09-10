@@ -13,19 +13,20 @@ them at once is how a refactor stops being verifiable.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from ..constants.rules import BUILTIN_RULES_DIR
-from ..constants.validation import PACKAGE_TYPE_INSTALLED, PACKAGE_TYPE_WHEEL
-from ..models.results import (
+from ..models.layers import (
     BestPracticesResult,
     ExternalToolsResult,
     MIRIComplianceResult,
-    PackageInfo,
     QualityAssessmentResult,
     StandardWHLResult,
 )
+from ..models.results import PackageInfo, ValidationResult
+from ..rules.location import builtin_definitions_dir
+from ..rules.models import RuleCategory
+from ..rules.validators.config import ValidatorConfig
+from .layer_routing import ValidationLayer, invalidates_on_error, layer_for
 
 if TYPE_CHECKING:
     # Imported for typing only: importing it at module level pulls
@@ -35,8 +36,15 @@ if TYPE_CHECKING:
     from ..rules import RuleLoader, RuleRegistry
     from ..rules.models import Rule, ValidationIssue
     from ..validators.changelog_validator import ChangelogValidationResult
+# Below this a wheel is too small to hold a real package.
+SUSPICIOUSLY_SMALL_BYTES: Final[int] = 1000
+
 
 logger = logging.getLogger(__name__)
+
+# What the registry says when a rule's code is already taken. This
+# was matched as a bare substring inside the loader.
+DUPLICATE_RULE_MARKER: Final[str] = "already registered"
 
 
 class RuleExecution:
@@ -57,34 +65,52 @@ class RuleExecution:
 
     def _load_built_in_rules(self) -> None:
         """Load built-in validation rules from the rules directory."""
+        # Resolved against this module's own `__file__` and a relative
+        # constant, which is what silently returned every rule to zero
+        # when this module moved into `linting/`. One resolver now
+        # answers for the package that owns the data.
+        rules_dir = builtin_definitions_dir()
+        if not rules_dir.exists():
+            logger.warning("Built-in rules directory not found")
+            return
+
         try:
-            # `.parent.parent`: this module moved into `linting/`, and
-            # BUILTIN_RULES_DIR is relative to the linter package. A
-            # single `.parent` here resolves to `linting/rules/definitions`,
-            # which does not exist — and `_load_built_in_rules` swallows a
-            # missing directory with a warning, so the move would have
-            # silently returned every rule to zero.
-            rules_dir = Path(__file__).parent.parent / BUILTIN_RULES_DIR
-            if rules_dir.exists():
-                rules = self.rule_loader.load_rules_from_directory(rules_dir)
-                # Register each rule (skip duplicates)
-                registered_count = 0
-                for rule in rules:
-                    try:
-                        self.rule_registry.register_rule(rule)
-                        registered_count += 1
-                    except ValueError as e:
-                        if "already registered" in str(e):
-                            logger.debug(f"Skipping duplicate rule {rule.code}")
-                        else:
-                            raise
-                logger.info(
-                    f"Loaded {registered_count} built-in validation rules ({len(rules)} total found)"
-                )
-            else:
-                logger.warning("Built-in rules directory not found")
-        except Exception as e:
-            logger.warning(f"Failed to load built-in rules: {e}")
+            rules = self.rule_loader.load_rules_from_directory(rules_dir)
+        except Exception as error:
+            # Deliberately broad, and narrowed once already in review:
+            # this is the load boundary for shipped rule definitions, and
+            # the linter running with no rules is a far better outcome
+            # than the linter not starting. The loader handles per-file
+            # failures itself, so reaching here means the directory scan
+            # itself failed.
+            logger.warning(f"Failed to load built-in rules: {error}")
+            return
+
+        registered = sum(self._register(rule) for rule in rules)
+        logger.info(
+            f"Loaded {registered} built-in validation rules "
+            f"({len(rules)} total found)"
+        )
+
+    def _register(self, rule: Rule) -> bool:
+        """Register one rule, tolerating a code already taken.
+
+        Args:
+            rule: The rule to register.
+
+        Returns:
+            True when it was registered, False when its code was already
+            in the registry. Any other `ValueError` is a real problem
+            with the rule and propagates.
+        """
+        try:
+            self.rule_registry.register_rule(rule)
+        except ValueError as error:
+            if DUPLICATE_RULE_MARKER not in str(error):
+                raise
+            logger.debug(f"Skipping duplicate rule {rule.code}")
+            return False
+        return True
 
     def _execute_rules(self, package_info: PackageInfo) -> list[ValidationIssue]:
         """Execute all applicable rules against the package.
@@ -145,6 +171,23 @@ class RuleExecution:
     ) -> list[ValidationIssue]:
         """Execute a single rule against the package.
 
+        Every shipped rule declares the validator that implements it, in
+        `validator_class`. This method used to ignore that field and
+        branch on `category` with inline heuristics instead — and the
+        `files`/`pyproject` branch emitted an issue unconditionally,
+        without looking at the package at all. With all sixteen rules
+        loading, that meant eight guaranteed false positives on every
+        package: run against this repository, which has a README, a
+        LICENSE and a pyproject.toml, it reported each of them missing.
+
+        Those category branches are gone. They stood as a fallback for a
+        rule declaring no validator, and no shipped rule does — but
+        every one of them raised a finding by inspecting the rule's own
+        code and name rather than the package, so a custom rule that
+        omitted a validator was answered with a problem nobody had
+        checked for. A rule that cannot be executed is now reported as
+        such and contributes nothing.
+
         Args:
             rule: Rule to execute
             package_info: Package information
@@ -152,149 +195,15 @@ class RuleExecution:
         Returns:
             List of validation issues found by this rule
         """
-        from ..rules.models import ValidationIssue
-
-        # Every shipped rule declares the validator that implements it,
-        # in `validator_class`. This method used to ignore that field and
-        # branch on `category` with inline heuristics instead — and the
-        # `files`/`pyproject` branch emitted an issue unconditionally,
-        # without looking at the package at all. With all sixteen rules
-        # loading, that meant eight guaranteed false positives on every
-        # package: run against this repository, which has a README, a
-        # LICENSE and a pyproject.toml, it reported each of them missing.
-        #
-        # Dispatch to the declared validator when there is one. The
-        # category branches below remain for rules that declare none.
         delegated = self._delegate_to_validator(rule, package_info)
         if delegated is not None:
             return delegated
 
-        issues = []
-
-        if rule.category == "metadata":
-            # Metadata validation rules - be more aggressive in finding issues
-            if "version" in rule.code.lower():
-                if package_info.version == "unknown" or not package_info.version:
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Package version is unknown or missing",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-                else:
-                    # Check version format for installed packages
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity="warning",
-                            message=f"[{rule.code}] Version format validation: {package_info.version}",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-
-            elif "required" in rule.code.lower():
-                # Always flag required metadata checks for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Required metadata validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-            elif "email" in rule.code.lower():
-                # Email format validation - always flag for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Email format validation: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "security":
-            # Security validation rules - always flag for installed packages
-            if package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Security check: {rule.name} for {package_info.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category == "wheel":
-            # Wheel structure validation
-            if package_info.package_type == PACKAGE_TYPE_WHEEL:
-                if package_info.size_bytes < 1000:
-                    issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=f"[{rule.code}] Wheel file appears to be very small ({package_info.size_bytes} bytes)",
-                            description=rule.long_message,
-                            fix_suggestion=rule.fix_message,
-                            file_path=package_info.path,
-                        )
-                    )
-            elif package_info.package_type == PACKAGE_TYPE_INSTALLED:
-                # Check wheel compliance for installed packages
-                issues.append(
-                    ValidationIssue(
-                        rule_code=rule.code,
-                        rule_name=rule.name,
-                        category=rule.category,
-                        severity=rule.severity,
-                        message=f"[{rule.code}] Wheel compliance check: {rule.name}",
-                        description=rule.long_message,
-                        fix_suggestion=rule.fix_message,
-                        file_path=package_info.path,
-                    )
-                )
-
-        elif rule.category in ["files", "pyproject"]:
-            # File structure and pyproject.toml validation
-            issues.append(
-                ValidationIssue(
-                    rule_code=rule.code,
-                    rule_name=rule.name,
-                    category=rule.category,
-                    severity=rule.severity,
-                    message=f"[{rule.code}] File structure check: {rule.name}",
-                    description=rule.long_message,
-                    fix_suggestion=rule.fix_message,
-                    file_path=package_info.path,
-                )
-            )
-
-        return issues
+        logger.warning(
+            f"Rule {rule.code} declares no validator that could be loaded; "
+            f"it contributes no findings"
+        )
+        return []
 
     def _integrate_rule_issues(
         self,
@@ -323,73 +232,40 @@ class RuleExecution:
 
         logger.info(f"Integrating {len(rule_issues)} rule issues into layer results")
 
-        # Group issues by category
-        issues_by_category = {}
+        results: dict[ValidationLayer, ValidationResult] = {
+            ValidationLayer.STANDARD_WHL: standard_whl_result,
+            ValidationLayer.EXTERNAL_TOOLS: external_tools_result,
+            ValidationLayer.MIRI_COMPLIANCE: miri_compliance_result,
+            ValidationLayer.QUALITY_ASSESSMENT: quality_assessment_result,
+            ValidationLayer.BEST_PRACTICES: best_practices_result,
+            ValidationLayer.CHANGELOG: changelog_result,
+        }
+
+        # `category` is a RuleCategory, and RuleCategory is a StrEnum, so
+        # the `isinstance(..., str)` test that stood here was true for
+        # every value and its `.value` branch never ran.
+        issues_by_category: dict[RuleCategory, list[ValidationIssue]] = {}
         for issue in rule_issues:
-            category = (
-                issue.category
-                if isinstance(issue.category, str)
-                else issue.category.value
-            )
-            if category not in issues_by_category:
-                issues_by_category[category] = []
-            issues_by_category[category].append(issue)
+            issues_by_category.setdefault(issue.category, []).append(issue)
 
         logger.info(f"Issues grouped by category: {list(issues_by_category.keys())}")
 
-        # Integrate into appropriate layers
         for category, issues in issues_by_category.items():
             logger.info(f"Processing {len(issues)} issues in category '{category}'")
 
-            if category in ["metadata", "wheel", "files", "pyproject"]:
-                # Add to standard WHL layer
-                standard_whl_result.record_issues(issues)
-
-            elif category in [
-                "external_tools",
-                "twine",
-                "check_wheel_contents",
-                "pydistcheck",
-                "pyroma",
-            ]:
-                # Add to external tools layer
-                external_tools_result.record_issues(issues)
-
-            elif category in ["miri-metadata", "miri-api", "miri-patterns", "miri"]:
-                # Add to MIRI compliance layer
-                miri_compliance_result.record_issues(issues)
-
-            elif category in [
-                "performance",
-                "style",
-                "typing",
-                "docs",
-                "testing",
-                "quality",
-                "documentation",
-            ]:
-                # Add to quality assessment layer
-                # This layer never invalidated on its own errors. Preserved
-                # rather than corrected: changing it moves scores.
-                quality_assessment_result.record_issues(
-                    issues, invalidates_on_error=False
+            layer = layer_for(category)
+            if layer is None:
+                # The chain this replaced had no terminal branch, so an
+                # unrouted category vanished without a line in the log.
+                logger.warning(
+                    f"no layer routes rule category '{category}'; "
+                    f"{len(issues)} issue(s) were not recorded"
                 )
+                continue
 
-            elif category in ["security", "best_practices"]:
-                # Add to best practices layer
-                # This layer never invalidated on its own errors. Preserved
-                # rather than corrected: changing it moves scores.
-                best_practices_result.record_issues(issues, invalidates_on_error=False)
-
-            elif category in [
-                "changelog",
-                "documentation",
-                "versioning",
-                "miri_compatibility",
-                "maintenance",
-            ]:
-                # Add to changelog validation layer
-                changelog_result.record_issues(issues)
+            results[layer].record_issues(
+                issues, invalidates_on_error=invalidates_on_error(layer)
+            )
 
         logger.info("Rule issue integration completed")
 
@@ -433,19 +309,18 @@ class RuleExecution:
         # with it. Omitting it makes every check silently decline, which
         # is how the first cut of this dispatch turned eight false
         # positives into eight false negatives.
-        config = dict(getattr(rule, "validator_config", None) or {})
-        config.setdefault("rule_code", rule.code)
-        config.setdefault("rule_name", rule.name)
-        config.setdefault("category", str(rule.category))
-        config.setdefault("severity", str(rule.severity))
+        #
+        # This built the config a second way: `str(rule.category)` rather
+        # than the member, and `setdefault` rather than assignment, so a
+        # rule reaching a validator down this path did not get the config
+        # it got down the executor's. `for_rule` is the one constructor.
+        config = ValidatorConfig.for_rule(rule)
 
         try:
             return list(
                 validator.validate(
                     package_info.path,
-                    package_info.model_dump()
-                    if hasattr(package_info, "model_dump")
-                    else {},
+                    package_info,
                     config,
                 )
             )

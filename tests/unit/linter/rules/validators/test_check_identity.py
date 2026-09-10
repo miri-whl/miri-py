@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.rules.models import RuleCategory, RuleSeverity
+from miri_py.linter.rules.validators.config import ValidatorConfig
 from miri_py.linter.rules.validators.identity import CheckIdentity
 
 VALIDATORS = (
@@ -40,7 +41,7 @@ class TestResolution:
     @pytest.mark.unit
     def test_a_rule_that_names_nothing_gets_the_check_s_own_identity(self) -> None:
         identity = CheckIdentity.resolve(
-            {},
+            ValidatorConfig(),
             code="PEP427-030",
             name="Data Directory Structure",
             category=RuleCategory.WHEEL_STRUCTURE,
@@ -54,12 +55,12 @@ class TestResolution:
     def test_the_rule_overrides_every_field(self) -> None:
         """The dispatch passes all four; the literals are the fallback."""
         identity = CheckIdentity.resolve(
-            {
-                "rule_code": "X-1",
-                "rule_name": "Custom",
-                "category": RuleCategory.FILE_STRUCTURE,
-                "severity": RuleSeverity.CRITICAL,
-            },
+            ValidatorConfig(
+                rule_code="X-1",
+                rule_name="Custom",
+                category=RuleCategory.FILE_STRUCTURE,
+                severity=RuleSeverity.CRITICAL,
+            ),
             code="PEP427-030",
             name="Data Directory Structure",
             category=RuleCategory.WHEEL_STRUCTURE,
@@ -71,24 +72,20 @@ class TestResolution:
         assert identity.severity is RuleSeverity.CRITICAL
 
     @pytest.mark.unit
-    def test_an_invalid_category_is_rejected_at_resolution(self) -> None:
+    def test_an_invalid_category_is_rejected_at_the_boundary(self) -> None:
         """One place to fail instead of forty-two places to raise.
 
         The underscore spellings raised inside `ValidationIssue`, deep in
         a check, where the dispatch caught the exception and reported no
-        findings. Resolving up front means a bad identity fails where a
-        reader can see it.
+        findings. It now fails earlier still: `ValidatorConfig` is
+        validated where the executor builds it, so a rule definition
+        naming a category that does not exist cannot reach a check at
+        all.
         """
         from pydantic import ValidationError
 
         with pytest.raises(ValidationError):
-            CheckIdentity.resolve(
-                {"category": "miri_metadata"},
-                code="X",
-                name="n",
-                category=RuleCategory.WHEEL_STRUCTURE,
-                severity=RuleSeverity.WARNING,
-            )
+            ValidatorConfig.model_validate({"category": "miri_metadata"})
 
 
 class TestIssueConstruction:
@@ -97,7 +94,7 @@ class TestIssueConstruction:
     @pytest.mark.unit
     def test_a_finding_inherits_all_four_fields(self) -> None:
         identity = CheckIdentity.resolve(
-            {},
+            ValidatorConfig(),
             code="C-1",
             name="Named",
             category=RuleCategory.WHEEL_STRUCTURE,
@@ -114,7 +111,7 @@ class TestIssueConstruction:
     def test_a_finding_may_override_only_its_severity(self) -> None:
         """Some checks report at more than one level from one identity."""
         identity = CheckIdentity.resolve(
-            {},
+            ValidatorConfig(),
             code="C-1",
             name="Named",
             category=RuleCategory.WHEEL_STRUCTURE,

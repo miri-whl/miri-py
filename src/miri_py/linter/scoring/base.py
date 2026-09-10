@@ -4,12 +4,88 @@ Base classes and interfaces for the MIRI Linter scoring system.
 Defines the core abstractions for configurable scoring methodologies.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from enum import IntEnum
-from typing import Any
+from enum import IntEnum, StrEnum
+from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+# How often a violation recurs, which weights its risk. Declared
+# here rather than in `settings` because both the published
+# `ScoringMethodInfo` below and `FrequencyWeights` over there need
+# them, and `settings` imports this module.
+FREQUENCY_ONE_TIME: Final[str] = "one_time"
+FREQUENCY_RECURRING: Final[str] = "recurring"
+FREQUENCY_SYSTEMIC: Final[str] = "systemic"
+
+
+class ScoringMethodInfo(BaseModel):
+    """What a scoring method says about itself.
+
+    The four methods each built this as a dict literal with the same six
+    keys plus one of their own — `weights`, `sensitivity_factor` or
+    `configuration` — and the whole thing was published through
+    `ScoreExplanation.methodology`, also a `dict[str, Any]`. The six
+    shared keys were retyped four times.
+
+    Attributes:
+        name: The method's display name.
+        type: Its family — linear, exponential, tiered, composite.
+        industry_usage: Where the approach is used in practice.
+        complexity: How hard it is to explain.
+        formula: The calculation, as prose.
+        pros: What the method is good at.
+        cons: What it is not.
+        weights: The per-severity weights, for the methods that have
+            them. Only `WeightedLinearDeduction` sets this.
+        sensitivity_factor: The decay constant. Only
+            `ExponentialDecaySystem` sets this.
+        configuration: The remaining settings, for the two methods whose
+            configuration does not reduce to either of the above.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    type: str
+    industry_usage: str
+    complexity: str
+    formula: str
+    pros: tuple[str, ...]
+    cons: tuple[str, ...]
+
+    weights: dict[str, float] | None = None
+    sensitivity_factor: float | None = None
+    configuration: dict[str, JsonValue] | None = None
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This method's information as the report publishes it.
+
+        Returns:
+            The keys this method sets, in declaration order.
+        """
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+class ScoringMetadata(BaseModel):
+    """What a caller can tell a scoring method about the violations.
+
+    `metadata: dict[str, Any] | None` on four `calculate_score`
+    signatures, and exactly one key was ever read from it.
+
+    Attributes:
+        frequency_type: How often the violations recur, which
+            `RiskWeightedComposite` weights by. Names outside
+            `FrequencyWeights` fall back to `one_time`, as the
+            `.get(x, freq["one_time"])` at the call site did.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    frequency_type: str = FREQUENCY_ONE_TIME
 
 
 class ViolationSeverity(IntEnum):
@@ -82,7 +158,7 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate health score based on violations.
 
@@ -106,7 +182,7 @@ class ScoringMethod(ABC):
         pass
 
     @abstractmethod
-    def get_method_info(self) -> dict[str, Any]:
+    def get_method_info(self) -> ScoringMethodInfo:
         """Get information about this scoring method.
 
         Returns:
@@ -118,8 +194,8 @@ class ScoringMethod(ABC):
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        metadata: ScoringMetadata | None = None,
+    ) -> ScoreExplanation:
         """Provide detailed explanation of how the score was calculated.
 
         Args:
@@ -132,15 +208,114 @@ class ScoringMethod(ABC):
         """
         final_score = self.calculate_score(violations, base_score, metadata)
 
-        return {
-            "method": self.config.method_name,
-            "base_score": base_score,
-            "final_score": final_score,
-            "total_violations": violations.total(),
-            "violations_by_severity": violations.by_severity(),
-            "score_reduction": base_score - final_score,
-            "methodology": self.get_method_info(),
-        }
+        return ScoreExplanation(
+            method=self.config.method_name,
+            base_score=base_score,
+            final_score=final_score,
+            total_violations=violations.total(),
+            violations_by_severity=violations.by_severity(),
+            score_reduction=base_score - final_score,
+            methodology=self.get_method_info(),
+        )
+
+
+class QualityLevel(StrEnum):
+    """A band of the final score, with the score it starts at.
+
+    The four cut-points were bare numbers in an if/elif chain, and the
+    five labels were string literals in its branches.
+
+    This is the fourth five-band scale in the package and it agrees with
+    none of the others — `ComplianceLevel` bands at 90/75/50/25,
+    `analysis_report` at 90/80/70/60, `console_display` at 80/60/40/20,
+    and this at 90/75/60/40. Named here rather than unified: whether any
+    of them are meant to be the same scale is an open decision, and this
+    at least makes the disagreement visible.
+
+    Attributes:
+        floor: The lowest score that earns this level.
+    """
+
+    floor: float
+
+    def __new__(cls, value: str, floor: float) -> QualityLevel:
+        """Build a member carrying its band floor.
+
+        Args:
+            value: The level's label, unchanged.
+            floor: The lowest score that earns it.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.floor = floor
+        return member
+
+    EXCELLENT = ("Excellent", 90.0)
+    GOOD = ("Good", 75.0)
+    FAIR = ("Fair", 60.0)
+    POOR = ("Poor", 40.0)
+    CRITICAL = ("Critical", 0.0)
+
+    @classmethod
+    def for_score(cls, score: float) -> QualityLevel:
+        """The level a score earns.
+
+        Args:
+            score: The final score.
+
+        Returns:
+            The highest level whose floor the score reaches.
+        """
+        for level in LEVELS_BY_FLOOR_DESCENDING:
+            if score >= level.floor:
+                return level
+        return cls.CRITICAL
+
+
+# The levels, highest floor first — the order `for_score` asks in.
+LEVELS_BY_FLOOR_DESCENDING: Final[tuple[QualityLevel, ...]] = tuple(
+    sorted(QualityLevel, key=lambda level: level.floor, reverse=True)
+)
+
+# Above these counts a recommendation is worth making. Both were bare
+# numbers in the conditions that applied them.
+MEDIUM_VIOLATION_LIMIT: Final[int] = 3
+TOTAL_VIOLATION_LIMIT: Final[int] = 10
+
+
+class ScoreExplanation(BaseModel):
+    """How one score was arrived at.
+
+    Built as a dict literal by `explain_score` and read back by
+    `from_explanation` with eight string keys — both ends in this
+    module, so nothing about it was ever a boundary.
+
+    Attributes:
+        method: The scoring method's name.
+        base_score: The starting score, before penalties.
+        final_score: What it came to.
+        total_violations: How many violations were counted.
+        violations_by_severity: Those counts, by severity.
+        score_reduction: How much was deducted.
+        methodology: The method's own description of itself.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    method: str = Field(default="")
+    base_score: float = Field(default=0.0)
+    final_score: float = Field(default=0.0)
+    total_violations: int = Field(default=0, ge=0)
+    # Keyed by the severity itself, which is what `by_severity` returns.
+    # Typed `dict[str, int]` first, from `ScoringResult`'s converted
+    # field rather than from the source — and `ScoringResult` is
+    # str-keyed only because it stringifies on the way in.
+    violations_by_severity: dict[ViolationSeverity, int] = Field(default_factory=dict)
+    score_reduction: float = Field(default=0.0)
+    methodology: ScoringMethodInfo | None = Field(default=None)
 
 
 class ScoringResult(BaseModel):
@@ -160,8 +335,8 @@ class ScoringResult(BaseModel):
     )
 
     # Calculation breakdown
-    calculation_details: dict[str, Any] = Field(
-        ..., description="Method-specific calculation details"
+    calculation_details: ScoringMethodInfo | None = Field(
+        default=None, description="Method-specific calculation details"
     )
 
     # Quality assessment
@@ -171,49 +346,35 @@ class ScoringResult(BaseModel):
     )
 
     @classmethod
-    def from_explanation(cls, explanation: dict[str, Any]) -> "ScoringResult":
+    def from_explanation(cls, explanation: ScoreExplanation) -> ScoringResult:
         """Create ScoringResult from scoring method explanation.
 
         Args:
-            explanation: Result from ScoringMethod.explain_score()
+            explanation: What `ScoringMethod.explain_score` reported.
 
         Returns:
             ScoringResult instance
         """
-        # Determine quality level based on score
-        score = explanation["final_score"]
-        if score >= 90:
-            quality_level = "Excellent"
-        elif score >= 75:
-            quality_level = "Good"
-        elif score >= 60:
-            quality_level = "Fair"
-        elif score >= 40:
-            quality_level = "Poor"
-        else:
-            quality_level = "Critical"
+        violations = explanation.violations_by_severity
 
-        # Generate basic recommendations
         recommendations = []
-        violations = explanation["violations_by_severity"]
-
         if violations.get(ViolationSeverity.CRITICAL, 0) > 0:
             recommendations.append("🔴 Address critical violations immediately")
         if violations.get(ViolationSeverity.HIGH, 0) > 0:
             recommendations.append("🟠 Resolve high-severity issues promptly")
-        if violations.get(ViolationSeverity.MEDIUM, 0) > 3:
+        if violations.get(ViolationSeverity.MEDIUM, 0) > MEDIUM_VIOLATION_LIMIT:
             recommendations.append("🟡 Reduce medium-severity violation count")
-        if explanation["total_violations"] > 10:
+        if explanation.total_violations > TOTAL_VIOLATION_LIMIT:
             recommendations.append("📊 Consider systematic quality improvements")
 
         return cls(
-            method_name=explanation["method"],
-            final_score=explanation["final_score"],
-            base_score=explanation["base_score"],
-            score_reduction=explanation["score_reduction"],
-            total_violations=explanation["total_violations"],
+            method_name=explanation.method,
+            final_score=explanation.final_score,
+            base_score=explanation.base_score,
+            score_reduction=explanation.score_reduction,
+            total_violations=explanation.total_violations,
             violations_by_severity={str(k): v for k, v in violations.items()},
-            calculation_details=explanation.get("methodology", {}),
-            quality_level=quality_level,
+            calculation_details=explanation.methodology,
+            quality_level=QualityLevel.for_score(explanation.final_score),
             recommendations=recommendations,
         )

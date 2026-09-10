@@ -27,7 +27,11 @@ from typing import Any
 
 import pytest
 
-from scripts.record_generation_golden import record_generator, record_parser
+from scripts.record_generation_golden import (
+    record_docstrings,
+    record_generator,
+    record_parser,
+)
 
 GOLDEN = Path(__file__).resolve().parents[1] / "fixtures" / "generation_corpus"
 
@@ -111,3 +115,21 @@ def test_the_generator_writes_the_same_documents() -> None:
     )
     difference = _first_difference(expected, actual)
     assert not difference, f"generator output changed at {difference}"
+
+
+@pytest.mark.unit
+def test_the_docstring_parser_reads_every_format_the_same_way() -> None:
+    """Every recorded parse must come back byte-identical.
+
+    The parser returns `dict[str, Any]` for a structure with fourteen
+    keys, three of them lists of dicts that already have model classes
+    (`ParameterInfo`, `ReturnInfo`, `ExceptionInfo`) which it flattens
+    with `to_dict()` on the way out. Typing that is a change to what it
+    emits, so the shape is pinned first.
+    """
+    expected = _golden("docstring_golden.json")
+    actual = record_docstrings()
+
+    assert set(expected) == set(actual), "the docstring corpus itself changed"
+    difference = _first_difference(expected, actual)
+    assert not difference, f"docstring parsing changed at {difference}"

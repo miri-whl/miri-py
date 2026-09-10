@@ -1,0 +1,350 @@
+"""Turning examples into the usage-pattern records the builders read.
+
+Split out of `example_extractor`, which reached 846 lines carrying both
+halves: reading examples out of source, and shaping them into patterns.
+
+A mixin rather than a separate object, so every existing call site on
+`ExampleExtractor` keeps working unchanged.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from abc import ABC, abstractmethod
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Final, TypeAlias
+
+from ..constants.metadata import (
+    COMPLEXITY_ADVANCED,
+    COMPLEXITY_BEGINNER,
+    COMPLEXITY_INTERMEDIATE,
+)
+from ..core.types import ExampleMetadata, ExamplePattern
+
+PatternRecord: TypeAlias = dict[str, Any]
+
+# How long one example of each complexity takes to read.
+MINUTES_PER_EXAMPLE: dict[str, int] = {
+    COMPLEXITY_BEGINNER: 2,
+    COMPLEXITY_INTERMEDIATE: 5,
+    COMPLEXITY_ADVANCED: 10,
+}
+DEFAULT_MINUTES_PER_EXAMPLE: int = 5
+
+# Under this the estimate is reported as a floor rather than a number.
+BRIEF_MINUTES: int = 5
+MINUTES_PER_HOUR: int = 60
+
+# How many flake8-style findings a pattern record carries.
+MAX_REPORTED_ISSUES: int = 20
+
+
+# A function with no branches still costs one path through it.
+BASE_COMPLEXITY: Final[int] = 1
+
+
+@dataclass(frozen=True)
+class CodeComplexity:
+    """What an example's code costs a reader.
+
+    Was a five-key dict literal accumulated through an if/elif chain.
+
+    `lines_of_code` is declared and never moves: the loop that built
+    this dict incremented the other four and never touched it, so every
+    example has always published zero. Kept at zero rather than
+    computed, because the published document's shape is fixed and
+    starting to report a real number is a change to what consumers read.
+
+    Attributes:
+        cyclomatic_complexity: One plus the number of branch points.
+        cognitive_complexity: The number of branch points.
+        lines_of_code: Always zero. See above.
+        function_count: Functions defined in the example.
+        class_count: Classes defined in the example.
+    """
+
+    cyclomatic_complexity: int = BASE_COMPLEXITY
+    cognitive_complexity: int = 0
+    lines_of_code: int = 0
+    function_count: int = 0
+    class_count: int = 0
+
+
+class PatternExtraction(ABC):
+    """How an extractor turns examples into pattern records.
+
+    The three reader methods it calls are declared abstract here, so a
+    class mixing this in without them fails at construction rather than
+    at the call.
+    """
+
+    @abstractmethod
+    def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
+        """The metadata a file docstring declares.
+
+        Args:
+            docstring: The module docstring.
+
+        Returns:
+            Its declared fields.
+        """
+
+    @abstractmethod
+    def _extract_code_sections(self, content: str) -> list[dict[str, str]]:
+        """The runnable sections of a file.
+
+        Args:
+            content: The file's source.
+
+        Returns:
+            Its code sections.
+        """
+
+    @abstractmethod
+    def _extract_steps(self, content: str, docstring: str | None) -> list[str]:
+        """The step-by-step explanation an example carries.
+
+        Args:
+            content: The example's source.
+            docstring: Its module docstring.
+
+        Returns:
+            The steps.
+        """
+
+    def extract_from_file(
+        self, file_path: Path, include_complexity: bool = True
+    ) -> list[PatternRecord]:
+        """Extract patterns from a single Python file.
+
+        Args:
+            file_path: Path to Python file
+            include_complexity: Include complexity analysis
+
+        Returns:
+            List of extracted patterns
+        """
+        try:
+            content = file_path.read_text(encoding="utf-8")
+
+            # Parse AST to get structure
+            tree = ast.parse(content)
+            docstring = ast.get_docstring(tree)
+
+            # Extract metadata from docstring
+            metadata = self._extract_metadata_from_docstring(docstring)
+
+            # Generate pattern ID from file path
+            pattern_id = self._generate_pattern_id(file_path)
+
+            # Extract code sections
+            self._extract_code_sections(content)
+
+            pattern: PatternRecord = {
+                "id": pattern_id,
+                "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
+                "description": metadata.get("description", ""),
+                "complexity": metadata.get("complexity", "beginner"),
+                "category": metadata.get("category", "general"),
+                "tags": metadata.get("tags", []),
+                "code": content,
+                "explanation": {
+                    "steps": self._extract_steps(content, docstring),
+                    "key_points": metadata.get("key_points", []),
+                },
+                "variations": [],
+                "related_patterns": metadata.get("related_patterns", []),
+                "prerequisites": metadata.get("prerequisites", []),
+                "estimated_time": metadata.get("estimated_time", "unknown"),
+            }
+
+            if include_complexity:
+                # Serialised here: `pattern` is published as a
+                # document, so the model stays internal.
+                pattern["complexity_analysis"] = asdict(
+                    self._analyze_code_complexity(tree)
+                )
+
+            return [pattern]
+
+        except Exception as e:
+            print(f"Error extracting from {file_path}: {e}")
+            return []
+
+    def extract_from_tests(
+        self, tests_dir: Path, include_complexity: bool = True
+    ) -> list[PatternRecord]:
+        """Extract patterns from test files.
+
+        Args:
+            tests_dir: Directory containing test files
+            include_complexity: Include complexity analysis
+
+        Returns:
+            List of extracted test patterns
+        """
+        patterns: list[PatternRecord] = []
+
+        for test_file in tests_dir.rglob("test_*.py"):
+            try:
+                test_patterns = self._extract_test_patterns(
+                    test_file, include_complexity
+                )
+                patterns.extend(test_patterns)
+            except Exception as e:
+                print(f"Warning: Could not extract from test {test_file}: {e}")
+
+        return patterns
+
+    def _generate_pattern_id(self, file_path: Path) -> str:
+        """Generate a pattern ID from file path."""
+        # Convert file path to snake_case ID
+        name = file_path.stem
+        # Remove common prefixes/suffixes
+        name = re.sub(r"^(example_|test_)", "", name)
+        name = re.sub(r"(_example|_test)$", "", name)
+        return name
+
+    def _analyze_code_complexity(self, tree: ast.AST) -> CodeComplexity:
+        """What an example's code costs a reader.
+
+        Args:
+            tree: The parsed example.
+
+        Returns:
+            Its complexity.
+        """
+        nodes = list(ast.walk(tree))
+        branches = sum(
+            1
+            for node in nodes
+            if isinstance(node, ast.If | ast.While | ast.For | ast.Try)
+        )
+
+        return CodeComplexity(
+            cyclomatic_complexity=BASE_COMPLEXITY + branches,
+            cognitive_complexity=branches,
+            function_count=sum(
+                1 for node in nodes if isinstance(node, ast.FunctionDef)
+            ),
+            class_count=sum(1 for node in nodes if isinstance(node, ast.ClassDef)),
+        )
+
+    def _extract_test_patterns(
+        self, test_file: Path, include_complexity: bool
+    ) -> list[PatternRecord]:
+        """Extract patterns from a test file.
+
+        Declared `list[dict[str, Any]]` while its own local was
+        `list[ExamplePattern]` — the annotation and the body disagreed.
+
+        Args:
+            test_file: The test module to read.
+            include_complexity: Whether to record complexity.
+
+        Returns:
+            The patterns found.
+        """
+        # Simplified test pattern extraction
+        # In a full implementation, this would analyze test methods
+        # and extract usage patterns from them
+
+        try:
+            content = test_file.read_text(encoding="utf-8")
+            tree = ast.parse(content)
+
+            patterns: list[PatternRecord] = []
+
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+                    # Extract test as a usage pattern
+                    pattern_id = f"test_{node.name[5:]}"  # Remove 'test_' prefix
+
+                    pattern: PatternRecord = {
+                        "id": pattern_id,
+                        "name": f"Test: {node.name[5:].replace('_', ' ').title()}",
+                        "description": ast.get_docstring(node)
+                        or f"Test pattern for {node.name[5:]}",
+                        "complexity": "intermediate",
+                        "category": "testing",
+                        "tags": ["test", "validation"],
+                        "code": ast.get_source_segment(content, node) or "",
+                        "explanation": {
+                            "steps": [
+                                "Setup test data",
+                                "Execute function",
+                                "Assert results",
+                            ],
+                            "key_points": ["Test validation", "Error handling"],
+                        },
+                        "source_file": str(test_file),
+                        "estimated_time": "5 minutes",
+                    }
+
+                    patterns.append(pattern)
+
+            return patterns
+
+        except Exception as e:
+            print(f"Error extracting test patterns from {test_file}: {e}")
+            return []
+
+    def generate_usage_patterns(
+        self, examples: list[ExampleMetadata]
+    ) -> list[ExamplePattern]:
+        """Generate structured usage patterns from extracted examples.
+
+        Args:
+            examples: List of extracted example metadata
+
+        Returns:
+            List of structured usage patterns for MIRI Standard
+        """
+        patterns: list[ExamplePattern] = []
+
+        # Group examples by use case and complexity
+        grouped_examples: dict[tuple[str, str], list[ExampleMetadata]] = {}
+        for example in examples:
+            key = (example["use_case"], example["complexity"])
+            if key not in grouped_examples:
+                grouped_examples[key] = []
+            grouped_examples[key].append(example)
+
+        # Create patterns from groups
+        for (use_case, complexity), group_examples in grouped_examples.items():
+            pattern: ExamplePattern = {
+                "id": f"{use_case}_{complexity}_{len(patterns)}",
+                "name": f"{use_case.title()} - {complexity.title()} Examples",
+                "description": f"Collection of {complexity} examples for {use_case}",
+                "examples": group_examples,
+                "complexity": complexity,
+                "category": use_case,
+                "tags": list({tag for ex in group_examples for tag in ex["tags"]}),
+                "prerequisites": [],
+                "estimated_time": self._estimate_time(complexity, len(group_examples)),
+            }
+            patterns.append(pattern)
+
+        return patterns
+
+    def _estimate_time(self, complexity: str, example_count: int) -> str:
+        """Estimate time needed to understand examples."""
+        base_time = MINUTES_PER_EXAMPLE.get(complexity, DEFAULT_MINUTES_PER_EXAMPLE)
+        total_minutes = base_time * example_count
+
+        if total_minutes < BRIEF_MINUTES:
+            return f"< {BRIEF_MINUTES} minutes"
+
+        # `total_minutes < 15 or total_minutes < 60` stood here, which
+        # is just `< 60` — the first test could never decide anything,
+        # and both branches returned the same string anyway.
+        if total_minutes < MINUTES_PER_HOUR:
+            return f"{total_minutes} minutes"
+
+        hours = total_minutes // MINUTES_PER_HOUR
+        minutes = total_minutes % MINUTES_PER_HOUR
+        if minutes == 0:
+            return f"{hours} hour{'s' if hours > 1 else ''}"
+        return f"{hours}h {minutes}m"

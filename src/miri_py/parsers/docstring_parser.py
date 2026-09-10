@@ -12,10 +12,112 @@ Provides detailed extraction of parameters, returns, raises, examples, and code 
 
 import ast
 import re
+from collections.abc import Callable
 from enum import Enum
-from typing import Any
+from typing import Final
 
-from ..core.types import CodeSection, ExampleMetadata
+from ..constants.metadata import COMPLEXITY_MODERATE, COMPLEXITY_SIMPLE
+from ..core.types import ExampleMetadata
+from .docstring_models import (
+    DEFAULT_CODE_LANGUAGE,
+    SECTION_HEADINGS,
+    CodeBlock,
+    CodeBlockKind,
+    DocstringStyle,
+    DocstringValidation,
+    ExceptionDoc,
+    ParameterDoc,
+    ParsedDocstring,
+    ReturnDoc,
+)
+from .docstring_styles import DocstringStyleParsing
+
+# A doctest line opens with a prompt and continues with a continuation
+# marker; the source follows one space later. Stripping the prompt was
+# written as `line.strip()[4:]`, which hardcodes the width of ">>> " in
+# a slice that says nothing about what it removes.
+# A fenced code block, with an optional language tag. Was compiled
+# per instance in `_setup_patterns` alongside three patterns nothing
+# ever read.
+CODE_BLOCK: Final[re.Pattern[str]] = re.compile(
+    r"```(?P<language>\w+)?\n(?P<code>.*?)```", re.DOTALL
+)
+
+DOCTEST_PROMPT: Final[str] = ">>>"
+DOCTEST_CONTINUATION: Final[str] = "..."
+PROMPT_SEPARATOR: Final[str] = " "
+
+
+# Up to this many parameters, an example counts as simple.
+SIMPLE_PARAMETER_LIMIT: Final[int] = 3
+
+
+UNTITLED: Final[str] = "Untitled"
+USE_CASE_DOCUMENTATION: Final[str] = "documentation"
+
+
+def _doctest_block(lines: list[str]) -> CodeBlock:
+    """One doctest, as a code block.
+
+    Args:
+        lines: Its lines, prompts included, in order.
+
+    Returns:
+        The block.
+    """
+    return CodeBlock(
+        code="\n".join(lines),
+        type=CodeBlockKind.DOCTEST,
+        executable=True,
+    )
+
+
+def _without_prompt(line: str) -> str:
+    """One doctest line with its prompt removed.
+
+    Args:
+        line: The line as written, prompt included.
+
+    Returns:
+        The Python source after the prompt, keeping the indentation a
+        continuation line carries.
+    """
+    stripped = line.strip()
+    if stripped.startswith(DOCTEST_PROMPT):
+        return stripped.removeprefix(DOCTEST_PROMPT).removeprefix(PROMPT_SEPARATOR)
+    return stripped.removeprefix(DOCTEST_CONTINUATION).removeprefix(PROMPT_SEPARATOR)
+
+
+def _doctest_source(code: str) -> str:
+    """The Python a doctest runs, without its prompts or its output.
+
+    Args:
+        code: The doctest block, prompts and expected output included.
+
+    Returns:
+        The source, or "" when the block carries no prompted lines.
+    """
+    return "\n".join(
+        _without_prompt(line)
+        for line in code.split("\n")
+        if line.strip().startswith((DOCTEST_PROMPT, DOCTEST_CONTINUATION))
+    )
+
+
+def _syntax_error_in(source: str) -> str:
+    """Whether a fragment parses, and why not when it does not.
+
+    Args:
+        source: Python source.
+
+    Returns:
+        The parse error, or "" when it parses.
+    """
+    try:
+        ast.parse(source)
+    except SyntaxError as error:
+        return str(error)
+    return ""
 
 
 class DocstringFormat(Enum):
@@ -28,86 +130,18 @@ class DocstringFormat(Enum):
     AUTO = "auto"  # Auto-detect format
 
 
-class DocstringSection(Enum):
-    """Docstring section types."""
-
-    SUMMARY = "summary"
-    DESCRIPTION = "description"
-    PARAMETERS = "parameters"
-    RETURNS = "returns"
-    YIELDS = "yields"
-    RAISES = "raises"
-    EXAMPLES = "examples"
-    NOTES = "notes"
-    REFERENCES = "references"
-    SEE_ALSO = "see_also"
-    ATTRIBUTES = "attributes"
-    METHODS = "methods"
+# `ParameterInfo`, `ReturnInfo` and `ExceptionInfo` were hand-rolled
+# classes here whose only job was to be flattened by `to_dict()` on the
+# way out — so this parser had real types internally and threw them away
+# at its own boundary, leaving every consumer to index a dict whose keys
+# no longer matched the attributes they came from. They are models in
+# `docstring_models` now, and the parser returns them.
+ParameterInfo = ParameterDoc
+ReturnInfo = ReturnDoc
+ExceptionInfo = ExceptionDoc
 
 
-class ParameterInfo:
-    """Information about a function parameter."""
-
-    def __init__(
-        self,
-        name: str,
-        type_hint: str | None = None,
-        description: str = "",
-        optional: bool = False,
-        default_value: str | None = None,
-    ) -> None:
-        self.name = name
-        self.type_hint = type_hint
-        self.description = description
-        self.optional = optional
-        self.default_value = default_value
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {
-            "name": self.name,
-            "type": self.type_hint,
-            "description": self.description,
-            "optional": self.optional,
-            "default": self.default_value,
-        }
-
-
-class ReturnInfo:
-    """Information about function return value."""
-
-    def __init__(
-        self,
-        type_hint: str | None = None,
-        description: str = "",
-        name: str | None = None,
-    ) -> None:
-        self.type_hint = type_hint
-        self.description = description
-        self.name = name  # For named returns in some formats
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {
-            "type": self.type_hint,
-            "description": self.description,
-            "name": self.name,
-        }
-
-
-class ExceptionInfo:
-    """Information about exceptions that can be raised."""
-
-    def __init__(self, exception_type: str, description: str = "") -> None:
-        self.exception_type = exception_type
-        self.description = description
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {"exception": self.exception_type, "description": self.description}
-
-
-class DocstringParser:
+class DocstringParser(DocstringStyleParsing):
     """Comprehensive docstring parser supporting multiple formats.
 
     Supports parsing of:
@@ -128,36 +162,10 @@ class DocstringParser:
             format_preference: Preferred docstring format for parsing
         """
         self.format_preference = format_preference
-        self._setup_patterns()
-
-    def _setup_patterns(self) -> None:
-        """Set up regex patterns for different docstring formats."""
-        # Google style patterns
-        self.google_section_pattern = re.compile(r"^(\s*)(\w+):\s*$", re.MULTILINE)
-
-        # NumPy style patterns
-        self.numpy_section_pattern = re.compile(
-            r"^(\s*)(\w+)\s*\n\s*-+\s*$", re.MULTILINE
-        )
-
-        # Sphinx style patterns
-        self.sphinx_param_pattern = re.compile(
-            r":param\s+(\w+)\s+(\w+):\s*(.+)", re.MULTILINE
-        )
-        self.sphinx_type_pattern = re.compile(r":type\s+(\w+):\s*(.+)", re.MULTILINE)
-        self.sphinx_return_pattern = re.compile(r":returns?:\s*(.+)", re.MULTILINE)
-        self.sphinx_rtype_pattern = re.compile(r":rtype:\s*(.+)", re.MULTILINE)
-        self.sphinx_raises_pattern = re.compile(
-            r":raises\s+(\w+):\s*(.+)", re.MULTILINE
-        )
-
-        # Code block patterns
-        self.code_block_pattern = re.compile(r"```(\w+)?\n(.*?)```", re.DOTALL)
-        self.doctest_pattern = re.compile(r">>>\s+(.+?)(?=\n(?!\s*\.{3})|$)", re.DOTALL)
 
     def parse_docstring(
         self, docstring: str, format_hint: DocstringFormat | None = None
-    ) -> dict[str, Any]:
+    ) -> ParsedDocstring:
         """Parse a docstring and extract comprehensive structured information.
 
         Args:
@@ -183,56 +191,61 @@ class DocstringParser:
         if not docstring or not docstring.strip():
             return self._empty_result()
 
-        # Clean and normalize docstring
         cleaned_docstring = self._clean_docstring(docstring)
 
-        # Detect format
-        detected_format = format_hint or self._detect_format(cleaned_docstring)
+        # AUTO means detect. It was truthy, so `format_hint or detect()`
+        # took it as an answer rather than a request, skipped detection,
+        # fell through to basic parsing and then raised ValueError
+        # converting "auto" to a DocstringStyle.
+        requested = format_hint or DocstringFormat.AUTO
+        detected_format = (
+            self._detect_format(cleaned_docstring)
+            if requested is DocstringFormat.AUTO
+            else requested
+        )
 
-        # Parse based on detected format
-        if detected_format == DocstringFormat.GOOGLE:
-            result = self._parse_google_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.NUMPY:
-            result = self._parse_numpy_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.SPHINX:
-            result = self._parse_sphinx_style(cleaned_docstring)
-        elif detected_format == DocstringFormat.EPYTEXT:
-            result = self._parse_epytext_style(cleaned_docstring)
-        else:
-            # Fallback to basic parsing
-            result = self._parse_basic_style(cleaned_docstring)
+        result = self._parser_for(detected_format)(cleaned_docstring)
 
         # Add metadata
-        result["format"] = detected_format.value
-        result["raw_docstring"] = docstring
+        result.format = DocstringStyle(detected_format.value)
+        result.raw_docstring = docstring
 
         # Extract and validate code examples
-        result["code_blocks"] = self._extract_code_blocks(cleaned_docstring)
-        result["doctests"] = self._extract_doctests(cleaned_docstring)
-        result["validation"] = self._validate_examples(
-            result["code_blocks"], result["doctests"]
-        )
+        result.code_blocks = self._extract_code_blocks(cleaned_docstring)
+        result.doctests = self._extract_doctests(cleaned_docstring)
+        result.validation = self._validate_examples(result.code_blocks, result.doctests)
 
         return result
 
-    def _empty_result(self) -> dict[str, Any]:
-        """Return empty parsing result."""
-        return {
-            "summary": "",
-            "description": "",
-            "parameters": [],
-            "returns": None,
-            "yields": None,
-            "raises": [],
-            "examples": [],
-            "notes": "",
-            "references": [],
-            "see_also": [],
-            "format": "none",
-            "code_blocks": [],
-            "doctests": [],
-            "validation": {"valid": True, "errors": []},
+    def _parser_for(self, style: DocstringFormat) -> Callable[[str], ParsedDocstring]:
+        """The parser for one format.
+
+        Args:
+            style: The format to parse as.
+
+        Returns:
+            Its parse method, or basic parsing when the format has no
+            dedicated parser.
+        """
+        parsers: dict[DocstringFormat, Callable[[str], ParsedDocstring]] = {
+            DocstringFormat.GOOGLE: self._parse_google_style,
+            DocstringFormat.NUMPY: self._parse_numpy_style,
+            DocstringFormat.SPHINX: self._parse_sphinx_style,
+            DocstringFormat.EPYTEXT: self._parse_epytext_style,
         }
+        return parsers.get(style, self._parse_basic_style)
+
+    def _empty_result(self) -> ParsedDocstring:
+        """A docstring that declared nothing.
+
+        The fourteen keys this used to spell out are the model's
+        defaults now, so the empty case and the declared shape cannot
+        drift apart.
+
+        Returns:
+            The empty result.
+        """
+        return ParsedDocstring()
 
     def _clean_docstring(self, docstring: str) -> str:
         """Clean and normalize docstring text."""
@@ -273,353 +286,21 @@ class DocstringParser:
             return DocstringFormat.NUMPY
 
         # Check for Google style (section headers with colons)
-        google_sections = [
-            "Args:",
-            "Arguments:",
-            "Parameters:",
-            "Returns:",
-            "Return:",
-            "Yields:",
-            "Yield:",
-            "Raises:",
-            "Note:",
-            "Notes:",
-            "Example:",
-            "Examples:",
-        ]
-        for section in google_sections:
-            if section in docstring:
-                return DocstringFormat.GOOGLE
+        if any(heading in docstring for heading in SECTION_HEADINGS):
+            return DocstringFormat.GOOGLE
 
         # Check for Epytext style
         if re.search(r"@\w+:", docstring):
             return DocstringFormat.EPYTEXT
 
-        # Default to Google style for structured content, basic otherwise
-        if ":" in docstring and any(
-            word in docstring.lower() for word in ["args", "returns", "raises"]
-        ):
-            return DocstringFormat.GOOGLE
+        # Google is the fallback. The check that stood here asked whether
+        # the text mentioned "args", "returns" or "raises" and returned
+        # GOOGLE — above a line that returns GOOGLE regardless, so it
+        # decided nothing and the BASIC case it was written for was
+        # already unreachable.
+        return DocstringFormat.GOOGLE
 
-        return DocstringFormat.GOOGLE  # Default fallback
-
-    def _parse_google_style(self, docstring: str) -> dict[str, Any]:
-        """Parse Google style docstring."""
-        result = self._empty_result()
-
-        lines = docstring.split("\n")
-        if not lines:
-            return result
-
-        # Extract summary (first non-empty line)
-        summary_lines = []
-        desc_start = 0
-
-        for i, line in enumerate(lines):
-            if line.strip():
-                summary_lines.append(line.strip())
-                if line.strip().endswith(".") or i == len(lines) - 1:
-                    desc_start = i + 1
-                    break
-            elif summary_lines:
-                desc_start = i
-                break
-
-        result["summary"] = " ".join(summary_lines)
-
-        # Parse sections
-        sections = self._parse_google_sections(lines[desc_start:])
-
-        # Extract description (content before first section)
-        if "description" in sections:
-            result["description"] = sections["description"]
-
-        # Parse parameters
-        if "args" in sections or "arguments" in sections or "parameters" in sections:
-            params_text = (
-                sections.get("args")
-                or sections.get("arguments")
-                or sections.get("parameters", "")
-            )
-            result["parameters"] = self._parse_google_parameters(params_text)
-
-        # Parse returns
-        if "returns" in sections or "return" in sections:
-            returns_text = sections.get("returns") or sections.get("return", "")
-            result["returns"] = self._parse_google_returns(returns_text)
-
-        # Parse yields
-        if "yields" in sections or "yield" in sections:
-            yields_text = sections.get("yields") or sections.get("yield", "")
-            result["yields"] = self._parse_google_returns(yields_text)
-
-        # Parse raises
-        if "raises" in sections:
-            result["raises"] = self._parse_google_raises(sections["raises"])
-
-        # Parse examples
-        if "examples" in sections or "example" in sections:
-            examples_text = sections.get("examples") or sections.get("example", "")
-            result["examples"] = self._parse_examples_section(examples_text)
-
-        # Parse notes
-        if "note" in sections or "notes" in sections:
-            result["notes"] = sections.get("note") or sections.get("notes", "")
-
-        return result
-
-    def _parse_google_sections(self, lines: list[str]) -> dict[str, str]:
-        """Parse Google style sections from docstring lines."""
-        sections = {}
-        current_section = "description"
-        current_content = []
-
-        section_headers = {
-            "args:",
-            "arguments:",
-            "parameters:",
-            "param:",
-            "params:",
-            "returns:",
-            "return:",
-            "yields:",
-            "yield:",
-            "raises:",
-            "raise:",
-            "note:",
-            "notes:",
-            "example:",
-            "examples:",
-            "see also:",
-            "references:",
-        }
-
-        for line in lines:
-            line_lower = line.strip().lower()
-
-            # Check if this line is a section header
-            if line_lower in section_headers and line.strip().endswith(":"):
-                # Save previous section
-                if current_content:
-                    sections[current_section] = "\n".join(current_content).strip()
-
-                # Start new section
-                current_section = line_lower.rstrip(":")
-                current_content = []
-            else:
-                current_content.append(line)
-
-        # Save final section
-        if current_content:
-            sections[current_section] = "\n".join(current_content).strip()
-
-        return sections
-
-    def _parse_google_parameters(self, params_text: str) -> list[dict[str, Any]]:
-        """Parse Google style parameters section."""
-        parameters = []
-
-        # Pattern: param_name (type): description
-        # Also supports: param_name: description
-        param_lines = []
-        current_param = []
-
-        for line in params_text.split("\n"):
-            stripped = line.strip()
-            if stripped:
-                # Check if this starts a new parameter (starts with word followed by colon or parentheses)
-                if (re.match(r"^\s*\w+\s*[\(:)]", line) and ":" in line) or (
-                    not line.startswith("    ")
-                    and ":" in line
-                    and re.match(r"^\s*\w+\s*:", line)
-                ):
-                    if current_param:
-                        param_lines.append("\n".join(current_param))
-                    current_param = [line]
-                else:
-                    current_param.append(line)
-            elif current_param:
-                current_param.append(line)
-
-        if current_param:
-            param_lines.append("\n".join(current_param))
-
-        for param_text in param_lines:
-            param_info = self._parse_single_parameter(param_text.strip())
-            if param_info:
-                parameters.append(param_info.to_dict())
-
-        return parameters
-
-    def _parse_single_parameter(self, param_text: str) -> ParameterInfo | None:
-        """Parse a single parameter from text."""
-        if not param_text or ":" not in param_text:
-            return None
-
-        # Try pattern: name (type): description
-        match = re.match(r"(\w+)\s*\(([^)]+)\):\s*(.*)", param_text, re.DOTALL)
-        if match:
-            name, type_hint, description = match.groups()
-            return ParameterInfo(
-                name=name.strip(),
-                type_hint=type_hint.strip(),
-                description=description.strip(),
-                optional="optional" in type_hint.lower()
-                or "default" in description.lower(),
-            )
-
-        # Try pattern: name: description
-        match = re.match(r"(\w+):\s*(.*)", param_text, re.DOTALL)
-        if match:
-            name, description = match.groups()
-            return ParameterInfo(name=name.strip(), description=description.strip())
-
-        return None
-
-    def _parse_google_returns(self, returns_text: str) -> dict[str, Any] | None:
-        """Parse Google style returns section."""
-        if not returns_text.strip():
-            return None
-
-        # Try pattern: type: description
-        match = re.match(r"([^:]+):\s*(.*)", returns_text.strip(), re.DOTALL)
-        if match:
-            type_hint, description = match.groups()
-            return ReturnInfo(
-                type_hint=type_hint.strip(), description=description.strip()
-            ).to_dict()
-
-        # Just description
-        return ReturnInfo(description=returns_text.strip()).to_dict()
-
-    def _parse_google_raises(self, raises_text: str) -> list[dict[str, Any]]:
-        """Parse Google style raises section."""
-        exceptions = []
-
-        for line in raises_text.split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-
-            # Pattern: ExceptionType: description
-            if ":" in line:
-                parts = line.split(":", 1)
-                exceptions.append(
-                    ExceptionInfo(
-                        exception_type=parts[0].strip(), description=parts[1].strip()
-                    ).to_dict()
-                )
-            else:
-                exceptions.append(ExceptionInfo(exception_type=line.strip()).to_dict())
-
-        return exceptions
-
-    def _parse_numpy_style(self, docstring: str) -> dict[str, Any]:
-        """Parse NumPy style docstring (simplified implementation)."""
-        # For now, fall back to Google style parsing with some adaptations
-        # Full NumPy parsing would require more complex section detection
-        return self._parse_google_style(docstring)
-
-    def _parse_sphinx_style(self, docstring: str) -> dict[str, Any]:
-        """Parse Sphinx style docstring."""
-        result = self._empty_result()
-
-        # Extract summary and description
-        lines = docstring.split("\n")
-        summary_lines = []
-        desc_lines = []
-
-        in_description = True
-        for line in lines:
-            if line.strip() and not line.startswith(":"):
-                if in_description:
-                    if not summary_lines:
-                        summary_lines.append(line.strip())
-                    else:
-                        desc_lines.append(line.strip())
-            elif line.startswith(":"):
-                in_description = False
-                break
-            else:
-                desc_lines.append(line)
-
-        result["summary"] = " ".join(summary_lines)
-        result["description"] = "\n".join(desc_lines).strip()
-
-        # Parse Sphinx directives
-        result["parameters"] = self._parse_sphinx_parameters(docstring)
-        result["returns"] = self._parse_sphinx_returns(docstring)
-        result["raises"] = self._parse_sphinx_raises(docstring)
-
-        return result
-
-    def _parse_sphinx_parameters(self, docstring: str) -> list[dict[str, Any]]:
-        """Parse Sphinx :param: directives."""
-        parameters = []
-
-        # Find all :param: directives
-        param_matches = self.sphinx_param_pattern.findall(docstring)
-        type_matches = {
-            match[0]: match[1] for match in self.sphinx_type_pattern.findall(docstring)
-        }
-
-        for param_type, param_name, description in param_matches:
-            type_hint = type_matches.get(param_name, param_type)
-            parameters.append(
-                ParameterInfo(
-                    name=param_name,
-                    type_hint=type_hint,
-                    description=description.strip(),
-                ).to_dict()
-            )
-
-        return parameters
-
-    def _parse_sphinx_returns(self, docstring: str) -> dict[str, Any] | None:
-        """Parse Sphinx :returns: directive."""
-        return_match = self.sphinx_return_pattern.search(docstring)
-        rtype_match = self.sphinx_rtype_pattern.search(docstring)
-
-        if return_match:
-            return ReturnInfo(
-                type_hint=rtype_match.group(1) if rtype_match else None,
-                description=return_match.group(1).strip(),
-            ).to_dict()
-
-        return None
-
-    def _parse_sphinx_raises(self, docstring: str) -> list[dict[str, Any]]:
-        """Parse Sphinx :raises: directives."""
-        exceptions = []
-
-        raises_matches = self.sphinx_raises_pattern.findall(docstring)
-        for exception_type, description in raises_matches:
-            exceptions.append(
-                ExceptionInfo(
-                    exception_type=exception_type, description=description.strip()
-                ).to_dict()
-            )
-
-        return exceptions
-
-    def _parse_epytext_style(self, docstring: str) -> dict[str, Any]:
-        """Parse Epytext style docstring (simplified implementation)."""
-        # For now, fall back to basic parsing
-        return self._parse_basic_style(docstring)
-
-    def _parse_basic_style(self, docstring: str) -> dict[str, Any]:
-        """Parse basic/unstructured docstring."""
-        result = self._empty_result()
-
-        lines = docstring.split("\n")
-        if lines:
-            result["summary"] = lines[0].strip()
-            if len(lines) > 1:
-                result["description"] = "\n".join(lines[1:]).strip()
-
-        return result
-
-    def _parse_examples_section(self, examples_text: str) -> list[dict[str, Any]]:
+    def _parse_examples_section(self, examples_text: str) -> list[CodeBlock]:
         """Parse examples section and extract code examples."""
         examples = []
 
@@ -629,121 +310,121 @@ class DocstringParser:
         for i, block in enumerate(example_blocks):
             if block.strip():
                 examples.append(
-                    {
-                        "title": f"Example {i + 1}",
-                        "code": block.strip(),
-                        "language": "python",
-                        "executable": ">>>" in block,
-                    }
+                    CodeBlock(
+                        title=f"Example {i + 1}",
+                        code=block.strip(),
+                        language=DEFAULT_CODE_LANGUAGE,
+                        executable=DOCTEST_PROMPT in block,
+                        type=CodeBlockKind.EXAMPLE,
+                    )
                 )
 
         return examples
 
-    def _extract_code_blocks(self, docstring: str) -> list[dict[str, Any]]:
+    def _extract_code_blocks(self, docstring: str) -> list[CodeBlock]:
         """Extract code blocks from docstring."""
         code_blocks = []
 
         # Find markdown-style code blocks
-        for match in self.code_block_pattern.finditer(docstring):
-            language = match.group(1) or "python"
-            code = match.group(2).strip()
+        for match in CODE_BLOCK.finditer(docstring):
+            language = match.group("language") or DEFAULT_CODE_LANGUAGE
+            code = match.group("code").strip()
 
             code_blocks.append(
-                {
-                    "language": language,
-                    "code": code,
-                    "type": "code_block",
-                    "executable": language.lower() == "python",
-                }
+                CodeBlock(
+                    language=language,
+                    code=code,
+                    type=CodeBlockKind.CODE_BLOCK,
+                    executable=language.lower() == DEFAULT_CODE_LANGUAGE,
+                )
             )
 
         return code_blocks
 
-    def _extract_doctests(self, docstring: str) -> list[dict[str, Any]]:
-        """Extract doctest examples from docstring."""
-        doctests = []
+    def _extract_doctests(self, docstring: str) -> list[CodeBlock]:
+        """Every doctest a docstring carries.
 
-        # Find doctest patterns (>>> ...)
-        lines = docstring.split("\n")
-        current_test = []
+        A prompt opens a test; continuation and blank lines extend it;
+        the first ordinary line after a prompt is its expected output
+        and closes it. A closed test stays pending until the next
+        prompt or the end of the docstring, so its output is not lost.
+
+        Args:
+            docstring: The raw docstring.
+
+        Returns:
+            The doctests, in order.
+        """
+        doctests: list[CodeBlock] = []
+        current: list[str] = []
         in_test = False
 
-        for line in lines:
+        for line in docstring.split("\n"):
             stripped = line.strip()
-            if stripped.startswith(">>>"):
-                if current_test and not in_test:
-                    # Save previous test
-                    doctests.append(
-                        {
-                            "code": "\n".join(current_test),
-                            "type": "doctest",
-                            "executable": True,
-                        }
-                    )
-                    current_test = []
 
-                current_test.append(line)
+            if stripped.startswith(DOCTEST_PROMPT):
+                if current and not in_test:
+                    doctests.append(_doctest_block(current))
+                    current = []
+                current.append(line)
                 in_test = True
-            elif stripped.startswith("...") and in_test:
-                current_test.append(line)
-            elif in_test and stripped and not stripped.startswith(">>>"):
-                # This might be expected output
-                current_test.append(line)
-                in_test = False
-            elif not stripped and in_test:
-                current_test.append(line)
-            else:
-                if current_test and in_test:
-                    doctests.append(
-                        {
-                            "code": "\n".join(current_test),
-                            "type": "doctest",
-                            "executable": True,
-                        }
-                    )
-                    current_test = []
-                in_test = False
+                continue
 
-        # Handle final test
-        if current_test:
-            doctests.append(
-                {"code": "\n".join(current_test), "type": "doctest", "executable": True}
-            )
+            if not in_test:
+                # Prose between tests. The branch that stood here also
+                # tried to flush a pending test, which it could never
+                # do: reaching it required `in_test` to be false, and
+                # the flush was guarded on it being true.
+                continue
+
+            if not stripped or stripped.startswith(DOCTEST_CONTINUATION):
+                current.append(line)
+                continue
+
+            current.append(line)
+            in_test = False
+
+        if current:
+            doctests.append(_doctest_block(current))
 
         return doctests
 
     def _validate_examples(
-        self, code_blocks: list[dict[str, Any]], doctests: list[dict[str, Any]]
-    ) -> dict[str, Any]:
-        """Validate code examples for syntax correctness."""
-        validation = {"valid": True, "errors": []}
+        self, code_blocks: list[CodeBlock], doctests: list[CodeBlock]
+    ) -> DocstringValidation:
+        """Whether the docstring's own examples parse.
 
-        # Validate code blocks
-        for i, block in enumerate(code_blocks):
-            if block.get("executable") and block.get("language") == "python":
-                try:
-                    ast.parse(block["code"])
-                except SyntaxError as e:
-                    validation["valid"] = False
-                    validation["errors"].append(f"Code block {i + 1}: {e}")
+        Args:
+            code_blocks: Fenced blocks found in the docstring.
+            doctests: Doctest blocks found in the docstring.
 
-        # Validate doctests (simplified - just check if they parse)
-        for i, test in enumerate(doctests):
-            if test.get("executable"):
-                try:
-                    # Extract just the Python code (lines starting with >>> or ...)
-                    code_lines = []
-                    for line in test["code"].split("\n"):
-                        if line.strip().startswith(">>>"):
-                            code_lines.append(line.strip()[4:])  # Remove '>>> '
-                        elif line.strip().startswith("..."):
-                            code_lines.append(line.strip()[4:])  # Remove '... '
+        Returns:
+            The verdict, listing what failed.
+        """
+        validation = DocstringValidation()
 
-                    if code_lines:
-                        ast.parse("\n".join(code_lines))
-                except SyntaxError as e:
-                    validation["valid"] = False
-                    validation["errors"].append(f"Doctest {i + 1}: {e}")
+        for index, block in enumerate(code_blocks, start=1):
+            if not block.executable:
+                continue
+            if block.language != DEFAULT_CODE_LANGUAGE:
+                continue
+            error = _syntax_error_in(block.code)
+            if not error:
+                continue
+            validation.valid = False
+            validation.errors.append(f"Code block {index}: {error}")
+
+        for index, test in enumerate(doctests, start=1):
+            if not test.executable:
+                continue
+            source = _doctest_source(test.code)
+            if not source:
+                continue
+            error = _syntax_error_in(source)
+            if not error:
+                continue
+            validation.valid = False
+            validation.errors.append(f"Doctest {index}: {error}")
 
         return validation
 
@@ -759,18 +440,16 @@ class DocstringParser:
         parsed = self.parse_docstring(docstring)
 
         return ExampleMetadata(
-            title=parsed["summary"] or "Untitled",
-            description=parsed["description"] or "",
+            title=parsed.summary or UNTITLED,
+            description=parsed.description,
             code_sections=[
-                CodeSection(
-                    code=block["code"],
-                    language=block.get("language", "python"),
-                    title=block.get("title", "Code Block"),
-                    executable=block.get("executable", False),
-                )
-                for block in parsed["code_blocks"] + parsed["doctests"]
+                block.as_code_section() for block in parsed.runnable_examples()
             ],
-            complexity="simple" if len(parsed["parameters"]) <= 3 else "moderate",
+            complexity=(
+                COMPLEXITY_SIMPLE
+                if len(parsed.parameters) <= SIMPLE_PARAMETER_LIMIT
+                else COMPLEXITY_MODERATE
+            ),
             tags=[],
-            use_case="documentation",
+            use_case=USE_CASE_DOCUMENTATION,
         )

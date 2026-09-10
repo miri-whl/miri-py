@@ -19,7 +19,7 @@ from __future__ import annotations
 import unicodedata
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..envelope import MAX_GRAPH_NODES
 
@@ -37,11 +37,29 @@ class _RawIndexEntry(BaseModel):
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
 
+    def matches(self, needle: str, symbol: str) -> bool:
+        """Whether a search term finds this entry.
+
+        The predicate was spelled at the call site as three clauses
+        over two objects.
+
+        Args:
+            needle: The lowercased search term; an empty one matches
+                everything.
+            symbol: The dotted name this entry is filed under.
+
+        Returns:
+            True when the term appears in the symbol or the purpose.
+        """
+        if not needle:
+            return True
+        return needle in symbol.lower() or needle in self.purpose.lower()
+
 
 class _ManifestSlice(BaseModel):
     """The slice of sdk-manifest.json the api-index operation reads."""
 
-    api_index: dict[str, Any] | None = Field(default=None)
+    api_index: dict[str, JsonValue] | None = Field(default=None)
 
 
 class _PatternFields(BaseModel):
@@ -108,7 +126,7 @@ class _PatternFields(BaseModel):
 class _UsagePatternsSlice(BaseModel):
     """The slice of usage-patterns.json the patterns operation reads."""
 
-    patterns: list[Any] | None = Field(default=None)
+    patterns: list[JsonValue] | None = Field(default=None)
 
 
 class _GraphEdge(BaseModel):
@@ -140,7 +158,7 @@ class _GraphEdge(BaseModel):
         """
         return bool(self.source) and self.source in reached and self.target in reached
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """This edge as the caller receives it.
 
         `extra="allow"` keeps whatever else the publisher declared on the
@@ -189,7 +207,7 @@ class _Neighbourhood(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     nodes: tuple[_GraphNode, ...] = Field(default=())
-    edges: tuple[dict[str, Any], ...] = Field(default=())
+    edges: tuple[dict[str, JsonValue], ...] = Field(default=())
     truncated: bool = Field(default=False)
 
     def names(self) -> frozenset[str]:
@@ -201,7 +219,7 @@ class _Neighbourhood(BaseModel):
         """
         return frozenset(node.name for node in self.nodes)
 
-    def node_map(self) -> dict[str, Any]:
+    def node_map(self) -> dict[str, JsonValue]:
         """The nodes as the envelope carries them.
 
         Returns:
@@ -210,7 +228,7 @@ class _Neighbourhood(BaseModel):
         """
         return {node.name: node.payload for node in self.nodes}
 
-    def edge_list(self) -> list[dict[str, Any]]:
+    def edge_list(self) -> list[dict[str, JsonValue]]:
         """The edges as the envelope carries them.
 
         Returns:
@@ -222,8 +240,8 @@ class _Neighbourhood(BaseModel):
 class _ApiGraphSlice(BaseModel):
     """The slice of api-graph.json the graph operation reads."""
 
-    nodes: dict[str, Any] = Field(default_factory=dict)
-    edges: list[Any] = Field(default_factory=list)
+    nodes: dict[str, JsonValue] = Field(default_factory=dict)
+    edges: list[JsonValue] = Field(default_factory=list)
 
     def neighbourhood(self, start: str, depth: int) -> _Neighbourhood:
         """Breadth-first neighbourhood of one symbol (§3.8).
@@ -252,7 +270,7 @@ class _ApiGraphSlice(BaseModel):
             return _Neighbourhood()
 
         adjacency = self.adjacency()
-        reached: dict[str, Any] = {}
+        reached: dict[str, JsonValue] = {}
         frontier = [start]
         truncated = False
         for _ in range(max(depth, 0) + 1):

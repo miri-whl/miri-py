@@ -13,14 +13,81 @@ Provides detailed analysis, validation, and metadata generation.
 
 import ast
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, TypeAlias
 
-from ..core.types import ExampleMetadata, ExamplePattern
+from ..constants.metadata import (
+    COMPLEXITY_ADVANCED,
+    COMPLEXITY_BEGINNER,
+    COMPLEXITY_INTERMEDIATE,
+)
+from ..constants.validation import README_EXTENSIONS
+from ..core.types import ExampleMetadata
+from .docstring_models import DEFAULT_CODE_LANGUAGE
 from .docstring_parser import DocstringParser
+from .example_annotations import (
+    assess_complexity,
+    metadata_in,
+    steps_in,
+)
+from .example_patterns import PatternExtraction
+from .example_scanning import (
+    TEST_NAME_MARKER,
+    _closes_the_example,
+    _comment_source,
+    _fenced_block_position,
+    _looks_like_a_test,
+    _runs_something,
+)
+
+# One extracted pattern as the builders consume it: a JSON document
+# whose exact keys vary by extractor. `ExamplePattern` does not describe
+# it — these records carry `code`, `explanation`, `variations` and
+# `related_patterns`, which that TypedDict has no room for — and the
+# annotations here disagreed about which of the two it was.
+PatternRecord: TypeAlias = dict[str, Any]
+
+# How long one example of each complexity takes to read.
+MINUTES_PER_EXAMPLE: Final[dict[str, int]] = {
+    COMPLEXITY_BEGINNER: 2,
+    COMPLEXITY_INTERMEDIATE: 5,
+    COMPLEXITY_ADVANCED: 10,
+}
+DEFAULT_MINUTES_PER_EXAMPLE: Final[int] = 5
+
+# Under this the estimate is reported as a floor rather than a number.
+BRIEF_MINUTES: Final[int] = 5
+MINUTES_PER_HOUR: Final[int] = 60
 
 
-class ExampleExtractor:
+# A comment-block example is written in `#` comments, and ends at the
+# first unindented line of real code.
+# The name in `if __name__ == "__main__"`, which makes a module a
+# script rather than a library.
+PYTHON_GLOB: Final[str] = "*.py"
+MARKDOWN_GLOB: Final[str] = "*.md"
+README_GLOB: Final[str] = "README*"
+PACKAGE_INIT_FILENAME: Final[str] = "__init__.py"
+
+# How a test file is recognised. A heuristic, not a rule.
+TEST_FUNCTION_PREFIX: Final[str] = "test_"
+
+# How a test-derived example is labelled.
+TEST_EXAMPLE_TAGS: Final[tuple[str, ...]] = ("test", "validation", "usage")
+TEST_USE_CASE: Final[str] = "testing"
+VALIDATION_STATUS_VALID: Final[str] = "valid"
+
+COMMENT_MARKER: Final[str] = "#"
+CONTINUATION_INDENT: Final[str] = "    "
+
+# Markdown fences and headings.
+FENCE: Final[str] = "```"
+HEADING_MARKER: Final[str] = "#"
+PYTHON_FENCE: Final[str] = "```python"
+
+
+class ExampleExtractor(PatternExtraction):
     """Comprehensive example extractor for MIRI Standard.
 
     Extracts and analyzes code examples from multiple sources:
@@ -74,8 +141,16 @@ class ExampleExtractor:
 
     def extract_from_directory(
         self, directory: Path, include_tests: bool = True, include_docs: bool = True
-    ) -> list[ExampleMetadata]:
+    ) -> list[PatternRecord | ExampleMetadata]:
         """Extract examples from all relevant files in a directory.
+
+        The list is mixed, and the declared `list[ExampleMetadata]` was
+        wrong: Python files go through `extract_from_file`, which builds
+        `ExamplePattern` records, while documentation goes through
+        `extract_from_documentation`, which builds `ExampleMetadata`.
+        Typed for what it returns rather than for what the name suggests
+        — unifying the two shapes changes what lands in
+        `usage-patterns.json` and is a decision, not a cleanup.
 
         Args:
             directory: Directory containing example files
@@ -83,46 +158,58 @@ class ExampleExtractor:
             include_docs: Whether to extract examples from documentation files
 
         Returns:
-            List of extracted example metadata
+            The patterns found in source files and the metadata found in
+            documentation, in discovery order.
         """
-        examples = []
+        examples: list[PatternRecord | ExampleMetadata] = []
 
-        # Extract from Python source files
-        for py_file in directory.rglob("*.py"):
-            if py_file.name == "__init__.py":
+        for source in directory.rglob(PYTHON_GLOB):
+            if source.name == PACKAGE_INIT_FILENAME:
                 continue
-
-            # Skip test files if not requested
-            if not include_tests and (
-                "test" in py_file.name or "tests" in str(py_file)
-            ):
+            if not include_tests and _looks_like_a_test(source):
                 continue
+            examples.extend(self._read_examples(self.extract_from_file, source))
 
-            try:
-                file_examples = self.extract_from_file(py_file)
-                examples.extend(file_examples)
-            except Exception as e:
-                print(f"Warning: Could not extract from {py_file}: {e}")
+        if not include_docs:
+            return examples
 
-        # Extract from documentation files
-        if include_docs:
-            for doc_file in directory.rglob("*.md"):
-                try:
-                    doc_examples = self.extract_from_documentation(doc_file)
-                    examples.extend(doc_examples)
-                except Exception as e:
-                    print(f"Warning: Could not extract from {doc_file}: {e}")
+        for document in directory.rglob(MARKDOWN_GLOB):
+            examples.extend(
+                self._read_examples(self.extract_from_documentation, document)
+            )
 
-            # Check for README files
-            for readme in directory.glob("README*"):
-                if readme.suffix.lower() in [".md", ".rst", ".txt", ""]:
-                    try:
-                        readme_examples = self.extract_from_documentation(readme)
-                        examples.extend(readme_examples)
-                    except Exception as e:
-                        print(f"Warning: Could not extract from {readme}: {e}")
+        for readme in directory.glob(README_GLOB):
+            if readme.suffix.lower() in README_EXTENSIONS:
+                examples.extend(
+                    self._read_examples(self.extract_from_documentation, readme)
+                )
 
         return examples
+
+    @staticmethod
+    def _read_examples(
+        reader: Callable[[Path], list[PatternRecord] | list[ExampleMetadata]],
+        path: Path,
+    ) -> list[PatternRecord] | list[ExampleMetadata]:
+        """Read one file's examples, reporting a file that will not read.
+
+        The try/except/print around this was written three times, once
+        per kind of file.
+
+        Args:
+            reader: Which extractor to use.
+            path: The file to read.
+
+        Returns:
+            Its examples, or none when the file could not be read.
+        """
+        try:
+            return reader(path)
+        except Exception as error:
+            # Broad: a source file may fail to parse in any number of
+            # ways, and one bad file must not stop the sweep.
+            print(f"Warning: Could not extract from {path}: {error}")
+            return []
 
     def extract_from_python_file(self, file_path: Path) -> list[ExampleMetadata]:
         """Extract examples from a Python source file.
@@ -133,47 +220,67 @@ class ExampleExtractor:
         Returns:
             List of extracted example metadata
         """
-        examples = []
-
         try:
             content = file_path.read_text(encoding="utf-8")
             tree = ast.parse(content, filename=str(file_path))
+        except (OSError, UnicodeDecodeError, SyntaxError) as error:
+            print(f"Error extracting from {file_path}: {error}")
+            return []
 
-            # Extract examples from module docstring
-            module_docstring = ast.get_docstring(tree)
-            if module_docstring:
-                docstring_examples = self._extract_from_docstring(
-                    module_docstring, f"{file_path.stem} module", str(file_path)
-                )
-                examples.extend(docstring_examples)
+        examples: list[ExampleMetadata] = [
+            *self._module_docstring_examples(tree, file_path),
+            *self._definition_docstring_examples(tree, file_path),
+            *self._extract_from_comments(content, str(file_path)),
+        ]
 
-            # Extract examples from function and class docstrings
-            for node in ast.walk(tree):
-                if isinstance(
-                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-                ):
-                    docstring = ast.get_docstring(node)
-                    if docstring:
-                        node_examples = self._extract_from_docstring(
-                            docstring,
-                            f"{node.name} {type(node).__name__.lower()}",
-                            f"{file_path}:{node.lineno}",
-                        )
-                        examples.extend(node_examples)
-
-            # Extract examples from inline comments
-            comment_examples = self._extract_from_comments(content, str(file_path))
-            examples.extend(comment_examples)
-
-            # If this is a test file, extract test patterns
-            if "test" in file_path.name.lower():
-                test_examples = self._extract_from_test_file(file_path, content, tree)
-                examples.extend(test_examples)
-
-        except Exception as e:
-            print(f"Error extracting from {file_path}: {e}")
+        if TEST_NAME_MARKER in file_path.name.lower():
+            examples.extend(self._extract_from_test_file(file_path, content, tree))
 
         return examples
+
+    def _module_docstring_examples(
+        self, tree: ast.Module, file_path: Path
+    ) -> list[ExampleMetadata]:
+        """Examples in a module's own docstring.
+
+        Args:
+            tree: The parsed module.
+            file_path: Where it came from.
+
+        Returns:
+            Its examples.
+        """
+        docstring = ast.get_docstring(tree)
+        if not docstring:
+            return []
+
+        return self._extract_from_docstring(
+            docstring, f"{file_path.stem} module", str(file_path)
+        )
+
+    def _definition_docstring_examples(
+        self, tree: ast.Module, file_path: Path
+    ) -> list[ExampleMetadata]:
+        """Examples in the docstrings of a module's definitions.
+
+        Args:
+            tree: The parsed module.
+            file_path: Where it came from.
+
+        Returns:
+            Their examples, in source order.
+        """
+        return [
+            example
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+            and (docstring := ast.get_docstring(node))
+            for example in self._extract_from_docstring(
+                docstring,
+                f"{node.name} {type(node).__name__.lower()}",
+                f"{file_path}:{node.lineno}",
+            )
+        ]
 
     def extract_from_documentation(self, doc_path: Path) -> list[ExampleMetadata]:
         """Extract examples from documentation files (Markdown, RST, etc.).
@@ -237,148 +344,16 @@ class ExampleExtractor:
 
         return examples
 
-    def extract_from_file(
-        self, file_path: Path, include_complexity: bool = True
-    ) -> list[dict[str, Any]]:
-        """Extract patterns from a single Python file.
-
-        Args:
-            file_path: Path to Python file
-            include_complexity: Include complexity analysis
-
-        Returns:
-            List of extracted patterns
-        """
-        try:
-            content = file_path.read_text(encoding="utf-8")
-
-            # Parse AST to get structure
-            tree = ast.parse(content)
-            docstring = ast.get_docstring(tree)
-
-            # Extract metadata from docstring
-            metadata = self._extract_metadata_from_docstring(docstring)
-
-            # Generate pattern ID from file path
-            pattern_id = self._generate_pattern_id(file_path)
-
-            # Extract code sections
-            self._extract_code_sections(content)
-
-            pattern = {
-                "id": pattern_id,
-                "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
-                "description": metadata.get("description", ""),
-                "complexity": metadata.get("complexity", "beginner"),
-                "category": metadata.get("category", "general"),
-                "tags": metadata.get("tags", []),
-                "code": content,
-                "explanation": {
-                    "steps": self._extract_steps(content, docstring),
-                    "key_points": metadata.get("key_points", []),
-                },
-                "variations": [],
-                "related_patterns": metadata.get("related_patterns", []),
-                "prerequisites": metadata.get("prerequisites", []),
-                "estimated_time": metadata.get("estimated_time", "unknown"),
-            }
-
-            if include_complexity:
-                pattern["complexity_analysis"] = self._analyze_code_complexity(tree)
-
-            return [pattern]
-
-        except Exception as e:
-            print(f"Error extracting from {file_path}: {e}")
-            return []
-
-    def extract_from_tests(
-        self, tests_dir: Path, include_complexity: bool = True
-    ) -> list[dict[str, Any]]:
-        """Extract patterns from test files.
-
-        Args:
-            tests_dir: Directory containing test files
-            include_complexity: Include complexity analysis
-
-        Returns:
-            List of extracted test patterns
-        """
-        patterns = []
-
-        for test_file in tests_dir.rglob("test_*.py"):
-            try:
-                test_patterns = self._extract_test_patterns(
-                    test_file, include_complexity
-                )
-                patterns.extend(test_patterns)
-            except Exception as e:
-                print(f"Warning: Could not extract from test {test_file}: {e}")
-
-        return patterns
-
     def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
-        """Extract metadata from file docstring."""
-        metadata: dict[str, Any] = {}
+        """The metadata a file docstring declares.
 
-        if not docstring:
-            return metadata
+        Args:
+            docstring: The module docstring, or None when there is none.
 
-        lines = docstring.split("\n")
-
-        # Extract title/name (first line)
-        if lines:
-            metadata["name"] = lines[0].strip()
-
-        # Extract description (lines before metadata)
-        description_lines = []
-        metadata_started = False
-
-        for line in lines[1:]:
-            line = line.strip()
-
-            if line.startswith("Complexity:"):
-                metadata["complexity"] = line.split(":", 1)[1].strip().lower()
-                metadata_started = True
-            elif line.startswith("Category:"):
-                metadata["category"] = line.split(":", 1)[1].strip().lower()
-                metadata_started = True
-            elif line.startswith("Tags:"):
-                tags_str = line.split(":", 1)[1].strip()
-                metadata["tags"] = [t.strip() for t in tags_str.split(",")]
-                metadata_started = True
-            elif line.startswith("Estimated time:"):
-                metadata["estimated_time"] = line.split(":", 1)[1].strip()
-                metadata_started = True
-            elif line.startswith("Prerequisites:"):
-                prereq_str = line.split(":", 1)[1].strip()
-                if prereq_str.lower() != "none":
-                    metadata["prerequisites"] = [
-                        p.strip() for p in prereq_str.split(",")
-                    ]
-                metadata_started = True
-            elif line.startswith("Related patterns:"):
-                related_str = line.split(":", 1)[1].strip()
-                metadata["related_patterns"] = [
-                    p.strip() for p in related_str.split(",")
-                ]
-                metadata_started = True
-            elif not metadata_started and line:
-                description_lines.append(line)
-
-        if description_lines:
-            metadata["description"] = " ".join(description_lines)
-
-        return metadata
-
-    def _generate_pattern_id(self, file_path: Path) -> str:
-        """Generate a pattern ID from file path."""
-        # Convert file path to snake_case ID
-        name = file_path.stem
-        # Remove common prefixes/suffixes
-        name = re.sub(r"^(example_|test_)", "", name)
-        name = re.sub(r"(_example|_test)$", "", name)
-        return name
+        Returns:
+            The declared fields, keyed as the pattern records expect.
+        """
+        return dict(metadata_in(docstring))
 
     def _extract_code_sections(self, content: str) -> list[dict[str, str]]:
         """Extract distinct code sections from file."""
@@ -387,103 +362,16 @@ class ExampleExtractor:
         return [{"name": "main", "code": content}]
 
     def _extract_steps(self, content: str, docstring: str | None) -> list[str]:
-        """Extract step-by-step explanation from code and docstring."""
-        steps: list[str] = []
+        """The step-by-step explanation an example carries.
 
-        # Look for numbered comments in code
-        step_pattern = r"#\s*(\d+)\.?\s*(.+)"
+        Args:
+            content: The example's source.
+            docstring: Its module docstring, when it has one.
 
-        for line in content.split("\n"):
-            match = re.match(step_pattern, line.strip())
-            if match:
-                step_num, step_desc = match.groups()
-                steps.append(f"{step_num}. {step_desc}")
-
-        # If no numbered steps found, extract from docstring
-        if not steps and docstring:
-            lines = docstring.split("\n")
-            in_steps = False
-
-            for line in lines:
-                line = line.strip()
-                if line.lower().startswith("steps:"):
-                    in_steps = True
-                    continue
-                elif in_steps and line.startswith("-"):
-                    steps.append(line[1:].strip())
-                elif in_steps and line and not line.startswith(" "):
-                    break
-
-        return steps
-
-    def _analyze_code_complexity(self, tree: ast.AST) -> dict[str, Any]:
-        """Analyze code complexity."""
-        complexity = {
-            "cyclomatic_complexity": 1,  # Base complexity
-            "cognitive_complexity": 0,
-            "lines_of_code": 0,
-            "function_count": 0,
-            "class_count": 0,
-        }
-
-        for node in ast.walk(tree):
-            if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
-                complexity["cyclomatic_complexity"] += 1
-                complexity["cognitive_complexity"] += 1
-            elif isinstance(node, ast.FunctionDef):
-                complexity["function_count"] += 1
-            elif isinstance(node, ast.ClassDef):
-                complexity["class_count"] += 1
-
-        return complexity
-
-    def _extract_test_patterns(
-        self, test_file: Path, include_complexity: bool
-    ) -> list[dict[str, Any]]:
-        """Extract patterns from a test file."""
-        # Simplified test pattern extraction
-        # In a full implementation, this would analyze test methods
-        # and extract usage patterns from them
-
-        try:
-            content = test_file.read_text(encoding="utf-8")
-            tree = ast.parse(content)
-
-            patterns = []
-
-            for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
-                    # Extract test as a usage pattern
-                    pattern_id = f"test_{node.name[5:]}"  # Remove 'test_' prefix
-
-                    pattern = {
-                        "id": pattern_id,
-                        "name": f"Test: {node.name[5:].replace('_', ' ').title()}",
-                        "description": ast.get_docstring(node)
-                        or f"Test pattern for {node.name[5:]}",
-                        "complexity": "intermediate",
-                        "category": "testing",
-                        "tags": ["test", "validation"],
-                        "code": ast.get_source_segment(content, node) or "",
-                        "explanation": {
-                            "steps": [
-                                "Setup test data",
-                                "Execute function",
-                                "Assert results",
-                            ],
-                            "key_points": ["Test validation", "Error handling"],
-                        },
-                        "source_file": str(test_file),
-                        "estimated_time": "5 minutes",
-                    }
-
-                    patterns.append(pattern)
-
-            return patterns
-
-        except Exception as e:
-            print(f"Error extracting test patterns from {test_file}: {e}")
-            return []
+        Returns:
+            The steps, in order.
+        """
+        return steps_in(content, docstring)
 
     def _extract_from_docstring(
         self, docstring: str, context_name: str, source_location: str
@@ -494,24 +382,23 @@ class ExampleExtractor:
         # Use the docstring parser to get structured information
         parsed = self.docstring_parser.parse_docstring(docstring)
 
-        # Extract code blocks and doctests
-        all_code_examples = parsed.get("code_blocks", []) + parsed.get("doctests", [])
-
-        for i, code_example in enumerate(all_code_examples):
-            code = code_example.get("code", "")
+        # Fenced blocks and doctests are the same thing to this loop;
+        # the model says so once instead of the concatenation being
+        # repeated at every call site that wants both.
+        for i, code_example in enumerate(parsed.runnable_examples()):
+            code = code_example.code
             if not code.strip():
                 continue
 
             example: ExampleMetadata = {
                 "title": f"{context_name} - Example {i + 1}",
-                "description": parsed.get("summary", "")
-                or f"Example from {context_name}",
+                "description": parsed.summary or f"Example from {context_name}",
                 "code_sections": [
                     {
                         "code": code,
-                        "language": code_example.get("language", "python"),
-                        "title": code_example.get("title", f"Code Example {i + 1}"),
-                        "executable": code_example.get("executable", False),
+                        "language": code_example.language,
+                        "title": code_example.title or f"Code Example {i + 1}",
+                        "executable": code_example.executable,
                     }
                 ],
                 "complexity": self._assess_complexity(code),
@@ -522,7 +409,7 @@ class ExampleExtractor:
             }
 
             # Validate syntax if requested
-            if self.validate_syntax and code_example.get("language") == "python":
+            if self.validate_syntax and code_example.language == "python":
                 example["validation_status"] = (
                     "valid" if self._validate_python_syntax(code) else "invalid"
                 )
@@ -534,63 +421,58 @@ class ExampleExtractor:
     def _extract_from_comments(
         self, content: str, source_file: str
     ) -> list[ExampleMetadata]:
-        """Extract examples from inline comments."""
-        examples = []
+        """Extract examples from inline comments.
+
+        Args:
+            content: The file's source.
+            source_file: Where it came from.
+
+        Returns:
+            One example per marked comment block.
+        """
+        examples: list[ExampleMetadata] = []
         lines = content.split("\n")
 
-        current_example = []
+        current: list[str] = []
+        title = ""
         in_example = False
-        example_title = ""
 
-        for i, line in enumerate(lines):
-            # Check for example comment markers
-            example_match = self.example_comment_pattern.search(line)
-            if example_match:
-                # Save previous example if exists
-                if current_example:
+        for number, line in enumerate(lines):
+            match = self.example_comment_pattern.search(line)
+            if match:
+                # A new marker closes whatever was open.
+                if current:
                     examples.append(
                         self._create_comment_example(
-                            current_example, example_title, source_file, i
+                            current, title, source_file, number
                         )
                     )
-
-                # Start new example
-                example_title = example_match.group(1).strip()
-                current_example = []
+                title = match.group(1).strip()
+                current = []
                 in_example = True
                 continue
 
-            # Collect example lines
-            if in_example:
-                # Stop if we hit a non-comment line that's not indented
-                if (
-                    not line.strip().startswith("#")
-                    and line.strip()
-                    and not line.startswith("    ")
-                ):
-                    if current_example:
-                        examples.append(
-                            self._create_comment_example(
-                                current_example, example_title, source_file, i
-                            )
-                        )
-                    current_example = []
-                    in_example = False
-                else:
-                    # Remove comment prefix and add to example
-                    if line.strip().startswith("#"):
-                        code_line = line.split("#", 1)[1].strip()
-                        if code_line:
-                            current_example.append(code_line)
-                    elif line.strip():
-                        current_example.append(line.strip())
+            if not in_example:
+                continue
 
-        # Handle final example
-        if current_example:
+            if _closes_the_example(line):
+                if current:
+                    examples.append(
+                        self._create_comment_example(
+                            current, title, source_file, number
+                        )
+                    )
+                current = []
+                in_example = False
+                continue
+
+            code = _comment_source(line)
+            if code:
+                current.append(code)
+
+        if current:
             examples.append(
-                self._create_comment_example(
-                    current_example, example_title, source_file, len(lines)
-                )
+                self._create_comment_example(current, title, source_file, len(lines))
             )
 
         return examples
@@ -598,52 +480,64 @@ class ExampleExtractor:
     def _extract_from_test_file(
         self, file_path: Path, content: str, tree: ast.AST
     ) -> list[ExampleMetadata]:
-        """Extract usage patterns from test files."""
-        examples = []
+        """Extract usage patterns from test files.
 
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
-                # Extract test method as usage example
-                try:
-                    # Get the source code for this test method
-                    test_code = ast.get_source_segment(content, node)
-                    if not test_code:
-                        continue
+        Args:
+            file_path: The test module.
+            content: Its source, for reading each test's own segment.
+            tree: Its parsed form.
 
-                    # Extract test description from docstring or method name
-                    test_docstring = ast.get_docstring(node)
-                    test_name = (
-                        node.name[5:].replace("_", " ").title()
-                    )  # Remove 'test_' prefix
+        Returns:
+            One example per test function.
+        """
+        return [
+            example
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+            and node.name.startswith(TEST_FUNCTION_PREFIX)
+            and (example := self._test_as_example(node, content, file_path))
+        ]
 
-                    description = (
-                        test_docstring or f"Test case demonstrating {test_name}"
-                    )
+    def _test_as_example(
+        self, node: ast.FunctionDef, content: str, file_path: Path
+    ) -> ExampleMetadata | None:
+        """One test function, as a usage example.
 
-                    example: ExampleMetadata = {
-                        "title": f"Test: {test_name}",
-                        "description": description,
-                        "code_sections": [
-                            {
-                                "code": test_code,
-                                "language": "python",
-                                "title": f"Test Method: {node.name}",
-                                "executable": True,
-                            }
-                        ],
-                        "complexity": self._assess_complexity(test_code),
-                        "tags": ["test", "validation", "usage"],
-                        "use_case": "testing",
-                        "source_file": f"{file_path}:{node.lineno}",
-                        "validation_status": "valid",  # Test files should be syntactically valid
-                    }
+        Args:
+            node: The test function.
+            content: The module's source.
+            file_path: The module's path.
 
-                    examples.append(example)
+        Returns:
+            The example, or None when the function's source cannot be
+            recovered.
+        """
+        test_code = ast.get_source_segment(content, node)
+        if not test_code:
+            return None
 
-                except Exception as e:
-                    print(f"Warning: Could not extract test {node.name}: {e}")
+        readable_name = node.name[len(TEST_FUNCTION_PREFIX) :].replace("_", " ").title()
 
-        return examples
+        return {
+            "title": f"Test: {readable_name}",
+            "description": (
+                ast.get_docstring(node) or f"Test case demonstrating {readable_name}"
+            ),
+            "code_sections": [
+                {
+                    "code": test_code,
+                    "language": DEFAULT_CODE_LANGUAGE,
+                    "title": f"Test Method: {node.name}",
+                    "executable": True,
+                }
+            ],
+            "complexity": self._assess_complexity(test_code),
+            "tags": list(TEST_EXAMPLE_TAGS),
+            "use_case": TEST_USE_CASE,
+            # A test module parsed, so its tests are syntactically valid.
+            "validation_status": VALIDATION_STATUS_VALID,
+            "source_file": f"{file_path}:{node.lineno}",
+        }
 
     def _create_comment_example(
         self, code_lines: list[str], title: str, source_file: str, line_number: int
@@ -674,29 +568,32 @@ class ExampleExtractor:
     def _extract_context_from_markdown(
         self, content: str, code_block: str
     ) -> dict[str, str]:
-        """Extract context information from markdown surrounding a code block."""
-        context = {}
+        """Extract context information from markdown surrounding a code block.
 
-        # Find the position of the code block
-        code_pos = content.find(f"```python\n{code_block}\n```")
-        if code_pos == -1:
-            code_pos = content.find(f"```\n{code_block}\n```")
+        Args:
+            content: The whole markdown document.
+            code_block: The fenced block to find.
 
-        if code_pos != -1:
-            # Look for the nearest heading before the code block
-            before_content = content[:code_pos]
-            lines_before = before_content.split("\n")
+        Returns:
+            Its nearest heading as `title`, and the last prose line
+            above it as `description`.
+        """
+        position = _fenced_block_position(content, code_block)
+        if position is None:
+            return {}
 
-            for line in reversed(lines_before):
-                line = line.strip()
-                if line.startswith("#"):
-                    # Extract heading text
-                    context["title"] = line.lstrip("#").strip()
-                    break
-                elif line and not line.startswith("```"):
-                    # Use the last non-empty line as description
-                    if "description" not in context:
-                        context["description"] = line
+        context: dict[str, str] = {}
+        for raw_line in reversed(content[:position].split("\n")):
+            line = raw_line.strip()
+
+            if line.startswith(HEADING_MARKER):
+                context["title"] = line.lstrip(HEADING_MARKER).strip()
+                return context
+
+            if not line or line.startswith(FENCE):
+                continue
+
+            context.setdefault("description", line)
 
         return context
 
@@ -712,104 +609,18 @@ class ExampleExtractor:
         """Check if code appears to be executable Python (not just imports/definitions)."""
         try:
             tree = ast.parse(code)
-
-            # Check for executable statements (not just imports/function definitions)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Expr | ast.Assign | ast.AnnAssign | ast.Call):
-                    return True
-                elif (
-                    isinstance(node, ast.If)
-                    and getattr(node.test, "id", None) == "__name__"
-                ):
-                    return True  # if __name__ == "__main__" pattern
-
-            return False
         except SyntaxError:
             return False
+
+        return any(_runs_something(node) for node in ast.walk(tree))
 
     def _assess_complexity(self, code: str) -> str:
-        """Assess the complexity level of code."""
-        try:
-            tree = ast.parse(code)
-
-            # Count complexity indicators
-            complexity_score = 0
-            lines = len(code.split("\n"))
-
-            for node in ast.walk(tree):
-                if isinstance(node, ast.If | ast.While | ast.For | ast.Try):
-                    complexity_score += 1
-                elif isinstance(node, ast.FunctionDef | ast.ClassDef):
-                    complexity_score += 2
-                elif isinstance(node, ast.ListComp | ast.DictComp | ast.SetComp):
-                    complexity_score += 1
-
-            # Determine complexity level
-            # Vocabulary matches the usage-patterns-v1 schema enum.
-            if complexity_score == 0 and lines <= 5:
-                return "beginner"
-            elif complexity_score <= 2 and lines <= 20:
-                return "intermediate"
-            else:
-                return "advanced"
-
-        except SyntaxError:
-            return "beginner"
-
-    def generate_usage_patterns(
-        self, examples: list[ExampleMetadata]
-    ) -> list[ExamplePattern]:
-        """Generate structured usage patterns from extracted examples.
+        """How involved a code example is.
 
         Args:
-            examples: List of extracted example metadata
+            code: The example's source.
 
         Returns:
-            List of structured usage patterns for MIRI Standard
+            A level from the usage-patterns-v1 schema enum.
         """
-        patterns = []
-
-        # Group examples by use case and complexity
-        grouped_examples = {}
-        for example in examples:
-            key = (example["use_case"], example["complexity"])
-            if key not in grouped_examples:
-                grouped_examples[key] = []
-            grouped_examples[key].append(example)
-
-        # Create patterns from groups
-        for (use_case, complexity), group_examples in grouped_examples.items():
-            pattern: ExamplePattern = {
-                "id": f"{use_case}_{complexity}_{len(patterns)}",
-                "name": f"{use_case.title()} - {complexity.title()} Examples",
-                "description": f"Collection of {complexity} examples for {use_case}",
-                "examples": group_examples,
-                "complexity": complexity,
-                "category": use_case,
-                "tags": list({tag for ex in group_examples for tag in ex["tags"]}),
-                "prerequisites": [],
-                "estimated_time": self._estimate_time(complexity, len(group_examples)),
-            }
-            patterns.append(pattern)
-
-        return patterns
-
-    def _estimate_time(self, complexity: str, example_count: int) -> str:
-        """Estimate time needed to understand examples."""
-        base_time = {"beginner": 2, "intermediate": 5, "advanced": 10}.get(
-            complexity, 5
-        )
-
-        total_minutes = base_time * example_count
-
-        if total_minutes < 5:
-            return "< 5 minutes"
-        elif total_minutes < 15 or total_minutes < 60:
-            return f"{total_minutes} minutes"
-        else:
-            hours = total_minutes // 60
-            minutes = total_minutes % 60
-            if minutes == 0:
-                return f"{hours} hour{'s' if hours > 1 else ''}"
-            else:
-                return f"{hours}h {minutes}m"
+        return assess_complexity(code)

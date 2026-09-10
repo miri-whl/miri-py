@@ -45,6 +45,23 @@ def _string_literals(root: Path) -> set[str]:
     return found
 
 
+def _document_fields() -> set[str]:
+    """Every key the analyzers' metrics documents can publish.
+
+    Returns:
+        The union of every document model's field names.
+    """
+    from miri_py.linter.analyzers.findings import documents
+
+    fields: set[str] = set()
+    for name in dir(documents):
+        candidate = getattr(documents, name)
+        model_fields = getattr(candidate, "model_fields", None)
+        if isinstance(model_fields, dict):
+            fields |= set(model_fields)
+    return fields
+
+
 class TestTheVocabularyIsHonest:
     """Members mean something on both sides."""
 
@@ -55,7 +72,11 @@ class TestTheVocabularyIsHonest:
         Weighted into the quality score, an unpublished metric does not
         read as missing — it reads as a failed check.
         """
-        published = _string_literals(LINTER_ROOT / "analyzers")
+        # Asked of the document models rather than by scanning the
+        # analyzers for string literals: the keys are field names now,
+        # so the models are both the source of truth and a stronger
+        # check than a text scan.
+        published = _document_fields()
 
         missing = [
             metric.value

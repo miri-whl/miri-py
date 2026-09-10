@@ -87,6 +87,11 @@ pytest-xdist = "^3.0.0"
 pytest-watch = "^4.2.0"
 ruff = "^0.6.9"
 mypy = "^1.0.0"
+# Type stubs for the two untyped dependencies mypy reads. Without them
+# every module importing yaml or jsonschema reports import-untyped and
+# its symbols degrade to Any, which hides real errors downstream.
+types-PyYAML = "^6.0"
+types-jsonschema = "^4.20"
 pre-commit = "^2.0.0"
 bandit = "^1.7.0"
 radon = "^5.1.0"
@@ -141,6 +146,21 @@ extend-exclude = '''
 '''
 
 [tool.mypy]
+# Pydantic ships a mypy plugin, and without it mypy cannot read
+# `Field(default=...)`: it synthesises `__init__` from the annotations
+# alone and reports every optional field as a missing argument. That was
+# 209 of 378 errors — none of them real. Enabling it costs nothing at
+# runtime and makes the remaining errors worth reading.
+plugins = ["pydantic.mypy"]
+
+# The plugin and mypy's incremental cache disagree: a warm run crashes
+# inside the plugin with "All arguments must be fully typed" while a cold
+# run is clean, so `mypy` worked once and then failed on every rerun. Not
+# our code -- an assertion in pydantic/mypy.py against cached state. The
+# whole tree checks in 5.5s without the cache, against 1.6s with it, and
+# a type checker that only works the first time is worth less than four
+# seconds.
+incremental = false
 python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true

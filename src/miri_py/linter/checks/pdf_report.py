@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import jinja2
+from pydantic import BaseModel, ConfigDict
 
 from .constants import (
     BRONZE_THRESHOLD,
@@ -81,14 +82,14 @@ METADATA_ARTIFACT_CHECKS: Final[frozenset] = frozenset(
 # translate stranger packages ({{...}} placeholders are the standard's
 # template-ready convention; the named tokens cover current YAML copy).
 _VERSION_SUFFIX: Final[str] = r"(?:[-@=]=?\d[\w.!+-]*)?"
-_EXAMPLE_NAME_PATTERN: Final[re.Pattern] = re.compile(
+_EXAMPLE_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
     # Upstream standardized on example-internal / example-sdk(-ng) at
     # 58b44cd; the acme/weather tokens are kept defensively for older
     # check text.
     r"\b(?:example[-_]sdk(?:[-_]ng)?|example[-_]internal"
     r"|acme[-_]billing|weather[-_]sdk(?:[-_]ng)?)" + _VERSION_SUFFIX
 )
-_EXAMPLE_PURL_PATTERN: Final[re.Pattern] = re.compile(
+_EXAMPLE_PURL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"pkg:pypi/[A-Za-z0-9._-]+@[A-Za-z0-9.!+_-]+"
 )
 
@@ -126,7 +127,59 @@ def _logo_base64() -> str:
     return base64.b64encode(logo_bytes).decode("ascii")
 
 
-def _outcome_detail(entry: dict[str, Any]) -> str:
+class OutcomeViolation(BaseModel):
+    """One violation recorded against a check outcome.
+
+    Attributes:
+        message: What the check reported.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    message: str = ""
+
+
+class OutcomeEntry(BaseModel):
+    """One check's outcome, as the score report records it.
+
+    Read out of the report's `outcomes` array, which is a
+    `dict[str, Any]` document — so `entry["status"]` and
+    `violations[0]["message"]` were `Any`, and the two functions below
+    were declared to return `str` while returning whatever the JSON
+    happened to hold.
+
+    Attributes:
+        check_id: Which check this is about.
+        status: pass, fail or skipped.
+        violation_detail: What the check reported, when it failed.
+        skip_reason: Why it did not run, when it did not.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    check_id: str = ""
+    status: str = ""
+    violation_detail: tuple[OutcomeViolation, ...] = ()
+    skip_reason: str = ""
+
+
+class ReportArtifact(BaseModel):
+    """The scored wheel's identity, as the report records it.
+
+    Attributes:
+        name: The distribution name.
+        version: Its version.
+        purl: Its package URL.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    name: str = ""
+    version: str = ""
+    purl: str = ""
+
+
+def _outcome_detail(entry: OutcomeEntry) -> str:
     """One-line detail for a report outcome entry.
 
     Args:
@@ -137,14 +190,14 @@ def _outcome_detail(entry: dict[str, Any]) -> str:
         "not applicable" or "not assessed — re-run with <flag>" (an
         environmental skip is never the wheel's fault); empty for passes.
     """
-    violations = entry.get("violation_detail", [])
-    if entry["status"] == "fail" and violations:
-        detail = violations[0]["message"]
+    violations = entry.violation_detail
+    if entry.status == "fail" and violations:
+        detail = violations[0].message
         if len(violations) > 1:
             detail += f" (+{len(violations) - 1} more)"
         return detail
-    if entry["status"] == "skipped":
-        reason = entry.get("skip_reason", "")
+    if entry.status == "skipped":
+        reason = entry.skip_reason
         if reason == SKIP_NOT_APPLICABLE:
             return "not applicable"
         flag = ENVIRONMENTAL_SKIP_FLAGS.get(reason)
@@ -154,7 +207,7 @@ def _outcome_detail(entry: dict[str, Any]) -> str:
     return ""
 
 
-def _localize(text: str, artifact: dict[str, Any]) -> str:
+def _localize(text: str, artifact: ReportArtifact) -> str:
     """Substitute the scored wheel's identity into standard example text.
 
     Args:
@@ -166,9 +219,9 @@ def _localize(text: str, artifact: dict[str, Any]) -> str:
         {{purl}}), example purls, and known stranger-package names
         replaced by the wheel's real identity. Unknown text is unchanged.
     """
-    name = str(artifact.get("name", "")).strip()
-    version = str(artifact.get("version", "")).strip()
-    purl = str(artifact.get("purl", "")).strip()
+    name = artifact.name.strip()
+    version = artifact.version.strip()
+    purl = artifact.purl.strip()
     if not name:
         return text
     localized = (
@@ -179,7 +232,7 @@ def _localize(text: str, artifact: dict[str, Any]) -> str:
     if purl:
         localized = _EXAMPLE_PURL_PATTERN.sub(purl, localized)
 
-    def _identity(match: re.Match) -> str:
+    def _identity(match: re.Match[str]) -> str:
         had_version = any(ch.isdigit() for ch in match.group(0))
         if had_version and version:
             return f"{name}@{version}"
@@ -362,27 +415,28 @@ def _presentation_rows(
     failed_ids = {
         entry["check_id"] for entry in report["outcomes"] if entry["status"] == "fail"
     }
-    artifact = report.get("artifact", {})
+    artifact = ReportArtifact.model_validate(report.get("artifact", {}))
     categories: list = []
     failures: list = []
     for definition in registry.active():
-        entry = by_id.get(definition.id)
-        if entry is None:
+        raw_entry = by_id.get(definition.id)
+        if raw_entry is None:
             continue
+        entry = OutcomeEntry.model_validate(raw_entry)
         row = {
             "check_id": definition.id,
             "name": definition.name,
             "level": definition.level.value[0],
             "weight": definition.weight,
-            "status": entry["status"],
+            "status": entry.status,
             "detail": _outcome_detail(entry),
             "core": definition.id in CORE_PROFILE_CHECK_IDS,
-            "failed": entry["status"] == "fail",
+            "failed": entry.status == "fail",
         }
         if not categories or categories[-1][0] != definition.category:
             categories.append((definition.category, []))
         categories[-1][1].append(row)
-        if entry["status"] == "fail":
+        if entry.status == "fail":
             parent = CHECK_PREREQUISITE.get(definition.id)
             failures.append(
                 {
@@ -390,7 +444,7 @@ def _presentation_rows(
                     "name": definition.name,
                     "level": definition.level.value,
                     "severity": definition.severity.default.value,
-                    "violations": entry.get("violation_detail", []),
+                    "violations": [v.model_dump() for v in entry.violation_detail],
                     "why": definition.long_description,
                     "suggested_fix": _localize(definition.suggested_fix, artifact),
                     "compliant": _format_target(

@@ -14,7 +14,7 @@ import contextlib
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +33,11 @@ KEY_METHODS_PER_CLASS: Final[int] = 3
 
 # Environment-variable names the sdk-manifest schema accepts.
 _ENV_NAME_PATTERN: Final[str] = r"^[A-Z_][A-Z0-9_]*$"
+
+
+# Everything an `ast.Constant` can hold. typeshed types that attribute
+# as `Any`, but the grammar admits exactly these.
+ConstantValue: TypeAlias = str | int | float | complex | bool | bytes | None
 
 
 class QuickReference(BaseModel):
@@ -121,12 +126,14 @@ class _EvidenceVisitor(ast.NodeVisitor):
             return f"{self.file_label}:{'.'.join(self._scope)}"
         return self.file_label
 
-    def _record_env(self, name: object, how: str) -> None:
+    def _record_env(self, name: ConstantValue, how: str) -> None:
         """Record one evidenced environment-variable read.
 
         Args:
-            name: The candidate variable name (kept only for str values
-                matching the schema's env-name pattern).
+            name: The literal an `ast.Constant` held. Kept only for
+                str values matching the schema's env-name pattern —
+                `os.getenv(1)` parses, so the type admits what the
+                grammar admits and the guard does the narrowing.
             how: The access spelling, e.g. "os.getenv".
         """
         import re
@@ -136,18 +143,45 @@ class _EvidenceVisitor(ast.NodeVisitor):
                 name, f"Read via {how} in {self._location()}"
             )
 
+    def _visit_named_scope(
+        self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+    ) -> None:
+        """Visit a body with its owner's name on the scope stack.
+
+        The three visitors were two aliases of one method, which
+        `NodeVisitor` types with different node parameters — so the
+        aliases needed an `assignment` ignore to exist at all.
+
+        Args:
+            node: The definition being entered.
+        """
+        self._scope.append(node.name)
+        self.generic_visit(node)
+        self._scope.pop()
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Track the enclosing function name while visiting its body.
 
         Args:
             node: The function definition being entered.
         """
-        self._scope.append(node.name)
-        self.generic_visit(node)
-        self._scope.pop()
+        self._visit_named_scope(node)
 
-    visit_AsyncFunctionDef = visit_FunctionDef  # same scope handling
-    visit_ClassDef = visit_FunctionDef  # type: ignore[assignment]
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Track the enclosing async function name while visiting its body.
+
+        Args:
+            node: The async function definition being entered.
+        """
+        self._visit_named_scope(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Track the enclosing class name while visiting its body.
+
+        Args:
+            node: The class definition being entered.
+        """
+        self._visit_named_scope(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         """Record os.getenv / os.environ.get calls.

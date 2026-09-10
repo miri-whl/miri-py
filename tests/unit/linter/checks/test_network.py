@@ -1,6 +1,7 @@
 """Unit tests for the network-required checks (005, 026, 027) — wire stubbed."""
 
 import json
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -35,8 +36,8 @@ def stub_fetch(monkeypatch, responses: dict) -> list:
         fetched.append(url)
         for fragment, (status, body) in responses.items():
             if fragment in url:
-                return FetchResult(status, body)
-        return FetchResult(404, "")
+                return FetchResult(status=status, body=body)
+        return FetchResult(status=HTTPStatus.NOT_FOUND, body="")
 
     monkeypatch.setattr(network_module, "http_fetch", fake_fetch)
     return fetched

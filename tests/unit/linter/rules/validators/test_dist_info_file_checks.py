@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.rules.validators import WheelStructureValidator
+from miri_py.linter.rules.validators.config import ValidatorConfig
 
 CHECKS: list[tuple[str, str, str]] = [
     ("record_file_validation", "RECORD", "error"),
@@ -64,7 +65,7 @@ def test_a_present_file_raises_nothing(
     """Identical behaviour across all three, from one body."""
     wheel = _wheel(tmp_path / "w.whl", present={filename})
 
-    assert WheelStructureValidator().validate(wheel, {}, {"check_type": check}) == []
+    assert WheelStructureValidator().validate(wheel, {}, ValidatorConfig.model_validate({"check_type": check})) == []
 
 
 @pytest.mark.unit
@@ -80,7 +81,7 @@ def test_a_missing_file_is_reported_at_its_own_severity(
     """
     wheel = _wheel(tmp_path / "w.whl", present=set())
 
-    issues = WheelStructureValidator().validate(wheel, {}, {"check_type": check})
+    issues = WheelStructureValidator().validate(wheel, {}, ValidatorConfig.model_validate({"check_type": check}))
 
     assert len(issues) == 1
     assert issues[0].severity == severity
@@ -96,7 +97,7 @@ def test_the_rule_config_overrides_every_default(
     wheel = _wheel(tmp_path / "w.whl", present=set())
 
     issues = WheelStructureValidator().validate(
-        wheel, {}, {"check_type": check, "severity": "critical"}
+        wheel, {}, ValidatorConfig.model_validate({"check_type": check, "severity": "critical"})
     )
 
     assert issues[0].severity == "critical"
@@ -121,4 +122,4 @@ def test_a_wheel_with_no_dist_info_entry_is_exempt(
         archive.writestr("pkg/__init__.py", "")
         archive.writestr("pkg-1.0.dist-info/METADATA", "Metadata-Version: 2.1\n")
 
-    assert WheelStructureValidator().validate(wheel, {}, {"check_type": check}) == []
+    assert WheelStructureValidator().validate(wheel, {}, ValidatorConfig.model_validate({"check_type": check})) == []

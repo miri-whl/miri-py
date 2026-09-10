@@ -2,12 +2,12 @@
 
 import zipfile
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
 from miri_py.linter.rules.models import ValidationIssue
+from miri_py.linter.rules.validators.config import ValidatorConfig
 from miri_py.linter.rules.validators.wheel_structure import WheelStructureValidator
 
 
@@ -20,50 +20,58 @@ class TestWheelStructureValidator:
         return WheelStructureValidator()
 
     @pytest.fixture
-    def config_zip_integrity(self) -> dict[str, Any]:
+    def config_zip_integrity(self) -> ValidatorConfig:
         """Configuration for ZIP integrity check."""
-        return {
-            "check_type": "zip_integrity",
-            "rule_code": "WHL-001",
-            "rule_name": "Valid Wheel ZIP Structure",
-            "category": "wheel",
-            "severity": "critical",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "zip_integrity",
+                "rule_code": "WHL-001",
+                "rule_name": "Valid Wheel ZIP Structure",
+                "category": "wheel",
+                "severity": "critical",
+            }
+        )
 
     @pytest.fixture
-    def config_dist_info(self) -> dict[str, Any]:
+    def config_dist_info(self) -> ValidatorConfig:
         """Configuration for dist-info directory check."""
-        return {
-            "check_type": "dist_info_directory",
-            "rule_code": "WHL-002",
-            "rule_name": "Wheel Metadata Directory Present",
-            "category": "wheel",
-            "severity": "error",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "dist_info_directory",
+                "rule_code": "WHL-002",
+                "rule_name": "Wheel Metadata Directory Present",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
     @pytest.fixture
-    def config_python_code(self) -> dict[str, Any]:
+    def config_python_code(self) -> ValidatorConfig:
         """Configuration for Python code presence check."""
-        return {
-            "check_type": "python_code_present",
-            "rule_code": "WHL-003",
-            "rule_name": "Wheel Contains Python Code",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "python_code_present",
+                "rule_code": "WHL-003",
+                "rule_name": "Wheel Contains Python Code",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
     @pytest.fixture
-    def config_file_size(self) -> dict[str, Any]:
+    def config_file_size(self) -> ValidatorConfig:
         """Configuration for file size check."""
-        return {
-            "check_type": "file_size",
-            "rule_code": "WHL-004",
-            "rule_name": "Reasonable Wheel Size",
-            "category": "wheel",
-            "severity": "warning",
-            "max_size_mb": 100,
-            "warn_size_mb": 50,
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "file_size",
+                "rule_code": "WHL-004",
+                "rule_name": "Reasonable Wheel Size",
+                "category": "wheel",
+                "severity": "warning",
+                "max_size_mb": 100,
+                "warn_size_mb": 50,
+            }
+        )
 
     @pytest.fixture
     def mock_wheel_file(self, tmp_path: Path) -> Path:
@@ -73,7 +81,7 @@ class TestWheelStructureValidator:
         return wheel_file
 
     def test_validate_non_wheel_file(
-        self, validator: WheelStructureValidator, config_zip_integrity: dict[str, Any]
+        self, validator: WheelStructureValidator, config_zip_integrity: ValidatorConfig
     ) -> None:
         """Test validation skips non-wheel files."""
         non_wheel_path = Path("test.txt")
@@ -88,7 +96,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: dict[str, Any],
+        config_zip_integrity: ValidatorConfig,
     ) -> None:
         """Test ZIP integrity check with valid wheel."""
         # Mock successful ZIP file opening
@@ -110,7 +118,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: dict[str, Any],
+        config_zip_integrity: ValidatorConfig,
     ) -> None:
         """Test ZIP integrity check with empty wheel."""
         # Mock empty ZIP file
@@ -132,7 +140,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_zip_integrity: dict[str, Any],
+        config_zip_integrity: ValidatorConfig,
     ) -> None:
         """Test ZIP integrity check with corrupted wheel."""
         # Mock BadZipFile exception
@@ -152,7 +160,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_dist_info: dict[str, Any],
+        config_dist_info: ValidatorConfig,
     ) -> None:
         """Test dist-info directory check with present directory."""
         # Mock ZIP with dist-info directory
@@ -175,7 +183,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_dist_info: dict[str, Any],
+        config_dist_info: ValidatorConfig,
     ) -> None:
         """Test dist-info directory check with missing directory."""
         # Mock ZIP without dist-info directory
@@ -197,7 +205,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_python_code: dict[str, Any],
+        config_python_code: ValidatorConfig,
     ) -> None:
         """Test Python code presence check with Python files."""
         # Mock ZIP with Python files
@@ -220,7 +228,7 @@ class TestWheelStructureValidator:
         mock_zipfile: Mock,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_python_code: dict[str, Any],
+        config_python_code: ValidatorConfig,
     ) -> None:
         """Test Python code presence check without Python files."""
         # Mock ZIP without Python files (data-only package)
@@ -244,7 +252,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: dict[str, Any],
+        config_file_size: ValidatorConfig,
     ) -> None:
         """Test file size check with normal sized file."""
         # Create a small file (1MB)
@@ -260,7 +268,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: dict[str, Any],
+        config_file_size: ValidatorConfig,
     ) -> None:
         """Test file size check with large file (warning threshold)."""
         # Create a large file (60MB)
@@ -279,7 +287,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         tmp_path: Path,
-        config_file_size: dict[str, Any],
+        config_file_size: ValidatorConfig,
     ) -> None:
         """Test file size check with very large file (error threshold)."""
         # Create a very large file (150MB)
@@ -298,13 +306,15 @@ class TestWheelStructureValidator:
         self, validator: WheelStructureValidator, mock_wheel_file: Path
     ) -> None:
         """Test validation with unknown check type."""
-        config = {
-            "check_type": "unknown_check",
-            "rule_code": "TEST-001",
-            "rule_name": "Unknown Check",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "unknown_check",
+                "rule_code": "TEST-001",
+                "rule_name": "Unknown Check",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         package_info = {"name": "test", "version": "1.0.0"}
         issues = validator.validate(mock_wheel_file, package_info, config)
@@ -316,7 +326,7 @@ class TestWheelStructureValidator:
         self,
         validator: WheelStructureValidator,
         mock_wheel_file: Path,
-        config_file_size: dict[str, Any],
+        config_file_size: ValidatorConfig,
     ) -> None:
         """Test that ValidationIssue objects have correct structure."""
         # Create a large file to trigger validation issue
@@ -372,35 +382,41 @@ class TestWheelStructureValidatorIntegration:
         package_info = {"name": "integration_test", "version": "1.0.0"}
 
         # Test ZIP integrity
-        config_zip = {
-            "check_type": "zip_integrity",
-            "rule_code": "WHL-001",
-            "rule_name": "Valid Wheel ZIP Structure",
-            "category": "wheel",
-            "severity": "critical",
-        }
+        config_zip = ValidatorConfig.model_validate(
+    {
+                "check_type": "zip_integrity",
+                "rule_code": "WHL-001",
+                "rule_name": "Valid Wheel ZIP Structure",
+                "category": "wheel",
+                "severity": "critical",
+            }
+        )
         issues = validator.validate(real_wheel_file, package_info, config_zip)
         assert len(issues) == 0  # Should be valid
 
         # Test dist-info presence
-        config_dist = {
-            "check_type": "dist_info_directory",
-            "rule_code": "WHL-002",
-            "rule_name": "Wheel Metadata Directory Present",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config_dist = ValidatorConfig.model_validate(
+    {
+                "check_type": "dist_info_directory",
+                "rule_code": "WHL-002",
+                "rule_name": "Wheel Metadata Directory Present",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
         issues = validator.validate(real_wheel_file, package_info, config_dist)
         assert len(issues) == 0  # Should have dist-info
 
         # Test Python code presence
-        config_python = {
-            "check_type": "python_code_present",
-            "rule_code": "WHL-003",
-            "rule_name": "Wheel Contains Python Code",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config_python = ValidatorConfig.model_validate(
+    {
+                "check_type": "python_code_present",
+                "rule_code": "WHL-003",
+                "rule_name": "Wheel Contains Python Code",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
         issues = validator.validate(real_wheel_file, package_info, config_python)
         assert len(issues) == 0  # Should have Python files
 
@@ -465,7 +481,7 @@ class TestCheckDispatch:
 
         with caplog.at_level(logging.WARNING):
             issues = validator.validate(
-                mock_wheel_file, {}, {"check_type": "no_such_check"}
+                mock_wheel_file, {}, ValidatorConfig.model_validate({"check_type": "no_such_check"})
             )
 
         assert issues == []
@@ -482,7 +498,7 @@ class TestCheckDispatch:
         )
 
         issues = validator.validate(
-            mock_wheel_file, {}, {"check_type": WheelStructureCheck.ZIP_INTEGRITY}
+            mock_wheel_file, {}, ValidatorConfig.model_validate({"check_type": WheelStructureCheck.ZIP_INTEGRITY})
         )
 
         assert isinstance(issues, list)

@@ -10,7 +10,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final
 
-from ..models.results import LinterReport
+from ...constants.mappings import CategoryTally, PepTally
+from ...constants.validation import (
+    MISSING_LICENSE,
+    MISSING_PACKAGE_INIT,
+    MISSING_README,
+    FileRule,
+)
+from ..models.report import LinterReport
 
 # How a violation announces its severity. Was a bare literal at every
 # comparison — thirteen of them in this module alone.
@@ -157,11 +164,11 @@ class ViolationBreakdown:
     total_errors: int = 0
     total_warnings: int = 0
 
-    def get_pep_summary(self) -> dict[str, int]:
+    def get_pep_summary(self) -> PepTally:
         """Get summary of violations by PEP number."""
         return {pep: len(violations) for pep, violations in self.by_pep.items()}
 
-    def get_category_summary(self) -> dict[str, int]:
+    def get_category_summary(self) -> CategoryTally:
         """Get summary of violations by category."""
         return {
             stats.display_name: stats.total_count
@@ -398,11 +405,23 @@ class ViolationAnalyzer:
             },
             # File Structure
             ViolationCategory.FILES_REQUIRED: {
-                "codes": ["FILE-001", "FILE-002", "FILE-006"],
-                "messages": ["missing readme", "missing license", "missing __init__"],
+                "codes": [
+                    str(FileRule.README),
+                    str(FileRule.LICENSE),
+                    str(FileRule.PACKAGE_INIT),
+                ],
+                "messages": [
+                    MISSING_README,
+                    MISSING_LICENSE,
+                    MISSING_PACKAGE_INIT,
+                ],
             },
             ViolationCategory.FILES_OPTIONAL: {
-                "codes": ["FILE-003", "FILE-004", "FILE-005"],
+                "codes": [
+                    str(FileRule.CHANGELOG),
+                    str(FileRule.MANIFEST),
+                    str(FileRule.PYPROJECT),
+                ],
                 "messages": [
                     "missing changelog",
                     "missing manifest",

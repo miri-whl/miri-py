@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..builders.lifecycle_builder import LifecycleBuilder
 from ..builders.manifest_builder import ManifestBuilder
 from ..builders.patterns_builder import PatternsBuilder
+from ..constants.mappings import DocumentsWritten
 from ..constants.metadata import (
     AGENT_METADATA_DIR,
     DIST_INFO_SUFFIX,
@@ -99,10 +100,12 @@ class MetadataGenerator(DocumentGeneration):
         self.project_path = Path(project_path)
         self.force = force
 
-        # Find package directory
-        self.package_dir = self._find_package_directory()
-        if not self.package_dir:
+        # Narrowed before the attribute is bound, so `package_dir` is a
+        # Path rather than `Path | None` for every later reader.
+        package_dir = self._find_package_directory()
+        if package_dir is None:
             raise ValueError("Could not find package directory")
+        self.package_dir = package_dir
 
         # Built after the guard, so it never has to carry the
         # unknown-directory sentinel: past this line the directory is
@@ -244,7 +247,7 @@ class MetadataGenerator(DocumentGeneration):
         from_tests: bool = False,
         include_api_graph: bool = False,
         include_complexity: bool = True,
-    ) -> dict[str, bool]:
+    ) -> DocumentsWritten:
         """Generate all metadata files.
 
         Executes the plan from :meth:`plan_metadata` and nothing else, so

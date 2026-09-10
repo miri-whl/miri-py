@@ -3,7 +3,7 @@ Unit tests for builder modules.
 """
 
 from miri_py.builders.manifest_builder import ManifestBuilder
-from miri_py.builders.migration_builder import MigrationBuilder
+from miri_py.builders.migration_builder import ChangeSets, MigrationBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
 
 
@@ -117,7 +117,7 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_basic(self):
         """Test basic migration guide building."""
-        changes = {"breaking_changes": [], "new_features": [], "deprecations": []}
+        changes = ChangeSets.model_validate({"breaking_changes": [], "new_features": [], "deprecations": []})
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="2.0.0", changes=changes
@@ -130,17 +130,19 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_with_changes(self):
         """Test migration guide with breaking changes."""
-        changes = {
-            "breaking_changes": [
-                {
-                    "type": "removed_function",
-                    "name": "old_function",
-                    "description": "Function was removed",
-                }
-            ],
-            "new_features": [],
-            "deprecations": [],
-        }
+        changes = ChangeSets.model_validate(
+    {
+                "breaking_changes": [
+                    {
+                        "type": "removed_function",
+                        "name": "old_function",
+                        "description": "Function was removed",
+                    }
+                ],
+                "new_features": [],
+                "deprecations": [],
+            }
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="2.0.0", changes=changes

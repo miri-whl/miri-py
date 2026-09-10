@@ -122,9 +122,12 @@ class ProfileLoader:
         if not profile:
             raise ValueError(f"Profile not found: {profile_name}")
 
-        if package_type not in profile.applies_to:
+        # `package_type not in profile.applies_to` was the profile's own
+        # rule, decided at the call site.
+        if not profile.applies_to_package_type(package_type):
             raise ValueError(
-                f"Profile '{profile_name}' does not apply to package type '{package_type}'"
+                f"Profile '{profile_name}' does not apply to package type "
+                f"'{package_type}'"
             )
 
         return self.filter_rules_by_criteria(

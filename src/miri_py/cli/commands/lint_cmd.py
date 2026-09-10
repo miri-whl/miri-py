@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,8 +11,10 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ...constants.validation import LintProfile
 from ...linter.main import MIRILinter
-from ...linter.models.results import LinterReport
+from ...linter.models.report import LinterReport
+from ...linter.models.results import ValidationResult
 from ...linter.wheel_path import names_a_wheel
 from ..main import MIRIContext
 from ..output import (
@@ -23,6 +26,7 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
+from .finding_source import _get_reference, _get_source, tool_family
 
 
 class FailLevel(StrEnum):
@@ -92,6 +96,10 @@ class LintPayload(BaseModel):
         )
 
 
+# Longer paths are shortened for the panel header.
+MAX_DISPLAY_PATH: Final[int] = 60
+
+
 def _is_valid_package_path(package_path: Path) -> bool:
     """Check if the path is a valid package for linting.
 
@@ -119,8 +127,8 @@ def _is_valid_package_path(package_path: Path) -> bool:
 @click.option(
     "--profile",
     "-p",
-    type=click.Choice(["basic", "standard", "strict", "miri-full"]),
-    default="standard",
+    type=click.Choice([profile.value for profile in LintProfile]),
+    default=LintProfile.STANDARD.value,
     help="Validation profile to use",
 )
 @click.option(
@@ -236,7 +244,7 @@ def lint(
     display_path = str(abs_path)
 
     # Truncate very long paths for display
-    if len(display_path) > 60:
+    if len(display_path) > MAX_DISPLAY_PATH:
         display_path = "..." + display_path[-57:]
 
     # Rich prose is limited to rich format: in machine formats stdout must
@@ -265,15 +273,15 @@ def lint(
         task = progress.add_task("Running validation...", total=None)
 
         try:
-            # Configure linter options
-            linter_options = {
-                "profile": profile,
-                "include_external_tools": external_tools,
-                "fail_on_severity": fail_on,
-            }
-
-            # Run validation
-            result = linter.lint_package(package_path, **linter_options)
+            # Passed as `**linter_options` from a dict literal, which
+            # joins to `dict[str, object]` and made every one of
+            # `lint_package`'s typed parameters an argument error.
+            result = linter.lint_package(
+                package_path,
+                profile=profile,
+                include_external_tools=external_tools,
+                fail_on_severity=fail_on,
+            )
 
             progress.update(task, description="✅ Validation complete")
 
@@ -352,7 +360,7 @@ def display_rich_results(
 
     # Helper function to extract issues with metadata
     def extract_issues(
-        layer_result: object, layer_name: str
+        layer_result: ValidationResult, layer_name: str
     ) -> tuple[list[dict], list[dict]]:
         """Collect a layer's errors and warnings as display rows.
 
@@ -487,6 +495,10 @@ def display_rich_results(
 def _get_tool_type(message: str, layer_name: str) -> str:
     """Determine tool type from message and layer.
 
+    The seven-branch chain this replaces held a third copy of the tool
+    vocabulary; `finding_source.tool_family` decides from the one table
+    that `_get_source` and `_get_reference` already share.
+
     Args:
         message: The finding message text.
         layer_name: The validation layer that produced the finding.
@@ -494,121 +506,7 @@ def _get_tool_type(message: str, layer_name: str) -> str:
     Returns:
         The display label for the originating tool family.
     """
-    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
-        return "MIRI"
-    elif "[PEP" in message:
-        return "Standard"
-    elif any(
-        tool in message.lower()
-        for tool in [
-            "bandit",
-            "safety",
-            "mypy",
-            "flake8",
-            "black",
-            "isort",
-            "twine",
-            "check-wheel",
-            "pyroma",
-        ]
-    ):
-        return "Third-party"
-    elif layer_name == "Standard WHL":
-        return "Standard"
-    elif layer_name == "MIRI Compliance":
-        return "MIRI"
-    else:
-        return "Third-party"
-
-
-def _get_source(message: str, layer_name: str) -> str:
-    """Extract source tool/rule from message.
-
-    Args:
-        message: The finding message text.
-        layer_name: The validation layer that produced the finding.
-
-    Returns:
-        The rule id or tool name the finding originates from.
-    """
-    if "[MIRI-" in message:
-        # Extract MIRI rule ID
-        import re
-
-        match = re.search(r"\[MIRI-[A-Z]+-\d+\]", message)
-        if match:
-            return match.group(0).replace("[", "").replace("]", "")
-    elif "[FILE-" in message or "[STRUCT-" in message:
-        # Extract MIRI rule ID
-        import re
-
-        match = re.search(r"\[([A-Z]+-\d+)\]", message)
-        if match:
-            return f"MIRI {match.group(1)}"
-    elif "[PEP" in message:
-        # Extract PEP reference
-        import re
-
-        match = re.search(r"\[PEP(\d+)", message)
-        if match:
-            return f"PEP {match.group(1)}"
-    elif "bandit" in message.lower():
-        return "bandit"
-    elif "safety" in message.lower():
-        return "safety"
-    elif "mypy" in message.lower():
-        return "mypy"
-    elif "check-wheel" in message.lower():
-        return "check-wheel-contents"
-    elif "twine" in message.lower():
-        return "twine check"
-    elif "pyroma" in message.lower():
-        return "pyroma"
-    elif layer_name == "Standard WHL":
-        return "WHL Standard"
-    elif layer_name == "Changelog":
-        return "MIRI Changelog"
-    else:
-        return layer_name
-
-
-def _get_reference(message: str, layer_name: str) -> str:
-    """Get reference URL for the issue.
-
-    Args:
-        message: The finding message text.
-        layer_name: The validation layer that produced the finding.
-
-    Returns:
-        A documentation URL for the finding's rule or tool.
-    """
-    if "[MIRI-" in message or "[FILE-" in message or "[STRUCT-" in message:
-        return "miri-standard.org/rules"
-    elif "[PEP" in message:
-        import re
-
-        match = re.search(r"\[PEP(\d+)", message)
-        if match:
-            return f"peps.python.org/pep-{match.group(1).zfill(4)}"
-        return "peps.python.org"
-    elif "bandit" in message.lower():
-        return "bandit.readthedocs.io"
-    elif "safety" in message.lower():
-        return "pyup.io/safety"
-    elif "mypy" in message.lower():
-        return "mypy.readthedocs.io"
-    elif "check-wheel" in message.lower():
-        return "peps.python.org/pep-0427"
-    elif "twine" in message.lower():
-        return "twine.readthedocs.io"
-    elif "pyroma" in message.lower():
-        return "github.com/regebro/pyroma"
-    elif layer_name == "Standard WHL":
-        return "peps.python.org/pep-0427"
-    elif layer_name == "Changelog":
-        return "miri-standard.org/changelog"
-    else:
-        return "miri-standard.org"
+    return tool_family(message, layer_name)
 
 
 def _get_suggestion_priority(suggestion: str) -> str:

@@ -158,6 +158,6 @@ class TestProvidedWheel:
         )
         summary = provided.summary()
 
-        assert summary["wheel_path"] == provided.wheel_path
-        assert summary["package_name"] == provided.package_name
-        assert summary["source"] == provided.source
+        assert summary.wheel_path == provided.wheel_path
+        assert summary.package_name == provided.package_name
+        assert summary.source == provided.source

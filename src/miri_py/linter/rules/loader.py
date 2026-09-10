@@ -7,10 +7,40 @@ including JSON files, directories, and built-in rule sets.
 import json
 import logging
 from pathlib import Path
+from typing import Final
 
+from .location import builtin_definitions_dir
 from .models import Rule, RuleSet
 from .registry import RuleRegistry
 from .schema_validator import RuleSchemaValidator
+
+# Rule definitions are JSON.
+RULE_FILE_PATTERN: Final[str] = "*.json"
+
+# A custom rule file holding a whole set names itself so.
+RULE_SET_FILENAME_PREFIX: Final[str] = "ruleset_"
+
+# Where custom rules are looked for, in order.
+MIRI_CONFIG_DIR: Final[str] = ".miri"
+RULES_DIR_NAME: Final[str] = "rules"
+SYSTEM_RULES_DIR: Final[Path] = Path("/etc/miri/rules")
+
+
+def _custom_rule_locations() -> tuple[Path, ...]:
+    """Where custom rules are looked for, in order.
+
+    A function rather than a constant because two of the three are
+    resolved against the current directory and the user's home, and a
+    module-level constant would fix them at import time.
+
+    Returns:
+        The directories to search.
+    """
+    return (
+        Path.cwd() / MIRI_CONFIG_DIR / RULES_DIR_NAME,
+        Path.home() / MIRI_CONFIG_DIR / RULES_DIR_NAME,
+        SYSTEM_RULES_DIR,
+    )
 
 
 class RuleLoader:
@@ -166,8 +196,7 @@ class RuleLoader:
         Loads rules from the built-in rules directory included
         with the MIRI linter package, organized by PEP and category.
         """
-        # Get the built-in rules directory
-        rules_dir = Path(__file__).parent / "definitions"
+        rules_dir = builtin_definitions_dir()
 
         if not rules_dir.exists():
             self.logger.warning("Built-in rules directory not found")
@@ -221,49 +250,45 @@ class RuleLoader:
         """Load custom rules from user-specified location.
 
         Args:
-            rules_path: Path to custom rules directory or file
-                       If None, looks for rules in standard locations
+            rules_path: Path to custom rules directory or file. When
+                None, the standard locations are searched in order.
         """
-        if rules_path is None:
-            # Look for rules in standard locations
-            possible_paths = [
-                Path.cwd() / ".miri" / "rules",
-                Path.home() / ".miri" / "rules",
-                Path("/etc/miri/rules"),
-            ]
+        target = rules_path or _first_existing(_custom_rule_locations())
+        if target is None:
+            self.logger.debug("No custom rules directory found")
+            return
 
-            for path in possible_paths:
-                if path.exists():
-                    rules_path = path
-                    break
+        if target.is_file():
+            self._load_custom_file(target)
+            return
 
-            if rules_path is None:
-                self.logger.debug("No custom rules directory found")
-                return
+        if not target.is_dir():
+            self.logger.warning(f"Custom rules path not found: {target}")
+            return
 
-        if rules_path.is_file():
-            # Single rule or rule set file
+        for rule in self.load_rules_from_directory(target):
             try:
-                if rules_path.name.startswith("ruleset_"):
-                    rule_set = self.load_rule_set_from_file(rules_path)
-                    self.registry.register_rule_set(rule_set)
-                else:
-                    rule = self.load_rule_from_file(rules_path)
-                    self.registry.register_rule(rule)
-            except Exception as e:
-                self.logger.error(f"Failed to load custom rules from {rules_path}: {e}")
+                self.registry.register_rule(rule)
+            except Exception as error:
+                # A rule may be rejected for any reason the registry
+                # decides; one bad rule must not stop the rest.
+                self.logger.error(f"Failed to register rule {rule.code}: {error}")
 
-        elif rules_path.is_dir():
-            # Directory of rules
-            rules = self.load_rules_from_directory(rules_path)
-            for rule in rules:
-                try:
-                    self.registry.register_rule(rule)
-                except Exception as e:
-                    self.logger.error(f"Failed to register rule {rule.code}: {e}")
+    def _load_custom_file(self, path: Path) -> None:
+        """Load one custom rule file, which may hold a rule or a set.
 
-        else:
-            self.logger.warning(f"Custom rules path not found: {rules_path}")
+        Args:
+            path: The file to load.
+        """
+        try:
+            if path.name.startswith(RULE_SET_FILENAME_PREFIX):
+                self.registry.register_rule_set(self.load_rule_set_from_file(path))
+            else:
+                self.registry.register_rule(self.load_rule_from_file(path))
+        except Exception as error:
+            # A user-supplied file may fail in any way; report it and
+            # carry on with the rules that did load.
+            self.logger.error(f"Failed to load custom rules from {path}: {error}")
 
     def load_all_rules(self, custom_rules_path: Path | None = None) -> None:
         """Load all rules from built-in and custom sources.
@@ -298,11 +323,12 @@ class RuleLoader:
         if rule_codes is None:
             rules = list(self.registry)
         else:
-            rules = [
-                self.registry.get_rule(code)
-                for code in rule_codes
-                if self.registry.get_rule(code) is not None
-            ]
+            # Looked the rule up twice per code — once to test it, once
+            # to keep it — and the comprehension still typed as
+            # `list[Rule | None]` because the two calls are unrelated to
+            # a type checker.
+            found = (self.registry.get_rule(code) for code in rule_codes)
+            rules = [rule for rule in found if rule is not None]
 
         rule_data = [rule.dict() for rule in rules]
 
@@ -320,24 +346,46 @@ class RuleLoader:
         Returns:
             List of validation errors
         """
-        errors = []
-
         if not rules_path.exists():
             return [f"Path does not exist: {rules_path}"]
 
-        if rules_path.is_file():
-            try:
-                self.load_rule_from_file(rules_path)
-            except Exception as e:
-                errors.append(f"Invalid rule file {rules_path}: {e}")
+        candidates = (
+            [rules_path]
+            if rules_path.is_file()
+            else sorted(rules_path.rglob(RULE_FILE_PATTERN))
+        )
 
-        elif rules_path.is_dir():
-            rule_files = rules_path.rglob("*.json")
+        return [
+            error
+            for candidate in candidates
+            if (error := self._rejection_of(candidate)) is not None
+        ]
 
-            for rule_file in rule_files:
-                try:
-                    self.load_rule_from_file(rule_file)
-                except Exception as e:
-                    errors.append(f"Invalid rule file {rule_file}: {e}")
+    def _rejection_of(self, rule_file: Path) -> str | None:
+        """Why a rule file will not load, if it will not.
 
-        return errors
+        Args:
+            rule_file: The file to try.
+
+        Returns:
+            The reason, or None when the file loads.
+        """
+        try:
+            self.load_rule_from_file(rule_file)
+        except Exception as error:
+            # Deliberately broad: this reports on files rather than
+            # acting on them, and any failure to load is a finding.
+            return f"Invalid rule file {rule_file}: {error}"
+        return None
+
+
+def _first_existing(candidates: tuple[Path, ...]) -> Path | None:
+    """The first of several paths that exists.
+
+    Args:
+        candidates: Where to look, in order.
+
+    Returns:
+        The first that exists, or None.
+    """
+    return next((path for path in candidates if path.exists()), None)

@@ -25,11 +25,11 @@ DECORATOR_NAME: Final[str] = "deprecated"
 DECORATOR_MODULES: Final[frozenset] = frozenset({"warnings", "typing_extensions"})
 
 # "Use X instead", "use X()", "replaced by X", "prefer X".
-_REPLACEMENT_PATTERN: Final[re.Pattern] = re.compile(
+_REPLACEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"(?:use|replaced by|prefer)\s+`?([A-Za-z_][\w.]*)`?", re.IGNORECASE
 )
 # "removed in 3.0", "removal in v2.5", "will be removed in 3.0.0".
-_REMOVAL_PATTERN: Final[re.Pattern] = re.compile(
+_REMOVAL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"remov(?:ed|al)\s+in\s+v?([\w.]+)", re.IGNORECASE
 )
 
@@ -161,32 +161,17 @@ class DeprecationScanner:
         def visit(node: ast.AST, prefix: str) -> None:
             """Walk definitions, carrying the enclosing qualified prefix."""
             for child in ast.iter_child_nodes(node):
-                if isinstance(
+                if not isinstance(
                     child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
                 ):
-                    qualified = f"{prefix}.{child.name}" if prefix else child.name
-                    for decorator in child.decorator_list:
-                        found = _is_deprecated_decorator(decorator)
-                        if found is None:
-                            continue
-                        message = _decorator_message(found)
-                        replacement = _REPLACEMENT_PATTERN.search(message)
-                        removal = _REMOVAL_PATTERN.search(message)
-                        markers.append(
-                            DeprecationMarker(
-                                qualified_name=qualified,
-                                message=message,
-                                replacement=(
-                                    replacement.group(1) if replacement else None
-                                ),
-                                removal_version=(removal.group(1) if removal else None),
-                                file=file_label,
-                                line=child.lineno,
-                            )
-                        )
-                        break
-                    if isinstance(child, ast.ClassDef):
-                        visit(child, f"{prefix}.{child.name}" if prefix else child.name)
+                    continue
+
+                qualified = f"{prefix}.{child.name}" if prefix else child.name
+                marker = _marker_for(child, qualified, file_label)
+                if marker is not None:
+                    markers.append(marker)
+                if isinstance(child, ast.ClassDef):
+                    visit(child, qualified)
 
         visit(tree, module_name)
         return markers
@@ -226,3 +211,40 @@ def deprecations_for_migration_guide(package_dir: Path) -> list[dict]:
         marker.to_migration_entry(index)
         for index, marker in enumerate(scanner.scan_package(package_dir))
     ]
+
+
+def _marker_for(
+    node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+    qualified: str,
+    file_label: str,
+) -> DeprecationMarker | None:
+    """The deprecation one definition declares, if it declares one.
+
+    Args:
+        node: The definition.
+        qualified: Its dotted name within the module.
+        file_label: The module path, for the marker.
+
+    Returns:
+        Its marker, or None when no decorator deprecates it. The first
+        deprecating decorator wins, which is what the `break` said.
+    """
+    for decorator in node.decorator_list:
+        found = _is_deprecated_decorator(decorator)
+        if found is None:
+            continue
+
+        message = _decorator_message(found)
+        replacement = _REPLACEMENT_PATTERN.search(message)
+        removal = _REMOVAL_PATTERN.search(message)
+
+        return DeprecationMarker(
+            qualified_name=qualified,
+            message=message,
+            replacement=replacement.group(1) if replacement else None,
+            removal_version=removal.group(1) if removal else None,
+            file=file_label,
+            line=node.lineno,
+        )
+
+    return None

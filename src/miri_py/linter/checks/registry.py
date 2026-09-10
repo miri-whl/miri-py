@@ -12,6 +12,7 @@ import hashlib
 import json
 from collections.abc import Iterator
 from importlib import resources
+from importlib.resources.abc import Traversable
 
 import yaml
 
@@ -29,7 +30,7 @@ class CheckRegistryError(Exception):
     """The vendored check mirror is missing, invalid, or violates invariants."""
 
 
-def _mirror_content_hash(data_dir) -> str:
+def _mirror_content_hash(data_dir: Traversable) -> str:
     """Recompute the provenance content hash over the vendored mirror.
 
     Mirrors scripts/sync_checks.py exactly: sha256 over the check schema

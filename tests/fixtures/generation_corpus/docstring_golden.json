@@ -1,0 +1,186 @@
+{
+  "0": {
+    "code_blocks": [],
+    "description": "",
+    "doctests": [],
+    "examples": [],
+    "format": "none",
+    "notes": "",
+    "parameters": [],
+    "raises": [],
+    "raw_docstring": "",
+    "references": [],
+    "returns": null,
+    "see_also": [],
+    "summary": "",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  },
+  "1": {
+    "code_blocks": [],
+    "description": "",
+    "doctests": [],
+    "examples": [],
+    "format": "google",
+    "notes": "",
+    "parameters": [],
+    "raises": [],
+    "raw_docstring": "One line only.",
+    "references": [],
+    "returns": null,
+    "see_also": [],
+    "summary": "One line only.",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  },
+  "2": {
+    "code_blocks": [],
+    "description": "A longer description that runs\nover two lines.",
+    "doctests": [
+      {
+        "code": "    >>> f(1)\n    'one'",
+        "executable": true,
+        "language": "python",
+        "line_number": 0,
+        "title": "Code Block",
+        "type": "doctest"
+      }
+    ],
+    "examples": [
+      {
+        "code": ">>> f(1)\n    'one'",
+        "executable": true,
+        "language": "python",
+        "line_number": 0,
+        "title": "Example 1",
+        "type": "example"
+      }
+    ],
+    "format": "google",
+    "notes": "",
+    "parameters": [
+      {
+        "default": null,
+        "description": "The first one.",
+        "name": "alpha",
+        "optional": false,
+        "type": "int"
+      },
+      {
+        "default": null,
+        "description": "The second, unannotated.",
+        "name": "beta",
+        "optional": false,
+        "type": null
+      }
+    ],
+    "raises": [
+      {
+        "description": "When alpha is negative.",
+        "exception": "ValueError"
+      },
+      {
+        "description": "",
+        "exception": "OSError"
+      }
+    ],
+    "raw_docstring": "Summarise.\n\n    A longer description that runs\n    over two lines.\n\n    Args:\n        alpha (int): The first one.\n        beta: The second, unannotated.\n\n    Returns:\n        str: What comes back.\n\n    Raises:\n        ValueError: When alpha is negative.\n        OSError:\n\n    Example:\n        >>> f(1)\n        'one'\n    ",
+    "references": [],
+    "returns": {
+      "description": "What comes back.",
+      "name": null,
+      "type": "str"
+    },
+    "see_also": [],
+    "summary": "Summarise.",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  },
+  "3": {
+    "code_blocks": [],
+    "description": "Parameters\n----------\nalpha : int\n    The first one.\n\nReturns\n-------\nstr\n    What comes back.",
+    "doctests": [],
+    "examples": [],
+    "format": "numpy",
+    "notes": "",
+    "parameters": [],
+    "raises": [],
+    "raw_docstring": "NumPy style.\n\n    Parameters\n    ----------\n    alpha : int\n        The first one.\n\n    Returns\n    -------\n    str\n        What comes back.\n    ",
+    "references": [],
+    "returns": null,
+    "see_also": [],
+    "summary": "NumPy style.",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  },
+  "4": {
+    "code_blocks": [],
+    "description": "",
+    "doctests": [],
+    "examples": [],
+    "format": "sphinx",
+    "notes": "",
+    "parameters": [],
+    "raises": [
+      {
+        "description": "When alpha is negative.",
+        "exception": "ValueError"
+      }
+    ],
+    "raw_docstring": "Sphinx style.\n\n    :param alpha: The first one.\n    :type alpha: int\n    :returns: What comes back.\n    :rtype: str\n    :raises ValueError: When alpha is negative.\n    ",
+    "references": [],
+    "returns": {
+      "description": "What comes back.",
+      "name": null,
+      "type": "str"
+    },
+    "see_also": [],
+    "summary": "Sphinx style.",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  },
+  "5": {
+    "code_blocks": [
+      {
+        "code": "result = f(1)",
+        "executable": true,
+        "language": "python",
+        "line_number": 0,
+        "title": "Code Block",
+        "type": "code_block"
+      }
+    ],
+    "description": "```python\nresult = f(1)\n```",
+    "doctests": [],
+    "examples": [],
+    "format": "google",
+    "notes": "",
+    "parameters": [],
+    "raises": [],
+    "raw_docstring": "Has a fenced block.\n\n    ```python\n    result = f(1)\n    ```\n    ",
+    "references": [],
+    "returns": null,
+    "see_also": [],
+    "summary": "Has a fenced block.",
+    "validation": {
+      "errors": [],
+      "valid": true
+    },
+    "yields": null
+  }
+}

@@ -25,7 +25,7 @@ waiting for a caller that sets only one.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +33,14 @@ from .constants.validation import WheelDiscoveryMode
 
 if TYPE_CHECKING:
     from .models.results import PackageInfo
+    from .wheel_discovery import WheelDiscoveryResult
+
+
+# The two records that reach a discovery policy: what the engine
+# found, and the stand-in built when the caller supplied the wheel.
+# Both answer `wheel_path`, which is all the policy asks — it was
+# reaching for it with `getattr` because the parameter said `object`.
+DiscoveredWheel: TypeAlias = "WheelDiscoveryResult | ProvidedWheel"
 
 
 class WheelDiscoveryPolicy(BaseModel):
@@ -77,7 +85,7 @@ class WheelDiscoveryPolicy(BaseModel):
         """
         return self.download_requested or self.mode.allows_download
 
-    def is_unsatisfied_by(self, result: object | None) -> bool:
+    def is_unsatisfied_by(self, result: DiscoveredWheel | None) -> bool:
         """Whether the outcome fails what this policy demanded.
 
         Only REQUIRED can be unsatisfied — every other mode treats a
@@ -96,7 +104,7 @@ class WheelDiscoveryPolicy(BaseModel):
         return result is None or not getattr(result, "wheel_path", None)
 
     @staticmethod
-    def failure_reason(result: object | None) -> str:
+    def failure_reason(result: DiscoveredWheel | None) -> str:
         """Why discovery did not produce a wheel.
 
         Args:
@@ -109,6 +117,47 @@ class WheelDiscoveryPolicy(BaseModel):
         if result is None:
             return "Wheel discovery failed"
         return str(getattr(result, "error", None) or "Wheel discovery failed")
+
+
+class WheelDiscoverySummary(BaseModel):
+    """What the standard result records about how a wheel was found.
+
+    Five fields, built by hand into a dict and carried as
+    `dict[str, Any] | None` on the result — so the producer and the
+    consumer agreed on the keys only by convention.
+
+    Attributes:
+        wheel_path: Where the wheel is.
+        source: How it was obtained.
+        package_name: The distribution it holds.
+        package_version: That distribution's version.
+        dist_info_missing: Whether its `.dist-info` was absent.
+        dist_info_path: Where that directory is, when present. The
+            console renders a "Dist-Info" line from this and the
+            summary did not carry it, so the line could never
+            display — the field exists on `ProvidedWheel` and was
+            dropped on the way into the summary.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    wheel_path: str = Field(default="")
+    source: str = Field(default="")
+    package_name: str = Field(default="")
+    package_version: str = Field(default="")
+    dist_info_missing: bool = Field(default=False)
+    dist_info_path: str = Field(default="")
+
+    def has_red_flag(self) -> bool:
+        """Whether this discovery found something that blocks agents.
+
+        `dist_info_missing` was tested at four call sites; a wheel
+        without a dist-info directory cannot be introspected at all.
+
+        Returns:
+            True when the wheel is missing its dist-info.
+        """
+        return self.dist_info_missing
 
 
 class ProvidedWheel(BaseModel):
@@ -163,7 +212,7 @@ class ProvidedWheel(BaseModel):
             package_version=package.version,
         )
 
-    def summary(self) -> dict[str, object]:
+    def summary(self) -> WheelDiscoverySummary:
         """The subset the standard result carries for reporting.
 
         Derived from the fields above rather than restated, which is what
@@ -172,10 +221,11 @@ class ProvidedWheel(BaseModel):
         Returns:
             The reporting summary.
         """
-        return {
-            "wheel_path": self.wheel_path,
-            "source": self.source,
-            "package_name": self.package_name,
-            "package_version": self.package_version,
-            "dist_info_missing": self.dist_info_missing,
-        }
+        return WheelDiscoverySummary(
+            wheel_path=self.wheel_path,
+            source=self.source,
+            package_name=self.package_name,
+            package_version=self.package_version,
+            dist_info_missing=self.dist_info_missing,
+            dist_info_path=str(self.dist_info_path or ""),
+        )

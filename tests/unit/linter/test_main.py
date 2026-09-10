@@ -11,19 +11,34 @@ import pytest
 
 from miri_py.core.models import AppConfig
 from miri_py.linter.main import MIRILinter
-from miri_py.linter.models.results import (
+from miri_py.linter.models.layers import (
     APICoverageResult,
     BestPracticesResult,
     CodeQualityMetrics,
-    LinterReport,
     MIRIComplianceResult,
     MIRIMetadataInfo,
-    PackageInfo,
     PerformanceMetrics,
     QualityAssessmentResult,
     SecurityAssessment,
     StandardWHLResult,
 )
+from miri_py.linter.models.report import LinterReport
+from miri_py.linter.models.results import PackageInfo
+
+
+def _real_definitions_dir() -> Path:
+    """The shipped definitions directory, as the resolver reports it.
+
+    Used where a test needs the directory to exist: patching
+    `Path.exists` no longer reaches the code, because resolution moved
+    behind one resolver rather than being spelled at each call site.
+
+    Returns:
+        The directory.
+    """
+    from miri_py.linter.rules.location import builtin_definitions_dir
+
+    return builtin_definitions_dir()
 
 
 class TestMIRILinter:
@@ -743,7 +758,8 @@ description = "Test extraction"
                 linter_no_config.rule_registry, "register_rule"
             ) as mock_register,
             patch(
-                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
+                return_value=_real_definitions_dir(),
             ),
         ):
             linter_no_config._load_built_in_rules()
@@ -756,7 +772,8 @@ description = "Test extraction"
         """Test built-in rules loading when directory doesn't exist."""
         with (
             patch(
-                "miri_py.linter.linting.rule_execution.Path.exists", return_value=False
+                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
+                return_value=Path("/does/not/exist"),
             ),
             patch(
                 "miri_py.linter.linting.rule_execution.logger.warning"
@@ -775,7 +792,8 @@ description = "Test extraction"
                 side_effect=Exception("Test error"),
             ),
             patch(
-                "miri_py.linter.linting.rule_execution.Path.exists", return_value=True
+                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
+                return_value=_real_definitions_dir(),
             ),
             patch(
                 "miri_py.linter.linting.rule_execution.logger.warning"

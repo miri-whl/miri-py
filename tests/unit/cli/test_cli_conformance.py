@@ -13,6 +13,7 @@ Checks are cited by id; `scripts/conformance_map.py` reports which of the
 import json
 import subprocess
 import sys
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -269,7 +270,9 @@ class TestUpdateAndChangelog:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None, json_body=None: network.FetchResult(0, ""),
+            lambda url, accept=None, json_body=None: network.FetchResult(
+                status=network.REQUEST_FAILED, body=""
+            ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -288,7 +291,8 @@ class TestUpdateAndChangelog:
         monkeypatch.setattr(
             network,
             "http_fetch",
-            lambda url, accept=None: calls.append(url) or network.FetchResult(0, ""),
+            lambda url, accept=None: calls.append(url)
+            or network.FetchResult(status=network.REQUEST_FAILED, body=""),
         )
         for argv in (["version"], ["changelog", "--json"], ["--describe"]):
             runner.invoke(miri, argv)
@@ -367,9 +371,12 @@ class TestSecurityUrgency:
 
         def _fetch(url, accept=None, json_body=None):
             if json_body is not None:  # the advisory query
-                return network.FetchResult(200, json.dumps({"vulns": vulns}))
+                return network.FetchResult(
+                    status=HTTPStatus.OK, body=json.dumps({"vulns": vulns})
+                )
             return network.FetchResult(
-                200, json.dumps({"info": {"version": manifest_version}})
+                status=HTTPStatus.OK,
+                body=json.dumps({"info": {"version": manifest_version}}),
             )
 
         monkeypatch.setattr(network, "http_fetch", _fetch)
@@ -410,8 +417,10 @@ class TestSecurityUrgency:
 
         def _fetch(url, accept=None, json_body=None):
             if json_body is not None:
-                return network.FetchResult(0, "")
-            return network.FetchResult(200, json.dumps({"info": {"version": "99.0.0"}}))
+                return network.FetchResult(status=network.REQUEST_FAILED, body="")
+            return network.FetchResult(
+                status=HTTPStatus.OK, body=json.dumps({"info": {"version": "99.0.0"}})
+            )
 
         monkeypatch.setattr(network, "http_fetch", _fetch)
         result = runner.invoke(miri, ["check-update", "--json"])

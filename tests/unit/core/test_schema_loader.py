@@ -229,12 +229,12 @@ class TestSchemaLoader:
         info = self.schema_loader.get_schema_info("test-schema.json")
 
         assert info is not None
-        assert info["title"] == "Test Schema"
-        assert info["description"] == "A test schema"
-        assert "name" in info["required_fields"]
-        assert "version" in info["required_fields"]
-        assert "name" in info["properties"]
-        assert "version" in info["properties"]
+        assert info.title == "Test Schema"
+        assert info.description == "A test schema"
+        assert "name" in info.required_fields
+        assert "version" in info.required_fields
+        assert "name" in info.properties
+        assert "version" in info.properties
 
     def test_list_schemas(self):
         """Test listing all available schemas."""
@@ -252,5 +252,11 @@ class TestSchemaLoader:
         schema_list = self.schema_loader.list_schemas()
 
         assert len(schema_list) == 2
-        assert any(s["title"] == "Schema 1" for s in schema_list)
-        assert any(s["title"] == "Schema 2" for s in schema_list)
+        assert any(s.title == "Schema 1" for s in schema_list)
+        assert any(s.title == "Schema 2" for s in schema_list)
+        # `filename` used to be bolted on by mutating the returned
+        # dict; it is a declared field now.
+        assert {s.filename for s in schema_list} == {
+            "schema1.json",
+            "schema2.json",
+        }

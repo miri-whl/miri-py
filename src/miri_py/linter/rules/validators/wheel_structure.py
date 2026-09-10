@@ -15,9 +15,14 @@ from __future__ import annotations
 import logging
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
+from ...models.results import PackageInfo
 from ..models import ValidationIssue
+from .config import (
+    CHECK_TYPE,
+    ValidatorConfig,
+)
 from .wheel.data_dir import DataDirectoryChecks
 from .wheel.dist_info import DistInfoFileChecks
 from .wheel.record import RecordContentChecks
@@ -77,10 +82,6 @@ class WheelStructureCheck(StrEnum):
 # today because the names happen to line up, but it turns a typo into a
 # runtime AttributeError instead of an import-time failure, and it hides
 # from every tool that looks for callers.
-logger = logging.getLogger(__name__)
-
-WHEEL_SUFFIX: Final[str] = ".whl"
-
 _CHECK_METHODS: Final[dict[WheelStructureCheck, str]] = {
     WheelStructureCheck.ZIP_INTEGRITY: "_check_zip_integrity",
     WheelStructureCheck.DIST_INFO_DIRECTORY: "_check_dist_info_directory",
@@ -128,19 +129,19 @@ class WheelStructureValidator(
 ):
     """Runs one named PEP 427 structural check against a wheel."""
 
-    def __init__(self, config: dict[str, Any] = None) -> None:
+    def __init__(self, config: ValidatorConfig | None = None) -> None:
         """Initialize the wheel structure validator.
 
         Args:
             config: Validator configuration
         """
-        self.config = config or {}
+        self.config = config or ValidatorConfig()
 
     def validate(
         self,
         package_path: Path,
-        package_info: dict[str, Any],
-        config: dict[str, Any] = None,
+        package_info: PackageInfo,
+        config: ValidatorConfig | None = None,
     ) -> list[ValidationIssue]:
         """Validate wheel file structure.
 
@@ -152,8 +153,16 @@ class WheelStructureValidator(
         Returns:
             List of validation issues
         """
-        rule_config = {**self.config, **(config or {})}
-        check_type = rule_config.get("check_type", "")
+        # Was `{**self.config, **(config or {})}`. Validators are
+        # cached by class in `RuleExecutor`, so `self.config` holds
+        # whichever rule first loaded this class — WHL-004 declares
+        # `max_size_mb` and its three siblings do not, and MIRI-004
+        # declares `require_for_major_version` where MIRI-001 and
+        # 002 do not. The executor already resolves the full config
+        # for the rule being run, so the merge could only ever add
+        # another rule's keys.
+        rule_config = config or self.config
+        check_type = rule_config.text(CHECK_TYPE, "")
 
         if package_path.suffix != WHEEL_SUFFIX:
             return []  # Only wheel files have a wheel structure

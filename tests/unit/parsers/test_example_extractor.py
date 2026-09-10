@@ -291,11 +291,10 @@ def function2():
         tree = ast.parse(code)
         complexity = self.extractor._analyze_code_complexity(tree)
 
-        assert isinstance(complexity, dict)
-        assert "class_count" in complexity
-        assert "function_count" in complexity
-        assert complexity["class_count"] >= 1
-        assert complexity["function_count"] >= 2
+        assert complexity.class_count >= 1
+        assert complexity.function_count >= 2
+        # One plus the branch points: the `if` and the `for`.
+        assert complexity.cyclomatic_complexity == 3
 
     def test_extract_from_file_with_complexity(self):
         """Test extracting from file with complexity analysis."""

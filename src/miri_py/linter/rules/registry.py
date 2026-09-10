@@ -7,6 +7,7 @@ including loading, filtering, and execution coordination.
 import logging
 from collections.abc import Iterator
 
+from ...constants.mappings import PepTally
 from .models import Rule, RuleCategory, RuleConfig, RuleSet, RuleSeverity
 
 
@@ -226,13 +227,13 @@ class RuleRegistry:
                 pep_refs.add(rule.pep_reference)
         return sorted(pep_refs)
 
-    def get_rule_count_by_pep(self) -> dict[str, int]:
+    def get_rule_count_by_pep(self) -> PepTally:
         """Get rule count by PEP reference.
 
         Returns:
             Dictionary mapping PEP references to rule counts
         """
-        pep_counts = {}
+        pep_counts: dict[str, int] = {}
         for rule in self._rules.values():
             if rule.pep_reference:
                 pep_counts[rule.pep_reference] = (

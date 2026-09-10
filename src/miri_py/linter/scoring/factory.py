@@ -5,6 +5,13 @@ Provides convenient access to industry-standard scoring configurations
 and allows for custom method registration.
 """
 
+from collections.abc import Callable
+from enum import StrEnum
+from typing import Final
+
+from pydantic import JsonValue
+
+from ...constants.mappings import Descriptions
 from .base import ScoringConfig, ScoringMethod
 from .methods import (
     ExponentialDecaySystem,
@@ -12,6 +19,62 @@ from .methods import (
     TieredPenaltySystem,
     WeightedLinearDeduction,
 )
+from .settings import FrequencyWeights, SeverityWeights
+
+# The shipped defaults, as models rather than string-keyed dicts.
+# `SeverityWeights` and `FrequencyWeights` already declare exactly these
+# fields — five and three — so each of these was the same shape written
+# out a second time, keyed by strings that had to match the model's
+# field names with nothing checking that they did.
+
+# One violation of each severity deducts this much.
+DEFAULT_LINEAR_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
+    low=0.5,  # Level 1 (LOW)
+    minor=1.5,  # Level 2
+    medium=4.0,  # Level 3 (MEDIUM)
+    high=10.0,  # Level 4
+    critical=25.0,  # Level 5 (CRITICAL)
+)
+
+# How sharply the exponential method decays.
+DEFAULT_SENSITIVITY_FACTOR: Final[float] = 0.05
+
+# What the first violation of each severity costs.
+DEFAULT_BASE_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
+    low=0.5, minor=1.0, medium=3.0, high=8.0, critical=15.0
+)
+
+# What each further violation of a severity multiplies by.
+DEFAULT_ESCALATION_FACTORS: Final[SeverityWeights] = SeverityWeights(
+    low=1.1, minor=1.2, medium=1.3, high=1.4, critical=1.5
+)
+
+# The most any one severity may deduct.
+DEFAULT_CAPS: Final[SeverityWeights] = SeverityWeights(
+    low=10.0, minor=15.0, medium=25.0, high=40.0, critical=60.0
+)
+
+# The risk at which the composite score is halved.
+DEFAULT_RISK_THRESHOLD: Final[float] = 100.0
+
+# How recurrence multiplies a violation's risk.
+DEFAULT_FREQUENCY_WEIGHTS: Final[FrequencyWeights] = FrequencyWeights(
+    one_time=1.0, recurring=1.5, systemic=2.0
+)
+
+
+class ScoringMethodName(StrEnum):
+    """The scoring methods this factory ships.
+
+    Each name was written three times — once in `_methods`, once in the
+    `_get_default_config` chain, and once inside the config builder it
+    dispatches to.
+    """
+
+    WEIGHTED_LINEAR = "weighted_linear"
+    EXPONENTIAL_DECAY = "exponential_decay"
+    TIERED_PENALTY = "tiered_penalty"
+    RISK_WEIGHTED = "risk_weighted"
 
 
 class ScoringFactory:
@@ -19,10 +82,10 @@ class ScoringFactory:
 
     # Registry of available scoring methods
     _methods: dict[str, type[ScoringMethod]] = {
-        "weighted_linear": WeightedLinearDeduction,
-        "exponential_decay": ExponentialDecaySystem,
-        "tiered_penalty": TieredPenaltySystem,
-        "risk_weighted": RiskWeightedComposite,
+        ScoringMethodName.WEIGHTED_LINEAR: WeightedLinearDeduction,
+        ScoringMethodName.EXPONENTIAL_DECAY: ExponentialDecaySystem,
+        ScoringMethodName.TIERED_PENALTY: TieredPenaltySystem,
+        ScoringMethodName.RISK_WEIGHTED: RiskWeightedComposite,
     }
 
     # Predefined configurations for common use cases
@@ -39,7 +102,7 @@ class ScoringFactory:
         cls._methods[name] = method_class
 
     @classmethod
-    def get_available_methods(cls) -> dict[str, str]:
+    def get_available_methods(cls) -> Descriptions:
         """Get list of available scoring methods.
 
         Returns:
@@ -56,7 +119,7 @@ class ScoringFactory:
                 )
                 temp_instance = method_class(temp_config)
                 info = temp_instance.get_method_info()
-                descriptions[name] = info.get("name", name)
+                descriptions[name] = info.name
             except Exception:
                 descriptions[name] = name.replace("_", " ").title()
 
@@ -64,7 +127,7 @@ class ScoringFactory:
 
     @classmethod
     def create_method(
-        cls, method_name: str, config: ScoringConfig | None = None, **kwargs
+        cls, method_name: str, config: ScoringConfig | None = None, **kwargs: JsonValue
     ) -> ScoringMethod:
         """Create a scoring method instance.
 
@@ -114,7 +177,9 @@ class ScoringFactory:
         return cls.create_method(config.method_name, config)
 
     @classmethod
-    def _get_default_config(cls, method_name: str, **kwargs) -> ScoringConfig:
+    def _get_default_config(
+        cls, method_name: str, **kwargs: JsonValue
+    ) -> ScoringConfig:
         """Get default configuration for a method.
 
         Args:
@@ -124,101 +189,76 @@ class ScoringFactory:
         Returns:
             Default configuration for the method
         """
-        if method_name == "weighted_linear":
-            return cls._get_weighted_linear_config(**kwargs)
-        elif method_name == "exponential_decay":
-            return cls._get_exponential_decay_config(**kwargs)
-        elif method_name == "tiered_penalty":
-            return cls._get_tiered_penalty_config(**kwargs)
-        elif method_name == "risk_weighted":
-            return cls._get_risk_weighted_config(**kwargs)
-        else:
-            # Generic config for custom methods
+        builders: dict[str, Callable[..., ScoringConfig]] = {
+            ScoringMethodName.WEIGHTED_LINEAR: cls._get_weighted_linear_config,
+            ScoringMethodName.EXPONENTIAL_DECAY: cls._get_exponential_decay_config,
+            ScoringMethodName.TIERED_PENALTY: cls._get_tiered_penalty_config,
+            ScoringMethodName.RISK_WEIGHTED: cls._get_risk_weighted_config,
+        }
+
+        builder = builders.get(method_name)
+        if builder is None:
+            # A method this factory does not ship gets a config carrying
+            # whatever it was handed.
             return ScoringConfig(
                 method_name=method_name,
                 description=f"Custom {method_name} scoring method",
                 parameters=kwargs,
             )
 
+        return builder(**kwargs)
+
     @classmethod
-    def _get_weighted_linear_config(cls, **kwargs) -> ScoringConfig:
+    def _get_weighted_linear_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default weighted linear deduction configuration."""
-        default_weights = {
-            "low": 0.5,  # Level 1 (LOW): 0.5 points
-            "minor": 1.5,  # Level 2: 1.5 points
-            "medium": 4.0,  # Level 3 (MEDIUM): 4 points
-            "high": 10.0,  # Level 4: 10 points
-            "critical": 25.0,  # Level 5 (CRITICAL): 25 points
-        }
-
-        weights = kwargs.get("weights", default_weights)
-
         return ScoringConfig(
-            method_name="weighted_linear",
+            method_name=ScoringMethodName.WEIGHTED_LINEAR,
             description="Weighted Linear Deduction (Industry Standard)",
-            parameters={"weights": weights},
+            parameters={
+                "weights": kwargs.get("weights", DEFAULT_LINEAR_WEIGHTS.model_dump())
+            },
         )
 
     @classmethod
-    def _get_exponential_decay_config(cls, **kwargs) -> ScoringConfig:
+    def _get_exponential_decay_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default exponential decay configuration."""
-        sensitivity_factor = kwargs.get("sensitivity_factor", 0.05)
+        sensitivity_factor = kwargs.get(
+            "sensitivity_factor", DEFAULT_SENSITIVITY_FACTOR
+        )
 
         return ScoringConfig(
-            method_name="exponential_decay",
+            method_name=ScoringMethodName.EXPONENTIAL_DECAY,
             description="Exponential Decay System",
             parameters={"sensitivity_factor": sensitivity_factor},
         )
 
     @classmethod
-    def _get_tiered_penalty_config(cls, **kwargs) -> ScoringConfig:
+    def _get_tiered_penalty_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default tiered penalty configuration."""
-        default_base_weights = {
-            "low": 0.5,
-            "minor": 1.0,
-            "medium": 3.0,
-            "high": 8.0,
-            "critical": 15.0,
-        }
-
-        default_escalation_factors = {
-            "low": 1.1,
-            "minor": 1.2,
-            "medium": 1.3,
-            "high": 1.4,
-            "critical": 1.5,
-        }
-
-        default_caps = {
-            "low": 10.0,
-            "minor": 15.0,
-            "medium": 25.0,
-            "high": 40.0,
-            "critical": 60.0,
-        }
-
         return ScoringConfig(
-            method_name="tiered_penalty",
+            method_name=ScoringMethodName.TIERED_PENALTY,
             description="Tiered Penalty System with Caps",
             parameters={
-                "base_weights": kwargs.get("base_weights", default_base_weights),
-                "escalation_factors": kwargs.get(
-                    "escalation_factors", default_escalation_factors
+                "base_weights": kwargs.get(
+                    "base_weights", DEFAULT_BASE_WEIGHTS.model_dump()
                 ),
-                "caps": kwargs.get("caps", default_caps),
+                "escalation_factors": kwargs.get(
+                    "escalation_factors", DEFAULT_ESCALATION_FACTORS.model_dump()
+                ),
+                "caps": kwargs.get("caps", DEFAULT_CAPS.model_dump()),
             },
         )
 
     @classmethod
-    def _get_risk_weighted_config(cls, **kwargs) -> ScoringConfig:
+    def _get_risk_weighted_config(cls, **kwargs: JsonValue) -> ScoringConfig:
         """Get default risk-weighted composite configuration."""
-        default_frequency_weights = {"one_time": 1.0, "recurring": 1.5, "systemic": 2.0}
-
-        risk_threshold = kwargs.get("risk_threshold", 100.0)
-        frequency_weights = kwargs.get("frequency_weights", default_frequency_weights)
+        risk_threshold = kwargs.get("risk_threshold", DEFAULT_RISK_THRESHOLD)
+        frequency_weights = kwargs.get(
+            "frequency_weights", DEFAULT_FREQUENCY_WEIGHTS.model_dump()
+        )
 
         return ScoringConfig(
-            method_name="risk_weighted",
+            method_name=ScoringMethodName.RISK_WEIGHTED,
             description="Risk-Weighted Composite Score",
             parameters={
                 "risk_threshold": risk_threshold,

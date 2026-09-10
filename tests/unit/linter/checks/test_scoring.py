@@ -14,7 +14,12 @@ from miri_py.linter.checks import (
     score,
     section_scores,
 )
-from miri_py.linter.checks.scoring import section_tier
+from miri_py.linter.checks.models import Severity
+from miri_py.linter.checks.scoring import (
+    ExponentialDecayParameters,
+    TieredPenaltyParameters,
+    section_tier,
+)
 
 
 @pytest.fixture(scope="module")
@@ -259,14 +264,22 @@ class TestAnnexMethods:
         )
         assert result.score == 40.66  # 100·e^(−0.05·(9·2))
         assert result.method == "exponential_decay"
-        assert result.parameters == {"sensitivity_factor": 0.05}
+        # The parameters are a typed model now; the published JSON is
+        # still the dict this used to compare against.
+        assert isinstance(result.parameters, ExponentialDecayParameters)
+        assert result.parameters.sensitivity_factor == 0.05
+        assert result.model_dump(mode="json")["parameters"] == {
+            "sensitivity_factor": 0.05
+        }
 
     def test_tiered_penalty_caps(self, registry: CheckRegistry):
         """Escalating penalties respect the per-severity cap."""
         result = health_score(self.build_violations(registry), method="tiered_penalty")
         # 2 MEDIUM at balanced weight 2.0: 2.0 + 2.4 = 4.4 < cap 25
         assert result.score == 95.6
-        assert result.parameters["escalation_factor"] == 1.2
+        assert isinstance(result.parameters, TieredPenaltyParameters)
+        assert result.parameters.escalation_factor == 1.2
+        assert result.parameters.cap_for(Severity.MEDIUM) == 25.0
 
     def test_risk_weighted_formula(self, registry: CheckRegistry):
         """100/(1+Σ(severity³·count)/threshold): 2 MEDIUM → 64.94."""

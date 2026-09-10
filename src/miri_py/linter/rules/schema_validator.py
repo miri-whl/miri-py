@@ -20,6 +20,7 @@ except ImportError:
 from miri_py.core.models import AppConfig
 
 from ...constants.files import ProjectDirectory
+from .location import builtin_definitions_dir
 
 
 class RuleSchemaValidator:
@@ -57,14 +58,17 @@ class RuleSchemaValidator:
                 return
 
             with open(self.schema_path, encoding="utf-8") as f:
-                self.schema = json.load(f)
+                schema: dict[str, Any] = json.load(f)
 
-            # Create validator
-            self.validator = Draft202012Validator(self.schema)
+            # Bound to the attribute only once it is known to be a
+            # document; the attribute is `dict | None`, and reading it
+            # back here handed `None` to both jsonschema calls as far as
+            # a type checker could tell.
+            self.schema = schema
+            self.validator = Draft202012Validator(schema)
 
-            # Check if schema itself is valid
             try:
-                Draft202012Validator.check_schema(self.schema)
+                Draft202012Validator.check_schema(schema)
                 self.logger.debug("Rule set schema loaded and validated successfully")
             except jsonschema.SchemaError as e:
                 self.logger.error(f"Invalid schema: {e}")
@@ -141,7 +145,7 @@ class RuleSchemaValidator:
         Returns:
             Dictionary mapping file paths to (is_valid, errors) tuples
         """
-        results = {}
+        results: dict[str, tuple[bool, list[str]]] = {}
 
         if not rules_dir.exists():
             self.logger.warning(f"Rules directory not found: {rules_dir}")
@@ -204,8 +208,7 @@ def validate_rule_files_cli(rules_dir: Path | None = None) -> int:
         Exit code (0 for success, 1 for validation errors)
     """
     if rules_dir is None:
-        # Default to built-in rules directory
-        rules_dir = Path(__file__).parent / "definitions"
+        rules_dir = builtin_definitions_dir()
 
     validator = RuleSchemaValidator()
 

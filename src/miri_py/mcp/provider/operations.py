@@ -669,11 +669,7 @@ class MetadataProvider:
                 candidate = _RawIndexEntry.model_validate(raw)
             except ValidationError:
                 continue
-            if (
-                needle
-                and needle not in symbol.lower()
-                and needle not in candidate.purpose.lower()
-            ):
+            if not candidate.matches(needle, symbol):
                 continue
             entries[symbol] = ApiIndexEntry(
                 type=candidate.type,

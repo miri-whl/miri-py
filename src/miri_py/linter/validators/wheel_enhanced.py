@@ -3,13 +3,16 @@
 import logging
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_FOUND_CACHE,
     INFO_WHEEL_NOT_FOUND,
     INSTALLATION_DIST_INFO_MISSING,
 )
-from ..models.results import PackageInfo, StandardWHLResult
+from ..discovery_policy import ProvidedWheel
+from ..models.layers import StandardWHLResult
+from ..models.results import PackageInfo
 from ..wheel_discovery import WheelDiscoveryEngine, WheelDiscoveryResult
 from ..wheel_path import names_a_wheel
 from .standard_whl import StandardWHLValidator
@@ -24,13 +27,20 @@ class EnhancedWheelValidator(StandardWHLValidator):
     3. RED FLAG detection for installation issues
     """
 
-    def __init__(self, logger: logging.Logger | None = None) -> None:
+    def __init__(self, config: AppConfig, logger: logging.Logger | None = None) -> None:
         """Initialize enhanced wheel validator.
 
+        The single argument here was a logger, forwarded to
+        `StandardWHLValidator.__init__`, which takes an `AppConfig` —
+        so the logger would have been stored as `self.config` and every
+        later `self.config.<field>` raised AttributeError. Nothing
+        constructs this class today, which is why it went unnoticed.
+
         Args:
-            logger: Optional logger for validation operations
+            config: Validation configuration, for the base validator.
+            logger: Optional logger for discovery operations.
         """
-        super().__init__(logger)
+        super().__init__(config)
         self.wheel_discovery = WheelDiscoveryEngine(logger)
 
     def validate_with_discovery(
@@ -84,7 +94,9 @@ class EnhancedWheelValidator(StandardWHLValidator):
 
                 # Enhance the result with discovery information
                 wheel_validation_result.wheel_source = wheel_discovery_result.source
-                wheel_validation_result.wheel_discovery_result = wheel_discovery_result
+                wheel_validation_result.wheel_discovery_result = (
+                    wheel_discovery_result.summary()
+                )
 
                 return wheel_validation_result, wheel_discovery_result
             else:
@@ -95,7 +107,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
 
         # Add discovery information to the result
         if wheel_discovery_result:
-            validation_result.wheel_discovery_result = wheel_discovery_result
+            validation_result.wheel_discovery_result = wheel_discovery_result.summary()
 
             # Add RED FLAG warnings to the result
             if wheel_discovery_result.dist_info_missing:
@@ -104,7 +116,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
         return validation_result, wheel_discovery_result
 
     def cleanup_discovered_wheel(
-        self, wheel_discovery_result: WheelDiscoveryResult | None
+        self, wheel_discovery_result: WheelDiscoveryResult | ProvidedWheel | None
     ) -> bool:
         """Clean up a discovered wheel if needed.
 
@@ -114,7 +126,13 @@ class EnhancedWheelValidator(StandardWHLValidator):
         Returns:
             True if cleanup was successful or not needed
         """
-        if wheel_discovery_result is None:
+        if wheel_discovery_result is None or not wheel_discovery_result.cleanup_needed:
+            return True
+
+        if not isinstance(wheel_discovery_result, WheelDiscoveryResult):
+            # A caller-supplied wheel is the caller's file. Removing it
+            # would delete something this process did not create, and
+            # `ProvidedWheel` never asks for cleanup anyway.
             return True
 
         return self.wheel_discovery.cleanup_wheel(wheel_discovery_result)

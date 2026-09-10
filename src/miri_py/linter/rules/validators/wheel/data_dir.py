@@ -15,10 +15,16 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from ....wheel_filename import WheelFilename
 from ...models import RuleCategory, RuleSeverity, ValidationIssue
+from ..config import (
+    DATA_EXTENSIONS_KEY,
+    REQUIRED_SHEBANG_KEY,
+    VALID_SUBDIRECTORIES_KEY,
+    ValidatorConfig,
+)
 from ..identity import CheckIdentity
 from .archive import WheelArchive
 from .data_tree import VALID_SUBDIRECTORIES
@@ -104,7 +110,7 @@ class DataDirectoryChecks:
     """The `.data/` tree and its relationship to package data: PEP 427"""
 
     def _check_data_directory_structure(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check .data subdirectories against the five PEP 427 names.
 
@@ -125,7 +131,7 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        valid = tuple(config.get("valid_subdirectories", VALID_SUBDIRECTORIES))
+        valid = config.strings(VALID_SUBDIRECTORIES_KEY, VALID_SUBDIRECTORIES)
         data = WheelArchive.read(wheel_path).data_tree()
 
         return [
@@ -142,7 +148,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_data_scripts_validation(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check scripts in .data/scripts/ carry an installer shebang.
 
@@ -167,7 +173,7 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        accepted = tuple(config.get("required_shebang", INSTALLER_SHEBANGS))
+        accepted = config.strings(REQUIRED_SHEBANG_KEY, INSTALLER_SHEBANGS)
         archive = WheelArchive.read(wheel_path)
 
         findings: list[ValidationIssue] = []
@@ -189,7 +195,7 @@ class DataDirectoryChecks:
         return findings
 
     def _check_data_directory_empty(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check for .data directories that declare no files.
 
@@ -222,7 +228,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_data_directory_naming(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check the .data directory is named for the distribution.
 
@@ -260,7 +266,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_data_file_permissions(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check scripts in .data/scripts/ are marked executable.
 
@@ -298,7 +304,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_data_directory_purpose(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Check .data/data/ for files that belong in the package instead.
 
@@ -357,7 +363,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_package_data_structure(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Report data files shipped inside packages (package_data).
 
@@ -394,7 +400,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_mixed_data_approaches(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Report a wheel using both package_data and a .data directory.
 
@@ -436,7 +442,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_package_data_file_types(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Report recognised data file types shipped inside packages.
 
@@ -454,7 +460,7 @@ class DataDirectoryChecks:
             category=RuleCategory.WHEEL_STRUCTURE,
             severity=RuleSeverity.WARNING,
         )
-        recognised = tuple(config.get("data_extensions", DATA_EXTENSIONS))
+        recognised = config.name_set(DATA_EXTENSIONS_KEY, DATA_EXTENSIONS)
         counts = {
             suffix: number
             for suffix, number in (
@@ -479,7 +485,7 @@ class DataDirectoryChecks:
         ]
 
     def _check_documentation_location_consistency(
-        self, wheel_path: Path, config: dict[str, Any]
+        self, wheel_path: Path, config: ValidatorConfig
     ) -> list[ValidationIssue]:
         """Report documentation split between packages and .data.
 

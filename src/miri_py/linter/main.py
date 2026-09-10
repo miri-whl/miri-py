@@ -6,11 +6,15 @@ layers and produces comprehensive validation reports.
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
+
+from pydantic import JsonValue
 
 if TYPE_CHECKING:
     pass
 
+from ..constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ..constants.metadata import DIST_INFO_SUFFIX
 from ..core.models import AppConfig
 from .constants.files import PYPROJECT_TOML_FILENAME
 from .constants.messages import (
@@ -30,12 +34,9 @@ from .constants.validation import (
 )
 from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
 from .linting import PackageDetection, RuleExecution
-from .models.results import (
-    ComplianceLevel,
-    LinterReport,
-    PackageInfo,
-    StandardWHLResult,
-)
+from .models.layers import StandardWHLResult
+from .models.report import LinterReport
+from .models.results import ComplianceLevel, PackageInfo
 from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
 from .validators.changelog_validator import (
@@ -46,9 +47,30 @@ from .validators.miri_compliance import MIRIComplianceValidator
 from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
+from .wheel_discovery import WheelDiscoveryResult
 from .wheel_path import names_a_wheel
 
 logger = logging.getLogger(__name__)
+
+# Directory entries that are never a package to lint: editor and
+# tooling state. `__pycache__` was listed twice — once as its own
+# guard and again inside the exclusion list.
+NON_PACKAGE_DIRECTORY_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        ".git",
+        ".vscode",
+        ".idea",
+        "node_modules",
+        ProjectDirectory.PYCACHE,
+    }
+)
+
+# An installed distribution's metadata directory sits beside its
+# package and is not one.
+INSTALLED_METADATA_SUFFIXES: Final[tuple[str, ...]] = (
+    DIST_INFO_SUFFIX,
+    EGG_INFO_SUFFIX,
+)
 
 
 class MIRILinter(PackageDetection, RuleExecution):
@@ -80,7 +102,10 @@ class MIRILinter(PackageDetection, RuleExecution):
         # Initialize validators
         self.standard_whl_validator = StandardWHLValidator(self.config)
         self.external_tools_validator = ExternalToolsValidator(self.config)
-        self.enhanced_wheel_validator = EnhancedWheelValidator(logger)
+        # Every sibling here is handed `self.config`; this one alone was
+        # handed the logger, which the base validator stored as its
+        # config. Nothing read it back, so it never raised.
+        self.enhanced_wheel_validator = EnhancedWheelValidator(self.config, logger)
         self.miri_compliance_validator = MIRIComplianceValidator(self.config)
         self.quality_assessment_validator = QualityAssessmentValidator(self.config)
         self.best_practices_validator = BestPracticesValidator(self.config)
@@ -143,8 +168,11 @@ class MIRILinter(PackageDetection, RuleExecution):
             INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_STANDARD)
         )
 
-        # Determine validation approach based on package type
-        wheel_discovery_result = None
+        # Either the discovery engine's result or, when the caller
+        # handed us a wheel directly, the record standing in for one.
+        # Both carry `cleanup_needed`, which is what the cleanup below
+        # reads.
+        wheel_discovery_result: WheelDiscoveryResult | ProvidedWheel | None = None
 
         # The four questions below were assembled here from three
         # parameters that only ever travel together. They are the
@@ -261,11 +289,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         )
 
         # Cleanup downloaded wheels if needed (only for discovered wheels, not provided ones)
-        if (
-            wheel_discovery_result
-            and hasattr(wheel_discovery_result, "cleanup_needed")
-            and wheel_discovery_result.cleanup_needed
-        ):
+        if wheel_discovery_result and wheel_discovery_result.cleanup_needed:
             cleanup_success = self.enhanced_wheel_validator.cleanup_discovered_wheel(
                 wheel_discovery_result
             )
@@ -283,7 +307,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         wheel_mode: WheelDiscoveryMode = WheelDiscoveryMode.AUTO,
         download_wheel: bool = False,
         wheel_cache_dir: Path | None = None,
-        **kwargs,
+        **kwargs: JsonValue,
     ) -> LinterReport:
         """Lint a Python package or wheel file (alias for validate).
 
@@ -410,37 +434,43 @@ class MIRILinter(PackageDetection, RuleExecution):
             include_pattern: Pattern for package selection
 
         Returns:
-            List of package paths found
+            List of package paths found, wheels and directories together,
+            ordered by name. An unreadable directory yields nothing and
+            is logged, which is what the `except Exception` did — but it
+            no longer also swallows a bug in `_matches_pattern`.
         """
-        packages = []
-
         try:
-            # Look for wheel files
-            wheel_files = list(directory_path.glob(f"{include_pattern}.whl"))
-            packages.extend(wheel_files)
+            wheels = list(directory_path.glob(f"{include_pattern}.whl"))
+            directories = [
+                item
+                for item in directory_path.iterdir()
+                if self._is_package_candidate(item, include_pattern)
+            ]
+        except OSError as error:
+            logger.warning(f"Error discovering packages in {directory_path}: {error}")
+            return []
 
-            # Look for package directories
-            for item in directory_path.iterdir():
-                if item.is_dir() and item.name != "__pycache__":
-                    # Check if it matches the pattern
-                    if self._matches_pattern(item.name, include_pattern):
-                        # Skip common non-package directories and metadata directories
-                        if item.name not in [
-                            ".git",
-                            ".vscode",
-                            ".idea",
-                            "node_modules",
-                            "__pycache__",
-                        ] and not item.name.endswith((".dist-info", ".egg-info")):
-                            packages.append(item)
+        return sorted(wheels + directories, key=lambda path: path.name.lower())
 
-            # Sort packages for consistent ordering
-            packages.sort(key=lambda p: p.name.lower())
+    def _is_package_candidate(self, item: Path, include_pattern: str) -> bool:
+        """Whether a directory entry could be a package to lint.
 
-        except Exception as e:
-            logger.warning(f"Error discovering packages in {directory_path}: {e}")
+        Args:
+            item: The entry to judge.
+            include_pattern: Pattern for package selection.
 
-        return packages
+        Returns:
+            True for a directory that matches the pattern and is not
+            tooling state or an installed distribution's metadata.
+        """
+        if not item.is_dir():
+            return False
+        if item.name in NON_PACKAGE_DIRECTORY_NAMES:
+            return False
+        if item.name.endswith(INSTALLED_METADATA_SUFFIXES):
+            return False
+
+        return self._matches_pattern(item.name, include_pattern)
 
     def _matches_pattern(self, name: str, pattern: str) -> bool:
         """Check if name matches glob pattern.
@@ -468,7 +498,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         Returns:
             LinterReport with error information
         """
-        from .models.results import (
+        from .models.layers import (
             APICoverageResult,
             BestPracticesResult,
             CodeQualityMetrics,
@@ -532,7 +562,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         )
 
         # Create failed external tools result
-        from .models.results import ExternalToolsResult
+        from .models.layers import ExternalToolsResult
 
         external_tools_result = ExternalToolsResult(
             is_valid=False,

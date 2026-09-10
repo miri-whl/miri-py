@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants.mappings import Descriptions
 from .constants.integrations import DEFAULT_ENABLE_EXTERNAL_TOOLS
 from .constants.scoring import DEFAULT_SCORING_METHOD, SCORING_METHOD_DISPLAY_NAMES
 from .scoring import ScoringFactory
@@ -71,7 +72,7 @@ class LinterConfig(BaseModel):
             except ValueError:
                 return ScoringFactory.create_method(self.scoring_method)
 
-    def get_available_scoring_methods(self) -> dict[str, str]:
+    def get_available_scoring_methods(self) -> Descriptions:
         """Get available scoring methods and presets.
 
         Returns:

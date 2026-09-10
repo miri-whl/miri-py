@@ -7,6 +7,7 @@ code quality, documentation, testing, and maintainability metrics.
 import logging
 from pathlib import Path
 
+from ...core.models import AppConfig
 from ..analyzers import (
     ComplexityAnalyzer,
     CoverageAnalyzer,
@@ -14,14 +15,16 @@ from ..analyzers import (
     StyleAnalyzer,
     TypeAnalyzer,
 )
+from ..analyzers.base import AnalysisResult
 from ..constants.metrics import AnalyzerMetric
-from ..models.results import CodeQualityMetrics, PackageInfo, QualityAssessmentResult
+from ..models.layers import CodeQualityMetrics, QualityAssessmentResult
+from ..models.results import PackageInfo
 from .base import BaseValidator
 
 logger = logging.getLogger(__name__)
 
 
-class QualityAssessmentValidator(BaseValidator):
+class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
     """Layer 3: SDK quality assessment validation.
 
     Assesses package quality across multiple dimensions:
@@ -31,7 +34,7 @@ class QualityAssessmentValidator(BaseValidator):
     - Overall maintainability
     """
 
-    def __init__(self, config) -> None:
+    def __init__(self, config: AppConfig) -> None:
         """Initialize the quality assessment validator.
 
         Args:
@@ -130,7 +133,7 @@ class QualityAssessmentValidator(BaseValidator):
         return result
 
 
-def _read_metric(result: object, metric: AnalyzerMetric) -> float:
+def _read_metric(result: AnalysisResult | None, metric: AnalyzerMetric) -> float:
     """One analyzer metric, or zero when the analyzer produced nothing.
 
     The gate was written out five times — `if x.success and x.metrics:`
@@ -150,6 +153,14 @@ def _read_metric(result: object, metric: AnalyzerMetric) -> float:
     Returns:
         The value, or 0.0 when the analyzer failed or omitted it.
     """
-    if not (getattr(result, "success", False) and getattr(result, "metrics", None)):
+    # `getattr` with a default on a typed object hides exactly the
+    # mistake it looks like it is guarding against — a renamed field
+    # reads as a missing one and silently returns the default.
+    if result is None:
         return 0.0
-    return result.metrics.get(metric, 0.0) or 0.0
+    if not result.success:
+        return 0.0
+    if not result.metrics:
+        return 0.0
+    value = result.metrics.get(metric, 0.0)
+    return float(value or 0.0)

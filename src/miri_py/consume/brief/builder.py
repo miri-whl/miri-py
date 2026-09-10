@@ -105,7 +105,7 @@ class BriefBuilder:
             return ConsumptionBrief(
                 package=package,
                 task=task,
-                error=identity.to_wire()["error"]["code"],
+                error=identity.error.code,
             )
         # §4.1.1: trust is keyed on the envelope's derived purl. Where the
         # served document claimed a different one, the surface reports the
@@ -229,7 +229,7 @@ class BriefBuilder:
                 DocumentState(
                     name=name,
                     attribution=Attribution.UNREADABLE,
-                    error_code=envelope.to_wire()["error"]["code"],
+                    error_code=envelope.error.code,
                 )
             )
             return envelope

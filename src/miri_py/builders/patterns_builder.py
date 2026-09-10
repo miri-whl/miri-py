@@ -8,7 +8,7 @@ nothing is defaulted or invented for patterns that declare none.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -25,7 +25,7 @@ DEFAULT_CATEGORY: Final[str] = "general"
 MINUTES_PER_HOUR: Final[int] = 60
 
 # Matches the leading number of a declared "NN minutes" estimate.
-_MINUTES_PATTERN: Final[re.Pattern] = re.compile(r"(\d+)\s*minute")
+_MINUTES_PATTERN: Final[re.Pattern[str]] = re.compile(r"(\d+)\s*minute")
 
 
 class ExtractedPattern(BaseModel):
@@ -91,7 +91,7 @@ class PatternsBuilder:
 
     def build_patterns(
         self,
-        patterns: list[ExtractedPattern] | list[Mapping[str, Any]],
+        patterns: Sequence[ExtractedPattern] | Sequence[Mapping[str, Any]],
         include_complexity: bool = True,
     ) -> dict[str, Any]:
         """Build the complete usage patterns document.

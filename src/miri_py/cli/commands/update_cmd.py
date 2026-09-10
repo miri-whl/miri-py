@@ -90,7 +90,7 @@ def _covering_advisories(version: str) -> tuple[list[str], str]:
                 "version": version,
             },
         )
-        if result.status != 200:
+        if not result.ok():
             unreachable.append(source.url)
             continue
         try:
@@ -134,7 +134,7 @@ def check_update(ctx: click.Context) -> bool:
     latest = ""
     unknown_reason = ""
     result = http_fetch(PYPI_JSON_URL)
-    if result.status != 200:
+    if not result.ok():
         unknown_reason = (
             f"release manifest unreachable ({PYPI_JSON_URL}, "
             f"HTTP {result.status or 'error'}) — offline, or miri-py is "

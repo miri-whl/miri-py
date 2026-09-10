@@ -11,12 +11,13 @@ import datetime
 import email
 import email.message
 import json
-import re
 import zipfile
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
 
+from ...constants.mappings import FilesByName
+from ...constants.metadata import AGENT_METADATA_DIR, DIST_INFO_SUFFIX
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
     EXAMPLES_DIR_NAME,
@@ -36,8 +37,8 @@ from .constants import (
     SCHEMA_USAGE_PATTERNS,
 )
 
-AGENT_METADATA_DIR: Final[str] = "agent-metadata"
-DIST_INFO_SUFFIX: Final[str] = ".dist-info"
+# A member path names a file inside a directory only if it has both.
+MIN_NESTED_PATH_SEGMENTS: Final[int] = 2
 
 # The agent-metadata documents with vendored schemas.
 METADATA_SCHEMAS: Final[dict[str, str]] = {
@@ -47,18 +48,6 @@ METADATA_SCHEMAS: Final[dict[str, str]] = {
     FILE_API_GRAPH: SCHEMA_API_GRAPH,
     FILE_LIFECYCLE: SCHEMA_LIFECYCLE,
 }
-
-
-def normalize_name(name: str) -> str:
-    """PEP 503 name normalization.
-
-    Args:
-        name: A project or distribution name.
-
-    Returns:
-        The normalized form: runs of ``-_.`` collapsed to ``-``, lowercased.
-    """
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 class WheelContext:
@@ -168,12 +157,16 @@ class WheelContext:
         return paths
 
     @cached_property
-    def agent_metadata_files(self) -> dict[str, str]:
+    def agent_metadata_files(self) -> FilesByName:
         """agent-metadata/ member paths keyed by basename (first found)."""
         files: dict[str, str] = {}
         for name in self.names:
             parts = name.split("/")
-            if len(parts) >= 2 and AGENT_METADATA_DIR in parts[:-1] and parts[-1]:
+            if (
+                len(parts) >= MIN_NESTED_PATH_SEGMENTS
+                and AGENT_METADATA_DIR in parts[:-1]
+                and parts[-1]
+            ):
                 files.setdefault(parts[-1], name)
         return files
 

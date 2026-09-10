@@ -7,6 +7,7 @@ import pytest
 from miri_py.linter.checks import CheckRegistry
 from miri_py.linter.checks.pdf_report import (
     PdfRenderError,
+    ReportArtifact,
     _presentation_rows,
     render_pdf,
 )
@@ -174,11 +175,13 @@ class TestFirstMoveTriage:
 class TestIdentityLocalization:
     """Standard example copy is rewritten to the scored wheel."""
 
-    ARTIFACT = {
-        "name": "patitur-sdk",
-        "version": "0.10.7",
-        "purl": "pkg:pypi/patitur-sdk@0.10.7",
-    }
+    ARTIFACT = ReportArtifact.model_validate(
+    {
+            "name": "patitur-sdk",
+            "version": "0.10.7",
+            "purl": "pkg:pypi/patitur-sdk@0.10.7",
+        }
+    )
 
     def test_placeholders_substitute(self):
         from miri_py.linter.checks.pdf_report import _localize

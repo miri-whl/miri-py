@@ -37,6 +37,11 @@ from miri_py.constants.metadata import (
     COMPLEXITY_UNKNOWN,
 )
 
+# Each limit was written twice: once in the comparison and once
+# into the message the caller reads.
+MAX_KEYWORD_LENGTH: Final[int] = 30
+MAX_TAG_LENGTH: Final[int] = 20
+
 
 class PackageInfo(BaseModel):
     """Package information model with validation."""
@@ -102,8 +107,10 @@ class PackageInfo(BaseModel):
     def validate_keywords(cls, v: list[str]) -> list[str]:
         """Validate individual keywords."""
         for keyword in v:
-            if len(keyword) > 30:
-                raise ValueError("Keywords must be 30 characters or less")
+            if len(keyword) > MAX_KEYWORD_LENGTH:
+                raise ValueError(
+                    f"Keywords must be {MAX_KEYWORD_LENGTH} characters or less"
+                )
         return [keyword.lower().strip() for keyword in v]
 
     @model_validator(mode="before")
@@ -206,26 +213,12 @@ class AppConfig(BaseSettings):
     #         raise ValueError(f"Log level must be one of: {VALID_LOG_LEVELS}")
     #     return v.upper()
 
-    # @validator("validation_level")
-    def validate_validation_level(cls, v: str) -> str:
-        """Validate validation level."""
-        valid_levels = ["basic", "standard", "strict"]
-        if v not in valid_levels:
-            raise ValueError(f"Validation level must be one of: {valid_levels}")
-        return v
-
-    # @root_validator
-    def validate_paths(cls, values: dict[str, Any]) -> dict[str, Any]:
-        """Validate path configurations."""
-        cache_dir = values.get("cache_dir")
-        enable_caching = values.get("enable_caching")
-
-        if enable_caching and not cache_dir:
-            # Set default cache directory if caching is enabled
-            app_name = values.get("app_name", DEFAULT_APP_NAME)
-            values["cache_dir"] = Path.home() / ".cache" / app_name
-
-        return values
+    # `validate_validation_level` and `validate_paths` stood here with
+    # their decorators commented out, so pydantic never called either.
+    # The first listed three profiles where the CLI offers four —
+    # `miri-full` was selectable and absent from the list meant to
+    # check it. The second set a default cache directory, which the
+    # `cache_dir` field default now does.
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -584,8 +577,8 @@ class ExampleMetadata(BaseModel):
     # @validator("tags", each_item=True)
     def validate_tags(cls, v: str) -> str:
         """Validate individual tags."""
-        if len(v) > 20:
-            raise ValueError("Tags must be 20 characters or less")
+        if len(v) > MAX_TAG_LENGTH:
+            raise ValueError(f"Tags must be {MAX_TAG_LENGTH} characters or less")
         return v.lower().strip()
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")

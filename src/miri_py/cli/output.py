@@ -10,10 +10,10 @@ import json
 import sys
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Any, Final, NoReturn
+from typing import Final, NoReturn
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 # Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
 # Versioned independently of the release: bump only on breaking payload
@@ -175,16 +175,16 @@ class MachineError(BaseModel):
     message: str = Field(default="")
     retryable: bool = Field(default=False)
     suggestions: list[str] = Field(default_factory=list)
-    details: dict[str, Any] = Field(default_factory=dict)
+    details: dict[str, JsonValue] = Field(default_factory=dict)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize for the wire, omitting empty details.
 
         Returns:
             The JSON-ready error object: code, message, retryable, and
             suggestions (MIRI-CLI-013/014).
         """
-        wire: dict[str, Any] = {
+        wire: dict[str, JsonValue] = {
             "code": self.code,
             "message": self.message,
             "retryable": self.retryable,
@@ -323,7 +323,7 @@ def guard_expected_version(
     )
 
 
-def build_success_envelope(payload: BaseModel) -> dict[str, Any]:
+def build_success_envelope(payload: BaseModel) -> dict[str, JsonValue]:
     """Wrap a command payload in the stamped success envelope.
 
     Args:
@@ -332,7 +332,7 @@ def build_success_envelope(payload: BaseModel) -> dict[str, Any]:
     Returns:
         The JSON-ready document: schema_version + ok + payload fields.
     """
-    document: dict[str, Any] = {
+    document: dict[str, JsonValue] = {
         ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         ENVELOPE_FIELD_OK: True,
     }
@@ -354,7 +354,7 @@ def emit_error(
     code: ErrorCode,
     message: str,
     exit_code: int = 1,
-    details: dict[str, Any] | None = None,
+    details: dict[str, JsonValue] | None = None,
     suggestions: list[str] | None = None,
     command: str = "",
 ) -> NoReturn:

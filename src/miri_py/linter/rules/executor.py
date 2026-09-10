@@ -10,8 +10,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from .models import Rule, RuleConfig, ValidationIssue
+from ..models.results import PackageInfo
+from .models import Rule, RuleConfig, RuleSeverity, ValidationIssue
 from .registry import RuleRegistry
+from .validators.config import ValidatorConfig
 
 
 class RuleExecutor:
@@ -35,7 +37,7 @@ class RuleExecutor:
         self,
         rule: Rule,
         package_path: Path,
-        package_info: dict[str, Any],
+        package_info: PackageInfo,
         config: RuleConfig | None = None,
     ) -> list[ValidationIssue]:
         """Execute a single rule against a package.
@@ -43,67 +45,61 @@ class RuleExecutor:
         Args:
             rule: Rule to execute
             package_path: Path to package being validated
-            package_info: Package information dictionary
+            package_info: Package information
             config: Rule configuration
 
         Returns:
             List of validation issues found by the rule
         """
         try:
-            # Get or create validator instance
             validator = self._get_validator(rule)
-
-            # Apply rule-specific configuration
-            rule_config = self._get_rule_config(rule, config)
-
-            # Execute validation
-            issues = validator.validate(
-                package_path=package_path, package_info=package_info, config=rule_config
+            reported = validator.validate(
+                package_path=package_path,
+                package_info=package_info,
+                config=self._get_rule_config(rule, config),
             )
-
-            # Convert to ValidationIssue objects if needed
-            validation_issues = []
-            for issue in issues:
-                if isinstance(issue, ValidationIssue):
-                    validation_issues.append(issue)
-                elif isinstance(issue, dict):
-                    validation_issues.append(self._create_validation_issue(rule, issue))
-                else:
-                    # Handle string or other simple issue formats
-                    validation_issues.append(
-                        ValidationIssue(
-                            rule_code=rule.code,
-                            rule_name=rule.name,
-                            category=rule.category,
-                            severity=rule.severity,
-                            message=str(issue),
-                            auto_fixable=rule.auto_fixable,
-                        )
-                    )
-
-            self.logger.debug(f"Rule {rule.code} found {len(validation_issues)} issues")
-            return validation_issues
-
-        except Exception as e:
-            self.logger.error(f"Error executing rule {rule.code}: {e}")
-
-            # Return error as validation issue
+            issues = [self._as_issue(rule, item) for item in reported]
+        except Exception as error:
+            # Deliberately broad: a validator is loaded by dotted path
+            # and may fail in any way, and one broken rule must not stop
+            # the others. The failure is reported as a finding so it is
+            # visible rather than silently absent.
+            self.logger.error(f"Error executing rule {rule.code}: {error}")
             return [
-                ValidationIssue(
-                    rule_code=rule.code,
-                    rule_name=rule.name,
-                    category=rule.category,
-                    severity="error",
-                    message=f"Rule execution failed: {e}",
-                    context={"execution_error": str(e)},
+                rule.issue(
+                    f"Rule execution failed: {error}",
+                    severity=RuleSeverity.ERROR,
+                    context={"execution_error": str(error)},
                 )
             ]
+
+        self.logger.debug(f"Rule {rule.code} found {len(issues)} issues")
+        return issues
+
+    def _as_issue(self, rule: Rule, reported: object) -> ValidationIssue:
+        """One thing a validator reported, as a finding.
+
+        Validators return `ValidationIssue` directly; the dict and bare
+        string forms are older shapes still accepted here.
+
+        Args:
+            rule: The rule that reported it.
+            reported: What the validator returned.
+
+        Returns:
+            The finding.
+        """
+        if isinstance(reported, ValidationIssue):
+            return reported
+        if isinstance(reported, dict):
+            return self._create_validation_issue(rule, reported)
+        return rule.issue(str(reported))
 
     def execute_rules(
         self,
         rules: list[Rule],
         package_path: Path,
-        package_info: dict[str, Any],
+        package_info: PackageInfo,
         config: RuleConfig | None = None,
     ) -> list[ValidationIssue]:
         """Execute multiple rules against a package.
@@ -135,7 +131,7 @@ class RuleExecutor:
     def execute_all_rules(
         self,
         package_path: Path,
-        package_info: dict[str, Any],
+        package_info: PackageInfo,
         config: RuleConfig | None = None,
     ) -> list[ValidationIssue]:
         """Execute all enabled rules against a package.
@@ -170,7 +166,9 @@ class RuleExecutor:
             validator_class = getattr(module, class_name)
 
             # Create validator instance
-            validator = validator_class(rule.validator_config)
+            validator = validator_class(
+                ValidatorConfig.model_validate(rule.validator_config)
+            )
             self._validator_cache[rule.validator_class] = validator
 
             return validator
@@ -178,7 +176,9 @@ class RuleExecutor:
         except Exception as e:
             raise ImportError(f"Failed to load validator {rule.validator_class}: {e}")
 
-    def _get_rule_config(self, rule: Rule, config: RuleConfig | None) -> dict[str, Any]:
+    def _get_rule_config(
+        self, rule: Rule, config: RuleConfig | None
+    ) -> ValidatorConfig:
         """Get effective configuration for a rule.
 
         Args:
@@ -188,22 +188,14 @@ class RuleExecutor:
         Returns:
             Effective rule configuration
         """
-        # Start with rule's default config
-        rule_config = rule.validator_config.copy()
+        overrides = (
+            config.rule_configs[rule.code]
+            if config and rule.code in config.rule_configs
+            else None
+        )
+        return ValidatorConfig.for_rule(rule, overrides)
 
-        # Always include rule identification in config
-        rule_config["rule_code"] = rule.code
-        rule_config["rule_name"] = rule.name
-        rule_config["severity"] = rule.severity
-        rule_config["category"] = rule.category
-
-        # Apply global config overrides
-        if config and rule.code in config.rule_configs:
-            rule_config.update(config.rule_configs[rule.code])
-
-        return rule_config
-
-    def _rule_applies(self, rule: Rule, package_info: dict[str, Any]) -> bool:
+    def _rule_applies(self, rule: Rule, package_info: PackageInfo) -> bool:
         """Check if a rule applies to a package.
 
         Args:
@@ -213,18 +205,17 @@ class RuleExecutor:
         Returns:
             True if rule applies to this package
         """
-        # Check package type
-        package_type = package_info.get("package_type", "unknown")
-        if "all" not in rule.applies_to and package_type not in rule.applies_to:
-            return False
-
-        # Check Python version (if specified)
-        if rule.python_versions:
-            python_version = package_info.get("python_version")
-            if python_version and python_version not in rule.python_versions:
-                return False
-
-        return True
+        # `rule.python_versions` is not filtered on. The check read
+        # `package_info.get("python_version")`, and `PackageInfo`
+        # declares no such field — the dict this was handed came from
+        # `PackageInfo.model_dump()`, so the key was never present and
+        # the inner condition never once fired. Every rule has applied
+        # to every Python version regardless of what it declared.
+        #
+        # Left unfiltered rather than repaired: starting to honour
+        # `python_versions` would stop rules from firing that fire
+        # today, which moves published scores.
+        return "all" in rule.applies_to or package_info.package_type in rule.applies_to
 
     def _create_validation_issue(
         self, rule: Rule, issue_data: dict[str, Any]
@@ -245,19 +236,16 @@ class RuleExecutor:
             with contextlib.suppress(KeyError, ValueError):
                 message = message.format(**issue_data["context"])
 
-        return ValidationIssue(
-            rule_code=rule.code,
-            rule_name=rule.name,
-            category=rule.category,
+        return rule.issue(
+            message,
             severity=issue_data.get("severity", rule.severity),
-            message=message,
             description=issue_data.get("description", rule.long_message),
             fix_suggestion=issue_data.get("fix_suggestion", rule.fix_message),
+            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
             file_path=issue_data.get("file_path"),
             line_number=issue_data.get("line_number"),
             column_number=issue_data.get("column_number"),
             context=issue_data.get("context", {}),
-            auto_fixable=issue_data.get("auto_fixable", rule.auto_fixable),
         )
 
     def clear_cache(self) -> None:

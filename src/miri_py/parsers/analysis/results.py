@@ -232,6 +232,11 @@ class ApiSurface(BaseModel):
         public_classes: Classes not starting with an underscore.
         public_functions: Functions not starting with an underscore.
         exported_names: Names listed in `__all__`.
+        has_all_definition: Whether the module declares `__all__` at all.
+            Reading its members would need constant folding; that it
+            exists is what the surface uses. It was assigned dynamically
+            and survived only because this model allows extras, so
+            nothing checked the name and a typo would have been silent.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -239,6 +244,7 @@ class ApiSurface(BaseModel):
     public_classes: list[str] = Field(default_factory=list)
     public_functions: list[str] = Field(default_factory=list)
     exported_names: list[str] = Field(default_factory=list)
+    has_all_definition: bool = Field(default=False)
 
 
 class FileAnalysis(BaseModel):
@@ -334,3 +340,63 @@ class FailedAnalysis(BaseModel):
             "line:column" when known, else "".
         """
         return f"{self.line}:{self.column}" if self.line else ""
+
+
+class DirectorySummary(BaseModel):
+    """Totals across every file analysed in a directory.
+
+    Attributes:
+        total_files: Files walked, whether or not they parsed.
+        total_classes: Classes found in the files that parsed.
+        total_functions: Functions found in the files that parsed.
+        total_lines: Physical lines in the files that parsed.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    total_files: int = Field(default=0, ge=0)
+    total_classes: int = Field(default=0, ge=0)
+    total_functions: int = Field(default=0, ge=0)
+    total_lines: int = Field(default=0, ge=0)
+
+
+class DirectoryAnalysis(BaseModel):
+    """Every file under one directory, and the totals across them.
+
+    This was a dict literal holding a string, a dict and a nested dict of
+    counters, incremented by chained indexed assignment. mypy joins those
+    value types to `Collection[str]`, so every read and every write was
+    an error and nothing could check that the counters were being
+    incremented on the structure they belong to.
+
+    Attributes:
+        directory: The directory walked.
+        files: Each file's analysis, keyed by path relative to it.
+        summary: The totals.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    directory: str = Field(default="")
+    files: dict[str, FileAnalysis | FailedAnalysis] = Field(default_factory=dict)
+    summary: DirectorySummary = Field(default_factory=DirectorySummary)
+
+    def record(
+        self, relative_path: str, analysis: FileAnalysis | FailedAnalysis
+    ) -> None:
+        """File one result and fold it into the totals.
+
+        A file that would not parse counts toward `total_files` and
+        nothing else. Deciding that at each call site is how a failure
+        came to be counted as a module with no classes and no functions.
+
+        Args:
+            relative_path: Path relative to the directory walked.
+            analysis: What analysing it produced.
+        """
+        self.files[relative_path] = analysis
+        self.summary.total_files += 1
+        if isinstance(analysis, FileAnalysis):
+            self.summary.total_classes += len(analysis.classes)
+            self.summary.total_functions += len(analysis.functions)
+            self.summary.total_lines += analysis.file_info.lines_of_code

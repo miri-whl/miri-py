@@ -2,6 +2,7 @@
   "archive.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "RecordRow",
         "WheelArchive"
@@ -847,6 +848,7 @@
   "ast_parser.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "MiriASTParser",
         "ComplexityVisitor"
@@ -2288,6 +2290,7 @@
   "builder.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "BriefBuilder"
       ],
@@ -3302,6 +3305,7 @@
   "deprecations.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "LifecycleStatus",
         "SurfaceKind",
@@ -3800,6 +3804,7 @@
   "discovery_policy.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "WheelDiscoveryPolicy",
         "ProvidedWheel"
@@ -4222,6 +4227,7 @@
   "envelope.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "Operation",
         "Outcome",
@@ -5936,6 +5942,7 @@
   "generator.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "PlannedAction",
         "PlannedDocument",
@@ -7270,6 +7277,7 @@
   "main.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "MIRILinter"
       ],
@@ -7966,6 +7974,7 @@
   "models.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "PackageInfo",
         "AppConfig",
@@ -9576,6 +9585,7 @@
   "registry.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "CheckRegistryError",
         "CheckRegistry"
@@ -10003,6 +10013,7 @@
   "wheel_filename.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [
         "WheelFilename"
       ],
@@ -10411,6 +10422,7 @@
   "wheel_path.py": {
     "api_surface": {
       "exported_names": [],
+      "has_all_definition": false,
       "public_classes": [],
       "public_functions": [
         "names_a_wheel",

@@ -180,6 +180,15 @@ class TestNoSurvivingTwins:
                     and "find_package_directory" in node.name
                 ):
                     continue
+                # An `@abstractmethod` stub declares the contract a
+                # mixin needs from its other half. It has no body to
+                # diverge, so it is not a second implementation —
+                # `ValidationReporting` states what it asks of
+                # `MiriValidator` this way.
+                declares_only = any(
+                    isinstance(d, ast.Name) and d.id == "abstractmethod"
+                    for d in node.decorator_list
+                )
                 statements = [
                     s
                     for s in node.body
@@ -192,7 +201,7 @@ class TestNoSurvivingTwins:
                     and isinstance(statements[0], ast.Return)
                     and isinstance(statements[0].value, ast.Call)
                 )
-                if not delegates:
+                if not (delegates or declares_only):
                     offenders.append(f"{source.name}:{node.lineno}")
 
         assert offenders == [], (

@@ -7,6 +7,7 @@ and are not implemented here.
 from __future__ import annotations
 
 from packaging.version import InvalidVersion, Version
+from pydantic import JsonValue
 
 from ..constants import (
     FIELD_API_INDEX,
@@ -183,7 +184,7 @@ def _manifest_names(context: WheelContext) -> set:
     document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
     names: set = set()
 
-    def collect(node: object) -> None:
+    def collect(node: JsonValue) -> None:
         """Gather keys and name values recursively."""
         if isinstance(node, dict):
             for key, value in node.items():
@@ -306,14 +307,12 @@ def check_support_status(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    support = document.get("support", {})
+    support = document.support
     problems: list[str] = []
-    status = support.get("status", "")
+    status = support.status
     if status not in SUPPORT_STATUSES:
         problems.append(f"support.status {status!r} not in {sorted(SUPPORT_STATUSES)}")
-    elif status in SUPPORT_STATUSES_NEEDING_REPLACEMENT and not support.get(
-        FIELD_REPLACEMENT
-    ):
+    elif status in SUPPORT_STATUSES_NEEDING_REPLACEMENT and not support.replacement:
         problems.append(
             f"support.status {status!r} requires support.replacement (successor purl)"
         )

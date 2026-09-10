@@ -63,10 +63,10 @@ JSON_SUFFIX: Final[str] = ".json"
 # A dotted value is the dangerous case — resolving `hostile.sub` imports
 # the parent and runs its __init__, which §5 forbids. Restricting the
 # grammar closes that path by construction rather than by care.
-_PACKAGE_PATTERN: Final[re.Pattern] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_PACKAGE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 # §3.0: `symbol` is a dotted qualified name, at most 8 segments.
-_SYMBOL_PATTERN: Final[re.Pattern] = re.compile(
+_SYMBOL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
 )
 MAX_SYMBOL_SEGMENTS: Final[int] = 8

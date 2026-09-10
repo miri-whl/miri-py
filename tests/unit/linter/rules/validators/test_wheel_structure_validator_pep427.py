@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from miri_py.linter.rules.validators.config import ValidatorConfig
 from miri_py.linter.rules.validators.wheel_structure import WheelStructureValidator
 
 
@@ -77,13 +78,15 @@ class TestWheelStructureValidatorPEP427:
             },
         )
 
-        config = {
-            "check_type": "data_directory_structure",
-            "rule_code": "PEP427-030",
-            "rule_name": "Data Directory Structure",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_structure",
+                "rule_code": "PEP427-030",
+                "rule_name": "Data Directory Structure",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
@@ -105,13 +108,15 @@ class TestWheelStructureValidatorPEP427:
             },
         )
 
-        config = {
-            "check_type": "data_directory_structure",
-            "rule_code": "PEP427-030",
-            "rule_name": "Data Directory Structure",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_structure",
+                "rule_code": "PEP427-030",
+                "rule_name": "Data Directory Structure",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
@@ -134,13 +139,15 @@ class TestWheelStructureValidatorPEP427:
             },
         )
 
-        config = {
-            "check_type": "data_scripts_validation",
-            "rule_code": "PEP427-031",
-            "rule_name": "Data Directory Scripts Validation",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_scripts_validation",
+                "rule_code": "PEP427-031",
+                "rule_name": "Data Directory Scripts Validation",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
@@ -160,13 +167,15 @@ class TestWheelStructureValidatorPEP427:
             },
         )
 
-        config = {
-            "check_type": "data_scripts_validation",
-            "rule_code": "PEP427-031",
-            "rule_name": "Data Directory Scripts Validation",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_scripts_validation",
+                "rule_code": "PEP427-031",
+                "rule_name": "Data Directory Scripts Validation",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
@@ -189,13 +198,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "data_directory_empty",
-            "rule_code": "PEP427-032",
-            "rule_name": "Data Directory Content Validation",
-            "category": "wheel",
-            "severity": "info",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_empty",
+                "rule_code": "PEP427-032",
+                "rule_name": "Data Directory Content Validation",
+                "category": "wheel",
+                "severity": "info",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -216,13 +227,15 @@ class TestWheelStructureValidatorPEP427:
             filename="test_package-1.0.0-py3-none-any.whl",
         )
 
-        config = {
-            "check_type": "data_directory_naming",
-            "rule_code": "PEP427-033",
-            "rule_name": "Data Directory Naming Convention",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_naming",
+                "rule_code": "PEP427-033",
+                "rule_name": "Data Directory Naming Convention",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 0
@@ -241,13 +254,15 @@ class TestWheelStructureValidatorPEP427:
             filename="test_package-1.0.0-py3-none-any.whl",
         )
 
-        config = {
-            "check_type": "data_directory_naming",
-            "rule_code": "PEP427-033",
-            "rule_name": "Data Directory Naming Convention",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_naming",
+                "rule_code": "PEP427-033",
+                "rule_name": "Data Directory Naming Convention",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
@@ -273,13 +288,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "record_file_validation",
-            "rule_code": "PEP427-040",
-            "rule_name": "RECORD File Validation",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "record_file_validation",
+                "rule_code": "PEP427-040",
+                "rule_name": "RECORD File Validation",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -304,13 +321,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "record_file_validation",
-            "rule_code": "PEP427-040",
-            "rule_name": "RECORD File Validation",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "record_file_validation",
+                "rule_code": "PEP427-040",
+                "rule_name": "RECORD File Validation",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 0
@@ -331,13 +350,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "top_level_validation",
-            "rule_code": "PEP427-044",
-            "rule_name": "Top Level File Validation",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "top_level_validation",
+                "rule_code": "PEP427-044",
+                "rule_name": "Top Level File Validation",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -362,13 +383,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "multiple_dist_info",
-            "rule_code": "PEP427-046",
-            "rule_name": "Multiple Dist-Info Directories",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "multiple_dist_info",
+                "rule_code": "PEP427-046",
+                "rule_name": "Multiple Dist-Info Directories",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -395,13 +418,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "package_data_structure",
-            "rule_code": "PEP427-050",
-            "rule_name": "Package Data Structure Validation",
-            "category": "wheel",
-            "severity": "info",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "package_data_structure",
+                "rule_code": "PEP427-050",
+                "rule_name": "Package Data Structure Validation",
+                "category": "wheel",
+                "severity": "info",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -426,13 +451,15 @@ class TestWheelStructureValidatorPEP427:
             },
         )
 
-        config = {
-            "check_type": "mixed_data_approaches",
-            "rule_code": "PEP427-051",
-            "rule_name": "Mixed Data Approaches Detection",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "mixed_data_approaches",
+                "rule_code": "PEP427-051",
+                "rule_name": "Mixed Data Approaches Detection",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel, {}, config)
         assert len(issues) == 1
@@ -460,13 +487,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "package_data_file_types",
-            "rule_code": "PEP427-052",
-            "rule_name": "Package Data File Types",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "package_data_file_types",
+                "rule_code": "PEP427-052",
+                "rule_name": "Package Data File Types",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -490,13 +519,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "data_directory_purpose",
-            "rule_code": "PEP427-053",
-            "rule_name": "Data Directory Purpose Validation",
-            "category": "wheel",
-            "severity": "info",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_purpose",
+                "rule_code": "PEP427-053",
+                "rule_name": "Data Directory Purpose Validation",
+                "category": "wheel",
+                "severity": "info",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -520,13 +551,15 @@ class TestWheelStructureValidatorPEP427:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "documentation_location_consistency",
-            "rule_code": "PEP427-054",
-            "rule_name": "Documentation Location Consistency",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "documentation_location_consistency",
+                "rule_code": "PEP427-054",
+                "rule_name": "Documentation Location Consistency",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 1
@@ -546,13 +579,15 @@ class TestWheelStructureValidatorPEP427:
         """Test handling of corrupted ZIP files."""
         mock_zipfile.side_effect = zipfile.BadZipFile("Corrupted ZIP")
 
-        config = {
-            "check_type": "data_directory_structure",
-            "rule_code": "PEP427-030",
-            "rule_name": "Data Directory Structure",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_structure",
+                "rule_code": "PEP427-030",
+                "rule_name": "Data Directory Structure",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 0  # Should handle gracefully
@@ -563,13 +598,15 @@ class TestWheelStructureValidatorPEP427:
         """Test that non-wheel files are skipped."""
         non_wheel_file = tmp_path / "package.tar.gz"
 
-        config = {
-            "check_type": "data_directory_structure",
-            "rule_code": "PEP427-030",
-            "rule_name": "Data Directory Structure",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_structure",
+                "rule_code": "PEP427-030",
+                "rule_name": "Data Directory Structure",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(non_wheel_file, {}, config)
         assert len(issues) == 0
@@ -602,13 +639,15 @@ class TestWheelStructureValidatorPEP427:
         mock_zip.infolist.return_value = []
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        config = {
-            "check_type": "data_directory_structure",
-            "rule_code": "PEP427-030",
-            "rule_name": "Data Directory Structure",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_directory_structure",
+                "rule_code": "PEP427-030",
+                "rule_name": "Data Directory Structure",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(mock_wheel_file, {}, config)
         assert len(issues) == 0
@@ -650,13 +689,15 @@ class TestWheelStructureValidatorPEP427Integration:
             # Missing RECORD file intentionally
 
         # Test mixed data approaches detection
-        config_mixed = {
-            "check_type": "mixed_data_approaches",
-            "rule_code": "PEP427-051",
-            "rule_name": "Mixed Data Approaches Detection",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config_mixed = ValidatorConfig.model_validate(
+    {
+                "check_type": "mixed_data_approaches",
+                "rule_code": "PEP427-051",
+                "rule_name": "Mixed Data Approaches Detection",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel_file, {}, config_mixed)
         assert len(issues) == 1
@@ -666,26 +707,30 @@ class TestWheelStructureValidatorPEP427Integration:
         )
 
         # Test script shebang validation
-        config_scripts = {
-            "check_type": "data_scripts_validation",
-            "rule_code": "PEP427-031",
-            "rule_name": "Data Directory Scripts Validation",
-            "category": "wheel",
-            "severity": "warning",
-        }
+        config_scripts = ValidatorConfig.model_validate(
+    {
+                "check_type": "data_scripts_validation",
+                "rule_code": "PEP427-031",
+                "rule_name": "Data Directory Scripts Validation",
+                "category": "wheel",
+                "severity": "warning",
+            }
+        )
 
         issues = validator.validate(wheel_file, {}, config_scripts)
         assert len(issues) == 1
         assert "should start with '#!python'" in issues[0].message
 
         # Test missing RECORD file
-        config_record = {
-            "check_type": "record_file_validation",
-            "rule_code": "PEP427-040",
-            "rule_name": "RECORD File Validation",
-            "category": "wheel",
-            "severity": "error",
-        }
+        config_record = ValidatorConfig.model_validate(
+    {
+                "check_type": "record_file_validation",
+                "rule_code": "PEP427-040",
+                "rule_name": "RECORD File Validation",
+                "category": "wheel",
+                "severity": "error",
+            }
+        )
 
         issues = validator.validate(wheel_file, {}, config_record)
         assert len(issues) == 1

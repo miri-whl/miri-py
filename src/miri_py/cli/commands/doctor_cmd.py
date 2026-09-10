@@ -3,7 +3,7 @@
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +12,7 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ...constants.validation import REQUIRED_DIRECTORIES
 from ...core.version_manager import VersionManager
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
@@ -42,6 +43,12 @@ class DoctorPayload(BaseModel):
     issues: list[str] = Field(default_factory=list)
     fixes_applied: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
+
+
+# How long importing the package may take before it is worth mentioning.
+# Both were bare numbers with the value restated in a trailing comment.
+FAST_IMPORT_MS: Final[int] = 100
+ACCEPTABLE_IMPORT_MS: Final[int] = 500
 
 
 @click.command("doctor")
@@ -509,7 +516,8 @@ class SystemDiagnostics:
             result.issues.append("Current directory not writable")
 
         # Check common directories
-        common_dirs = ["src", "tests", "docs"]
+        # `REQUIRED_DIRECTORIES` already declared these three.
+        common_dirs = REQUIRED_DIRECTORIES
         for dir_name in common_dirs:
             dir_path = current_dir / dir_name
             if dir_path.exists():
@@ -538,13 +546,13 @@ class SystemDiagnostics:
         try:
             import_time = (time.time() - start_time) * 1000
 
-            if import_time < 100:  # Less than 100ms
+            if import_time < FAST_IMPORT_MS:
                 checks["import_performance"] = {
                     "status": "✅ PASS",
                     "value": f"{import_time:.1f}ms",
                     "message": "MIRI imports quickly",
                 }
-            elif import_time < 500:  # Less than 500ms
+            elif import_time < ACCEPTABLE_IMPORT_MS:
                 checks["import_performance"] = {
                     "status": "⚠️ WARN",
                     "value": f"{import_time:.1f}ms",

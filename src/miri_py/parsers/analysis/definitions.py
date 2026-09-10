@@ -63,27 +63,42 @@ def analyze_class(node: ast.ClassDef) -> ClassAnalysis:
     )
 
     for item in node.body:
-        if isinstance(item, ast.FunctionDef):
-            method = analyze_method(item)
-            analysis.methods[item.name] = method
-            if has_decorator(item, "property"):
-                analysis.properties[item.name] = method
-
-        elif isinstance(item, ast.AsyncFunctionDef):
-            analysis.methods[item.name] = analyze_async_method(item)
-
-        elif isinstance(item, ast.Assign):
-            for target in item.targets:
-                if isinstance(target, ast.Name):
-                    analysis.class_variables[target.id] = describe_value(item.value)
-
-        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-            analysis.class_variables[item.target.id] = AnnotatedVariable(
-                type_annotation=type_annotation(item.annotation),
-                value=describe_value(item.value) if item.value else None,
-            )
+        _record_member(analysis, item)
 
     return analysis
+
+
+def _record_member(analysis: ClassAnalysis, item: ast.stmt) -> None:
+    """Record one statement from a class body.
+
+    Args:
+        analysis: The analysis being filled in.
+        item: One statement from the body.
+    """
+    if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+        # One branch, not two. The async branch recorded the method but
+        # never checked for `property`, so an async property was
+        # `is_property=True` on its own record and absent from the
+        # class's `properties` map — the same fact, disagreed on in two
+        # places. `analyze_function` already decides it, so the second
+        # `has_decorator` call is gone too.
+        method = analyze_method(item)
+        analysis.methods[item.name] = method
+        if method.is_property:
+            analysis.properties[item.name] = method
+        return
+
+    if isinstance(item, ast.Assign):
+        for target in item.targets:
+            if isinstance(target, ast.Name):
+                analysis.class_variables[target.id] = describe_value(item.value)
+        return
+
+    if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+        analysis.class_variables[item.target.id] = AnnotatedVariable(
+            type_annotation=type_annotation(item.annotation),
+            value=describe_value(item.value) if item.value else None,
+        )
 
 
 def is_abstract_class(node: ast.ClassDef) -> bool:
@@ -277,6 +292,18 @@ def analyze_parameters(args: ast.arguments) -> list[AnalyzedParameter]:
     return analyzed
 
 
-def is_generator_function(node: ast.FunctionDef) -> bool:
-    """Check if function is a generator (contains yield)."""
+def is_generator_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether a function body yields.
+
+    Accepts async definitions too: `AsyncFunctionDef` is a sibling of
+    `FunctionDef`, not a subclass, and an async generator is exactly as
+    much a generator. The walk below never cared about the distinction;
+    only the annotation did.
+
+    Args:
+        node: The function definition, sync or async.
+
+    Returns:
+        True when the body contains a yield.
+    """
     return any(isinstance(child, ast.Yield | ast.YieldFrom) for child in ast.walk(node))

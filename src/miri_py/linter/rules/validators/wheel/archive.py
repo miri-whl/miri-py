@@ -28,6 +28,12 @@ from .data_tree import DataTree
 from .package_tree import PackageTree
 
 DIST_INFO_SUFFIX: Final[str] = ".dist-info/"
+
+# The same suffix without its separator, for substring tests. Was
+# written as `DIST_INFO_SUFFIX[:-1]` at the one place that needed it.
+METADATA_DIR_MARKER: Final[str] = DIST_INFO_SUFFIX[:-1]
+
+ARCHIVE_PATH_SEPARATOR: Final[str] = "/"
 DATA_SUFFIX: Final[str] = ".data/"
 RECORD_NAME: Final[str] = "RECORD"
 ENTRY_POINTS_NAME: Final[str] = "entry_points.txt"
@@ -44,6 +50,30 @@ SHA256_PREFIX: Final[str] = "sha256="
 # the checks disagreed about that, some accepting two fields and some
 # requiring three.
 RECORD_FIELDS: Final[int] = 3
+
+
+# A RECORD line is `path,checksum,size`, read by position.
+PATH_FIELD: Final[int] = 0
+CHECKSUM_FIELD: Final[int] = 1
+SIZE_FIELD: Final[int] = 2
+
+
+def _field(fields: list[str], index: int) -> str:
+    """One field of a RECORD line, or "" when the line is short.
+
+    Each of the three was read with its own index and its own length
+    guard.
+
+    Args:
+        fields: The line, split on commas.
+        index: Which field to read.
+
+    Returns:
+        Its value, or "" when the line does not reach that far.
+    """
+    if index >= len(fields):
+        return ""
+    return fields[index]
 
 
 class RecordRow(BaseModel):
@@ -137,16 +167,12 @@ class WheelArchive(BaseModel):
                     for info in archive.infolist()
                     if info.external_attr
                 }
-                texts: dict[str, str] = {}
-                for name in names:
-                    if name.endswith("/"):
-                        continue
-                    if DIST_INFO_SUFFIX[:-1] not in name and SCRIPTS_PREFIX not in name:
-                        continue
-                    try:
-                        texts[name] = archive.read(name).decode("utf-8")
-                    except (KeyError, UnicodeDecodeError, OSError):
-                        continue
+                texts = {
+                    name: text
+                    for name in names
+                    if _worth_reading(name)
+                    and (text := _member_text(archive, name)) is not None
+                }
         except (zipfile.BadZipFile, OSError):
             return cls(path=path, readable=False)
 
@@ -259,9 +285,9 @@ class WheelArchive(BaseModel):
             rows.append(
                 RecordRow(
                     line_number=number,
-                    path=fields[0] if fields else "",
-                    checksum=fields[1] if len(fields) > 1 else "",
-                    size=fields[2] if len(fields) > 2 else "",
+                    path=_field(fields, PATH_FIELD),
+                    checksum=_field(fields, CHECKSUM_FIELD),
+                    size=_field(fields, SIZE_FIELD),
                     malformed=len(fields) < RECORD_FIELDS,
                 )
             )
@@ -343,3 +369,35 @@ class WheelArchive(BaseModel):
             The total in bytes.
         """
         return sum(self.sizes.values())
+
+
+def _worth_reading(name: str) -> bool:
+    """Whether a member is one of the small metadata files.
+
+    Args:
+        name: The archive member's path.
+
+    Returns:
+        True for metadata and scripts, which checks read; False for
+        directory entries and for the package's own source, which they
+        never do.
+    """
+    if name.endswith(ARCHIVE_PATH_SEPARATOR):
+        return False
+    return METADATA_DIR_MARKER in name or SCRIPTS_PREFIX in name
+
+
+def _member_text(archive: zipfile.ZipFile, name: str) -> str | None:
+    """One member's text, or None when it will not decode.
+
+    Args:
+        archive: The open wheel.
+        name: The member to read.
+
+    Returns:
+        Its text, or None.
+    """
+    try:
+        return archive.read(name).decode("utf-8")
+    except (KeyError, UnicodeDecodeError, OSError):
+        return None

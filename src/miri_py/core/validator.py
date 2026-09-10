@@ -9,19 +9,88 @@ Validates Python packages for MIRI Standard compliance including:
 """
 
 import json
+import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Final
 
-from miri_py.constants.files import DIR_DOCS, DIR_EXAMPLES, DIR_TEMPLATES
+from pydantic import JsonValue
+
+from miri_py.constants.files import (
+    DIR_DOCS,
+    DIR_EXAMPLES,
+    DIR_TEMPLATES,
+    FILE_PYPROJECT_TOML,
+)
 from miri_py.constants.validation import ComplianceLevel
 
 from ..constants.files import ProjectDirectory
+from ..constants.metadata import (
+    MIRI_API_GRAPH_FILE,
+    MIRI_MANIFEST_FILE,
+    MIRI_MIGRATION_FILE,
+    MIRI_PATTERNS_FILE,
+)
 from .models import ValidationResult
-from .package_layout import find_package_directory, has_miri_config
+from .package_layout import (
+    find_metadata_directory,
+    find_package_directory,
+    has_miri_config,
+)
 from .schema_loader import SchemaLoader
+from .validation_reporting import ValidationReporting
+
+# What a missing required field is filled in with, by field name. These
+# were eight string literals in an if/elif chain whose branches also
+# disagreed about the value type. The document is serialised straight
+# after being built and never mutated, so the structured placeholders
+# are safe to share.
+FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
+    "sdk_version": "1.0.0",
+    "generated_at": "2023-01-01T00:00:00Z",
+    "miri_version": "1.0",
+    "quick_reference": {},
+    "api_index": {},
+    "patterns": [],
+}
+
+# What `[tool.miri]` must declare.
+REQUIRED_MIRI_FIELDS: Final[tuple[str, ...]] = ("enabled", "version")
+
+# The directories a MIRI-ready package must ship as package data.
+PACKAGE_DATA_DIRECTORIES: Final[tuple[str, ...]] = (
+    ProjectDirectory.EXAMPLES,
+    ProjectDirectory.DOCS,
+    ProjectDirectory.TEMPLATES,
+)
+
+# The metadata documents a project must carry, and those it may.
+REQUIRED_METADATA_DOCUMENTS: Final[tuple[str, ...]] = (
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+)
+OPTIONAL_METADATA_DOCUMENTS: Final[tuple[str, ...]] = (
+    MIRI_MIGRATION_FILE,
+    MIRI_API_GRAPH_FILE,
+)
+
+# A document's schema is its name with the version suffix.
+JSON_SUFFIX: Final[str] = ".json"
+SCHEMA_V1_SUFFIX: Final[str] = "-v1.json"
+
+WARNING_NO_METADATA_DIRECTORY: Final[str] = (
+    "No agent-metadata directory found (will be auto-generated)"
+)
+
+TOOL_MIRI: Final[str] = "miri"
+
+TODO_PREFIX: Final[str] = "TODO: Add "
+
+# Quickstart plus at least one other, which is what the trailing
+# comment on the bare `2` said.
+MIN_EXAMPLE_FILES: Final[int] = 2
 
 
-class MiriValidator:
+class MiriValidator(ValidationReporting):
     """Main validation engine for MIRI compliance."""
 
     def __init__(self, strict: bool = False) -> None:
@@ -140,7 +209,7 @@ class MiriValidator:
                 suggestions=[],
             )
 
-        metadata_dir = package_dir / "miri-metadata"  # TODO: Use constant from config
+        metadata_dir = find_metadata_directory(package_dir)
         if not metadata_dir.exists():
             errors.append("No agent-metadata directory found")
             return ValidationResult(
@@ -285,79 +354,78 @@ class MiriValidator:
     def _validate_metadata_files(
         self, project_path: Path
     ) -> tuple[list[str], list[str]]:
-        """Validate agent metadata files."""
+        """Validate agent metadata files.
+
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        package_dir = self._find_package_directory(project_path)
+        if not package_dir:
+            return [], []
+
+        metadata_dir = self._find_metadata_directory(package_dir)
+        if not metadata_dir.exists():
+            return [], [WARNING_NO_METADATA_DIRECTORY]
+
         errors: list[str] = []
         warnings: list[str] = []
 
-        package_dir = self._find_package_directory(project_path)
-        if not package_dir:
-            return errors, warnings
-
-        metadata_dir = self._find_metadata_directory(package_dir)
-
-        # Check if metadata directory exists
-        if not metadata_dir.exists():
-            warnings.append(
-                "No agent-metadata directory found (will be auto-generated)"
-            )
-            return errors, warnings
-
-        # Required metadata files
-        required_files = ["sdk-manifest.json", "usage-patterns.json"]
-        for filename in required_files:
-            file_path = metadata_dir / filename
-            if not file_path.exists():
+        for filename in REQUIRED_METADATA_DOCUMENTS:
+            path = metadata_dir / filename
+            if not path.exists():
                 errors.append(f"Missing required metadata file: {filename}")
-            else:
-                # Validate JSON structure
-                try:
-                    with open(file_path) as f:
-                        data = json.load(f)
+                continue
+            found_errors, found_warnings = self._read_metadata_document(
+                path, filename, errors_as_warnings=False
+            )
+            errors.extend(found_errors)
+            warnings.extend(found_warnings)
 
-                    # Validate against schema using enhanced SchemaLoader
-                    schema_name = filename.replace(".json", "-v1.json")
-                    validation_result = self.schema_loader.validate_data(
-                        data, schema_name
-                    )
-
-                    labelled = validation_result.labelled(filename)
-                    errors.extend(labelled.errors)
-                    warnings.extend(labelled.warnings)
-
-                except json.JSONDecodeError as e:
-                    errors.append(f"Invalid JSON in {filename}: {e}")
-                except Exception as e:
-                    errors.append(f"Error reading {filename}: {e}")
-
-        # Optional metadata files
-        optional_files = ["migration-guide.json", "api-graph.json"]
-        for filename in optional_files:
-            file_path = metadata_dir / filename
-            if file_path.exists():
-                try:
-                    with open(file_path) as f:
-                        data = json.load(f)
-
-                    # Validate against schema using enhanced SchemaLoader
-                    schema_name = filename.replace(".json", "-v1.json")
-                    validation_result = self.schema_loader.validate_data(
-                        data, schema_name
-                    )
-
-                    # An optional file's schema failure is not fatal, so its
-                    # errors arrive as warnings. Named rather than implied by
-                    # a second copy of the loop.
-                    labelled = validation_result.labelled(
-                        filename, errors_as_warnings=True
-                    )
-                    warnings.extend(labelled.warnings)
-
-                except json.JSONDecodeError as e:
-                    warnings.append(f"Invalid JSON in {filename}: {e}")
-                except Exception as e:
-                    warnings.append(f"Error reading {filename}: {e}")
+        for filename in OPTIONAL_METADATA_DOCUMENTS:
+            path = metadata_dir / filename
+            if not path.exists():
+                continue
+            # An optional file's schema failure is not fatal, so its
+            # errors arrive as warnings. Named rather than implied by a
+            # second copy of the loop, which is what stood here.
+            _, found_warnings = self._read_metadata_document(
+                path, filename, errors_as_warnings=True
+            )
+            warnings.extend(found_warnings)
 
         return errors, warnings
+
+    def _read_metadata_document(
+        self, path: Path, filename: str, *, errors_as_warnings: bool
+    ) -> tuple[list[str], list[str]]:
+        """Read one metadata document and validate it against its schema.
+
+        Args:
+            path: Where the document is.
+            filename: Its name, which names its schema and labels its
+                findings.
+            errors_as_warnings: Whether a schema failure is fatal.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        try:
+            document = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            message = f"Invalid JSON in {filename}: {error}"
+            return ([], [message]) if errors_as_warnings else ([message], [])
+        except (OSError, UnicodeDecodeError) as error:
+            message = f"Error reading {filename}: {error}"
+            return ([], [message]) if errors_as_warnings else ([message], [])
+
+        schema_name = filename.replace(JSON_SUFFIX, SCHEMA_V1_SUFFIX)
+        outcome = self.schema_loader.validate_data(document, schema_name)
+        labelled = outcome.labelled(filename, errors_as_warnings=errors_as_warnings)
+
+        return list(labelled.errors), list(labelled.warnings)
 
     def _validate_examples(self, project_path: Path) -> tuple[list[str], list[str]]:
         """Validate example files."""
@@ -390,7 +458,7 @@ class MiriValidator:
 
         # Check for example files
         example_files = list(examples_dir.rglob("*.py"))
-        if len(example_files) < 2:  # At least quickstart + one other
+        if len(example_files) < MIN_EXAMPLE_FILES:
             warnings.append("Consider adding more example files")
 
         # Validate example file structure
@@ -421,69 +489,35 @@ class MiriValidator:
     def _validate_pyproject_config(
         self, project_path: Path
     ) -> tuple[list[str], list[str]]:
-        """Validate pyproject.toml MIRI configuration."""
-        errors: list[str] = []
-        warnings: list[str] = []
+        """Validate pyproject.toml MIRI configuration.
 
-        pyproject_path = project_path / "pyproject.toml"
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
+        pyproject_path = project_path / FILE_PYPROJECT_TOML
         if not pyproject_path.exists():
-            errors.append("Missing pyproject.toml")
-            return errors, warnings
+            return [f"Missing {FILE_PYPROJECT_TOML}"], []
 
         try:
-            # Try to parse TOML
-            try:
-                import tomllib
+            with pyproject_path.open("rb") as handle:
+                document = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            return [f"Error parsing {FILE_PYPROJECT_TOML}: {error}"], []
 
-                with open(pyproject_path, "rb") as f:
-                    data = tomllib.load(f)
-            except ImportError:
-                try:
-                    import tomli
+        tools = document.get("tool")
+        if not isinstance(tools, dict) or TOOL_MIRI not in tools:
+            return [f"Missing [tool.{TOOL_MIRI}] section in {FILE_PYPROJECT_TOML}"], []
 
-                    with open(pyproject_path, "rb") as f:
-                        data = tomli.load(f)
-                except ImportError:
-                    warnings.append(
-                        "Cannot validate TOML format (install tomli/tomllib)"
-                    )
-                    return errors, warnings
+        errors = [
+            f"Missing required field in [tool.{TOOL_MIRI}]: {field}"
+            for field in REQUIRED_MIRI_FIELDS
+            if field not in tools[TOOL_MIRI]
+        ]
 
-            # Check for MIRI configuration
-            if "tool" not in data or "miri" not in data["tool"]:
-                errors.append("Missing [tool.miri] section in pyproject.toml")
-                return errors, warnings
-
-            miri_config = data["tool"]["miri"]
-
-            # Check required fields
-            required_fields = ["enabled", "version"]
-            for field in required_fields:
-                if field not in miri_config:
-                    errors.append(f"Missing required field in [tool.miri]: {field}")
-
-            # Check package data configuration
-            if "tool" in data and "setuptools" in data["tool"]:
-                setuptools_config = data["tool"]["setuptools"]
-                if "package-data" in setuptools_config:
-                    package_data = setuptools_config["package-data"]
-                    # Should include examples, docs, templates
-                    for _package_name, patterns in package_data.items():
-                        if not any("examples" in pattern for pattern in patterns):
-                            warnings.append(
-                                "Package data should include examples files"
-                            )
-                        if not any("docs" in pattern for pattern in patterns):
-                            warnings.append("Package data should include docs files")
-                        if not any("templates" in pattern for pattern in patterns):
-                            warnings.append(
-                                "Package data should include templates files"
-                            )
-
-        except Exception as e:
-            errors.append(f"Error parsing pyproject.toml: {e}")
-
-        return errors, warnings
+        return errors, _package_data_warnings(tools)
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
         """The package directory this project contains.
@@ -504,36 +538,20 @@ class MiriValidator:
         return find_package_directory(project_path)
 
     def _find_metadata_directory(self, package_dir: Path) -> Path:
-        """Find the appropriate MIRI metadata directory.
+        """Where this package's MIRI metadata lives.
 
-        For installed packages: Look in .dist-info directory
-        For source packages: Use package/miri-metadata
+        Delegates to `package_layout.find_metadata_directory`. The copy
+        that stood here returned `miri-metadata`, while the generator
+        writes — and the standard requires — `agent-metadata`. See that
+        function for what the disagreement cost.
 
         Args:
-            package_dir: Path to the package directory
+            package_dir: Path to the package directory.
 
         Returns:
-            Path where MIRI metadata should be located
+            Path where MIRI metadata should be located.
         """
-        # Check if this is an installed package with .dist-info
-        if package_dir.parent.name == "site-packages":
-            # This is an installed package - look for .dist-info directory
-            site_packages = package_dir.parent
-            package_name = package_dir.name
-
-            # Find corresponding .dist-info directory
-            dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
-            if not dist_info_dirs:
-                # Try with underscores replaced with hyphens
-                alt_name = package_name.replace("_", "-")
-                dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
-
-            if dist_info_dirs:
-                # Use the .dist-info directory for installed packages
-                return dist_info_dirs[0]
-
-        # Default: use package/miri-metadata (source development)
-        return package_dir / "miri-metadata"
+        return find_metadata_directory(package_dir)
 
     def _determine_compliance_level(
         self, project_path: Path, errors: list[str], warnings: list[str]
@@ -557,7 +575,7 @@ class MiriValidator:
 
         # Check for partial compliance
         has_docs = (package_dir / ProjectDirectory.DOCS).exists()
-        has_metadata = (package_dir / "miri-metadata").exists()
+        has_metadata = find_metadata_directory(package_dir).exists()
 
         if has_docs and has_metadata:
             return "full"
@@ -589,188 +607,32 @@ class MiriValidator:
 
         return self.schema_loader.validate_file(file_path, schema_name)
 
-    def generate_validation_report(
-        self, project_path: Path, output_format: str = "console"
-    ) -> str:
-        """Generate a detailed validation report.
 
-        Args:
-            project_path: Path to project directory
-            output_format: Format for the report ('console', 'json', 'markdown')
+def _package_data_warnings(tools: dict[str, JsonValue]) -> list[str]:
+    """What a project's package-data declaration leaves out.
 
-        Returns:
-            Formatted validation report
-        """
-        result = self.validate_project(project_path)
+    One warning per missing directory per declared package, which is
+    what the triple-nested loop this replaces produced — a project
+    declaring two packages gets the warning twice.
 
-        if output_format == "json":
-            return result.json(indent=2)
-        elif output_format == "markdown":
-            return self._generate_markdown_report(result, project_path)
-        else:  # console
-            return self._generate_console_report(result, project_path)
+    Args:
+        tools: The `[tool]` table.
 
-    def suggest_auto_fixes(self, project_path: Path) -> list[dict[str, Any]]:
-        """Suggest automatic fixes for common validation issues.
+    Returns:
+        The warnings.
+    """
+    setuptools = tools.get("setuptools")
+    if not isinstance(setuptools, dict):
+        return []
 
-        Args:
-            project_path: Path to project directory
+    package_data = setuptools.get("package-data")
+    if not isinstance(package_data, dict):
+        return []
 
-        Returns:
-            List of auto-fix suggestions with actions
-        """
-        self.validate_project(project_path)
-        auto_fixes = []
-
-        # Suggest creating missing metadata directory
-        package_dir = self._find_package_directory(project_path)
-        if package_dir:
-            metadata_dir = package_dir / "miri-metadata"
-            if not metadata_dir.exists():
-                auto_fixes.append(
-                    {
-                        "type": "create_directory",
-                        "path": str(metadata_dir),
-                        "description": "Create agent-metadata directory",
-                        "command": f"mkdir -p {metadata_dir}",
-                    }
-                )
-
-        # Suggest creating missing pyproject.toml MIRI section
-        pyproject_path = project_path / "pyproject.toml"
-        if pyproject_path.exists() and not self._has_miri_config(project_path):
-            auto_fixes.append(
-                {
-                    "type": "add_config",
-                    "path": str(pyproject_path),
-                    "description": "Add MIRI configuration to pyproject.toml",
-                    "content": """
-[tool.miri]
-enabled = true
-validation_level = "standard"
-""",
-                }
-            )
-
-        # Suggest creating missing metadata files
-        if package_dir:
-            metadata_dir = package_dir / "miri-metadata"
-            required_files = {
-                "sdk-manifest.json": "manifest",
-                "usage-patterns.json": "patterns",
-            }
-
-            for filename, schema_alias in required_files.items():
-                file_path = metadata_dir / filename
-                if not file_path.exists():
-                    # Get schema info to generate template
-                    schema_info = self.schema_loader.get_schema_info(schema_alias)
-                    auto_fixes.append(
-                        {
-                            "type": "create_file",
-                            "path": str(file_path),
-                            "description": f"Create {filename} template",
-                            "template": self._generate_file_template(
-                                filename, schema_info
-                            ),
-                        }
-                    )
-
-        return auto_fixes
-
-    def _generate_console_report(
-        self, result: ValidationResult, project_path: Path
-    ) -> str:
-        """Generate a console-formatted validation report."""
-        lines = []
-        lines.append(f"MIRI Validation Report for {project_path.name}")
-        lines.append("=" * 50)
-        lines.append(f"Compliance: {'✅ PASS' if result.is_compliant else '❌ FAIL'}")
-        lines.append(f"Level: {result.compliance_level.upper()}")
-        lines.append("")
-
-        for group in result.message_groups():
-            lines.append(f"{group.icon} {group.label.upper()}:")
-            lines.extend(f"  • {message}" for message in group.messages)
-            lines.append("")
-
-        # Add auto-fix suggestions
-        auto_fixes = self.suggest_auto_fixes(project_path)
-        if auto_fixes:
-            lines.append("🔧 AUTO-FIX SUGGESTIONS:")
-            for fix in auto_fixes:
-                lines.append(f"  • {fix['description']}")
-                if fix["type"] == "create_directory":
-                    lines.append(f"    Command: {fix['command']}")
-            lines.append("")
-
-        return "\n".join(lines)
-
-    def _generate_markdown_report(
-        self, result: ValidationResult, project_path: Path
-    ) -> str:
-        """Generate a markdown-formatted validation report."""
-        lines = []
-        lines.append(f"# MIRI Validation Report: {project_path.name}")
-        lines.append("")
-        lines.append(
-            f"**Status:** {'✅ COMPLIANT' if result.is_compliant else '❌ NON-COMPLIANT'}"
-        )
-        lines.append(f"**Compliance Level:** {result.compliance_level.upper()}")
-        lines.append("")
-
-        for group in result.message_groups():
-            lines.append(f"## {group.icon} {group.label}")
-            lines.append("")
-            lines.extend(f"- {message}" for message in group.messages)
-            lines.append("")
-
-        return "\n".join(lines)
-
-    def _generate_file_template(
-        self, filename: str, schema_info: dict[str, Any] | None
-    ) -> str:
-        """Generate a basic template for a metadata file."""
-        if not schema_info:
-            return "{}"
-
-        template = {}
-
-        # Add required fields with placeholder values
-        for field in schema_info.get("required_fields", []):
-            if field == "sdk_version":
-                template[field] = "1.0.0"
-            elif field == "generated_at":
-                template[field] = "2023-01-01T00:00:00Z"
-            elif field == "miri_version":
-                template[field] = "1.0"
-            elif field in ["quick_reference", "api_index"]:
-                template[field] = {}
-            elif field == "patterns":
-                template[field] = []
-            else:
-                template[field] = f"TODO: Add {field}"
-
-        return json.dumps(template, indent=2)
-
-    def _generate_suggestions(
-        self, errors: list[str], warnings: list[str]
-    ) -> list[str]:
-        """Generate helpful suggestions based on validation results."""
-        suggestions = []
-
-        if any("Missing examples" in error for error in errors):
-            suggestions.append("Run 'miri init' to create example structure")
-
-        if any("Missing quickstart.py" in error for error in errors):
-            suggestions.append("Create examples/quickstart.py with basic usage")
-
-        if any("Missing miri-metadata" in warning for warning in warnings):
-            suggestions.append("Run 'miri generate' to create agent metadata")
-
-        if any("Package data" in warning for warning in warnings):
-            suggestions.append(
-                "Update pyproject.toml to include MIRI files in package data"
-            )
-
-        return suggestions
+    return [
+        f"Package data should include {directory} files"
+        for patterns in package_data.values()
+        if isinstance(patterns, list)
+        for directory in PACKAGE_DATA_DIRECTORIES
+        if not any(directory in str(pattern) for pattern in patterns)
+    ]

@@ -169,6 +169,31 @@ class RemovedSurface(BaseModel):
     replacement: str = Field(default="")
     note: str = Field(default="")
 
+    def detail(self) -> str:
+        """What to tell someone who reached for this surface.
+
+        `cli/main` built this string from four of these fields, which
+        is the record describing itself.
+
+        Returns:
+            The explanation.
+        """
+        detail = f"`{self.surface}` was removed in {self.removed_in}"
+        if self.note:
+            detail += f" — {self.note}"
+        return detail
+
+    def suggestions(self) -> list[str]:
+        """What to do instead.
+
+        Returns:
+            One suggestion: the replacement when there is one, and an
+            explanation of the withdrawal when there is not.
+        """
+        if self.replacement:
+            return [f"use `miri {self.replacement}` instead"]
+        return [f"there is no replacement: {self.note or 'the surface was withdrawn'}"]
+
 
 # Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all
 # three were advertised stubs that never did the thing they named, which

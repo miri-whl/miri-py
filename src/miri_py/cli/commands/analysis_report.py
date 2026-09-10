@@ -1,0 +1,317 @@
+"""The document `analyze-code` produces.
+
+It was a dict literal with five differently-typed values, filled in by
+indexed assignment as the run progressed:
+
+    results = {"package_path": str(...), "tools_run": [...],
+               "tool_results": {}, "summary": {}, "timestamp": None}
+
+mypy joins those value types into `Collection[str] | None`, so every
+later `results["tool_results"][tool] = ...` was an error and the whole
+structure was unreadable to a type checker. That is not a mypy quirk —
+it is the shape genuinely being five different things at once.
+
+Modelled here, so the report has a type and the runners have a contract.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
+
+from ...linter.integrations import ToolOutcome, ToolStatus
+
+# Grade boundaries, in percent.
+GRADE_A_FLOOR: Final[float] = 90.0
+GRADE_B_FLOOR: Final[float] = 80.0
+GRADE_C_FLOOR: Final[float] = 70.0
+GRADE_D_FLOOR: Final[float] = 60.0
+
+GRADE_A: Final[str] = "A"
+GRADE_B: Final[str] = "B"
+GRADE_C: Final[str] = "C"
+GRADE_D: Final[str] = "D"
+GRADE_F: Final[str] = "F"
+
+TIMESTAMP_NOT_SET: Final[str] = ""
+
+
+def grade_for(score: float) -> str:
+    """The letter grade a percentage earns.
+
+    Args:
+        score: The score, in percent.
+
+    Returns:
+        The letter grade.
+    """
+    if score >= GRADE_A_FLOOR:
+        return GRADE_A
+    if score >= GRADE_B_FLOOR:
+        return GRADE_B
+    if score >= GRADE_C_FLOOR:
+        return GRADE_C
+    if score >= GRADE_D_FLOOR:
+        return GRADE_D
+    return GRADE_F
+
+
+class ToolReport(BaseModel):
+    """One tool's entry in the report.
+
+    `extra="allow"`: each runner adds its own keys — pylint's message
+    counts, radon's complexity grades — and those reach the JSON output.
+    Dropping them here would quietly shrink what the command reports.
+
+    Attributes:
+        status: What became of the run.
+        score: Its score in percent, absent when the tool did not run.
+        error: Why it did not run, when it did not.
+        issues: What it complained about.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    status: ToolStatus = Field(default=ToolStatus.ERROR)
+    score: float | None = Field(default=None)
+    error: str = Field(default="")
+    issues: list[str] = Field(default_factory=list)
+
+    def completed(self) -> bool:
+        """Whether this tool produced a verdict.
+
+        Returns:
+            True only for a completed run.
+        """
+        return self.status is ToolStatus.COMPLETED
+
+    def counts_toward_the_average(self) -> bool:
+        """Whether this tool's score belongs in the summary average.
+
+        A tool that never ran must not pull the average toward zero —
+        grading a package on tools nobody installed says nothing about
+        the package.
+
+        Returns:
+            True when the run completed and reported a score.
+        """
+        return self.completed() and self.score is not None
+
+
+class SubprocessToolReport(ToolReport):
+    """A report from a tool run as a subprocess.
+
+    Attributes:
+        exit_code: The process's exit status. Kept because a tool can
+            exit non-zero and still have produced usable findings, and
+            the two are not the same thing.
+    """
+
+    exit_code: int = Field(default=0)
+
+
+class PylintReport(SubprocessToolReport):
+    """What pylint found.
+
+    Attributes:
+        messages: pylint's own JSON records, unmodified. External tool
+            output is a genuine boundary — the schema belongs to pylint,
+            not to us.
+        message_count: How many it emitted.
+    """
+
+    messages: list[JsonValue] = Field(default_factory=list)
+    message_count: int = Field(default=0, ge=0)
+
+
+class MypyReport(SubprocessToolReport):
+    """What mypy found.
+
+    Attributes:
+        error_count: How many errors it reported.
+        output: Its raw stdout, kept for the detail view.
+    """
+
+    error_count: int = Field(default=0, ge=0)
+    output: str = Field(default="")
+
+
+class RuffReport(SubprocessToolReport):
+    """What ruff found.
+
+    Attributes:
+        violation_count: How many violations it reported.
+        violations: ruff's own JSON records, unmodified.
+    """
+
+    violation_count: int = Field(default=0, ge=0)
+    violations: list[JsonValue] = Field(default_factory=list)
+
+
+class BanditReport(SubprocessToolReport):
+    """What bandit found.
+
+    Attributes:
+        total_issues: How many issues in all.
+        high_severity: How many at high severity.
+        medium_severity: How many at medium severity.
+        results: bandit's own JSON records, unmodified.
+    """
+
+    total_issues: int = Field(default=0, ge=0)
+    high_severity: int = Field(default=0, ge=0)
+    medium_severity: int = Field(default=0, ge=0)
+    results: list[JsonValue] = Field(default_factory=list)
+
+
+class RadonReport(SubprocessToolReport):
+    """What radon measured.
+
+    Attributes:
+        average_complexity: Mean cyclomatic complexity across functions.
+        function_count: How many functions it measured.
+        complexity_data: radon's own JSON records, unmodified.
+    """
+
+    average_complexity: float = Field(default=0.0, ge=0.0)
+    function_count: int = Field(default=0, ge=0)
+    complexity_data: JsonValue = Field(default=None)
+
+
+class MiriReport(ToolReport):
+    """What this package's own linter found.
+
+    Attributes:
+        is_valid: Whether the package passed.
+        errors: Blocking problems.
+        warnings: Non-blocking problems.
+        suggestions: Advice.
+    """
+
+    is_valid: bool = Field(default=False)
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+
+
+def report_for(outcome: ToolOutcome) -> ToolReport:
+    """One external tool's outcome as a report entry.
+
+    Lives here rather than on `ToolOutcome`: the integrations layer
+    knows how to run a tool, and should not also know the shape of a
+    CLI command's document.
+
+    Args:
+        outcome: What `run_tool` produced.
+
+    Returns:
+        The entry. A tool that did not run carries no score — reporting
+        zero would say it scored zero, which is a different claim.
+    """
+    return ToolReport(
+        status=outcome.status,
+        score=outcome.score if outcome.ran() else None,
+        issues=outcome.issues,
+        error=outcome.error,
+    )
+
+
+class AnalysisSummary(BaseModel):
+    """What the tools said, taken together.
+
+    Attributes:
+        tools_run: How many tools were attempted.
+        tools_completed: How many produced a verdict.
+        tools_failed: How many did not.
+        average_score: Mean of the scores that count.
+        min_score: Lowest such score.
+        max_score: Highest such score.
+        overall_grade: The letter grade for the average.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    tools_run: int = Field(default=0, ge=0)
+    tools_completed: int = Field(default=0, ge=0)
+    tools_failed: int = Field(default=0, ge=0)
+    average_score: float = Field(default=0.0)
+    min_score: float = Field(default=0.0)
+    max_score: float = Field(default=0.0)
+    overall_grade: str = Field(default=GRADE_F)
+
+    @classmethod
+    def of(cls, tool_results: dict[str, ToolReport]) -> AnalysisSummary:
+        """Summarise one run.
+
+        Args:
+            tool_results: Each tool's entry, by tool name.
+
+        Returns:
+            The summary.
+        """
+        completed = [r for r in tool_results.values() if r.completed()]
+        scores = [
+            report.score
+            for report in tool_results.values()
+            if report.counts_toward_the_average() and report.score is not None
+        ]
+        average = sum(scores) / len(scores) if scores else 0.0
+
+        return cls(
+            tools_run=len(tool_results),
+            tools_completed=len(completed),
+            tools_failed=len(tool_results) - len(completed),
+            average_score=average,
+            min_score=min(scores) if scores else 0.0,
+            max_score=max(scores) if scores else 0.0,
+            overall_grade=grade_for(average),
+        )
+
+
+class AnalysisReport(BaseModel):
+    """Everything one `analyze-code` run produced.
+
+    Attributes:
+        package_path: The artifact analysed.
+        tools_run: The tools attempted, in the order requested.
+        tool_results: Each tool's entry, by name. `SerializeAsAny`
+            because the entries are subclasses — `RuffReport`,
+            `BanditReport` and the rest — and pydantic serialises by the
+            declared type unless told otherwise. Declared as plain
+            `ToolReport` it silently dropped every subclass field, so a
+            ruff entry published its status and score and lost its
+            violations, its count and its exit code.
+        summary: The tools taken together.
+        timestamp: When the run finished; TIMESTAMP_NOT_SET until it has.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    package_path: str = Field(default="")
+    tools_run: list[str] = Field(default_factory=list)
+    tool_results: dict[str, SerializeAsAny[ToolReport]] = Field(default_factory=dict)
+    summary: AnalysisSummary = Field(default_factory=AnalysisSummary)
+    timestamp: str = Field(default=TIMESTAMP_NOT_SET)
+
+    def record(self, tool: str, result: ToolReport) -> None:
+        """File one tool's result under its name.
+
+        Args:
+            tool: The tool's name.
+            result: What it reported. Every runner returns a model, so
+                there is no raw-dict path to accept.
+        """
+        self.tool_results[tool] = result
+
+    def summarise(self) -> None:
+        """Compute the summary from the results recorded so far."""
+        self.summary = AnalysisSummary.of(self.tool_results)
+
+    def to_wire(self) -> dict[str, JsonValue]:
+        """This report as the command publishes it.
+
+        Returns:
+            The JSON-ready document, with each tool's extra keys intact.
+        """
+        return self.model_dump(mode="json", exclude_none=True)

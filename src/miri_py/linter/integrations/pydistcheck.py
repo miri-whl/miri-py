@@ -8,9 +8,76 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Final
+
+from .protocol import REASON_TIMED_OUT, ExternalToolResult
 
 logger = logging.getLogger(__name__)
+
+# The words that mark an output line as a finding rather than prose.
+ISSUE_MARKERS: Final[frozenset[str]] = frozenset(
+    {"warning", "error", "issue", "problem"}
+)
+
+# pydistcheck indents the detail lines under a finding.
+DETAIL_INDENT: Final[str] = "  "
+
+TOOL_TIMEOUT_SECONDS: Final[int] = 60
+
+ERROR_PREFIX: Final[str] = "Error: "
+
+
+def _is_finding(line: str) -> bool:
+    """Whether an output line reports something.
+
+    Args:
+        line: One stripped line of stdout.
+
+    Returns:
+        True when it names a marker.
+    """
+    lowered = line.lower()
+    return any(marker in lowered for marker in ISSUE_MARKERS)
+
+
+def _stdout_issues(stdout: str) -> list[str]:
+    """The findings in pydistcheck's stdout.
+
+    Args:
+        stdout: Its raw stdout.
+
+    Returns:
+        One entry per finding or detail line.
+    """
+    issues: list[str] = []
+
+    for raw_line in stdout.strip().split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        # The `elif` here also re-tested `line.strip()`, which the guard
+        # above had already guaranteed.
+        if _is_finding(line) or raw_line.startswith(DETAIL_INDENT):
+            issues.append(line)
+
+    return issues
+
+
+def _stderr_issues(stderr: str) -> list[str]:
+    """Findings taken from pydistcheck's stderr.
+
+    Args:
+        stderr: Its raw stderr.
+
+    Returns:
+        One entry per non-empty line.
+    """
+    return [
+        f"{ERROR_PREFIX}{line.strip()}"
+        for line in stderr.strip().split("\n")
+        if line.strip()
+    ]
 
 
 class PyDistCheckIntegration:
@@ -36,7 +103,9 @@ class PyDistCheckIntegration:
         Tool availability is cached after first check for performance.
         """
         self.tool_name = "pydistcheck"
-        self._available = None
+        # Unannotated, mypy narrowed this to None and called the
+        # cached-availability assignment a type error.
+        self._available: bool | None = None
 
     def is_available(self) -> bool:
         """Check if pydistcheck tool is available in PATH.
@@ -58,100 +127,61 @@ class PyDistCheckIntegration:
 
         return self._available
 
-    def validate(self, wheel_path: Path) -> dict[str, Any]:
+    def validate(self, wheel_path: Path) -> ExternalToolResult:
         """Validate Python distribution using pydistcheck tool.
 
-        Runs pydistcheck to analyze the wheel file for common distribution
-        issues, structural problems, and packaging inconsistencies.
+        Runs pydistcheck to analyze the wheel file for common
+        distribution issues, structural problems, and packaging
+        inconsistencies.
 
         Args:
             wheel_path: Path to the wheel file (.whl) to validate
 
         Returns:
-            Dict[str, Any]: Validation results containing:
-                - passed (bool): Whether validation passed
-                - error (str): Error message if tool unavailable
-                - issues (List[str]): List of validation issues found
-                - stdout (str): Raw stdout from pydistcheck
-                - stderr (str): Raw stderr from pydistcheck
-                - returncode (int): Exit code from pydistcheck
-
-        Raises:
-            subprocess.TimeoutExpired: If validation takes longer than 30 seconds
-            OSError: If there are issues running the external tool
+            What pydistcheck reported, with its raw output as extras.
 
         Example:
             >>> integration = PyDistCheckIntegration()
-            >>> result = integration.validate(Path("package-1.0.0-py3-none-any.whl"))
-            >>> if result["passed"]:
+            >>> result = integration.validate(Path("pkg-1.0-py3-none-any.whl"))
+            >>> if result.passed:
             ...     print("Distribution validation passed!")
-            >>> else:
-            ...     print(f"Distribution issues: {result['issues']}")
         """
         if not self.is_available():
-            return {
-                "passed": False,
-                "error": "pydistcheck not available",
-                "issues": ["Tool not installed"],
-            }
+            return ExternalToolResult.not_installed(self.install_instructions())
 
         try:
-            # Run pydistcheck
             result = subprocess.run(
                 [self.tool_name, str(wheel_path)],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=TOOL_TIMEOUT_SECONDS,
+                check=False,
             )
-
-            # pydistcheck returns 0 for success, non-zero for issues
-            passed = result.returncode == 0
-            issues = []
-
-            if result.stdout:
-                # Parse stdout for analysis results
-                lines = result.stdout.strip().split("\n")
-                for line in lines:
-                    if line.strip():
-                        # Look for warning/error indicators
-                        if any(
-                            indicator in line.lower()
-                            for indicator in ["warning", "error", "issue", "problem"]
-                        ):
-                            issues.append(line.strip())
-                        elif line.startswith("  ") and line.strip():
-                            # Indented lines often contain details
-                            issues.append(line.strip())
-
-            if result.stderr:
-                # Parse stderr for errors
-                error_lines = result.stderr.strip().split("\n")
-                for line in error_lines:
-                    if line.strip():
-                        issues.append(f"Error: {line.strip()}")
-
-            return {
-                "passed": passed,
-                "issues": issues,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "returncode": result.returncode,
-            }
-
         except subprocess.TimeoutExpired:
             logger.warning("pydistcheck timed out")
-            return {
-                "passed": False,
-                "error": "Tool timed out",
-                "issues": ["Validation timed out after 60 seconds"],
-            }
-        except Exception as e:
-            logger.warning(f"pydistcheck failed: {e}")
-            return {
-                "passed": False,
-                "error": str(e),
-                "issues": [f"Tool execution failed: {e}"],
-            }
+            return ExternalToolResult(
+                passed=False,
+                reason=REASON_TIMED_OUT,
+                error=REASON_TIMED_OUT,
+                issues=[f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"],
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning(f"pydistcheck failed: {error}")
+            return ExternalToolResult(
+                passed=False,
+                reason=str(error),
+                error=str(error),
+                issues=[f"Tool execution failed: {error}"],
+            )
+
+        return ExternalToolResult(
+            passed=result.returncode == 0,
+            issues=[*_stdout_issues(result.stdout), *_stderr_issues(result.stderr)],
+            error=result.stderr,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            returncode=result.returncode,
+        )
 
     def install_instructions(self) -> str:
         """Get installation instructions for the pydistcheck tool.

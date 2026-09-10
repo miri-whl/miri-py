@@ -1,5 +1,8 @@
 """MIRI version command - Show version information."""
 
+from importlib import metadata as importlib_metadata
+from typing import Final
+
 import click
 from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
@@ -9,6 +12,21 @@ from rich.text import Text
 from ...core.version_manager import VersionManager
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
+
+# The dependencies this report lists, by the label shown and the
+# distribution to look up. Read through importlib.metadata rather than a
+# module's `__version__`: rich does not define one, so the block that
+# read `rich.__version__` raised AttributeError into a bare `except` and
+# reported an installed, working Rich as an error on every run.
+REPORTED_DEPENDENCIES: Final[tuple[tuple[str, str], ...]] = (
+    ("Click", "click"),
+    ("Rich", "rich"),
+    ("Pydantic", "pydantic"),
+)
+
+STATUS_AVAILABLE: Final[str] = "✅ Available"
+STATUS_ERROR: Final[str] = "❌ Error"
+VERSION_UNKNOWN: Final[str] = "Unknown"
 
 
 class VersionPayload(BaseModel):
@@ -81,25 +99,15 @@ def version(ctx: click.Context, detailed: bool) -> bool:
     components_table.add_row("Validation Engine", "6-Layer", "✅ Enhanced")
     components_table.add_row("Quality Analysis", "Multi-Tool", "✅ Integrated")
 
-    # Add dependency versions
-    try:
-        components_table.add_row("Click", click.__version__, "✅ Available")
-    except Exception:
-        components_table.add_row("Click", "Unknown", "❌ Error")
-
-    try:
-        import rich
-
-        components_table.add_row("Rich", rich.__version__, "✅ Available")
-    except Exception:
-        components_table.add_row("Rich", "Unknown", "❌ Error")
-
-    try:
-        import pydantic
-
-        components_table.add_row("Pydantic", pydantic.__version__, "✅ Available")
-    except Exception:
-        components_table.add_row("Pydantic", "Unknown", "❌ Error")
+    for label, distribution in REPORTED_DEPENDENCIES:
+        try:
+            components_table.add_row(
+                label,
+                importlib_metadata.version(distribution),
+                STATUS_AVAILABLE,
+            )
+        except importlib_metadata.PackageNotFoundError:
+            components_table.add_row(label, VERSION_UNKNOWN, STATUS_ERROR)
 
     console.print("\n")
     console.print(components_table)

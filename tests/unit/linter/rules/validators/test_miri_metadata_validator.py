@@ -7,8 +7,34 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from miri_py.linter.models.results import PackageInfo
 from miri_py.linter.rules.models import ValidationIssue
+from miri_py.linter.rules.validators.config import ValidatorConfig
 from miri_py.linter.rules.validators.miri_metadata import MiriMetadataValidator
+
+
+def _package_info(name: str = "test", version: str = "1.0.0") -> PackageInfo:
+    """A minimal package description for a validator under test.
+
+    `PackageInfo` requires a path, a type and a size, which the
+    `{"name": ..., "version": ...}` dicts these tests passed did not
+    carry — the validators only ever read `version`, so nothing noticed.
+
+    Args:
+        name: The distribution name.
+        version: Its version.
+
+    Returns:
+        The package description.
+    """
+    return PackageInfo(
+        name=name,
+        version=version,
+        path=Path("/tmp") / name,
+        package_type="wheel",
+        size_bytes=0,
+        created_at=None,
+    )
 
 
 class TestMiriMetadataValidator:
@@ -20,41 +46,47 @@ class TestMiriMetadataValidator:
         return MiriMetadataValidator()
 
     @pytest.fixture
-    def config_manifest(self) -> dict[str, Any]:
+    def config_manifest(self) -> ValidatorConfig:
         """Configuration for manifest check."""
-        return {
-            "check_type": "manifest_exists",
-            "required_file": "sdk-manifest.json",
-            "rule_code": "MIRI-001",
-            "rule_name": "MIRI Manifest Present",
-            "category": "miri-metadata",
-            "severity": "error",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "manifest_exists",
+                "required_file": "sdk-manifest.json",
+                "rule_code": "MIRI-001",
+                "rule_name": "MIRI Manifest Present",
+                "category": "miri-metadata",
+                "severity": "error",
+            }
+        )
 
     @pytest.fixture
-    def config_patterns(self) -> dict[str, Any]:
+    def config_patterns(self) -> ValidatorConfig:
         """Configuration for patterns check."""
-        return {
-            "check_type": "patterns_exists",
-            "required_file": "usage-patterns.json",
-            "rule_code": "MIRI-002",
-            "rule_name": "Usage Patterns Documented",
-            "category": "miri-patterns",
-            "severity": "warning",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "patterns_exists",
+                "required_file": "usage-patterns.json",
+                "rule_code": "MIRI-002",
+                "rule_name": "Usage Patterns Documented",
+                "category": "miri-patterns",
+                "severity": "warning",
+            }
+        )
 
     @pytest.fixture
-    def config_migration(self) -> dict[str, Any]:
+    def config_migration(self) -> ValidatorConfig:
         """Configuration for migration guide check."""
-        return {
-            "check_type": "migration_guide_exists",
-            "required_file": "migration-guide.json",
-            "require_for_major_version": "2.0.0",
-            "rule_code": "MIRI-004",
-            "rule_name": "Migration Guide Available",
-            "category": "miri-metadata",
-            "severity": "info",
-        }
+        return ValidatorConfig.model_validate(
+    {
+                "check_type": "migration_guide_exists",
+                "required_file": "migration-guide.json",
+                "require_for_major_version": "2.0.0",
+                "rule_code": "MIRI-004",
+                "rule_name": "Migration Guide Available",
+                "category": "miri-metadata",
+                "severity": "info",
+            }
+        )
 
     @pytest.fixture
     def sample_manifest_data(self) -> dict[str, Any]:
@@ -109,15 +141,17 @@ class TestMiriMetadataValidator:
         self, validator: MiriMetadataValidator, mock_wheel_file: Path
     ) -> None:
         """Test validation with unknown check type."""
-        config = {
-            "check_type": "unknown_check",
-            "rule_code": "TEST-001",
-            "rule_name": "Unknown Check",
-            "category": "miri-metadata",
-            "severity": "error",
-        }
+        config = ValidatorConfig.model_validate(
+    {
+                "check_type": "unknown_check",
+                "rule_code": "TEST-001",
+                "rule_name": "Unknown Check",
+                "category": "miri-metadata",
+                "severity": "error",
+            }
+        )
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config)
 
         assert len(issues) == 0
@@ -128,7 +162,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
         sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in wheel."""
@@ -142,7 +176,7 @@ class TestMiriMetadataValidator:
         mock_zip.read.return_value = json.dumps(sample_manifest_data).encode("utf-8")
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config_manifest)
 
         assert len(issues) == 0
@@ -153,7 +187,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test manifest check with manifest missing in wheel."""
         # Mock ZIP without manifest file
@@ -164,7 +198,7 @@ class TestMiriMetadataValidator:
         ]
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config_manifest)
 
         assert len(issues) == 1
@@ -177,7 +211,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
         sample_manifest_data: dict[str, Any],
     ) -> None:
         """Test manifest check with manifest present in directory."""
@@ -185,7 +219,7 @@ class TestMiriMetadataValidator:
         manifest_file = tmp_path / "sdk-manifest.json"
         manifest_file.write_text(json.dumps(sample_manifest_data, indent=2))
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(tmp_path, package_info, config_manifest)
 
         assert len(issues) == 0
@@ -194,10 +228,10 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test manifest check with manifest missing in directory."""
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(tmp_path, package_info, config_manifest)
 
         assert len(issues) == 1
@@ -209,10 +243,10 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: dict[str, Any],
+        config_migration: ValidatorConfig,
     ) -> None:
         """Test migration guide check for major version 2.0+."""
-        package_info = {"name": "test", "version": "2.1.0"}  # Major version 2
+        package_info = _package_info("test", "2.1.0")  # Major version 2
         issues = validator.validate(tmp_path, package_info, config_migration)
 
         assert len(issues) == 1
@@ -223,10 +257,10 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: dict[str, Any],
+        config_migration: ValidatorConfig,
     ) -> None:
         """Test migration guide check for version < 2.0."""
-        package_info = {"name": "test", "version": "1.5.0"}  # Major version 1
+        package_info = _package_info("test", "1.5.0")  # Major version 1
         issues = validator.validate(tmp_path, package_info, config_migration)
 
         assert len(issues) == 0
@@ -235,10 +269,10 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: dict[str, Any],
+        config_migration: ValidatorConfig,
     ) -> None:
         """Test migration guide check with invalid version format."""
-        package_info = {"name": "test", "version": "invalid.version"}
+        package_info = _package_info("test", "invalid.version")
         issues = validator.validate(tmp_path, package_info, config_migration)
 
         # Should skip check for invalid version format
@@ -250,7 +284,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test manifest validation with invalid JSON."""
         # Mock ZIP with invalid JSON manifest
@@ -259,7 +293,7 @@ class TestMiriMetadataValidator:
         mock_zip.read.return_value = b"invalid json content"
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config_manifest)
 
         assert len(issues) == 1
@@ -272,7 +306,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test manifest validation with missing required fields."""
         # Mock ZIP with incomplete manifest
@@ -282,7 +316,7 @@ class TestMiriMetadataValidator:
         mock_zip.read.return_value = json.dumps(incomplete_manifest).encode("utf-8")
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config_manifest)
 
         # Should have warnings for missing fields
@@ -293,7 +327,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_patterns: dict[str, Any],
+        config_patterns: ValidatorConfig,
     ) -> None:
         """Test patterns validation with missing patterns field."""
         # Create patterns file without patterns field
@@ -301,7 +335,7 @@ class TestMiriMetadataValidator:
         patterns_file = tmp_path / "usage-patterns.json"
         patterns_file.write_text(json.dumps(patterns_data, indent=2))
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(tmp_path, package_info, config_patterns)
 
         warning_issues = [issue for issue in issues if issue.severity == "warning"]
@@ -312,7 +346,7 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_migration: dict[str, Any],
+        config_migration: ValidatorConfig,
     ) -> None:
         """Test migration guide validation with missing required fields."""
         # Create migration guide without required fields
@@ -320,7 +354,7 @@ class TestMiriMetadataValidator:
         migration_file = tmp_path / "migration-guide.json"
         migration_file.write_text(json.dumps(migration_data, indent=2))
 
-        package_info = {"name": "test", "version": "2.0.0"}
+        package_info = _package_info("test", "2.0.0")
         issues = validator.validate(tmp_path, package_info, config_migration)
 
         # Should have warnings for missing required fields
@@ -333,7 +367,7 @@ class TestMiriMetadataValidator:
         mock_zipfile: Mock,
         validator: MiriMetadataValidator,
         mock_wheel_file: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test validation handling file read errors."""
         # Mock ZIP file read error
@@ -342,7 +376,7 @@ class TestMiriMetadataValidator:
         mock_zip.read.side_effect = Exception("Read error")
         mock_zipfile.return_value.__enter__.return_value = mock_zip
 
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(mock_wheel_file, package_info, config_manifest)
 
         assert len(issues) == 1
@@ -353,10 +387,10 @@ class TestMiriMetadataValidator:
         self,
         validator: MiriMetadataValidator,
         tmp_path: Path,
-        config_manifest: dict[str, Any],
+        config_manifest: ValidatorConfig,
     ) -> None:
         """Test that ValidationIssue objects have correct structure."""
-        package_info = {"name": "test", "version": "1.0.0"}
+        package_info = _package_info("test", "1.0.0")
         issues = validator.validate(tmp_path, package_info, config_manifest)
 
         assert len(issues) == 1
@@ -427,46 +461,52 @@ class TestMiriMetadataValidatorIntegration:
     def test_complete_miri_validation(self, complete_miri_package: Path) -> None:
         """Test validation of a complete MIRI package."""
         validator = MiriMetadataValidator()
-        package_info = {"name": "test-package", "version": "2.0.0"}
+        package_info = _package_info("test-package", "2.0.0")
 
         # Test manifest validation
-        config_manifest = {
-            "check_type": "manifest_exists",
-            "required_file": "sdk-manifest.json",
-            "rule_code": "MIRI-001",
-            "rule_name": "MIRI Manifest Present",
-            "category": "miri-metadata",
-            "severity": "error",
-        }
+        config_manifest = ValidatorConfig.model_validate(
+    {
+                "check_type": "manifest_exists",
+                "required_file": "sdk-manifest.json",
+                "rule_code": "MIRI-001",
+                "rule_name": "MIRI Manifest Present",
+                "category": "miri-metadata",
+                "severity": "error",
+            }
+        )
         issues = validator.validate(
             complete_miri_package, package_info, config_manifest
         )
         assert len(issues) == 0  # Should pass
 
         # Test patterns validation
-        config_patterns = {
-            "check_type": "patterns_exists",
-            "required_file": "usage-patterns.json",
-            "rule_code": "MIRI-002",
-            "rule_name": "Usage Patterns Documented",
-            "category": "miri-patterns",
-            "severity": "warning",
-        }
+        config_patterns = ValidatorConfig.model_validate(
+    {
+                "check_type": "patterns_exists",
+                "required_file": "usage-patterns.json",
+                "rule_code": "MIRI-002",
+                "rule_name": "Usage Patterns Documented",
+                "category": "miri-patterns",
+                "severity": "warning",
+            }
+        )
         issues = validator.validate(
             complete_miri_package, package_info, config_patterns
         )
         assert len(issues) == 0  # Should pass
 
         # Test migration guide validation
-        config_migration = {
-            "check_type": "migration_guide_exists",
-            "required_file": "migration-guide.json",
-            "require_for_major_version": "2.0.0",
-            "rule_code": "MIRI-004",
-            "rule_name": "Migration Guide Available",
-            "category": "miri-metadata",
-            "severity": "info",
-        }
+        config_migration = ValidatorConfig.model_validate(
+    {
+                "check_type": "migration_guide_exists",
+                "required_file": "migration-guide.json",
+                "require_for_major_version": "2.0.0",
+                "rule_code": "MIRI-004",
+                "rule_name": "Migration Guide Available",
+                "category": "miri-metadata",
+                "severity": "info",
+            }
+        )
         issues = validator.validate(
             complete_miri_package, package_info, config_migration
         )

@@ -7,10 +7,37 @@ all project files and components.
 import json
 import re
 import tomllib
+from collections.abc import Callable
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
+
+from ..constants.files import FILE_PYPROJECT_TOML
+from ..constants.metadata import MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE
+from .package_layout import find_metadata_directory
+
+
+class VersionSource(StrEnum):
+    """Where a version string was read from.
+
+    A closed set, written as four bare literals across five
+    construction sites.
+    """
+
+    TOML = "toml"
+    PYTHON = "python"
+    MARKDOWN = "markdown"
+    JSON = "json"
+
+
+# The Python files that conventionally declare a package's version.
+PYTHON_VERSION_FILES: Final[frozenset[str]] = frozenset({"__init__.py", "conf.py"})
+
+MARKDOWN_SUFFIX: Final[str] = ".md"
+JSON_SUFFIX: Final[str] = ".json"
 
 
 class VersionInfo(BaseModel):
@@ -99,19 +126,33 @@ class VersionManager:
         if not file_path.exists():
             return []
 
-        versions = []
-        content = file_path.read_text()
+        extractor = cls._extractor_for(file_path)
+        if extractor is None:
+            return []
 
-        if file_path.name == "pyproject.toml":
-            versions.extend(cls._extract_from_toml(file_path, content))
-        elif file_path.name == "__init__.py" or file_path.name == "conf.py":
-            versions.extend(cls._extract_from_python(file_path, content))
-        elif file_path.suffix == ".md":
-            versions.extend(cls._extract_from_markdown(file_path, content))
-        elif file_path.suffix == ".json":
-            versions.extend(cls._extract_from_json(file_path, content))
+        return list(extractor(file_path, file_path.read_text()))
 
-        return versions
+    @classmethod
+    def _extractor_for(
+        cls, file_path: Path
+    ) -> Callable[[Path, str], list[VersionInfo]] | None:
+        """Which reader knows how to find versions in this file.
+
+        Args:
+            file_path: The file to read.
+
+        Returns:
+            Its reader, or None when no reader claims the file.
+        """
+        if file_path.name == FILE_PYPROJECT_TOML:
+            return cls._extract_from_toml
+        if file_path.name in PYTHON_VERSION_FILES:
+            return cls._extract_from_python
+        if file_path.suffix == MARKDOWN_SUFFIX:
+            return cls._extract_from_markdown
+        if file_path.suffix == JSON_SUFFIX:
+            return cls._extract_from_json
+        return None
 
     @classmethod
     def _extract_from_toml(cls, file_path: Path, content: str) -> list[VersionInfo]:
@@ -131,7 +172,7 @@ class VersionManager:
                         file_path=file_path,
                         version=data["tool"]["poetry"]["version"],
                         location="tool.poetry.version",
-                        source_type="toml",
+                        source_type=VersionSource.TOML,
                     )
                 )
 
@@ -142,7 +183,7 @@ class VersionManager:
                         file_path=file_path,
                         version=data["project"]["version"],
                         location="project.version",
-                        source_type="toml",
+                        source_type=VersionSource.TOML,
                     )
                 )
 
@@ -161,7 +202,7 @@ class VersionManager:
                             file_path=file_path,
                             version=match.group(1),
                             location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                            source_type="toml",
+                            source_type=VersionSource.TOML,
                         )
                     )
 
@@ -188,7 +229,7 @@ class VersionManager:
                         file_path=file_path,
                         version=match.group(1),
                         location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                        source_type="python",
+                        source_type=VersionSource.PYTHON,
                     )
                 )
 
@@ -214,7 +255,7 @@ class VersionManager:
                         file_path=file_path,
                         version=match.group(1),
                         location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                        source_type="markdown",
+                        source_type=VersionSource.MARKDOWN,
                     )
                 )
 
@@ -230,24 +271,28 @@ class VersionManager:
             # Common JSON version locations
             version_keys = ["version", "miri_version", "package_version"]
 
-            def find_versions(obj, path="") -> None:
-                if isinstance(obj, dict):
-                    for key, value in obj.items():
-                        current_path = f"{path}.{key}" if path else key
-                        if key in version_keys and isinstance(value, str):
-                            versions.append(
-                                VersionInfo(
-                                    file_path=file_path,
-                                    version=value,
-                                    location=current_path,
-                                    source_type="json",
-                                )
+            def find_versions(obj: JsonValue, path: str = "") -> None:
+                if isinstance(obj, list):
+                    for index, item in enumerate(obj):
+                        find_versions(item, f"{path}[{index}]")
+                    return
+                if not isinstance(obj, dict):
+                    return
+
+                for key, value in obj.items():
+                    current_path = f"{path}.{key}" if path else key
+                    if key in version_keys and isinstance(value, str):
+                        versions.append(
+                            VersionInfo(
+                                file_path=file_path,
+                                version=value,
+                                location=current_path,
+                                source_type=VersionSource.JSON,
                             )
-                        elif isinstance(value, dict | list):
-                            find_versions(value, current_path)
-                elif isinstance(obj, list):
-                    for i, item in enumerate(obj):
-                        find_versions(item, f"{path}[{i}]")
+                        )
+                        continue
+                    if isinstance(value, dict | list):
+                        find_versions(value, current_path)
 
             find_versions(data)
 
@@ -296,7 +341,7 @@ class VersionManager:
         miri_version = cls.get_miri_version()
 
         # Update sdk-manifest.json
-        manifest_file = package_path / "miri-metadata" / "sdk-manifest.json"
+        manifest_file = find_metadata_directory(package_path) / MIRI_MANIFEST_FILE
         if manifest_file.exists():
             try:
                 with manifest_file.open() as f:
@@ -312,7 +357,7 @@ class VersionManager:
                 print(f"Warning: Could not update {manifest_file}: {e}")
 
         # Update usage-patterns.json
-        patterns_file = package_path / "miri-metadata" / "usage-patterns.json"
+        patterns_file = find_metadata_directory(package_path) / MIRI_PATTERNS_FILE
         if patterns_file.exists():
             try:
                 with patterns_file.open() as f:

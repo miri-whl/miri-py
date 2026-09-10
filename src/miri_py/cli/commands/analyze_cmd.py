@@ -1,22 +1,51 @@
 """MIRI analyze-code command - Comprehensive code quality analysis."""
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
 from rich.panel import Panel
-from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...linter.integrations import (
-    check_wheel_contents,
-    pydistcheck,
-    pyroma,
-    twine_check,
+    ToolStatus,
 )
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from .code_quality import CodeQualityAnalyzer
+
+# The output formats `--format` accepts, and where each writes when no
+# path is given.
+FORMAT_RICH: Final[str] = "rich"
+FORMAT_JSON: Final[str] = "json"
+FORMAT_CSV: Final[str] = "csv"
+FORMAT_TABLE: Final[str] = "table"
+
+DEFAULT_JSON_PATH: Final[Path] = Path("code-analysis-results.json")
+DEFAULT_CSV_PATH: Final[Path] = Path("code-analysis-results.csv")
+
+# How each tool status is shown, and what a status means.
+STATUS_COMPLETED: Final[str] = "completed"
+STATUS_ERROR: Final[str] = "error"
+STATUS_TIMEOUT: Final[str] = "timeout"
+UNKNOWN_STATUS: Final[str] = "unknown"
+
+STATUS_DISPLAYS: Final[dict[str, str]] = {
+    STATUS_COMPLETED: "\u2705 PASS",
+    STATUS_ERROR: "\u274c ERROR",
+    STATUS_TIMEOUT: "\u23f1\ufe0f TIMEOUT",
+}
+
+# The counts a completed tool may report, in the order the detail column
+# prefers them.
+COUNT_KEYS: Final[tuple[tuple[str, str], ...]] = (
+    ("violation_count", "issues"),
+    ("error_count", "errors"),
+    ("total_issues", "issues"),
+)
 
 
 class AnalyzePayload(BaseModel):
@@ -171,7 +200,30 @@ def analyze_code(
             console.print_exception()
         raise click.exceptions.Exit(1) from e
 
-    # Display results
+    _present(miri_ctx, console, package_path, tools, output, format, results)
+    return results
+
+
+def _present(
+    miri_ctx: MIRIContext,
+    console: Console,
+    package_path: Path,
+    tools: list[str],
+    output: Path | None,
+    format: str,
+    results: dict[str, Any],
+) -> None:
+    """Write the analysis out in whichever form was asked for.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        package_path: What was analysed.
+        tools: Which tools were requested.
+        output: Where a file-writing format should write.
+        format: The requested format.
+        results: The analysis document.
+    """
     if miri_ctx.json_output:
         # The shared flag puts the payload on stdout. `--format json`
         # keeps its own behaviour — it writes a file — which is why the
@@ -183,492 +235,81 @@ def analyze_code(
                 results=results,
             )
         )
-    elif format == "rich":
+        return
+
+    if format == FORMAT_RICH:
         display_rich_analysis(console, results, miri_ctx.verbose)
-    elif format == "json" or output:
-        save_json_analysis(results, output or Path("code-analysis-results.json"))
-        if not miri_ctx.quiet:
-            console.print(
-                f"✅ Results saved to: {output or 'code-analysis-results.json'}"
-            )
-    elif format == "csv":
-        save_csv_analysis(results, output or Path("code-analysis-results.csv"))
-        if not miri_ctx.quiet:
-            console.print(
-                f"✅ Results saved to: {output or 'code-analysis-results.csv'}"
-            )
-    elif format == "table":
+        return
+
+    if format == FORMAT_TABLE:
         display_table_analysis(console, results)
-
-    return results
-
-
-class CodeQualityAnalyzer:
-    """Comprehensive code quality analyzer using multiple tools."""
-
-    def __init__(self, console, verbose: bool = False, quiet: bool = False):
-        """Initialize the analyzer."""
-        self.console = console
-        self.verbose = verbose
-        self.quiet = quiet
-
-        # Tool configurations
-        self.available_tools = {
-            "pylint": self._run_pylint,
-            "mypy": self._run_mypy,
-            "ruff": self._run_ruff,
-            "bandit": self._run_bandit,
-            "radon": self._run_radon,
-            "check-wheel-contents": self._run_check_wheel_contents,
-            "twine": self._run_twine,
-            "pyroma": self._run_pyroma,
-            "pydistcheck": self._run_pydistcheck,
-        }
-
-    def analyze_package(
-        self,
-        package_path: Path,
-        tools: list[str] | None = None,
-        include_miri: bool = True,
-        parallel: bool = True,
-        timeout: int = 300,
-    ) -> dict[str, Any]:
-        """Run comprehensive code quality analysis."""
-
-        # Determine which tools to run
-        tools_to_run = tools or list(self.available_tools.keys())
-
-        # Filter available tools
-        available_tools = [
-            tool for tool in tools_to_run if tool in self.available_tools
-        ]
-
-        if not available_tools:
-            raise ValueError("No valid tools specified")
-
-        results = {
-            "package_path": str(package_path),
-            "tools_run": available_tools,
-            "tool_results": {},
-            "summary": {},
-            "timestamp": None,
-        }
-
-        # Run tools with progress tracking
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-            console=self.console,
-            disable=self.quiet,
-        ) as progress:
-            main_task = progress.add_task(
-                "Running code analysis...", total=len(available_tools)
-            )
-
-            for i, tool in enumerate(available_tools):
-                progress.update(
-                    main_task, description=f"Running {tool}...", completed=i
-                )
-
-                try:
-                    tool_result = self.available_tools[tool](package_path, timeout)
-                    results["tool_results"][tool] = tool_result
-
-                    if self.verbose:
-                        self.console.print(
-                            f"✅ {tool}: {tool_result.get('status', 'completed')}"
-                        )
-
-                except Exception as e:
-                    error_result = {"status": "error", "error": str(e), "score": 0.0}
-                    results["tool_results"][tool] = error_result
-
-                    if self.verbose:
-                        self.console.print(f"❌ {tool}: {e}")
-
-            progress.update(main_task, completed=len(available_tools))
-
-        # Include MIRI analysis if requested
-        if include_miri:
-            results["tool_results"]["miri"] = self._run_miri_analysis(package_path)
-
-        # Generate summary
-        results["summary"] = self._generate_summary(results["tool_results"])
-
-        # Add timestamp
-        from datetime import datetime
-
-        results["timestamp"] = datetime.now().isoformat()
-
-        return results
-
-    def _run_pylint(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run pylint analysis."""
-        import json
-        import subprocess
-
-        try:
-            cmd = ["pylint", str(package_path), "--output-format=json", "--score=yes"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Parse pylint output
-            if result.stdout:
-                try:
-                    messages = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    messages = []
-            else:
-                messages = []
-
-            # Extract score from stderr (pylint outputs score there)
-            score = 0.0
-            if result.stderr:
-                import re
-
-                score_match = re.search(
-                    r"Your code has been rated at ([\d.]+)/10", result.stderr
-                )
-                if score_match:
-                    score = float(score_match.group(1)) * 10  # Convert to 0-100 scale
-
-            return {
-                "status": "completed",
-                "score": score,
-                "messages": messages,
-                "message_count": len(messages),
-                "exit_code": result.returncode,
-            }
-
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
-        except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_mypy(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run mypy type checking."""
-        import subprocess
-
-        try:
-            cmd = ["mypy", str(package_path), "--no-error-summary"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Count errors and warnings
-            lines = result.stdout.split("\n") if result.stdout else []
-            error_count = len(
-                [line for line in lines if line.strip() and "error:" in line]
-            )
-
-            # Simple scoring: fewer errors = higher score
-            max_errors = 50  # Arbitrary threshold
-            score = max(0, 100 - (error_count / max_errors * 100))
-
-            return {
-                "status": "completed",
-                "score": score,
-                "error_count": error_count,
-                "output": result.stdout,
-                "exit_code": result.returncode,
-            }
-
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
-        except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_ruff(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run ruff linting."""
-        import json
-        import subprocess
-
-        try:
-            cmd = ["ruff", "check", str(package_path), "--format=json"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Parse ruff JSON output
-            violations = []
-            if result.stdout:
-                try:
-                    violations = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    violations = []
-
-            # Simple scoring based on violation count
-            violation_count = len(violations)
-            max_violations = 100  # Arbitrary threshold
-            score = max(0, 100 - (violation_count / max_violations * 100))
-
-            return {
-                "status": "completed",
-                "score": score,
-                "violation_count": violation_count,
-                "violations": violations,
-                "exit_code": result.returncode,
-            }
-
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
-        except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_bandit(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run bandit security analysis."""
-        import json
-        import subprocess
-
-        try:
-            cmd = ["bandit", "-r", str(package_path), "-f", "json"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Parse bandit JSON output
-            report = {}
-            if result.stdout:
-                try:
-                    report = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    report = {}
-
-            # Extract metrics
-            results = report.get("results", [])
-            high_severity = len(
-                [r for r in results if r.get("issue_severity") == "HIGH"]
-            )
-            medium_severity = len(
-                [r for r in results if r.get("issue_severity") == "MEDIUM"]
-            )
-
-            # Scoring based on severity
-            score = max(0, 100 - (high_severity * 20 + medium_severity * 10))
-
-            return {
-                "status": "completed",
-                "score": score,
-                "total_issues": len(results),
-                "high_severity": high_severity,
-                "medium_severity": medium_severity,
-                "results": results,
-                "exit_code": result.returncode,
-            }
-
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
-        except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_radon(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run radon complexity analysis."""
-        import json
-        import subprocess
-
-        try:
-            cmd = ["radon", "cc", str(package_path), "-j"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Parse radon JSON output
-            complexity_data = {}
-            if result.stdout:
-                try:
-                    complexity_data = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    complexity_data = {}
-
-            # Calculate average complexity
-            total_complexity = 0
-            function_count = 0
-
-            for file_data in complexity_data.values():
-                for item in file_data:
-                    if isinstance(item, dict) and "complexity" in item:
-                        total_complexity += item["complexity"]
-                        function_count += 1
-
-            avg_complexity = (
-                total_complexity / function_count if function_count > 0 else 0
-            )
-
-            # Scoring: lower complexity = higher score
-            score = max(0, 100 - (avg_complexity * 10))
-
-            return {
-                "status": "completed",
-                "score": score,
-                "average_complexity": avg_complexity,
-                "function_count": function_count,
-                "complexity_data": complexity_data,
-                "exit_code": result.returncode,
-            }
-
-        except subprocess.TimeoutExpired:
-            return {"status": "timeout", "score": 0.0}
-        except FileNotFoundError:
-            return {"status": "not_available", "score": 0.0}
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_check_wheel_contents(
-        self, package_path: Path, timeout: int
-    ) -> dict[str, Any]:
-        """Run check-wheel-contents analysis."""
-        try:
-            # Use existing integration
-            result = check_wheel_contents.CheckWheelContentsIntegration().run_analysis(
-                package_path
-            )
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_twine(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run twine check analysis."""
-        try:
-            # Use existing integration
-            result = twine_check.TwineCheckIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_pyroma(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run pyroma analysis."""
-        try:
-            # Use existing integration
-            result = pyroma.PyromaIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "rating": result.get("rating", "Unknown"),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_pydistcheck(self, package_path: Path, timeout: int) -> dict[str, Any]:
-        """Run pydistcheck analysis."""
-        try:
-            # Use existing integration
-            result = pydistcheck.PydistcheckIntegration().run_analysis(package_path)
-            return {
-                "status": "completed",
-                "score": result.get("score", 0.0),
-                "issues": result.get("issues", []),
-                "suggestions": result.get("suggestions", []),
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _run_miri_analysis(self, package_path: Path) -> dict[str, Any]:
-        """Run MIRI-specific analysis."""
-        try:
-            from ...linter.main import MIRILinter
-
-            linter = MIRILinter()
-            result = linter.lint_package(package_path, profile="standard")
-
-            return {
-                "status": "completed",
-                "score": result.overall_score,
-                "is_valid": result.is_valid,
-                "errors": result.errors,
-                "warnings": result.warnings,
-                "suggestions": result.suggestions,
-            }
-        except Exception as e:
-            return {"status": "error", "error": str(e), "score": 0.0}
-
-    def _generate_summary(self, tool_results: dict[str, Any]) -> dict[str, Any]:
-        """Generate analysis summary."""
-        completed_tools = [
-            tool
-            for tool, result in tool_results.items()
-            if result.get("status") == "completed"
-        ]
-
-        scores = [
-            result.get("score", 0.0)
-            for result in tool_results.values()
-            if result.get("status") == "completed" and "score" in result
-        ]
-
-        return {
-            "tools_run": len(tool_results),
-            "tools_completed": len(completed_tools),
-            "tools_failed": len(tool_results) - len(completed_tools),
-            "average_score": sum(scores) / len(scores) if scores else 0.0,
-            "min_score": min(scores) if scores else 0.0,
-            "max_score": max(scores) if scores else 0.0,
-            "overall_grade": self._calculate_grade(
-                sum(scores) / len(scores) if scores else 0.0
-            ),
-        }
-
-    def _calculate_grade(self, score: float) -> str:
-        """Calculate letter grade from score."""
-        if score >= 90:
-            return "A"
-        elif score >= 80:
-            return "B"
-        elif score >= 70:
-            return "C"
-        elif score >= 60:
-            return "D"
-        else:
-            return "F"
-
-
-def display_rich_analysis(console, results: dict[str, Any], verbose: bool) -> None:
-    """Display analysis results using Rich formatting."""
+        return
+
+    if format == FORMAT_CSV:
+        _save_and_report(
+            miri_ctx, console, save_csv_analysis, results, output, DEFAULT_CSV_PATH
+        )
+        return
+
+    if format == FORMAT_JSON or output:
+        _save_and_report(
+            miri_ctx, console, save_json_analysis, results, output, DEFAULT_JSON_PATH
+        )
+
+
+def _save_and_report(
+    miri_ctx: MIRIContext,
+    console: Console,
+    save: Callable[[dict[str, Any], Path], None],
+    results: dict[str, Any],
+    output: Path | None,
+    default: Path,
+) -> None:
+    """Write the results to a file and say where they went.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        save: Which writer to use.
+        results: The analysis document.
+        output: Where to write, when the caller named a path.
+        default: Where to write otherwise.
+    """
+    destination = output or default
+    save(results, destination)
+    if not miri_ctx.quiet:
+        console.print(f"✅ Results saved to: {destination}")
+
+
+def display_rich_analysis(
+    console: Console, results: dict[str, Any], verbose: bool
+) -> None:
+    """Display analysis results using Rich formatting.
+
+    Args:
+        console: Where to print.
+        results: The analysis document.
+        verbose: Accepted for signature compatibility; the table shows
+            the same columns either way.
+    """
     summary = results.get("summary", {})
-
-    # Summary panel
-    summary_text = (
-        f"Average Score: [bold green]{summary.get('average_score', 0):.1f}/100[/bold green] "
-        f"([bold]{summary.get('overall_grade', 'F')}[/bold])\n"
-        f"Tools Completed: {summary.get('tools_completed', 0)}/{summary.get('tools_run', 0)}\n"
-        f"Score Range: {summary.get('min_score', 0):.1f} - {summary.get('max_score', 0):.1f}"
-    )
+    average = summary.get("average_score", 0)
 
     console.print(
         Panel(
-            summary_text,
+            (
+                f"Average Score: [bold green]{average:.1f}/100[/bold green] "
+                f"([bold]{summary.get('overall_grade', 'F')}[/bold])\n"
+                f"Tools Completed: {summary.get('tools_completed', 0)}"
+                f"/{summary.get('tools_run', 0)}\n"
+                f"Score Range: {summary.get('min_score', 0):.1f} - "
+                f"{summary.get('max_score', 0):.1f}"
+            ),
             title="📊 Analysis Summary",
-            border_style="green" if summary.get("average_score", 0) >= 70 else "yellow",
+            border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
         )
     )
 
-    # Tool results table
     table = Table(show_header=True, header_style="bold magenta")
     table.add_column("Tool", style="cyan", no_wrap=True)
     table.add_column("Status", style="white")
@@ -676,37 +317,51 @@ def display_rich_analysis(console, results: dict[str, Any], verbose: bool) -> No
     table.add_column("Details", style="dim")
 
     for tool, result in results.get("tool_results", {}).items():
-        status = result.get("status", "unknown")
+        status = result.get("status", UNKNOWN_STATUS)
         score = result.get("score", 0.0)
-
-        # Status formatting
-        if status == "completed":
-            status_display = "✅ PASS"
-        elif status == "error":
-            status_display = "❌ ERROR"
-        elif status == "timeout":
-            status_display = "⏱️ TIMEOUT"
-        else:
-            status_display = f"❓ {status.upper()}"
-
-        # Details
-        details = ""
-        if status == "completed":
-            if "violation_count" in result:
-                details = f"{result['violation_count']} issues"
-            elif "error_count" in result:
-                details = f"{result['error_count']} errors"
-            elif "total_issues" in result:
-                details = f"{result['total_issues']} issues"
-        elif status == "error":
-            details = result.get("error", "Unknown error")
-
         table.add_row(
-            tool, status_display, f"{score:.1f}" if score > 0 else "-", details
+            tool,
+            _status_display(status),
+            f"{score:.1f}" if score > 0 else "-",
+            _status_detail(status, result),
         )
 
     console.print("\n")
     console.print(table)
+
+
+def _status_display(status: str) -> str:
+    """How a tool status is shown in the table.
+
+    Args:
+        status: What the tool reported.
+
+    Returns:
+        The display string.
+    """
+    known = STATUS_DISPLAYS.get(status)
+    return known if known else f"❓ {status.upper()}"
+
+
+def _status_detail(status: str, result: dict[str, Any]) -> str:
+    """The detail column for one tool.
+
+    Args:
+        status: What the tool reported.
+        result: Its full result.
+
+    Returns:
+        A count of what it found, its error, or an empty string.
+    """
+    if status == STATUS_ERROR:
+        return str(result.get("error", "Unknown error"))
+    if status != STATUS_COMPLETED:
+        return ""
+
+    for key, noun in COUNT_KEYS:
+        if key in result:
+            return f"{result[key]} {noun}"
+    return ""
 
 
 def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:
@@ -715,6 +370,40 @@ def save_json_analysis(results: dict[str, Any], output_path: Path) -> None:
 
     with output_path.open("w") as f:
         json.dump(results, f, indent=2, ensure_ascii=False, default=str)
+
+
+# What a tool's detail column reports, by the key it publishes. Each
+# runner names its own count, so the first key present wins — which is
+# what the if/elif chain did.
+DETAIL_FIELDS: Final[tuple[tuple[str, str], ...]] = (
+    ("violation_count", "{} violations"),
+    ("error_count", "{} errors"),
+    ("total_issues", "{} issues"),
+)
+
+# Above this average the summary panel is drawn as healthy.
+GOOD_SUMMARY_SCORE: Final[float] = 70.0
+
+UNKNOWN_ERROR: Final[str] = "Unknown error"
+DETAIL_PRECISION: Final[int] = 1
+
+
+def _detail_for(result: dict[str, Any], status: str) -> str:
+    """What the CSV's detail column says about one tool.
+
+    Args:
+        result: The tool's entry in the report.
+        status: What became of its run.
+
+    Returns:
+        The detail text, or "" when the tool reported no count.
+    """
+    for key, template in DETAIL_FIELDS:
+        if key in result:
+            return str(template.format(result[key]))
+    if status == ToolStatus.ERROR:
+        return str(result.get("error", UNKNOWN_ERROR))
+    return ""
 
 
 def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
@@ -732,21 +421,17 @@ def save_csv_analysis(results: dict[str, Any], output_path: Path) -> None:
             status = result.get("status", "unknown")
             score = result.get("score", 0.0)
 
-            # Details based on tool type
-            details = ""
-            if "violation_count" in result:
-                details = f"{result['violation_count']} violations"
-            elif "error_count" in result:
-                details = f"{result['error_count']} errors"
-            elif "total_issues" in result:
-                details = f"{result['total_issues']} issues"
-            elif status == "error":
-                details = result.get("error", "Unknown error")
-
-            writer.writerow([tool, status, f"{score:.1f}", details])
+            writer.writerow(
+                [
+                    tool,
+                    status,
+                    f"{score:.{DETAIL_PRECISION}f}",
+                    _detail_for(result, status),
+                ]
+            )
 
 
-def display_table_analysis(console, results: dict[str, Any]) -> None:
+def display_table_analysis(console: Console, results: dict[str, Any]) -> None:
     """Display analysis results in simple table format."""
     console.print("\n[bold]Code Quality Analysis Results[/bold]")
     console.print("=" * 50)

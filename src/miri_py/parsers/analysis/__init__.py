@@ -48,6 +48,8 @@ from .results import (
     AnnotatedVariable,
     ApiSurface,
     ClassAnalysis,
+    DirectoryAnalysis,
+    DirectorySummary,
     FailedAnalysis,
     FileAnalysis,
     FileInfo,
@@ -58,6 +60,8 @@ from .results import (
 )
 
 __all__ = [
+    "DirectoryAnalysis",
+    "DirectorySummary",
     "ModuleVariable",
     "MethodType",
     "ImportsByCategory",

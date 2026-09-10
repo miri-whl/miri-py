@@ -7,10 +7,10 @@ class hierarchies, function signatures, import dependencies, and code complexity
 
 import ast
 from pathlib import Path
-from typing import Any
 
 from .analysis import (
     AnnotatedVariable,
+    DirectoryAnalysis,
     FailedAnalysis,
     FileAnalysis,
     FileInfo,
@@ -114,7 +114,7 @@ class MiriASTParser:
 
     def analyze_directory(
         self, directory_path: Path, pattern: str = "*.py"
-    ) -> dict[str, Any]:
+    ) -> DirectoryAnalysis:
         """Analyze all Python files in a directory.
 
         Args:
@@ -124,33 +124,14 @@ class MiriASTParser:
         Returns:
             Combined analysis results for all files
         """
-        results = {
-            "directory": str(directory_path),
-            "files": {},
-            "summary": {
-                "total_files": 0,
-                "total_classes": 0,
-                "total_functions": 0,
-                "total_lines": 0,
-            },
-        }
+        results = DirectoryAnalysis(directory=str(directory_path))
 
         for file_path in directory_path.rglob(pattern):
             if file_path.is_file():
-                analysis = self.analyze_file(file_path)
-                relative_path = str(file_path.relative_to(directory_path))
-                results["files"][relative_path] = analysis
-
-                results["summary"]["total_files"] += 1
-                # A failure and a success used to be told apart by probing
-                # for keys, so a file that would not parse counted as a
-                # module with no classes and no functions.
-                if isinstance(analysis, FileAnalysis):
-                    results["summary"]["total_classes"] += len(analysis.classes)
-                    results["summary"]["total_functions"] += len(analysis.functions)
-                    results["summary"]["total_lines"] += (
-                        analysis.file_info.lines_of_code
-                    )
+                results.record(
+                    str(file_path.relative_to(directory_path)),
+                    self.analyze_file(file_path),
+                )
 
         return results
 
@@ -170,30 +151,33 @@ class MiriASTParser:
             analysis: The analysis being filled in.
             decorators: Every decorator name seen so far, added to here.
         """
-        if isinstance(node, ast.ClassDef):
-            if self._is_included(node.name):
+        if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            # The class branch and the function branch were the same
+            # `_is_included` guard and the same `decorators.update`,
+            # differing only in which analyzer they called.
+            if not self._is_included(node.name):
+                return
+            decorators.update(dotted_name(d) for d in node.decorator_list)
+            if isinstance(node, ast.ClassDef):
                 analysis.classes[node.name] = analyze_class(node)
-                decorators.update(dotted_name(d) for d in node.decorator_list)
+                return
+            analysis.functions[node.name] = analyze_function(node)
+            return
 
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            # One branch, not two. They differed only in which analyzer
-            # they called, and those two analyzers set different fields.
-            if self._is_included(node.name):
-                analysis.functions[node.name] = analyze_function(node)
-                decorators.update(dotted_name(d) for d in node.decorator_list)
-
-        elif isinstance(node, ast.Import | ast.ImportFrom):
+        if isinstance(node, ast.Import | ast.ImportFrom):
             record = ImportRecord.of(node)
             analysis.imports.record(
-                categorize_import(record, self._current_module), record
+                categorize_import(record, self._current_module or ""), record
             )
+            return
 
-        elif isinstance(node, ast.Assign):
+        if isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     analysis.record_variable(target.id, describe_value(node.value))
+            return
 
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             analysis.record_variable(
                 node.target.id,
                 AnnotatedVariable(

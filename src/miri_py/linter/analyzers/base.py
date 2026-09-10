@@ -4,11 +4,44 @@ import logging
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
+
+from ...core.models import AppConfig
 
 logger = logging.getLogger(__name__)
+
+
+# A percentage runs to this, and a ratio becomes one by this factor.
+# Both were written as bare `100` / `100.0` at every site that reported
+# a coverage or a score.
+PERFECT_PERCENTAGE: Final[float] = 100.0
+PERCENTAGE_MULTIPLIER: Final[float] = 100.0
+
+# Percentages are reported to this many decimal places.
+REPORTED_PRECISION: Final[int] = 1
+
+# Four analyzers report this same absence in the same words.
+NOTE_NO_PYTHON_FILES: Final[str] = "No Python files found"
+
+# How long an external analysis tool is given. Written as `timeout=120`
+# at five call sites across three analyzers.
+TOOL_TIMEOUT_SECONDS: Final[int] = 120
+
+# Tools that only read source, rather than type-checking or executing
+# it, are given less. radon, black and isort each spelled this as 60.
+QUICK_TOOL_TIMEOUT_SECONDS: Final[int] = 60
+
+# Asking a tool for its version needs only a moment.
+VERSION_CHECK_TIMEOUT_SECONDS: Final[int] = 10
+
+# How much of a formatter's diff the report carries.
+MAX_DIFF_CHARS: Final[int] = 1000
+
+# How many findings an analyzer's result carries. Written as `[:20]` with
+# a comment restating the number beside it.
+MAX_REPORTED_ISSUES: Final[int] = 20
 
 
 @dataclass
@@ -19,11 +52,11 @@ class AnalysisResult:
     success: bool
     error_message: str | None = None
     raw_output: str | None = None
-    metrics: dict[str, Any] = None
-
-    def __post_init__(self):
-        if self.metrics is None:
-            self.metrics = {}
+    # Declared as `dict[str, Any] = None` and repaired in
+    # `__post_init__`, which is the mutable-default dance a
+    # `default_factory` exists to remove — and it made the declared type
+    # a lie that mypy called unreachable.
+    metrics: dict[str, Any] = field(default_factory=dict)
 
 
 class BaseAnalyzer(ABC):
@@ -33,13 +66,18 @@ class BaseAnalyzer(ABC):
     handling errors, and parsing results.
     """
 
-    def __init__(self, config: dict[str, Any] | None = None):
+    def __init__(self, config: AppConfig | None = None) -> None:
         """Initialize the analyzer.
 
         Args:
-            config: Optional configuration dictionary
+            config: The linter's configuration. Declared as
+                `dict[str, Any] | None` while every caller passed an
+                `AppConfig`, which no analyzer noticed because none of
+                them reads it — it is stored and never consulted. The
+                annotation now says what is actually passed; whether the
+                field earns its keep is a separate question.
         """
-        self.config = config or {}
+        self.config = config
         self.logger = logging.getLogger(self.__class__.__name__)
 
     @property

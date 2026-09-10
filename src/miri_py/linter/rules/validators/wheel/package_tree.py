@@ -18,6 +18,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .....constants.mappings import ExtensionTally
+
 INIT_MODULE: Final[str] = "__init__.py"
 
 # Extensions that make a member code rather than data. `.so`/`.pyd` are
@@ -124,7 +126,7 @@ class PackageTree(BaseModel):
         """
         return bool(self.data_files())
 
-    def data_suffixes(self) -> dict[str, int]:
+    def data_suffixes(self) -> ExtensionTally:
         """How many data members carry each extension.
 
         Returns:

@@ -69,8 +69,8 @@ class TestCheckWheelContentsIntegration:
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is True
-        assert result["issues"] == []
+        assert result.passed is True
+        assert result.issues == []
         mock_run.assert_called_once_with(
             ["check-wheel-contents", str(wheel_path)],
             capture_output=True,
@@ -97,10 +97,10 @@ class TestCheckWheelContentsIntegration:
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is False
-        assert len(result["issues"]) == 2
-        assert "ERROR: Missing required file" in result["issues"]
-        assert "WARNING: Suspicious file found" in result["issues"]
+        assert result.passed is False
+        assert len(result.issues) == 2
+        assert "ERROR: Missing required file" in result.issues
+        assert "WARNING: Suspicious file found" in result.issues
 
 
 @pytest.mark.integration
@@ -137,8 +137,8 @@ class TestTwineCheckIntegration:
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is True
-        assert result["issues"] == []
+        assert result.passed is True
+        assert result.issues == []
         mock_run.assert_called_once_with(
             ["twine", "check", str(wheel_path)],
             capture_output=True,
@@ -164,9 +164,9 @@ class TestTwineCheckIntegration:
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is False
-        assert len(result["issues"]) >= 1
-        assert any("syntax errors" in issue for issue in result["issues"])
+        assert result.passed is False
+        assert len(result.issues) >= 1
+        assert any("syntax errors" in issue for issue in result.issues)
 
 
 @pytest.mark.integration
@@ -205,8 +205,8 @@ class TestPydistcheckIntegration:
         wheel_path = Path("test.whl")
         result = integration.validate(wheel_path)
 
-        assert result["passed"] is True
-        assert result["issues"] == []
+        assert result.passed is True
+        assert result.issues == []
 
 
 @pytest.mark.integration
@@ -241,10 +241,10 @@ class TestPyromaIntegration:
         result = integration.validate(wheel_path)
 
         # Pyroma doesn't support wheel files
-        assert result["passed"] is False
-        assert result["available"] is False
-        assert "pyroma only supports source distributions" in result["reason"]
-        assert "Wheel files not supported by pyroma" in result["issues"]
+        assert result.passed is False
+        assert result.available is False
+        assert "pyroma only supports source distributions" in result.reason
+        assert "Wheel files not supported by pyroma" in result.issues
 
         # subprocess.run should not be called for wheel files
         mock_run.assert_not_called()
@@ -261,10 +261,10 @@ class TestPyromaIntegration:
         result = integration.validate(wheel_path)
 
         # Pyroma doesn't support wheel files
-        assert result["passed"] is False
-        assert result["available"] is False
-        assert "pyroma only supports source distributions" in result["reason"]
-        assert "Wheel files not supported by pyroma" in result["issues"]
+        assert result.passed is False
+        assert result.available is False
+        assert "pyroma only supports source distributions" in result.reason
+        assert "Wheel files not supported by pyroma" in result.issues
 
         # subprocess.run should not be called for wheel files
         mock_run.assert_not_called()

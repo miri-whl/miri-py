@@ -6,9 +6,24 @@ from violation data, with configurable parameters.
 """
 
 import math
-from typing import Any
 
-from .base import ScoringMethod, ViolationCount, ViolationSeverity
+from .base import (
+    FREQUENCY_ONE_TIME,
+    ScoringMetadata,
+    ScoringMethod,
+    ScoringMethodInfo,
+    ViolationCount,
+    ViolationSeverity,
+)
+from .settings import (
+    ExponentialDecaySettings,
+    RiskWeightedSettings,
+    TieredPenaltySettings,
+    WeightedLinearSettings,
+)
+
+# How metadata names the recurrence of a violation.
+FREQUENCY_TYPE_KEY: str = "frequency_type"
 
 
 class WeightedLinearDeduction(ScoringMethod):
@@ -20,63 +35,62 @@ class WeightedLinearDeduction(ScoringMethod):
     Most commonly used in compliance frameworks (NIST, ISO 27001, SOC 2).
     """
 
-    def validate_config(self) -> None:
-        """Validate configuration parameters."""
-        required_weights = ["low", "minor", "medium", "high", "critical"]
-        weights = self.config.parameters.get("weights", {})
+    def settings(self) -> WeightedLinearSettings:
+        """This method's configuration, parsed.
 
-        for weight_key in required_weights:
-            if weight_key not in weights:
-                raise ValueError(f"Missing weight for severity '{weight_key}'")
-            if (
-                not isinstance(weights[weight_key], int | float)
-                or weights[weight_key] < 0
-            ):
-                raise ValueError(
-                    f"Weight for '{weight_key}' must be non-negative number"
-                )
+        Returns:
+            The settings.
+
+        Raises:
+            ValidationError: When a weight is missing or negative. It
+                subclasses ValueError, which is what the hand-rolled
+                check raised.
+        """
+        return WeightedLinearSettings.model_validate(self.config.parameters)
+
+    def validate_config(self) -> None:
+        """Validate configuration parameters.
+
+        Fifteen lines checked by hand that five keys were present and
+        held non-negative numbers — which is what the model declares.
+        """
+        self.settings()
 
     def calculate_score(
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using weighted linear deduction."""
-        weights = self.config.parameters["weights"]
-
-        total_penalty = (
-            violations.low * weights["low"]
-            + violations.minor * weights["minor"]
-            + violations.medium * weights["medium"]
-            + violations.high * weights["high"]
-            + violations.critical * weights["critical"]
-        )
-
-        final_score = base_score - total_penalty
+        final_score = base_score - self.settings().weights.penalty_for(violations)
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Weighted Linear Deduction",
-            "type": "linear",
-            "industry_usage": "NIST, ISO 27001, SOC 2, PCI DSS",
-            "complexity": "Low",
-            "weights": self.config.parameters["weights"],
-            "formula": "Score = max(0, base_score - Σ(weight_i × count_i))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Weighted Linear Deduction",
+            type="linear",
+            industry_usage="NIST, ISO 27001, SOC 2, PCI DSS",
+            complexity="Low",
+            formula="Score = max(0, base_score - Σ(weight_i × count_i))",
+            pros=(
                 "Simple to understand and implement",
                 "Industry standard for compliance scoring",
                 "Linear relationship easy to explain",
                 "Predictable behavior",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Can hit zero score easily with many violations",
                 "Doesn't distinguish between 'bad' and 'catastrophic'",
                 "Linear decay may not reflect real-world risk curves",
-            ],
-        }
+            ),
+            weights=self.settings().weights.model_dump(),
+        )
 
 
 class ExponentialDecaySystem(ScoringMethod):
@@ -89,24 +103,26 @@ class ExponentialDecaySystem(ScoringMethod):
     Never reaches absolute zero (asymptotic approach).
     """
 
+    def settings(self) -> ExponentialDecaySettings:
+        """This method's configuration, parsed.
+
+        Returns:
+            The settings.
+        """
+        return ExponentialDecaySettings.model_validate(self.config.parameters)
+
     def validate_config(self) -> None:
         """Validate configuration parameters."""
-        k = self.config.parameters.get("sensitivity_factor")
-        if k is None:
-            raise ValueError("Missing required parameter 'sensitivity_factor'")
-        if not isinstance(k, int | float) or k <= 0:
-            raise ValueError("sensitivity_factor must be positive number")
-        if k > 1.0:
-            raise ValueError("sensitivity_factor should typically be between 0.02-0.08")
+        self.settings()
 
     def calculate_score(
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using exponential decay."""
-        k = self.config.parameters["sensitivity_factor"]
+        k = self.settings().sensitivity_factor
 
         # Calculate weighted sum using squared severity levels
         weighted_sum = (
@@ -123,28 +139,32 @@ class ExponentialDecaySystem(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Exponential Decay System",
-            "type": "exponential",
-            "industry_usage": "SRE practices, APM tools, service health dashboards",
-            "complexity": "Medium",
-            "sensitivity_factor": self.config.parameters["sensitivity_factor"],
-            "formula": "Score = base_score × e^(-k × Σ(severity²×count))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Exponential Decay System",
+            type="exponential",
+            industry_usage="SRE practices, APM tools, service health dashboards",
+            complexity="Medium",
+            formula="Score = base_score × e^(-k × Σ(severity²×count))",
+            pros=(
                 "Smooth, realistic degradation curve",
                 "Never reaches absolute zero",
                 "Mathematically elegant",
                 "Self-regulating (diminishing returns)",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Complex to explain to non-technical stakeholders",
                 "Requires tuning the sensitivity parameter",
                 "Can be too forgiving for critical violations",
                 "Difficult to set meaningful thresholds",
-            ],
-        }
+            ),
+            sensitivity_factor=self.settings().sensitivity_factor,
+        )
 
 
 class TieredPenaltySystem(ScoringMethod):
@@ -158,34 +178,31 @@ class TieredPenaltySystem(ScoringMethod):
     from dominating the score.
     """
 
+    def settings(self) -> TieredPenaltySettings:
+        """This method's configuration, parsed.
+
+        Returns:
+            The settings.
+        """
+        return TieredPenaltySettings.model_validate(self.config.parameters)
+
     def validate_config(self) -> None:
-        """Validate configuration parameters."""
-        required_params = ["base_weights", "escalation_factors", "caps"]
-        severities = ["low", "minor", "medium", "high", "critical"]
+        """Validate configuration parameters.
 
-        for param in required_params:
-            if param not in self.config.parameters:
-                raise ValueError(f"Missing required parameter '{param}'")
-
-            param_dict = self.config.parameters[param]
-            for severity in severities:
-                if severity not in param_dict:
-                    raise ValueError(f"Missing {param} for severity '{severity}'")
-
-                value = param_dict[severity]
-                if not isinstance(value, int | float) or value < 0:
-                    raise ValueError(f"{param}[{severity}] must be non-negative number")
+        A nested loop over three parameter names and five severity names
+        checked fifteen values by hand. The three settings have the same
+        shape, so one model describes all of them.
+        """
+        self.settings()
 
     def calculate_score(
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using tiered penalty system."""
-        base_weights = self.config.parameters["base_weights"]
-        escalation_factors = self.config.parameters["escalation_factors"]
-        caps = self.config.parameters["caps"]
+        settings = self.settings()
 
         total_penalty = 0.0
 
@@ -193,10 +210,9 @@ class TieredPenaltySystem(ScoringMethod):
             if count == 0:
                 continue
 
-            severity_name = severity.name.lower()
-            base_weight = base_weights[severity_name]
-            escalation = escalation_factors[severity_name]
-            cap = caps[severity_name]
+            base_weight = settings.base_weights.for_severity(severity)
+            escalation = settings.escalation_factors.for_severity(severity)
+            cap = settings.caps.for_severity(severity)
 
             # Calculate escalating penalty for this severity
             penalty = 0.0
@@ -211,32 +227,36 @@ class TieredPenaltySystem(ScoringMethod):
         final_score = base_score - total_penalty
         return max(self.config.min_score, min(self.config.max_score, final_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Tiered Penalty System with Caps",
-            "type": "tiered",
-            "industry_usage": "Custom compliance systems, quality frameworks",
-            "complexity": "High",
-            "configuration": {
-                "base_weights": self.config.parameters["base_weights"],
-                "escalation_factors": self.config.parameters["escalation_factors"],
-                "caps": self.config.parameters["caps"],
-            },
-            "formula": "Score = base_score - Σ(min(cap_i, base_i × Σ(escalation_i^j)))",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Tiered Penalty System with Caps",
+            type="tiered",
+            industry_usage="Custom compliance systems, quality frameworks",
+            complexity="High",
+            formula="Score = base_score - Σ(min(cap_i, base_i × Σ(escalation_i^j)))",
+            pros=(
                 "Balances multiple violation types fairly",
                 "Escalating penalties discourage violation clusters",
                 "Caps prevent single issue types from dominating",
                 "More nuanced than linear systems",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Complex to implement and tune",
                 "Many parameters to configure",
                 "Difficult to predict behavior",
                 "Requires extensive testing",
-            ],
-        }
+            ),
+            configuration={
+                "base_weights": self.config.parameters["base_weights"],
+                "escalation_factors": self.config.parameters["escalation_factors"],
+                "caps": self.config.parameters["caps"],
+            },
+        )
 
 
 class RiskWeightedComposite(ScoringMethod):
@@ -250,43 +270,31 @@ class RiskWeightedComposite(ScoringMethod):
     and logistic function mapping.
     """
 
+    def settings(self) -> RiskWeightedSettings:
+        """This method's configuration, parsed.
+
+        Returns:
+            The settings.
+        """
+        return RiskWeightedSettings.model_validate(self.config.parameters)
+
     def validate_config(self) -> None:
         """Validate configuration parameters."""
-        threshold = self.config.parameters.get("risk_threshold")
-        if threshold is None:
-            raise ValueError("Missing required parameter 'risk_threshold'")
-        if not isinstance(threshold, int | float) or threshold <= 0:
-            raise ValueError("risk_threshold must be positive number")
-
-        freq_weights = self.config.parameters.get("frequency_weights", {})
-        required_freq_types = ["one_time", "recurring", "systemic"]
-        for freq_type in required_freq_types:
-            if freq_type not in freq_weights:
-                raise ValueError(f"Missing frequency_weight for '{freq_type}'")
-            if (
-                not isinstance(freq_weights[freq_type], int | float)
-                or freq_weights[freq_type] <= 0
-            ):
-                raise ValueError(
-                    f"frequency_weights[{freq_type}] must be positive number"
-                )
+        self.settings()
 
     def calculate_score(
         self,
         violations: ViolationCount,
         base_score: float = 100.0,
-        metadata: dict[str, Any] | None = None,
+        metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using risk-weighted composite method."""
-        threshold = self.config.parameters["risk_threshold"]
-        freq_weights = self.config.parameters["frequency_weights"]
+        settings = self.settings()
+        threshold = settings.risk_threshold
 
-        # Determine frequency weight (default to one_time if not specified)
-        frequency_type = "one_time"
-        if metadata and "frequency_type" in metadata:
-            frequency_type = metadata["frequency_type"]
+        frequency_type = metadata.frequency_type if metadata else FREQUENCY_ONE_TIME
 
-        frequency_weight = freq_weights.get(frequency_type, freq_weights["one_time"])
+        frequency_weight = settings.frequency_weights.for_frequency(frequency_type)
 
         # Calculate risk score using cubed severity levels
         risk_score = 0.0
@@ -300,29 +308,33 @@ class RiskWeightedComposite(ScoringMethod):
 
         return max(self.config.min_score, min(self.config.max_score, health_score))
 
-    def get_method_info(self) -> dict[str, Any]:
-        """Get method information."""
-        return {
-            "name": "Risk-Weighted Composite Score",
-            "type": "risk_based",
-            "industry_usage": "Banking (Basel III), Aviation (FAA), Nuclear (NRC)",
-            "complexity": "Very High",
-            "configuration": {
-                "risk_threshold": self.config.parameters["risk_threshold"],
-                "frequency_weights": self.config.parameters["frequency_weights"],
-            },
-            "formula": "Score = base_score / (1 + Σ(severity³×count×freq_weight)/threshold)",
-            "pros": [
+    def get_method_info(self) -> ScoringMethodInfo:
+        """What this method says about itself.
+
+        Returns:
+            Its information.
+        """
+        return ScoringMethodInfo(
+            name="Risk-Weighted Composite Score",
+            type="risk_based",
+            industry_usage="Banking (Basel III), Aviation (FAA), Nuclear (NRC)",
+            complexity="Very High",
+            formula="Score = base_score / (1 + Σ(severity³×count×freq_weight)/threshold)",
+            pros=(
                 "Based on proven risk management principles",
                 "Accounts for issue frequency and patterns",
                 "Smooth scaling across entire 0-100 range",
                 "Mathematically sound foundation",
                 "Used in financial and safety-critical industries",
-            ],
-            "cons": [
+            ),
+            cons=(
                 "Most complex to implement",
                 "Requires historical data for frequency weights",
                 "Threshold parameter needs calibration",
                 "May be overkill for simple use cases",
-            ],
-        }
+            ),
+            configuration={
+                "risk_threshold": self.config.parameters["risk_threshold"],
+                "frequency_weights": self.config.parameters["frequency_weights"],
+            },
+        )

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from typing import Final
+
+from pydantic import JsonValue
 
 from ..constants import EXAMPLES_DIR_NAME, FILE_AGENT_EXAMPLES, FILE_QUICKSTART
 from ..context import WheelContext
@@ -32,7 +35,12 @@ def check_quickstart_exists(
     )
 
 
-def _indexed_example_names(document: object) -> list[str]:
+# The keys an index entry may carry its file name under. The index
+# format admits all three, so a reader must try each.
+EXAMPLE_NAME_KEYS: Final[tuple[str, ...]] = ("file", "path", "filename")
+
+
+def _indexed_example_names(document: JsonValue) -> list[str]:
     """Example file names listed in an AGENT_EXAMPLES-style index.
 
     Args:
@@ -42,18 +50,34 @@ def _indexed_example_names(document: object) -> list[str]:
         The file names declared by its entries (file/path/filename keys, or
         bare strings), basenames only.
     """
-    entries = document.get("examples", []) if isinstance(document, dict) else []
-    names: list[str] = []
-    for entry in entries:
-        if isinstance(entry, str):
-            names.append(entry.rsplit("/", 1)[-1])
-        elif isinstance(entry, dict):
-            for key in ("file", "path", "filename"):
-                value = entry.get(key)
-                if isinstance(value, str):
-                    names.append(value.rsplit("/", 1)[-1])
-                    break
-    return names
+    declared = document.get("examples") if isinstance(document, dict) else None
+    entries = declared if isinstance(declared, list) else []
+
+    return [name for entry in entries if (name := _entry_basename(entry))]
+
+
+def _entry_basename(entry: JsonValue) -> str:
+    """The file an index entry names, without its directories.
+
+    Args:
+        entry: One entry of the index's `examples` array — either the
+            name itself, or an object carrying it under one of three
+            keys.
+
+    Returns:
+        The basename, or an empty string when the entry names no file.
+    """
+    if isinstance(entry, str):
+        return entry.rsplit("/", 1)[-1]
+    if not isinstance(entry, dict):
+        return ""
+
+    for key in EXAMPLE_NAME_KEYS:
+        value = entry.get(key)
+        if isinstance(value, str):
+            return value.rsplit("/", 1)[-1]
+
+    return ""
 
 
 def check_example_index_coherent(
