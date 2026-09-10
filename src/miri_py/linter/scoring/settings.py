@@ -29,12 +29,15 @@ function declared to return `float`.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import TypeAlias
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .base import (
     FREQUENCY_ONE_TIME,
     FREQUENCY_RECURRING,
     FREQUENCY_SYSTEMIC,
+    MethodSettings,
     ViolationCount,
     ViolationSeverity,
 )
@@ -42,6 +45,11 @@ from .base import (
 # The sensitivity factor is documented as living between 0.02 and 0.08;
 # the check that stood for that rejected anything above 1.0.
 MAX_SENSITIVITY_FACTOR: float = 1.0
+
+# What a caller may supply as an override when building a config: raw
+# JSON, as a config file carries it, or the settings model itself, as
+# the shipped presets carry it.
+SettingValue: TypeAlias = "JsonValue | SeverityWeights | FrequencyWeights"
 
 
 class SeverityWeights(BaseModel):
@@ -129,19 +137,17 @@ class FrequencyWeights(BaseModel):
         }.get(frequency, self.one_time)
 
 
-class WeightedLinearSettings(BaseModel):
+class WeightedLinearSettings(MethodSettings):
     """What `WeightedLinearDeduction` needs configured.
 
     Attributes:
         weights: What one violation of each severity deducts.
     """
 
-    model_config = ConfigDict(frozen=True)
-
     weights: SeverityWeights
 
 
-class ExponentialDecaySettings(BaseModel):
+class ExponentialDecaySettings(MethodSettings):
     """What `ExponentialDecaySystem` needs configured.
 
     Attributes:
@@ -151,12 +157,10 @@ class ExponentialDecaySettings(BaseModel):
             is the one that was enforced rather than the one described.
     """
 
-    model_config = ConfigDict(frozen=True)
-
     sensitivity_factor: float = Field(gt=0.0, le=MAX_SENSITIVITY_FACTOR)
 
 
-class TieredPenaltySettings(BaseModel):
+class TieredPenaltySettings(MethodSettings):
     """What `TieredPenaltySystem` needs configured.
 
     Attributes:
@@ -165,22 +169,18 @@ class TieredPenaltySettings(BaseModel):
         caps: The most any one severity may contribute.
     """
 
-    model_config = ConfigDict(frozen=True)
-
     base_weights: SeverityWeights
     escalation_factors: SeverityWeights
     caps: SeverityWeights
 
 
-class RiskWeightedSettings(BaseModel):
+class RiskWeightedSettings(MethodSettings):
     """What `RiskWeightedComposite` needs configured.
 
     Attributes:
         risk_threshold: The risk at which the score is halved.
         frequency_weights: How recurrence multiplies risk.
     """
-
-    model_config = ConfigDict(frozen=True)
 
     risk_threshold: float = Field(gt=0.0)
     frequency_weights: FrequencyWeights

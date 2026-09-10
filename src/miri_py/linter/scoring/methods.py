@@ -42,17 +42,17 @@ class WeightedLinearDeduction(ScoringMethod):
     """
 
     def settings(self) -> WeightedLinearSettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
 
         Raises:
-            ValidationError: When a weight is missing or negative. It
-                subclasses ValueError, which is what the hand-rolled
-                check raised.
+            ValueError: When the config was built for another method.
+                The settings themselves are validated where they are
+                built, which is where a bad weight should be rejected.
         """
-        return WeightedLinearSettings.model_validate(self.config.parameters)
+        return self.settings_as(WeightedLinearSettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters.
@@ -110,12 +110,15 @@ class ExponentialDecaySystem(ScoringMethod):
     """
 
     def settings(self) -> ExponentialDecaySettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return ExponentialDecaySettings.model_validate(self.config.parameters)
+        return self.settings_as(ExponentialDecaySettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters."""
@@ -180,12 +183,15 @@ class TieredPenaltySystem(ScoringMethod):
     """
 
     def settings(self) -> TieredPenaltySettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return TieredPenaltySettings.model_validate(self.config.parameters)
+        return self.settings_as(TieredPenaltySettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters.
@@ -252,11 +258,7 @@ class TieredPenaltySystem(ScoringMethod):
                 "Difficult to predict behavior",
                 "Requires extensive testing",
             ),
-            configuration={
-                "base_weights": self.config.parameters["base_weights"],
-                "escalation_factors": self.config.parameters["escalation_factors"],
-                "caps": self.config.parameters["caps"],
-            },
+            configuration=self.settings(),
         )
 
 
@@ -272,12 +274,15 @@ class RiskWeightedComposite(ScoringMethod):
     """
 
     def settings(self) -> RiskWeightedSettings:
-        """This method's configuration, parsed.
+        """This method's configuration.
 
         Returns:
             The settings.
+
+        Raises:
+            ValueError: When the config was built for another method.
         """
-        return RiskWeightedSettings.model_validate(self.config.parameters)
+        return self.settings_as(RiskWeightedSettings)
 
     def validate_config(self) -> None:
         """Validate configuration parameters."""
@@ -332,8 +337,5 @@ class RiskWeightedComposite(ScoringMethod):
                 "Threshold parameter needs calibration",
                 "May be overkill for simple use cases",
             ),
-            configuration={
-                "risk_threshold": self.config.parameters["risk_threshold"],
-                "frequency_weights": self.config.parameters["frequency_weights"],
-            },
+            configuration=self.settings(),
         )

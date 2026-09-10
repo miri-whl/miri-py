@@ -7,8 +7,21 @@ with focus on basic functionality and method registration.
 
 import pytest
 
-from miri_py.linter.scoring.base import ScoringMethod
+from miri_py.linter.scoring.base import ScoringMethod, ScoringMethodInfo
 from miri_py.linter.scoring.factory import ScoringFactory
+
+
+def _method_info(name: str) -> ScoringMethodInfo:
+    """The minimum a registered method must say about itself."""
+    return ScoringMethodInfo(
+        name=name,
+        type="custom",
+        industry_usage="Tests",
+        complexity="Low",
+        formula="n/a",
+        pros=(),
+        cons=(),
+    )
 
 
 class TestScoringFactory:
@@ -50,7 +63,10 @@ class TestScoringFactory:
                 return 50.0
 
             def get_method_info(self):
-                return {"name": "Custom"}
+                # The abstract method declares `ScoringMethodInfo`;
+                # returning a bare dict here meant the listing raised
+                # `AttributeError` and a bare `except Exception` hid it.
+                return _method_info("Custom")
 
         # Register the custom method
         ScoringFactory.register_method("custom", CustomMethod)
@@ -176,7 +192,7 @@ class TestScoringFactoryIntegration:
                 return base_score
 
             def get_method_info(self):
-                return {"name": "Test Method", "description": "Test"}
+                return _method_info("Test Method")
 
         # Register it
         ScoringFactory.register_method("test_method", TestScoringMethod)

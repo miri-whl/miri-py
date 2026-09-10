@@ -242,24 +242,27 @@ class LinterReport(BaseModel):
             Calculated overall score (0-100)
         """
         from ..scoring import ScoringFactory
+        from ..scoring.base import ScoringPreset
 
         # Use balanced package quality scoring by default
         if scoring_method is None:
-            scoring_method = "package_quality_balanced"
+            scoring_method = ScoringPreset.PACKAGE_QUALITY_BALANCED
 
-        # Create scoring method instance
+        # Create scoring method instance. The preset test was a literal
+        # list of three of the nine shipped presets, so selecting one of
+        # the other six fell through to `create_method`, raised for a
+        # name that is not a method, and was silently scored as balanced
+        # by the fallback below.
         try:
-            if scoring_method in [
-                "package_quality_strict",
-                "package_quality_balanced",
-                "package_quality_lenient",
-            ]:
+            if ScoringFactory.is_preset(scoring_method):
                 scorer = ScoringFactory.create_preset(scoring_method)
             else:
                 scorer = ScoringFactory.create_method(scoring_method)
         except ValueError:
             # Fallback to balanced preset if method not found
-            scorer = ScoringFactory.create_preset("package_quality_balanced")
+            scorer = ScoringFactory.create_preset(
+                ScoringPreset.PACKAGE_QUALITY_BALANCED
+            )
 
         # Convert violations to the new format
         violations = self._convert_to_violation_count()
