@@ -35,6 +35,7 @@ from .generation import (
     atomic_write_json,
 )
 from .package_layout import find_package_directory
+from .pyproject import PyprojectDocument
 
 # §5.4: the CLI surface MUST be excluded from api_index — it is consumed
 # by a shell, not by importing code. The conventional subpackage name is
@@ -327,18 +328,12 @@ class MetadataGenerator(DocumentGeneration):
             First-level directory/module names to exclude from the
             importable-surface collections.
         """
-        import tomllib
-
         prefixes = {CLI_SURFACE_DIR_NAME}
         package = self.package_dir.name if self.package_dir else ""
-        try:
-            data = tomllib.loads(
-                (self.project_path / "pyproject.toml").read_text(encoding="utf-8")
-            )
-        except (OSError, ValueError):
+        document = PyprojectDocument.read(self.project_path)
+        if document is None:
             return frozenset(prefixes)
-        scripts = data.get("project", {}).get("scripts", {})
-        for target in scripts.values():
+        for target in document.console_scripts().values():
             module_path = str(target).split(":", 1)[0]
             parts = module_path.split(".")
             if len(parts) > 1 and parts[0] == package:

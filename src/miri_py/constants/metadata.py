@@ -47,6 +47,8 @@ FIELD_CLASSIFIERS: Final[str] = "classifiers"
 FIELD_DEPENDENCIES: Final[str] = "dependencies"
 FIELD_CREATED_AT: Final[str] = "created_at"
 FIELD_UPDATED_AT: Final[str] = "updated_at"
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+FIELD_MIRI_VERSION: Final[str] = "miri_version"
 
 # Manifest Fields
 FIELD_CAPABILITIES: Final[str] = "capabilities"

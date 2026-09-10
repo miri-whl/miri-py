@@ -4,20 +4,27 @@ This module provides utilities for managing version consistency across
 all project files and components.
 """
 
+from __future__ import annotations
+
 import json
 import re
-import tomllib
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..constants.files import FILE_PYPROJECT_TOML
-from ..constants.metadata import MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE
+from ..constants.metadata import (
+    FIELD_GENERATED_AT,
+    FIELD_MIRI_VERSION,
+    MIRI_MANIFEST_FILE,
+    MIRI_PATTERNS_FILE,
+)
 from .package_layout import find_metadata_directory
+from .pyproject import PyprojectDocument
 
 
 class VersionSource(StrEnum):
@@ -39,42 +46,172 @@ PYTHON_VERSION_FILES: Final[frozenset[str]] = frozenset({"__init__.py", "conf.py
 MARKDOWN_SUFFIX: Final[str] = ".md"
 JSON_SUFFIX: Final[str] = ".json"
 
+# How generated JSON documents are indented, everywhere.
+JSON_INDENT: Final[int] = 2
+
+# The three pattern tables were rebuilt as list literals on every call
+# and recompiled by `re` on every match. They are fixed, so they are
+# compiled once.
+TOML_VERSION_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    # A project version at the start of a line.
+    re.compile(r'^\s*version\s*=\s*["\']([^"\']+)["\']', re.MULTILINE | re.DOTALL),
+    # A Poetry version under its own table header.
+    re.compile(
+        r'\[tool\.poetry\]\s*\n[^[]*version\s*=\s*["\']([^"\']+)["\']',
+        re.MULTILINE | re.DOTALL,
+    ),
+)
+
+PYTHON_VERSION_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(r'__version__\s*=\s*["\']([^"\']+)["\']'),
+    re.compile(r'version\s*=\s*["\']([^"\']+)["\']'),
+    re.compile(r'VERSION\s*=\s*["\']([^"\']+)["\']'),
+    re.compile(r'release\s*=\s*["\']([^"\']+)["\']'),  # Sphinx conf.py
+)
+
+MARKDOWN_VERSION_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(r"##\s*\[([^\]]+)\]"),  # ## [1.0.0]
+    re.compile(r"##\s*([0-9]+\.[0-9]+\.[0-9]+)"),  # ## 1.0.0
+    re.compile(r"Version\s+([0-9]+\.[0-9]+\.[0-9]+)"),  # Version 1.0.0
+)
+
+# The JSON keys a version can hide under, at any depth.
+JSON_VERSION_KEYS: Final[frozenset[str]] = frozenset(
+    {"version", "miri_version", "package_version"}
+)
+
 
 class VersionInfo(BaseModel):
-    """Version information from a specific file."""
+    """One version string, and where it was found.
 
-    file_path: Path = Field(..., description="Path to the file")
-    version: str = Field(..., description="Version string found")
-    location: str = Field(..., description="Location within file (line, key, etc.)")
-    source_type: str = Field(..., description="Type of file (toml, python, json, etc.)")
+    Attributes:
+        file_path: The file it was read from.
+        version: The version string.
+        location: Where in the file — a dotted key path, a JSON path, or
+            a line number.
+        source_type: Which reader found it. Declared `str` while every
+            one of the five construction sites assigned a `VersionSource`
+            member, so the enum existed and the field did not use it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    file_path: Path
+    version: str = Field(default="")
+    location: str = Field(default="")
+    source_type: VersionSource = Field(default=VersionSource.TOML)
 
 
 class VersionConsistencyReport(BaseModel):
-    """Report of version consistency across project files."""
+    """What every version-carrying file in the project says.
 
-    canonical_version: str = Field(..., description="Version from VERSION file")
-    found_versions: list[VersionInfo] = Field(
-        default_factory=list, description="All versions found"
-    )
-    inconsistencies: list[str] = Field(
-        default_factory=list, description="Inconsistency issues"
-    )
-    is_consistent: bool = Field(..., description="Whether all versions match")
-    checked_files: list[Path] = Field(
-        default_factory=list, description="Files that were checked"
-    )
+    Attributes:
+        canonical_version: What the project actually is.
+        found_versions: Every version found, with its location.
+        inconsistencies: One message per version that disagrees.
+        checked_files: The files that were read.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    canonical_version: str = Field(default="")
+    found_versions: list[VersionInfo] = Field(default_factory=list)
+    inconsistencies: list[str] = Field(default_factory=list)
+    checked_files: list[Path] = Field(default_factory=list)
+
+    @property
+    def is_consistent(self) -> bool:
+        """Whether every version found matches the canonical one.
+
+        A stored field, passed in as `len(inconsistencies) == 0` by the
+        one place that builds this — so it could be constructed saying
+        "consistent" while listing disagreements. It derives from the
+        list; it is read off the list.
+
+        Returns:
+            True when nothing disagrees.
+        """
+        return not self.inconsistencies
+
+
+# Where this project states its version. A mutable class-level list of
+# five bare literals, one of which restated `FILE_PYPROJECT_TOML` — a
+# constant this module already imports and uses two methods below.
+VERSION_LOCATIONS: Final[tuple[str, ...]] = (
+    FILE_PYPROJECT_TOML,
+    "src/miri_py/__init__.py",
+    "docs/conf.py",
+    "CHANGELOG.md",
+    "README.md",
+)
+
+
+class VersionStamp(BaseModel):
+    """The version and timestamp written into a generated document.
+
+    Both keys are declared and required by both metadata schemas, so
+    the stamp is the same shape for either file.
+
+    Attributes:
+        miri_version: The version of the tool that generated it.
+        generated_at: When, in ISO-8601.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    miri_version: str = Field(default="")
+    generated_at: str = Field(default="")
+
+    @classmethod
+    def now(cls, miri_version: str) -> VersionStamp:
+        """A stamp for this moment.
+
+        Args:
+            miri_version: The version to record.
+
+        Returns:
+            The stamp.
+        """
+        return cls(
+            miri_version=miri_version,
+            generated_at=datetime.now(UTC).isoformat(),
+        )
+
+    def applied_to(self, document_path: Path) -> str:
+        """Write this stamp into one generated JSON document.
+
+        The document is edited in place rather than round-tripped
+        through a model: it is a generated file with a declared key
+        order, and re-serialising it from a model would move the
+        stamped keys to the front of it.
+
+        Args:
+            document_path: The file to stamp.
+
+        Returns:
+            "" on success or when the file is absent, and a warning
+            message when it could not be read or written.
+        """
+        if not document_path.exists():
+            return ""
+        try:
+            document = json.loads(document_path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict):
+                return f"Warning: {document_path} is not a JSON object"
+            document[FIELD_MIRI_VERSION] = self.miri_version
+            document[FIELD_GENERATED_AT] = self.generated_at
+            document_path.write_text(
+                json.dumps(document, indent=JSON_INDENT) + "\n", encoding="utf-8"
+            )
+        except (OSError, json.JSONDecodeError) as error:
+            return f"Warning: Could not update {document_path}: {error}"
+        return ""
 
 
 class VersionManager:
     """Centralized version management for MIRI-py."""
 
-    VERSION_LOCATIONS = [
-        "pyproject.toml",
-        "src/miri_py/__init__.py",
-        "docs/conf.py",
-        "CHANGELOG.md",
-        "README.md",
-    ]
+    VERSION_LOCATIONS: Final[tuple[str, ...]] = VERSION_LOCATIONS
 
     @classmethod
     def get_project_root(cls) -> Path:
@@ -156,110 +293,140 @@ class VersionManager:
 
     @classmethod
     def _extract_from_toml(cls, file_path: Path, content: str) -> list[VersionInfo]:
-        """Extract version from TOML files."""
-        versions = []
-        try:
-            data = tomllib.loads(content)
+        """Extract version from TOML files.
 
-            # Poetry version
-            if (
-                "tool" in data
-                and "poetry" in data["tool"]
-                and "version" in data["tool"]["poetry"]
-            ):
-                versions.append(
-                    VersionInfo(
-                        file_path=file_path,
-                        version=data["tool"]["poetry"]["version"],
-                        location="tool.poetry.version",
-                        source_type=VersionSource.TOML,
-                    )
-                )
+        This walked `data["tool"]["poetry"]["version"]` behind a
+        three-clause `in` chain, then `data["project"]["version"]`
+        behind another, with a bare `except Exception` around both — so
+        a pyproject declaring a non-string version raised inside
+        `VersionInfo`, was swallowed as though the file had failed to
+        parse, and the regex fallback answered instead.
 
-            # Project version (PEP 621)
-            if "project" in data and "version" in data["project"]:
-                versions.append(
-                    VersionInfo(
-                        file_path=file_path,
-                        version=data["project"]["version"],
-                        location="project.version",
-                        source_type=VersionSource.TOML,
-                    )
-                )
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
 
-        except Exception:
-            # If TOML parsing fails, try regex fallback for project version only
-            version_patterns = [
-                r'^\s*version\s*=\s*["\']([^"\']+)["\']',  # Project version at start of line
-                r'\[tool\.poetry\]\s*\n[^[]*version\s*=\s*["\']([^"\']+)["\']',  # Poetry version
-            ]
+        Returns:
+            One entry per version the file declares. Falls back to
+            regex only when the text is not valid TOML, which is what
+            the fallback was for.
+        """
+        document = PyprojectDocument.parse(content)
+        if document is None:
+            return cls._toml_versions_by_regex(file_path, content)
 
-            for pattern in version_patterns:
-                matches = re.finditer(pattern, content, re.MULTILINE | re.DOTALL)
-                for match in matches:
-                    versions.append(
-                        VersionInfo(
-                            file_path=file_path,
-                            version=match.group(1),
-                            location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                            source_type=VersionSource.TOML,
-                        )
-                    )
+        return [
+            VersionInfo(
+                file_path=file_path,
+                version=declared.version,
+                location=declared.location,
+                source_type=VersionSource.TOML,
+            )
+            for declared in document.declared_versions()
+        ]
 
-        return versions
+    @classmethod
+    def _toml_versions_by_regex(
+        cls, file_path: Path, content: str
+    ) -> list[VersionInfo]:
+        """Read versions out of TOML that does not parse.
+
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
+
+        Returns:
+            One entry per pattern match.
+        """
+        return [
+            VersionInfo(
+                file_path=file_path,
+                version=match.group(1),
+                location=cls._line_of(content, match.start()),
+                source_type=VersionSource.TOML,
+            )
+            for pattern in TOML_VERSION_PATTERNS
+            for match in pattern.finditer(content)
+        ]
 
     @classmethod
     def _extract_from_python(cls, file_path: Path, content: str) -> list[VersionInfo]:
-        """Extract version from Python files."""
-        versions = []
+        """Extract version from Python files.
 
-        # Common Python version patterns
-        patterns = [
-            r'__version__\s*=\s*["\']([^"\']+)["\']',
-            r'version\s*=\s*["\']([^"\']+)["\']',
-            r'VERSION\s*=\s*["\']([^"\']+)["\']',
-            r'release\s*=\s*["\']([^"\']+)["\']',  # Sphinx conf.py
-        ]
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
 
-        for pattern in patterns:
-            matches = re.finditer(pattern, content)
-            for match in matches:
-                versions.append(
-                    VersionInfo(
-                        file_path=file_path,
-                        version=match.group(1),
-                        location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                        source_type=VersionSource.PYTHON,
-                    )
-                )
-
-        return versions
+        Returns:
+            One entry per pattern match.
+        """
+        return cls._matches(
+            file_path, content, PYTHON_VERSION_PATTERNS, VersionSource.PYTHON
+        )
 
     @classmethod
     def _extract_from_markdown(cls, file_path: Path, content: str) -> list[VersionInfo]:
-        """Extract version from Markdown files."""
-        versions = []
+        """Extract version from Markdown files.
 
-        # Changelog version patterns
-        patterns = [
-            r"##\s*\[([^\]]+)\]",  # ## [1.0.0]
-            r"##\s*([0-9]+\.[0-9]+\.[0-9]+)",  # ## 1.0.0
-            r"Version\s+([0-9]+\.[0-9]+\.[0-9]+)",  # Version 1.0.0
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
+
+        Returns:
+            One entry per pattern match. Note that a changelog states
+            every release it has ever had, so this returns the project's
+            history rather than its current version — see the audit
+            note on `validate_version_consistency`.
+        """
+        return cls._matches(
+            file_path, content, MARKDOWN_VERSION_PATTERNS, VersionSource.MARKDOWN
+        )
+
+    @classmethod
+    def _matches(
+        cls,
+        file_path: Path,
+        content: str,
+        patterns: tuple[re.Pattern[str], ...],
+        source: VersionSource,
+    ) -> list[VersionInfo]:
+        """Every version a pattern table finds in one file.
+
+        The three regex readers each wrote this loop out, and each wrote
+        `f"line {content[:match.start()].count(chr(10)) + 1}"` inline.
+
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
+            patterns: What to look for.
+            source: Which reader is asking.
+
+        Returns:
+            One entry per match.
+        """
+        return [
+            VersionInfo(
+                file_path=file_path,
+                version=match.group(1),
+                location=cls._line_of(content, match.start()),
+                source_type=source,
+            )
+            for pattern in patterns
+            for match in pattern.finditer(content)
         ]
 
-        for pattern in patterns:
-            matches = re.finditer(pattern, content)
-            for match in matches:
-                versions.append(
-                    VersionInfo(
-                        file_path=file_path,
-                        version=match.group(1),
-                        location=f"line {content[:match.start()].count(chr(10)) + 1}",
-                        source_type=VersionSource.MARKDOWN,
-                    )
-                )
+    @staticmethod
+    def _line_of(content: str, offset: int) -> str:
+        """Which line an offset falls on, as a location string.
 
-        return versions
+        Args:
+            content: The text.
+            offset: A character offset into it.
+
+        Returns:
+            "line N", counting from 1.
+        """
+        return f"line {content.count(chr(10), 0, offset) + 1}"
 
     @classmethod
     def _extract_from_json(cls, file_path: Path, content: str) -> list[VersionInfo]:
@@ -267,9 +434,6 @@ class VersionManager:
         versions = []
         try:
             data = json.loads(content)
-
-            # Common JSON version locations
-            version_keys = ["version", "miri_version", "package_version"]
 
             def find_versions(obj: JsonValue, path: str = "") -> None:
                 if isinstance(obj, list):
@@ -281,7 +445,7 @@ class VersionManager:
 
                 for key, value in obj.items():
                     current_path = f"{path}.{key}" if path else key
-                    if key in version_keys and isinstance(value, str):
+                    if key in JSON_VERSION_KEYS and isinstance(value, str):
                         versions.append(
                             VersionInfo(
                                 file_path=file_path,
@@ -331,49 +495,34 @@ class VersionManager:
             canonical_version=canonical_version,
             found_versions=all_versions,
             inconsistencies=inconsistencies,
-            is_consistent=len(inconsistencies) == 0,
             checked_files=checked_files,
         )
 
     @classmethod
     def update_metadata_files(cls, package_path: Path) -> None:
-        """Update all MIRI metadata files with current version."""
-        miri_version = cls.get_miri_version()
+        """Re-stamp this package's generated metadata with the version.
 
-        # Update sdk-manifest.json
-        manifest_file = find_metadata_directory(package_path) / MIRI_MANIFEST_FILE
-        if manifest_file.exists():
-            try:
-                with manifest_file.open() as f:
-                    manifest = json.load(f)
+        Two near-identical blocks, differing in which file they opened
+        and which keys they wrote. The manifest half wrote `miri_version`
+        and `generated_at`, both of which that schema declares and
+        requires. The patterns half wrote `metadata.miri_version` and
+        `metadata.updated_at` into a `metadata` block that
+        `usage-patterns-v1` does not declare, nothing reads, and no
+        generated document contains — while leaving `generated_at`,
+        which that schema does require, untouched. It stamped a section
+        it invented and skipped the one that exists.
 
-                manifest["miri_version"] = miri_version
-                manifest["generated_at"] = datetime.now().isoformat()
+        Args:
+            package_path: The package whose metadata directory holds the
+                two documents.
+        """
+        stamp = VersionStamp.now(cls.get_miri_version())
+        metadata_dir = find_metadata_directory(package_path)
 
-                with manifest_file.open("w") as f:
-                    json.dump(manifest, f, indent=2)
-
-            except (OSError, json.JSONDecodeError) as e:
-                print(f"Warning: Could not update {manifest_file}: {e}")
-
-        # Update usage-patterns.json
-        patterns_file = find_metadata_directory(package_path) / MIRI_PATTERNS_FILE
-        if patterns_file.exists():
-            try:
-                with patterns_file.open() as f:
-                    patterns = json.load(f)
-
-                if "metadata" not in patterns:
-                    patterns["metadata"] = {}
-
-                patterns["metadata"]["miri_version"] = miri_version
-                patterns["metadata"]["updated_at"] = datetime.now().isoformat()
-
-                with patterns_file.open("w") as f:
-                    json.dump(patterns, f, indent=2)
-
-            except (OSError, json.JSONDecodeError) as e:
-                print(f"Warning: Could not update {patterns_file}: {e}")
+        for filename in (MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE):
+            failure = stamp.applied_to(metadata_dir / filename)
+            if failure:
+                print(failure)
 
 
 def get_version() -> str:

@@ -9,7 +9,6 @@ Validates Python packages for MIRI Standard compliance including:
 """
 
 import json
-import tomllib
 from pathlib import Path
 from typing import Final
 
@@ -36,6 +35,7 @@ from .package_layout import (
     find_package_directory,
     has_miri_config,
 )
+from .pyproject import PyprojectDocument
 from .schema_loader import SchemaLoader
 from .validation_reporting import ValidationReporting
 
@@ -497,27 +497,22 @@ class MiriValidator(ValidationReporting):
         Returns:
             Its errors and its warnings.
         """
-        pyproject_path = project_path / FILE_PYPROJECT_TOML
-        if not pyproject_path.exists():
+        if not (project_path / FILE_PYPROJECT_TOML).exists():
             return [f"Missing {FILE_PYPROJECT_TOML}"], []
 
-        try:
-            with pyproject_path.open("rb") as handle:
-                document = tomllib.load(handle)
-        except (OSError, tomllib.TOMLDecodeError) as error:
-            return [f"Error parsing {FILE_PYPROJECT_TOML}: {error}"], []
+        document = PyprojectDocument.read(project_path)
+        if document is None:
+            return [f"Error parsing {FILE_PYPROJECT_TOML}"], []
 
-        tools = document.get("tool")
-        if not isinstance(tools, dict) or TOOL_MIRI not in tools:
+        if not document.declares_miri():
             return [f"Missing [tool.{TOOL_MIRI}] section in {FILE_PYPROJECT_TOML}"], []
 
         errors = [
             f"Missing required field in [tool.{TOOL_MIRI}]: {field}"
-            for field in REQUIRED_MIRI_FIELDS
-            if field not in tools[TOOL_MIRI]
+            for field in document.missing_miri_fields(REQUIRED_MIRI_FIELDS)
         ]
 
-        return errors, _package_data_warnings(tools)
+        return errors, _package_data_warnings(document)
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
         """The package directory this project contains.
@@ -608,7 +603,7 @@ class MiriValidator(ValidationReporting):
         return self.schema_loader.validate_file(file_path, schema_name)
 
 
-def _package_data_warnings(tools: dict[str, JsonValue]) -> list[str]:
+def _package_data_warnings(document: PyprojectDocument) -> list[str]:
     """What a project's package-data declaration leaves out.
 
     One warning per missing directory per declared package, which is
@@ -616,23 +611,14 @@ def _package_data_warnings(tools: dict[str, JsonValue]) -> list[str]:
     declaring two packages gets the warning twice.
 
     Args:
-        tools: The `[tool]` table.
+        document: The project's pyproject.
 
     Returns:
         The warnings.
     """
-    setuptools = tools.get("setuptools")
-    if not isinstance(setuptools, dict):
-        return []
-
-    package_data = setuptools.get("package-data")
-    if not isinstance(package_data, dict):
-        return []
-
     return [
         f"Package data should include {directory} files"
-        for patterns in package_data.values()
-        if isinstance(patterns, list)
+        for patterns in document.package_data.values()
         for directory in PACKAGE_DATA_DIRECTORIES
-        if not any(directory in str(pattern) for pattern in patterns)
+        if not any(directory in pattern for pattern in patterns)
     ]

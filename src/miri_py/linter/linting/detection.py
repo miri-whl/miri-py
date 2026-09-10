@@ -22,6 +22,7 @@ from ...constants.metadata import (
     VERSION_UNKNOWN,
 )
 from ...core.naming import same_distribution
+from ...core.pyproject import PyprojectDocument
 from ..constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
 from ..constants.validation import (
     PACKAGE_TYPE_INSTALLED,
@@ -190,13 +191,7 @@ class PackageDetection:
             return self._extract_from_setup_py(setup_path, source_path)
 
         # Fallback to directory name
-        return PackageInfo(
-            name=source_path.name,
-            version="unknown",
-            path=source_path,
-            package_type=PACKAGE_TYPE_SOURCE,
-            size_bytes=self._calculate_directory_size(source_path),
-        )
+        return self._source_package(source_path)
 
     def _is_installed_package(self, package_path: Path) -> bool:
         """Check if path is an installed package (e.g., in site-packages).
@@ -272,53 +267,63 @@ class PackageDetection:
     ) -> PackageInfo:
         """Extract package info from pyproject.toml.
 
+        The body opened with `try: import tomllib / except ImportError:
+        try: import tomli`, and a third branch logging "No TOML parser
+        available". None of it can run: `tomllib` is standard from 3.11
+        and this project requires 3.11, so the fallback was two dead
+        branches guarding an import that cannot fail. Parsing now goes
+        through the shared boundary model, which is the only place in
+        the codebase that reads this file.
+
         Args:
             pyproject_path: Path to pyproject.toml
             source_path: Path to source directory
 
         Returns:
-            Package information from pyproject.toml
+            Package information from pyproject.toml, or the directory
+            name when the file cannot be read.
         """
-        try:
-            import tomllib
-        except ImportError:
-            # Python < 3.11 fallback
-            try:
-                import tomli as tomllib  # type: ignore
-            except ImportError:
-                logger.warning("No TOML parser available, using directory name")
-                return PackageInfo(
-                    name=source_path.name,
-                    version="unknown",
-                    path=source_path,
-                    package_type=PACKAGE_TYPE_SOURCE,
-                    size_bytes=self._calculate_directory_size(source_path),
-                )
+        document = PyprojectDocument.read(pyproject_path.parent)
+        if document is None:
+            logger.warning("Failed to parse %s", pyproject_path)
+            return self._source_package(source_path)
 
-        try:
-            with open(pyproject_path, "rb") as f:
-                data = tomllib.load(f)
+        project = document.project
+        if project is None:
+            return self._source_package(source_path)
 
-            project = data.get("project", {})
-            name = project.get("name", source_path.name)
-            version = project.get("version", "unknown")
+        return self._source_package(
+            source_path,
+            name=project.name or source_path.name,
+            version=project.version or VERSION_UNKNOWN,
+        )
 
-            return PackageInfo(
-                name=name,
-                version=version,
-                path=source_path,
-                package_type=PACKAGE_TYPE_SOURCE,
-                size_bytes=self._calculate_directory_size(source_path),
-            )
-        except Exception as e:
-            logger.warning(f"Failed to parse pyproject.toml: {e}")
-            return PackageInfo(
-                name=source_path.name,
-                version="unknown",
-                path=source_path,
-                package_type=PACKAGE_TYPE_SOURCE,
-                size_bytes=self._calculate_directory_size(source_path),
-            )
+    def _source_package(
+        self,
+        source_path: Path,
+        name: str = "",
+        version: str = VERSION_UNKNOWN,
+    ) -> PackageInfo:
+        """A source-directory package record.
+
+        Written out four times in this method's neighbourhood, three of
+        them as the identical "we could not read it" fallback.
+
+        Args:
+            source_path: The source directory.
+            name: The declared name; the directory name when empty.
+            version: The declared version.
+
+        Returns:
+            The record.
+        """
+        return PackageInfo(
+            name=name or source_path.name,
+            version=version,
+            path=source_path,
+            package_type=PACKAGE_TYPE_SOURCE,
+            size_bytes=self._calculate_directory_size(source_path),
+        )
 
     def _extract_from_setup_py(
         self, setup_path: Path, source_path: Path
@@ -336,13 +341,7 @@ class PackageDetection:
         # In a full implementation, we could use ast to parse setup.py safely
         logger.info("Found setup.py, using directory name for package info")
 
-        return PackageInfo(
-            name=source_path.name,
-            version="unknown",
-            path=source_path,
-            package_type=PACKAGE_TYPE_SOURCE,
-            size_bytes=self._calculate_directory_size(source_path),
-        )
+        return self._source_package(source_path)
 
     def _calculate_directory_size(self, directory: Path) -> int:
         """Calculate total size of directory in bytes.

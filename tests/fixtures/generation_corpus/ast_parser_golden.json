@@ -187,14 +187,14 @@
             "type": "Call"
           },
           "modes": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, int]",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "names": {
-            "type_annotation": "tuple[Tuple]",
+            "type_annotation": "tuple[str, ...]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -215,14 +215,14 @@
             }
           },
           "sizes": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, int]",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "texts": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, str]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -259,7 +259,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           },
           "data_tree": {
             "complexity": 1,
@@ -362,7 +362,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           },
           "dist_info_file": {
             "complexity": 1,
@@ -517,7 +517,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           },
           "package_tree": {
             "complexity": 1,
@@ -565,7 +565,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           },
           "read": {
             "complexity": 7,
@@ -622,7 +622,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[RecordRow, ...]"
           },
           "text_of": {
             "complexity": 1,
@@ -950,7 +950,7 @@
                 "kind": "positional",
                 "name": "node",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
             "return_type": "None"
@@ -1333,7 +1333,7 @@
                 "kind": "positional",
                 "name": "analysis",
                 "position": 2,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "None"
@@ -1371,7 +1371,7 @@
                 "kind": "positional",
                 "name": "analysis",
                 "position": 2,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "None"
@@ -1405,7 +1405,7 @@
                 "type_annotation": "ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_async_method": {
             "complexity": 1,
@@ -1436,7 +1436,7 @@
                 "type_annotation": "ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_class": {
             "complexity": 10,
@@ -1467,7 +1467,7 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_function": {
             "complexity": 8,
@@ -1498,7 +1498,7 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_function_base": {
             "complexity": 1,
@@ -1526,10 +1526,10 @@
                 "kind": "positional",
                 "name": "node",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_import": {
             "complexity": 2,
@@ -1557,10 +1557,10 @@
                 "kind": "positional",
                 "name": "node",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "ast.Import | ast.ImportFrom"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_method": {
             "complexity": 5,
@@ -1591,7 +1591,7 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_analyze_method_resolution_order": {
             "complexity": 3,
@@ -1653,7 +1653,7 @@
                 "type_annotation": "ast.arguments"
               }
             ],
-            "return_type": "list[Subscript]"
+            "return_type": "list[dict[str, Any]]"
           },
           "_analyze_top_level_node": {
             "complexity": 16,
@@ -1688,7 +1688,7 @@
                 "kind": "positional",
                 "name": "analysis",
                 "position": 2,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "None"
@@ -1722,7 +1722,7 @@
                 "type_annotation": "ast.AST"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_calculate_complexity": {
             "complexity": 5,
@@ -1788,7 +1788,7 @@
                 "kind": "positional",
                 "name": "node",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
             "return_type": "int"
@@ -1819,7 +1819,7 @@
                 "kind": "positional",
                 "name": "import_info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "str"
@@ -1850,7 +1850,7 @@
                 "kind": "positional",
                 "name": "analysis",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "None"
@@ -1884,7 +1884,7 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "Any"
+            "return_type": "str | None"
           },
           "_get_module_name": {
             "complexity": 2,
@@ -2036,7 +2036,7 @@
                 "kind": "positional",
                 "name": "node",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "ast.FunctionDef | ast.ClassDef | ast.AsyncFunctionDef"
               },
               {
                 "default": null,
@@ -2181,7 +2181,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "analyze_file": {
             "complexity": 5,
@@ -2212,7 +2212,7 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           }
         },
         "mro": [
@@ -2338,7 +2338,7 @@
                 "kind": "positional",
                 "name": "provider",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "MetadataProvider | None"
               }
             ],
             "return_type": "None"
@@ -2379,7 +2379,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "Any"
+            "return_type": "DocumentEnvelope | AbsentEnvelope | ErrorEnvelope"
           },
           "_graph_anchor": {
             "complexity": 3,
@@ -2429,7 +2429,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[StepAction, StepHandler]"
           },
           "_payload": {
             "complexity": 1,
@@ -2455,7 +2455,7 @@
                 "type_annotation": "DocumentEnvelope"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "_performed": {
             "complexity": 1,
@@ -3451,7 +3451,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, str]"
           }
         },
         "mro": [
@@ -3600,35 +3600,35 @@
     },
     "constants": {
       "DEPRECATIONS": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[tuple[DeprecatedSurface, ...]]",
         "value": {
           "literal": false,
           "type": "Tuple"
         }
       },
       "DEPRECATIONS_BY_CARRIER": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[dict[str, DeprecatedSurface]]",
         "value": {
           "literal": false,
           "type": "DictComp"
         }
       },
       "DEPRECATIONS_BY_SURFACE": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[dict[str, DeprecatedSurface]]",
         "value": {
           "literal": false,
           "type": "DictComp"
         }
       },
       "REMOVALS": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[tuple[RemovedSurface, ...]]",
         "value": {
           "literal": false,
           "type": "Tuple"
         }
       },
       "REMOVALS_BY_SURFACE": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[dict[str, RemovedSurface]]",
         "value": {
           "literal": false,
           "type": "DictComp"
@@ -3657,7 +3657,7 @@
         "method_type": null,
         "name": "command_deprecations",
         "parameters": [],
-        "return_type": "tuple[Tuple]"
+        "return_type": "tuple[DeprecatedSurface, ...]"
       },
       "deprecation_for": {
         "complexity": 1,
@@ -3681,7 +3681,7 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "Any"
+        "return_type": "DeprecatedSurface | None"
       },
       "deprecation_on_flag": {
         "complexity": 1,
@@ -3705,7 +3705,7 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "Any"
+        "return_type": "DeprecatedSurface | None"
       },
       "deprecations_in": {
         "complexity": 1,
@@ -3729,7 +3729,7 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "tuple[Tuple]"
+        "return_type": "tuple[DeprecatedSurface, ...]"
       },
       "removal_for": {
         "complexity": 1,
@@ -3753,7 +3753,7 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "Any"
+        "return_type": "RemovedSurface | None"
       }
     },
     "global_variables": {},
@@ -3832,14 +3832,14 @@
             }
           },
           "dist_info_path": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "error": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -3948,7 +3948,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, object]"
           }
         },
         "mro": [
@@ -3965,7 +3965,7 @@
         ],
         "class_variables": {
           "cache_dir": {
-            "type_annotation": "Any",
+            "type_annotation": "Path | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4076,7 +4076,7 @@
                 "kind": "positional",
                 "name": "result",
                 "position": 0,
-                "type_annotation": "Any"
+                "type_annotation": "object | None"
               }
             ],
             "return_type": "str"
@@ -4107,7 +4107,7 @@
                 "kind": "positional",
                 "name": "result",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "object | None"
               }
             ],
             "return_type": "bool"
@@ -4363,7 +4363,7 @@
         ],
         "class_variables": {
           "file": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4381,7 +4381,7 @@
             }
           },
           "signature": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4424,7 +4424,7 @@
             }
           },
           "entries": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, ApiIndexEntry]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4452,7 +4452,7 @@
             }
           },
           "purl_mismatch": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4781,7 +4781,7 @@
             }
           },
           "purl_mismatch": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -4978,7 +4978,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           }
         },
         "mro": [
@@ -5016,7 +5016,7 @@
             }
           },
           "nodes": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5044,7 +5044,7 @@
             }
           },
           "purl_mismatch": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5194,7 +5194,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "Any"
+            "return_type": "PackageRow | None"
           }
         },
         "mro": [
@@ -5406,7 +5406,7 @@
             }
           },
           "purl_mismatch": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5498,7 +5498,7 @@
             }
           },
           "file": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5512,14 +5512,14 @@
             }
           },
           "kind": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "line": {
-            "type_annotation": "Any",
+            "type_annotation": "int | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5530,7 +5530,7 @@
             "type": "Call"
           },
           "signature": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -5798,7 +5798,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           }
         },
         "mro": [
@@ -6002,7 +6002,7 @@
                 "kind": "positional",
                 "name": "output_dir",
                 "position": 2,
-                "type_annotation": "Any"
+                "type_annotation": "Path | None"
               },
               {
                 "default": {
@@ -6044,7 +6044,7 @@
                 "kind": "positional",
                 "name": "item_info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               },
               {
                 "default": null,
@@ -6082,7 +6082,7 @@
                 "kind": "positional",
                 "name": "class_info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               },
               {
                 "default": null,
@@ -6127,7 +6127,7 @@
                 "kind": "positional",
                 "name": "func_info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               },
               {
                 "default": null,
@@ -6172,7 +6172,7 @@
                 "kind": "positional",
                 "name": "info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "list"
@@ -6247,7 +6247,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Any"
+            "return_type": "Path | None"
           },
           "_first_docstring_line": {
             "complexity": 1,
@@ -6275,7 +6275,7 @@
                 "kind": "positional",
                 "name": "info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "str"
@@ -6361,7 +6361,7 @@
                 "kind": "positional",
                 "name": "info",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "bool"
@@ -6395,7 +6395,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "Any"
+            "return_type": "dict[str, Any] | None"
           },
           "_planned_path": {
             "complexity": 3,
@@ -6600,7 +6600,7 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, bool]"
           },
           "generate_api_graph": {
             "complexity": 8,
@@ -6810,7 +6810,7 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[PlannedDocument, ...]"
           },
           "recorded_version": {
             "complexity": 3,
@@ -7016,14 +7016,14 @@
         "value": 2
       },
       "REPOSITORY_URL_KEYS": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[tuple[str, ...]]",
         "value": {
           "literal": false,
           "type": "Tuple"
         }
       },
       "SECURITY_URL_KEYS": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[tuple[str, ...]]",
         "value": {
           "literal": false,
           "type": "Tuple"
@@ -7328,7 +7328,7 @@
                 "kind": "positional",
                 "name": "config",
                 "position": 1,
-                "type_annotation": "Any"
+                "type_annotation": "AppConfig | None"
               }
             ],
             "return_type": "None"
@@ -7515,7 +7515,7 @@
                 "kind": "positional",
                 "name": "scoring_method",
                 "position": 2,
-                "type_annotation": "Any"
+                "type_annotation": "str | None"
               },
               {
                 "default": {
@@ -7547,7 +7547,7 @@
                 "kind": "positional",
                 "name": "wheel_cache_dir",
                 "position": 5,
-                "type_annotation": "Any"
+                "type_annotation": "Path | None"
               },
               {
                 "default": null,
@@ -7596,7 +7596,7 @@
                 "kind": "positional",
                 "name": "scoring_method",
                 "position": 2,
-                "type_annotation": "Any"
+                "type_annotation": "str | None"
               },
               {
                 "default": {
@@ -7628,7 +7628,7 @@
                 "kind": "positional",
                 "name": "wheel_cache_dir",
                 "position": 5,
-                "type_annotation": "Any"
+                "type_annotation": "Path | None"
               }
             ],
             "return_type": "LinterReport"
@@ -7681,7 +7681,7 @@
                 "kind": "positional",
                 "name": "scoring_method",
                 "position": 3,
-                "type_annotation": "Any"
+                "type_annotation": "str | None"
               }
             ],
             "return_type": "list[LinterReport]"
@@ -8015,7 +8015,7 @@
             }
           },
           "cache_dir": {
-            "type_annotation": "Any",
+            "type_annotation": "Path | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8165,10 +8165,10 @@
                 "kind": "positional",
                 "name": "values",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           },
           "validate_validation_level": {
             "complexity": 2,
@@ -8223,7 +8223,7 @@
             }
           },
           "metrics": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8234,7 +8234,7 @@
             "type": "Call"
           },
           "score": {
-            "type_annotation": "Any",
+            "type_annotation": "float | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8309,7 +8309,7 @@
             }
           },
           "estimated_time": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8590,7 +8590,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[tuple[int, str], ...]"
           }
         },
         "mro": [
@@ -8751,7 +8751,7 @@
         ],
         "class_variables": {
           "author": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8765,14 +8765,14 @@
             }
           },
           "description": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "homepage": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8786,7 +8786,7 @@
             }
           },
           "license": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8804,21 +8804,21 @@
             }
           },
           "python_requires": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "repository": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
             }
           },
           "security_policy": {
-            "type_annotation": "Any",
+            "type_annotation": "str | None",
             "value": {
               "literal": false,
               "type": "Call"
@@ -8937,10 +8937,10 @@
                 "kind": "positional",
                 "name": "values",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "dict[Tuple]"
+            "return_type": "dict[str, Any]"
           }
         },
         "mro": [
@@ -8978,7 +8978,7 @@
             }
           },
           "metadata": {
-            "type_annotation": "dict[Tuple]",
+            "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
               "type": "Call"
@@ -9126,7 +9126,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           },
           "has_issues": {
             "complexity": 2,
@@ -9305,7 +9305,7 @@
                 "kind": "positional",
                 "name": "values",
                 "position": 2,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, Any]"
               }
             ],
             "return_type": "bool"
@@ -9363,7 +9363,7 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[Tuple]"
+            "return_type": "tuple[str, ...]"
           }
         },
         "mro": [
@@ -9468,7 +9468,7 @@
     },
     "constants": {
       "SEVERITY_ICONS": {
-        "type_annotation": "Final[Subscript]",
+        "type_annotation": "Final[dict[MessageSeverity, str]]",
         "value": {
           "length": 3,
           "literal": false,
@@ -9663,7 +9663,7 @@
                 "kind": "positional",
                 "name": "checks",
                 "position": 1,
-                "type_annotation": "dict[Tuple]"
+                "type_annotation": "dict[str, CheckDefinition]"
               },
               {
                 "default": null,
@@ -9922,7 +9922,7 @@
     },
     "global_variables": {
       "_registry": {
-        "type_annotation": "Any",
+        "type_annotation": "CheckRegistry | None",
         "value": {
           "literal": true,
           "type": "NoneType",
@@ -10185,7 +10185,7 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "Any"
+            "return_type": "WheelFilename | None"
           },
           "parse": {
             "complexity": 3,
@@ -10218,7 +10218,7 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "Any"
+            "return_type": "WheelFilename | None"
           },
           "rendered": {
             "complexity": 2,

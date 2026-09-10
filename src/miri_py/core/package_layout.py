@@ -21,7 +21,6 @@ the package called N".
 
 from __future__ import annotations
 
-import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
@@ -32,6 +31,7 @@ from ..constants.metadata import (
     DIST_INFO_SUFFIX,
     SITE_PACKAGES_DIR,
 )
+from .pyproject import PyprojectDocument
 
 # Which directories are never the package is the enum's to say — this
 # module spelled the set out as literals, which is the second place the
@@ -250,19 +250,9 @@ def _declared_project_name(project_path: Path) -> str | None:
         The name with hyphens normalised to underscores, or None when
         pyproject.toml is absent, unreadable, or declares no name.
     """
-    pyproject = project_path / FILE_PYPROJECT_TOML
-    if not pyproject.exists():
+    document = PyprojectDocument.read(project_path)
+    if document is None:
         return None
 
-    try:
-        with pyproject.open("rb") as handle:
-            document = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
-        return None
-
-    project = document.get("project")
-    if not isinstance(project, dict):
-        return None
-
-    name = project.get("name")
-    return str(name).replace("-", "_") if name else None
+    name = document.declared_name()
+    return name.replace("-", "_") if name else None

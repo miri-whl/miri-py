@@ -307,25 +307,24 @@ class PatternExtraction(ABC):
         # Group examples by use case and complexity
         grouped_examples: dict[tuple[str, str], list[ExampleMetadata]] = {}
         for example in examples:
-            key = (example["use_case"], example["complexity"])
-            if key not in grouped_examples:
-                grouped_examples[key] = []
-            grouped_examples[key].append(example)
+            key = (example.use_case, example.complexity)
+            grouped_examples.setdefault(key, []).append(example)
 
         # Create patterns from groups
         for (use_case, complexity), group_examples in grouped_examples.items():
-            pattern: ExamplePattern = {
-                "id": f"{use_case}_{complexity}_{len(patterns)}",
-                "name": f"{use_case.title()} - {complexity.title()} Examples",
-                "description": f"Collection of {complexity} examples for {use_case}",
-                "examples": group_examples,
-                "complexity": complexity,
-                "category": use_case,
-                "tags": list({tag for ex in group_examples for tag in ex["tags"]}),
-                "prerequisites": [],
-                "estimated_time": self._estimate_time(complexity, len(group_examples)),
-            }
-            patterns.append(pattern)
+            patterns.append(
+                ExamplePattern(
+                    id=f"{use_case}_{complexity}_{len(patterns)}",
+                    name=f"{use_case.title()} - {complexity.title()} Examples",
+                    description=f"Collection of {complexity} examples for {use_case}",
+                    examples=group_examples,
+                    complexity=complexity,
+                    category=use_case,
+                    tags=sorted({tag for ex in group_examples for tag in ex.tags}),
+                    prerequisites=[],
+                    estimated_time=self._estimate_time(complexity, len(group_examples)),
+                )
+            )
 
         return patterns
 

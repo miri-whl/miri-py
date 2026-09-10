@@ -18,95 +18,19 @@ of five loose locals that the old loop rebound in place.
 from __future__ import annotations
 
 import sys
-import tomllib
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models import PackageInfo
+from ..pyproject import ProjectTable, PyprojectDocument
 
 PYPROJECT_FILENAME: Final[str] = "pyproject.toml"
 
 # What a project is called and claims to be when it declares nothing.
 PACKAGE_NAME_UNKNOWN: Final[str] = "unknown"
 DEFAULT_VERSION: Final[str] = "0.1.0"
-
-# [project.urls] keys that name a repository or a security policy.
-REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
-SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
-
-
-def _url_named(urls: Mapping[str, str], wanted: tuple[str, ...]) -> str | None:
-    """The first [project.urls] entry whose key names one of `wanted`.
-
-    Args:
-        urls: The project's URL table.
-        wanted: Lowercase substrings to look for in the keys.
-
-    Returns:
-        The URL, or None when no key matches. Keys are considered in
-        sorted order so two runs over the same table agree on which
-        entry wins when several match.
-    """
-    for key in sorted(urls):
-        if any(term in key.lower() for term in wanted):
-            return urls[key]
-    return None
-
-
-class ProjectTable(BaseModel):
-    """One declaration table — `[project]` or `[tool.poetry]`.
-
-    The slice of it that identity is read from. Unknown keys are ignored
-    rather than allowed through: nothing downstream reads them, and
-    `model_fields_set` is used below to tell "not declared" from
-    "declared empty", which only works when the field set is the
-    declaration.
-
-    Attributes:
-        name: The distribution name.
-        version: The declared version.
-        description: One-line summary.
-        urls: The table's URL entries. A URL table maps a name to a
-            URL, so it is typed that way; a pyproject that puts a
-            non-string here fails validation at the boundary, which is
-            where a malformed file should be caught rather than being
-            carried as `object` and re-checked at every read.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    name: str = Field(default="")
-    version: str = Field(default="")
-    description: str | None = Field(default=None)
-    urls: dict[str, str] = Field(default_factory=dict)
-
-    def declares_identity(self) -> bool:
-        """Whether this table names both a package and a version.
-
-        Returns:
-            True when no later table could add anything to identity —
-            the point the original loop broke at.
-        """
-        return bool(self.name and self.version)
-
-    def repository_url(self) -> str | None:
-        """The repository this table points at.
-
-        Returns:
-            The URL, or None when the table names none.
-        """
-        return _url_named(self.urls, REPOSITORY_URL_KEYS)
-
-    def security_url(self) -> str | None:
-        """The security policy this table points at.
-
-        Returns:
-            The URL, or None when the table names none.
-        """
-        return _url_named(self.urls, SECURITY_URL_KEYS)
 
 
 class DeclaredIdentity(BaseModel):
@@ -186,6 +110,11 @@ def _declaration_tables(pyproject_path: Path) -> tuple[ProjectTable, ...]:
     placeholder version, which then failed MIRI-PY-012 and 019 as a
     version mismatch the author never made — the generator invented it.
 
+    The parsing and the per-table tolerance moved to
+    `PyprojectDocument`, which is where every other reader of this file
+    now goes; the warnings stay here, because this is the caller that
+    wants them on stderr.
+
     Args:
         pyproject_path: Path to the file.
 
@@ -193,26 +122,24 @@ def _declaration_tables(pyproject_path: Path) -> tuple[ProjectTable, ...]:
         The tables present, or empty when the file cannot be read.
     """
     try:
-        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        content = pyproject_path.read_text(encoding="utf-8")
+    except OSError as error:
         print(f"Warning: Could not parse pyproject.toml: {error}", file=sys.stderr)
         return ()
 
-    raw_tables = (data.get("project"), data.get("tool", {}).get("poetry"))
-    tables: list[ProjectTable] = []
-    for table in raw_tables:
-        if not isinstance(table, dict):
-            continue
-        try:
-            tables.append(ProjectTable.model_validate(table))
-        except ValidationError as error:
-            # A malformed table (a non-string URL, say) must not cost the
-            # whole file — the other table may still name the package.
-            print(
-                f"Warning: ignoring malformed pyproject table: {error}",
-                file=sys.stderr,
-            )
-    return tuple(tables)
+    document = PyprojectDocument.parse(content)
+    if document is None:
+        print("Warning: Could not parse pyproject.toml", file=sys.stderr)
+        return ()
+
+    for message in document.malformed:
+        # A malformed table (a non-string URL, say) must not cost the
+        # whole file — the other table may still name the package.
+        print(
+            f"Warning: ignoring malformed pyproject table: {message}", file=sys.stderr
+        )
+
+    return document.identity_tables()
 
 
 def read_package_info(package_dir: Path, project_path: Path) -> PackageInfo:

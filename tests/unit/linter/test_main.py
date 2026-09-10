@@ -635,31 +635,38 @@ description = "Test extraction"
             assert result.name == "my_complex"
             assert result.version == "package_name"
 
-    def test_extract_from_pyproject_success(self, linter: MIRILinter):
-        """Test successful extraction from pyproject.toml."""
-        pyproject_path = Path("/test/pyproject.toml")
-        source_path = Path("/test")
+    def test_extract_from_pyproject_success(self, linter: MIRILinter, tmp_path: Path):
+        """Test successful extraction from pyproject.toml.
 
-        mock_data = {"project": {"name": "test-package", "version": "1.0.0"}}
+        Reads a real file rather than patching `builtins.open` and
+        `tomllib.load`: the parse goes through the shared boundary
+        model, so mocking the parser mocked the thing under test.
+        """
+        source_path = tmp_path / "test"
+        source_path.mkdir()
+        pyproject_path = source_path / "pyproject.toml"
+        pyproject_path.write_text(
+            '[project]\nname = "test-package"\nversion = "1.0.0"\n'
+        )
 
-        with patch("builtins.open"), patch("tomllib.load", return_value=mock_data):
-            result = linter._extract_from_pyproject(pyproject_path, source_path)
+        result = linter._extract_from_pyproject(pyproject_path, source_path)
 
-            assert result.name == "test-package"
-            assert result.version == "1.0.0"
+        assert result.name == "test-package"
+        assert result.version == "1.0.0"
 
-    def test_extract_from_pyproject_no_project_section(self, linter: MIRILinter):
+    def test_extract_from_pyproject_no_project_section(
+        self, linter: MIRILinter, tmp_path: Path
+    ):
         """Test pyproject.toml without project section."""
-        pyproject_path = Path("/test/pyproject.toml")
-        source_path = Path("/test")
+        source_path = tmp_path / "test"
+        source_path.mkdir()
+        pyproject_path = source_path / "pyproject.toml"
+        pyproject_path.write_text('[build-system]\nrequires = ["setuptools"]\n')
 
-        mock_data = {"build-system": {"requires": ["setuptools"]}}
+        result = linter._extract_from_pyproject(pyproject_path, source_path)
 
-        with patch("builtins.open"), patch("tomllib.load", return_value=mock_data):
-            result = linter._extract_from_pyproject(pyproject_path, source_path)
-
-            assert result.name == "test"
-            assert result.version == "unknown"
+        assert result.name == "test"
+        assert result.version == "unknown"
 
     def test_calculate_directory_size_counts_only_files(self, linter: MIRILinter):
         """Directory entries are walked but never added to the total.

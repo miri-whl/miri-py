@@ -27,6 +27,7 @@ from ...constants.files import ProjectDirectory
 from ...constants.metadata import MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
+from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .lifecycle import SupportBlock
 from .package_facts import read_package_info
@@ -258,9 +259,19 @@ class DocumentGeneration:
                 )
                 patterns.extend(test_patterns)
 
-        # Build usage patterns document
+        # Build usage patterns document. The extractor's list is mixed:
+        # pattern records for source files, `ExampleMetadata` for
+        # documentation. The second is flattened here rather than in the
+        # builder, so the document keeps the shape it had when that
+        # model was a `TypedDict` and arrived as a bare dict.
         usage_patterns = self.patterns_builder.build_patterns(
-            patterns=patterns, include_complexity=include_complexity
+            patterns=[
+                entry.as_pattern_record()
+                if isinstance(entry, ExampleMetadata)
+                else entry
+                for entry in patterns
+            ],
+            include_complexity=include_complexity,
         )
 
         # Write patterns
