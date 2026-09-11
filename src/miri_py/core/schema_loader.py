@@ -49,6 +49,12 @@ SCHEMA_VERSION_UNKNOWN: Final[str] = "unknown"
 # A schema `$id` is a URL; its version is the last path segment.
 SCHEMA_ID_SEPARATOR: Final[str] = "/"
 
+# The keyword a property uses to constrain its values.
+SCHEMA_KEY_PATTERN: Final[str] = "pattern"
+
+# Some schemas carry a plain `version` keyword beside the `$id`.
+SCHEMA_KEY_VERSION: Final[str] = "version"
+
 
 class SchemaKeyword(Enum):
     """A JSON Schema keyword whose failure fails the document.
@@ -184,6 +190,8 @@ class JsonSchemaDocument(BaseModel):
     Attributes:
         identifier: The schema's `$id`, whose trailing segment is read
             as its version.
+        version_keyword: A plain `version` keyword, which the
+            rule-definition schemas carry instead of an `$id`.
         title: Its title.
         description: Its description.
         required: The names it requires, when it declares a list.
@@ -193,6 +201,7 @@ class JsonSchemaDocument(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 
     identifier: JsonValue = Field(default=None, alias="$id")
+    version_keyword: JsonValue = Field(default=None, alias=SCHEMA_KEY_VERSION)
     title: JsonValue = Field(default=None)
     description: JsonValue = Field(default=None)
     required: JsonValue = Field(default=None)
@@ -210,6 +219,21 @@ class JsonSchemaDocument(BaseModel):
             the five keys read here.
         """
         return cls.model_validate(schema)
+
+    def declared_version(self) -> str:
+        """The value of a plain `version` keyword, when one is declared.
+
+        Distinct from `version()`, which reads the trailing segment of
+        the `$id`. The rule-definition schemas carry an explicit
+        `version` instead; both spellings existed and neither module
+        knew about the other's.
+
+        Returns:
+            The declared version as text, or "" when absent.
+        """
+        if isinstance(self.version_keyword, str | int | float):
+            return str(self.version_keyword)
+        return ""
 
     def version(self) -> str:
         """The version the `$id` names.
@@ -242,6 +266,33 @@ class JsonSchemaDocument(BaseModel):
         if not isinstance(self.properties, dict):
             return ()
         return tuple(str(name) for name in self.properties)
+
+    def property_named(self, name: str) -> dict[str, JsonValue]:
+        """One declared property's own schema.
+
+        Args:
+            name: The property name, e.g. "id".
+
+        Returns:
+            Its sub-schema, empty when the document declares no such
+            property or declares one of the wrong shape.
+        """
+        if not isinstance(self.properties, dict):
+            return {}
+        declared = self.properties.get(name)
+        return declared if isinstance(declared, dict) else {}
+
+    def pattern_of(self, name: str) -> str:
+        """The regex one property constrains its values to.
+
+        Args:
+            name: The property name.
+
+        Returns:
+            The declared `pattern`, or "" when it declares none.
+        """
+        pattern = self.property_named(name).get(SCHEMA_KEY_PATTERN)
+        return pattern if isinstance(pattern, str) else ""
 
     def summary(self) -> SchemaInfo:
         """What is known about this schema.
@@ -486,7 +537,7 @@ class SchemaLoader:
                 data = json.load(f)
 
             result = self.validate_data(data, schema_name)
-            result.metadata["file_path"] = str(file_path)
+            result.file_path = str(file_path)
             return result
 
         except json.JSONDecodeError as e:

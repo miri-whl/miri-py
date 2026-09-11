@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -26,6 +25,7 @@ from ..constants.metadata import (
 )
 from .package_layout import find_metadata_directory
 from .pyproject import PyprojectDocument
+from .timestamps import utc_stamp
 
 
 class VersionSource(StrEnum):
@@ -180,9 +180,13 @@ class VersionStamp(BaseModel):
         Returns:
             The stamp.
         """
+        # Was `isoformat()` with no `timespec`, so a document re-stamped
+        # here carried microseconds where every document a builder wrote
+        # carried seconds — two `generated_at` formats inside one
+        # package's agent-metadata.
         return cls(
             miri_version=miri_version,
-            generated_at=datetime.now(UTC).isoformat(),
+            generated_at=utc_stamp(),
         )
 
     def applied_to(self, document_path: Path) -> str:

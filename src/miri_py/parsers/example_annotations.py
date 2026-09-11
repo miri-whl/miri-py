@@ -309,6 +309,35 @@ class ExampleAnnotations(BaseModel):
     prerequisites: list[str] = Field(default_factory=list)
     related_patterns: list[str] = Field(default_factory=list)
 
+    def named(self, name: str) -> ExampleAnnotations:
+        """A copy carrying the name the docstring's first line gives.
+
+        Args:
+            name: The first line of the docstring, stripped.
+
+        Returns:
+            This model with the name set, or itself when the line is
+            empty — the field's default stands rather than being
+            overwritten with "".
+        """
+        return self if not name else self.model_copy(update={"name": name})
+
+    def described(self, description: str) -> ExampleAnnotations:
+        """A copy carrying the prose before the first label.
+
+        Args:
+            description: The joined prose lines, or "" when the
+                docstring has none.
+
+        Returns:
+            This model with the description set, or itself when there
+            was no prose — which is what the `if description_lines:`
+            guard at the call site decided.
+        """
+        if not description:
+            return self
+        return self.model_copy(update={"description": description})
+
 
 def metadata_in(docstring: str | None) -> ExampleAnnotations:
     """The metadata a file docstring declares.
@@ -321,7 +350,7 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
         `description` from the prose before the first label. A file with
         no docstring declares nothing, so every field takes its default.
     """
-    metadata: dict[str, JsonValue] = {}
+    labelled: dict[str, JsonValue] = {}
 
     if not docstring:
         return ExampleAnnotations()
@@ -329,7 +358,6 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
     # `split` always yields at least one element, so the `if lines:`
     # guard the extractor had here could not be false.
     lines = docstring.split("\n")
-    metadata["name"] = lines[0].strip()
 
     description_lines: list[str] = []
     metadata_started = False
@@ -349,12 +377,16 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
         value = label.value_in(line)
         if value is None:
             continue
-        metadata[label.field] = value
-
-    if description_lines:
-        metadata["description"] = " ".join(description_lines)
+        labelled[label.field] = value
 
     # The labels are the model's own field names, so the parsed mapping
     # validates directly; a label whose value did not parse is absent
-    # and the field's default stands.
-    return ExampleAnnotations.model_validate(metadata)
+    # and the field's default stands. The name and the description are
+    # not labels — they come from the docstring's shape — so they are
+    # set through the model rather than poked into the mapping under
+    # two more string keys.
+    return (
+        ExampleAnnotations.model_validate(labelled)
+        .named(lines[0].strip())
+        .described(" ".join(description_lines))
+    )

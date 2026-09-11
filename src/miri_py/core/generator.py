@@ -37,6 +37,7 @@ from .generation import (
 from .generation.lifecycle import DocumentIdentity
 from .package_layout import find_package_directory
 from .pyproject import PyprojectDocument
+from .timestamps import utc_stamp
 
 # §5.4: the CLI surface MUST be excluded from api_index — it is consumed
 # by a shell, not by importing code. The conventional subpackage name is
@@ -52,6 +53,9 @@ CLI_SURFACE_DIR_NAME = "cli"
 
 # A purl pins its version after an "@": `pkg:pypi/name@1.2.3`.
 PURL_VERSION_SEPARATOR: Final[str] = "@"
+
+# The key every generated document records its build time under.
+FIELD_GENERATED_AT: Final[str] = "generated_at"
 
 
 class PlannedAction(StrEnum):
@@ -312,12 +316,11 @@ class MetadataGenerator(DocumentGeneration):
         Args:
             path: The JSON document to re-stamp.
         """
-        from datetime import UTC, datetime
 
         document = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(document, dict):
             raise ValueError(f"{path.name} is not a JSON object")
-        document["generated_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        document[FIELD_GENERATED_AT] = utc_stamp()
         atomic_write_json(path, document)
 
     def _cli_module_prefixes(self) -> frozenset:

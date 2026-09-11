@@ -15,7 +15,14 @@ from urllib.parse import urlparse
 
 import jsonschema
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    field_validator,
+)
 
 from ..constants import FILE_LIFECYCLE
 from ..context import METADATA_SCHEMAS, WheelContext
@@ -210,6 +217,19 @@ class SupportBlock(BaseModel):
 # the standard permits.
 LINE_WILDCARDS: Final[tuple[str, ...]] = ("x", "*")
 
+# An archive member path, and the key MIRI-PY-038 tests for.
+PATH_SEPARATOR: Final[str] = "/"
+PLACEHOLDERS_FIELD: Final[str] = "placeholders"
+
+# PEP 691 names the release list on a simple-index project page.
+VERSIONS_FIELD: Final[str] = "versions"
+
+# The two VEX formats this linter recognises, and the key a
+# document carries when it is neither but still carries claims.
+OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
+CYCLONEDX_FORMAT_MARKER: Final[str] = "CycloneDX"
+STATEMENTS_FIELD: Final[str] = "statements"
+
 
 class PackageVersion(BaseModel):
     """A version string that may or may not be PEP 440.
@@ -280,6 +300,116 @@ class PackageVersion(BaseModel):
         if self.parsed is None or other.parsed is None:
             return True
         return self.parsed < other.parsed
+
+
+class VexDocument(BaseModel):
+    """A VEX document served at a publisher's declared `vex` URL.
+
+    Two formats are recognised, so the check read three keys off the
+    raw body with three different guards: `@context` for OpenVEX,
+    `bomFormat` for CycloneDX, and a bare `"statements" in body`. All
+    three are somebody else's vocabulary, which is the argument for
+    naming them once here rather than at the call site.
+
+    Attributes:
+        context: OpenVEX's `@context` URL.
+        bom_format: CycloneDX's `bomFormat` marker.
+        statements: OpenVEX's statement list, read only for presence.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    context: JsonValue = Field(default=None, alias="@context")
+    bom_format: JsonValue = Field(default=None, alias="bomFormat")
+    statements: JsonValue = Field(default=None)
+
+    @classmethod
+    def of(cls, body: JsonValue) -> VexDocument:
+        """One served document, whatever shape it turned out to be.
+
+        Args:
+            body: The decoded response body.
+
+        Returns:
+            The document; one that is not an object recognises as
+            neither format.
+        """
+        try:
+            return cls.model_validate(body)
+        except ValidationError:
+            return cls()
+
+    def is_openvex(self) -> bool:
+        """Whether this document declares the OpenVEX context.
+
+        Returns:
+            True when `@context` names openvex, case-insensitively.
+        """
+        return OPENVEX_CONTEXT_MARKER in str(self.context or "").lower()
+
+    def is_cyclonedx(self) -> bool:
+        """Whether this document declares the CycloneDX BOM format.
+
+        Returns:
+            True when `bomFormat` is the CycloneDX marker.
+        """
+        return self.bom_format == CYCLONEDX_FORMAT_MARKER
+
+    def is_recognisable(self) -> bool:
+        """Whether this is a VEX document in either known format.
+
+        Returns:
+            True for OpenVEX, CycloneDX, or any document carrying a
+            `statements` key — the third being the loose check the
+            standard allows for a format neither marker names.
+        """
+        return (
+            self.is_openvex()
+            or self.is_cyclonedx()
+            or STATEMENTS_FIELD in self.model_fields_set
+        )
+
+
+class SimpleIndexResponse(BaseModel):
+    """A PEP 691 simple-index project page, as this linter reads it.
+
+    Attributes:
+        versions: The versions the index lists, exactly as declared.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    versions: list[JsonValue] = Field(default_factory=list)
+
+    @classmethod
+    def of(cls, body: JsonValue) -> SimpleIndexResponse | None:
+        """One index response, when it is one.
+
+        Args:
+            body: The decoded response body.
+
+        Returns:
+            The response, or None when the document is not an object or
+            declares `versions` as something other than a list — which
+            the caller reports as an unqueryable index rather than as a
+            project with no releases. The two are different answers and
+            collapsing them would turn "could not check" into "first
+            release" for MIRI-PY-009.
+        """
+        if not isinstance(body, dict) or not isinstance(body.get(VERSIONS_FIELD), list):
+            return None
+        try:
+            return cls.model_validate(body)
+        except ValidationError:
+            return None
+
+    def declared_versions(self) -> tuple[str, ...]:
+        """The versions this page lists.
+
+        Returns:
+            Each version as the index spelled it.
+        """
+        return tuple(str(version) for version in self.versions)
 
 
 class PublishedVersions(BaseModel):
@@ -393,6 +523,92 @@ class MigrationVersions(BaseModel):
         return PackageVersion(raw=self.to_version).same_release_as(
             PackageVersion(raw=release)
         )
+
+
+class TemplateEntry(BaseModel):
+    """One entry of a publisher's templates-index.json.
+
+    Attributes:
+        file: The template file this entry indexes, as declared.
+        placeholders: What the template asks the caller to fill in.
+            Left optional so that "declared but empty" and "not declared
+            at all" stay distinguishable — MIRI-PY-038 fires on the
+            second, and reading the key with a default would have
+            collapsed them.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    file: str = ""
+    placeholders: JsonValue = Field(default=None)
+
+    def basename(self) -> str:
+        """The file this entry names, without its directories.
+
+        Returns:
+            The basename, or "" when the entry names no file.
+        """
+        return self.file.rsplit(PATH_SEPARATOR, 1)[-1]
+
+    def declares_placeholders(self) -> bool:
+        """Whether the entry documents its placeholders at all.
+
+        Returns:
+            True when the key is present, whatever it carries.
+        """
+        return PLACEHOLDERS_FIELD in self.model_fields_set
+
+
+class TemplatesIndex(BaseModel):
+    """A publisher's templates-index.json, as MIRI-PY-038 reads it.
+
+    Attributes:
+        templates: The indexed template entries.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    templates: tuple[TemplateEntry, ...] = ()
+
+    @field_validator("templates", mode="before")
+    @classmethod
+    def _drop_entries_that_are_not_objects(cls, value: JsonValue) -> JsonValue:
+        """Skip a malformed entry rather than discard the whole index.
+
+        The loop this replaces did `if not isinstance(entry, dict):
+        continue`, so one junk element cost that element and nothing
+        else. Validating the tuple strictly would have failed the whole
+        document and stopped checking every valid entry beside it — a
+        malformed entry silently turning a check off is the shape this
+        cleanup exists to remove, not to introduce.
+
+        Args:
+            value: The raw `templates` value.
+
+        Returns:
+            Only the entries that are objects, or the value untouched
+            when it is not a list at all.
+        """
+        if not isinstance(value, list):
+            return value
+        return [entry for entry in value if isinstance(entry, dict)]
+
+    @classmethod
+    def of(cls, document: JsonValue) -> TemplatesIndex:
+        """One parsed index, or an empty one.
+
+        Args:
+            document: The parsed document, of whatever shape it is.
+
+        Returns:
+            The index. A document that is not the shape claimed indexes
+            nothing, which is what the `isinstance` guards around the
+            two string keys this replaces decided one key at a time.
+        """
+        try:
+            return cls.model_validate(document)
+        except ValidationError:
+            return cls()
 
 
 class LifecycleDocument(BaseModel):

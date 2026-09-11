@@ -14,6 +14,7 @@ from ..constants import (
     FIELD_DEPRECATED,
     FIELD_DEPRECATIONS,
     FIELD_NAME,
+    FIELD_QUICK_REFERENCE,
     FIELD_REMOVAL_VERSION,
     FIELD_REPLACEMENT,
     FILE_EXT_PY,
@@ -210,7 +211,7 @@ def _manifest_names(context: WheelContext) -> set:
 
     if isinstance(document, dict):
         collect(document.get(FIELD_API_INDEX, {}))
-        collect(document.get("quick_reference", {}))
+        collect(document.get(FIELD_QUICK_REFERENCE, {}))
     return names
 
 

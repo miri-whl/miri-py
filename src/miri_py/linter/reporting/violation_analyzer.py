@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from ...constants.mappings import CategoryTally, PepTally
 from ...constants.validation import (
     MISSING_LICENSE,
@@ -186,6 +188,48 @@ class ViolationBreakdown:
         )[:limit]
 
 
+class CategoryPatterns(BaseModel):
+    """What marks a violation as belonging to one category.
+
+    Both halves were read as `patterns.get("codes", [])` and
+    `patterns.get("messages", [])` off a nested dict, so a misspelling
+    in either literal matched nothing and quietly sent every violation
+    of that category to GENERAL_OTHER.
+
+    Attributes:
+        codes: Fragments a violation code carries when it belongs here.
+        messages: Phrases a violation message carries when it does.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    codes: list[str] = Field(default_factory=list)
+    messages: list[str] = Field(default_factory=list)
+
+    def matches_code(self, code: str) -> bool:
+        """Whether a violation code belongs to this category.
+
+        Args:
+            code: The violation code.
+
+        Returns:
+            True when the code carries one of these fragments.
+        """
+        return any(fragment in code for fragment in self.codes)
+
+    def matches_message(self, message: str) -> bool:
+        """Whether a violation message belongs to this category.
+
+        Args:
+            message: The violation message, already lowercased by the
+                caller.
+
+        Returns:
+            True when the message carries one of these phrases.
+        """
+        return any(phrase in message for phrase in self.messages)
+
+
 class ViolationAnalyzer:
     """Analyzes linter reports to categorize and break down violations."""
 
@@ -287,12 +331,12 @@ class ViolationAnalyzer:
         # Check code-based patterns first
         if code:
             for category, patterns in self._category_patterns.items():
-                if any(pattern in code for pattern in patterns.get("codes", [])):
+                if patterns.matches_code(code):
                     return category
 
         # Check message-based patterns
         for category, patterns in self._category_patterns.items():
-            if any(pattern in message for pattern in patterns.get("messages", [])):
+            if patterns.matches_message(message):
                 return category
 
         return ViolationCategory.GENERAL_OTHER
@@ -350,146 +394,146 @@ class ViolationAnalyzer:
                 breakdown.by_layer[violation.layer] = []
             breakdown.by_layer[violation.layer].append(violation)
 
-    def _build_category_patterns(self) -> dict[ViolationCategory, dict[str, list[str]]]:
+    def _build_category_patterns(self) -> dict[ViolationCategory, CategoryPatterns]:
         """Build patterns for categorizing violations."""
         return {
             # PEP Standards
-            ViolationCategory.PEP_427: {
-                "codes": ["PEP427", "WHEEL"],
-                "messages": ["wheel format", "wheel structure", "wheel metadata"],
-            },
-            ViolationCategory.PEP_440: {
-                "codes": ["PEP440"],
-                "messages": [
+            ViolationCategory.PEP_427: CategoryPatterns(
+                codes=["PEP427", "WHEEL"],
+                messages=["wheel format", "wheel structure", "wheel metadata"],
+            ),
+            ViolationCategory.PEP_440: CategoryPatterns(
+                codes=["PEP440"],
+                messages=[
                     "version format",
                     "version identification",
                     "invalid version",
                 ],
-            },
-            ViolationCategory.PEP_508: {
-                "codes": ["PEP508"],
-                "messages": [
+            ),
+            ViolationCategory.PEP_508: CategoryPatterns(
+                codes=["PEP508"],
+                messages=[
                     "dependency specification",
                     "dependency format",
                     "invalid dependency",
                 ],
-            },
-            ViolationCategory.PEP_517: {
-                "codes": ["PEP517"],
-                "messages": ["build system interface", "build backend"],
-            },
-            ViolationCategory.PEP_518: {
-                "codes": ["PEP518"],
-                "messages": [
+            ),
+            ViolationCategory.PEP_517: CategoryPatterns(
+                codes=["PEP517"],
+                messages=["build system interface", "build backend"],
+            ),
+            ViolationCategory.PEP_518: CategoryPatterns(
+                codes=["PEP518"],
+                messages=[
                     "build system",
                     "build requirements",
                     "pyproject.toml build",
                 ],
-            },
-            ViolationCategory.PEP_566: {
-                "codes": ["PEP566"],
-                "messages": [
+            ),
+            ViolationCategory.PEP_566: CategoryPatterns(
+                codes=["PEP566"],
+                messages=[
                     "metadata 2.1",
                     "email format",
                     "required fields",
                     "metadata fields",
                 ],
-            },
-            ViolationCategory.PEP_621: {
-                "codes": ["PEP621"],
-                "messages": ["pyproject.toml metadata", "project metadata"],
-            },
-            ViolationCategory.PEP_639: {
-                "codes": ["PEP639"],
-                "messages": ["license clarity", "license format", "spdx"],
-            },
+            ),
+            ViolationCategory.PEP_621: CategoryPatterns(
+                codes=["PEP621"],
+                messages=["pyproject.toml metadata", "project metadata"],
+            ),
+            ViolationCategory.PEP_639: CategoryPatterns(
+                codes=["PEP639"],
+                messages=["license clarity", "license format", "spdx"],
+            ),
             # File Structure
-            ViolationCategory.FILES_REQUIRED: {
-                "codes": [
+            ViolationCategory.FILES_REQUIRED: CategoryPatterns(
+                codes=[
                     str(FileRule.README),
                     str(FileRule.LICENSE),
                     str(FileRule.PACKAGE_INIT),
                 ],
-                "messages": [
+                messages=[
                     MISSING_README,
                     MISSING_LICENSE,
                     MISSING_PACKAGE_INIT,
                 ],
-            },
-            ViolationCategory.FILES_OPTIONAL: {
-                "codes": [
+            ),
+            ViolationCategory.FILES_OPTIONAL: CategoryPatterns(
+                codes=[
                     str(FileRule.CHANGELOG),
                     str(FileRule.MANIFEST),
                     str(FileRule.PYPROJECT),
                 ],
-                "messages": [
+                messages=[
                     "missing changelog",
                     "missing manifest",
                     "missing pyproject",
                 ],
-            },
-            ViolationCategory.FILES_STRUCTURE: {
-                "codes": ["STRUCT"],
-                "messages": [
+            ),
+            ViolationCategory.FILES_STRUCTURE: CategoryPatterns(
+                codes=["STRUCT"],
+                messages=[
                     "package structure",
                     "directory structure",
                     "package layout",
                 ],
-            },
+            ),
             # Security
-            ViolationCategory.SECURITY_VULNS: {
-                "codes": ["SEC-001"],
-                "messages": ["security vulnerability", "known vulnerability", "cve"],
-            },
-            ViolationCategory.SECURITY_DEPS: {
-                "codes": ["SEC-002", "SEC-005"],
-                "messages": [
+            ViolationCategory.SECURITY_VULNS: CategoryPatterns(
+                codes=["SEC-001"],
+                messages=["security vulnerability", "known vulnerability", "cve"],
+            ),
+            ViolationCategory.SECURITY_DEPS: CategoryPatterns(
+                codes=["SEC-002", "SEC-005"],
+                messages=[
                     "insecure dependencies",
                     "deprecated insecure",
                     "vulnerable dependency",
                 ],
-            },
-            ViolationCategory.SECURITY_GENERAL: {
-                "codes": ["SEC"],
-                "messages": ["security", "insecure", "unsafe"],
-            },
+            ),
+            ViolationCategory.SECURITY_GENERAL: CategoryPatterns(
+                codes=["SEC"],
+                messages=["security", "insecure", "unsafe"],
+            ),
             # Quality
-            ViolationCategory.QUALITY_TESTING: {
-                "codes": ["TEST", "COV"],
-                "messages": ["test coverage", "testing", "coverage"],
-            },
-            ViolationCategory.QUALITY_DOCS: {
-                "codes": ["DOC"],
-                "messages": ["documentation", "docstring", "docs"],
-            },
-            ViolationCategory.QUALITY_CODE: {
-                "codes": ["QUAL"],
-                "messages": ["code quality", "complexity", "maintainability"],
-            },
+            ViolationCategory.QUALITY_TESTING: CategoryPatterns(
+                codes=["TEST", "COV"],
+                messages=["test coverage", "testing", "coverage"],
+            ),
+            ViolationCategory.QUALITY_DOCS: CategoryPatterns(
+                codes=["DOC"],
+                messages=["documentation", "docstring", "docs"],
+            ),
+            ViolationCategory.QUALITY_CODE: CategoryPatterns(
+                codes=["QUAL"],
+                messages=["code quality", "complexity", "maintainability"],
+            ),
             # MIRI
-            ViolationCategory.MIRI_METADATA: {
-                "codes": ["MIRI-META"],
-                "messages": ["miri metadata", "sdk-manifest", "api-graph"],
-            },
-            ViolationCategory.MIRI_PATTERNS: {
-                "codes": ["MIRI-PAT"],
-                "messages": ["usage patterns", "miri patterns"],
-            },
-            ViolationCategory.MIRI_EXAMPLES: {
-                "codes": ["MIRI-EX"],
-                "messages": ["miri examples", "code examples"],
-            },
+            ViolationCategory.MIRI_METADATA: CategoryPatterns(
+                codes=["MIRI-META"],
+                messages=["miri metadata", "sdk-manifest", "api-graph"],
+            ),
+            ViolationCategory.MIRI_PATTERNS: CategoryPatterns(
+                codes=["MIRI-PAT"],
+                messages=["usage patterns", "miri patterns"],
+            ),
+            ViolationCategory.MIRI_EXAMPLES: CategoryPatterns(
+                codes=["MIRI-EX"],
+                messages=["miri examples", "code examples"],
+            ),
             # Packaging
-            ViolationCategory.PACKAGING_WHEEL: {
-                "codes": ["WHEEL", "PKG"],
-                "messages": ["wheel", "packaging", "distribution"],
-            },
-            ViolationCategory.PACKAGING_METADATA: {
-                "codes": ["META"],
-                "messages": ["metadata", "package metadata"],
-            },
-            ViolationCategory.PACKAGING_BUILD: {
-                "codes": ["BUILD"],
-                "messages": ["build system", "build"],
-            },
+            ViolationCategory.PACKAGING_WHEEL: CategoryPatterns(
+                codes=["WHEEL", "PKG"],
+                messages=["wheel", "packaging", "distribution"],
+            ),
+            ViolationCategory.PACKAGING_METADATA: CategoryPatterns(
+                codes=["META"],
+                messages=["metadata", "package metadata"],
+            ),
+            ViolationCategory.PACKAGING_BUILD: CategoryPatterns(
+                codes=["BUILD"],
+                messages=["build system", "build"],
+            ),
         }

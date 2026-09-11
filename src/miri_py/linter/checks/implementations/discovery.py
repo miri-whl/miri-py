@@ -17,7 +17,7 @@ from ..constants import (
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import _single_violation
+from ._shared import TemplatesIndex, _single_violation
 
 
 def check_embedded_docs(
@@ -131,10 +131,8 @@ def check_templates_coherent(
         )
     violations: list[Violation] = []
     indexed: set = set()
-    for entry in document.get("templates", []) if isinstance(document, dict) else []:
-        if not isinstance(entry, dict):
-            continue
-        file_name = str(entry.get("file", "")).rsplit("/", 1)[-1]
+    for entry in TemplatesIndex.of(document).templates:
+        file_name = entry.basename()
         if file_name:
             indexed.add(file_name)
         if file_name and file_name not in template_members:
@@ -145,7 +143,7 @@ def check_templates_coherent(
                     location=FILE_TEMPLATES_INDEX,
                 )
             )
-        if "placeholders" not in entry:
+        if not entry.declares_placeholders():
             violations.append(
                 Violation.for_check(
                     definition,

@@ -185,18 +185,18 @@ class BanditFindings(BaseModel):
             The details document, carrying `note` or `error` only when
             one applies.
         """
-        details: dict[str, JsonValue] = BanditDetails(
-            issues_count=self.issues_count,
-            high_severity=self.high_severity,
-            medium_severity=self.medium_severity,
-            low_severity=self.low_severity,
-            issues=[issue.model_dump(mode="json") for issue in self.issues],
-        ).as_document()
-        if self.note:
-            details["note"] = self.note
-        if self.error:
-            details["error"] = self.error
-        return details
+        return (
+            BanditDetails(
+                issues_count=self.issues_count,
+                high_severity=self.high_severity,
+                medium_severity=self.medium_severity,
+                low_severity=self.low_severity,
+                issues=[issue.model_dump(mode="json") for issue in self.issues],
+            )
+            .with_note(self.note)
+            .with_error(self.error)
+            .as_document()
+        )
 
     def as_metrics(self) -> dict[str, JsonValue]:
         """This result as the report publishes it.
@@ -301,14 +301,15 @@ class ComplexityMeasurement(BaseModel):
         Returns:
             The measurement document.
         """
-        details: dict[str, JsonValue] = ComplexityDetails(
-            average_complexity=self.average_complexity,
-            max_complexity=self.max_complexity,
-            functions_count=self.functions_count,
-        ).as_document()
-        if self.error:
-            details["error"] = self.error
-        return details
+        return (
+            ComplexityDetails(
+                average_complexity=self.average_complexity,
+                max_complexity=self.max_complexity,
+                functions_count=self.functions_count,
+            )
+            .with_error(self.error)
+            .as_document()
+        )
 
     def as_metrics(self) -> dict[str, JsonValue]:
         """This measurement as the report publishes it.

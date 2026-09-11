@@ -174,6 +174,7 @@ FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 FIELD_NAME: Final[str] = "name"
 # Stated three times — here, in `SupportStatus`, and in the schema the
 # builder validates against — and one of the three said "unsupported"

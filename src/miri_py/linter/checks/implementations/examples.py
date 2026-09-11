@@ -6,7 +6,14 @@ import ast
 import json
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    field_validator,
+)
 
 from ..constants import EXAMPLES_DIR_NAME, FILE_AGENT_EXAMPLES, FILE_QUICKSTART
 from ..context import WheelContext
@@ -139,6 +146,61 @@ def _same_package(dotted: str, package: str) -> bool:
 EXAMPLE_NAME_KEYS: Final[tuple[str, ...]] = ("file", "path", "filename")
 
 
+class ExampleIndexDocument(BaseModel):
+    """A publisher's AGENT_EXAMPLES-style index, as MIRI-PY-016 reads it.
+
+    The writer's side of this document is `ExamplesIndex` in
+    `core/wheel_enhancer.py`. They are separate on purpose: that one is
+    what this project emits and has one entry shape, this one is what
+    any publisher may ship and admits three spellings of the file name
+    plus a bare string.
+
+    Attributes:
+        examples: The declared entries, whatever shape each one is.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    examples: list[JsonValue] = Field(default_factory=list)
+
+    @field_validator("examples", mode="before")
+    @classmethod
+    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
+        """An `examples` of the wrong type indexes nothing.
+
+        Args:
+            value: The raw `examples` value.
+
+        Returns:
+            The value, or an empty list when it is not a list — which is
+            what the `isinstance(declared, list)` guard decided.
+        """
+        return value if isinstance(value, list) else []
+
+    @classmethod
+    def of(cls, document: JsonValue) -> ExampleIndexDocument:
+        """One parsed index, or an empty one.
+
+        Args:
+            document: The parsed document, of whatever shape it is.
+
+        Returns:
+            The index; a document that is not an object indexes nothing.
+        """
+        try:
+            return cls.model_validate(document)
+        except ValidationError:
+            return cls()
+
+    def declared_names(self) -> list[str]:
+        """The example file names this index declares.
+
+        Returns:
+            Basenames only, skipping entries that name no file.
+        """
+        return [name for entry in self.examples if (name := _entry_basename(entry))]
+
+
 def _indexed_example_names(document: JsonValue) -> list[str]:
     """Example file names listed in an AGENT_EXAMPLES-style index.
 
@@ -149,10 +211,7 @@ def _indexed_example_names(document: JsonValue) -> list[str]:
         The file names declared by its entries (file/path/filename keys, or
         bare strings), basenames only.
     """
-    declared = document.get("examples") if isinstance(document, dict) else None
-    entries = declared if isinstance(declared, list) else []
-
-    return [name for entry in entries if (name := _entry_basename(entry))]
+    return ExampleIndexDocument.of(document).declared_names()
 
 
 def _entry_basename(entry: JsonValue) -> str:

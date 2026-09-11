@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import UTC, datetime
+from collections.abc import Callable
+from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeAlias
 
 from pydantic import JsonValue, ValidationError
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
+from ...core.timestamps import utc_stamp
 from ...linter.analyzers.findings import BanditOutput
 from ...linter.integrations import (
     ToolStatus,
@@ -37,6 +39,46 @@ from .analysis_report import (
     ToolReport,
     report_for,
 )
+
+ERROR_NO_VALID_TOOLS: Final[str] = "No valid tools specified"
+
+
+class QualityTool(StrEnum):
+    """The external tools `analyze-code` can run."""
+
+    PYLINT = "pylint"
+    MYPY = "mypy"
+    RUFF = "ruff"
+    BANDIT = "bandit"
+    RADON = "radon"
+    CHECK_WHEEL_CONTENTS = "check-wheel-contents"
+    TWINE = "twine"
+    PYROMA = "pyroma"
+    PYDISTCHECK = "pydistcheck"
+
+    @classmethod
+    def named(cls, requested: list[str] | None) -> list[QualityTool]:
+        """The tools a caller asked for, in declaration order.
+
+        Args:
+            requested: The names given on the command line, or None for
+                every tool.
+
+        Returns:
+            The tools that exist, keeping this enum's order rather than
+            the caller's. A name that is not a tool is dropped, which is
+            what the membership filter this replaces did.
+        """
+        if not requested:
+            return list(cls)
+        wanted = set(requested)
+        return [tool for tool in cls if tool.value in wanted]
+
+
+# What one tool's runner is: it takes the package and a timeout, and
+# reports. Spelled out because the dispatch table's values are these.
+ToolRunner: TypeAlias = Callable[[Path, int], ToolReport]
+
 
 # radon's complexity command, asked for JSON.
 # What the MIRI analysis is recorded under in the report.
@@ -73,17 +115,20 @@ class CodeQualityAnalyzer:
         self.verbose = verbose
         self.quiet = quiet
 
-        # Tool configurations
-        self.available_tools = {
-            "pylint": self._run_pylint,
-            "mypy": self._run_mypy,
-            "ruff": self._run_ruff,
-            "bandit": self._run_bandit,
-            "radon": self._run_radon,
-            "check-wheel-contents": self._run_check_wheel_contents,
-            "twine": self._run_twine,
-            "pyroma": self._run_pyroma,
-            "pydistcheck": self._run_pydistcheck,
+        # Which runner answers for each tool. The nine names were a dict
+        # of string keys, so `--tools pylnt` was silently dropped by the
+        # `if tool in self.available_tools` filter rather than rejected,
+        # and a tool could be advertised here with no runner behind it.
+        self.available_tools: dict[QualityTool, ToolRunner] = {
+            QualityTool.PYLINT: self._run_pylint,
+            QualityTool.MYPY: self._run_mypy,
+            QualityTool.RUFF: self._run_ruff,
+            QualityTool.BANDIT: self._run_bandit,
+            QualityTool.RADON: self._run_radon,
+            QualityTool.CHECK_WHEEL_CONTENTS: self._run_check_wheel_contents,
+            QualityTool.TWINE: self._run_twine,
+            QualityTool.PYROMA: self._run_pyroma,
+            QualityTool.PYDISTCHECK: self._run_pydistcheck,
         }
 
     def analyze_package(
@@ -109,14 +154,13 @@ class CodeQualityAnalyzer:
         Raises:
             ValueError: If none of the named tools is available.
         """
-        requested = tools or list(self.available_tools)
-        available = [tool for tool in requested if tool in self.available_tools]
+        available = QualityTool.named(tools)
         if not available:
-            raise ValueError("No valid tools specified")
+            raise ValueError(ERROR_NO_VALID_TOOLS)
 
         report = AnalysisReport(
             package_path=str(package_path),
-            tools_run=available,
+            tools_run=[tool.value for tool in available],
         )
 
         with Progress(
@@ -130,8 +174,10 @@ class CodeQualityAnalyzer:
             task = progress.add_task("Running code analysis...", total=len(available))
 
             for index, tool in enumerate(available):
-                progress.update(task, description=f"Running {tool}...", completed=index)
-                report.record(tool, self._run_one(tool, package_path, timeout))
+                progress.update(
+                    task, description=f"Running {tool.value}...", completed=index
+                )
+                report.record(tool.value, self._run_one(tool, package_path, timeout))
 
             progress.update(task, completed=len(available))
 
@@ -139,11 +185,13 @@ class CodeQualityAnalyzer:
             report.record(MIRI_TOOL_NAME, self._run_miri_analysis(package_path))
 
         report.summarise()
-        report.timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+        report.timestamp = utc_stamp()
 
         return report
 
-    def _run_one(self, tool: str, package_path: Path, timeout: int) -> ToolReport:
+    def _run_one(
+        self, tool: QualityTool, package_path: Path, timeout: int
+    ) -> ToolReport:
         """Run one tool, reporting a tool that fails as a tool error.
 
         Args:

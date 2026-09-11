@@ -13,7 +13,7 @@ from enum import StrEnum
 from typing import Final, NoReturn
 
 import click
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 # Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
 # Versioned independently of the release: bump only on breaking payload
@@ -175,23 +175,44 @@ class MachineError(BaseModel):
     message: str = Field(default="")
     retryable: bool = Field(default=False)
     suggestions: list[str] = Field(default_factory=list)
-    details: dict[str, JsonValue] = Field(default_factory=dict)
+    # `None` rather than `{}` when there is nothing to add: the key is
+    # absent from the envelope unless an error actually carries detail,
+    # and `exclude_none` is what expresses that. An empty dict here
+    # would publish `"details": {}`, which says something different.
+    details: dict[str, JsonValue] | None = Field(default=None)
+
+    @field_validator("details", mode="before")
+    @classmethod
+    def _empty_details_are_no_details(cls, value: JsonValue) -> JsonValue:
+        """An empty detail map is the same as none.
+
+        The `if self.details:` this replaces tested truthiness, so `{}`
+        never reached the wire. `exclude_none` alone would publish
+        `"details": {}`, which tells a consumer an error carried detail
+        and then hands it nothing.
+
+        Args:
+            value: The raw details value.
+
+        Returns:
+            The value, with an empty mapping read as absent.
+        """
+        return None if value == {} else value
 
     def to_wire(self) -> dict[str, JsonValue]:
         """Serialize for the wire, omitting empty details.
 
+        Restated all four required keys as strings after the model had
+        already declared them, then poked the fifth back in — so which
+        keys the envelope carries was written twice, and a renamed field
+        would have gone on publishing under its old name.
+
         Returns:
             The JSON-ready error object: code, message, retryable, and
-            suggestions (MIRI-CLI-013/014).
+            suggestions (MIRI-CLI-013/014), plus details when the error
+            carries any.
         """
-        wire: dict[str, JsonValue] = {
-            "code": self.code,
-            "message": self.message,
-            "retryable": self.retryable,
-            "suggestions": list(self.suggestions),
-        }
-        if self.details:
-            wire["details"] = self.details
+        wire: dict[str, JsonValue] = self.model_dump(mode="json", exclude_none=True)
         return wire
 
 

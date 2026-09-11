@@ -10,12 +10,12 @@ scored: no invented workflows, centrality, or frequency values.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.timestamps import utc_stamp
 from ..parsers.analysis import ClassAnalysis, FunctionAnalysis
 
 API_GRAPH_VERSION: Final[str] = "1.0"
@@ -146,7 +146,7 @@ class ApiGraphBuilder:
         )
 
         return ApiGraph(
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            generated_at=utc_stamp(),
             nodes=nodes,
             edges=edges,
         )

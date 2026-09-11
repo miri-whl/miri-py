@@ -14,7 +14,6 @@ an artifact.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from importlib import resources
 from typing import Any, Final
 
@@ -23,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..core.generation.lifecycle import SupportStatus
 from ..core.naming import normalize_name
+from ..core.timestamps import utc_stamp
 
 MIRI_LIFECYCLE_VERSION: Final[str] = "0.1"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
@@ -49,11 +49,14 @@ SCHEMA_URL_LIFECYCLE: Final[str] = (
 # The order the document has always been written in. A model serialises
 # in field order and `generated_at` is stamped last, so the order is
 # restated here rather than left to depend on where a field is declared.
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+FIELD_IDENTITY: Final[str] = "identity"
+
 DOCUMENT_KEY_ORDER: Final[tuple[str, ...]] = (
     "$schema",
     "miri_lifecycle_version",
-    "generated_at",
-    "identity",
+    FIELD_GENERATED_AT,
+    FIELD_IDENTITY,
     "advisory_sources",
     "update_check",
     "support",
@@ -153,10 +156,10 @@ class LifecycleDraft(BaseModel):
             that two drafts built from the same inputs stay comparable.
         """
         document: dict[str, Any] = self.model_dump(
-            by_alias=True, exclude_none=True, exclude={"identity"}
+            by_alias=True, exclude_none=True, exclude={FIELD_IDENTITY}
         )
-        document["identity"] = self.identity.model_dump(exclude_unset=True)
-        document["generated_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        document[FIELD_IDENTITY] = self.identity.model_dump(exclude_unset=True)
+        document[FIELD_GENERATED_AT] = utc_stamp()
         return {key: document[key] for key in DOCUMENT_KEY_ORDER if key in document}
 
 

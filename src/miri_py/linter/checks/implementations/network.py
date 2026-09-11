@@ -31,6 +31,8 @@ from ..findings import CheckOutcome, SkipReason
 from ..models import CheckDefinition
 from ._shared import (
     DISTRIBUTION_PRIVATE,
+    SimpleIndexResponse,
+    VexDocument,
     _declared_identity,
     _declared_registry_base,
     _lifecycle_document,
@@ -49,8 +51,6 @@ SIMPLE_INDEX_PATH: Final[str] = "/simple/{name}/"
 SIMPLE_INDEX_ACCEPT: Final[str] = "application/vnd.pypi.simple.v1+json"
 
 # Markers identifying a VEX document in either supported format.
-OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
-CYCLONEDX_FORMAT_MARKER: Final[str] = "CycloneDX"
 
 
 # The fetcher reports a failure that never reached a server as status
@@ -284,8 +284,8 @@ def fetch_published_versions(context: WheelContext) -> list | None:
         body = json.loads(result.body)
     except ValueError:
         return None
-    versions = body.get("versions")
-    return [str(v) for v in versions] if isinstance(versions, list) else None
+    index = SimpleIndexResponse.of(body)
+    return None if index is None else list(index.declared_versions())
 
 
 def check_publish_attestations(
@@ -363,10 +363,7 @@ def check_vex_wellformed(
         return _single_violation(
             definition, context, ["vex URL does not serve a JSON document"]
         )
-    context_value = str(body.get("@context", ""))
-    is_openvex = OPENVEX_CONTEXT_MARKER in context_value.lower()
-    is_cyclonedx = body.get("bomFormat") == CYCLONEDX_FORMAT_MARKER
-    if not (is_openvex or is_cyclonedx or "statements" in body):
+    if not VexDocument.of(body).is_recognisable():
         return _single_violation(
             definition,
             context,

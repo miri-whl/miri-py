@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.api_index import ComplexityLevel
+from ..core.timestamps import utc_stamp
 
 USAGE_PATTERNS_SCHEMA_URL: Final[str] = (
     "https://miri-whl.github.io/schemas/usage-patterns-v1.json"
@@ -111,7 +111,7 @@ class PatternsBuilder:
             for p in patterns
         ]
         document = UsagePatternsDocument(
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            generated_at=utc_stamp(),
             patterns=typed,
             categories=self._build_categories(typed),
             learning_paths=self._build_learning_paths(typed),

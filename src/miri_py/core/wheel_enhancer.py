@@ -16,13 +16,23 @@ import json
 import shutil
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import IO, Final
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..constants.files import ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
 
 AGENT_EXAMPLES_FILENAME: Final[str] = "AGENT_EXAMPLES.json"
+
+# Which AGENT_EXAMPLES format this project writes.
+EXAMPLES_INDEX_VERSION: Final[str] = "1.0"
+
+# What counts as an example module inside the archive.
+PYTHON_SUFFIX: Final[str] = ".py"
+PACKAGE_MARKER: Final[str] = "__init__.py"
 EXAMPLES_DIR_NAME: Final[str] = ProjectDirectory.EXAMPLES
 # Canonical declaration lives in constants.metadata; kept as an alias
 # so this module's existing references stay put.
@@ -60,6 +70,80 @@ def _record_digest(payload: bytes) -> str:
     return f"sha256={encoded}"
 
 
+class ExampleEntry(BaseModel):
+    """One example in the AGENT_EXAMPLES index.
+
+    Attributes:
+        file: The basename. MIRI-PY-016's coherence check matches on
+            this, not on the path.
+        path: Where the example lives inside the archive.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    file: str = Field(default="")
+    path: str = Field(default="")
+
+
+class ExamplesIndex(BaseModel):
+    """The AGENT_EXAMPLES.json document this project injects.
+
+    Attributes:
+        version: Which index format this is.
+        examples: One entry per example module in the archive.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    version: str = Field(default=EXAMPLES_INDEX_VERSION)
+    examples: list[ExampleEntry] = Field(default_factory=list)
+
+    @classmethod
+    def of(cls, wheel_members: Sequence[str]) -> ExamplesIndex:
+        """The index a wheel's members imply.
+
+        Args:
+            wheel_members: All member names in the wheel archive.
+
+        Returns:
+            The index, entries in archive order.
+        """
+        return cls(
+            examples=[
+                ExampleEntry(file=name.rsplit("/", 1)[-1], path=name)
+                for name in sorted(wheel_members)
+                if _is_example_member(name)
+            ]
+        )
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This index as the wheel carries it.
+
+        Returns:
+            The document.
+        """
+        document: dict[str, JsonValue] = self.model_dump(mode="json")
+        return document
+
+
+def _is_example_member(name: str) -> bool:
+    """Whether an archive member is an example module.
+
+    Args:
+        name: The member's archive name.
+
+    Returns:
+        True for a `.py` file under an examples directory, excluding the
+        package marker.
+    """
+    parts = name.split("/")
+    return (
+        EXAMPLES_DIR_NAME in parts[:-1]
+        and parts[-1].endswith(PYTHON_SUFFIX)
+        and parts[-1] != PACKAGE_MARKER
+    )
+
+
 def build_examples_index(wheel_members: list) -> dict:
     """Derive the AGENT_EXAMPLES index from a wheel's example members.
 
@@ -70,16 +154,7 @@ def build_examples_index(wheel_members: list) -> dict:
         An index document whose entries carry the basename ``file`` keys the
         standard's coherence check (MIRI-PY-016) matches against.
     """
-    examples = []
-    for name in sorted(wheel_members):
-        parts = name.split("/")
-        if (
-            EXAMPLES_DIR_NAME in parts[:-1]
-            and parts[-1].endswith(".py")
-            and parts[-1] != "__init__.py"
-        ):
-            examples.append({"file": parts[-1], "path": name})
-    return {"version": "1.0", "examples": examples}
+    return ExamplesIndex.of(wheel_members).as_document()
 
 
 def _stamped_info(name: str, reference: zipfile.ZipInfo) -> zipfile.ZipInfo:

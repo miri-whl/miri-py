@@ -12,7 +12,14 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    field_validator,
+)
 
 
 class SupportStatus(StrEnum):
@@ -115,6 +122,26 @@ class SupportBlock(BaseModel):
     status: SupportStatus = Field(default=SupportStatus.ACTIVE)
     security_policy: str | None = Field(default=None)
 
+    @field_validator("security_policy", mode="before")
+    @classmethod
+    def _an_empty_policy_is_no_policy(cls, value: JsonValue) -> JsonValue:
+        """A project that names nowhere declares nothing.
+
+        `declares_security_policy()` tests truthiness, so `""` has
+        always counted as undeclared — and the generator passes exactly
+        that for a project with no policy URL. `exclude_none` alone
+        would publish `"security_policy": ""`, which points an agent at
+        an empty string instead of omitting the key, and MIRI-PY-027 is
+        specifically about not doing that.
+
+        Args:
+            value: The raw policy value.
+
+        Returns:
+            The value, with an empty string read as absent.
+        """
+        return None if value == SECURITY_POLICY_UNDECLARED else value
+
     def declares_security_policy(self) -> bool:
         """Whether the project names somewhere to report a vulnerability.
 
@@ -134,7 +161,5 @@ class SupportBlock(BaseModel):
         Returns:
             The keys the document should contain.
         """
-        wire = {"status": str(self.status)}
-        if self.declares_security_policy():
-            wire["security_policy"] = str(self.security_policy)
+        wire: dict[str, str] = self.model_dump(mode="json", exclude_none=True)
         return wire

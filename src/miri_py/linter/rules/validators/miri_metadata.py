@@ -13,6 +13,7 @@ from ....constants.metadata import (
     MIRI_MIGRATION_FILE,
     MIRI_PATTERNS_FILE,
 )
+from ....core.schema_loader import JsonSchemaDocument
 from ...models.results import PackageInfo
 from ...wheel_path import names_a_wheel
 from ..models import RuleCategory, RuleSeverity, ValidationIssue
@@ -443,8 +444,7 @@ def _manifest_required_fields() -> list[str]:
         return []
     if not isinstance(schema, dict):
         return []
-    required = schema.get("required")
-    return [str(name) for name in required] if isinstance(required, list) else []
+    return list(JsonSchemaDocument.of(schema).required_names())
 
 
 def _major_version(version: str) -> int | None:

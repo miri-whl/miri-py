@@ -12,7 +12,6 @@ from __future__ import annotations
 import ast
 import contextlib
 from collections.abc import Iterable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, TypeAlias
 
@@ -20,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.models import PackageInfo
+from ..core.timestamps import utc_stamp
 
 SDK_MANIFEST_SCHEMA_URL: Final[str] = (
     "https://miri-whl.github.io/schemas/sdk-manifest-v1.json"
@@ -322,7 +322,7 @@ class ManifestBuilder:
         entries = parse_api_index(api_index)
         manifest = SdkManifest(
             sdk_version=sdk_version,
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            generated_at=utc_stamp(),
             quick_reference=self._build_quick_reference(entries),
             api_index=entries,
             error_handling=self._build_error_handling(evidence),

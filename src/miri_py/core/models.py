@@ -470,6 +470,12 @@ class ValidationResult(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional validation metadata"
     )
+    # Declared rather than stashed under `metadata["file_path"]`, which
+    # was the only write into that bag and had no reader anywhere — a
+    # value with no home, so nothing could find it to use it.
+    file_path: str = Field(
+        default="", description="The file this result is about, when it is about one"
+    )
 
     # @validator("compliance_level")
     def validate_compliance_level(cls, v: str) -> str:

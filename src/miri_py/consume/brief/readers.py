@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+
 from ...mcp.envelope import DocumentEnvelope
 from ..directives import DirectiveScan, DirectiveScanner
 from ..models import (
@@ -65,6 +67,91 @@ def _coordinates(purl: str) -> str:
         The lowercased `pkg:type/namespace/name` portion.
     """
     return purl.split("@", 1)[0].split("?", 1)[0].split("#", 1)[0].lower()
+
+
+def declared_patterns(envelope: DocumentEnvelope) -> list[JsonValue]:
+    """The `patterns` array a served document declares.
+
+    Read with the same `.get("patterns") or []` in two files — the
+    antipattern scan and the test-pattern reader — against a document
+    whose shape neither of them stated.
+
+    Args:
+        envelope: A served usage-patterns or test-patterns document.
+
+    Returns:
+        The declared entries, empty when the document declares none or
+        declares something that is not a list.
+    """
+    return PatternsDocument.model_validate(_payload(envelope)).patterns
+
+
+def declared_test_doubles(envelope: DocumentEnvelope) -> list[JsonValue]:
+    """The `supported_test_doubles` array a served document declares.
+
+    Args:
+        envelope: The served test-patterns document.
+
+    Returns:
+        The declared entries, empty when the document declares none.
+        Only what the package named reaches a caller — nothing is added
+        to this list that the publisher did not write
+        (MIRI-CONSUMER-041).
+    """
+    return TestDoublesDocument.model_validate(_payload(envelope)).supported_test_doubles
+
+
+class TestDoublesDocument(BaseModel):
+    """The `supported_test_doubles` array of a test-patterns document.
+
+    Attributes:
+        supported_test_doubles: The declared entries, each either a bare
+            name or an object the entry model reads.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    supported_test_doubles: list[JsonValue] = Field(default_factory=list)
+
+    @field_validator("supported_test_doubles", mode="before")
+    @classmethod
+    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
+        """A declaration of the wrong type declares nothing.
+
+        Args:
+            value: The raw value.
+
+        Returns:
+            The value, or an empty list.
+        """
+        return value if isinstance(value, list) else []
+
+
+class PatternsDocument(BaseModel):
+    """The `patterns` array of a publisher's document.
+
+    Attributes:
+        patterns: The declared entries, each read by its own model.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    patterns: list[JsonValue] = Field(default_factory=list)
+
+    @field_validator("patterns", mode="before")
+    @classmethod
+    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
+        """A `patterns` of the wrong type declares nothing.
+
+        Args:
+            value: The raw value.
+
+        Returns:
+            The value, or an empty list — which is what the `or []`
+            this replaces did for null, and the type guard did for the
+            rest.
+        """
+        return value if isinstance(value, list) else []
 
 
 def _payload(envelope: DocumentEnvelope) -> dict[str, Any]:
@@ -203,7 +290,7 @@ def _read_test_doubles(envelope: DocumentEnvelope) -> list[TestDouble]:
         Only declared entries. Nothing is added to this list that the
         package did not name (MIRI-CONSUMER-041).
     """
-    declared = _payload(envelope).get("supported_test_doubles") or []
+    declared = declared_test_doubles(envelope)
     doubles: list[TestDouble] = []
 
     for entry in declared:
@@ -235,7 +322,7 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
         running it; this consumer executes none of them
         (MIRI-CONSUMER-020).
     """
-    declared = _payload(envelope).get("patterns") or []
+    declared = declared_patterns(envelope)
 
     return [
         TestPattern(
