@@ -16,7 +16,12 @@ from ..constants import (
 from ..context import WheelContext
 from ..findings import CheckOutcome, OutcomeStatus, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import _schema_check, _single_violation
+from ._shared import (
+    MigrationVersions,
+    PublishedVersions,
+    _schema_check,
+    _single_violation,
+)
 
 
 def check_agent_metadata_present(
@@ -105,6 +110,96 @@ def check_usage_patterns(
     return _schema_check(context, definition, FILE_USAGE_PATTERNS, required=True)
 
 
+def _offline_migration_outcome(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-009 without the network, per the standard's fallback.
+
+    The registry is never contacted (check-requirements response §2): an
+    absent guide is not applicable, and a present one is schema-checked.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
+    Returns:
+        The outcome.
+    """
+    if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    return _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+
+
+def _missing_guide_outcome(
+    context: WheelContext,
+    definition: CheckDefinition,
+    priors: tuple[str, ...],
+) -> CheckOutcome:
+    """The outcome for a wheel that ships no migration guide.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+        priors: The published releases that came before this one.
+
+    Returns:
+        Not applicable for a first release; a violation for any wheel
+        with published priors.
+    """
+    if not priors:
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    return _single_violation(
+        definition,
+        context,
+        [
+            f"non-initial release ({len(priors)} published prior "
+            "version(s)) ships no agent-metadata/migration-guide.json"
+        ],
+    )
+
+
+def _guide_violations(
+    definition: CheckDefinition,
+    versions: MigrationVersions,
+    release: str,
+    priors: tuple[str, ...],
+) -> list[Violation]:
+    """What a present migration guide gets wrong about its versions.
+
+    Args:
+        definition: The standard definition of this check.
+        versions: The guide's declared version pair.
+        release: The wheel's declared version.
+        priors: The published releases that came before it.
+
+    Returns:
+        One violation per mismatch, empty when the guide is coherent.
+    """
+    violations: list[Violation] = []
+    if not versions.describes_release(release):
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"to_version {versions.to_version!r} != wheel version {release!r}",
+                location=FILE_MIGRATION_GUIDE,
+            )
+        )
+    if (
+        versions.from_version
+        and priors
+        and not versions.names_a_published_version(priors)
+    ):
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"from_version {versions.from_version!r} names no published "
+                "prior release line",
+                location=FILE_MIGRATION_GUIDE,
+            )
+        )
+    return violations
+
+
 def check_migration_guide(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -117,11 +212,6 @@ def check_migration_guide(
     document is present it must validate, its to_version must equal the wheel
     version, and its from_version must name a published prior release line.
 
-    Without the network capability the standard's offline fallback applies
-    (check-requirements response §2): an absent guide is condition-not-
-    applicable and a present one is schema-validated; the registry is never
-    contacted.
-
     Args:
         context: The wheel under analysis.
         definition: The standard definition of this check.
@@ -129,48 +219,20 @@ def check_migration_guide(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    from packaging.version import InvalidVersion, Version
-
     from . import network as _network
 
     if not context.network_allowed:
-        if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
-            return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-        return _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+        return _offline_migration_outcome(context, definition)
 
     published = _network.fetch_published_versions(context)
     if published is None:
         return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
 
-    wheel_version = context.declared_version
-
-    def _parses(value: str) -> Version | None:
-        try:
-            return Version(value)
-        except InvalidVersion:
-            return None
-
-    current = _parses(wheel_version) if wheel_version else None
-    prior_versions = [
-        v
-        for v in published
-        if v != wheel_version
-        and (
-            current is None or _parses(v) is None or _parses(v) < current  # type: ignore[operator]
-        )
-    ]
+    release = context.declared_version or ""
+    priors = PublishedVersions(versions=tuple(published)).priors_of(release)
 
     if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
-        if not prior_versions:
-            return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-        return _single_violation(
-            definition,
-            context,
-            [
-                f"non-initial release ({len(prior_versions)} published prior "
-                "version(s)) ships no agent-metadata/migration-guide.json"
-            ],
-        )
+        return _missing_guide_outcome(context, definition, priors)
 
     outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
     if outcome.status is not OutcomeStatus.PASSED:
@@ -179,41 +241,13 @@ def check_migration_guide(
     document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
     if not isinstance(document, dict):
         return outcome
-    violations: list[Violation] = []
-    to_version = str(document.get("to_version") or "")
-    if wheel_version and to_version:
-        to_parsed, wheel_parsed = _parses(to_version), _parses(wheel_version)
-        matches = (
-            to_parsed == wheel_parsed
-            if to_parsed is not None and wheel_parsed is not None
-            else to_version == wheel_version
-        )
-        if not matches:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"to_version {to_version!r} != wheel version {wheel_version!r}",
-                    location=FILE_MIGRATION_GUIDE,
-                )
-            )
-    from_version = str(document.get("from_version") or "")
-    if from_version and prior_versions:
-        # A release line like "2.0.x" matches any published 2.0.* version;
-        # an exact from_version must itself be published.
-        line_prefix = from_version[: -len("x")] if from_version.endswith(".x") else None
-        named = any(
-            v == from_version or (line_prefix and v.startswith(line_prefix))
-            for v in prior_versions
-        )
-        if not named:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"from_version {from_version!r} names no published prior "
-                    "release line",
-                    location=FILE_MIGRATION_GUIDE,
-                )
-            )
+
+    violations = _guide_violations(
+        definition,
+        MigrationVersions.model_validate(document),
+        release,
+        priors,
+    )
     if violations:
         return CheckOutcome.failed(definition, violations)
     return outcome

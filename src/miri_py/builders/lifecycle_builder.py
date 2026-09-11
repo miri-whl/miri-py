@@ -19,7 +19,9 @@ from importlib import resources
 from typing import Any, Final
 
 import jsonschema
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from ..core.generation.lifecycle import SupportStatus
 from ..core.naming import normalize_name
 
 MIRI_LIFECYCLE_VERSION: Final[str] = "0.1"
@@ -37,7 +39,125 @@ ADVISORY_TYPE_OSV: Final[str] = "osv"
 UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
 PYPI_JSON_URL_TEMPLATE: Final[str] = "https://pypi.org/pypi/{name}/json"
 
-SUPPORT_STATUS_ACTIVE: Final[str] = "active"
+# The vocabulary lives on `SupportStatus`, which the schema pins.
+SUPPORT_STATUS_ACTIVE: Final[str] = SupportStatus.ACTIVE.value
+
+SCHEMA_URL_LIFECYCLE: Final[str] = (
+    "https://miri-whl.github.io/schemas/lifecycle-v1.json"
+)
+
+# The order the document has always been written in. A model serialises
+# in field order and `generated_at` is stamped last, so the order is
+# restated here rather than left to depend on where a field is declared.
+DOCUMENT_KEY_ORDER: Final[tuple[str, ...]] = (
+    "$schema",
+    "miri_lifecycle_version",
+    "generated_at",
+    "identity",
+    "advisory_sources",
+    "update_check",
+    "support",
+    "vex",
+)
+
+
+class IdentityBlock(BaseModel):
+    """The `identity` block of the document being built.
+
+    `source_repository` is optional in the schema, which the dict this
+    replaces expressed by assigning the key only in the branch that had
+    a value. The field is left unset for the same effect, so the key is
+    absent rather than empty — `additionalProperties` is false here and
+    an empty string is not the same claim as no claim.
+
+    Attributes:
+        purl: The package URL this release is published under.
+        distribution: `open-source` or `private`.
+        registry: The index the artifact is published to.
+        source_repository: Where the source lives, when known.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    purl: str = Field(default="")
+    distribution: str = Field(default="")
+    registry: str = Field(default="")
+    source_repository: str = Field(default="")
+
+    @classmethod
+    def of(
+        cls, *, purl: str, distribution: str, registry: str, source_repository: str
+    ) -> IdentityBlock:
+        """The block, with the optional field set only when it has one.
+
+        Args:
+            purl: The package URL.
+            distribution: `open-source` or `private`.
+            registry: The index URL.
+            source_repository: The repository URL, or "" when unknown.
+
+        Returns:
+            The block. An unset `source_repository` stays out of the
+            document rather than appearing as an empty string.
+        """
+        if not source_repository:
+            return cls(purl=purl, distribution=distribution, registry=registry)
+        return cls(
+            purl=purl,
+            distribution=distribution,
+            registry=registry,
+            source_repository=source_repository,
+        )
+
+
+class LifecycleDraft(BaseModel):
+    """The lifecycle document as this builder assembles it.
+
+    Built as a `dict[str, Any]` literal with two conditional keys
+    assigned afterwards. The schema sets `additionalProperties: false`
+    at every level, so which keys appear is the contract — `vex` and
+    `source_repository` appear only when there is something to say, and
+    `exclude_unset` is what keeps that true without a branch per key.
+
+    `update_check` and `support` stay documents rather than models: both
+    are caller-supplied, and the vendored schema is their authority. The
+    builder validates against it before returning, which is where an
+    unknown support status is caught.
+
+    Attributes:
+        schema_url: The `$schema` pointer, written verbatim.
+        miri_lifecycle_version: Which lifecycle format this is.
+        identity: What the wheel claims to be.
+        advisory_sources: Where advisories are published.
+        update_check: How a consumer learns about new releases.
+        support: The package's lifecycle status.
+        vex: Where the VEX document is published, when one is.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_url: str = Field(default=SCHEMA_URL_LIFECYCLE, alias="$schema")
+    miri_lifecycle_version: str = Field(default=MIRI_LIFECYCLE_VERSION)
+    identity: IdentityBlock = Field(default_factory=IdentityBlock)
+    advisory_sources: list[JsonValue] = Field(default_factory=list)
+    update_check: dict[str, JsonValue] = Field(default_factory=dict)
+    support: dict[str, JsonValue] = Field(default_factory=dict)
+    vex: str | None = Field(default=None)
+
+    def as_document(self) -> dict[str, Any]:
+        """This draft as the document that gets validated and written.
+
+        Returns:
+            The document, stamped with the build time. `generated_at` is
+            read at serialisation rather than declared as a field so
+            that two drafts built from the same inputs stay comparable.
+        """
+        document: dict[str, Any] = self.model_dump(
+            by_alias=True, exclude_none=True, exclude={"identity"}
+        )
+        document["identity"] = self.identity.model_dump(exclude_unset=True)
+        document["generated_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        return {key: document[key] for key in DOCUMENT_KEY_ORDER if key in document}
 
 
 class LifecycleBuildError(Exception):
@@ -123,25 +243,19 @@ class LifecycleBuilder:
                     "advisory_sources, and update_check (Lifecycle spec §5)"
                 )
 
-        identity: dict[str, Any] = {
-            "purl": f"pkg:pypi/{normalized}@{version}",
-            "distribution": distribution,
-            "registry": registry,
-        }
-        if source_repository:
-            identity["source_repository"] = source_repository
-
-        document: dict[str, Any] = {
-            "$schema": "https://miri-whl.github.io/schemas/lifecycle-v1.json",
-            "miri_lifecycle_version": MIRI_LIFECYCLE_VERSION,
-            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "identity": identity,
-            "advisory_sources": advisory_sources,
-            "update_check": update_check,
-            "support": support or {"status": SUPPORT_STATUS_ACTIVE},
-        }
-        if vex is not None:
-            document["vex"] = vex
+        draft = LifecycleDraft(
+            identity=IdentityBlock.of(
+                purl=f"pkg:pypi/{normalized}@{version}",
+                distribution=distribution,
+                registry=registry or "",
+                source_repository=source_repository or "",
+            ),
+            advisory_sources=list(advisory_sources or []),
+            update_check=dict(update_check or {}),
+            support=dict(support or {"status": SUPPORT_STATUS_ACTIVE}),
+            vex=vex,
+        )
+        document = draft.as_document()
 
         try:
             jsonschema.validate(document, self._load_schema())

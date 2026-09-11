@@ -187,23 +187,62 @@ class ToolOutcome(BaseModel):
     def to_wire(self) -> dict[str, JsonValue]:
         """This outcome as a plain document.
 
-        `score` appears only for a completed run: the summary averages
-        whatever scores it finds, and a tool that never ran must not
-        drag that average toward zero by scoring nothing as zero.
+        Returns:
+            The entry, with the keys the outcome earns and no others.
+        """
+        return ToolOutcomeEntry.of(self).as_document()
+
+
+class ToolOutcomeEntry(BaseModel):
+    """One tool's entry in the `analyze-code` report.
+
+    A key is absent rather than null when the run did not earn it, which
+    the three-key dict this replaces expressed by only assigning the key
+    in the branch that earned it.
+
+    Attributes:
+        status: The run's status, always present.
+        score: The score, for a completed run only. The summary averages
+            whatever scores it finds, and a tool that never ran must not
+            drag that average down by scoring nothing as zero.
+        issues: What the tool complained about, for a completed run
+            only.
+        error: What went wrong, when something did.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    status: str = Field(default="")
+    score: float | None = Field(default=None)
+    issues: list[str] | None = Field(default=None)
+    error: str | None = Field(default=None)
+
+    @classmethod
+    def of(cls, outcome: ToolOutcome) -> ToolOutcomeEntry:
+        """The entry one outcome publishes.
+
+        Args:
+            outcome: The normalised outcome.
 
         Returns:
             The entry.
         """
-        entry: dict[str, JsonValue] = {"status": str(self.status)}
-        if self.ran():
-            entry["score"] = self.score
-            # `list` is invariant, so a `list[str]` is not a
-            # `list[JsonValue]` without being built as one.
-            issues: list[JsonValue] = list(self.issues)
-            entry["issues"] = issues
-        if self.error:
-            entry["error"] = self.error
-        return entry
+        ran = outcome.ran()
+        return cls(
+            status=str(outcome.status),
+            score=outcome.score if ran else None,
+            issues=list(outcome.issues) if ran else None,
+            error=outcome.error or None,
+        )
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This entry as the report publishes it.
+
+        Returns:
+            The document, omitting every key the run did not earn.
+        """
+        document: dict[str, JsonValue] = self.model_dump(exclude_none=True)
+        return document
 
 
 def run_tool(tool: ExternalTool, wheel_path: Path) -> ToolOutcome:

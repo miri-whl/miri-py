@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ...builders.api_graph_builder import ApiGraphBuilder
 from ...builders.manifest_builder import collect_source_evidence
@@ -35,6 +35,110 @@ from .templates import ArtifactTemplate, discovery_marker
 
 # A leading underscore marks a name as not part of the public API.
 PRIVATE_PREFIX: Final[str] = "_"
+
+# What the README reports when the manifest names no version.
+VERSION_UNKNOWN: Final[str] = "unknown"
+
+
+class ManifestSummary(BaseModel):
+    """The slice of sdk-manifest.json the agent README reports.
+
+    Read with three `.get()` calls and two `isinstance` guards against
+    a document that may have been hand-edited since it was generated.
+    The guards are the model's job: a key of the wrong type reads as
+    absent rather than reaching the arithmetic below it.
+
+    Attributes:
+        version: The SDK version the manifest declares.
+        api_index: The component index, entries keyed by name.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    version: str = Field(default=VERSION_UNKNOWN, alias="sdk_version")
+    api_index: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @classmethod
+    def of(cls, document: dict[str, JsonValue] | None) -> ManifestSummary:
+        """The summary of one manifest document, or an empty one.
+
+        Args:
+            document: The parsed manifest, or None when absent.
+
+        Returns:
+            The summary. An unreadable document summarises as empty
+            rather than raising: the README reports what is there, and
+            a malformed manifest is reported by the linter, not here.
+        """
+        if document is None:
+            return cls()
+        try:
+            return cls.model_validate(document)
+        except ValidationError:
+            return cls()
+
+    def entries(self) -> dict[str, ApiIndexEntry]:
+        """The index as typed entries.
+
+        Returns:
+            Entries keyed by component name, skipping any that do not
+            fit the model.
+        """
+        return parse_api_index(dict(self.api_index))
+
+    def class_count(self) -> int:
+        """How many classes the index declares.
+
+        Returns:
+            The count.
+        """
+        return sum(1 for entry in self.entries().values() if entry.is_class)
+
+    def function_count(self) -> int:
+        """How many functions the index declares.
+
+        Returns:
+            The count.
+        """
+        return sum(1 for entry in self.entries().values() if entry.is_function)
+
+
+class PatternsSummary(BaseModel):
+    """The slice of usage-patterns.json the agent README reports.
+
+    Attributes:
+        patterns: The declared patterns, unread beyond their number.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    patterns: list[JsonValue] = Field(default_factory=list)
+
+    @classmethod
+    def of(cls, document: dict[str, JsonValue] | None) -> PatternsSummary:
+        """The summary of one patterns document, or an empty one.
+
+        Args:
+            document: The parsed document, or None when absent.
+
+        Returns:
+            The summary.
+        """
+        if document is None:
+            return cls()
+        try:
+            return cls.model_validate(document)
+        except ValidationError:
+            return cls()
+
+    def count(self) -> int:
+        """How many patterns the document declares.
+
+        Returns:
+            The count.
+        """
+        return len(self.patterns)
+
 
 if TYPE_CHECKING:
     from ...builders.lifecycle_builder import LifecycleBuilder
@@ -321,13 +425,13 @@ class DocumentGeneration:
                 }
             )
 
-        api_graph = ApiGraphBuilder().build_graph(classes, functions)
+        api_graph = ApiGraphBuilder().build(classes, functions)
 
-        atomic_write_json(graph_path, api_graph)
+        atomic_write_json(graph_path, api_graph.as_document())
 
         print(
             f"✓ API graph generated: {graph_path} "
-            f"({len(api_graph['nodes'])} nodes, {len(api_graph['edges'])} edges)",
+            f"({len(api_graph.nodes)} nodes, {len(api_graph.edges)} edges)",
             file=sys.stderr,
         )
 
@@ -353,19 +457,18 @@ class DocumentGeneration:
 
         package_name = self.project_path.name
         import_name = self.package_dir.name if self.package_dir else package_name
-        version = str((manifest or {}).get("sdk_version", "unknown"))
-
         # These come off disk, so their shape is a claim rather than a
-        # guarantee — a hand-edited manifest can put anything under either
-        # key. Typing the reader as JSON rather than `Any` is what made
-        # that visible; the checks below are what it was missing.
-        raw_index = (manifest or {}).get("api_index", {})
-        api_entries = parse_api_index(raw_index if isinstance(raw_index, dict) else {})
-        num_classes = sum(1 for entry in api_entries.values() if entry.is_class)
-        num_functions = sum(1 for entry in api_entries.values() if entry.is_function)
+        # guarantee — a hand-edited manifest can put anything under any
+        # key. The two slices absorb that: a key of the wrong type reads
+        # as absent, which is what the `isinstance` guards here did one
+        # key at a time.
+        summary = ManifestSummary.of(manifest)
+        patterns_summary = PatternsSummary.of(patterns)
 
-        raw_patterns = (patterns or {}).get("patterns", [])
-        num_patterns = len(raw_patterns) if isinstance(raw_patterns, list) else 0
+        version = summary.version
+        num_classes = summary.class_count()
+        num_functions = summary.function_count()
+        num_patterns = patterns_summary.count()
 
         # Inventory only the files actually present in the directory.
         inventory_rows = []

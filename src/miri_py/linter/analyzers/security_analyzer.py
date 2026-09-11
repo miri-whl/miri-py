@@ -23,7 +23,7 @@ from .findings import (
     NOTE_BANDIT_UNAVAILABLE,
     BanditFindings,
     BanditIssue,
-    BanditReport,
+    BanditOutput,
     ComplexityMeasurement,
     DocstringCoverage,
     RadonFunction,
@@ -121,19 +121,15 @@ def _bandit_findings(
         return counts, findings
 
     try:
-        report = BanditReport.model_validate_json(stdout)
+        report = BanditOutput.model_validate_json(stdout)
     except (json.JSONDecodeError, ValidationError):
         logger.warning("Failed to parse bandit JSON output")
         return counts, findings
 
-    for issue in report.results:
-        findings.append(issue)
-        for member in BanditSeverity:
-            if issue.issue_severity == member:
-                counts[member] += 1
-                break
-
-    return counts, findings
+    # Was a loop over every member testing each for equality, which is a
+    # dict lookup written as a linear scan — the severity has been a
+    # validated enum member since it is parsed, not a string to match.
+    return report.severity_counts(), list(report.results)
 
 
 class SecurityAnalyzer(BaseAnalyzer):

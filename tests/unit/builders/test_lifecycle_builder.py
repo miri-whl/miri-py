@@ -1,11 +1,21 @@
 """Unit tests for the lifecycle.json builder."""
 
+import json
+from importlib import resources
+
 import pytest
 
 from miri_py.builders.lifecycle_builder import (
     DISTRIBUTION_PRIVATE,
+    SCHEMA_LIFECYCLE,
+    SCHEMAS_PACKAGE,
     LifecycleBuilder,
     LifecycleBuildError,
+)
+from miri_py.core.generation.lifecycle import SupportStatus
+from miri_py.linter.checks.constants import (
+    SUPPORT_STATUSES,
+    SUPPORT_STATUSES_NEEDING_REPLACEMENT,
 )
 
 
@@ -97,3 +107,43 @@ class TestValidationGate:
         """A support status outside the schema enum fails the build."""
         with pytest.raises(LifecycleBuildError, match="schema validation"):
             builder.build("pkg", "1.0.0", support={"status": "abandoned"})
+
+
+@pytest.mark.unit
+class TestSupportVocabulary:
+    """One statement of the support statuses, checked against the schema."""
+
+    def test_enum_matches_the_schema_it_is_validated_against(self) -> None:
+        """`SupportStatus` may not carry a value the schema rejects.
+
+        It carried `unsupported` where the schema says `eol`, which made
+        the terminal status unbuildable: every document the builder
+        returns is schema-validated first, so a `SupportBlock` at that
+        status raised `LifecycleBuildError` rather than generating.
+        Nothing set a status yet, so the generator always ran on the
+        `active` default and never reached it.
+        """
+        schema = json.loads(
+            resources.files(SCHEMAS_PACKAGE).joinpath(SCHEMA_LIFECYCLE).read_text()
+        )
+        declared = schema["properties"]["support"]["properties"]["status"]["enum"]
+
+        assert {status.value for status in SupportStatus} == set(declared)
+
+    def test_every_status_the_enum_declares_builds(self) -> None:
+        """Each member survives the builder's own validation gate."""
+        builder = LifecycleBuilder()
+        for status in SupportStatus:
+            support = {"status": status.value}
+            if status.needs_replacement():
+                support["replacement"] = "pkg:pypi/successor@1.0.0"
+            document = builder.build("pkg", "1.0.0", support=support)
+            assert document["support"]["status"] == status.value
+
+    def test_the_linter_reads_the_vocabulary_the_generator_writes(self) -> None:
+        """The checks' status set is the generator's enum, not a copy."""
+        assert {status.value for status in SupportStatus} == SUPPORT_STATUSES
+        assert {
+            SupportStatus.DEPRECATED.value,
+            SupportStatus.EOL.value,
+        } == SUPPORT_STATUSES_NEEDING_REPLACEMENT

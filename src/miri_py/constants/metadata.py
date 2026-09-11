@@ -1,5 +1,6 @@
 """MIRI metadata field names and structures."""
 
+from enum import Enum
 from typing import Final
 
 from .files import EGG_INFO_SUFFIX
@@ -32,6 +33,56 @@ MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
 MIRI_PROMPT_TEMPLATES_FILE: Final[str] = "prompt-templates.md"
+
+
+class MetadataDocument(Enum):
+    """One agent-metadata document, its schema and what it is for.
+
+    The same four filenames were listed twice — once mapped to their
+    schema files, for the legacy validator, and once to descriptions,
+    for the compliance layer — with nothing tying the lists together.
+    Both omitted `lifecycle.json`, which this project generates and the
+    standard defines a schema for.
+
+    Attributes:
+        filename: The document's name inside `agent-metadata/`.
+        schema: The vendored schema it validates against.
+        purpose: What the document carries, as the report describes it.
+    """
+
+    SDK_MANIFEST = (
+        MIRI_MANIFEST_FILE,
+        "sdk-manifest-v1.json",
+        "SDK manifest with API surface documentation",
+    )
+    USAGE_PATTERNS = (
+        MIRI_PATTERNS_FILE,
+        "usage-patterns-v1.json",
+        "Usage patterns and code examples",
+    )
+    MIGRATION_GUIDE = (
+        MIRI_MIGRATION_FILE,
+        "migration-guide-v1.json",
+        "Version migration guide",
+    )
+    API_GRAPH = (
+        MIRI_API_GRAPH_FILE,
+        "api-graph-v1.json",
+        "API dependency graph",
+    )
+
+    def __init__(self, filename: str, schema: str, purpose: str) -> None:
+        """Attach this document's name, schema and purpose.
+
+        Args:
+            filename: The document's name inside `agent-metadata/`.
+            schema: The vendored schema it validates against.
+            purpose: What the document carries.
+        """
+        self.filename = filename
+        self.schema = schema
+        self.purpose = purpose
+
 
 # Common Field Names
 FIELD_NAME: Final[str] = "name"

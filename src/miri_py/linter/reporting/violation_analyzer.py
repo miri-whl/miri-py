@@ -18,6 +18,7 @@ from ...constants.validation import (
     FileRule,
 )
 from ..models.report import LinterReport
+from .peps import PepStandard
 
 # How a violation announces its severity. Was a bare literal at every
 # comparison — thirteen of them in this module alone.
@@ -191,7 +192,6 @@ class ViolationAnalyzer:
     def __init__(self) -> None:
         """Initialize violation analyzer."""
         self._category_patterns = self._build_category_patterns()
-        self._pep_patterns = self._build_pep_patterns()
 
     def analyze(self, report: LinterReport) -> ViolationBreakdown:
         """Analyze a linter report and categorize all violations.
@@ -302,9 +302,9 @@ class ViolationAnalyzer:
 
         # Check code first
         if code:
-            for pep_num, patterns in self._pep_patterns.items():
-                if any(pattern in code for pattern in patterns):
-                    return pep_num
+            claimed = PepStandard.for_code(code)
+            if claimed is not None:
+                return claimed.label
 
         # Check message
         pep_match = re.search(r"pep\s*(\d+)", message)
@@ -492,17 +492,4 @@ class ViolationAnalyzer:
                 "codes": ["BUILD"],
                 "messages": ["build system", "build"],
             },
-        }
-
-    def _build_pep_patterns(self) -> dict[str, list[str]]:
-        """Build patterns for extracting PEP numbers."""
-        return {
-            "PEP 427": ["PEP427", "WHEEL"],
-            "PEP 440": ["PEP440"],
-            "PEP 508": ["PEP508"],
-            "PEP 517": ["PEP517"],
-            "PEP 518": ["PEP518"],
-            "PEP 566": ["PEP566"],
-            "PEP 621": ["PEP621"],
-            "PEP 639": ["PEP639"],
         }

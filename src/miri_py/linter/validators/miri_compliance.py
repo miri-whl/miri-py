@@ -22,6 +22,7 @@ from ...constants.metadata import (
     FIELD_PATTERNS,
     MIRI_MANIFEST_FILE,
     MIRI_PATTERNS_FILE,
+    MetadataDocument,
 )
 from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
@@ -67,12 +68,11 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         self.schema_loader = SchemaLoader()
         self.ast_parser = MiriASTParser()
 
-        # MIRI Standard files
+        # MIRI Standard files. The same four filenames were listed here
+        # and in `core/validator.py`, once with descriptions and once
+        # with schemas, and nothing held the two lists to each other.
         self.miri_files = {
-            "sdk-manifest.json": "SDK manifest with API surface documentation",
-            "usage-patterns.json": "Usage patterns and code examples",
-            "migration-guide.json": "Version migration guide",
-            "api-graph.json": "API dependency graph",
+            document.filename: document.purpose for document in MetadataDocument
         }
 
         self.logger.info("MIRI compliance validator initialized")

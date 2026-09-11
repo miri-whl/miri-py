@@ -9,29 +9,48 @@ Usage:
 
 import sys
 from pathlib import Path
+from typing import Final
 
 from miri_py.linter.checks import get_registry
-from miri_py.linter.checks.report import build_report
+from miri_py.linter.checks.lint_report import LintReport
+from miri_py.linter.checks.report import build_lint_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
 from miri_py.linter.wheel_filename import WheelFilename
 
+# What a wheel whose filename does not parse is reported as.
+UNKNOWN_VERSION: Final[str] = "unknown"
 
-def score_wheel(wheel_path: Path) -> dict:
-    """Score one wheel and return the lint-report-v1 document.
+# How much of the checks commit SHA to show. Enough to find the commit,
+# short enough to read.
+SHA_DISPLAY_LENGTH: Final[int] = 12
+
+
+def score_wheel(wheel_path: Path) -> LintReport:
+    """Score one wheel and return the lint-report-v1 report.
+
+    `build_report` returns the same thing as a plain document, for
+    writing to a file or sending over a wire. Prefer this one in code:
+    the report is a model, and reading it as a document means spelling
+    `report["scores"]["conformance_detail"]["is_conforming"]` with
+    nothing to catch a mistake in any of the four. This example made
+    one — it read `report["scores"]["health"]["score"]`, and `health`
+    is the score, a float. Printing it raised `TypeError: 'float'
+    object is not subscriptable` on every run, after the conformance
+    line had already printed.
 
     Args:
         wheel_path: The wheel archive to score.
 
     Returns:
-        The report dict, including both scores and the checklist
-        provenance (version + checks commit SHA).
+        The report, including both scores and the checklist provenance
+        (version + checks commit SHA).
     """
     registry = get_registry()
     outcomes = run_checks(wheel_path, registry, LinterCapabilities())
     filename = WheelFilename.of(wheel_path)
     name = filename.distribution if filename else wheel_path.stem
-    version = filename.version if filename else "unknown"
-    return build_report(outcomes, registry, name, version)
+    version = filename.version if filename else UNKNOWN_VERSION
+    return build_lint_report(outcomes, registry, name, version)
 
 
 def main() -> int:
@@ -49,18 +68,16 @@ def main() -> int:
         # Unreadable path or a file that is not a wheel archive.
         print(f"could not score {sys.argv[1]}: {error}", file=sys.stderr)
         return 2
-    conformance = report["scores"]["conformance_detail"]
-    checklist = report["checklist"]
+    conformance = report.scores.conformance_detail
+    checklist = report.checklist
+    verdict = "CONFORMING" if conformance.is_conforming else "NON-CONFORMING"
+    print(f"Conformance: {conformance.score}/100 ({conformance.band}) — {verdict}")
+    print(f"Health:      {report.scores.health}/100")
     print(
-        f"Conformance: {conformance['score']}/100 ({conformance['band']}) — "
-        f"{'CONFORMING' if conformance['is_conforming'] else 'NON-CONFORMING'}"
+        f"Checklist {checklist.checklist_version} @ "
+        f"{checklist.checks_commit_sha[:SHA_DISPLAY_LENGTH]}"
     )
-    print(f"Health:      {report['scores']['health']['score']}/100")
-    print(
-        f"Checklist {checklist['checklist_version']} @ "
-        f"{checklist['checks_commit_sha'][:12]}"
-    )
-    return 0 if conformance["is_conforming"] else 1
+    return 0 if conformance.is_conforming else 1
 
 
 if __name__ == "__main__":

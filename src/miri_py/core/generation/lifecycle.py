@@ -12,20 +12,93 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 
 class SupportStatus(StrEnum):
-    """How actively a package is supported."""
+    """How actively a package is supported.
+
+    The vocabulary is `lifecycle-v1.json`'s, and the builder validates
+    every document against that schema before returning it — so a member
+    the schema does not list is a member no document can carry. This
+    declared `UNSUPPORTED = "unsupported"` where the schema says `eol`,
+    which made the terminal status unbuildable: `to_wire()` produced
+    `{"status": "unsupported"}` and `LifecycleBuilder.build` raised
+    `LifecycleBuildError` on it. Nothing set a status yet, so the whole
+    generator ran on the default and never reached it.
+    """
 
     ACTIVE = "active"
     MAINTENANCE = "maintenance"
     DEPRECATED = "deprecated"
-    UNSUPPORTED = "unsupported"
+    EOL = "eol"
+
+    def needs_replacement(self) -> bool:
+        """Whether a document at this status must name a successor.
+
+        Returns:
+            True for the two statuses that end a package's life —
+            MIRI-PY-033 fails a document that reaches one without
+            `support.replacement`.
+        """
+        return self in (SupportStatus.DEPRECATED, SupportStatus.EOL)
 
 
 # No security policy was declared.
 SECURITY_POLICY_UNDECLARED: Final[str] = ""
+
+
+class ClaimedIdentity(BaseModel):
+    """The `identity` block a served document claims for itself.
+
+    Two readers walked to the same value with their own guards — the
+    generator, deciding whether a rebuild conflicts with the version
+    already on disk, and the MCP provider, deciding whether a document
+    claims to be a package it is not. Both wrote
+    `document.get("identity")`, an `isinstance` check, then
+    `identity.get("purl")`, and disagreed about what a malformed block
+    meant.
+
+    The document is a publisher's, so the parse is total: any shape
+    other than the one claimed reads as no claim.
+
+    Attributes:
+        purl: The package URL the document claims.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    purl: str = Field(default="")
+
+
+class DocumentIdentity(BaseModel):
+    """The identity-carrying slice of any agent-metadata document.
+
+    Attributes:
+        identity: The claimed identity, empty when the document makes no
+            claim.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    identity: ClaimedIdentity = Field(default_factory=ClaimedIdentity)
+
+    @classmethod
+    def claimed_purl(cls, document: JsonValue) -> str:
+        """The purl one document claims, if it claims one.
+
+        Args:
+            document: The parsed document, of whatever shape it turned
+                out to be.
+
+        Returns:
+            The claimed purl, or "" when the document is not an object,
+            declares no identity, or declares one of the wrong shape.
+        """
+        try:
+            return cls.model_validate(document).identity.purl
+        except ValidationError:
+            return ""
 
 
 class SupportBlock(BaseModel):

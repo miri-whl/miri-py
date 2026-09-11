@@ -12,7 +12,7 @@ import json
 import sys
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,6 +34,7 @@ from .generation import (
     SourceSelection,
     atomic_write_json,
 )
+from .generation.lifecycle import DocumentIdentity
 from .package_layout import find_package_directory
 from .pyproject import PyprojectDocument
 
@@ -47,6 +48,10 @@ CLI_SURFACE_DIR_NAME = "cli"
 # policy. Matched case-insensitively as substrings because the table is
 # free-form: PEP 621 fixes no key names, so projects write "Repository",
 # "Source", "Source Code", "Security", "Security Policy", and more.
+
+
+# A purl pins its version after an "@": `pkg:pypi/name@1.2.3`.
+PURL_VERSION_SEPARATOR: Final[str] = "@"
 
 
 class PlannedAction(StrEnum):
@@ -150,11 +155,10 @@ class MetadataGenerator(DocumentGeneration):
             document = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return ""
-        identity = document.get("identity")
-        if not isinstance(identity, dict):
+        purl = DocumentIdentity.claimed_purl(document)
+        if PURL_VERSION_SEPARATOR not in purl:
             return ""
-        purl = str(identity.get("purl", ""))
-        return purl.rsplit("@", 1)[-1] if "@" in purl else ""
+        return purl.rsplit(PURL_VERSION_SEPARATOR, 1)[-1]
 
     def plan_metadata(
         self,

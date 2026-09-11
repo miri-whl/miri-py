@@ -6,7 +6,6 @@ and allows for custom method registration.
 """
 
 from collections.abc import Callable
-from typing import Final
 
 from ...constants.mappings import Descriptions
 from .base import (
@@ -37,41 +36,6 @@ from .settings import (
 # fields — five and three — so each of these was the same shape written
 # out a second time, keyed by strings that had to match the model's
 # field names with nothing checking that they did.
-
-# One violation of each severity deducts this much.
-DEFAULT_LINEAR_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
-    low=0.5,  # Level 1 (LOW)
-    minor=1.5,  # Level 2
-    medium=4.0,  # Level 3 (MEDIUM)
-    high=10.0,  # Level 4
-    critical=25.0,  # Level 5 (CRITICAL)
-)
-
-# How sharply the exponential method decays.
-DEFAULT_SENSITIVITY_FACTOR: Final[float] = 0.05
-
-# What the first violation of each severity costs.
-DEFAULT_BASE_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
-    low=0.5, minor=1.0, medium=3.0, high=8.0, critical=15.0
-)
-
-# What each further violation of a severity multiplies by.
-DEFAULT_ESCALATION_FACTORS: Final[SeverityWeights] = SeverityWeights(
-    low=1.1, minor=1.2, medium=1.3, high=1.4, critical=1.5
-)
-
-# The most any one severity may deduct.
-DEFAULT_CAPS: Final[SeverityWeights] = SeverityWeights(
-    low=10.0, minor=15.0, medium=25.0, high=40.0, critical=60.0
-)
-
-# The risk at which the composite score is halved.
-DEFAULT_RISK_THRESHOLD: Final[float] = 100.0
-
-# How recurrence multiplies a violation's risk.
-DEFAULT_FREQUENCY_WEIGHTS: Final[FrequencyWeights] = FrequencyWeights(
-    one_time=1.0, recurring=1.5, systemic=2.0
-)
 
 
 class ScoringFactory:
@@ -257,9 +221,7 @@ class ScoringFactory:
         return ScoringConfig(
             method_name=ScoringMethodName.WEIGHTED_LINEAR,
             description="Weighted Linear Deduction (Industry Standard)",
-            parameters=WeightedLinearSettings.model_validate(
-                {"weights": kwargs.get("weights", DEFAULT_LINEAR_WEIGHTS)}
-            ),
+            parameters=WeightedLinearSettings.model_validate(kwargs),
         )
 
     @classmethod
@@ -278,13 +240,7 @@ class ScoringFactory:
         return ScoringConfig(
             method_name=ScoringMethodName.EXPONENTIAL_DECAY,
             description="Exponential Decay System",
-            parameters=ExponentialDecaySettings.model_validate(
-                {
-                    "sensitivity_factor": kwargs.get(
-                        "sensitivity_factor", DEFAULT_SENSITIVITY_FACTOR
-                    )
-                }
-            ),
+            parameters=ExponentialDecaySettings.model_validate(kwargs),
         )
 
     @classmethod
@@ -303,15 +259,7 @@ class ScoringFactory:
         return ScoringConfig(
             method_name=ScoringMethodName.TIERED_PENALTY,
             description="Tiered Penalty System with Caps",
-            parameters=TieredPenaltySettings.model_validate(
-                {
-                    "base_weights": kwargs.get("base_weights", DEFAULT_BASE_WEIGHTS),
-                    "escalation_factors": kwargs.get(
-                        "escalation_factors", DEFAULT_ESCALATION_FACTORS
-                    ),
-                    "caps": kwargs.get("caps", DEFAULT_CAPS),
-                }
-            ),
+            parameters=TieredPenaltySettings.model_validate(kwargs),
         )
 
     @classmethod
@@ -330,16 +278,7 @@ class ScoringFactory:
         return ScoringConfig(
             method_name=ScoringMethodName.RISK_WEIGHTED,
             description="Risk-Weighted Composite Score",
-            parameters=RiskWeightedSettings.model_validate(
-                {
-                    "risk_threshold": kwargs.get(
-                        "risk_threshold", DEFAULT_RISK_THRESHOLD
-                    ),
-                    "frequency_weights": kwargs.get(
-                        "frequency_weights", DEFAULT_FREQUENCY_WEIGHTS
-                    ),
-                }
-            ),
+            parameters=RiskWeightedSettings.model_validate(kwargs),
         )
 
 

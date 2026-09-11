@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-import json as _json
 from enum import StrEnum
 from typing import Final
 
 import click
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    field_validator,
+)
 
 from ...core.version_manager import VersionManager
 from ..describe import PYPI_JSON_URL
@@ -17,6 +23,128 @@ from ..output import emit_success, json_output_option
 
 INSTALL_HINT: Final[str] = "pip install --upgrade miri-py"
 PACKAGE_NAME: Final[str] = "miri-py"
+
+
+class OsvRecord(BaseModel):
+    """One advisory record in an OSV query response.
+
+    Attributes:
+        id: The advisory identifier, e.g. `GHSA-xxxx-xxxx-xxxx`.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    id: str = Field(default="")
+
+
+class OsvResponse(BaseModel):
+    """What an OSV query endpoint answers with.
+
+    A third party's document, so the parse is total: anything that is
+    not the shape claimed reads as an unreachable source rather than
+    raising. That is what the bare `except (ValueError, AttributeError)`
+    around `.get("vulns")` was for — `AttributeError` because a response
+    that parsed to a list rather than an object has no `.get`.
+
+    One behaviour is deliberately different. `{"vulns": "nope"}` used to
+    read as a reachable source with no advisories, because `"nope" or []`
+    is truthy and iterating a string yields characters that are not
+    dicts. That was an accident of the expression, not a decision, and
+    it is the one MIRI-CLI-028 warns about: a malformed answer became
+    "nothing covers this version". It now reads as unreachable, which is
+    what it is. `{"vulns": null}` still reads as an answer of none —
+    see the validator below.
+
+    Attributes:
+        vulns: The advisory records covering the queried version.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    vulns: list[OsvRecord] = Field(default_factory=list)
+
+    @field_validator("vulns", mode="before")
+    @classmethod
+    def _null_is_no_advisories(cls, value: JsonValue) -> JsonValue:
+        """Read an explicit null as an empty list.
+
+        `{"vulns": null}` is an endpoint answering "none", which the
+        `.get("vulns") or []` this replaces read correctly. Rejecting it
+        would report a source that answered as unreachable, and turn "no
+        advisories cover this version" into "could not check" — the one
+        distinction MIRI-CLI-028 is about.
+
+        Args:
+            value: The raw `vulns` value.
+
+        Returns:
+            The value, with null mapped to an empty list.
+        """
+        return [] if value is None else value
+
+    @classmethod
+    def of(cls, body: str) -> OsvResponse | None:
+        """Parse one endpoint's response body.
+
+        Args:
+            body: The raw response body.
+
+        Returns:
+            The response, or None when it is not a readable OSV answer.
+        """
+        try:
+            return cls.model_validate_json(body)
+        except (ValueError, ValidationError):
+            return None
+
+    def identifiers(self) -> list[str]:
+        """The advisory identifiers this response names.
+
+        Returns:
+            One identifier per record that carries a non-empty one.
+        """
+        return [record.id for record in self.vulns if record.id]
+
+
+class PyPIReleaseInfo(BaseModel):
+    """The `info` block of a PyPI JSON release manifest.
+
+    Attributes:
+        version: The latest published version.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    version: str = Field(default="")
+
+
+class PyPIRelease(BaseModel):
+    """A PyPI JSON API release manifest, as this command reads it.
+
+    Attributes:
+        info: The release block naming the latest version.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    info: PyPIReleaseInfo = Field(default_factory=PyPIReleaseInfo)
+
+    @classmethod
+    def version_in(cls, body: str) -> str:
+        """The latest version a manifest body names.
+
+        Args:
+            body: The raw response body.
+
+        Returns:
+            The version, or "" when the document is unreadable or names
+            none — which the caller reports as the tri-state "unknown"
+            rather than as an error (MIRI-CLI-027).
+        """
+        try:
+            return cls.model_validate_json(body).info.version
+        except (ValueError, ValidationError):
+            return ""
 
 
 class UpdateUrgency(StrEnum):
@@ -93,16 +221,11 @@ def _covering_advisories(version: str) -> tuple[list[str], str]:
         if not result.ok():
             unreachable.append(source.url)
             continue
-        try:
-            records = _json.loads(result.body).get("vulns") or []
-        except (ValueError, AttributeError):
+        response = OsvResponse.of(result.body)
+        if response is None:
             unreachable.append(source.url)
             continue
-        identifiers.extend(
-            str(record["id"])
-            for record in records
-            if isinstance(record, dict) and record.get("id")
-        )
+        identifiers.extend(response.identifiers())
 
     if unreachable and not identifiers:
         return [], f"advisory source unreachable ({', '.join(unreachable)})"
@@ -141,9 +264,8 @@ def check_update(ctx: click.Context) -> bool:
             "not yet published"
         )
     else:
-        try:
-            latest = str(_json.loads(result.body)["info"]["version"])
-        except (ValueError, KeyError, TypeError):
+        latest = PyPIRelease.version_in(result.body)
+        if not latest:
             unknown_reason = "release manifest returned an unparsable document"
 
     if unknown_reason:

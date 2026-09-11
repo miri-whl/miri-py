@@ -12,10 +12,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
+from ...linter.analyzers.findings import BanditOutput
 from ...linter.integrations import (
     ToolStatus,
     check_wheel_contents,
@@ -24,6 +25,7 @@ from ...linter.integrations import (
     run_tool,
     twine_check,
 )
+from ...linter.models.layers import BanditSeverity
 from .analysis_report import (
     AnalysisReport,
     BanditReport,
@@ -51,6 +53,13 @@ COMPLEXITY_PENALTY_PER_POINT: Final[float] = 10.0
 
 NO_SCORE: Final[float] = 0.0
 PERFECT_SCORE: Final[float] = 100.0
+
+# What one bandit finding costs this command's score. These are not the
+# analyzer's penalties (25/10/5 in `findings/security.py`): the two
+# scores mean different things and are reported separately, so they are
+# named here rather than shared by accident.
+BANDIT_HIGH_PENALTY: Final[float] = 20.0
+BANDIT_MEDIUM_PENALTY: Final[float] = 10.0
 
 
 class CodeQualityAnalyzer:
@@ -280,7 +289,6 @@ class CodeQualityAnalyzer:
 
     def _run_bandit(self, package_path: Path, timeout: int) -> ToolReport:
         """Run bandit security analysis."""
-        import json
 
         try:
             cmd = ["bandit", "-r", str(package_path), "-f", "json"]
@@ -289,33 +297,33 @@ class CodeQualityAnalyzer:
                 cmd, capture_output=True, text=True, timeout=timeout
             )
 
-            # Parse bandit JSON output
-            report = {}
-            if result.stdout:
-                try:
-                    report = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    report = {}
+            # This counted `r.get("issue_severity") == "HIGH"` off raw
+            # dicts while the security analyzer counted the same stdout
+            # through `BanditSeverity`, whose members are lowercase. Two
+            # readers of one document, each with its own vocabulary, and
+            # only one of them would survive bandit changing its casing.
+            # `raw_results` keeps bandit's entries verbatim for the
+            # payload, which republishes them untouched.
+            output = _bandit_output(result.stdout)
+            high_severity = output.count(BanditSeverity.HIGH)
+            medium_severity = output.count(BanditSeverity.MEDIUM)
 
-            # Extract metrics
-            results = report.get("results", [])
-            high_severity = len(
-                [r for r in results if r.get("issue_severity") == "HIGH"]
+            score = max(
+                0,
+                PERFECT_SCORE
+                - (
+                    high_severity * BANDIT_HIGH_PENALTY
+                    + medium_severity * BANDIT_MEDIUM_PENALTY
+                ),
             )
-            medium_severity = len(
-                [r for r in results if r.get("issue_severity") == "MEDIUM"]
-            )
-
-            # Scoring based on severity
-            score = max(0, 100 - (high_severity * 20 + medium_severity * 10))
 
             return BanditReport(
                 status=ToolStatus.COMPLETED,
                 score=score,
-                total_issues=len(results),
+                total_issues=len(output.results),
                 high_severity=high_severity,
                 medium_severity=medium_severity,
-                results=results,
+                results=output.raw_results,
                 exit_code=result.returncode,
             )
 
@@ -441,6 +449,26 @@ class CodeQualityAnalyzer:
             )
         except Exception as e:
             return ToolReport(status=ToolStatus.ERROR, error=str(e))
+
+
+def _bandit_output(stdout: str) -> BanditOutput:
+    """bandit's JSON report, or an empty one.
+
+    Args:
+        stdout: What bandit printed.
+
+    Returns:
+        The parsed report. Unparseable output is an empty report, which
+        is what the caller did with a bare `except json.JSONDecodeError`
+        — the difference is that the severities are now the closed
+        vocabulary the security analyzer already counts by.
+    """
+    if not stdout:
+        return BanditOutput()
+    try:
+        return BanditOutput.model_validate_json(stdout)
+    except (ValueError, ValidationError):
+        return BanditOutput()
 
 
 def _parse_json_object(text: str) -> dict[str, JsonValue]:
