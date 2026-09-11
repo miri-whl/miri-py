@@ -14,6 +14,7 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
+from ..constants.cli import InitTemplate
 from ..constants.files import ProjectDirectory
 from ..core.package_layout import (
     detect_package_name,
@@ -209,7 +210,8 @@ def plan_init(
                 exists=directory.exists(),
             )
         )
-        if directory.name in ("examples", "docs", "templates"):
+        named = ProjectDirectory.named(directory.name)
+        if named is not None and named.scaffolded_as_package():
             marker = directory / "__init__.py"
             planned.append(
                 InitPlan(
@@ -227,7 +229,7 @@ def plan_init(
         (package_dir / ProjectDirectory.DOCS / "api_reference.md", True),
         (package_dir / ProjectDirectory.DOCS / "troubleshooting.md", True),
     ]
-    if template in ("advanced", "sdk"):
+    if InitTemplate.of(template).scaffolds_extras():
         files.append(
             (package_dir / ProjectDirectory.EXAMPLES / "authentication.py", False)
         )
@@ -259,7 +261,7 @@ def _planned_directories(package_dir: Path, template: str) -> list[Path]:
         package_dir / ProjectDirectory.DOCS,
         package_dir / ProjectDirectory.TEMPLATES,
     ]
-    if template in ("advanced", "sdk"):
+    if InitTemplate.of(template).scaffolds_extras():
         directories.extend(
             [
                 package_dir / "agent-metadata",
@@ -285,7 +287,8 @@ def _create_directory_structure(
         directory.mkdir(parents=True, exist_ok=True)
 
         # Create __init__.py for Python directories
-        if directory.name in ["examples", "docs", "templates"]:
+        named = ProjectDirectory.named(directory.name)
+        if named is not None and named.scaffolded_as_package():
             init_file = directory / "__init__.py"
             if not init_file.exists():
                 init_file.write_text(
@@ -441,7 +444,7 @@ def _create_initial_files(project_path: Path, package_name: str, template: str) 
         )
 
     # Create additional files for advanced templates
-    if template in ["advanced", "sdk"]:
+    if InitTemplate.of(template).scaffolds_extras():
         # Create authentication example
         auth_example = package_dir / ProjectDirectory.EXAMPLES / "authentication.py"
         auth_content = templates.get_authentication_template(package_name)

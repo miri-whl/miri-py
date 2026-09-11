@@ -167,6 +167,16 @@ jobs:
       - name: Untyped annotations — at or below their pinned ceiling
         run: poetry run python scripts/untyped_audit.py --ceiling 53
 
+      # A string literal in index position fails silently: the key is
+      # absent, the comparison is false, the membership test never
+      # matches, and nothing says a word. Every misspelling this project
+      # has hit was one — PackageType read "installed_package" where the
+      # enum says "installed", so the installed-package branch of
+      # standard_whl was unreachable and its 241-line validator never
+      # ran. Pinned so the count can only fall.
+      - name: Index-position literals — at or below their pinned ceiling
+        run: poetry run python scripts/index_literal_audit.py --ceiling 53
+
       - name: Conformance map — every family at its pinned coverage
         run: |
           poetry run python scripts/conformance_map.py --json > conformance.json
