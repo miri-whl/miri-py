@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Final
 
-from ...constants.files import EGG_INFO_SUFFIX
+from ...constants.files import EGG_INFO_SUFFIX, DistInfoFile
 from ...core.models import AppConfig
 from ...core.naming import same_distribution
 from ..models.layers import StandardWHLResult
@@ -360,7 +360,10 @@ class StandardWHLValidator(
         dist_info_dir = dist_info_dirs[0]
 
         # Check for required metadata files in .dist-info
-        required_files = ["METADATA", "WHEEL"]
+        # Was a bare `["METADATA", "WHEEL"]`: the one spelling of these
+        # names that no constant stood behind, in the layer that checks
+        # for them.
+        required_files = [member.value for member in DistInfoFile.required()]
         for req_file in required_files:
             expected_path = f"{dist_info_dir}/{req_file}"
             if expected_path not in file_list:

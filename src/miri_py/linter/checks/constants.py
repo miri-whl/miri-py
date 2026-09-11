@@ -2,6 +2,7 @@
 
 from typing import Final
 
+from ...constants.files import DistInfoFile
 from ...core.generation.lifecycle import SupportStatus
 
 # Invariants defined by the upstream checklist (linter-checklist.md).
@@ -97,9 +98,12 @@ PROJECT_URL_HOME_LABELS: Final[tuple[str, ...]] = (
 CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 
 # Required .dist-info member basenames (PEP 427).
-FILE_METADATA: Final[str] = "METADATA"
-FILE_WHEEL: Final[str] = "WHEEL"
-FILE_RECORD: Final[str] = "RECORD"
+# PEP 427 fixes these three names; `DistInfoFile` is where they are
+# stated. Kept as aliases because the checks refer to them by these
+# spellings throughout, and a rename is not what this change is about.
+FILE_METADATA: Final[str] = DistInfoFile.METADATA.value
+FILE_WHEEL: Final[str] = DistInfoFile.WHEEL.value
+FILE_RECORD: Final[str] = DistInfoFile.RECORD.value
 REQUIRED_DIST_INFO_FILES: Final[tuple] = (FILE_METADATA, FILE_WHEEL, FILE_RECORD)
 
 # agent-metadata document basenames and their vendored schema files.

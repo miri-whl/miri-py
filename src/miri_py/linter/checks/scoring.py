@@ -294,9 +294,11 @@ class TieredPenaltyParameters(AnnexParameters):
             severity costs over the previous.
         caps: The most any single severity may contribute, by severity.
             Keyed by `Severity` rather than by the bare strings the
-            literal used; the five names were written out by hand in
-            five places (`_SEVERITY_NUMERIC`, three health profiles and
-            this map) and agree today.
+            literal used. The five names were written out by hand in
+            five places and agreed only by luck; the duplicate numeric
+            table here is gone — `Severity.numeric` answers it — and
+            what remains is the three health profiles, which are
+            checked against the enum by a test.
     """
 
     escalation_factor: float = Field(default=1.2, ge=1.0)
@@ -550,15 +552,6 @@ def _severity_counts(outcomes: list[CheckOutcome]) -> dict[str, int]:
     return counts
 
 
-_SEVERITY_NUMERIC: Final[dict[str, int]] = {
-    "LOW": 1,
-    "MINOR": 2,
-    "MEDIUM": 3,
-    "HIGH": 4,
-    "CRITICAL": 5,
-}
-
-
 def _method_score(
     method: str,
     counts: dict[str, int],
@@ -586,8 +579,7 @@ def _method_score(
 
     if isinstance(parameters, ExponentialDecayParameters):
         weighted = sum(
-            (_SEVERITY_NUMERIC[name] ** SQUARE) * count
-            for name, count in counts.items()
+            (Severity(name).numeric ** SQUARE) * count for name, count in counts.items()
         )
         return MAX_HEALTH * math.exp(-parameters.sensitivity_factor * weighted)
 
@@ -603,7 +595,7 @@ def _method_score(
 
     if isinstance(parameters, RiskWeightedParameters):
         risk: float = sum(
-            (_SEVERITY_NUMERIC[name] ** CUBE) * count * parameters.frequency_weight
+            (Severity(name).numeric ** CUBE) * count * parameters.frequency_weight
             for name, count in counts.items()
         )
         return MAX_HEALTH / (1.0 + risk / parameters.risk_threshold)

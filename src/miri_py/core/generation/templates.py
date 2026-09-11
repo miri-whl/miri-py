@@ -38,6 +38,17 @@ class ArtifactTemplate(StrEnum):
     DISCOVERY_MODULE = "discovery_module.py.tmpl"
     DISCOVERY_IMPORT_BLOCK = "discovery_import_block.py.tmpl"
 
+    # The `miri init` scaffold. These were f-string bodies inside
+    # `core/templates.py` — Python source written as Python strings, so
+    # nothing highlighted, linted or type-checked the code being
+    # generated, and every brace in it had to be escaped by hand.
+    QUICKSTART = "quickstart.py.tmpl"
+    EXAMPLES_INIT = "examples_init.py.tmpl"
+    DISCOVERY_APIS = "discovery_apis.py.tmpl"
+    PACKAGE_INIT = "package_init.py.tmpl"
+    AUTHENTICATION = "authentication.py.tmpl"
+    API_REFERENCE = "api_reference.md.tmpl"
+
     def read(self) -> str:
         """This template's raw text.
 

@@ -119,3 +119,64 @@ def test_a_built_wheel_carries_every_template() -> None:
             f"{template} is not in the wheel; check the package-data "
             f"configuration in pyproject.toml"
         )
+
+
+@pytest.mark.unit
+class TestScaffoldTemplates:
+    """The `miri init` templates, extracted from Python string bodies.
+
+    They were f-string bodies inside `core/templates.py` — Python source
+    written as Python strings — so nothing highlighted, linted or
+    parsed the code being generated, and every brace had to be escaped
+    by hand.
+    """
+
+    SCAFFOLD = (
+        ArtifactTemplate.QUICKSTART,
+        ArtifactTemplate.EXAMPLES_INIT,
+        ArtifactTemplate.DISCOVERY_APIS,
+        ArtifactTemplate.PACKAGE_INIT,
+        ArtifactTemplate.AUTHENTICATION,
+        ArtifactTemplate.API_REFERENCE,
+    )
+
+    @pytest.mark.parametrize("template", SCAFFOLD, ids=lambda t: t.value)
+    def test_every_placeholder_has_a_value(self, template: ArtifactTemplate):
+        """A template asking for a name nobody supplies fails at render.
+
+        `render` uses strict substitution, so the failure lands in front
+        of whoever ran `miri init` rather than writing `${package_foo}`
+        into their source tree.
+        """
+        from miri_py.core.templates import _name_forms
+
+        assert template.placeholders() <= set(_name_forms("demo_pkg"))
+
+    @pytest.mark.parametrize("template", SCAFFOLD, ids=lambda t: t.value)
+    def test_a_rendered_template_carries_no_placeholder(
+        self, template: ArtifactTemplate
+    ):
+        """Nothing shaped like `${name}` survives into generated output."""
+        from miri_py.core.templates import _name_forms
+
+        rendered = template.render(**_name_forms("demo_pkg"))
+
+        assert "${" not in rendered, template.value
+
+    @pytest.mark.parametrize(
+        "template",
+        [t for t in SCAFFOLD if t.value.endswith(".py.tmpl")],
+        ids=lambda t: t.value,
+    )
+    def test_a_rendered_python_template_parses(self, template: ArtifactTemplate):
+        """The generated source is valid Python.
+
+        Unavailable while these were string bodies: the text was a
+        literal inside a module that itself had to parse, so a broken
+        scaffold parsed fine and failed for the user instead.
+        """
+        import ast
+
+        from miri_py.core.templates import _name_forms
+
+        ast.parse(template.render(**_name_forms("demo_pkg")))

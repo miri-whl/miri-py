@@ -2,6 +2,8 @@
 
 from typing import Final
 
+from ...constants.files import DistInfoFile
+
 # MIRI Standard Files
 MIRI_MANIFEST_FILENAME: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILENAME: Final[str] = "usage-patterns.json"
@@ -10,7 +12,7 @@ MIRI_API_GRAPH_FILENAME: Final[str] = "api-graph.json"
 MIRI_PROMPT_TEMPLATES_FILENAME: Final[str] = "prompt-templates.md"
 
 # Standard Python Package Files
-METADATA_FILENAME: Final[str] = "METADATA"
+METADATA_FILENAME: Final[str] = DistInfoFile.METADATA.value
 PKG_INFO_FILENAME: Final[str] = "PKG-INFO"
 SETUP_PY_FILENAME: Final[str] = "setup.py"
 SETUP_CFG_FILENAME: Final[str] = "setup.cfg"
@@ -29,9 +31,9 @@ DIR_TESTS: Final[str] = "tests"
 DIR_EXAMPLES: Final[str] = "examples"
 
 # Wheel-specific Files and Directories
-WHEEL_METADATA_DIR: Final[str] = "METADATA"
-WHEEL_RECORD_FILENAME: Final[str] = "RECORD"
-WHEEL_WHEEL_FILENAME: Final[str] = "WHEEL"
+WHEEL_METADATA_DIR: Final[str] = DistInfoFile.METADATA.value
+WHEEL_RECORD_FILENAME: Final[str] = DistInfoFile.RECORD.value
+WHEEL_WHEEL_FILENAME: Final[str] = DistInfoFile.WHEEL.value
 WHEEL_TOP_LEVEL_FILENAME: Final[str] = "top_level.txt"
 
 # File Extensions

@@ -19,6 +19,40 @@ FILE_EXT_RST: Final[str] = ".rst"
 EGG_INFO_SUFFIX: Final[str] = ".egg-info"
 
 
+class DistInfoFile(StrEnum):
+    """The files PEP 427 requires inside a wheel's `.dist-info/`.
+
+    A closed vocabulary fixed by the spec — these three names and no
+    others — and it was declared five times: `FILE_METADATA` and its two
+    siblings in `linter/checks/constants.py`, `WHEEL_RECORD_FILENAME`
+    and its siblings in `linter/constants/files.py`, again in
+    `wheel_discovery.py`, again in `wheel_enhancer.py`, and once as a
+    bare `["METADATA", "WHEEL"]` list inside a validator.
+
+    Five declarations of three names is five chances to misspell one,
+    and a misspelt filename does not raise: the member is simply not
+    found and the check reports a missing file that is present.
+
+    `StrEnum` members are strings, so they drop into `dist_info / member`
+    and into archive-name comparisons with no conversion.
+    """
+
+    METADATA = "METADATA"
+    WHEEL = "WHEEL"
+    RECORD = "RECORD"
+
+    @classmethod
+    def required(cls) -> tuple["DistInfoFile", ...]:
+        """The members a conforming wheel must carry.
+
+        Returns:
+            METADATA and WHEEL. RECORD is required by PEP 427 too, but
+            MIRI-PY-001 checks its *contents* against the archive rather
+            than only its presence, so it is verified separately.
+        """
+        return (cls.METADATA, cls.WHEEL)
+
+
 class ProjectDirectory(StrEnum):
     """Directory names a Python project lays out by convention.
 

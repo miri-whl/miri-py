@@ -8,6 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
+from ..constants.files import DistInfoFile
 from ..constants.validation import PIP_CACHE_DIR_COMMAND
 from ..core.naming import normalize_name
 from .constants.messages import (
@@ -20,7 +21,7 @@ from .constants.messages import (
 from .discovery_policy import WheelDiscoverySummary
 from .wheel_path import WHEEL_SUFFIX
 
-METADATA_FILENAME: Final[str] = "METADATA"
+METADATA_FILENAME: Final[str] = DistInfoFile.METADATA.value
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
 
 # RECORD lists one archive member per line as `path,hash,size`.
@@ -96,7 +97,7 @@ class WheelSource(StrEnum):
         return next((member for member in cls if member.value == value), None)
 
 
-RECORD_FILENAME: Final[str] = "RECORD"
+RECORD_FILENAME: Final[str] = DistInfoFile.RECORD.value
 RECORD_FIELD_SEPARATOR: Final[str] = ","
 
 # The two METADATA fields this reads. They were sliced off by a
