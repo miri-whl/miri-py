@@ -9,13 +9,22 @@ never assigned by this implementation.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
-from typing import Any
+from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...constants.mappings import SeverityTally
 from .models import CheckDefinition, Severity
+
+# How a skipped check reads in a report.
+SKIP_NEEDS_REASON: Final[str] = (
+    "a skipped outcome must name its skip_reason: the reason decides "
+    "whether the check forfeits its weight"
+)
+NOT_APPLICABLE_TEXT: Final[str] = "not applicable"
+NOT_ASSESSED_TEXT: Final[str] = "not assessed"
 
 
 class SkipReason(str, Enum):
@@ -41,6 +50,27 @@ class SkipReason(str, Enum):
         """
         return self is not SkipReason.CONDITION_NOT_APPLICABLE
 
+    def describe(self) -> str:
+        """Why the check did not run, for a person reading a report.
+
+        Two renderers said this differently about the same outcome. The
+        PDF said "not applicable" and "not assessed — re-run with
+        --network"; the terminal table printed the enum value with its
+        underscores swapped for spaces, giving "condition not
+        applicable" and "network" — the raw vocabulary, and no mention
+        of the flag that would answer it. The reason knows.
+
+        Returns:
+            "not applicable" when the check had nothing to examine, and
+            otherwise what to re-run with.
+        """
+        if self is SkipReason.CONDITION_NOT_APPLICABLE:
+            return NOT_APPLICABLE_TEXT
+        flag = self.recovery_flag
+        if flag:
+            return f"{NOT_ASSESSED_TEXT} — re-run with {flag}"
+        return self.name.lower().replace("_", " ")
+
     @property
     def recovery_flag(self) -> str:
         """The `miri score` flag that would let the check run.
@@ -61,6 +91,27 @@ class SkipReason(str, Enum):
         if self is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
             return "--previous-release"
         return ""
+
+
+def summarise(messages: Sequence[str]) -> str:
+    """One line for a list of violation messages.
+
+    Both renderers wrote this out: the first message, and a count of
+    what it stands for. The wire model and the internal model carry
+    different violation types, so the two could not share a method —
+    they can share this.
+
+    Args:
+        messages: The violation messages, in report order.
+
+    Returns:
+        The first message with a "+N more" suffix, or "" when there
+        are none.
+    """
+    if not messages:
+        return ""
+    remaining = len(messages) - 1
+    return messages[0] + (f" (+{remaining} more)" if remaining else "")
 
 
 class OutcomeStatus(str, Enum):
@@ -155,6 +206,46 @@ class CheckOutcome(BaseModel):
     # one (e.g. total examples for MIRI-PY-015). Report-level data only —
     # never an input to any score (count-normalization proposal §3).
     population: int | None = Field(default=None, ge=0)
+
+    def detail(self) -> str:
+        """One line explaining this outcome, for a reader.
+
+        The wire model computes the same three branches from its own
+        fields; both now describe a skip with the same words, which they
+        did not before — this printed the reason's enum value with the
+        underscores swapped ("condition not applicable", "network")
+        where the PDF named the flag that would answer it.
+
+        Returns:
+            The first violation with a count of the rest for a failure,
+            why it did not run for a skip, and "" for a pass.
+        """
+        if self.status is OutcomeStatus.FAILED:
+            return summarise([violation.message for violation in self.violations])
+        if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
+            return self.skip_reason.describe()
+        return ""
+
+    @model_validator(mode="after")
+    def _skip_names_its_reason(self) -> CheckOutcome:
+        """A skip must say why it did not run.
+
+        The checklist requires it, and here it decides scoring: a skip
+        whose reason forfeits weight leaves the numerator, and one that
+        does not applies. A reasonless skip reaches neither branch of
+        `counts_full_weight` and forfeits silently — so it is rejected
+        at construction rather than scored wrong. No constructor
+        produces one; this is what keeps that true.
+
+        Returns:
+            The validated outcome.
+
+        Raises:
+            ValueError: When a skipped outcome carries no reason.
+        """
+        if self.status is OutcomeStatus.SKIPPED and self.skip_reason is None:
+            raise ValueError(SKIP_NEEDS_REASON)
+        return self
 
     @property
     def violation_density(self) -> float | None:

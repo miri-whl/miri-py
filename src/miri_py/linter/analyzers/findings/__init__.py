@@ -45,7 +45,7 @@ from .security import (
     WHEEL_ASSUMED_SECURITY_SCORE,
     BanditFindings,
     BanditIssue,
-    BanditReport,
+    BanditOutput,
     ComplexityMeasurement,
     RadonFunction,
 )
@@ -103,7 +103,7 @@ __all__ = [
     "UNMEASURED",
     "WHEEL_ASSUMED_SECURITY_SCORE",
     "AnnotationCoverage",
-    "BanditReport",
+    "BanditOutput",
     "BanditFindings",
     "BanditIssue",
     "ComplexityMeasurement",

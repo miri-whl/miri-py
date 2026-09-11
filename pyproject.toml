@@ -195,6 +195,15 @@ addopts = "-ra -q --strict-markers --strict-config"
 testpaths = [
     "tests",
 ]
+# `archive/` holds code that no longer runs, with its tests beside it.
+# `testpaths` already keeps collection out of it; this keeps a bare
+# `pytest` or an IDE run out too. See archive/README.md.
+norecursedirs = [
+    "archive",
+    ".git",
+    ".tmp",
+    "*.egg-info",
+]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
@@ -215,6 +224,7 @@ omit = [
     "*/test_*",
     "setup.py",
     "src/miri_py/cli/__init__.py", # Exclude empty __init__.py files
+    "archive/*",                   # Not source. See archive/README.md.
 ]
 
 [tool.coverage.report]
@@ -239,6 +249,8 @@ target-version = "py311"
 extend-exclude = [
     "tests/fixtures/consumption",
     "src/miri_py/linter/checks/data",
+    # Not source. See archive/README.md.
+    "archive",
 ]
 
 [tool.ruff.lint]
@@ -284,6 +296,8 @@ exclude = [
     "dist",
     ".venv",
     "*.egg-info",
+    # Not source. See archive/README.md.
+    "archive",
 ]
 
 [tool.ruff.lint.per-file-ignores]

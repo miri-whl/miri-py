@@ -226,6 +226,16 @@ class PublishedTestPattern(PublishedModel):
         return self.requires_credentials is True
 
 
+class PublishedUrl(PublishedModel):
+    """One declared URL entry that came as an object.
+
+    Attributes:
+        url: Where the publisher says the thing lives.
+    """
+
+    url: str = ""
+
+
 def _urls_in(value: JsonValue) -> list[str]:
     """Collect declared URLs from one lifecycle field.
 
@@ -242,13 +252,14 @@ def _urls_in(value: JsonValue) -> list[str]:
     urls: list[str] = []
 
     for entry in entries:
-        if isinstance(entry, str) and entry:
-            urls.append(entry)
+        if isinstance(entry, str):
+            if entry:
+                urls.append(entry)
             continue
         if not isinstance(entry, dict):
             continue
-        url = entry.get("url")
-        if isinstance(url, str) and url:
-            urls.append(url)
+        declared = PublishedUrl.model_validate(entry).url
+        if declared:
+            urls.append(declared)
 
     return urls

@@ -20,6 +20,7 @@ except ImportError:
 from miri_py.core.models import AppConfig
 
 from ...constants.files import ProjectDirectory
+from ...core.schema_loader import JsonSchemaDocument
 from .location import builtin_definitions_dir
 
 
@@ -185,9 +186,12 @@ class RuleSchemaValidator:
         Returns:
             Schema version string or None if not available
         """
-        if self.schema:
-            return self.schema.get("version")
-        return None
+        if not self.schema:
+            return None
+        # `self.schema.get("version")` returned `JsonValue`, so a schema
+        # declaring a number there handed a non-string back through a
+        # `str | None` annotation and every caller's `or ""`.
+        return JsonSchemaDocument.of(self.schema).declared_version() or None
 
     def is_available(self) -> bool:
         """Check if schema validation is available.

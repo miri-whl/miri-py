@@ -28,6 +28,7 @@ from ..constants.metadata import (
     MIRI_MANIFEST_FILE,
     MIRI_MIGRATION_FILE,
     MIRI_PATTERNS_FILE,
+    MetadataDocument,
 )
 from .models import ValidationResult
 from .package_layout import (
@@ -221,20 +222,15 @@ class MiriValidator(ValidationReporting):
             )
 
         # Validate each metadata file against its schema
-        schema_files = {
-            "sdk-manifest.json": "sdk-manifest-v1.json",
-            "usage-patterns.json": "usage-patterns-v1.json",
-            "migration-guide.json": "migration-guide-v1.json",
-            "api-graph.json": "api-graph-v1.json",
-        }
-
-        for metadata_file, schema_file in schema_files.items():
-            file_path = metadata_dir / metadata_file
+        for document in MetadataDocument:
+            file_path = metadata_dir / document.filename
             if file_path.exists():
-                schema_errors = self.schema_loader.validate_file(file_path, schema_file)
+                schema_errors = self.schema_loader.validate_file(
+                    file_path, document.schema
+                )
                 if schema_errors:
                     errors.extend(
-                        [f"{metadata_file}: {error}" for error in schema_errors]
+                        [f"{document.filename}: {error}" for error in schema_errors]
                     )
 
         return ValidationResult(

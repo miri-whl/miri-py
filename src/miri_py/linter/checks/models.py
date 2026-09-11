@@ -16,12 +16,16 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...core.schema_loader import JsonSchemaDocument
 from .constants import DATA_DIR_NAME, SCHEMA_FILENAME
 
 # The id grammar belongs to the standard, not to us: read it from the
 # vendored check-v1 schema so a new family (SURFACE and CONSUMER were
 # added in 0.3-draft) can never be rejected by a stale local copy. The
 # fallback covers only the case where package data is unreadable.
+# The check definition field whose pattern fixes check-id syntax.
+CHECK_ID_FIELD: Final[str] = "id"
+
 _FALLBACK_ID_PATTERN: Final[str] = r"^MIRI-[A-Z]+-\d{3}$"
 
 
@@ -36,10 +40,17 @@ def _check_id_pattern() -> str:
         schema_text = (
             resources.files(__package__) / DATA_DIR_NAME / SCHEMA_FILENAME
         ).read_text()
-        pattern = json.loads(schema_text)["properties"]["id"].get("pattern")
-    except (OSError, ValueError, KeyError):
+        document = json.loads(schema_text)
+    except (OSError, ValueError):
         return _FALLBACK_ID_PATTERN
-    return pattern or _FALLBACK_ID_PATTERN
+    if not isinstance(document, dict):
+        return _FALLBACK_ID_PATTERN
+    # Was `json.loads(text)["properties"]["id"].get("pattern")` — three
+    # keys deep into a foreign document, with a `KeyError` in the
+    # `except` clause standing in for the two guards it needed.
+    return JsonSchemaDocument.of(document).pattern_of(CHECK_ID_FIELD) or (
+        _FALLBACK_ID_PATTERN
+    )
 
 
 CHECK_ID_PATTERN: Final[str] = _check_id_pattern()

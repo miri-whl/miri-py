@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import UTC, datetime
+from collections.abc import Callable
+from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeAlias
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
+from ...core.timestamps import utc_stamp
+from ...linter.analyzers.findings import BanditOutput
 from ...linter.integrations import (
     ToolStatus,
     check_wheel_contents,
@@ -24,6 +27,7 @@ from ...linter.integrations import (
     run_tool,
     twine_check,
 )
+from ...linter.models.layers import BanditSeverity
 from .analysis_report import (
     AnalysisReport,
     BanditReport,
@@ -35,6 +39,46 @@ from .analysis_report import (
     ToolReport,
     report_for,
 )
+
+ERROR_NO_VALID_TOOLS: Final[str] = "No valid tools specified"
+
+
+class QualityTool(StrEnum):
+    """The external tools `analyze-code` can run."""
+
+    PYLINT = "pylint"
+    MYPY = "mypy"
+    RUFF = "ruff"
+    BANDIT = "bandit"
+    RADON = "radon"
+    CHECK_WHEEL_CONTENTS = "check-wheel-contents"
+    TWINE = "twine"
+    PYROMA = "pyroma"
+    PYDISTCHECK = "pydistcheck"
+
+    @classmethod
+    def named(cls, requested: list[str] | None) -> list[QualityTool]:
+        """The tools a caller asked for, in declaration order.
+
+        Args:
+            requested: The names given on the command line, or None for
+                every tool.
+
+        Returns:
+            The tools that exist, keeping this enum's order rather than
+            the caller's. A name that is not a tool is dropped, which is
+            what the membership filter this replaces did.
+        """
+        if not requested:
+            return list(cls)
+        wanted = set(requested)
+        return [tool for tool in cls if tool.value in wanted]
+
+
+# What one tool's runner is: it takes the package and a timeout, and
+# reports. Spelled out because the dispatch table's values are these.
+ToolRunner: TypeAlias = Callable[[Path, int], ToolReport]
+
 
 # radon's complexity command, asked for JSON.
 # What the MIRI analysis is recorded under in the report.
@@ -52,6 +96,13 @@ COMPLEXITY_PENALTY_PER_POINT: Final[float] = 10.0
 NO_SCORE: Final[float] = 0.0
 PERFECT_SCORE: Final[float] = 100.0
 
+# What one bandit finding costs this command's score. These are not the
+# analyzer's penalties (25/10/5 in `findings/security.py`): the two
+# scores mean different things and are reported separately, so they are
+# named here rather than shared by accident.
+BANDIT_HIGH_PENALTY: Final[float] = 20.0
+BANDIT_MEDIUM_PENALTY: Final[float] = 10.0
+
 
 class CodeQualityAnalyzer:
     """Comprehensive code quality analyzer using multiple tools."""
@@ -64,17 +115,20 @@ class CodeQualityAnalyzer:
         self.verbose = verbose
         self.quiet = quiet
 
-        # Tool configurations
-        self.available_tools = {
-            "pylint": self._run_pylint,
-            "mypy": self._run_mypy,
-            "ruff": self._run_ruff,
-            "bandit": self._run_bandit,
-            "radon": self._run_radon,
-            "check-wheel-contents": self._run_check_wheel_contents,
-            "twine": self._run_twine,
-            "pyroma": self._run_pyroma,
-            "pydistcheck": self._run_pydistcheck,
+        # Which runner answers for each tool. The nine names were a dict
+        # of string keys, so `--tools pylnt` was silently dropped by the
+        # `if tool in self.available_tools` filter rather than rejected,
+        # and a tool could be advertised here with no runner behind it.
+        self.available_tools: dict[QualityTool, ToolRunner] = {
+            QualityTool.PYLINT: self._run_pylint,
+            QualityTool.MYPY: self._run_mypy,
+            QualityTool.RUFF: self._run_ruff,
+            QualityTool.BANDIT: self._run_bandit,
+            QualityTool.RADON: self._run_radon,
+            QualityTool.CHECK_WHEEL_CONTENTS: self._run_check_wheel_contents,
+            QualityTool.TWINE: self._run_twine,
+            QualityTool.PYROMA: self._run_pyroma,
+            QualityTool.PYDISTCHECK: self._run_pydistcheck,
         }
 
     def analyze_package(
@@ -100,14 +154,13 @@ class CodeQualityAnalyzer:
         Raises:
             ValueError: If none of the named tools is available.
         """
-        requested = tools or list(self.available_tools)
-        available = [tool for tool in requested if tool in self.available_tools]
+        available = QualityTool.named(tools)
         if not available:
-            raise ValueError("No valid tools specified")
+            raise ValueError(ERROR_NO_VALID_TOOLS)
 
         report = AnalysisReport(
             package_path=str(package_path),
-            tools_run=available,
+            tools_run=[tool.value for tool in available],
         )
 
         with Progress(
@@ -121,8 +174,10 @@ class CodeQualityAnalyzer:
             task = progress.add_task("Running code analysis...", total=len(available))
 
             for index, tool in enumerate(available):
-                progress.update(task, description=f"Running {tool}...", completed=index)
-                report.record(tool, self._run_one(tool, package_path, timeout))
+                progress.update(
+                    task, description=f"Running {tool.value}...", completed=index
+                )
+                report.record(tool.value, self._run_one(tool, package_path, timeout))
 
             progress.update(task, completed=len(available))
 
@@ -130,11 +185,13 @@ class CodeQualityAnalyzer:
             report.record(MIRI_TOOL_NAME, self._run_miri_analysis(package_path))
 
         report.summarise()
-        report.timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+        report.timestamp = utc_stamp()
 
         return report
 
-    def _run_one(self, tool: str, package_path: Path, timeout: int) -> ToolReport:
+    def _run_one(
+        self, tool: QualityTool, package_path: Path, timeout: int
+    ) -> ToolReport:
         """Run one tool, reporting a tool that fails as a tool error.
 
         Args:
@@ -280,7 +337,6 @@ class CodeQualityAnalyzer:
 
     def _run_bandit(self, package_path: Path, timeout: int) -> ToolReport:
         """Run bandit security analysis."""
-        import json
 
         try:
             cmd = ["bandit", "-r", str(package_path), "-f", "json"]
@@ -289,33 +345,33 @@ class CodeQualityAnalyzer:
                 cmd, capture_output=True, text=True, timeout=timeout
             )
 
-            # Parse bandit JSON output
-            report = {}
-            if result.stdout:
-                try:
-                    report = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    report = {}
+            # This counted `r.get("issue_severity") == "HIGH"` off raw
+            # dicts while the security analyzer counted the same stdout
+            # through `BanditSeverity`, whose members are lowercase. Two
+            # readers of one document, each with its own vocabulary, and
+            # only one of them would survive bandit changing its casing.
+            # `raw_results` keeps bandit's entries verbatim for the
+            # payload, which republishes them untouched.
+            output = _bandit_output(result.stdout)
+            high_severity = output.count(BanditSeverity.HIGH)
+            medium_severity = output.count(BanditSeverity.MEDIUM)
 
-            # Extract metrics
-            results = report.get("results", [])
-            high_severity = len(
-                [r for r in results if r.get("issue_severity") == "HIGH"]
+            score = max(
+                0,
+                PERFECT_SCORE
+                - (
+                    high_severity * BANDIT_HIGH_PENALTY
+                    + medium_severity * BANDIT_MEDIUM_PENALTY
+                ),
             )
-            medium_severity = len(
-                [r for r in results if r.get("issue_severity") == "MEDIUM"]
-            )
-
-            # Scoring based on severity
-            score = max(0, 100 - (high_severity * 20 + medium_severity * 10))
 
             return BanditReport(
                 status=ToolStatus.COMPLETED,
                 score=score,
-                total_issues=len(results),
+                total_issues=len(output.results),
                 high_severity=high_severity,
                 medium_severity=medium_severity,
-                results=results,
+                results=output.raw_results,
                 exit_code=result.returncode,
             )
 
@@ -441,6 +497,26 @@ class CodeQualityAnalyzer:
             )
         except Exception as e:
             return ToolReport(status=ToolStatus.ERROR, error=str(e))
+
+
+def _bandit_output(stdout: str) -> BanditOutput:
+    """bandit's JSON report, or an empty one.
+
+    Args:
+        stdout: What bandit printed.
+
+    Returns:
+        The parsed report. Unparseable output is an empty report, which
+        is what the caller did with a bare `except json.JSONDecodeError`
+        — the difference is that the severities are now the closed
+        vocabulary the security analyzer already counts by.
+    """
+    if not stdout:
+        return BanditOutput()
+    try:
+        return BanditOutput.model_validate_json(stdout)
+    except (ValueError, ValidationError):
+        return BanditOutput()
 
 
 def _parse_json_object(text: str) -> dict[str, JsonValue]:

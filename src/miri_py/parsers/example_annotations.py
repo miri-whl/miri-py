@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..constants.metadata import (
     COMPLEXITY_ADVANCED,
@@ -268,7 +268,78 @@ def steps_in(content: str, docstring: str | None) -> list[str]:
     return bulleted_steps(docstring)
 
 
-def metadata_in(docstring: str | None) -> dict[str, JsonValue]:
+# What an example's docstring may declare, and what stands when it does
+# not. These defaults were written at the read site instead — five
+# `.get(key, default)` calls in `example_patterns`, one per field, with
+# the key spelled again each time. A default belongs to the field.
+DEFAULT_COMPLEXITY: Final[str] = "beginner"
+DEFAULT_CATEGORY: Final[str] = "general"
+DEFAULT_ESTIMATED_TIME: Final[str] = "unknown"
+
+
+class ExampleAnnotations(BaseModel):
+    """What one example file's docstring declares about itself.
+
+    The label vocabulary is closed — `DOCSTRING_LABELS` names six, and
+    the first line and leading prose supply two more — so the shape was
+    known and was carried as `dict[str, JsonValue]` anyway. The reader
+    then pulled each field back out by string key with its own default,
+    which is the same eight names written twice.
+
+    Attributes:
+        name: The docstring's first line. Empty when there is no
+            docstring, and the caller supplies a name from the filename.
+        description: The prose before the first label.
+        complexity: How involved the example is.
+        category: What kind of example it is.
+        tags: Free-form labels.
+        estimated_time: How long it takes to work through.
+        prerequisites: What a reader needs first.
+        related_patterns: Other examples worth reading with it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = ""
+    description: str = ""
+    complexity: str = DEFAULT_COMPLEXITY
+    category: str = DEFAULT_CATEGORY
+    tags: list[str] = Field(default_factory=list)
+    estimated_time: str = DEFAULT_ESTIMATED_TIME
+    prerequisites: list[str] = Field(default_factory=list)
+    related_patterns: list[str] = Field(default_factory=list)
+
+    def named(self, name: str) -> ExampleAnnotations:
+        """A copy carrying the name the docstring's first line gives.
+
+        Args:
+            name: The first line of the docstring, stripped.
+
+        Returns:
+            This model with the name set, or itself when the line is
+            empty — the field's default stands rather than being
+            overwritten with "".
+        """
+        return self if not name else self.model_copy(update={"name": name})
+
+    def described(self, description: str) -> ExampleAnnotations:
+        """A copy carrying the prose before the first label.
+
+        Args:
+            description: The joined prose lines, or "" when the
+                docstring has none.
+
+        Returns:
+            This model with the description set, or itself when there
+            was no prose — which is what the `if description_lines:`
+            guard at the call site decided.
+        """
+        if not description:
+            return self
+        return self.model_copy(update={"description": description})
+
+
+def metadata_in(docstring: str | None) -> ExampleAnnotations:
     """The metadata a file docstring declares.
 
     Args:
@@ -276,17 +347,17 @@ def metadata_in(docstring: str | None) -> dict[str, JsonValue]:
 
     Returns:
         The declared fields, plus `name` from the first line and
-        `description` from the prose before the first label.
+        `description` from the prose before the first label. A file with
+        no docstring declares nothing, so every field takes its default.
     """
-    metadata: dict[str, JsonValue] = {}
+    labelled: dict[str, JsonValue] = {}
 
     if not docstring:
-        return metadata
+        return ExampleAnnotations()
 
     # `split` always yields at least one element, so the `if lines:`
     # guard the extractor had here could not be false.
     lines = docstring.split("\n")
-    metadata["name"] = lines[0].strip()
 
     description_lines: list[str] = []
     metadata_started = False
@@ -306,9 +377,16 @@ def metadata_in(docstring: str | None) -> dict[str, JsonValue]:
         value = label.value_in(line)
         if value is None:
             continue
-        metadata[label.field] = value
+        labelled[label.field] = value
 
-    if description_lines:
-        metadata["description"] = " ".join(description_lines)
-
-    return metadata
+    # The labels are the model's own field names, so the parsed mapping
+    # validates directly; a label whose value did not parse is absent
+    # and the field's default stands. The name and the description are
+    # not labels — they come from the docstring's shape — so they are
+    # set through the model rather than poked into the mapping under
+    # two more string keys.
+    return (
+        ExampleAnnotations.model_validate(labelled)
+        .named(lines[0].strip())
+        .described(" ".join(description_lines))
+    )

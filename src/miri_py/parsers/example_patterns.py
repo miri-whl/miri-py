@@ -22,6 +22,7 @@ from ..constants.metadata import (
     COMPLEXITY_INTERMEDIATE,
 )
 from ..core.types import ExampleMetadata, ExamplePattern
+from .example_annotations import ExampleAnnotations
 
 PatternRecord: TypeAlias = dict[str, Any]
 
@@ -81,14 +82,16 @@ class PatternExtraction(ABC):
     """
 
     @abstractmethod
-    def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
+    def _extract_metadata_from_docstring(
+        self, docstring: str | None
+    ) -> ExampleAnnotations:
         """The metadata a file docstring declares.
 
         Args:
             docstring: The module docstring.
 
         Returns:
-            Its declared fields.
+            Its declared fields, with defaults for what it omits.
         """
 
     @abstractmethod
@@ -142,22 +145,28 @@ class PatternExtraction(ABC):
             # Extract code sections
             self._extract_code_sections(content)
 
+            # Eight `.get(key, default)` reads stood here, against a
+            # mapping whose keys are the annotation model's own field
+            # names. `key_points` was among them and is not one of them:
+            # no docstring label produces it, so that read returned its
+            # default every time and the published `key_points` has
+            # always been empty.
             pattern: PatternRecord = {
                 "id": pattern_id,
-                "name": metadata.get("name", file_path.stem.replace("_", " ").title()),
-                "description": metadata.get("description", ""),
-                "complexity": metadata.get("complexity", "beginner"),
-                "category": metadata.get("category", "general"),
-                "tags": metadata.get("tags", []),
+                "name": metadata.name or file_path.stem.replace("_", " ").title(),
+                "description": metadata.description,
+                "complexity": metadata.complexity,
+                "category": metadata.category,
+                "tags": metadata.tags,
                 "code": content,
                 "explanation": {
                     "steps": self._extract_steps(content, docstring),
-                    "key_points": metadata.get("key_points", []),
+                    "key_points": [],
                 },
                 "variations": [],
-                "related_patterns": metadata.get("related_patterns", []),
-                "prerequisites": metadata.get("prerequisites", []),
-                "estimated_time": metadata.get("estimated_time", "unknown"),
+                "related_patterns": metadata.related_patterns,
+                "prerequisites": metadata.prerequisites,
+                "estimated_time": metadata.estimated_time,
             }
 
             if include_complexity:

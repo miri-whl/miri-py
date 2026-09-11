@@ -25,6 +25,8 @@ scored zero rather than that nothing was looked at.
 
 from __future__ import annotations
 
+from typing import Self
+
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 # One `BanditIssue`, not two. See the note on the model itself.
@@ -53,6 +55,37 @@ class MetricsDocument(BaseModel):
             The metrics, carrying only the keys this variant sets.
         """
         return self.model_dump(mode="json", exclude_unset=True)
+
+    def with_note(self, note: str) -> Self:
+        """A copy carrying the reason it measured nothing.
+
+        Three callers dumped the document first and then poked
+        `details["note"]` and `details["error"]` back into the result —
+        against a model that declares both fields. `exclude_unset` is
+        what keeps an unset key absent, and it cannot be replaced with
+        `exclude_none`: `FormatterDetails` publishes `compliance: null`
+        on purpose, to say "present but unmeasurable" rather than let a
+        zero read as a measurement.
+
+        Args:
+            note: Why nothing was measured, or "" when something was.
+
+        Returns:
+            This document with the note set, or itself unchanged when
+            there is no note — so the key stays absent.
+        """
+        return self if not note else self.model_copy(update={"note": note})
+
+    def with_error(self, error: str) -> Self:
+        """A copy carrying what went wrong.
+
+        Args:
+            error: What went wrong, or "" when nothing did.
+
+        Returns:
+            This document with the error set, or itself unchanged.
+        """
+        return self if not error else self.model_copy(update={"error": error})
 
 
 class DocstringMetrics(MetricsDocument):

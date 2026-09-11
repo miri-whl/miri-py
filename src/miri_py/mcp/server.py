@@ -15,18 +15,17 @@ import json
 import sys
 import uuid
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from .envelope import SURFACE_VERSION, Envelope, Operation, Outcome
+from ..core.timestamps import utc_stamp
+from .envelope import Envelope, Operation, Outcome
+from .handshake import (
+    InitializeResult,
+)
 from .provider import MetadataProvider
-
-PROTOCOL_VERSION: Final[str] = "2024-11-05"
-SERVER_NAME: Final[str] = "miri-context"
-SERVER_VERSION: Final[str] = "1.0"
 
 JSONRPC_VERSION: Final[str] = "2.0"
 JSONRPC_PARSE_ERROR: Final[int] = -32700
@@ -515,7 +514,7 @@ class MiriContextServer:
         envelope = self._dispatch(tool, arguments)
         self.log.record(
             LogEntry(
-                timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
+                timestamp=utc_stamp(),
                 operation=tool.operation,
                 arguments=params.arguments,
                 outcome=envelope.outcome(),
@@ -531,14 +530,7 @@ class MiriContextServer:
         Returns:
             The JSON-ready result object.
         """
-        return {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {
-                "tools": {},
-                "miri": {"surface_version": SURFACE_VERSION},
-            },
-            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-        }
+        return InitializeResult().as_document()
 
     def handle(self, message: dict[str, JsonValue]) -> dict[str, JsonValue] | None:
         """Handle one JSON-RPC message (the transport boundary).

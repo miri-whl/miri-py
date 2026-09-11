@@ -12,7 +12,6 @@ from __future__ import annotations
 import ast
 import contextlib
 from collections.abc import Iterable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, TypeAlias
 
@@ -20,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.models import PackageInfo
+from ..core.timestamps import utc_stamp
 
 SDK_MANIFEST_SCHEMA_URL: Final[str] = (
     "https://miri-whl.github.io/schemas/sdk-manifest-v1.json"
@@ -310,15 +310,19 @@ class ManifestBuilder:
         Returns:
             The manifest as a JSON-ready dict (boundary output).
         """
+        # Dumped the whole model to read one declared field back out of
+        # it by name — so the only thing standing between a renamed
+        # `version` and every manifest shipping DEFAULT_SDK_VERSION was
+        # that nobody had renamed it.
         if isinstance(package_info, PackageInfo):
-            pkg_dict = package_info.model_dump()
+            sdk_version = package_info.version
         else:
-            pkg_dict = package_info
+            sdk_version = str(package_info.get("version", DEFAULT_SDK_VERSION))
 
         entries = parse_api_index(api_index)
         manifest = SdkManifest(
-            sdk_version=str(pkg_dict.get("version", DEFAULT_SDK_VERSION)),
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            sdk_version=sdk_version,
+            generated_at=utc_stamp(),
             quick_reference=self._build_quick_reference(entries),
             api_index=entries,
             error_handling=self._build_error_handling(evidence),

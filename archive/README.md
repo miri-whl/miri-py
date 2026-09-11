@@ -1,0 +1,54 @@
+# archive/
+
+Code that no longer runs, kept for reference rather than deleted.
+
+Nothing here is imported by `src/miri_py/`, collected by pytest, checked
+by ruff or mypy, or counted by any metric script. It is excluded in
+`pyproject.toml` and in the CI workflow. Treat it as a git-tracked
+record, not as source.
+
+## legacy-rule-engine
+
+The declarative rule engine that predated `linter/checks/`, removed on
+2026-09-10.
+
+It defined 16 rules — `FILE-001`..`008`, `WHL-001`..`004`,
+`MIRI-001`..`004` — none of which are MIRI Standard checks. The standard
+is the 40 committee-owned `MIRI-PY-001`..`040` definitions vendored under
+`linter/checks/data/`, and it covers none of these codes.
+
+Why it went:
+
+- **13 of the 16 never executed.** `ProfileLoader.load_built_in_profiles`
+  indexed each profile under its display name ("Wheel Standard
+  Compliance") while its one caller looked it up by slug
+  ("wheel-standard-compliance"), so every lookup raised `ValueError`,
+  was swallowed, and fell back to three hardcoded file rules. All five
+  profiles were unreachable, and with them every `WHL-*` and `MIRI-*`
+  rule.
+- **The three that did execute were wrong.** On this project's own
+  wheel — which `miri score` rates 79/100 SILVER, CONFORMING — they
+  reported "missing README" and "missing LICENSE" as errors. The licence
+  is at `dist-info/licenses/LICENSE` (PEP 639) with `License-File:
+  LICENSE` in METADATA; the README is the 15,515-character METADATA
+  `Description` with `Description-Content-Type: text/markdown`. The
+  rules declare `applies_to: ["wheel", "source", "installed"]` — they
+  were written for a source tree and pointed at a wheel.
+- **Every finding was recorded twice**, because `validators/standard_whl.py`
+  and `linting/rule_execution.py` both executed the same rules into the
+  same result.
+- **Ten of the sixteen duplicated a standard check, and worse.**
+  `WHL-001` "Valid Wheel ZIP Structure" against `MIRI-PY-001`, which
+  verifies RECORD against the archive both ways, recomputes every
+  sha256, and rejects md5/sha1. `MIRI-001` "MIRI Manifest Present"
+  against `MIRI-PY-007`, which schema-validates the manifest and
+  resolves its `api_index` against the installed surface.
+
+The six checks with no standard equivalent — README, LICENSE, CHANGELOG,
+MANIFEST.in, a tests directory, wheel size — are general packaging
+hygiene. MIRI is an agent-readiness standard and does not cover them.
+Wanting them back is a proposal to the committee, not a revival of this.
+
+`miri validate-rules` validated these definitions against their schema.
+It is deprecated rather than removed, per MIRI-CLI-031/032: see
+`cli/deprecations.py`.

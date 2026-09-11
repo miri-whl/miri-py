@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from ...constants.files import ProjectDirectory
 from ...constants.metadata import (
@@ -22,6 +22,7 @@ from ...constants.metadata import (
     FIELD_PATTERNS,
     MIRI_MANIFEST_FILE,
     MIRI_PATTERNS_FILE,
+    MetadataDocument,
 )
 from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
@@ -40,8 +41,111 @@ logger = logging.getLogger(__name__)
 # A ratio becomes a percentage.
 PERCENTAGE_MULTIPLIER: Final[float] = 100.0
 
+# The bounds a component score is clamped to.
+PERFECT_SCORE: Final[float] = 100.0
+NO_SCORE: Final[float] = 0.0
+
+# The five component shares must be a whole, within float slack.
+WHOLE_SHARE: Final[float] = 1.0
+SHARE_TOLERANCE: Final[float] = 1e-9
+
 # Consistency needs two files to compare.
 MIN_FILES_FOR_CONSISTENCY: Final[int] = 2
+
+
+class ComplianceWeights(BaseModel):
+    """What each component contributes to the MIRI compliance score.
+
+    A dict literal whose five keys were spelled once to define it and
+    once more per component to read it back, with nothing checking the
+    shares summed to one — a typo in either spelling silently scored
+    that component at zero.
+
+    Attributes:
+        metadata_completeness: Share for having the MIRI files at all.
+        schema_validation: Share for those files validating.
+        api_coverage: Share for API documentation coverage.
+        example_quality: Share for example quality.
+        consistency: Share for cross-file consistency.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    metadata_completeness: float = Field(default=0.0, ge=0.0, le=1.0)
+    schema_validation: float = Field(default=0.0, ge=0.0, le=1.0)
+    api_coverage: float = Field(default=0.0, ge=0.0, le=1.0)
+    example_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    consistency: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _shares_total_one(self) -> "ComplianceWeights":
+        """The five shares must be a whole.
+
+        Returns:
+            The validated weights.
+
+        Raises:
+            ValueError: When the shares do not sum to 1.
+        """
+        total = (
+            self.metadata_completeness
+            + self.schema_validation
+            + self.api_coverage
+            + self.example_quality
+            + self.consistency
+        )
+        if abs(total - WHOLE_SHARE) > SHARE_TOLERANCE:
+            raise ValueError(f"compliance weights sum to {total}, not {WHOLE_SHARE}")
+        return self
+
+
+class ComplianceComponents(BaseModel):
+    """What each component scored, out of 100.
+
+    Attributes:
+        metadata_completeness: How complete the MIRI files are.
+        schema_validation: Whether they validate, as 0 or 100.
+        api_coverage: What share of the API is documented.
+        example_quality: What the examples earned.
+        consistency: Whether the files agree, as 0 or 100.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    metadata_completeness: float = Field(default=0.0)
+    schema_validation: float = Field(default=0.0)
+    api_coverage: float = Field(default=0.0)
+    example_quality: float = Field(default=0.0)
+    consistency: float = Field(default=0.0)
+
+    def weighted(self, weights: "ComplianceWeights") -> float:
+        """These components blended by their shares.
+
+        Args:
+            weights: What each component contributes.
+
+        Returns:
+            The overall score, clamped to 0-100.
+        """
+        total = (
+            self.metadata_completeness * weights.metadata_completeness
+            + self.schema_validation * weights.schema_validation
+            + self.api_coverage * weights.api_coverage
+            + self.example_quality * weights.example_quality
+            + self.consistency * weights.consistency
+        )
+        return min(PERFECT_SCORE, max(NO_SCORE, total))
+
+
+# 30% for having the MIRI files, 25% for their validating, 25% for API
+# coverage, 15% for example quality, 5% for cross-file consistency.
+COMPLIANCE_WEIGHTS: Final[ComplianceWeights] = ComplianceWeights(
+    metadata_completeness=0.30,
+    schema_validation=0.25,
+    api_coverage=0.25,
+    example_quality=0.15,
+    consistency=0.05,
+)
 
 
 class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
@@ -67,12 +171,11 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         self.schema_loader = SchemaLoader()
         self.ast_parser = MiriASTParser()
 
-        # MIRI Standard files
+        # MIRI Standard files. The same four filenames were listed here
+        # and in `core/validator.py`, once with descriptions and once
+        # with schemas, and nothing held the two lists to each other.
         self.miri_files = {
-            "sdk-manifest.json": "SDK manifest with API surface documentation",
-            "usage-patterns.json": "Usage patterns and code examples",
-            "migration-guide.json": "Version migration guide",
-            "api-graph.json": "API dependency graph",
+            document.filename: document.purpose for document in MetadataDocument
         }
 
         self.logger.info("MIRI compliance validator initialized")
@@ -427,32 +530,17 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         Returns:
             Overall score (0-100)
         """
-        # Weighted scoring
-        weights = {
-            "metadata_completeness": 0.30,  # 30% - Having MIRI files
-            "schema_validation": 0.25,  # 25% - Valid schemas
-            "api_coverage": 0.25,  # 25% - API documentation coverage
-            "example_quality": 0.15,  # 15% - Example quality
-            "consistency": 0.05,  # 5% - Cross-file consistency
-        }
-
-        # Component scores
-        metadata_score = result.metadata_info.completeness_score * 100
-        schema_score = 100.0 if result.schema_validation_passed else 0.0
-        api_score = result.api_coverage.coverage_percentage
-        example_score = result.example_quality_score
-        consistency_score = 100.0 if result.cross_file_consistency else 0.0
-
-        # Calculate weighted score
-        total_score = (
-            metadata_score * weights["metadata_completeness"]
-            + schema_score * weights["schema_validation"]
-            + api_score * weights["api_coverage"]
-            + example_score * weights["example_quality"]
-            + consistency_score * weights["consistency"]
+        components = ComplianceComponents(
+            metadata_completeness=result.metadata_info.completeness_score
+            * PERCENTAGE_MULTIPLIER,
+            schema_validation=(
+                PERFECT_SCORE if result.schema_validation_passed else NO_SCORE
+            ),
+            api_coverage=result.api_coverage.coverage_percentage,
+            example_quality=result.example_quality_score,
+            consistency=(PERFECT_SCORE if result.cross_file_consistency else NO_SCORE),
         )
-
-        return min(100.0, max(0.0, total_score))
+        return components.weighted(COMPLIANCE_WEIGHTS)
 
 
 def _examples_of(pattern: dict[str, JsonValue]) -> list[JsonValue]:

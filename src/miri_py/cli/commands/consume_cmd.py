@@ -250,7 +250,11 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
         table.add_row(
             escape(finding.name),
             marker,
-            escape(finding.location) or f"[dim]{escape(finding.evidence)}[/dim]",
+            (
+                escape(finding.location)
+                if finding.has_location()
+                else f"[dim]{escape(finding.evidence)}[/dim]"
+            ),
         )
     console.print(table)
 
@@ -283,15 +287,11 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
             )
 
     if brief.surface_is_partial():
-        reason = (
-            f"cut at the cap of {brief.symbol_cap}"
-            if brief.symbols_truncated
-            else "narrowed by your query"
-        )
         console.print(
-            f"  [dim]This view was {reason}. It is a partial listing: what is "
-            "missing from it was not shown to you, and nothing about the "
-            "package's size or contents follows from what appears here.[/dim]"
+            f"  [dim]This view was {brief.truncation_reason()}. It is a "
+            "partial listing: what is missing from it was not shown to you, "
+            "and nothing about the package's size or contents follows from "
+            "what appears here.[/dim]"
         )
 
 

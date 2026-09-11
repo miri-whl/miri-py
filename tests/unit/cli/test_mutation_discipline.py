@@ -221,7 +221,6 @@ class TestDeterministicOrdering:
         """Two invocations agree element for element."""
         for argv in (
             ["--describe"],
-            ["validate-rules", "--json"],
             ["changelog", "--json"],
         ):
             first = json.loads(runner.invoke(miri, argv).stdout)
@@ -239,13 +238,13 @@ class TestDeterministicOrdering:
 
         environment = dict(os.environ)
         first = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", "validate-rules", "--json"],
+            [sys.executable, "-m", "miri_py.cli.main", "changelog", "--json"],
             capture_output=True,
             text=True,
             env={**environment, "LC_ALL": "C"},
         ).stdout
         second = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", "validate-rules", "--json"],
+            [sys.executable, "-m", "miri_py.cli.main", "changelog", "--json"],
             capture_output=True,
             text=True,
             env={**environment, "LC_ALL": "en_US.UTF-8"},

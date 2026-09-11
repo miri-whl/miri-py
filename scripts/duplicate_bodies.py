@@ -126,7 +126,8 @@ def collect(
     found: dict[str, list[tuple[str, str, int, str]]] = collections.defaultdict(list)
     for root in paths:
         for source in sorted(root.rglob("*.py")):
-            if "__pycache__" in source.parts:
+            # `archive/` is not source. See archive/README.md.
+            if {"__pycache__", "archive"} & set(source.parts):
                 continue
             try:
                 tree = ast.parse(source.read_text(encoding="utf-8"))

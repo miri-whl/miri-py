@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 DECORATOR_NAME: Final[str] = "deprecated"
 DECORATOR_MODULES: Final[frozenset] = frozenset({"warnings", "typing_extensions"})
@@ -32,6 +32,79 @@ _REPLACEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
 _REMOVAL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"remov(?:ed|al)\s+in\s+v?([\w.]+)", re.IGNORECASE
 )
+
+
+# migration-guide-v1 caps a deprecation entry id at this length.
+ENTRY_ID_MAX_LENGTH: Final[int] = 64
+
+# What an id may contain; everything else in a dotted name is folded to
+# an underscore.
+_ID_UNSAFE: Final[re.Pattern[str]] = re.compile(r"[^a-z0-9_]")
+
+
+class MigrationDeprecation(BaseModel):
+    """One `deprecations` entry of a migration-guide-v1 document.
+
+    Built as a four-key dict literal with a fifth key assigned
+    afterwards when a removal version was known — so which keys the
+    entry carries was a branch rather than a shape, and the schema this
+    has to match was three files away.
+
+    Attributes:
+        id: A unique, length-capped identifier for the entry.
+        deprecated: The dotted path of the deprecated interface.
+        replacement: What to use instead, or "" when the message names
+            none — exactly the gap MIRI-PY-028 flags.
+        migration: The deprecation message, verbatim.
+        removal_version: When it goes away, when the message says.
+            Absent rather than null when it does not.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(default="")
+    deprecated: str = Field(default="")
+    replacement: str = Field(default="")
+    migration: str = Field(default="")
+    removal_version: str | None = Field(default=None)
+
+    @classmethod
+    def of(cls, marker: DeprecationMarker, index: int) -> MigrationDeprecation:
+        """The entry one scanned marker becomes.
+
+        Args:
+            marker: The deprecation found in the source.
+            index: Position, used to keep the entry id unique.
+
+        Returns:
+            The entry.
+        """
+        identifier = _ID_UNSAFE.sub("_", marker.qualified_name.lower())
+        entry_id = f"deprecation_{index}_{identifier}"[:ENTRY_ID_MAX_LENGTH]
+        if not marker.removal_version:
+            return cls(
+                id=entry_id,
+                deprecated=marker.qualified_name,
+                replacement=marker.replacement or "",
+                migration=marker.message,
+            )
+        return cls(
+            id=entry_id,
+            deprecated=marker.qualified_name,
+            replacement=marker.replacement or "",
+            migration=marker.message,
+            removal_version=marker.removal_version,
+        )
+
+    def as_document(self) -> dict[str, JsonValue]:
+        """This entry as the migration guide carries it.
+
+        Returns:
+            The entry, omitting `removal_version` when the message
+            named none.
+        """
+        document: dict[str, JsonValue] = self.model_dump(exclude_unset=True)
+        return document
 
 
 class DeprecationMarker(BaseModel):
@@ -67,16 +140,7 @@ class DeprecationMarker(BaseModel):
             ``replacement`` is an empty string when the message names none —
             exactly the gap conformance check MIRI-PY-028 flags.
         """
-        identifier = re.sub(r"[^a-z0-9_]", "_", self.qualified_name.lower())
-        entry = {
-            "id": f"deprecation_{index}_{identifier}"[:64],
-            "deprecated": self.qualified_name,
-            "replacement": self.replacement or "",
-            "migration": self.message,
-        }
-        if self.removal_version:
-            entry["removal_version"] = self.removal_version
-        return entry
+        return MigrationDeprecation.of(self, index).as_document()
 
 
 def _is_deprecated_decorator(node: ast.expr) -> ast.expr | None:

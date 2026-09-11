@@ -10,12 +10,12 @@ scored: no invented workflows, centrality, or frequency values.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.timestamps import utc_stamp
 from ..parsers.analysis import ClassAnalysis, FunctionAnalysis
 
 API_GRAPH_VERSION: Final[str] = "1.0"
@@ -83,6 +83,18 @@ class ApiGraph(BaseModel):
     nodes: dict[str, GraphNode] = Field(default_factory=dict)
     edges: list[GraphEdge] = Field(default_factory=list)
 
+    def as_document(self) -> dict[str, Any]:
+        """This graph as api-graph.json carries it.
+
+        Returns:
+            The document, with `from` spelled the way the schema spells
+            it and optional keys omitted rather than nulled.
+        """
+        document: dict[str, Any] = self.model_dump(
+            by_alias=True, exclude_none=True, mode="json"
+        )
+        return document
+
 
 class ApiGraphBuilder:
     """Build the API graph from AST analysis results."""
@@ -92,14 +104,33 @@ class ApiGraphBuilder:
         classes: Mapping[str, ClassAnalysis],
         functions: Mapping[str, FunctionAnalysis],
     ) -> dict[str, Any]:
-        """Build the complete API graph document.
+        """The API graph as a JSON-ready document.
 
         Args:
             classes: AST class analyses keyed by class name.
             functions: AST function analyses keyed by function name.
 
         Returns:
-            The graph as a JSON-ready dict (boundary output).
+            The graph as a JSON-ready dict (boundary output). Prefer
+            `build` unless a document is what the caller actually wants:
+            this flattened the model on the way out and its one caller
+            re-read `["nodes"]` and `["edges"]` off the result.
+        """
+        return self.build(classes, functions).as_document()
+
+    def build(
+        self,
+        classes: Mapping[str, ClassAnalysis],
+        functions: Mapping[str, FunctionAnalysis],
+    ) -> ApiGraph:
+        """Build the complete API graph.
+
+        Args:
+            classes: AST class analyses keyed by class name.
+            functions: AST function analyses keyed by function name.
+
+        Returns:
+            The graph.
         """
         typed_classes = dict(classes)
         typed_functions = dict(functions)
@@ -114,12 +145,11 @@ class ApiGraphBuilder:
             typed_classes, typed_functions
         )
 
-        graph = ApiGraph(
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        return ApiGraph(
+            generated_at=utc_stamp(),
             nodes=nodes,
             edges=edges,
         )
-        return graph.model_dump(by_alias=True, exclude_none=True, mode="json")
 
     def _extends_edges(self, classes: dict[str, ClassAnalysis]) -> list[GraphEdge]:
         """Inheritance edges between classes of this package.

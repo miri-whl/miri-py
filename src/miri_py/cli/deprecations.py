@@ -67,8 +67,10 @@ class DeprecatedSurface(BaseModel):
     deprecated_since: str = Field(default="")
     removed_in: str = Field(default="")
     replacement: str = Field(default="")
-    kind: SurfaceKind = Field(default=SurfaceKind.COMMAND)
-    carrier: str = Field(default="")
+    # `exclude=True`: internal to how `--describe` renders the block,
+    # never published by `changelog`. See `to_wire`.
+    kind: SurfaceKind = Field(default=SurfaceKind.COMMAND, exclude=True)
+    carrier: str = Field(default="", exclude=True)
 
     def is_command(self) -> bool:
         """Whether this deprecation is about a whole command.
@@ -97,19 +99,20 @@ class DeprecatedSurface(BaseModel):
     def to_wire(self) -> dict[str, str]:
         """The contract fields, and only those.
 
+        Listed the four field names again as strings, so which fields
+        are published was stated twice — once here and once on the
+        model — and a renamed field would have gone on publishing under
+        its old name. `kind` and `carrier` carry `exclude=True` instead:
+        they steer where `--describe` renders the block and are ours,
+        not the caller's, and putting them on the wire would invite a
+        consumer to branch on an internal that carries no promise.
+
         Returns:
             What `changelog` publishes: the four fields MIRI-CLI-032
-            requires. `kind` and `carrier` steer where `--describe`
-            renders the block and are ours, not the caller's — putting
-            them on the wire would invite a consumer to branch on an
-            internal that carries no promise.
+            requires.
         """
-        return {
-            "surface": self.surface,
-            "deprecated_since": self.deprecated_since,
-            "removed_in": self.removed_in,
-            "replacement": self.replacement,
-        }
+        published: dict[str, str] = self.model_dump()
+        return published
 
 
 # Every currently-deprecated surface. `lint` was superseded by `score` in
@@ -218,6 +221,17 @@ REMOVALS: Final[tuple[RemovedSurface, ...]] = (
         removed_in="0.2.0",
         replacement="analyze-code",
         note="was an advertised stub",
+    ),
+    RemovedSurface(
+        surface="validate-rules",
+        removed_in="0.4.0",
+        replacement="",
+        note="it validated the legacy rule engine's definitions against "
+        "their schema, and that engine is gone — 13 of its 16 rules never "
+        "executed and the 3 that did reported files as missing that the "
+        "wheel carries. The MIRI Standard checks replacing it are "
+        "verified at load: the vendored mirror is content-hash pinned "
+        "and its invariants are checked every time it is read",
     ),
 )
 

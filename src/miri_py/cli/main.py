@@ -236,9 +236,7 @@ def register_commands() -> None:
     # Validation commands
     miri.add_command(lint_cmd.lint)
     miri.add_command(validate_cmd.validate)
-    from . import validate_rules as validate_rules_module
 
-    miri.add_command(validate_rules_module.validate_rules)
     miri.add_command(check_cmd.check)
     miri.add_command(score_cmd.score)
 

@@ -309,6 +309,27 @@ class TestMigrationGuideNetwork:
         assert outcome.status is OutcomeStatus.FAILED
         assert any("from_version" in v.message for v in outcome.violations)
 
+    @pytest.mark.parametrize("wildcard", ["x", "*"])
+    def test_either_release_line_wildcard_is_conforming(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch, wildcard: str
+    ):
+        """`1.1.x` and `1.1.*` both name a release line.
+
+        migration-guide-v1's own pattern is
+        `^\\d+\\.\\d+(\\.\\d+|\\.[x*])?$`, so both spellings validate
+        and the builder that writes these documents strips both. The
+        check recognised only `x`, so a schema-valid `from_version:
+        "1.1.*"` was read as an exact version, matched no published
+        release, and failed this MUST on a conforming wheel.
+        """
+        stub_fetch(
+            monkeypatch, {self.SIMPLE: versions_response("1.0.0", "1.1.0", "1.1.2")}
+        )
+        guide = dict(VALID_GUIDE, from_version=f"1.1.{wildcard}")
+        wheel = build_wheel(tmp_path, {GUIDE_MEMBER: json.dumps(guide)})
+        outcome = outcome_map_net(wheel, registry)["MIRI-PY-009"]
+        assert outcome.status is OutcomeStatus.PASSED, outcome.violations
+
 
 @pytest.mark.unit
 class TestFetchSsrfHardening:

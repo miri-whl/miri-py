@@ -12,6 +12,5 @@ attributes it depends on in its class docstring.
 """
 
 from .detection import PackageDetection
-from .rule_execution import RuleExecution
 
 __all__ = ["PackageDetection", "RuleExecution"]

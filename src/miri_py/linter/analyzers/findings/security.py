@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -10,6 +12,7 @@ from pydantic import (
     computed_field,
 )
 
+from ...models.layers import BanditSeverity
 from .common import (
     NOTE_NO_PYTHON_FILES,
     PERFECT_PERCENTAGE,
@@ -72,19 +75,57 @@ NOTE_RADON_UNAVAILABLE: str = "radon not available"
 NOTE_COMPLEXITY_NEEDS_SOURCE: str = "Complexity analysis requires source code"
 
 
-class BanditReport(BaseModel):
-    """The slice of bandit's JSON report this analyzer reads.
+class BanditOutput(BaseModel):
+    """bandit's JSON report, as this project reads it.
 
     `report.get("results", [])` was the one string key standing between
     the report and a typed walk over it.
 
+    Named `BanditReport` until it collided with the CLI's report of the
+    same name — the two were unrelated models one import line apart, and
+    their sibling classes had already crashed `miri lint` for exactly
+    that reason. This one is the tool's document; the other is ours.
+
+    Two consumers parsed this stdout and counted severities two ways:
+    the security analyzer through `BanditIssue`, whose severity is the
+    closed lowercase vocabulary, and the `analyze-code` command with a
+    raw `== "HIGH"` against bandit's own casing. Both now count here.
+
     Attributes:
-        results: One record per finding.
+        results: One record per finding, parsed.
+        raw_results: The same records untouched. `analyze-code`
+            republishes bandit's entries verbatim, extra keys and all,
+            so the raw form is carried beside the parsed one rather than
+            re-read from the document with a string key.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 
     results: list[BanditIssue] = Field(default_factory=list)
+    raw_results: list[JsonValue] = Field(
+        default_factory=list, validation_alias="results"
+    )
+
+    def severity_counts(self) -> Counter[BanditSeverity]:
+        """How many findings landed at each severity.
+
+        Returns:
+            A count per severity. An unrecognised severity is counted
+            under UNDEFINED rather than dropped, which is the whole
+            reason the severity is an enum and not a string.
+        """
+        return Counter(issue.issue_severity for issue in self.results)
+
+    def count(self, severity: BanditSeverity) -> int:
+        """How many findings at one severity.
+
+        Args:
+            severity: The severity to count.
+
+        Returns:
+            The number of findings bandit reported at it.
+        """
+        return sum(1 for issue in self.results if issue.issue_severity is severity)
 
 
 class BanditFindings(BaseModel):
@@ -144,18 +185,18 @@ class BanditFindings(BaseModel):
             The details document, carrying `note` or `error` only when
             one applies.
         """
-        details: dict[str, JsonValue] = BanditDetails(
-            issues_count=self.issues_count,
-            high_severity=self.high_severity,
-            medium_severity=self.medium_severity,
-            low_severity=self.low_severity,
-            issues=[issue.model_dump(mode="json") for issue in self.issues],
-        ).as_document()
-        if self.note:
-            details["note"] = self.note
-        if self.error:
-            details["error"] = self.error
-        return details
+        return (
+            BanditDetails(
+                issues_count=self.issues_count,
+                high_severity=self.high_severity,
+                medium_severity=self.medium_severity,
+                low_severity=self.low_severity,
+                issues=[issue.model_dump(mode="json") for issue in self.issues],
+            )
+            .with_note(self.note)
+            .with_error(self.error)
+            .as_document()
+        )
 
     def as_metrics(self) -> dict[str, JsonValue]:
         """This result as the report publishes it.
@@ -260,14 +301,15 @@ class ComplexityMeasurement(BaseModel):
         Returns:
             The measurement document.
         """
-        details: dict[str, JsonValue] = ComplexityDetails(
-            average_complexity=self.average_complexity,
-            max_complexity=self.max_complexity,
-            functions_count=self.functions_count,
-        ).as_document()
-        if self.error:
-            details["error"] = self.error
-        return details
+        return (
+            ComplexityDetails(
+                average_complexity=self.average_complexity,
+                max_complexity=self.max_complexity,
+                functions_count=self.functions_count,
+            )
+            .with_error(self.error)
+            .as_document()
+        )
 
     def as_metrics(self) -> dict[str, JsonValue]:
         """This measurement as the report publishes it.

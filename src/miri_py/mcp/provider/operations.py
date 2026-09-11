@@ -25,6 +25,7 @@ import jsonschema
 from pydantic import ValidationError
 
 from ...constants.files import ProjectDirectory
+from ...core.generation.lifecycle import DocumentIdentity
 from ..envelope import (
     DEFAULT_GRAPH_DEPTH,
     MAX_GRAPH_NODES,
@@ -295,13 +296,8 @@ class MetadataProvider:
             The conflicting claim, or None when the document made no
             claim or agreed with the derived value.
         """
-        if not isinstance(payload, dict):
-            return None
-        identity = payload.get("identity")
-        if not isinstance(identity, dict):
-            return None
-        claimed = identity.get("purl")
-        if not isinstance(claimed, str) or not claimed:
+        claimed = DocumentIdentity.claimed_purl(payload)
+        if not claimed:
             return None
         if _purl_coordinates(claimed) == _purl_coordinates(derived):
             return None

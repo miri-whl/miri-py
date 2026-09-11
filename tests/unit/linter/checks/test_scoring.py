@@ -1,6 +1,7 @@
 """Unit tests for the finding model and the two-score engine."""
 
 import pytest
+from pydantic import ValidationError
 
 from miri_py.linter.checks import (
     CheckOutcome,
@@ -77,6 +78,38 @@ class TestFindingModel:
             registry.get("MIRI-PY-030"), SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
         )
         assert outcome.counts_full_weight is False
+
+    def test_a_skip_without_a_reason_is_rejected(self):
+        """A reasonless skip would forfeit its weight without saying so.
+
+        `counts_full_weight` reads the reason to decide whether a
+        skipped check keeps its weight; with no reason it reaches
+        neither branch, returns False, and the check is scored as
+        forfeited with nothing in the report explaining why. The
+        checklist requires a skipped outcome to name its reason, so
+        construction is where that is enforced.
+        """
+        with pytest.raises(ValidationError, match="must name its skip_reason"):
+            CheckOutcome(check_id="MIRI-PY-005", status=OutcomeStatus.SKIPPED)
+
+    def test_a_skip_describes_itself_in_one_vocabulary(self, registry: CheckRegistry):
+        """The console and the PDF print the same words for one skip.
+
+        They computed the same three branches separately and disagreed:
+        the console printed the reason's enum value with the underscores
+        swapped, the PDF named the flag that would answer it.
+        """
+        outcome = CheckOutcome.skipped(
+            registry.get("MIRI-PY-015"), SkipReason.EXECUTION_DISABLED
+        )
+        assert outcome.detail() == "not assessed — re-run with --execute"
+
+    def test_a_not_applicable_skip_does_not_offer_a_flag(self, registry: CheckRegistry):
+        """Nothing the reader can pass makes an inapplicable check run."""
+        outcome = CheckOutcome.skipped(
+            registry.get("MIRI-PY-024"), SkipReason.CONDITION_NOT_APPLICABLE
+        )
+        assert outcome.detail() == "not applicable"
 
 
 @pytest.mark.unit

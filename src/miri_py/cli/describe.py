@@ -11,7 +11,13 @@ from __future__ import annotations
 from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+)
 
 from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
@@ -43,6 +49,15 @@ MUTATING_COMMANDS: Final[frozenset] = frozenset(
 )
 FIELD_DESTRUCTIVE: Final[str] = "destructive"
 FIELD_MUTATING: Final[str] = "mutating"
+
+# Where a JSON Schema keeps the flag definition this reads.
+SCHEMA_DEFINITION_FLAG: Final[str] = "flag"
+SCHEMA_KEY_PROPERTIES: Final[str] = "properties"
+
+# `__all__` is pydantic's own spelling for "every item of this sequence".
+EVERY_ITEM: Final[str] = "__all__"
+FIELD_COMMANDS: Final[str] = "commands"
+FIELD_FLAGS: Final[str] = "flags"
 
 
 class FlagLifecycle(BaseModel):
@@ -148,6 +163,64 @@ class UpdateCheckPointer(BaseModel):
     url: str = Field(default=PYPI_JSON_URL)
 
 
+class SchemaDefinitions(BaseModel):
+    """The definition block of a JSON Schema, under either spelling.
+
+    Draft-07 spells it `definitions`; newer drafts use `$defs`. Reading
+    only `$defs` left the safety-field detector dead against the real
+    Draft-07 schema, which is why both are read here rather than at the
+    one call site that happens to need it today.
+
+    Attributes:
+        definitions: The Draft-07 block.
+        defs: The block newer drafts use.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    definitions: dict[str, JsonValue] = Field(default_factory=dict)
+    defs: dict[str, JsonValue] = Field(default_factory=dict, alias="$defs")
+
+    @classmethod
+    def of(cls, schema: dict[str, JsonValue]) -> SchemaDefinitions:
+        """The definition block of one schema document.
+
+        Args:
+            schema: The parsed schema.
+
+        Returns:
+            The block, empty when the document declares neither
+            spelling or declares one of the wrong shape.
+        """
+        try:
+            return cls.model_validate(schema)
+        except ValidationError:
+            return cls()
+
+    def named(self, name: str) -> dict[str, JsonValue]:
+        """One named definition, under whichever spelling carries it.
+
+        Args:
+            name: The definition name, e.g. "flag".
+
+        Returns:
+            The definition, or an empty mapping when absent.
+        """
+        block = self.definitions or self.defs
+        entry = block.get(name)
+        return entry if isinstance(entry, dict) else {}
+
+    def flag_properties(self) -> dict[str, JsonValue]:
+        """The properties the `flag` definition declares.
+
+        Returns:
+            The property map, empty when the schema declares no flag
+            definition or no properties on it.
+        """
+        properties = self.named(SCHEMA_DEFINITION_FLAG).get(SCHEMA_KEY_PROPERTIES)
+        return properties if isinstance(properties, dict) else {}
+
+
 class DescribeDocument(BaseModel):
     """The full cli-describe-v1 document."""
 
@@ -161,6 +234,43 @@ class DescribeDocument(BaseModel):
     )
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
+
+    def as_document(self, *, with_safety: bool) -> dict[str, JsonValue]:
+        """This document as `miri describe` publishes it.
+
+        Args:
+            with_safety: Whether the vendored schema declares the
+                `destructive` and `mutating` annotations. While it does
+                not, emitting them fails our own validation gate, so
+                they are excluded at the dump.
+
+        Returns:
+            The document.
+        """
+        if with_safety:
+            dumped: dict[str, JsonValue] = self.model_dump(
+                mode="json", exclude_none=True
+            )
+            return dumped
+        withheld: dict[str, JsonValue] = self.model_dump(
+            mode="json",
+            exclude_none=True,
+            exclude={
+                FIELD_COMMANDS: {
+                    EVERY_ITEM: {
+                        FIELD_DESTRUCTIVE: True,
+                        FIELD_MUTATING: True,
+                        FIELD_FLAGS: {
+                            EVERY_ITEM: {
+                                FIELD_DESTRUCTIVE: True,
+                                FIELD_MUTATING: True,
+                            }
+                        },
+                    }
+                }
+            },
+        )
+        return withheld
 
     def authoritative_sources(self) -> list[AdvisorySource]:
         """The declared sources that speak for this artifact itself.
@@ -275,28 +385,7 @@ def _declares_safety_fields(schema: dict) -> bool:
     Returns:
         True when the flag definition declares the destructive field.
     """
-    definitions = schema.get("definitions", {}) or schema.get("$defs", {})
-    flag_properties = definitions.get("flag", {}).get("properties", {})
-    return FIELD_DESTRUCTIVE in flag_properties
-
-
-def _strip_safety_fields(document: dict) -> dict:
-    """Remove destructive/mutating from a document the schema cannot accept.
-
-    Args:
-        document: The dumped cli-describe-v1 document.
-
-    Returns:
-        The same document with safety annotations removed from every
-        command and flag entry.
-    """
-    for command in document.get("commands", []):
-        command.pop(FIELD_DESTRUCTIVE, None)
-        command.pop(FIELD_MUTATING, None)
-        for flag in command.get("flags", []):
-            flag.pop(FIELD_DESTRUCTIVE, None)
-            flag.pop(FIELD_MUTATING, None)
-    return document
+    return FIELD_DESTRUCTIVE in SchemaDefinitions.of(schema).flag_properties()
 
 
 def build_describe_document(group: click.Group) -> dict:
@@ -339,7 +428,9 @@ def build_describe_document(group: click.Group) -> dict:
         ),
         commands=commands,
     )
-    dumped = document.model_dump(mode="json", exclude_none=True)
-    if not _schema_declares_safety_fields():
-        dumped = _strip_safety_fields(dumped)
-    return dumped
+    # The safety annotations are dropped at the dump rather than popped
+    # back out of the document afterwards: the old pass walked `commands`
+    # and each command's `flags` with string keys, so it silently did
+    # nothing if either were ever renamed — and the document it was
+    # sanitising is the one that then gets schema-validated.
+    return document.as_document(with_safety=_schema_declares_safety_fields())

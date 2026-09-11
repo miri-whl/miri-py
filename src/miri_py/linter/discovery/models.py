@@ -116,12 +116,15 @@ class DiscoveryCapabilities:
     Attributes:
         pip_cache_available: Whether pip's cache directory exists.
         download_available: Whether downloading is possible.
-        cache_directories: The directories in play, by strategy name.
+        cache_directories: The directories in play, keyed by the
+            strategy that owns each. Was keyed by a bare string, so
+            `"pip"` and `DiscoveryStrategy.PIP_CACHE` named the same
+            thing two ways and neither knew about the other.
     """
 
     pip_cache_available: bool = False
     download_available: bool = True
-    cache_directories: dict[str, str] = field(default_factory=dict)
+    cache_directories: dict[DiscoveryStrategy, str] = field(default_factory=dict)
 
 
 @dataclass

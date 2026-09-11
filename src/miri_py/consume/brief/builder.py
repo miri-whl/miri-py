@@ -50,12 +50,12 @@ from ..vocabulary import (
 )
 from .draft import _Draft
 from .readers import (
-    _payload,
     _read_antipatterns,
     _read_lifecycle,
     _read_test_doubles,
     _read_test_patterns,
     _scan_directives,
+    declared_patterns,
 )
 from .steps import (
     DOCUMENT_FALLBACKS,
@@ -321,7 +321,7 @@ class BriefBuilder:
             return self._skip(spec, SkipReason.ABSENT)
         if isinstance(envelope, ErrorEnvelope):
             return self._skip(spec, SkipReason.ERROR)
-        patterns = _payload(envelope).get("patterns") or []
+        patterns = declared_patterns(envelope)
         draft.antipatterns = _read_antipatterns(patterns)
         draft.directives = _scan_directives(patterns)
         return self._performed(

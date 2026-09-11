@@ -13,10 +13,10 @@ input to any score.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any, Final
 
 from ..._version import package_version
+from ...core.timestamps import utc_stamp
 from .constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
@@ -224,7 +224,7 @@ def build_lint_report(
             docs_base_url=CHECK_DOCS_BASE_URL,
         ),
         linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
-        generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        generated_at=utc_stamp(),
         scores=ReportScores(
             conformance=conformance.score,
             health=result.health.score,

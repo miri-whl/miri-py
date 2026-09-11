@@ -17,6 +17,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final, TypeAlias
 
+from pydantic import BaseModel, ConfigDict
+
 from ..constants.metadata import (
     COMPLEXITY_ADVANCED,
     COMPLEXITY_BEGINNER,
@@ -27,6 +29,7 @@ from ..core.types import CodeSection, ExampleMetadata
 from .docstring_models import DEFAULT_CODE_LANGUAGE
 from .docstring_parser import DocstringParser
 from .example_annotations import (
+    ExampleAnnotations,
     assess_complexity,
     metadata_in,
     steps_in,
@@ -47,6 +50,25 @@ from .example_scanning import (
 # `related_patterns`, which that TypedDict has no room for — and the
 # annotations here disagreed about which of the two it was.
 PatternRecord: TypeAlias = dict[str, Any]
+
+
+class MarkdownContext(BaseModel):
+    """What the prose around a fenced code block says about it.
+
+    Two fields, carried as a `dict[str, str]` whose keys were spelled
+    once where they were written and again where they were read, each
+    read supplying its own fallback.
+
+    Attributes:
+        title: The nearest heading above the block.
+        description: The nearest prose line above it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = ""
+    description: str = ""
+
 
 # How long one example of each complexity takes to read.
 MINUTES_PER_EXAMPLE: Final[dict[str, int]] = {
@@ -308,9 +330,9 @@ class ExampleExtractor(PatternExtraction):
                 context = self._extract_context_from_markdown(content, code_block)
 
                 example = ExampleMetadata(
-                    title=context.get("title", f"Example {i + 1} from {doc_path.name}"),
-                    description=context.get(
-                        "description", f"Code example from {doc_path.name}"
+                    title=context.title or f"Example {i + 1} from {doc_path.name}",
+                    description=(
+                        context.description or f"Code example from {doc_path.name}"
                     ),
                     code_sections=[
                         CodeSection(
@@ -342,16 +364,18 @@ class ExampleExtractor(PatternExtraction):
 
         return examples
 
-    def _extract_metadata_from_docstring(self, docstring: str | None) -> dict[str, Any]:
+    def _extract_metadata_from_docstring(
+        self, docstring: str | None
+    ) -> ExampleAnnotations:
         """The metadata a file docstring declares.
 
         Args:
             docstring: The module docstring, or None when there is none.
 
         Returns:
-            The declared fields, keyed as the pattern records expect.
+            The declared fields, with defaults for what it omits.
         """
-        return dict(metadata_in(docstring))
+        return metadata_in(docstring)
 
     def _extract_code_sections(self, content: str) -> list[dict[str, str]]:
         """Extract distinct code sections from file."""
@@ -565,35 +589,43 @@ class ExampleExtractor(PatternExtraction):
 
     def _extract_context_from_markdown(
         self, content: str, code_block: str
-    ) -> dict[str, str]:
+    ) -> MarkdownContext:
         """Extract context information from markdown surrounding a code block.
+
+        Two keys, built into a `dict[str, str]` and read back out with a
+        default per key at the one call site.
 
         Args:
             content: The whole markdown document.
             code_block: The fenced block to find.
 
         Returns:
-            Its nearest heading as `title`, and the last prose line
-            above it as `description`.
+            Its nearest heading as `title`, and the nearest prose line
+            above it as `description`. Either may be empty; the caller
+            names the example from the document when they are.
         """
         position = _fenced_block_position(content, code_block)
         if position is None:
-            return {}
+            return MarkdownContext()
 
-        context: dict[str, str] = {}
+        description = ""
         for raw_line in reversed(content[:position].split("\n")):
             line = raw_line.strip()
 
             if line.startswith(HEADING_MARKER):
-                context["title"] = line.lstrip(HEADING_MARKER).strip()
-                return context
+                return MarkdownContext(
+                    title=line.lstrip(HEADING_MARKER).strip(),
+                    description=description,
+                )
 
             if not line or line.startswith(FENCE):
                 continue
 
-            context.setdefault("description", line)
+            # Scanning backwards, so the first prose line found is the
+            # nearest one above the block; later ones are further away.
+            description = description or line
 
-        return context
+        return MarkdownContext(description=description)
 
     def _validate_python_syntax(self, code: str) -> bool:
         """Validate Python syntax of code string."""

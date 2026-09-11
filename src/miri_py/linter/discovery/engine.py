@@ -183,19 +183,21 @@ class WheelDiscoveryEngine:
             value mypy inferred as `dict[Never, Never]` from the empty
             literal, so both writes into it were errors nothing reported.
         """
-        cache_directories: dict[str, str] = {}
+        cache_directories: dict[DiscoveryStrategy, str] = {}
         pip_cache_available = False
 
         # Check pip cache
         pip_strategy = self.strategies[DiscoveryStrategy.PIP_CACHE]
         if hasattr(pip_strategy, "cache_dir") and pip_strategy.cache_dir:
             pip_cache_available = pip_strategy.cache_dir.exists()
-            cache_directories["pip"] = str(pip_strategy.cache_dir)
+            cache_directories[DiscoveryStrategy.PIP_CACHE] = str(pip_strategy.cache_dir)
 
         # Check download directory
         download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
         if hasattr(download_strategy, "download_dir"):
-            cache_directories["download"] = str(download_strategy.download_dir)
+            cache_directories[DiscoveryStrategy.DOWNLOAD] = str(
+                download_strategy.download_dir
+            )
 
         return DiscoveryCapabilities(
             pip_cache_available=pip_cache_available,

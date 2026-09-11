@@ -10,7 +10,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 try:
     from jsonschema import Draft7Validator
@@ -45,6 +45,15 @@ SCHEMA_PATH_SEPARATOR: Final[str] = " -> "
 SCHEMA_TITLE_UNKNOWN: Final[str] = "Unknown"
 SCHEMA_DESCRIPTION_MISSING: Final[str] = "No description"
 SCHEMA_VERSION_UNKNOWN: Final[str] = "unknown"
+
+# A schema `$id` is a URL; its version is the last path segment.
+SCHEMA_ID_SEPARATOR: Final[str] = "/"
+
+# The keyword a property uses to constrain its values.
+SCHEMA_KEY_PATTERN: Final[str] = "pattern"
+
+# Some schemas carry a plain `version` keyword beside the `$id`.
+SCHEMA_KEY_VERSION: Final[str] = "version"
 
 
 class SchemaKeyword(Enum):
@@ -159,6 +168,149 @@ class SchemaInfo(BaseModel):
     required_fields: tuple[str, ...] = ()
     properties: tuple[str, ...] = ()
     filename: str = ""
+
+
+class JsonSchemaDocument(BaseModel):
+    """A JSON Schema document, as `get_schema_info` reads it.
+
+    Five keys of a foreign document, each read with its own guard: two
+    `str()` coercions with a stand-in default, an `isinstance(list)`, an
+    `isinstance(dict)` and a truthiness test. The fields are declared as
+    JSON rather than as their apparent types because that is what they
+    are — a schema is authored by hand and may carry anything under any
+    of them, and the guards here are the same ones, in one place.
+
+    One behaviour differs, on a document no vendored schema has: a
+    schema declaring `"title": null` used to be summarised with the
+    literal string "None", because `.get("title", default)` returns the
+    null rather than the default and `str(None)` is "None". A missing
+    title and a null one now read the same way. All ten vendored
+    schemas summarise identically either way.
+
+    Attributes:
+        identifier: The schema's `$id`, whose trailing segment is read
+            as its version.
+        version_keyword: A plain `version` keyword, which the
+            rule-definition schemas carry instead of an `$id`.
+        title: Its title.
+        description: Its description.
+        required: The names it requires, when it declares a list.
+        properties: The fields it defines, when it declares an object.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    identifier: JsonValue = Field(default=None, alias="$id")
+    version_keyword: JsonValue = Field(default=None, alias=SCHEMA_KEY_VERSION)
+    title: JsonValue = Field(default=None)
+    description: JsonValue = Field(default=None)
+    required: JsonValue = Field(default=None)
+    properties: JsonValue = Field(default=None)
+
+    @classmethod
+    def of(cls, schema: dict[str, JsonValue]) -> "JsonSchemaDocument":
+        """One parsed schema document.
+
+        Args:
+            schema: The document as loaded.
+
+        Returns:
+            The slice. `extra="ignore"`: a schema declares far more than
+            the five keys read here.
+        """
+        return cls.model_validate(schema)
+
+    def declared_version(self) -> str:
+        """The value of a plain `version` keyword, when one is declared.
+
+        Distinct from `version()`, which reads the trailing segment of
+        the `$id`. The rule-definition schemas carry an explicit
+        `version` instead; both spellings existed and neither module
+        knew about the other's.
+
+        Returns:
+            The declared version as text, or "" when absent.
+        """
+        if isinstance(self.version_keyword, str | int | float):
+            return str(self.version_keyword)
+        return ""
+
+    def version(self) -> str:
+        """The version the `$id` names.
+
+        Returns:
+            The trailing path segment of the `$id`, or a stand-in when
+            the document declares none.
+        """
+        if not self.identifier:
+            return SCHEMA_VERSION_UNKNOWN
+        return str(self.identifier).split(SCHEMA_ID_SEPARATOR)[-1]
+
+    def required_names(self) -> tuple[str, ...]:
+        """The field names this schema requires.
+
+        Returns:
+            The names, empty when `required` is absent or not a list.
+        """
+        if not isinstance(self.required, list):
+            return ()
+        return tuple(str(field) for field in self.required)
+
+    def property_names(self) -> tuple[str, ...]:
+        """The field names this schema defines.
+
+        Returns:
+            The names, empty when `properties` is absent or not an
+            object.
+        """
+        if not isinstance(self.properties, dict):
+            return ()
+        return tuple(str(name) for name in self.properties)
+
+    def property_named(self, name: str) -> dict[str, JsonValue]:
+        """One declared property's own schema.
+
+        Args:
+            name: The property name, e.g. "id".
+
+        Returns:
+            Its sub-schema, empty when the document declares no such
+            property or declares one of the wrong shape.
+        """
+        if not isinstance(self.properties, dict):
+            return {}
+        declared = self.properties.get(name)
+        return declared if isinstance(declared, dict) else {}
+
+    def pattern_of(self, name: str) -> str:
+        """The regex one property constrains its values to.
+
+        Args:
+            name: The property name.
+
+        Returns:
+            The declared `pattern`, or "" when it declares none.
+        """
+        pattern = self.property_named(name).get(SCHEMA_KEY_PATTERN)
+        return pattern if isinstance(pattern, str) else ""
+
+    def summary(self) -> SchemaInfo:
+        """What is known about this schema.
+
+        Returns:
+            Its `SchemaInfo`.
+        """
+        return SchemaInfo(
+            title=str(self.title) if self.title is not None else SCHEMA_TITLE_UNKNOWN,
+            description=(
+                str(self.description)
+                if self.description is not None
+                else SCHEMA_DESCRIPTION_MISSING
+            ),
+            version=self.version(),
+            required_fields=self.required_names(),
+            properties=self.property_names(),
+        )
 
 
 class SchemaLoader:
@@ -385,7 +537,7 @@ class SchemaLoader:
                 data = json.load(f)
 
             result = self.validate_data(data, schema_name)
-            result.metadata["file_path"] = str(file_path)
+            result.file_path = str(file_path)
             return result
 
         except json.JSONDecodeError as e:
@@ -421,27 +573,7 @@ class SchemaLoader:
         if not schema:
             return None
 
-        identifier = schema.get("$id")
-        required = schema.get("required")
-        properties = schema.get("properties")
-
-        return SchemaInfo(
-            title=str(schema.get("title", SCHEMA_TITLE_UNKNOWN)),
-            description=str(schema.get("description", SCHEMA_DESCRIPTION_MISSING)),
-            version=(
-                str(identifier).split("/")[-1] if identifier else SCHEMA_VERSION_UNKNOWN
-            ),
-            required_fields=(
-                tuple(str(field) for field in required)
-                if isinstance(required, list)
-                else ()
-            ),
-            properties=(
-                tuple(str(name) for name in properties)
-                if isinstance(properties, dict)
-                else ()
-            ),
-        )
+        return JsonSchemaDocument.of(schema).summary()
 
     def list_schemas(self) -> list[SchemaInfo]:
         """Every available schema, with what is known about it.

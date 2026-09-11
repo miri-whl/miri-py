@@ -29,6 +29,7 @@ from .console_display import (
     overflow,
     shortened,
 )
+from .peps import PepStandard
 from .violation_analyzer import (
     SEVERITY_ERROR,
     SEVERITY_WARNING,
@@ -250,23 +251,11 @@ class EnhancedConsoleReporter:
         pep_table.add_column("Count", justify="right", style="white", width=8)
         pep_table.add_column("Description", style="dim", width=50)
 
-        # PEP descriptions
-        pep_descriptions = {
-            "PEP 427": "Wheel Binary Package Format",
-            "PEP 440": "Version Identification and Dependency Specification",
-            "PEP 508": "Dependency Specification for Python Software Packages",
-            "PEP 517": "A build-system independent format for source trees",
-            "PEP 518": "Specifying Minimum Build System Requirements",
-            "PEP 566": "Metadata for Python Software Packages 2.1",
-            "PEP 621": "Storing project metadata in pyproject.toml",
-            "PEP 639": "Improving License Clarity with Better Package Metadata",
-        }
-
         # Sort by PEP number
         sorted_peps = sorted(breakdown.by_pep.items(), key=lambda x: x[0])
 
         for pep_num, violations in sorted_peps:
-            description = pep_descriptions.get(pep_num, "")
+            description = PepStandard.description_of(pep_num)
             pep_table.add_row(pep_num, str(len(violations)), description)
 
         self.console.print(pep_table)
@@ -572,7 +561,7 @@ def _render_tool(tool: IntegrationTool, result: ExternalToolResult) -> list[str]
     Returns:
         Its lines, without the blank separator.
     """
-    if result.available is False:
+    if not result.available:
         lines = [
             f"{tool.icon} {tool.label}: {STATUS_UNAVAILABLE} Not Available",
             f"  • {result.reason or DEFAULT_UNAVAILABLE_REASON}",
@@ -628,7 +617,5 @@ def _render_tool_summary(
     if not reported:
         return list(NO_TOOLS_AVAILABLE)
 
-    passed = sum(
-        1 for _, result in reported if result.available is not False and result.passed
-    )
+    passed = sum(1 for _, result in reported if result.succeeded())
     return [f"Summary: {passed}/{len(reported)} tools passed"]

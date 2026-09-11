@@ -153,13 +153,19 @@ def is_standard_library(module_name: str) -> bool:
 
 
 def analyze_import(node: ast.Import | ast.ImportFrom) -> AnalysisDocument:
-    """Analyze an import statement."""
-    if isinstance(node, ast.Import):
-        return {"type": "import", "names": [alias.name for alias in node.names]}
-    else:  # ast.ImportFrom
-        return {
-            "type": "from_import",
-            "module": node.module,
-            "names": [alias.name for alias in node.names],
-            "level": node.level,
-        }
+    """Analyze an import statement.
+
+    Built two dict literals with overlapping keys — `type` and `names`
+    for a plain import, plus `module` and `level` for a from-import —
+    beside `ImportRecord`, which is the same four fields, in the same
+    module, constructed from the same node. The record was already what
+    every other reader in this package parsed the dict back into.
+
+    Args:
+        node: The parsed import statement.
+
+    Returns:
+        The entry as the analysis document carries it: the keys the
+        statement's form earns, and no others.
+    """
+    return ImportRecord.of(node).model_dump(exclude_unset=True, mode="json")

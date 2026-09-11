@@ -121,17 +121,28 @@ class PackageInfo(BaseModel):
                 )
         return [keyword.lower().strip() for keyword in v]
 
-    @model_validator(mode="before")
-    @classmethod
-    def validate_package(cls, values: dict[str, Any]) -> dict[str, Any]:
-        """Validate complete package information."""
-        name = values.get("name")
-        description = values.get("description")
+    @model_validator(mode="after")
+    def validate_package(self) -> PackageInfo:
+        """A description must say more than the name already says.
 
-        if name and description and name.lower() in description.lower():
+        Ran `mode="before"` over the raw input, reading `name` and
+        `description` out of it with string keys — so the rule was
+        stated against two keys that no longer had to exist, and a
+        renamed field would have turned it off rather than failing.
+        After parsing, both are declared fields and the rule is about
+        them.
+
+        Returns:
+            The validated model.
+
+        Raises:
+            ValueError: When the description merely repeats the name.
+        """
+        if not self.description:
+            return self
+        if self.name.lower() in self.description.lower():
             raise ValueError("Description should not just repeat the package name")
-
-        return values
+        return self
 
     model_config = ConfigDict(
         validate_assignment=True,
@@ -458,6 +469,12 @@ class ValidationResult(BaseModel):
 
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional validation metadata"
+    )
+    # Declared rather than stashed under `metadata["file_path"]`, which
+    # was the only write into that bag and had no reader anywhere — a
+    # value with no home, so nothing could find it to use it.
+    file_path: str = Field(
+        default="", description="The file this result is about, when it is about one"
     )
 
     # @validator("compliance_level")

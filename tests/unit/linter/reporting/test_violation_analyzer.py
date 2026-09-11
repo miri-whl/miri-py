@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from miri_py.linter.reporting.peps import PepStandard
 from miri_py.linter.reporting.violation_analyzer import (
     CategoryStats,
     ViolationAnalyzer,
@@ -283,7 +284,6 @@ class TestViolationAnalyzer:
         """Test ViolationAnalyzer initialization."""
         assert analyzer is not None
         assert hasattr(analyzer, "_category_patterns")
-        assert hasattr(analyzer, "_pep_patterns")
 
     def test_analyze_method_exists(self, analyzer):
         """Test analyze method exists and is callable."""
@@ -362,7 +362,6 @@ class TestViolationAnalyzer:
             "_extract_pep_number",
             "_build_breakdown",
             "_build_category_patterns",
-            "_build_pep_patterns",
         ]
 
         for method_name in private_methods:
@@ -375,9 +374,30 @@ class TestViolationAnalyzer:
         assert isinstance(analyzer._category_patterns, dict)
         assert len(analyzer._category_patterns) > 0
 
-        # Test PEP patterns (accessing private attribute)
-        assert isinstance(analyzer._pep_patterns, dict)
-        assert len(analyzer._pep_patterns) > 0
+    def test_pep_classification_reaches_the_shared_table(self, analyzer):
+        """A code carrying a PEP fragment is reported under that PEP.
+
+        This asserted `isinstance(analyzer._pep_patterns, dict)` and
+        that it was non-empty, which a table of the wrong PEPs would
+        also satisfy. The table moved onto `PepStandard` — where the
+        descriptions live too, so the two can no longer name different
+        PEPs — and what matters is that a code still lands on one.
+        """
+        assert analyzer._extract_pep_number("", "PEP427-001") == "PEP 427"
+        assert analyzer._extract_pep_number("", "WHEEL-MISSING") == "PEP 427"
+        assert analyzer._extract_pep_number("", "PEP639-x") == "PEP 639"
+        assert analyzer._extract_pep_number("", "NOTHING") is None
+
+    def test_every_classified_pep_can_be_described(self, analyzer):
+        """No PEP is classifiable without a description to print.
+
+        The console rendered `pep_descriptions.get(pep_num, "")` against
+        its own copy of the table, so a PEP added to the classifier and
+        not to the descriptions printed a blank cell.
+        """
+        for pep in PepStandard:
+            assert analyzer._extract_pep_number("", pep.code_fragments[0]) == pep.label
+            assert PepStandard.description_of(pep.label)
 
     def test_error_handling(self, analyzer):
         """Test error handling with invalid inputs."""

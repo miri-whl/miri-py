@@ -29,7 +29,7 @@ function declared to return `float`.
 
 from __future__ import annotations
 
-from typing import TypeAlias
+from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -137,6 +137,48 @@ class FrequencyWeights(BaseModel):
         }.get(frequency, self.one_time)
 
 
+# A method's defaults live on the method's settings. They were `Final`
+# constants in `factory.py`, read back through four
+# `Settings.model_validate({"field": kwargs.get("field", DEFAULT)})`
+# dicts that restated each field name as a string — so a renamed field
+# stayed a valid key and silently took the default forever.
+
+# One violation of each severity deducts this much.
+DEFAULT_LINEAR_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
+    low=0.5,  # Level 1 (LOW)
+    minor=1.5,  # Level 2
+    medium=4.0,  # Level 3 (MEDIUM)
+    high=10.0,  # Level 4
+    critical=25.0,  # Level 5 (CRITICAL)
+)
+
+# How sharply the exponential method decays.
+DEFAULT_SENSITIVITY_FACTOR: Final[float] = 0.05
+
+# What the first violation of each severity costs.
+DEFAULT_BASE_WEIGHTS: Final[SeverityWeights] = SeverityWeights(
+    low=0.5, minor=1.0, medium=3.0, high=8.0, critical=15.0
+)
+
+# What each further violation of a severity multiplies by.
+DEFAULT_ESCALATION_FACTORS: Final[SeverityWeights] = SeverityWeights(
+    low=1.1, minor=1.2, medium=1.3, high=1.4, critical=1.5
+)
+
+# The most any one severity may deduct.
+DEFAULT_CAPS: Final[SeverityWeights] = SeverityWeights(
+    low=10.0, minor=15.0, medium=25.0, high=40.0, critical=60.0
+)
+
+# The risk at which the composite score is halved.
+DEFAULT_RISK_THRESHOLD: Final[float] = 100.0
+
+# How recurrence multiplies a violation's risk.
+DEFAULT_FREQUENCY_WEIGHTS: Final[FrequencyWeights] = FrequencyWeights(
+    one_time=1.0, recurring=1.5, systemic=2.0
+)
+
+
 class WeightedLinearSettings(MethodSettings):
     """What `WeightedLinearDeduction` needs configured.
 
@@ -144,7 +186,7 @@ class WeightedLinearSettings(MethodSettings):
         weights: What one violation of each severity deducts.
     """
 
-    weights: SeverityWeights
+    weights: SeverityWeights = DEFAULT_LINEAR_WEIGHTS
 
 
 class ExponentialDecaySettings(MethodSettings):
@@ -157,7 +199,9 @@ class ExponentialDecaySettings(MethodSettings):
             is the one that was enforced rather than the one described.
     """
 
-    sensitivity_factor: float = Field(gt=0.0, le=MAX_SENSITIVITY_FACTOR)
+    sensitivity_factor: float = Field(
+        default=DEFAULT_SENSITIVITY_FACTOR, gt=0.0, le=MAX_SENSITIVITY_FACTOR
+    )
 
 
 class TieredPenaltySettings(MethodSettings):
@@ -169,9 +213,9 @@ class TieredPenaltySettings(MethodSettings):
         caps: The most any one severity may contribute.
     """
 
-    base_weights: SeverityWeights
-    escalation_factors: SeverityWeights
-    caps: SeverityWeights
+    base_weights: SeverityWeights = DEFAULT_BASE_WEIGHTS
+    escalation_factors: SeverityWeights = DEFAULT_ESCALATION_FACTORS
+    caps: SeverityWeights = DEFAULT_CAPS
 
 
 class RiskWeightedSettings(MethodSettings):
@@ -182,5 +226,5 @@ class RiskWeightedSettings(MethodSettings):
         frequency_weights: How recurrence multiplies risk.
     """
 
-    risk_threshold: float = Field(gt=0.0)
-    frequency_weights: FrequencyWeights
+    risk_threshold: float = Field(default=DEFAULT_RISK_THRESHOLD, gt=0.0)
+    frequency_weights: FrequencyWeights = DEFAULT_FREQUENCY_WEIGHTS

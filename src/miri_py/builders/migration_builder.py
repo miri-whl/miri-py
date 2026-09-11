@@ -7,12 +7,13 @@ derived from those lists, and no synthetic estimates are emitted.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final
 
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from ..core.timestamps import utc_stamp
 
 MIGRATION_GUIDE_SCHEMA_URL: Final[str] = (
     "https://miri-whl.github.io/schemas/migration-guide-v1.json"
@@ -112,7 +113,7 @@ class MigrationBuilder:
             from_version=from_version,
             to_version=to_version,
             migration_type=self._determine_migration_type(from_version, to_version),
-            generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            generated_at=utc_stamp(),
             summary=MigrationSummary(
                 breaking_changes=len(breaking),
                 new_features=len(features),

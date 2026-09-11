@@ -235,15 +235,16 @@ class Flake8Findings(BaseModel):
         Returns:
             The details document.
         """
-        details: dict[str, JsonValue] = Flake8Details(
-            score=self.score(),
-            total_issues=self.total_issues,
-            files_with_issues=self.files_with_issues,
-            issues=list(self.issues[:MAX_REPORTED_FLAKE8_ISSUES]),
-        ).as_document()
-        if self.error:
-            details["error"] = self.error
-        return details
+        return (
+            Flake8Details(
+                score=self.score(),
+                total_issues=self.total_issues,
+                files_with_issues=self.files_with_issues,
+                issues=list(self.issues[:MAX_REPORTED_FLAKE8_ISSUES]),
+            )
+            .with_error(self.error)
+            .as_document()
+        )
 
 
 class StyleMetrics(BaseModel):

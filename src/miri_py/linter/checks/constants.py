@@ -2,6 +2,8 @@
 
 from typing import Final
 
+from ...core.generation.lifecycle import SupportStatus
+
 # Invariants defined by the upstream checklist (linter-checklist.md).
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
@@ -172,12 +174,16 @@ FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 FIELD_NAME: Final[str] = "name"
-SUPPORT_STATUSES: Final[frozenset] = frozenset(
-    {"active", "maintenance", "deprecated", "eol"}
-)
-SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset] = frozenset(
-    {"deprecated", "eol"}
+# Stated three times — here, in `SupportStatus`, and in the schema the
+# builder validates against — and one of the three said "unsupported"
+# where the other two said "eol". Derived from the enum now, which is
+# itself checked against the schema by a test, so there is one statement
+# of the vocabulary and one place a new status is added.
+SUPPORT_STATUSES: Final[frozenset[str]] = frozenset(SupportStatus)
+SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
+    status for status in SupportStatus if status.needs_replacement()
 )
 
 # Docs-site URL convention for per-check deep explanations. The page names
