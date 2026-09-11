@@ -33,7 +33,9 @@ from .constants import (
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHODS,
     HEALTH_PROFILES,
+    MAX_CONFORMANCE,
     MUST_FAILURE_SCORE_CAP,
+    NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
 from .findings import CheckOutcome, OutcomeStatus
@@ -48,35 +50,71 @@ class GradeBand(str, Enum):
     SILVER = "silver"
     BRONZE = "bronze"
     NON_CONFORMING = "non-conforming"
+    # 0.5.0. A MUST that was FORFEITED — the obligation applied and went
+    # unassessed — leaves the artifact neither known to conform nor
+    # known to fail. This is NOT non-conformance, and an EXCLUDED MUST
+    # never produces it: that obligation did not exist here.
+    UNDETERMINED = "undetermined"
 
 
 class ConformanceScore(BaseModel):
     """The checklist's additive conformance result.
 
+    Since 0.5.0 the score is a percentage of the weight that was
+    *assessed*, not a total out of a fixed 100. Two scores of 75 used to
+    mean different things — an artifact with nothing to deprecate
+    collected that whole category for free — and comparing them is the
+    one thing a score exists to allow.
+
     Attributes:
-        score: Reported score, capped at 74 when a MUST check failed.
-        raw_score: Uncapped sum of counted weights.
+        score: Percentage of applicable weight earned, capped at 74 when
+            a MUST check failed. Bounded 0-100.
+        earned: Summed weight of the checks that passed.
+        effective_denominator: Summed weight of the checks that applied
+            and could be evaluated. Gated checks are in neither sum.
         is_conforming: False on any MUST failure or score below Bronze.
-        band: Gold / Silver / Bronze / non-conforming.
+        band: Gold / Silver / Bronze / non-conforming / undetermined.
         must_failures: IDs of failed MUST checks.
-        forfeited: IDs of skipped checks whose weight was forfeited.
+        excluded: IDs whose condition did not apply — a statement of
+            SCOPE. Nothing about them is unknown.
+        forfeited: IDs the linter could not evaluate for want of a
+            capability — a statement of IGNORANCE. The obligation
+            applied and went unchecked.
+        undetermined: IDs of forfeited MUST checks. A subset of
+            `forfeited`: a forfeited SHOULD costs coverage, not
+            conformance.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    score: int
-    raw_score: int
+    score: int = Field(ge=0, le=MAX_CONFORMANCE)
+    earned: int
+    effective_denominator: int
     is_conforming: bool
     band: GradeBand
     must_failures: list[str]
-    forfeited: list[str]
+    excluded: list[str] = Field(default_factory=list)
+    forfeited: list[str] = Field(default_factory=list)
+    undetermined: list[str] = Field(default_factory=list)
+
+    @property
+    def raw_score(self) -> int:
+        """The uncapped percentage, before any MUST failure caps it.
+
+        Returns:
+            Earned over applicable as a percentage, or 0 when nothing
+            was applicable.
+        """
+        if self.effective_denominator == 0:
+            return 0
+        return round(self.earned * MAX_CONFORMANCE / self.effective_denominator)
 
     @property
     def capped(self) -> bool:
         """Whether the reported score was capped by a MUST failure.
 
         Returns:
-            True when score differs from raw_score.
+            True when score differs from the uncapped percentage.
         """
         return self.score != self.raw_score
 
@@ -336,17 +374,28 @@ def section_scores(
     return [tallies[category].scored(category) for category in order]
 
 
-def _band_for(score: int, is_conforming: bool) -> GradeBand:
+def _band_for(score: int, *, failed_must: bool, undetermined: bool) -> GradeBand:
     """Grade band from a conformance score.
+
+    Three states, in precedence order. A failed MUST is non-conformance
+    and wins: an artifact KNOWN to fail is not made unknown by a
+    separate obligation going unassessed. A forfeited MUST then yields
+    `undetermined` — neither known to conform nor known to fail, and
+    explicitly not non-conformance. Only then does the score decide.
 
     Args:
         score: The reported (possibly capped) conformance score.
-        is_conforming: Whether the wheel conforms at all.
+        failed_must: Whether any MUST check failed.
+        undetermined: Whether any MUST check was forfeited.
 
     Returns:
-        The band; non-conforming whenever is_conforming is False.
+        The band.
     """
-    if not is_conforming or score < BRONZE_THRESHOLD:
+    if failed_must:
+        return GradeBand.NON_CONFORMING
+    if undetermined:
+        return GradeBand.UNDETERMINED
+    if score < BRONZE_THRESHOLD:
         return GradeBand.NON_CONFORMING
     if score >= GOLD_THRESHOLD:
         return GradeBand.GOLD
@@ -367,31 +416,76 @@ def conformance_score(
     Returns:
         The additive conformance result with MUST gating applied.
     """
-    raw = 0
+    earned = 0
+    applicable = 0
     must_failures: list[str] = []
+    excluded: list[str] = []
     forfeited: list[str] = []
+    undetermined: list[str] = []
+
     for outcome in outcomes:
         definition = registry.get(outcome.check_id)
         if not definition.is_active:
             continue
-        if outcome.counts_full_weight:
-            raw += definition.weight
-        elif outcome.status is OutcomeStatus.SKIPPED:
-            forfeited.append(outcome.check_id)
-        if outcome.status is OutcomeStatus.FAILED and definition.is_must:
+
+        # A gate is a precondition, not a measurement. It is in neither
+        # sum: failing one is non-conformance, which `must_failures`
+        # already carries, and weighting it as well would count the same
+        # fact twice.
+        if definition.gates:
+            if outcome.status is OutcomeStatus.FAILED:
+                must_failures.append(outcome.check_id)
+            continue
+
+        if outcome.status is OutcomeStatus.SKIPPED and outcome.skip_reason:
+            # Exclusion and forfeit are the same arithmetic and different
+            # claims: both leave the numerator and the denominator, so
+            # neither moves the score. An exclusion says the obligation
+            # did not exist here; a forfeit says it existed and went
+            # unchecked. Reported separately because 90 of 90 with ten
+            # excluded is fully known, and 90 of 90 with ten forfeited
+            # has ten points nobody looked at.
+            if outcome.skip_reason.forfeits_weight:
+                forfeited.append(outcome.check_id)
+                if definition.is_must:
+                    undetermined.append(outcome.check_id)
+            else:
+                excluded.append(outcome.check_id)
+            continue
+
+        applicable += definition.weight
+        if outcome.status is OutcomeStatus.PASSED:
+            earned += definition.weight
+        elif outcome.status is OutcomeStatus.FAILED and definition.is_must:
             must_failures.append(outcome.check_id)
 
+    raw = round(earned * MAX_CONFORMANCE / applicable) if applicable else NO_CONFORMANCE
     reported = min(raw, MUST_FAILURE_SCORE_CAP) if must_failures else raw
-    # Non-conforming two ways per the checklist: any failing MUST check, or a
-    # score below the Bronze threshold.
-    is_conforming = not must_failures and reported >= BRONZE_THRESHOLD
+    # Non-conforming two ways per the checklist: any failing MUST check,
+    # or a score below the Bronze threshold. A forfeited MUST is neither
+    # — see `_band_for`.
+    # A forfeited MUST was an obligation and went unassessed, so the
+    # artifact is not KNOWN to conform — reporting `is_conforming: true`
+    # would report it as met, which the checklist forbids. It is equally
+    # not known to fail: `undetermined` is not non-conformance, and the
+    # band carries that distinction where a boolean cannot.
+    is_conforming = (
+        not must_failures and not undetermined and reported >= BRONZE_THRESHOLD
+    )
     return ConformanceScore(
         score=reported,
-        raw_score=raw,
+        earned=earned,
+        effective_denominator=applicable,
         is_conforming=is_conforming,
-        band=_band_for(reported, is_conforming),
+        band=_band_for(
+            reported,
+            failed_must=bool(must_failures),
+            undetermined=bool(undetermined),
+        ),
         must_failures=sorted(must_failures),
+        excluded=sorted(excluded),
         forfeited=sorted(forfeited),
+        undetermined=sorted(undetermined),
     )
 
 

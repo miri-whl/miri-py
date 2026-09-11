@@ -172,7 +172,12 @@ class ConformanceDetail(ReportModel):
         is_conforming: Whether it conforms.
         band: Gold, Silver, Bronze or none.
         must_failures: The MUST checks that failed.
-        forfeited: The checks that forfeited their weight.
+        excluded: The checks whose condition did not apply.
+        forfeited: The checks that could not be evaluated.
+        undetermined: The forfeited MUST checks — the subset of
+            `forfeited` that leaves conformance unknown.
+        earned: Summed weight of the checks that passed.
+        effective_denominator: Summed weight of the checks assessed.
     """
 
     score: int = 0
@@ -180,7 +185,11 @@ class ConformanceDetail(ReportModel):
     is_conforming: bool = False
     band: str = ""
     must_failures: list[str] = Field(default_factory=list)
+    excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
+    undetermined: list[str] = Field(default_factory=list)
+    earned: int = 0
+    effective_denominator: int = 0
 
 
 class HealthDetail(ReportModel):
@@ -209,6 +218,10 @@ class ReportScores(ReportModel):
 
     Attributes:
         conformance: The conformance score, an `int` like the detail.
+        effective_denominator: The weight the score was computed over.
+        excluded: How many checks left the ratio as not applicable.
+        forfeited: How many left it unassessed.
+        undetermined: How many of those forfeits were MUST checks.
         health: The health score, a `float`.
         grade: The conformance band.
         profile: The conformance profile.
@@ -219,6 +232,15 @@ class ReportScores(ReportModel):
     """
 
     conformance: int = 0
+    # Required since 0.5.0, and required together: the number alone is
+    # not interpretable, because 80 out of 100 and 80 out of 58 are
+    # different claims. `excluded` and `forfeited` are the same
+    # arithmetic and different claims, so the schema makes carrying both
+    # counts a MUST rather than letting a reader see one total.
+    effective_denominator: int = 0
+    excluded: int = 0
+    forfeited: int = 0
+    undetermined: int = 0
     health: float = 0.0
     grade: str = ""
     profile: str = ""

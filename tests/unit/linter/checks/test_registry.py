@@ -59,7 +59,10 @@ class TestCheckLookup:
         check = registry.get("MIRI-PY-015")
         assert check.name == "Examples runnable"
         assert check.level is Level.MUST
-        assert check.weight == 3
+        # 3 -> 4 at 0.5.0: one of the six points freed by gating
+        # MIRI-PY-001..003 landed here, with the other five on 007 (+2),
+        # 008 (+2) and 014 (+1).
+        assert check.weight == 4
         assert check.status is CheckStatus.ACTIVE
 
     def test_standard_severity_is_authoritative(self, registry: CheckRegistry):

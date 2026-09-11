@@ -23,7 +23,28 @@ DATA_DIR = Path(__file__).resolve().parents[4] / "src/miri_py/linter/checks/data
 
 # Every family vendors its own copy of the schema so each mirror verifies
 # standalone; all four must stay covered.
-SCHEMAS = sorted(DATA_DIR.glob("**/check-v1.json"))
+SCHEMAS = sorted(DATA_DIR.glob("**/check-v2.json"))
+
+
+def read_by_the_model() -> set[str]:
+    """Every document key `CheckDefinition` reads.
+
+    The field name and the document key are not always the same: v2's
+    `$schema` is not a legal Python identifier, so the model declares it
+    as `schema_url` with an alias. Comparing schema properties against
+    `model_fields` alone reported that field as unread while the model
+    read it perfectly well — and would have gone on doing so for every
+    future aliased key, which is the false negative a coverage guard can
+    least afford.
+
+    Returns:
+        The document keys, alias where one is declared and field name
+        otherwise.
+    """
+    return {
+        info.validation_alias if isinstance(info.validation_alias, str) else name
+        for name, info in CheckDefinition.model_fields.items()
+    }
 
 
 @pytest.mark.unit
@@ -32,7 +53,7 @@ class TestDefinitionCoverage:
 
     def test_schemas_were_found(self):
         """A glob that matches nothing would pass every test below."""
-        assert SCHEMAS, f"no check-v1.json under {DATA_DIR}"
+        assert SCHEMAS, f"no check-v2.json under {DATA_DIR}"
 
     @pytest.mark.parametrize(
         "schema_path", SCHEMAS, ids=lambda p: p.parent.name or "python-wheel"
@@ -41,8 +62,7 @@ class TestDefinitionCoverage:
         """Otherwise the field is silently dropped on the next re-pin."""
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         declared = set(schema.get("properties", {}))
-        modelled = set(CheckDefinition.model_fields)
-        missing = sorted(declared - modelled)
+        missing = sorted(declared - read_by_the_model())
         assert not missing, (
             f"{schema_path.relative_to(DATA_DIR.parent)} declares fields "
             f"CheckDefinition does not read: {missing}. Add them to the "
@@ -56,7 +76,7 @@ class TestDefinitionCoverage:
         """The schema is the contract; the definitions are the evidence."""
         import yaml
 
-        modelled = set(CheckDefinition.model_fields)
+        modelled = read_by_the_model()
         for definition_path in sorted(schema_path.parent.glob("MIRI-*.yaml")):
             raw = yaml.safe_load(definition_path.read_text(encoding="utf-8"))
             unread = sorted(set(raw) - modelled)

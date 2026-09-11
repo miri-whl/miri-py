@@ -332,14 +332,28 @@ class TestAuthorTrigger:
     def test_a_package_with_nothing_to_flag_stays_silent(self) -> None:
         """Silence is the common case and is meant to be.
 
-        The vendored `miri` pack declares no doubles and gates no
-        patterns, so a conforming trigger says nothing rather than
-        announcing itself.
+        Drove the `miri` pack until 0.5.0, when upstream gave it a
+        declared test double alongside the new `_template/testing.py`.
+        `bare` is the pack that declares nothing now, and the assertion
+        is about a package with nothing to flag rather than about which
+        fixture happens to be empty.
         """
-        payload = self._respond("miri")
+        payload = self._respond("bare")
 
         assert payload["present"] is False
         assert not payload.get("findings")
+
+    @pytest.mark.unit
+    def test_a_package_that_declares_a_double_is_reported(self) -> None:
+        """The other half: what is declared reaches the test author.
+
+        Silence has to mean something, so it is worth pinning that the
+        trigger is not simply always silent.
+        """
+        payload = self._respond("miri")
+
+        assert payload["present"] is True
+        assert payload["findings"]
 
     @pytest.mark.unit
     def test_silence_never_claims_the_package_ships_nothing(self) -> None:
@@ -349,7 +363,7 @@ class TestAuthorTrigger:
         contents, so a caller cannot turn "no finding" into "no gated
         patterns".
         """
-        payload = self._respond("miri")
+        payload = self._respond("bare")
 
         assert "test" not in payload["reason"].lower()
         assert "pattern" not in payload["reason"].lower()

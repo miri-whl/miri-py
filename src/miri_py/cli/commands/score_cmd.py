@@ -14,7 +14,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
+from ...linter.checks import CheckRegistry, GradeBand, OutcomeStatus, get_registry
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -44,6 +44,15 @@ _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
     OutcomeStatus.FAILED: "[red]✗ fail[/red]",
     OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
+}
+
+CONFORMING_VERDICT: Final[str] = "CONFORMING"
+NON_CONFORMING_VERDICT: Final[str] = "NON-CONFORMING"
+
+# `undetermined` is its own answer: the obligation applied, nobody
+# checked it, and neither of the other two words is true.
+VERDICT_FOR_BAND: Final[dict[str, str]] = {
+    GradeBand.UNDETERMINED.value: "UNDETERMINED — a MUST check went unassessed",
 }
 
 _BAND_STYLES: Final[dict] = {
@@ -101,7 +110,13 @@ def _render_summary(
     health = report.scores.health_detail
     band = conformance.band
     band_style = _BAND_STYLES.get(band, "bold")
-    verdict = "CONFORMING" if conformance.is_conforming else "NON-CONFORMING"
+    # Three states, not two. A forfeited MUST leaves the artifact
+    # neither known to conform nor known to fail, and printing
+    # NON-CONFORMING for it would assert a failure nobody established.
+    verdict = VERDICT_FOR_BAND.get(
+        conformance.band,
+        CONFORMING_VERDICT if conformance.is_conforming else NON_CONFORMING_VERDICT,
+    )
     lines = [
         f"Conformance: [bold]{conformance.score}[/bold]/100 "
         f"([{band_style}]{band.upper()}[/{band_style}]) — {verdict}",
@@ -390,7 +405,15 @@ def score(
         _render_checks_table(console, registry, outcomes)
         _render_footer(console, report)
 
-    if not report.scores.is_conforming:
+    # Exit 1 means the artifact was found wanting, so it is reserved for
+    # a MUST that actually FAILED. `undetermined` is not
+    # non-conformance: the obligation applied and nobody checked it, and
+    # reporting that as a failure asserts something no one established.
+    # This follows the tri-state `check-update` already uses, where an
+    # offline run answers `update_available: null` and exits 0 —
+    # not knowing is a successful answer (MIRI-CLI-027). The verdict
+    # line says UNDETERMINED; the exit code does not overstate it.
+    if report.scores.conformance_detail.must_failures:
         ctx.exit(1)
 
 

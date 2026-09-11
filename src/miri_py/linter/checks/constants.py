@@ -8,13 +8,18 @@ from ...core.generation.lifecycle import SupportStatus
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
 
-# Stable ID namespaces (check-v1.json id pattern).
+# Stable ID namespaces (check-v2.json id pattern).
 CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"
 
 # Vendored data layout (relative to the miri_py.linter.checks package).
 DATA_DIR_NAME: Final[str] = "data"
-SCHEMA_FILENAME: Final[str] = "check-v1.json"
+# The interpretation contract the vendored corpus is written
+# against. v2 since 0.5.0: `conditional` reversed meaning without
+# one byte of validating content changing, so the schema was
+# versioned to make the semantics change loud. A v1 corpus fails
+# against v2 and a v2 corpus fails against v1, in both directions.
+SCHEMA_FILENAME: Final[str] = "check-v2.json"
 PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 
 # Conformance-score semantics from the checklist.
@@ -181,6 +186,14 @@ FIELD_NAME: Final[str] = "name"
 # where the other two said "eol". Derived from the enum now, which is
 # itself checked against the schema by a test, so there is one statement
 # of the vocabulary and one place a new status is added.
+# A conformance score is a percentage, and 0.5.0 bounds it: an
+# earlier unbounded field let 480 over a denominator of 20 validate.
+MAX_CONFORMANCE: Final[int] = 100
+
+# What a run scores when nothing was applicable at all. Reported
+# rather than left undefined: the denominator says why.
+NO_CONFORMANCE: Final[int] = 0
+
 SUPPORT_STATUSES: Final[frozenset[str]] = frozenset(SupportStatus)
 SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
     status for status in SupportStatus if status.needs_replacement()

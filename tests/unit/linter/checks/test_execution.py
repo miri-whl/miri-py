@@ -16,6 +16,17 @@ from pathlib import Path
 _ROOT = Path(__file__).parent
 
 
+def greet(name):
+    """Greet someone by name.
+
+    This package shares VALID_MANIFEST with the base fixture, and
+    MIRI-PY-036 resolves every api_index entry against the installed
+    surface — so both packages must define what the one manifest
+    indexes.
+    """
+    return f"hello {name}"
+
+
 def get_examples_dir():
     """Examples directory."""
     return _ROOT / "examples"

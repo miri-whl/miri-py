@@ -227,6 +227,10 @@ def build_lint_report(
         generated_at=utc_stamp(),
         scores=ReportScores(
             conformance=conformance.score,
+            effective_denominator=conformance.effective_denominator,
+            excluded=len(conformance.excluded),
+            forfeited=len(conformance.forfeited),
+            undetermined=len(conformance.undetermined),
             health=result.health.score,
             grade=conformance.band.value,
             profile=CONFORMANCE_PROFILE_FULL,
@@ -238,7 +242,11 @@ def build_lint_report(
                 is_conforming=conformance.is_conforming,
                 band=conformance.band.value,
                 must_failures=list(conformance.must_failures),
+                excluded=list(conformance.excluded),
                 forfeited=list(conformance.forfeited),
+                undetermined=list(conformance.undetermined),
+                earned=conformance.earned,
+                effective_denominator=conformance.effective_denominator,
             ),
             health_detail=HealthDetail(
                 score=result.health.score,
