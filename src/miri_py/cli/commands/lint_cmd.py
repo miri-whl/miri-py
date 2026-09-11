@@ -418,7 +418,7 @@ def display_rich_results(
     # guard was always true — and had a field ever been renamed, the
     # guard would have SKIPPED that layer silently instead of raising.
     for layer in ValidationLayer:
-        errors, warnings = extract_issues(getattr(result, layer.attribute), layer.label)
+        errors, warnings = extract_issues(result.result_for(layer), layer.label)
         all_errors.extend(errors)
         all_warnings.extend(warnings)
 

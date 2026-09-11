@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterator
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...constants.validation import CRITICAL_ERROR_PHRASES
+from ..layers import ValidationLayer
 from ..scoring.base import ViolationCount, ViolationSeverity
 
 if TYPE_CHECKING:
@@ -174,17 +176,46 @@ class LinterReport(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
+    def result_for(self, layer: ValidationLayer) -> ValidationResult:
+        """This report's result for one layer.
+
+        Both callers reached these fields with
+        `getattr(report, layer.attribute)`, which types as `Any` however
+        precisely the six fields are declared — so the console read
+        `is_valid` and `score` off an unchecked value, and the base
+        class that declares both went unused. The lookup belongs here:
+        the report owns the six fields.
+
+        The cast is sound because a test asserts every layer attribute
+        resolves to a `ValidationResult` subclass, which is a stronger
+        guarantee than an isinstance check at each call would give.
+
+        Args:
+            layer: The layer to read.
+
+        Returns:
+            That layer's result.
+        """
+        return cast(ValidationResult, getattr(self, layer.attribute))
+
+    def layer_results(self) -> Iterator[tuple[ValidationLayer, ValidationResult]]:
+        """Every layer beside its result, in pipeline order.
+
+        Yields:
+            Each layer and the result it produced.
+        """
+        for layer in ValidationLayer:
+            yield layer, self.result_for(layer)
+
     @property
     def is_valid(self) -> bool:
-        """Check if overall validation passed."""
-        return (
-            self.standard_whl_result.is_valid
-            and self.external_tools_result.is_valid
-            and self.miri_compliance_result.is_valid
-            and self.quality_assessment_result.is_valid
-            and self.best_practices_result.is_valid
-            and self.changelog_result.is_valid
-        )
+        """Check if overall validation passed.
+
+        Named from `ValidationLayer` rather than spelling the six fields
+        out: a seventh layer added to the enum and to this model would
+        otherwise be left out of the answer silently.
+        """
+        return all(result.is_valid for _, result in self.layer_results())
 
     def passes(self, level: FailLevel) -> bool:
         """Whether this report clears a failure threshold.

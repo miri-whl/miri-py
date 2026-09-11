@@ -1,4 +1,4 @@
-"""Where a finding says it came from, and where it points.from ...linter.layers import ValidationLayer
+"""Where a finding says it came from, and where it points.
 
 
 `_get_source` and `_get_reference` were two chains over one closed set:
