@@ -37,7 +37,8 @@ That is a weaker claim than a score, and labelling it as one would be the
 "grading its own homework" pattern these families exist to expose. Each pinned
 check names its id in a test (`@pytest.mark.conformance("MIRI-CLI-032")`), and
 `poetry run python scripts/conformance_map.py` lists exactly which ids are
-pinned and which are unclaimed. The unclaimed list is the remaining work.
+pinned and which are unclaimed. The unclaimed list is the remaining work, and
+it is currently empty for all three families.
 
 Two further honesties:
 

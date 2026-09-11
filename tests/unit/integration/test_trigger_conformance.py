@@ -57,11 +57,16 @@ def event_for(
         version: A version constraint, where the kind carries one.
 
     Returns:
-        The event.
+        The event, in the phase §3.2 binds to its kind. Hardcoded
+        `before` until 0.5.0, which made every `dependency.add` here
+        malformed: the contract says that kind is necessarily `after`,
+        because a package not yet installed ships nothing a local
+        surface can read. Upstream corrected its own goldens for the
+        same reason.
     """
     return AgentEvent(
         kind=kind,
-        phase=EventPhase.BEFORE,
+        phase=EventPhase.AFTER if kind.is_necessarily_after() else EventPhase.BEFORE,
         subject=EventSubject(package=package, version=version),
     )
 
