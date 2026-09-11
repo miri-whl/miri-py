@@ -300,21 +300,18 @@ def _skip_summary(report: LintReport) -> SkipSummary | None:
 def _verdict_line(report: LintReport) -> str:
     """The Conformance card's one-line verdict.
 
+    Built its own three-way branch, which made this the third place the
+    same three answers were spelled out — after the CLI panel and the
+    shipped example. The report decides; this renders.
+
     Args:
         report: The lint-report-v1 document.
 
     Returns:
-        Band + CONFORMING for a conforming wheel; otherwise the honest
-        gate statement with the MUST-failure count as the hero number.
+        The verdict, with the count of checks behind it.
     """
     detail = report.scores.conformance_detail
-    if detail.is_conforming:
-        return f"{detail.band.upper()} · CONFORMING"
-    count = len(report.must_failures)
-    return (
-        f"NOT YET CONFORMING — {count} MUST check(s) failing; "
-        "the gate decides, not the score"
-    )
+    return detail.verdict().describe(detail.verdict_count())
 
 
 def _core_line(report: LintReport) -> str:

@@ -18,7 +18,12 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict
 
 from .bindings import get_bindings
-from .constants import CHECK_ID_MIGRATION_GUIDE
+from .constants import (
+    CHECK_ID_GRACE_PERIOD,
+    CHECK_ID_MIGRATION_GUIDE,
+    CHECK_ID_NO_SILENT_REMOVALS,
+    CHECK_ID_RUNTIME_WARNINGS,
+)
 from .context import WheelContext
 from .findings import CheckOutcome, SkipReason
 from .models import Requirement
@@ -30,11 +35,43 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
 }
 
-# Checks whose offline behavior is normatively defined by the standard rather
-# than a blanket requirement skip: MIRI-PY-009's implementation applies the
-# standard's fallback (absent guide offline → condition-not-applicable) per
-# the check-requirements response §2, so it runs even without network.
-NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset({CHECK_ID_MIGRATION_GUIDE})
+# Checks that decide for themselves when a capability is missing, rather
+# than taking a blanket requirement skip.
+#
+# 0.5.0's precedence rule: where a check is both conditional and
+# capability-gated, EVALUATE THE CONDITION FIRST. A condition that
+# provably does not apply excludes the check and the capability is
+# irrelevant; only a condition that applies, or cannot be settled, is a
+# forfeit. The runner cannot make that call — establishing the condition
+# is the implementation's work — so for these it hands the check over
+# and lets the returned `skip_reason` say which it was.
+#
+# The distinction is not academic: an exclusion says the obligation did
+# not exist, a forfeit says nobody checked, and a forfeited MUST leaves
+# conformance `undetermined`. Skipping these at the runner reported
+# ignorance where the linter could have established scope.
+#
+# - 009 applies the standard's offline fallback (absent guide offline →
+#   condition-not-applicable) per the check-requirements response §2.
+# - 030 and 034 ask the index whether any prior release exists. An index
+#   that answers "none" settles the condition; an unreachable one does
+#   not, and they forfeit.
+# - 035 is not applicable to a wheel that marks nothing deprecated,
+#   which is decidable statically and does not need execution.
+#
+# MIRI-PY-005 is deliberately absent. It is dual-flagged, but its
+# implementation reports a FAILURE rather than a forfeit when the
+# network is missing, so deferring to it would fail an artifact for
+# something nobody checked. Gating it here is a workaround for that, and
+# the implementation is what should change.
+NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset(
+    {
+        CHECK_ID_MIGRATION_GUIDE,
+        CHECK_ID_NO_SILENT_REMOVALS,
+        CHECK_ID_GRACE_PERIOD,
+        CHECK_ID_RUNTIME_WARNINGS,
+    }
+)
 
 
 class LinterCapabilities(BaseModel):

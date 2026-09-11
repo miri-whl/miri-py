@@ -61,9 +61,15 @@ class TestScoreboardScore:
         default run produces.
         """
         row = scoreboard_row("MIRI-PY-*")
-        offline, _, rest = row.partition("by default")
+        _, _, rest = row.partition("by default")
         assert rest, "the row must name a default score"
-        assert re.search(r"\*\*\d+/100, \w+\*\* by default", row), row
+        # `N/100, band` until 0.5.0. A score is now a percentage of the
+        # weight that was assessed, so the denominator travels with it —
+        # 100% of 55 and 100% of 64 are the same score over different
+        # amounts of evidence — and a run with an unassessed MUST has a
+        # grade of `undetermined` rather than a band.
+        assert re.search(r"\*\*\d+% of \d+\*\* by default", row), row
+        assert "undetermined" in row, row
 
     def test_the_claimed_scores_are_the_measured_ones(self):
         """Both numbers in the row come from a real run.
@@ -77,5 +83,6 @@ class TestScoreboardScore:
             pytest.skip("no generated report; run `miri score --format json`")
         scores = json.loads(report.read_text(encoding="utf-8"))["scores"]
         row = scoreboard_row("MIRI-PY-*")
-        assert f"**{scores['conformance']}/100, {scores['grade']}** by default" in row
+        assert f"**{scores['conformance']}% of {scores['effective_denominator']}**" in row
+        assert f"grade **{scores['grade']}**" in row
         assert f"health {scores['health']:.0f}" in row

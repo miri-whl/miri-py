@@ -313,7 +313,7 @@ class CheckProvenance(BaseModel):
         upstream_path: Path of the checks directory in that repository.
         commit_sha: Pinned upstream commit the mirror was synced at.
         standard_version: The MIRI Standard release the pin belongs to
-            (0.4.0 at `cc5d0a4`). Distinct from `checklist_version`,
+            (0.5.0 at `6f4493c`). Distinct from `checklist_version`,
             which is the checklist's own stamp inside that release
             (0.2-draft) — a report naming one number must say which.
         checklist_version: Checklist version of the synced definitions.

@@ -24,6 +24,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .findings import OutcomeStatus, SkipReason
+from .scoring import Verdict
 
 # A section that has no points available is drawn full rather than
 # empty: nothing was asked of it, so nothing is missing.
@@ -190,6 +191,33 @@ class ConformanceDetail(ReportModel):
     undetermined: list[str] = Field(default_factory=list)
     earned: int = 0
     effective_denominator: int = 0
+
+    def verdict(self) -> Verdict:
+        """What this report concludes about the artifact.
+
+        The same rule the scorer applied, called rather than restated —
+        a reader of the published document reaches the same three-state
+        answer without re-deriving it from three fields.
+
+        Returns:
+            The verdict.
+        """
+        return Verdict.of(
+            failed_musts=len(self.must_failures),
+            unassessed_musts=len(self.undetermined),
+            is_conforming=self.is_conforming,
+        )
+
+    def verdict_count(self) -> int:
+        """How many checks the verdict rests on.
+
+        Returns:
+            The number of failed MUSTs, or of unassessed ones, whichever
+            the verdict rests on; zero when it rests on neither.
+        """
+        if self.must_failures:
+            return len(self.must_failures)
+        return len(self.undetermined)
 
 
 class HealthDetail(ReportModel):

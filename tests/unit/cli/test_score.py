@@ -46,7 +46,9 @@ class TestScoreCommand:
         result = CliRunner().invoke(miri, ["score", str(silver_wheel(tmp_path))])
         assert result.exit_code == 0, result.output
         assert "UNDETERMINED" in result.output
-        assert "100/100" in result.output
+        # The denominator travels with the percentage: 100% of 55 and
+        # 100% of 73 are the same score over different evidence.
+        assert "100% of" in result.output
 
     def test_non_conforming_wheel_exits_one(self, tmp_path: Path):
         """The bare fixture forfeits too much weight to conform."""

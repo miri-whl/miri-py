@@ -10,7 +10,7 @@ never assigned by this implementation.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -114,6 +114,21 @@ def summarise(messages: Sequence[str]) -> str:
     return messages[0] + (f" (+{remaining} more)" if remaining else "")
 
 
+class ScoreDisposition(StrEnum):
+    """How one outcome enters the conformance ratio.
+
+    Exclusion and forfeit are the same arithmetic and different claims:
+    both leave the numerator and the denominator, so neither moves the
+    score. An exclusion says the obligation did not exist for this
+    artifact — a statement of scope, nothing unknown. A forfeit says it
+    existed and went unchecked — a statement of ignorance.
+    """
+
+    SCORED = "scored"
+    EXCLUDED = "excluded"
+    FORFEITED = "forfeited"
+
+
 class OutcomeStatus(str, Enum):
     """Result of running one check against one wheel."""
 
@@ -206,6 +221,22 @@ class CheckOutcome(BaseModel):
     # one (e.g. total examples for MIRI-PY-015). Report-level data only —
     # never an input to any score (count-normalization proposal §3).
     population: int | None = Field(default=None, ge=0)
+
+    def disposition(self) -> ScoreDisposition:
+        """Whether this outcome is measured, excluded or forfeited.
+
+        The scorer read `status` and `skip_reason` together to decide
+        this, which is a rule about an outcome asked of it from outside.
+
+        Returns:
+            EXCLUDED when the condition did not apply, FORFEITED when a
+            capability was missing, SCORED otherwise.
+        """
+        if self.status is not OutcomeStatus.SKIPPED or self.skip_reason is None:
+            return ScoreDisposition.SCORED
+        if self.skip_reason.forfeits_weight:
+            return ScoreDisposition.FORFEITED
+        return ScoreDisposition.EXCLUDED
 
     def detail(self) -> str:
         """One line explaining this outcome, for a reader.

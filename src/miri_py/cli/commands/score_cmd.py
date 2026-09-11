@@ -14,7 +14,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ...linter.checks import CheckRegistry, GradeBand, OutcomeStatus, get_registry
+from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -44,15 +44,6 @@ _STATUS_GLYPHS: Final[dict] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
     OutcomeStatus.FAILED: "[red]✗ fail[/red]",
     OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
-}
-
-CONFORMING_VERDICT: Final[str] = "CONFORMING"
-NON_CONFORMING_VERDICT: Final[str] = "NON-CONFORMING"
-
-# `undetermined` is its own answer: the obligation applied, nobody
-# checked it, and neither of the other two words is true.
-VERDICT_FOR_BAND: Final[dict[str, str]] = {
-    GradeBand.UNDETERMINED.value: "UNDETERMINED — a MUST check went unassessed",
 }
 
 _BAND_STYLES: Final[dict] = {
@@ -113,13 +104,17 @@ def _render_summary(
     # Three states, not two. A forfeited MUST leaves the artifact
     # neither known to conform nor known to fail, and printing
     # NON-CONFORMING for it would assert a failure nobody established.
-    verdict = VERDICT_FOR_BAND.get(
-        conformance.band,
-        CONFORMING_VERDICT if conformance.is_conforming else NON_CONFORMING_VERDICT,
-    )
+    # Spelled out here and again in the shipped example until the
+    # report learned to answer it: one decision, one vocabulary.
+    verdict = conformance.verdict().describe(conformance.verdict_count())
     lines = [
-        f"Conformance: [bold]{conformance.score}[/bold]/100 "
-        f"([{band_style}]{band.upper()}[/{band_style}]) — {verdict}",
+        # `/100` until 0.5.0: the denominator is now the weight that was
+        # assessed, and 100% of 55 and 100% of 64 are different claims.
+        # The band is not repeated beside the verdict — it *is* the
+        # verdict, and printing both said the same word twice.
+        f"Conformance: [bold]{conformance.score}%[/bold] of "
+        f"{conformance.effective_denominator} "
+        f"([{band_style}]{verdict}[/{band_style}])",
         f"Health:      [bold]{health.score}[/bold]/100 "
         f"via {health.method}/{health.profile} "
         f"({health.violation_count} violation(s))",

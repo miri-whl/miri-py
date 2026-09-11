@@ -135,3 +135,26 @@ class TestScoringArithmetic:
         assert scores["forfeited"] == len(result.forfeited)
         assert scores["undetermined"] == len(result.undetermined)
         assert scores["grade"] == result.band.value
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("posture", sorted(POSTURES))
+def test_the_two_copies_of_must_failures_agree(
+    registry: CheckRegistry, wheel: Path, posture: str
+) -> None:
+    """The report carries the MUST failures twice; they must match.
+
+    `lint-report-v1` requires `must_failures` at report level, and the
+    conformance detail carries its own copy because that is where the
+    verdict is decided. One source fills both today. Nothing in the
+    schema relates them, so a future change that fills only one would
+    validate clean and let the headline verdict disagree with the list
+    printed under it.
+    """
+    outcomes = run_checks(wheel, registry, POSTURES[posture])
+    report = build_report(outcomes, registry, "miri-py", "0.2.0")
+
+    assert (
+        report["must_failures"]
+        == report["scores"]["conformance_detail"]["must_failures"]
+    )

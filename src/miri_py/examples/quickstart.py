@@ -15,6 +15,7 @@ from miri_py.linter.checks import get_registry
 from miri_py.linter.checks.lint_report import LintReport
 from miri_py.linter.checks.report import build_lint_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+from miri_py.linter.checks.scoring import Verdict
 from miri_py.linter.wheel_filename import WheelFilename
 
 # What a wheel whose filename does not parse is reported as.
@@ -23,6 +24,12 @@ UNKNOWN_VERSION: Final[str] = "unknown"
 # How much of the checks commit SHA to show. Enough to find the commit,
 # short enough to read.
 SHA_DISPLAY_LENGTH: Final[int] = 12
+
+# What the process returns. A failure is a MUST that FAILED; an
+# unassessed MUST is not one.
+SUCCESS_EXIT: Final[int] = 0
+FAILURE_EXIT: Final[int] = 1
+USAGE_EXIT: Final[int] = 2
 
 
 def score_wheel(wheel_path: Path) -> LintReport:
@@ -61,23 +68,40 @@ def main() -> int:
     """
     if len(sys.argv) != 2:
         print(__doc__)
-        return 2
+        return USAGE_EXIT
     try:
         report = score_wheel(Path(sys.argv[1]))
     except (OSError, ValueError) as error:
         # Unreadable path or a file that is not a wheel archive.
         print(f"could not score {sys.argv[1]}: {error}", file=sys.stderr)
-        return 2
+        return USAGE_EXIT
     conformance = report.scores.conformance_detail
     checklist = report.checklist
-    verdict = "CONFORMING" if conformance.is_conforming else "NON-CONFORMING"
-    print(f"Conformance: {conformance.score}/100 ({conformance.band}) — {verdict}")
+
+    # Three answers, not two, and the report decides which — spelling
+    # them here made this file a second vocabulary for one decision. A
+    # score is also a percentage of the weight that was ASSESSED since
+    # standard 0.5.0, so the denominator is printed with it: 100% of 55
+    # and 100% of 64 are the same score over different evidence.
+    verdict = conformance.verdict().describe(conformance.verdict_count())
+
+    print(
+        f"Conformance: {conformance.score}% of "
+        f"{conformance.effective_denominator} ({conformance.band}) — {verdict}"
+    )
     print(f"Health:      {report.scores.health}/100")
     print(
         f"Checklist {checklist.checklist_version} @ "
         f"{checklist.checks_commit_sha[:SHA_DISPLAY_LENGTH]}"
     )
-    return 0 if conformance.is_conforming else 1
+    # Exit 1 means the artifact was found wanting, so it is reserved for
+    # a MUST that actually failed. Not knowing is not failing — the same
+    # rule `miri score` itself applies.
+    return (
+        FAILURE_EXIT
+        if conformance.verdict() is Verdict.NON_CONFORMING
+        else SUCCESS_EXIT
+    )
 
 
 if __name__ == "__main__":

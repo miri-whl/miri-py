@@ -132,6 +132,12 @@ FIELD_SDK_VERSION: Final[str] = "sdk_version"
 # Check IDs referenced by name in runner logic.
 CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
 
+# The other dual-flagged checks whose implementations evaluate their own
+# condition before deciding that a missing capability is a forfeit.
+CHECK_ID_NO_SILENT_REMOVALS: Final[str] = "MIRI-PY-030"
+CHECK_ID_GRACE_PERIOD: Final[str] = "MIRI-PY-034"
+CHECK_ID_RUNTIME_WARNINGS: Final[str] = "MIRI-PY-035"
+
 # bindings.yaml document key.
 KEY_BINDINGS: Final[str] = "bindings"
 
