@@ -58,6 +58,20 @@ class AnalysisResult:
     # a lie that mypy called unreachable.
     metrics: dict[str, Any] = field(default_factory=dict)
 
+    def produced_metrics(self) -> bool:
+        """Whether this result carries a document worth reading.
+
+        Two callers spelled this out — the security layer and the
+        quality layer's metric reader — and a third spelled out only
+        half of it. A failed run and a successful run that returned
+        nothing are the same thing to a reader, and the distinction
+        between them is not one any caller acts on.
+
+        Returns:
+            True when the run succeeded and returned metrics.
+        """
+        return self.success and bool(self.metrics)
+
 
 class BaseAnalyzer(ABC):
     """Base class for all quality analyzers.

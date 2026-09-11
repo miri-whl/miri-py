@@ -299,6 +299,16 @@ class ExternalToolResult(BaseModel):
         """
         return self.available and self.passed is not None
 
+    def succeeded(self) -> bool:
+        """Whether the tool ran and returned a passing verdict.
+
+        Returns:
+            True only for an available tool that reached a verdict and
+            the verdict was pass. `passed is None` — available but not
+            run — is not a pass.
+        """
+        return self.ran() and bool(self.passed)
+
     def failed(self) -> bool:
         """Whether the tool ran and rejected the package.
 

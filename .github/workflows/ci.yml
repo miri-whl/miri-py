@@ -139,7 +139,7 @@ jobs:
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 75
+        run: poetry run python scripts/untyped_audit.py --ceiling 71
 
       - name: Conformance map — every family at its pinned coverage
         run: |

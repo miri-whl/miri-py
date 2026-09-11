@@ -191,6 +191,16 @@ class SymbolFinding(BaseModel):
         """
         return self.status.is_settled()
 
+    def has_location(self) -> bool:
+        """Whether a file:line was established for this symbol.
+
+        Returns:
+            True when resolve found a static definition. When False the
+            `evidence` string is what a reader has instead, and it is a
+            weaker claim — the renderer marks the difference.
+        """
+        return bool(self.location)
+
 
 class DocumentState(BaseModel):
     """Whether one document was available, and on whose word."""
@@ -479,3 +489,18 @@ class ConsumptionBrief(BaseModel):
             (MIRI-CONSUMER-012).
         """
         return self.symbols_truncated or self.index_was_filtered
+
+    def truncation_reason(self) -> str:
+        """Why the symbol list is less than the surface.
+
+        Returns:
+            The phrase naming which cut applied, or "" when none did.
+            The cap wins when both apply: a query that also overflowed
+            the cap is described by the cap, since that is the bound the
+            reader can raise.
+        """
+        if self.symbols_truncated:
+            return f"cut at the cap of {self.symbol_cap}"
+        if self.index_was_filtered:
+            return "narrowed by your query"
+        return ""

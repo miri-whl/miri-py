@@ -31,7 +31,7 @@ from .constants import (
     GOLD_THRESHOLD,
     SILVER_THRESHOLD,
 )
-from .findings import SkipReason
+from .findings import SkipReason, summarise
 from .lint_report import (
     LintReport,
     ReportArtifact,
@@ -153,26 +153,11 @@ def _outcome_detail(entry: ReportOutcome) -> str:
         "not applicable" or "not assessed — re-run with <flag>" (an
         environmental skip is never the wheel's fault); empty for passes.
     """
-    violations = entry.violation_detail
-    if entry.status is WireStatus.FAIL and violations:
-        detail = violations[0].message
-        if len(violations) > 1:
-            detail += f" (+{len(violations) - 1} more)"
-        return detail
-    if entry.status is not WireStatus.SKIPPED:
+    if entry.status is WireStatus.FAIL:
+        return summarise([v.message for v in entry.violation_detail or []])
+    if entry.status is not WireStatus.SKIPPED or entry.skip_reason is None:
         return ""
-    reason = entry.skip_reason
-    if reason is None:
-        return ""
-    if reason is SkipReason.CONDITION_NOT_APPLICABLE:
-        return "not applicable"
-    flag = reason.recovery_flag
-    if flag:
-        return f"not assessed — re-run with {flag}"
-    # Only reachable for a reason the standard adds that no flag
-    # recovers; `.name` rather than `.value` because a `str`-mixin
-    # enum's `.value` is untyped.
-    return reason.name.lower().replace("_", " ")
+    return entry.skip_reason.describe()
 
 
 def _localize(text: str, artifact: ReportArtifact) -> str:

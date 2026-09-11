@@ -572,7 +572,7 @@ def _render_tool(tool: IntegrationTool, result: ExternalToolResult) -> list[str]
     Returns:
         Its lines, without the blank separator.
     """
-    if result.available is False:
+    if not result.available:
         lines = [
             f"{tool.icon} {tool.label}: {STATUS_UNAVAILABLE} Not Available",
             f"  • {result.reason or DEFAULT_UNAVAILABLE_REASON}",
@@ -628,7 +628,5 @@ def _render_tool_summary(
     if not reported:
         return list(NO_TOOLS_AVAILABLE)
 
-    passed = sum(
-        1 for _, result in reported if result.available is not False and result.passed
-    )
+    passed = sum(1 for _, result in reported if result.succeeded())
     return [f"Summary: {passed}/{len(reported)} tools passed"]

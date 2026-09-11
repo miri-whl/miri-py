@@ -117,7 +117,7 @@ def _security_metrics(result: AnalysisResult) -> SecurityMetrics:
         the three defaults the caller used to spell out live on
         `SecurityMetrics` now.
     """
-    if not result.success or not result.metrics:
+    if not result.produced_metrics():
         return SecurityMetrics()
 
     try:

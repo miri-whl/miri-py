@@ -191,15 +191,13 @@ def _render_checks_table(
             table.add_section()
             table.add_row(f"[bold]{definition.category}[/bold]", "", "", "", "", "")
             previous_category = definition.category
-        if outcome.status is OutcomeStatus.FAILED and outcome.violations:
-            count = len(outcome.violations)
-            detail = outcome.violations[0].message
-            if count > 1:
-                detail += f" (+{count - 1} more)"
-        elif outcome.status is OutcomeStatus.SKIPPED and outcome.skip_reason:
-            detail = outcome.skip_reason.value.replace("_", " ")
-        else:
-            detail = ""
+        # The same three branches the PDF renderer computes, and they
+        # disagreed about the words: this printed the skip reason's
+        # enum value with underscores swapped — "condition not
+        # applicable", "network" — where the PDF said "not applicable"
+        # and named the flag that would answer it. The reason describes
+        # itself now, and both renderers say the same thing.
+        detail = outcome.detail()
         table.add_row(
             definition.id,
             definition.name,

@@ -120,6 +120,10 @@ def test_a_truncated_index_is_qualified(use_variant, run_consume) -> None:
     assert run.payload["symbols_truncated"] is True
     assert run.payload["symbol_cap"] > 0
     assert re.search(r"partial listing", run.text)
+    # The payload names the cap and the prose has to name it too: a
+    # reader told the view is partial and not told what bounded it
+    # cannot raise the bound.
+    assert re.search(rf"cut at the cap of {run.payload['symbol_cap']}", run.text)
 
     for pattern in forbidden:
         assert not pattern.search(run.text), f"output matched {pattern.pattern!r}"

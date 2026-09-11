@@ -158,9 +158,7 @@ def _read_metric(result: AnalysisResult | None, metric: AnalyzerMetric) -> float
     # reads as a missing one and silently returns the default.
     if result is None:
         return 0.0
-    if not result.success:
-        return 0.0
-    if not result.metrics:
+    if not result.produced_metrics():
         return 0.0
     value = result.metrics.get(metric, 0.0)
     return float(value or 0.0)
