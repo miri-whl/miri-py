@@ -22,6 +22,7 @@ from .constants import (
     CHECK_ID_GRACE_PERIOD,
     CHECK_ID_MIGRATION_GUIDE,
     CHECK_ID_NO_SILENT_REMOVALS,
+    CHECK_ID_PUBLISH_ATTESTATIONS,
     CHECK_ID_RUNTIME_WARNINGS,
 )
 from .context import WheelContext
@@ -59,13 +60,17 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
 # - 035 is not applicable to a wheel that marks nothing deprecated,
 #   which is decidable statically and does not need execution.
 #
-# MIRI-PY-005 is deliberately absent. It is dual-flagged, but its
-# implementation reports a FAILURE rather than a forfeit when the
-# network is missing, so deferring to it would fail an artifact for
-# something nobody checked. Gating it here is a workaround for that, and
-# the implementation is what should change.
+# - 005 excludes a private distribution, which has no public index to
+#   host attestations, and forfeits a public one it cannot reach. It was
+#   held out of this set while its implementation reported an
+#   unreachable index as a VIOLATION; gating it here masked that rather
+#   than fixing it, and the implementation is what changed.
+#
+# All five dual-flagged checks now decide for themselves, which is what
+# the precedence rule asks for.
 NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset(
     {
+        CHECK_ID_PUBLISH_ATTESTATIONS,
         CHECK_ID_MIGRATION_GUIDE,
         CHECK_ID_NO_SILENT_REMOVALS,
         CHECK_ID_GRACE_PERIOD,

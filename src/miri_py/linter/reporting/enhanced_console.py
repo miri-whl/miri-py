@@ -13,6 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ..integrations import ExternalToolResult
+from ..layers import ValidationLayer
 from ..models.layers import ExternalToolsResult, StandardWHLResult
 from ..models.report import LinterReport
 from ..wheel_discovery import WheelSource
@@ -173,12 +174,8 @@ class EnhancedConsoleReporter:
         stats_table.add_row("", "", "")  # Separator
         for layer, violations in breakdown.by_layer.items():
             if violations:
-                layer_name = {
-                    "standard": "Standard WHL",
-                    "miri": "MIRI Compliance",
-                    "quality": "Quality Assessment",
-                    "practices": "Best Practices",
-                }.get(layer, layer.title())
+                known = ValidationLayer.for_key(layer)
+                layer_name = known.label if known else layer.title()
 
                 stats_table.add_row(
                     layer_name,
@@ -269,16 +266,24 @@ class EnhancedConsoleReporter:
     ) -> None:
         """Render detailed layer information."""
 
-        layers = [
-            ("Standard WHL Compliance", report.standard_whl_result, "standard"),
-            ("MIRI Standard Compliance", report.miri_compliance_result, "miri"),
-            ("SDK Quality Assessment", report.quality_assessment_result, "quality"),
-            ("Best Practices", report.best_practices_result, "practices"),
-        ]
+        # The four this view panels. Named from `ValidationLayer` rather
+        # than restated: the headings, the grouping keys and the result
+        # attributes were three parallel columns here and in three other
+        # modules, and they had already drifted apart.
+        panelled = (
+            ValidationLayer.STANDARD_WHL,
+            ValidationLayer.MIRI_COMPLIANCE,
+            ValidationLayer.QUALITY_ASSESSMENT,
+            ValidationLayer.BEST_PRACTICES,
+        )
 
-        for layer_name, layer_result, layer_key in layers:
+        for layer in panelled:
             self._render_layer_panel(
-                layer_name, layer_result, breakdown, layer_key, show_all_violations
+                layer.heading,
+                getattr(report, layer.attribute),
+                breakdown,
+                layer.key,
+                show_all_violations,
             )
 
     def _render_layer_panel(

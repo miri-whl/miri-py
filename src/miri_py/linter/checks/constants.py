@@ -134,6 +134,7 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
 # Check IDs referenced by name in runner logic.
+CHECK_ID_PUBLISH_ATTESTATIONS: Final[str] = "MIRI-PY-005"
 CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
 
 # The other dual-flagged checks whose implementations evaluate their own

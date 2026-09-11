@@ -13,6 +13,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from ...constants.validation import LintProfile
+from ...linter.layers import ValidationLayer
 from ...linter.main import MIRILinter
 from ...linter.models.report import FailLevel, LinterReport
 from ...linter.models.results import ValidationResult
@@ -416,15 +417,8 @@ def display_rich_results(
     # blocks; `LinterReport` declares all six as required fields, so each
     # guard was always true — and had a field ever been renamed, the
     # guard would have SKIPPED that layer silently instead of raising.
-    for attribute, layer_name in (
-        ("standard_whl_result", "Standard WHL"),
-        ("external_tools_result", "External Tools"),
-        ("miri_compliance_result", "MIRI Compliance"),
-        ("quality_assessment_result", "Quality Assessment"),
-        ("best_practices_result", "Best Practices"),
-        ("changelog_result", "Changelog"),
-    ):
-        errors, warnings = extract_issues(getattr(result, attribute), layer_name)
+    for layer in ValidationLayer:
+        errors, warnings = extract_issues(getattr(result, layer.attribute), layer.label)
         all_errors.extend(errors)
         all_warnings.extend(warnings)
 

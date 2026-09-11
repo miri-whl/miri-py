@@ -1,4 +1,5 @@
-"""Where a finding says it came from, and where it points.
+"""Where a finding says it came from, and where it points.from ...linter.layers import ValidationLayer
+
 
 `_get_source` and `_get_reference` were two chains over one closed set:
 the same four rule markers, the same six tool words and the same two
@@ -17,6 +18,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
+
+from ...linter.layers import ValidationLayer
 
 # A finding that names a rule carries its id in brackets. The marker
 # selects which pattern applies; the pattern extracts the id.
@@ -95,9 +98,17 @@ class ToolFamily(StrEnum):
 
 # The layers that report a family of their own. Every other layer's
 # findings are third-party, which is what the chain's `else` said.
-LAYER_FAMILIES: Final[dict[str, ToolFamily]] = {
-    "Standard WHL": ToolFamily.STANDARD,
-    "MIRI Compliance": ToolFamily.MIRI,
+#
+# Keyed by `ValidationLayer` rather than by a display string. It was
+# keyed on the terse name, so a caller holding a panel heading —
+# "Standard WHL Compliance" rather than "Standard WHL" — matched nothing
+# and had its finding attributed to Third-party. Only one caller exists
+# and it passes the terse form, so the fault never fired; it was one
+# call site away from firing, and the two spellings lived in different
+# modules with nothing relating them.
+LAYER_FAMILIES: Final[dict[ValidationLayer, ToolFamily]] = {
+    ValidationLayer.STANDARD_WHL: ToolFamily.STANDARD,
+    ValidationLayer.MIRI_COMPLIANCE: ToolFamily.MIRI,
 }
 
 
@@ -119,12 +130,23 @@ def tool_family(message: str, layer_name: str) -> ToolFamily:
     if _tool_in(message):
         return ToolFamily.THIRD_PARTY
 
-    return LAYER_FAMILIES.get(layer_name, ToolFamily.THIRD_PARTY)
+    # Resolves either spelling, so a caller holding a panel heading and
+    # one holding a table label get the same answer.
+    layer = ValidationLayer.for_label(layer_name)
+    if layer is None:
+        return ToolFamily.THIRD_PARTY
+    return LAYER_FAMILIES.get(layer, ToolFamily.THIRD_PARTY)
 
 
-LAYERS: Final[dict[str, LayerSource]] = {
-    "Standard WHL": LayerSource("WHL Standard", "peps.python.org/pep-0427"),
-    "Changelog": LayerSource("MIRI Changelog", "miri-standard.org/changelog"),
+# The layers that cite a standard of their own. Keyed by layer for the
+# same reason as LAYER_FAMILIES.
+LAYERS: Final[dict[ValidationLayer, LayerSource]] = {
+    ValidationLayer.STANDARD_WHL: LayerSource(
+        "WHL Standard", "peps.python.org/pep-0427"
+    ),
+    ValidationLayer.CHANGELOG: LayerSource(
+        "MIRI Changelog", "miri-standard.org/changelog"
+    ),
 }
 # Where a finding points when it names a rule, a PEP, or nothing.
 MIRI_RULES_REFERENCE: Final[str] = "miri-standard.org/rules"
@@ -135,6 +157,21 @@ DEFAULT_REFERENCE: Final[str] = "miri-standard.org"
 PEP_NUMBER_WIDTH: Final[int] = 4
 # The markers that mean a finding names a MIRI rule.
 RULE_MARKERS: Final[tuple[str, ...]] = (MIRI_MARKER, FILE_MARKER, STRUCT_MARKER)
+
+
+def _layer_source(layer_name: str) -> LayerSource | None:
+    """The standard a layer cites, if it cites one of its own.
+
+    Args:
+        layer_name: Either display name of the layer that raised the
+            finding.
+
+    Returns:
+        Its source, or None when the layer cites nothing of its own and
+        the finding's own text has to answer.
+    """
+    layer = ValidationLayer.for_label(layer_name)
+    return None if layer is None else LAYERS.get(layer)
 
 
 def _tool_in(message: str) -> ToolSource | None:
@@ -205,9 +242,9 @@ def _get_source(message: str, layer_name: str) -> str:
     if tool is not None:
         return tool.name
 
-    layer = LAYERS.get(layer_name)
-    if layer is not None:
-        return layer.name
+    source = _layer_source(layer_name)
+    if source is not None:
+        return source.name
 
     return layer_name
 
@@ -239,8 +276,8 @@ def _get_reference(message: str, layer_name: str) -> str:
     if tool is not None:
         return tool.reference
 
-    layer = LAYERS.get(layer_name)
-    if layer is not None:
-        return layer.reference
+    source = _layer_source(layer_name)
+    if source is not None:
+        return source.reference
 
     return DEFAULT_REFERENCE

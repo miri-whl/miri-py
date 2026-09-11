@@ -24,6 +24,7 @@ from miri_py.cli.commands.finding_source import (
     _get_source,
     _rule_id_in,
 )
+from miri_py.linter.layers import ValidationLayer
 
 
 class TestRuleIds:
@@ -113,13 +114,29 @@ class TestOneVocabularyForBoth:
         assert _get_source(message, "Quality") == tool.name
         assert _get_reference(message, "Quality") == tool.reference
 
-    @pytest.mark.parametrize("layer_name", sorted(LAYERS))
-    def test_every_named_layer_answers_both(self, layer_name: str) -> None:
+    @pytest.mark.parametrize("layer", sorted(LAYERS, key=lambda item: item.label))
+    def test_every_named_layer_answers_both(self, layer: ValidationLayer) -> None:
         """A layer with its own name yields it and its reference."""
-        layer = LAYERS[layer_name]
+        source = LAYERS[layer]
 
-        assert _get_source("plain message", layer_name) == layer.name
-        assert _get_reference("plain message", layer_name) == layer.reference
+        assert _get_source("plain message", layer.label) == source.name
+        assert _get_reference("plain message", layer.label) == source.reference
+
+    @pytest.mark.parametrize("layer", sorted(LAYERS, key=lambda item: item.label))
+    def test_both_spellings_of_a_layer_answer_alike(
+        self, layer: ValidationLayer
+    ) -> None:
+        """A panel heading and a table label name the same layer.
+
+        They were separate strings in separate modules, and had already
+        drifted: "Standard WHL" against "Standard WHL Compliance". The
+        lookup keyed on the terse one, so a caller holding the heading
+        was attributed to Third-party.
+        """
+        source = LAYERS[layer]
+
+        assert _get_source("plain message", layer.heading) == source.name
+        assert _get_reference("plain message", layer.heading) == source.reference
 
     def test_markers_are_shared(self) -> None:
         """One list of rule markers drives both functions."""
