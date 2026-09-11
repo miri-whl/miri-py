@@ -7,6 +7,13 @@ by ruff or mypy, or counted by any metric script. It is excluded in
 `pyproject.toml` and in the CI workflow. Treat it as a git-tracked
 record, not as source.
 
+## dead-linter-config
+
+`miri_py.linter.config` — a configuration model that configured nothing.
+Nothing under `src/` read it, so setting `strict_mode` changed no
+observable behaviour, and all four of its names were in this project's
+own published sdk-manifest. See `dead-linter-config/README.md`.
+
 ## legacy-rule-engine
 
 The declarative rule engine that predated `linter/checks/`, removed on

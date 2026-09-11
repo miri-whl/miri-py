@@ -8,6 +8,11 @@ and allows for custom method registration.
 from collections.abc import Callable
 
 from ...constants.mappings import Descriptions
+from ..constants.scoring import (
+    PRESET_DISPLAY_NAMES,
+    SCORING_METHOD_DISPLAY_NAMES,
+    SCORING_METHODS_IMPLEMENTED,
+)
 from .base import (
     NoSettings,
     ScoringConfig,
@@ -123,6 +128,50 @@ class ScoringFactory:
             config = cls._get_default_config(method_name, **kwargs)
 
         return method_class(config)
+
+    @classmethod
+    def selectable(cls) -> Descriptions:
+        """Every method and preset a caller can actually choose.
+
+        Lived on `LinterConfig`, which configured nothing and has been
+        archived — but the filtering is the load-bearing part and is
+        about the factory, not about a config object. It listed the
+        whole display-name table, three entries of which
+        (`security_focused`, `documentation_focused`, `miri_compliance`)
+        are implemented nowhere, so the listing advertised methods that
+        raise `ValueError` when chosen.
+
+        Returns:
+            Name to display name, for methods and presets alike.
+        """
+        presets = {
+            name: display
+            for name, display in SCORING_METHOD_DISPLAY_NAMES.items()
+            if name in SCORING_METHODS_IMPLEMENTED
+        }
+        presets.update(PRESET_DISPLAY_NAMES)
+        return {**cls.get_available_methods(), **presets}
+
+    @classmethod
+    def create(cls, name: str) -> ScoringMethod:
+        """One method or preset by name, whichever it turns out to be.
+
+        `LinterConfig.get_scoring_method` decided this with a `try` on
+        the preset lookup falling through to the method lookup. Asking
+        `is_preset` is the same decision without the exception.
+
+        Args:
+            name: A method name or a preset name.
+
+        Returns:
+            The scoring method.
+
+        Raises:
+            ValueError: When the name is neither.
+        """
+        if cls.is_preset(name):
+            return cls.create_preset(name)
+        return cls.create_method(name)
 
     @classmethod
     def is_preset(cls, name: str) -> bool:

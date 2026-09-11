@@ -115,17 +115,35 @@ def _imports_package(tree: ast.Module, package: str) -> bool:
     Returns:
         True when any import names that package or a module inside it.
     """
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            if any(_same_package(alias.name, package) for alias in node.names):
-                return True
-        elif isinstance(node, ast.ImportFrom):
-            # A relative import inside the package resolves to it.
-            if node.level:
-                return True
-            if node.module and _same_package(node.module, package):
-                return True
-    return False
+    return any(
+        _import_names_package(node, package)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+    )
+
+
+def _import_names_package(node: ast.Import | ast.ImportFrom, package: str) -> bool:
+    """Whether one import statement names the package or something in it.
+
+    Split out because the walk that called it branched four levels deep
+    on the node type and then on each form's own fields — two questions
+    in one loop. The walk asks "is this about the package"; this answers
+    it for a single statement.
+
+    Args:
+        node: One import statement.
+        package: The package's import name.
+
+    Returns:
+        True when the statement names the package or a module inside it.
+    """
+    if isinstance(node, ast.Import):
+        return any(_same_package(alias.name, package) for alias in node.names)
+    # A relative import inside the package resolves to it, whatever it
+    # names — `from . import x` has no module at all.
+    if node.level:
+        return True
+    return bool(node.module) and _same_package(node.module or "", package)
 
 
 def _same_package(dotted: str, package: str) -> bool:
