@@ -23,7 +23,12 @@ import pathlib
 from collections.abc import Iterator
 from typing import Final, NamedTuple
 
-SKIP_DIRECTORIES: Final[frozenset[str]] = frozenset({"__pycache__", "agent-metadata"})
+# `archive/` holds code that no longer runs and is not measured by any
+# audit — counting it would report debt this project does not carry.
+# See archive/README.md.
+SKIP_DIRECTORIES: Final[frozenset[str]] = frozenset(
+    {"__pycache__", "agent-metadata", "archive"}
+)
 
 
 class Method(NamedTuple):

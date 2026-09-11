@@ -63,26 +63,17 @@ class TestStandardWHLValidatorFixed:
         return wheel_path
 
     def test_validator_initialization(self, validator: StandardWHLValidator) -> None:
-        """Test validator initialization with rule engine."""
+        """The layer constructs, and owns no rule engine.
+
+        It used to build a `RuleRegistry`, `RuleLoader` and
+        `RuleExecutor` here and assert they were populated. The engine
+        is archived (see archive/README.md), and this layer does its
+        work in its own methods.
+        """
         assert validator is not None
-        assert validator.rule_registry is not None
-        assert validator.rule_loader is not None
-        assert validator.rule_executor is not None
-        # Check that rules were loaded
-        assert validator.rule_registry.get_rule_count() > 0
+        assert not hasattr(validator, "rule_registry")
+        assert not hasattr(validator, "rule_executor")
 
-    def test_rule_engine_integration(self, validator: StandardWHLValidator) -> None:
-        """Test that rule engine components work together."""
-        # Test rule registry
-        assert validator.rule_registry.get_rule_count() > 0
-
-        # Test that we can get specific rules
-        all_rules = list(validator.rule_registry)
-        assert len(all_rules) > 0
-
-        # Test rule filtering
-        wheel_rules = validator.rule_registry.filter_rules(categories=["files"])
-        assert isinstance(wheel_rules, list)
 
     def test_validate_wheel_file_basic(
         self,

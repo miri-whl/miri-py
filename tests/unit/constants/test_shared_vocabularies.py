@@ -87,27 +87,11 @@ class TestSharedFileVocabularies:
         """Listed in the rule validator and in the example extractor."""
         assert set(README_EXTENSIONS) == {".md", ".rst", ".txt", ""}
 
-    def test_readme_and_licence_share_them(self) -> None:
-        """The LICENSE check listed the same four in a different order."""
-        from miri_py.linter.rules.validators.file_existence import (
-            FileExistenceValidator,
-        )
-
-        validator = FileExistenceValidator()
-
-        assert validator._has_readme_file(["README.md"])
-        assert validator._has_readme_file(["readme.rst"])
-        assert validator._has_license_file(["LICENSE"])
-        assert validator._has_license_file(["LICENSE.txt"])
-
-    def test_a_missing_readme_is_still_missing(self) -> None:
-        """The check still says no when there is none."""
-        from miri_py.linter.rules.validators.file_existence import (
-            FileExistenceValidator,
-        )
-
-        assert not FileExistenceValidator()._has_readme_file(["setup.py"])
-
+    # `test_readme_and_licence_share_them` and
+    # `test_a_missing_readme_is_still_missing` stood here. Both reached
+    # into `FileExistenceValidator`, the legacy rule engine's only
+    # consumer of README_EXTENSIONS — archived, so the sharing they
+    # asserted no longer has two sides. See archive/README.md.
     def test_pip_cache_command(self) -> None:
         """Spelled twice, with different error handling at each site."""
         assert PIP_CACHE_DIR_COMMAND == ("pip", "cache", "dir")

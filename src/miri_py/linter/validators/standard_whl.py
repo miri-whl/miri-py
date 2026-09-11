@@ -15,16 +15,10 @@ from pathlib import Path
 from typing import Final
 
 from ...constants.files import EGG_INFO_SUFFIX
-from ...constants.validation import FALLBACK_FILE_RULES
 from ...core.models import AppConfig
 from ...core.naming import same_distribution
-from ..constants import APPLIES_TO_WHEEL
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
-from ..rules.executor import RuleExecutor
-from ..rules.loader import RuleLoader
-from ..rules.models import Rule, RuleSeverity, ValidationIssue
-from ..rules.registry import RuleRegistry
 from ..wheel_path import WHEEL_SUFFIX
 from .base import BaseValidator
 from .installed_package import InstalledPackageValidation
@@ -62,7 +56,6 @@ README_PREFIX: Final[str] = "readme"
 
 PIP_WHEEL_DIR_FLAG: Final[str] = "--wheel-dir"
 
-WHEEL_COMPLIANCE_PROFILE: Final[str] = "wheel-standard-compliance"
 
 STRUCTURE_WEIGHT: Final[float] = 0.6
 CONTENT_POINTS: Final[float] = 40.0
@@ -121,24 +114,8 @@ class StandardWHLValidator(
         """
         super().__init__(config)
 
-        # Initialize rule engine for file validation
-        self.rule_registry = RuleRegistry()
-        self.rule_loader = RuleLoader(
-            self.rule_registry, validate_schema=False
-        )  # Temporarily disable schema validation
-
-        try:
-            self.rule_loader.load_built_in_rules()
-            self.logger.info(
-                f"Loaded {len(self.rule_registry._rules)} rules successfully"
-            )
-        except Exception as e:
-            self.logger.warning(f"Failed to load some rules: {e}")
-
-        self.rule_executor = RuleExecutor(self.rule_registry)
-
         self.logger.info(
-            "Standard WHL validator initialized for wheel content validation with rule engine"
+            "Standard WHL validator initialized for wheel content validation"
         )
 
     def validate(
@@ -217,7 +194,6 @@ class StandardWHLValidator(
                     result.metadata_complete = True
 
                 # 3. Required files validation using rule engine
-                self._validate_files_with_rules(wheel_path, package_info, result)
 
                 # 4. Content quality validation
                 self._validate_wheel_content_quality(wheel_zip, file_list, result)
@@ -475,119 +451,6 @@ class StandardWHLValidator(
                 f"Metadata version '{version}' doesn't match package version "
                 f"'{package_info.version}'"
             )
-
-    def _validate_files_with_rules(
-        self, wheel_path: Path, package_info: PackageInfo, result: StandardWHLResult
-    ) -> None:
-        """Validate wheel files using the rule engine.
-
-        Args:
-            wheel_path: Path to wheel file
-            package_info: Package information
-            result: Result object to update with errors and warnings
-        """
-        self.logger.debug("Running rule-based file validation on wheel")
-
-        wheel_file_rules = self._wheel_file_rules()
-        if not wheel_file_rules:
-            self.logger.warning("No wheel file validation rules found")
-            return
-
-        # `package_info` is a PackageInfo, so `model_dump` is always
-        # there; the `hasattr` fallback to `__dict__` that stood here
-        # could never fire. The dict it fed was built only to be
-        # subscripted twice on the next lines — its `package_type` and
-        # `config` keys were read by nobody — and subscripting a
-        # `dict[str, object]` is what made both arguments untyped.
-        for rule in wheel_file_rules:
-            self.logger.debug(f"Executing rule {rule.code}: {rule.name}")
-            for violation in self._violations_of(
-                rule, wheel_path, package_info, result
-            ):
-                self._record_violation(violation, result)
-
-    def _wheel_file_rules(self) -> list[Rule]:
-        """The rules that check a wheel's files.
-
-        Returns:
-            The `wheel-standard-compliance` profile's rules, or the
-            named fallback set when the profile is not registered.
-        """
-        from ..rules.profile_loader import ProfileLoader
-
-        profile_loader = ProfileLoader(self.rule_registry)
-        profile_loader.load_built_in_profiles()
-
-        try:
-            rules = profile_loader.get_rules_for_profile(
-                WHEEL_COMPLIANCE_PROFILE, APPLIES_TO_WHEEL
-            )
-        except ValueError:
-            rules = [
-                rule
-                for code in FALLBACK_FILE_RULES
-                if (rule := self.rule_registry.get_rule(str(code)))
-                and APPLIES_TO_WHEEL in rule.applies_to
-            ]
-            self.logger.debug(f"Using fallback file rules: {len(rules)} rules")
-            return rules
-
-        self.logger.debug(
-            f"Using {WHEEL_COMPLIANCE_PROFILE} profile with {len(rules)} rules"
-        )
-        return rules
-
-    def _violations_of(
-        self,
-        rule: Rule,
-        wheel_path: Path,
-        package_info: PackageInfo,
-        result: StandardWHLResult,
-    ) -> list[ValidationIssue]:
-        """What one rule reports, recording a failure to run it.
-
-        Args:
-            rule: The rule to execute.
-            wheel_path: The wheel to check.
-            package_info: Package information.
-            result: The layer result, for reporting an execution failure.
-
-        Returns:
-            Its findings, or none when the rule could not run.
-        """
-        try:
-            return list(
-                self.rule_executor.execute_rule(
-                    rule, wheel_path, package_info, config=None
-                )
-            )
-        except Exception as error:
-            # A validator is loaded by dotted path and may fail in any
-            # way; one broken rule must not stop the rest.
-            self.logger.error(f"Failed to execute rule {rule.code}: {error}")
-            result.add_error(f"Rule execution failed: {error}")
-            return []
-
-    @staticmethod
-    def _record_violation(
-        violation: ValidationIssue, result: StandardWHLResult
-    ) -> None:
-        """Record one finding at its severity.
-
-        Info-level findings are not recorded, which is what the chain
-        this replaces did by having no branch for them.
-
-        Args:
-            violation: The finding.
-            result: The layer result to record into.
-        """
-        if violation.severity == RuleSeverity.CRITICAL:
-            result.add_error(f"CRITICAL: {violation.message}")
-        elif violation.severity == RuleSeverity.ERROR:
-            result.add_error(violation.message)
-        elif violation.severity == RuleSeverity.WARNING:
-            result.add_warning(violation.message)
-            # Info level violations are typically not added to results
 
     def _validate_wheel_content_quality(
         self,

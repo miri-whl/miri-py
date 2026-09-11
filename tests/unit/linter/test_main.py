@@ -696,22 +696,6 @@ description = "Test extraction"
 
             assert size == 300
 
-    def test_execute_rules_basic(self, linter: MIRILinter):
-        """Test rule execution with basic package info."""
-        package_info = Mock(
-            name="test-package",
-            version="1.0.0",
-            package_type="wheel",
-            path=Path("/test/package.whl"),
-        )
-
-        with (
-            patch.object(linter.rule_registry, "get_enabled_rules", return_value=[]),
-            patch.object(linter, "_execute_single_rule", return_value=[]),
-        ):
-            issues = linter._execute_rules(package_info)
-
-            assert isinstance(issues, list)
 
     @pytest.mark.slow
     def test_validate_directory_method(self, linter: MIRILinter, tmp_path: Path):
@@ -751,61 +735,5 @@ description = "Test extraction"
             mock_validate.assert_called_once_with(wheel_path)
             assert result is mock_validate.return_value
 
-    def test_load_built_in_rules_success(self, linter_no_config: MIRILinter):
-        """Test successful loading of built-in rules."""
-        mock_rules = [Mock(code="TEST001"), Mock(code="TEST002")]
 
-        with (
-            patch.object(
-                linter_no_config.rule_loader,
-                "load_rules_from_directory",
-                return_value=mock_rules,
-            ),
-            patch.object(
-                linter_no_config.rule_registry, "register_rule"
-            ) as mock_register,
-            patch(
-                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
-                return_value=_real_definitions_dir(),
-            ),
-        ):
-            linter_no_config._load_built_in_rules()
 
-            assert mock_register.call_count == 2
-
-    def test_load_built_in_rules_directory_not_found(
-        self, linter_no_config: MIRILinter
-    ):
-        """Test built-in rules loading when directory doesn't exist."""
-        with (
-            patch(
-                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
-                return_value=Path("/does/not/exist"),
-            ),
-            patch(
-                "miri_py.linter.linting.rule_execution.logger.warning"
-            ) as mock_warning,
-        ):
-            linter_no_config._load_built_in_rules()
-
-            mock_warning.assert_called_with("Built-in rules directory not found")
-
-    def test_load_built_in_rules_exception(self, linter_no_config: MIRILinter):
-        """Test built-in rules loading with exception."""
-        with (
-            patch.object(
-                linter_no_config.rule_loader,
-                "load_rules_from_directory",
-                side_effect=Exception("Test error"),
-            ),
-            patch(
-                "miri_py.linter.linting.rule_execution.builtin_definitions_dir",
-                return_value=_real_definitions_dir(),
-            ),
-            patch(
-                "miri_py.linter.linting.rule_execution.logger.warning"
-            ) as mock_warning,
-        ):
-            linter_no_config._load_built_in_rules()
-
-            mock_warning.assert_called_with("Failed to load built-in rules: Test error")

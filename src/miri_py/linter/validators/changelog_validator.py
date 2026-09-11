@@ -293,9 +293,8 @@ LinterReport.model_rebuild()
 
 
 # Re-exported so the dotted paths callers and tests already use keep
-# resolving after the split. `main.py`, `models/report.py`,
-# `linting/rule_execution.py` and five test modules import these from
-# here.
+# resolving after the split. `main.py`, `models/report.py` and several
+# test modules import these from here.
 __all__ = [
     "ChangelogDetector",
     "ChangelogFile",

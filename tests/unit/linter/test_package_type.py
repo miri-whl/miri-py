@@ -20,9 +20,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.core.models import AppConfig
 from miri_py.linter.constants.validation import PackageType
-from miri_py.linter.main import MIRILinter
 
 
 class TestTheVocabularyIsClosed:
@@ -55,45 +53,6 @@ class TestTheVocabularyIsClosed:
         for kind in (PackageType.WHEEL, PackageType.SOURCE, PackageType.INSTALLED):
             assert kind.is_analysable
 
-
-class TestRulesReachEveryKind:
-    """The bug, pinned. It was silent, so only a count catches it."""
-
-    @pytest.mark.unit
-    def test_an_installed_package_matches_rules(self) -> None:
-        """It matched zero of sixteen before.
-
-        The detector said `installed_package`, the rules said
-        `installed`, and the dispatch compared them directly. Asserting
-        "more than none" rather than an exact count, so adding a rule
-        does not break this — the defect was total, not marginal.
-        """
-        linter = MIRILinter(AppConfig())
-        matching = [
-            rule
-            for rule in linter.rule_registry.get_enabled_rules()
-            if PackageType.INSTALLED.value in rule.applies_to
-        ]
-
-        assert matching, (
-            "no rule applies to an installed package — the detector and the "
-            "rule definitions disagree about what that kind is called"
-        )
-
-    @pytest.mark.unit
-    def test_every_analysable_kind_is_reachable(self) -> None:
-        """A kind no rule can match is a kind that is never checked."""
-        linter = MIRILinter(AppConfig())
-        rules = linter.rule_registry.get_enabled_rules()
-
-        unreachable = [
-            kind.value
-            for kind in PackageType
-            if kind.is_analysable
-            and not any(kind.value in rule.applies_to for rule in rules)
-        ]
-
-        assert unreachable == [], f"package kinds no rule declares: {unreachable}"
 
 
 class TestPackageInfoOwnsTheClassification:

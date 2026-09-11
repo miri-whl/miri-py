@@ -22,7 +22,6 @@ from .constants.messages import (
     INFO_PROCESSING_PACKAGE,
     INFO_RUNNING_VALIDATION_LAYER,
 )
-from .constants.rules import DEFAULT_VALIDATE_SCHEMA
 from .constants.validation import (
     VALIDATION_LAYER_BEST_PRACTICES,
     VALIDATION_LAYER_EXTERNAL_TOOLS,
@@ -33,11 +32,10 @@ from .constants.validation import (
     WheelDiscoveryMode,
 )
 from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
-from .linting import PackageDetection, RuleExecution
+from .linting import PackageDetection
 from .models.layers import StandardWHLResult
 from .models.report import LinterReport
 from .models.results import ComplianceLevel, PackageInfo
-from .rules import RuleExecutor, RuleLoader, RuleRegistry
 from .validators.best_practices import BestPracticesValidator
 from .validators.changelog_validator import (
     ChangelogValidator,
@@ -73,7 +71,7 @@ INSTALLED_METADATA_SUFFIXES: Final[tuple[str, ...]] = (
 )
 
 
-class MIRILinter(PackageDetection, RuleExecution):
+class MIRILinter(PackageDetection):
     """Comprehensive MIRI linter for Python packages and wheels.
 
     The MIRILinter orchestrates a 6-layer validation system:
@@ -111,19 +109,7 @@ class MIRILinter(PackageDetection, RuleExecution):
         self.best_practices_validator = BestPracticesValidator(self.config)
         self.changelog_validator = ChangelogValidator(self.config)
 
-        # Initialize rule-based validation system
-        self.rule_registry = RuleRegistry()
-        self.rule_loader = RuleLoader(
-            self.rule_registry, validate_schema=DEFAULT_VALIDATE_SCHEMA
-        )
-        self.rule_executor = RuleExecutor(self.rule_registry)
-
-        # Load built-in rules
-        self._load_built_in_rules()
-
-        logger.info(
-            "MIRI linter initialized with 6-layer validation system and rule engine"
-        )
+        logger.info("MIRI linter initialized with 6-layer validation system")
 
     def validate(
         self,
@@ -248,21 +234,6 @@ class MIRILinter(PackageDetection, RuleExecution):
         # Layer 6: Changelog & Documentation Validation
         logger.info("Running changelog and documentation validation")
         changelog_result = self.changelog_validator.validate(package_path, package_info)
-
-        # Rule-based validation
-        logger.info("Running rule-based validation")
-        rule_issues = self._execute_rules(package_info)
-
-        # Integrate rule issues into layer results
-        self._integrate_rule_issues(
-            rule_issues,
-            standard_whl_result,
-            external_tools_result,
-            miri_compliance_result,
-            quality_assessment_result,
-            best_practices_result,
-            changelog_result,
-        )
 
         # Create comprehensive report
         report = LinterReport(

@@ -108,15 +108,6 @@ miri-lint-help: ## 🧪 Show MIRI linter help and examples
 	@echo "  poetry run miri lint package.whl --detailed"
 	@echo ""
 
-.PHONY: miri-validate-rules
-miri-validate-rules: ## 📋 Validate rule definition JSON files against schema
-	@echo "🔍 Validating MIRI linter rule definitions..."
-	@poetry run miri validate-rules --verbose
-
-# ===================================
-# Individual Quality Tools
-# ===================================
-
 .PHONY: ruff-check
 ruff-check: ## 🔧 Run Ruff linting with statistics
 	@echo "🔧 Running Ruff linting analysis..."

@@ -222,6 +222,17 @@ REMOVALS: Final[tuple[RemovedSurface, ...]] = (
         replacement="analyze-code",
         note="was an advertised stub",
     ),
+    RemovedSurface(
+        surface="validate-rules",
+        removed_in="0.4.0",
+        replacement="",
+        note="it validated the legacy rule engine's definitions against "
+        "their schema, and that engine is gone — 13 of its 16 rules never "
+        "executed and the 3 that did reported files as missing that the "
+        "wheel carries. The MIRI Standard checks replacing it are "
+        "verified at load: the vendored mirror is content-hash pinned "
+        "and its invariants are checked every time it is read",
+    ),
 )
 
 REMOVALS_BY_SURFACE: Final[dict[str, RemovedSurface]] = {
