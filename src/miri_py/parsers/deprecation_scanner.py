@@ -22,7 +22,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 DECORATOR_NAME: Final[str] = "deprecated"
-DECORATOR_MODULES: Final[frozenset] = frozenset({"warnings", "typing_extensions"})
+DECORATOR_MODULES: Final[frozenset[str]] = frozenset({"warnings", "typing_extensions"})
 
 # "Use X instead", "use X()", "replaced by X", "prefer X".
 _REPLACEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(

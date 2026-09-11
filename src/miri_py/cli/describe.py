@@ -42,9 +42,9 @@ PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
 # once the vendored cli-describe-v1 schema declares the fields (it is
 # additionalProperties:false today) — feature-detected at build time so
 # the upstream schema change lights them up with no code change here.
-DESTRUCTIVE_FLAGS: Final[frozenset] = frozenset({"--execute"})
-MUTATING_FLAGS: Final[frozenset] = frozenset({"--fix-auto"})
-MUTATING_COMMANDS: Final[frozenset] = frozenset(
+DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset({"--execute"})
+MUTATING_FLAGS: Final[frozenset[str]] = frozenset({"--fix-auto"})
+MUTATING_COMMANDS: Final[frozenset[str]] = frozenset(
     {"init", "generate", "build", "upgrade-metadata"}
 )
 FIELD_DESTRUCTIVE: Final[str] = "destructive"

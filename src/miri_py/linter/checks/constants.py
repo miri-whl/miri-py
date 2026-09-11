@@ -150,12 +150,12 @@ KEY_BINDINGS: Final[str] = "bindings"
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
 PURL_PYPI_PATTERN: Final[str] = r"^pkg:pypi/([^@\s]+)@([^\s]+)$"
-ADVISORY_SOURCE_TYPES: Final[frozenset] = frozenset(
+ADVISORY_SOURCE_TYPES: Final[frozenset[str]] = frozenset(
     {"osv", "osv-internal", "osv-local"}
 )
 ADVISORY_TYPE_PUBLIC_OSV: Final[str] = "osv"
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
-UPDATE_CHECK_TYPES: Final[frozenset] = frozenset({"pypi-json", "pep700-index"})
+UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 
 # SBOM detection (PEP 770; category D conditional checks).
@@ -254,7 +254,7 @@ HEALTH_METHODS: Final[tuple] = (
 # generation pipeline. Core-conforming = every MUST in this set passes.
 CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
-CORE_PROFILE_CHECK_IDS: Final[frozenset] = frozenset(
+CORE_PROFILE_CHECK_IDS: Final[frozenset[str]] = frozenset(
     {
         "MIRI-PY-001",
         "MIRI-PY-002",

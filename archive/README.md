@@ -59,3 +59,13 @@ Wanting them back is a proposal to the committee, not a revival of this.
 `miri validate-rules` validated these definitions against their schema.
 It is deprecated rather than removed, per MIRI-CLI-031/032: see
 `cli/deprecations.py`.
+
+## dead-reporting/
+
+`linter/reporting/`, 1,476 source lines and 948 test lines. Imported by
+nothing under `src/` and absent from `sys.modules` after the full CLI
+and the full linter load. Its only consumer, `cli/lint.py`, was deleted
+on 2026-09-08; the commit that deleted it recorded that the package was
+left referenced by nothing, and that went unactioned for three days.
+`EnhancedConsoleReporter` was advertised in our own sdk-manifest. See
+[dead-reporting/README.md](dead-reporting/README.md).
