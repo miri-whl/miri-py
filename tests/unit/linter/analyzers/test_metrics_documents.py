@@ -118,9 +118,13 @@ class TestVariantsKeepTheirOwnKeySets:
         """Three shapes, sharing four counts."""
         counts = {"score", "errors", "warnings", "notes"}
 
-        assert set(MypyFindings.unavailable().as_metrics()) == counts | {"note"}
-        assert set(MypyFindings.failed("x").as_metrics()) == counts | {"error"}
-        assert set(MypyFindings().as_metrics()) == counts | {
+        assert set(MypyFindings.unavailable().as_metrics().as_document()) == counts | {
+            "note"
+        }
+        assert set(MypyFindings.failed("x").as_metrics().as_document()) == counts | {
+            "error"
+        }
+        assert set(MypyFindings().as_metrics().as_document()) == counts | {
             "total_issues",
             "issues",
             "files_checked",
@@ -134,7 +138,7 @@ class TestVariantsKeepTheirOwnKeySets:
         document did not declare the field and pydantic discarded the
         argument in silence.
         """
-        unavailable = FormatterCheck.unavailable(tool).as_details()
+        unavailable = FormatterCheck.unavailable(tool).as_details().as_document()
 
         assert unavailable == {
             "compliance": None,
@@ -143,8 +147,8 @@ class TestVariantsKeepTheirOwnKeySets:
 
     def test_flake8_details(self) -> None:
         """The error key appears only on a failed run."""
-        assert "error" not in Flake8Findings(file_count=1).as_details()
-        assert "error" in Flake8Findings(error="boom").as_details()
+        assert "error" not in Flake8Findings(file_count=1).as_details().as_document()
+        assert "error" in Flake8Findings(error="boom").as_details().as_document()
 
 
 class TestUnmeasuredIsNull:

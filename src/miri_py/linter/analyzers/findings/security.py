@@ -22,7 +22,6 @@ from .common import (
 from .documents import (
     BanditDetails,
     BanditIssue,
-    ComplexityDetails,
     ComplexityMetrics,
     SecurityMetrics,
 )
@@ -178,7 +177,7 @@ class BanditFindings(BaseModel):
         )
         return max(PERFECT_PERCENTAGE - penalty, 0.0)
 
-    def as_details(self) -> dict[str, JsonValue]:
+    def as_details(self) -> BanditDetails:
         """The findings, as the report nests them under `bandit_details`.
 
         Returns:
@@ -195,7 +194,6 @@ class BanditFindings(BaseModel):
             )
             .with_note(self.note)
             .with_error(self.error)
-            .as_document()
         )
 
     def as_metrics(self) -> SecurityMetrics:
@@ -294,22 +292,6 @@ class ComplexityMeasurement(BaseModel):
                 return score
         over = self.average_complexity - STEEP_BAND_START
         return max(STEEP_BAND_BASE - over * STEEP_BAND_COST_PER_POINT, 0.0)
-
-    def as_details(self) -> dict[str, JsonValue]:
-        """The raw measurement, as `_run_cyclomatic_complexity` returned it.
-
-        Returns:
-            The measurement document.
-        """
-        return (
-            ComplexityDetails(
-                average_complexity=self.average_complexity,
-                max_complexity=self.max_complexity,
-                functions_count=self.functions_count,
-            )
-            .with_error(self.error)
-            .as_document()
-        )
 
     def as_metrics(self) -> ComplexityMetrics:
         """This measurement as the report publishes it.

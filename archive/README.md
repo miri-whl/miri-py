@@ -69,3 +69,14 @@ on 2026-09-08; the commit that deleted it recorded that the package was
 left referenced by nothing, and that went unactioned for three days.
 `EnhancedConsoleReporter` was advertised in our own sdk-manifest. See
 [dead-reporting/README.md](dead-reporting/README.md).
+
+## dead-complexity-details/
+
+`ComplexityDetails` and `ComplexityMeasurement.as_details()`, one class
+and one method. The method had no caller anywhere, and
+`ComplexityMetrics` has no field for what it built — every other
+`as_details` in the package lands on a named field of its parent. It was
+also redundant: four of its five fields already sit on
+`ComplexityMetrics`, one of them spelled `functions_count` there against
+`functions_analyzed` here. See
+[dead-complexity-details/README.md](dead-complexity-details/README.md).

@@ -42,7 +42,7 @@ class TestUnmeasuredIsDistinctFromZero:
 
         assert result.score() is None
         assert result.error, "a failure must say it failed"
-        assert "error" in result.as_details()
+        assert "error" in result.as_details().as_document()
 
     @pytest.mark.unit
     def test_all_three_runners_agree_on_the_representation(
@@ -68,7 +68,7 @@ class TestUnmeasuredIsDistinctFromZero:
         for tool in FormatterTool:
             check = analyzer._run_formatter_check(tool, tmp_path, files)
             assert check.compliance() is None
-            assert check.as_details()["compliance"] is None
+            assert check.as_details().as_document()["compliance"] is None
 
     @pytest.mark.unit
     def test_the_reader_does_not_substitute_a_perfect_score(self) -> None:

@@ -175,7 +175,7 @@ jobs:
       # standard_whl was unreachable and its 241-line validator never
       # ran. Pinned so the count can only fall.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 53
+        run: poetry run python scripts/index_literal_audit.py --ceiling 52
 
       - name: Conformance map — every family at its pinned coverage
         run: |

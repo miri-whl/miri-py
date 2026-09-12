@@ -84,7 +84,7 @@ class TestPublishedShape:
         """Black's clean shape."""
         assert FormatterCheck(
             tool=FormatterTool.BLACK, total_files=10
-        ).as_details() == {
+        ).as_details().as_document() == {
             "compliance": 100.0,
             "files_needing_format": 0,
             "total_files": 10,
@@ -92,12 +92,16 @@ class TestPublishedShape:
 
     def test_isort_with_findings(self) -> None:
         """isort's dirty shape, including the diff."""
-        details = FormatterCheck(
-            tool=FormatterTool.ISORT,
-            files_needing_change=2,
-            total_files=10,
-            diff="a diff",
-        ).as_details()
+        details = (
+            FormatterCheck(
+                tool=FormatterTool.ISORT,
+                files_needing_change=2,
+                total_files=10,
+                diff="a diff",
+            )
+            .as_details()
+            .as_document()
+        )
 
         assert details == {
             "compliance": 80.0,
@@ -109,7 +113,7 @@ class TestPublishedShape:
     @pytest.mark.parametrize("tool", list(FormatterTool))
     def test_unavailable_shape(self, tool: FormatterTool) -> None:
         """Two keys and the reason, as before."""
-        assert FormatterCheck.unavailable(tool).as_details() == {
+        assert FormatterCheck.unavailable(tool).as_details().as_document() == {
             "compliance": None,
             "note": f"{tool.value} not available",
         }
@@ -118,5 +122,7 @@ class TestPublishedShape:
         """A compliant run published no `diff_output`."""
         assert (
             "diff_output"
-            not in FormatterCheck(tool=FormatterTool.BLACK, total_files=1).as_details()
+            not in FormatterCheck(tool=FormatterTool.BLACK, total_files=1)
+            .as_details()
+            .as_document()
         )

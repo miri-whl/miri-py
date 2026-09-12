@@ -58,7 +58,7 @@ class TestFlake8Score:
 
     def test_a_failed_run_says_so(self) -> None:
         """The details carry the reason."""
-        assert "error" in Flake8Findings(error="boom").as_details()
+        assert "error" in Flake8Findings(error="boom").as_details().as_document()
 
 
 class TestFlake8Parsing:

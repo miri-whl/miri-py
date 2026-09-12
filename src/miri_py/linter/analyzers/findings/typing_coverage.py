@@ -105,7 +105,7 @@ class MypyFindings(BaseModel):
         """
         return cls(error=reason)
 
-    def as_metrics(self) -> dict[str, JsonValue]:
+    def as_metrics(self) -> MypyDetails:
         """This result as the report nests it under `mypy_details`.
 
         Returns:
@@ -113,22 +113,26 @@ class MypyFindings(BaseModel):
             publish four counts and their reason, as before; a completed
             run publishes the full set.
         """
-        base: dict[str, JsonValue] = MypyDetails(
+        base = MypyDetails(
             score=self.score,
             errors=self.errors,
             warnings=self.warnings,
             notes=self.notes,
-        ).as_document()
+        )
+        # `with_note` and `with_error` are already on `MetricsDocument`;
+        # this spread the flattened dict instead, so the two ways of
+        # saying the same thing sat in one file.
         if self.note:
-            return {**base, "note": self.note}
+            return base.with_note(self.note)
         if self.error:
-            return {**base, "error": self.error}
-        return {
-            **base,
-            "total_issues": self.total_issues,
-            "issues": list(self.issues),
-            "files_checked": self.files_checked,
-        }
+            return base.with_error(self.error)
+        return base.model_copy(
+            update={
+                "total_issues": self.total_issues,
+                "issues": list(self.issues),
+                "files_checked": self.files_checked,
+            }
+        )
 
 
 class AnnotationCoverage(BaseModel):
@@ -182,7 +186,7 @@ class AnnotationCoverage(BaseModel):
             + self.parameter_coverage() * PARAMETER_COVERAGE_WEIGHT
         )
 
-    def as_details(self) -> dict[str, JsonValue]:
+    def as_details(self) -> AnnotationDetails:
         """The raw counts, as the report nests them under `ast_details`.
 
         Returns:
@@ -195,7 +199,7 @@ class AnnotationCoverage(BaseModel):
             annotated_parameters=self.annotated_parameters,
             files_with_errors=self.files_with_errors,
             files_analyzed=self.files_analyzed,
-        ).as_document()
+        )
 
     def as_metrics(self, mypy: MypyFindings, file_count: int) -> AnnotationMetrics:
         """This coverage as the report publishes it.

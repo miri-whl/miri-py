@@ -139,8 +139,8 @@ class AnnotationMetrics(MetricsDocument):
     mypy_score: float | None = None
     mypy_errors: int | None = None
     files_analyzed: int | None = None
-    ast_details: dict[str, JsonValue] | None = None
-    mypy_details: dict[str, JsonValue] | None = None
+    ast_details: AnnotationDetails | None = None
+    mypy_details: MypyDetails | None = None
 
     wheel_analysis: bool | None = None
     note: str | None = None
@@ -207,7 +207,7 @@ class SecurityMetrics(MetricsDocument):
     vulnerability_count: int | None = None
     total_vulnerabilities: int | None = None
     bandit_issues: list[JsonValue] | None = None
-    bandit_details: dict[str, JsonValue] | None = None
+    bandit_details: BanditDetails | None = None
 
     wheel_analysis: bool | None = None
     note: str | None = None
@@ -298,23 +298,6 @@ class ComplexityMetrics(MetricsDocument):
     note: str | None = None
 
 
-class ComplexityDetails(MetricsDocument):
-    """The raw measurement, as the radon runner returned it.
-
-    Attributes:
-        average_complexity: Mean across the functions measured.
-        max_complexity: The worst single function.
-        functions_count: How many were measured.
-    """
-
-    average_complexity: float | None = None
-    max_complexity: float | None = None
-    functions_count: int | None = None
-
-    note: str | None = None
-    error: str | None = None
-
-
 class CoverageDocument(MetricsDocument):
     """What the coverage analyzer publishes.
 
@@ -394,9 +377,9 @@ class StyleDocument(MetricsDocument):
     flake8_score: float | None = None
     black_compliance: float | None = None
     isort_compliance: float | None = None
-    flake8_details: dict[str, JsonValue] | None = None
-    black_details: dict[str, JsonValue] | None = None
-    isort_details: dict[str, JsonValue] | None = None
+    flake8_details: Flake8Details | None = None
+    black_details: FormatterDetails | None = None
+    isort_details: FormatterDetails | None = None
 
     wheel_analysis: bool | None = None
     note: str | None = None
@@ -442,3 +425,47 @@ class FormatterDetails(MetricsDocument):
     total_files: int | None = None
     diff_output: str | None = None
     note: str | None = None
+
+    @classmethod
+    def counting(
+        cls,
+        count_key: str,
+        count: int,
+        *,
+        compliance: float | None,
+        total_files: int,
+        diff: str | None = None,
+    ) -> FormatterDetails:
+        """One formatter's result, under the count key that tool uses.
+
+        `black` reports `files_needing_format` and `isort` reports
+        `files_needing_sort`, so the caller built a dict literal keyed
+        by `FormatterTool.count_key` — the one formatter result that
+        could not be a model, because the field name varies with the
+        tool. The name is still data, but it lands on a declared field
+        here, and a test asserts every tool's `count_key` is one.
+
+        `diff` is passed only when there is one: `exclude_unset` decides
+        whether `diff_output` is published, so setting it to None would
+        publish a null rather than omit the key.
+
+        Args:
+            count_key: The field this tool reports its count under.
+            count: How many files the tool would change.
+            compliance: The tool's compliance percentage, or None when
+                it could not run.
+            total_files: How many files were considered.
+            diff: The diff the tool produced, when it produced one.
+
+        Returns:
+            The details document, carrying only this tool's count.
+        """
+        counted: dict[str, int] = {count_key: count}
+        if diff is None:
+            return cls(compliance=compliance, total_files=total_files, **counted)
+        return cls(
+            compliance=compliance,
+            total_files=total_files,
+            diff_output=diff,
+            **counted,
+        )

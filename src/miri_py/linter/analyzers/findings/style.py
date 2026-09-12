@@ -129,7 +129,7 @@ class FormatterCheck(BaseModel):
             (compliant / self.total_files) * PERCENTAGE_MULTIPLIER, REPORTED_PRECISION
         )
 
-    def as_details(self) -> dict[str, JsonValue]:
+    def as_details(self) -> FormatterDetails:
         """This result as the report nests it.
 
         Returns:
@@ -140,16 +140,15 @@ class FormatterCheck(BaseModel):
             return FormatterDetails(
                 compliance=None,
                 note=self.tool.note,
-            ).as_document()
+            )
 
-        details: dict[str, JsonValue] = {
-            "compliance": self.compliance(),
-            self.tool.count_key: self.files_needing_change,
-            "total_files": self.total_files,
-        }
-        if self.diff:
-            details["diff_output"] = self.diff
-        return details
+        return FormatterDetails.counting(
+            self.tool.count_key,
+            self.files_needing_change,
+            compliance=self.compliance(),
+            total_files=self.total_files,
+            diff=self.diff or None,
+        )
 
 
 class Flake8TextIssue(BaseModel):
@@ -229,22 +228,18 @@ class Flake8Findings(BaseModel):
             REPORTED_PRECISION,
         )
 
-    def as_details(self) -> dict[str, JsonValue]:
+    def as_details(self) -> Flake8Details:
         """This result as the report nests it under `flake8_details`.
 
         Returns:
             The details document.
         """
-        return (
-            Flake8Details(
-                score=self.score(),
-                total_issues=self.total_issues,
-                files_with_issues=self.files_with_issues,
-                issues=list(self.issues[:MAX_REPORTED_FLAKE8_ISSUES]),
-            )
-            .with_error(self.error)
-            .as_document()
-        )
+        return Flake8Details(
+            score=self.score(),
+            total_issues=self.total_issues,
+            files_with_issues=self.files_with_issues,
+            issues=list(self.issues[:MAX_REPORTED_FLAKE8_ISSUES]),
+        ).with_error(self.error)
 
 
 class StyleMetrics(BaseModel):

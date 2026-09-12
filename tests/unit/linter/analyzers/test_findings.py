@@ -216,9 +216,12 @@ class TestBanditFindings:
 
     def test_details_carry_a_note_only_when_there_is_one(self) -> None:
         """A completed run publishes no `note` or `error` key."""
-        assert "note" not in BanditFindings(issues=[{}]).as_details()
-        assert "note" in BanditFindings(note="bandit not available").as_details()
-        assert "error" in BanditFindings(error="boom").as_details()
+        assert "note" not in BanditFindings(issues=[{}]).as_details().as_document()
+        assert (
+            "note"
+            in BanditFindings(note="bandit not available").as_details().as_document()
+        )
+        assert "error" in BanditFindings(error="boom").as_details().as_document()
 
 
 class TestMypyFindings:
@@ -226,23 +229,32 @@ class TestMypyFindings:
 
     def test_unavailable(self) -> None:
         """Four counts and the reason, as the dict literal had."""
-        metrics = MypyFindings.unavailable().as_metrics()
+        metrics = MypyFindings.unavailable().as_metrics().as_document()
 
         assert set(metrics) == {"score", "errors", "warnings", "notes", "note"}
         assert metrics["note"] == "mypy not available"
 
     def test_failed(self) -> None:
         """Same four counts, carrying the failure instead."""
-        metrics = MypyFindings.failed("boom").as_metrics()
+        metrics = MypyFindings.failed("boom").as_metrics().as_document()
 
         assert set(metrics) == {"score", "errors", "warnings", "notes", "error"}
         assert metrics["error"] == "boom"
 
     def test_completed_run(self) -> None:
         """A real run publishes the full set."""
-        metrics = MypyFindings(
-            score=90.0, errors=1, warnings=2, notes=3, total_issues=3, files_checked=4
-        ).as_metrics()
+        metrics = (
+            MypyFindings(
+                score=90.0,
+                errors=1,
+                warnings=2,
+                notes=3,
+                total_issues=3,
+                files_checked=4,
+            )
+            .as_metrics()
+            .as_document()
+        )
 
         assert set(metrics) == {
             "score",
