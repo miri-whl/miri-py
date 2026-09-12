@@ -8,10 +8,10 @@ components; raw dicts appear only at the JSON boundary.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..parsers.analysis.nodes import AnalyzedParameter
 
@@ -86,11 +86,20 @@ class ApiIndexEntry(BaseModel):
         return self.type is ApiComponentType.FUNCTION
 
 
-def parse_api_index(raw: dict[str, Any]) -> dict[str, ApiIndexEntry]:
-    """Parse a raw api_index mapping into typed entries (boundary helper).
+def parse_api_index(
+    raw: Mapping[str, ApiIndexEntry | JsonValue],
+) -> dict[str, ApiIndexEntry]:
+    """Normalise an api_index mapping into typed entries.
+
+    Takes either — which is what it has always done, and what
+    `dict[str, Any]` hid. `ManifestBuilder.build_manifest` hands over
+    entries it has already typed; a document read off disk hands over
+    raw JSON. Narrowing this to `JsonValue` alone made the
+    already-typed branch provably unreachable, which is how the second
+    caller surfaced.
 
     Args:
-        raw: The api_index object as loaded from JSON or built as dicts.
+        raw: The api_index, as typed entries, as raw JSON, or mixed.
 
     Returns:
         The entries keyed by component name; entries that do not fit the

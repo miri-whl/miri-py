@@ -15,11 +15,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    JsonValue,
     ValidationError,
 )
 
 from ..constants.files import ProjectDirectory
+from ..core.json_types import JsonObject
 from ..core.version_manager import VersionManager
 from .deprecations import (
     DeprecatedSurface,
@@ -178,11 +178,11 @@ class SchemaDefinitions(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 
-    definitions: dict[str, JsonValue] = Field(default_factory=dict)
-    defs: dict[str, JsonValue] = Field(default_factory=dict, alias="$defs")
+    definitions: JsonObject = Field(default_factory=dict)
+    defs: JsonObject = Field(default_factory=dict, alias="$defs")
 
     @classmethod
-    def of(cls, schema: dict[str, JsonValue]) -> SchemaDefinitions:
+    def of(cls, schema: JsonObject) -> SchemaDefinitions:
         """The definition block of one schema document.
 
         Args:
@@ -197,7 +197,7 @@ class SchemaDefinitions(BaseModel):
         except ValidationError:
             return cls()
 
-    def named(self, name: str) -> dict[str, JsonValue]:
+    def named(self, name: str) -> JsonObject:
         """One named definition, under whichever spelling carries it.
 
         Args:
@@ -210,7 +210,7 @@ class SchemaDefinitions(BaseModel):
         entry = block.get(name)
         return entry if isinstance(entry, dict) else {}
 
-    def flag_properties(self) -> dict[str, JsonValue]:
+    def flag_properties(self) -> JsonObject:
         """The properties the `flag` definition declares.
 
         Returns:
@@ -235,7 +235,7 @@ class DescribeDocument(BaseModel):
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
 
-    def as_document(self, *, with_safety: bool) -> dict[str, JsonValue]:
+    def as_document(self, *, with_safety: bool) -> JsonObject:
         """This document as `miri describe` publishes it.
 
         Args:
@@ -248,11 +248,9 @@ class DescribeDocument(BaseModel):
             The document.
         """
         if with_safety:
-            dumped: dict[str, JsonValue] = self.model_dump(
-                mode="json", exclude_none=True
-            )
+            dumped: JsonObject = self.model_dump(mode="json", exclude_none=True)
             return dumped
-        withheld: dict[str, JsonValue] = self.model_dump(
+        withheld: JsonObject = self.model_dump(
             mode="json",
             exclude_none=True,
             exclude={

@@ -35,6 +35,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..constants.files import FILE_PYPROJECT_TOML
+from .json_types import JsonObject
 
 # [project.urls] keys that name a repository or a security policy.
 REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
@@ -143,6 +144,46 @@ class DeclaredVersion(BaseModel):
     location: str = Field(default="")
 
 
+class MiriTable(BaseModel):
+    """The `[tool.miri]` table, as this codebase reads it.
+
+    Was `JsonObject | None`, justified as "left as raw JSON
+    because its required fields are declared elsewhere and checked by
+    name" — but those fields are `REQUIRED_MIRI_FIELDS`, a fixed pair
+    this package declares, so the shape was known here too and stated
+    nowhere.
+
+    `extra="allow"` because `[tool.miri]` is a user's config table and a
+    key we do not read must not be a reason to drop their file.
+    `model_fields_set` tells declared from defaulted, the same way
+    `ProjectTable` does — a field left out is missing, and a field set
+    to a falsey value is not.
+
+    Attributes:
+        enabled: Whether the project opts in.
+        version: Which MIRI version it declares.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    enabled: bool | None = Field(default=None)
+    version: str | None = Field(default=None)
+
+    def declares(self, field: str) -> bool:
+        """Whether the file actually wrote this field.
+
+        Args:
+            field: The field name, declared or not.
+
+        Returns:
+            True when the table set it. A declared field holding a
+            falsey value counts; a defaulted one does not.
+        """
+        if field in self.model_fields_set:
+            return True
+        return field in (self.model_extra or {})
+
+
 class PyprojectDocument(BaseModel):
     """What one `pyproject.toml` declares.
 
@@ -153,8 +194,7 @@ class PyprojectDocument(BaseModel):
     Attributes:
         project: The PEP 621 `[project]` table.
         poetry: The `[tool.poetry]` table.
-        miri: The `[tool.miri]` table, left as raw JSON because its
-            required fields are declared elsewhere and checked by name.
+        miri: The `[tool.miri]` table, or None when the file has none.
         package_data: `[tool.setuptools.package-data]`, mapping a
             package to its glob patterns. Entries whose value is not a
             list of patterns are dropped rather than failing the file,
@@ -168,7 +208,7 @@ class PyprojectDocument(BaseModel):
 
     project: ProjectTable | None = Field(default=None)
     poetry: ProjectTable | None = Field(default=None)
-    miri: dict[str, JsonValue] | None = Field(default=None)
+    miri: MiriTable | None = Field(default=None)
     package_data: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     malformed: tuple[str, ...] = Field(default=())
 
@@ -206,7 +246,7 @@ class PyprojectDocument(BaseModel):
             return None
 
     @classmethod
-    def _of(cls, data: dict[str, JsonValue]) -> PyprojectDocument:
+    def _of(cls, data: JsonObject) -> PyprojectDocument:
         """Build the document from parsed TOML.
 
         Args:
@@ -298,8 +338,10 @@ class PyprojectDocument(BaseModel):
             The missing ones, in the order given. Every field is missing
             when the section itself is absent.
         """
-        declared = self.miri or {}
-        return [field for field in required if field not in declared]
+        declared = self.miri
+        if declared is None:
+            return list(required)
+        return [field for field in required if not declared.declares(field)]
 
 
 def _package_data(setuptools: JsonValue) -> dict[str, tuple[str, ...]]:

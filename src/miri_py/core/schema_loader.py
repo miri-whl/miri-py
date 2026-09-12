@@ -33,8 +33,8 @@ from ..constants.metadata import (
     MIRI_PATTERNS_FILE,
 )
 from ..constants.validation import ComplianceLevel
+from .json_types import JsonDocument, JsonObject
 from .models import SchemaValidationContext, ValidationResult
-from .types import JSONDict
 
 # What a schema that declares neither is described as. These were
 # three literals inside the dict `get_schema_info` returned.
@@ -144,7 +144,7 @@ class SchemaInfo(BaseModel):
     """What is known about one schema.
 
     `get_schema_info` built this as a five-key dict literal and
-    returned it as `JSONDict | None`, so every read of it was a
+    returned it as `JsonDocument | None`, so every read of it was a
     string key against `JsonValue` — `info["required_fields"]` is a
     `JsonValue` as far as a type checker knows, and iterating it is
     only safe because the producer happens to put a list there.
@@ -208,7 +208,7 @@ class JsonSchemaDocument(BaseModel):
     properties: JsonValue = Field(default=None)
 
     @classmethod
-    def of(cls, schema: dict[str, JsonValue]) -> "JsonSchemaDocument":
+    def of(cls, schema: JsonObject) -> "JsonSchemaDocument":
         """One parsed schema document.
 
         Args:
@@ -267,7 +267,7 @@ class JsonSchemaDocument(BaseModel):
             return ()
         return tuple(str(name) for name in self.properties)
 
-    def property_named(self, name: str) -> dict[str, JsonValue]:
+    def property_named(self, name: str) -> JsonObject:
         """One declared property's own schema.
 
         Args:
@@ -344,7 +344,7 @@ class SchemaLoader:
             # Default to bundled schemas
             self.schemas_dir = Path(__file__).parent.parent / ProjectDirectory.SCHEMAS
 
-        self._schema_cache: dict[str, JSONDict] = {}
+        self._schema_cache: dict[str, JsonDocument] = {}
         self._validator_cache: dict[str, Draft7Validator] = {}
         self._available_schemas: set[str] | None = None
 
@@ -373,7 +373,7 @@ class SchemaLoader:
         """
         return self.SCHEMA_MAPPINGS.get(schema_name, schema_name)
 
-    def load_schema(self, schema_name: str) -> JSONDict | None:
+    def load_schema(self, schema_name: str) -> JsonDocument | None:
         """Load a JSON schema by name.
 
         Args:
@@ -440,7 +440,7 @@ class SchemaLoader:
             print(f"Error creating validator for {resolved_name}: {e}")
             return None
 
-    def validate_data(self, data: JSONDict, schema_name: str) -> ValidationResult:
+    def validate_data(self, data: JsonDocument, schema_name: str) -> ValidationResult:
         """Validate data against a schema.
 
         Args:

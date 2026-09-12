@@ -21,6 +21,7 @@ from typing import Protocol
 
 from pydantic import JsonValue
 
+from .json_types import JsonObject
 from .models import PackageInfo, ValidationResult
 
 
@@ -71,7 +72,7 @@ class MetadataGenerator(Protocol):
 class Parser(Protocol):
     """Protocol for parsing components."""
 
-    def analyze_file(self, file_path: Path) -> dict[str, JsonValue]:
+    def analyze_file(self, file_path: Path) -> JsonObject:
         """Analyze a file and return structured information."""
         ...
 
@@ -79,7 +80,7 @@ class Parser(Protocol):
 class Builder(Protocol):
     """Protocol for builder components."""
 
-    def build(self, *args: JsonValue, **kwargs: JsonValue) -> dict[str, JsonValue]:
+    def build(self, *args: JsonValue, **kwargs: JsonValue) -> JsonObject:
         """Build structured output from input data."""
         ...
 
@@ -87,12 +88,12 @@ class Builder(Protocol):
 class SchemaLoader(Protocol):
     """Protocol for schema loading components."""
 
-    def load_schema(self, schema_name: str) -> dict[str, JsonValue]:
+    def load_schema(self, schema_name: str) -> JsonObject:
         """Load a JSON schema by name."""
         ...
 
     def validate_against_schema(
-        self, data: dict[str, JsonValue], schema_name: str
+        self, data: JsonObject, schema_name: str
     ) -> ValidationResult:
         """Validate data against a schema."""
         ...
@@ -103,13 +104,13 @@ class ExampleExtractor(Protocol):
 
     def extract_from_directory(
         self, directory: Path, include_complexity: bool = True
-    ) -> list[dict[str, JsonValue]]:
+    ) -> list[JsonObject]:
         """Extract patterns from all files in a directory."""
         ...
 
     def extract_from_file(
         self, file_path: Path, include_complexity: bool = True
-    ) -> dict[str, JsonValue]:
+    ) -> JsonObject:
         """Extract pattern from a single file."""
         ...
 

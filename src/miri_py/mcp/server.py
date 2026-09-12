@@ -18,8 +18,9 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.json_types import JsonObject
 from ..core.timestamps import utc_stamp
 from .envelope import Envelope, Operation, Outcome
 from .handshake import (
@@ -40,7 +41,7 @@ METHOD_PING: Final[str] = "ping"
 
 # A JSON Schema accepting an object with no declared properties —
 # what a tool advertises when it takes no arguments.
-_EMPTY_OBJECT_SCHEMA: Final[dict[str, JsonValue]] = {
+_EMPTY_OBJECT_SCHEMA: Final[JsonObject] = {
     "type": "object",
     "properties": {},
 }
@@ -53,12 +54,12 @@ class ToolDefinition(BaseModel):
 
     name: str = Field(default="")
     description: str = Field(default="")
-    inputSchema: dict[str, JsonValue] = Field(  # noqa: N815 — MCP wire spelling
+    inputSchema: JsonObject = Field(  # noqa: N815 — MCP wire spelling
         default_factory=lambda: dict(_EMPTY_OBJECT_SCHEMA)
     )
     operation: Operation = Field(default=Operation.LIST)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """The tools/list advertisement (operation is internal).
 
         Returns:
@@ -67,7 +68,7 @@ class ToolDefinition(BaseModel):
         return self.model_dump(mode="json", exclude={"operation"})
 
 
-_PACKAGE_PARAM: Final[dict[str, JsonValue]] = {
+_PACKAGE_PARAM: Final[JsonObject] = {
     "type": "object",
     "properties": {
         "package": {
@@ -267,7 +268,7 @@ class JsonRpcRequest(BaseModel):
 
     id: int | str | None = Field(default=None)
     method: str = Field(default="")
-    params: dict[str, JsonValue] = Field(default_factory=dict)
+    params: JsonObject = Field(default_factory=dict)
 
     def is_notification(self) -> bool:
         """Whether this message expects no response.
@@ -284,7 +285,7 @@ class ToolCallParams(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(default="")
-    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    arguments: JsonObject = Field(default_factory=dict)
 
 
 class ToolArguments(BaseModel):
@@ -416,10 +417,10 @@ class JsonRpcResponse(BaseModel):
 
     jsonrpc: str = Field(default=JSONRPC_VERSION)
     id: int | str | None = Field(default=None)
-    result: dict[str, JsonValue] | None = Field(default=None)
+    result: JsonObject | None = Field(default=None)
     error: JsonRpcErrorBody | None = Field(default=None)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize with exactly one of result/error present.
 
         Returns:
@@ -435,7 +436,7 @@ class LogEntry(BaseModel):
 
     timestamp: str = Field(default="")
     operation: Operation = Field(default=Operation.LIST)
-    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    arguments: JsonObject = Field(default_factory=dict)
     outcome: Outcome = Field(default=Outcome.SERVED)
     session: str = Field(default="")
 
@@ -523,7 +524,7 @@ class MiriContextServer:
         )
         return envelope
 
-    def _initialize_result(self) -> dict[str, JsonValue]:
+    def _initialize_result(self) -> JsonObject:
         """The initialize result (§6.3: surface version at the
         normative capabilities path).
 
@@ -532,7 +533,7 @@ class MiriContextServer:
         """
         return InitializeResult().as_document()
 
-    def handle(self, message: dict[str, JsonValue]) -> dict[str, JsonValue] | None:
+    def handle(self, message: JsonObject) -> JsonObject | None:
         """Handle one JSON-RPC message (the transport boundary).
 
         Args:
@@ -550,7 +551,7 @@ class MiriContextServer:
         if request.method == METHOD_TOOLS_CALL:
             return self._tools_call_response(request)
 
-        results: dict[str, Callable[[], dict[str, JsonValue]]] = {
+        results: dict[str, Callable[[], JsonObject]] = {
             METHOD_INITIALIZE: self._initialize_result,
             METHOD_TOOLS_LIST: lambda: {"tools": [tool.to_wire() for tool in TOOLS]},
             METHOD_PING: dict,
@@ -566,9 +567,7 @@ class MiriContextServer:
 
         return JsonRpcResponse(id=request.id, result=build()).to_wire()
 
-    def _tools_call_response(
-        self, request: JsonRpcRequest
-    ) -> dict[str, JsonValue] | None:
+    def _tools_call_response(self, request: JsonRpcRequest) -> JsonObject | None:
         """Run one tool call and wrap its envelope as a JSON-RPC result.
 
         Args:
@@ -589,7 +588,7 @@ class MiriContextServer:
 
         # §6.1: the envelope travels intact — served, absent, and §4.3
         # errors are all ordinary tool results.
-        result: dict[str, JsonValue] = {
+        result: JsonObject = {
             "content": [
                 {"type": "text", "text": json.dumps(envelope.to_wire(), indent=2)}
             ]
@@ -599,7 +598,7 @@ class MiriContextServer:
 
 def _protocol_error(
     request_id: int | str | None, code: int, message: str
-) -> dict[str, JsonValue]:
+) -> JsonObject:
     """A JSON-RPC error response (malformed requests only, §6.1).
 
     Args:
@@ -629,7 +628,7 @@ def serve(log_path: Path | None = None) -> None:
         try:
             message = json.loads(line)
         except ValueError:
-            response: dict[str, JsonValue] | None = _protocol_error(
+            response: JsonObject | None = _protocol_error(
                 None, JSONRPC_PARSE_ERROR, "unparsable message"
             )
         else:

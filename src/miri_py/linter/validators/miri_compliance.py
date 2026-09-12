@@ -24,6 +24,7 @@ from ...constants.metadata import (
     MIRI_PATTERNS_FILE,
     MetadataDocument,
 )
+from ...core.json_types import JsonObject
 from ...core.models import AppConfig
 from ...core.schema_loader import SchemaLoader
 from ...parsers.ast_parser import MiriASTParser
@@ -543,7 +544,7 @@ class MIRIComplianceValidator(BaseValidator[MIRIComplianceResult]):
         return components.weighted(COMPLIANCE_WEIGHTS)
 
 
-def _examples_of(pattern: dict[str, JsonValue]) -> list[JsonValue]:
+def _examples_of(pattern: JsonObject) -> list[JsonValue]:
     """The examples one usage pattern carries.
 
     Args:

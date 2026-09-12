@@ -1,0 +1,88 @@
+"""Fail on a raw `dict[str, JsonValue]` written out at a call site.
+
+A mapping spelled inline says only "some mapping". `JsonObject` and
+`JsonDocument` say *why* it is one, and `core/json_types.py` states the
+three boundaries where that is the honest answer — serialised output, a
+foreign document, a protocol payload. Everywhere else, the keys are a
+class's field names written as strings.
+
+This does not stop anyone using a mapping. It stops the choice being
+invisible: the alias has to be imported, which puts it in the diff.
+
+Run: `python scripts/raw_json_dict_audit.py [--ceiling N]`
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import sys
+from dataclasses import dataclass
+
+ROOT = pathlib.Path("src/miri_py")
+# Where the aliases themselves are declared.
+ALIAS_HOME = ROOT / "core" / "json_types.py"
+RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
+
+
+@dataclass(frozen=True)
+class Site:
+    """One raw mapping annotation."""
+
+    path: str
+    line: int
+    text: str
+
+
+def _sites() -> list[Site]:
+    """Every raw mapping annotation outside the alias module."""
+    found: list[Site] = []
+    for path in sorted(ROOT.rglob("*.py")):
+        if path == ALIAS_HOME:
+            continue
+        tree = ast.parse(path.read_text())
+        rel = str(path.relative_to(ROOT))
+        for node in ast.walk(tree):
+            annotation = None
+            if isinstance(node, ast.AnnAssign) or isinstance(node, ast.arg):
+                annotation = node.annotation
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                annotation = node.returns
+            if annotation is None:
+                continue
+            text = ast.unparse(annotation)
+            if any(raw in text for raw in RAW):
+                found.append(Site(rel, node.lineno, text[:60]))
+    return found
+
+
+def main() -> None:
+    """Report, and fail above the ceiling."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ceiling", type=int, default=None)
+    args = parser.parse_args()
+
+    sites = _sites()
+    print(f"  RAW STR-KEYED MAPPING ANNOTATIONS: {len(sites)}")
+    for site in sites:
+        print(f"    {site.path}:{site.line}  {site.text}")
+
+    if args.ceiling is None:
+        return
+    if len(sites) > args.ceiling:
+        print(
+            f"\n  Above the ceiling ({len(sites)} > {args.ceiling}). Use a "
+            "model, or `JsonObject` / `JsonDocument` from "
+            "`core/json_types.py` — which says which boundary this is.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    if len(sites) < args.ceiling:
+        print(f"  Under the ceiling ({len(sites)} < {args.ceiling}) - lower it.")
+        return
+    print(f"  Holds at {args.ceiling}.")
+
+
+if __name__ == "__main__":
+    main()

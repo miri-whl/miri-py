@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import ast
 from enum import StrEnum
-from typing import Any, Final, Literal
+from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from ...core.json_types import JsonDocument
 
 # What `type_annotation` reports when a node is not a form it can render.
 ANNOTATION_UNKNOWN: Final[str] = "Any"
@@ -36,7 +38,7 @@ ELLIPSIS_TEXT: Final[str] = "..."
 # `Any` in this package should find only the places that named the
 # boundary on purpose. Anything reading a *slice* of one of these
 # models that slice instead — see `AnalyzedDefinition`.
-AnalysisDocument = dict[str, Any]
+AnalysisDocument = JsonDocument
 
 Decorated = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 

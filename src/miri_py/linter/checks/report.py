@@ -15,9 +15,8 @@ from __future__ import annotations
 
 from typing import Final
 
-from pydantic import JsonValue
-
 from ..._version import package_version
+from ...core.json_types import JsonObject
 from ...core.timestamps import utc_stamp
 from .constants import (
     CHECK_DOCS_BASE_URL,
@@ -281,7 +280,7 @@ def build_report(
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
     method: str | None = None,
-) -> dict[str, JsonValue]:
+) -> JsonObject:
     """Build a lint-report-v1 document from a full set of check outcomes.
 
     Args:

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.json_types import JsonObject
 from .envelope import SURFACE_VERSION
 
 # Which MCP wire protocol this server speaks, and who it says it is.
@@ -33,6 +34,20 @@ class MiriCapability(BaseModel):
     surface_version: str = Field(default=SURFACE_VERSION)
 
 
+class ToolsCapability(BaseModel):
+    """MCP's "tools are supported" marker.
+
+    Serialises to `{}`, which is how the protocol says it: an absent
+    key means tools are not supported, and a present empty object means
+    they are. It was a `JsonObject` defaulting to empty —
+    a dict that could only ever hold nothing, where the emptiness is
+    the entire message. A model with no fields says that; a mapping
+    invites a reader to wonder what goes in it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+
 class ServerCapabilities(BaseModel):
     """What this server advertises at handshake.
 
@@ -44,7 +59,7 @@ class ServerCapabilities(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    tools: dict[str, JsonValue] = Field(default_factory=dict)
+    tools: ToolsCapability = Field(default_factory=ToolsCapability)
     miri: MiriCapability = Field(default_factory=MiriCapability)
 
 
@@ -82,11 +97,11 @@ class InitializeResult(BaseModel):
     capabilities: ServerCapabilities = Field(default_factory=ServerCapabilities)
     server_info: ServerInfo = Field(default_factory=ServerInfo, alias="serverInfo")
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This result as the handshake sends it.
 
         Returns:
             The JSON-ready result object, under the protocol's names.
         """
-        document: dict[str, JsonValue] = self.model_dump(by_alias=True, mode="json")
+        document: JsonObject = self.model_dump(by_alias=True, mode="json")
         return document

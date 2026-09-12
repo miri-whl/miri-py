@@ -31,9 +31,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict
 
 from ..constants.metadata import MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE
+from .json_types import JsonObject
 from .models import ValidationResult
 from .schema_loader import SchemaInfo, SchemaLoader
 
@@ -42,7 +43,7 @@ from .schema_loader import SchemaInfo, SchemaLoader
 # disagreed about the value type. The document is serialised straight
 # after being built and never mutated, so the structured placeholders
 # are safe to share.
-FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
+FIELD_PLACEHOLDERS: Final[JsonObject] = {
     "sdk_version": "1.0.0",
     "generated_at": "2023-01-01T00:00:00Z",
     "miri_version": "1.0",
@@ -412,7 +413,7 @@ class ValidationReporting(ABC):
         # Inferred `dict[str, str]` from the first branch of the chain
         # this replaces, so the two structured placeholders below were
         # type errors.
-        template: dict[str, JsonValue] = {
+        template: JsonObject = {
             field: FIELD_PLACEHOLDERS.get(field, f"{TODO_PREFIX}{field}")
             for field in schema_info.required_fields
         }

@@ -165,7 +165,7 @@ jobs:
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 28
+        run: poetry run python scripts/untyped_audit.py --ceiling 10
 
       # A string literal in index position fails silently: the key is
       # absent, the comparison is false, the membership test never
@@ -176,6 +176,15 @@ jobs:
       # ran. Pinned so the count can only fall.
       - name: Index-position literals — at or below their pinned ceiling
         run: poetry run python scripts/index_literal_audit.py --ceiling 52
+
+      # A `dict[str, JsonValue]` written out at a call site says only
+      # "some mapping". `JsonObject` / `JsonDocument` say which of the
+      # three boundaries it is — serialised output, a foreign document,
+      # a protocol payload — and `core/json_types.py` states them. This
+      # does not forbid mappings; it makes choosing one show up in the
+      # diff, because the alias has to be imported. Pinned at zero.
+      - name: Raw str-keyed mappings — none outside the alias module
+        run: poetry run python scripts/raw_json_dict_audit.py --ceiling 0
 
       - name: Conformance map — every family at its pinned coverage
         run: |

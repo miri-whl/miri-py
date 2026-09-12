@@ -19,7 +19,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...core.json_types import JsonObject
 
 # Keys the integrations agree on in the dict `validate` returns. They are
 # a wire format read straight from subprocess output, which is why this
@@ -184,7 +186,7 @@ class ToolOutcome(BaseModel):
         """
         return self.status is ToolStatus.COMPLETED
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """This outcome as a plain document.
 
         Returns:
@@ -235,13 +237,13 @@ class ToolOutcomeEntry(BaseModel):
             error=outcome.error or None,
         )
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This entry as the report publishes it.
 
         Returns:
             The document, omitting every key the run did not earn.
         """
-        document: dict[str, JsonValue] = self.model_dump(exclude_none=True)
+        document: JsonObject = self.model_dump(exclude_none=True)
         return document
 
 

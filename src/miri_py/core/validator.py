@@ -12,8 +12,6 @@ import json
 from pathlib import Path
 from typing import Final
 
-from pydantic import JsonValue
-
 from miri_py.constants.files import (
     DIR_DOCS,
     DIR_EXAMPLES,
@@ -30,6 +28,7 @@ from ..constants.metadata import (
     MIRI_PATTERNS_FILE,
     MetadataDocument,
 )
+from .json_types import JsonObject
 from .models import ValidationResult
 from .package_layout import (
     find_metadata_directory,
@@ -45,7 +44,7 @@ from .validation_reporting import ValidationReporting
 # disagreed about the value type. The document is serialised straight
 # after being built and never mutated, so the structured placeholders
 # are safe to share.
-FIELD_PLACEHOLDERS: Final[dict[str, JsonValue]] = {
+FIELD_PLACEHOLDERS: Final[JsonObject] = {
     "sdk_version": "1.0.0",
     "generated_at": "2023-01-01T00:00:00Z",
     "miri_version": "1.0",

@@ -24,6 +24,7 @@ from pydantic import (
     field_validator,
 )
 
+from ....core.json_types import JsonObject
 from ..constants import FILE_LIFECYCLE
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
@@ -34,7 +35,7 @@ CheckImpl = Callable[[WheelContext, CheckDefinition], CheckOutcome]
 _SCHEMAS_PACKAGE: Final[str] = "miri_py.schemas"
 
 
-def _load_metadata_schema(schema_filename: str) -> dict[str, JsonValue]:
+def _load_metadata_schema(schema_filename: str) -> JsonObject:
     """Load one vendored agent-metadata JSON Schema.
 
     Args:

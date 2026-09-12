@@ -12,9 +12,11 @@ exists — two independent booleans, never string-sniffed prose.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from ..core.json_types import JsonObject
 
 # The envelope's own wire version (§4.1) — stamped by the surface,
 # independent of the transport protocol and of any payload version.
@@ -137,7 +139,7 @@ class ResponseEnvelope(BaseModel):
         """
         return Outcome.SERVED if self.ok else Outcome.ERROR
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize for the wire, omitting fields that carry nothing.
 
         `exclude_none` is the contract, not a preference: §4.1 gives the
@@ -204,7 +206,7 @@ class ErrorEnvelope(ResponseEnvelope):
         """
         return cls(package=package, error=DiscoveryErrorBody.from_code(code))
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize, omitting an unknown package.
 
         Returns:
@@ -265,7 +267,7 @@ class DocumentEnvelope(ResponseEnvelope):
     package: str = Field(default="")
     purl: str = Field(default="")
     name: str = Field(default="")
-    document: Any = Field(default=None)
+    document: JsonValue = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
 
     def identity_is_disputed(self) -> bool:
@@ -523,7 +525,7 @@ class GraphEnvelope(ResponseEnvelope):
     truncated: bool = Field(default=False)
     cap: int = Field(default=MAX_GRAPH_NODES)
     depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
-    nodes: dict[str, JsonValue] = Field(default_factory=dict)
+    nodes: JsonObject = Field(default_factory=dict)
     edges: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
 

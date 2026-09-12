@@ -20,6 +20,7 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
+from ...core.json_types import JsonObject
 from ..envelope import MAX_GRAPH_NODES
 
 
@@ -71,7 +72,7 @@ class _ManifestSlice(BaseModel):
     what a broken row in it means.
     """
 
-    api_index: dict[str, JsonValue] | None = Field(default=None)
+    api_index: JsonObject | None = Field(default=None)
 
     def entries(self) -> dict[str, _RawIndexEntry]:
         """Every entry that parses, keyed by symbol, in sorted order.
@@ -186,7 +187,7 @@ class _GraphEdge(BaseModel):
         """
         return bool(self.source) and self.source in reached and self.target in reached
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """This edge as the caller receives it.
 
         `extra="allow"` keeps whatever else the publisher declared on the
@@ -255,7 +256,7 @@ class _Neighbourhood(BaseModel):
         """
         return frozenset(node.name for node in self.nodes)
 
-    def node_map(self) -> dict[str, JsonValue]:
+    def node_map(self) -> JsonObject:
         """The nodes as the envelope carries them.
 
         Returns:
@@ -264,7 +265,7 @@ class _Neighbourhood(BaseModel):
         """
         return {node.name: node.payload for node in self.nodes}
 
-    def edge_list(self) -> list[dict[str, JsonValue]]:
+    def edge_list(self) -> list[JsonObject]:
         """The edges as the envelope carries them.
 
         The flattening happens here, at the one place that publishes,
@@ -279,7 +280,7 @@ class _Neighbourhood(BaseModel):
 class _ApiGraphSlice(BaseModel):
     """The slice of api-graph.json the graph operation reads."""
 
-    nodes: dict[str, JsonValue] = Field(default_factory=dict)
+    nodes: JsonObject = Field(default_factory=dict)
     edges: list[JsonValue] = Field(default_factory=list)
 
     def neighbourhood(self, start: str, depth: int) -> _Neighbourhood:
@@ -309,7 +310,7 @@ class _ApiGraphSlice(BaseModel):
             return _Neighbourhood()
 
         adjacency = self.adjacency()
-        reached: dict[str, JsonValue] = {}
+        reached: JsonObject = {}
         frontier = [start]
         truncated = False
         for _ in range(max(depth, 0) + 1):

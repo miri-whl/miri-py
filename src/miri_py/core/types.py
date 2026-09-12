@@ -12,14 +12,16 @@ that omits a key is indistinguishable from one that sets it empty.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import TypedDict
+
+from .json_types import JsonObject
 
 
 class APIParameter(TypedDict, total=False):
     """One parameter of a documented callable.
 
-    Was `dict[str, JsonValue]` in the two places that list parameters.
+    Was `JsonObject` in the two places that list parameters.
 
     Attributes:
         name: The parameter's name.
@@ -133,7 +135,7 @@ class ExampleMetadata(BaseModel):
         """
         return self.model_copy(update={"validation_status": status})
 
-    def as_pattern_record(self) -> dict[str, JsonValue]:
+    def as_pattern_record(self) -> JsonObject:
         """This example as the patterns builder receives it.
 
         `extract_from_directory` returns a mixed list — pattern records
@@ -188,7 +190,7 @@ class ManifestSchema(TypedDict, total=False):
     miri_version: str
     # `QuickReference`, `ErrorHandling` and `Configuration` are declared
     # below in this same module; these four fields pointed at
-    # `dict[str, JsonValue]` anyway, so the shapes were written twice and
+    # `JsonObject` anyway, so the shapes were written twice and
     # linked nowhere.
     quick_reference: QuickReference
     api_index: dict[str, APIItem]
@@ -271,6 +273,3 @@ class MigrationSchema(TypedDict, total=False):
 # Union types for API items
 # A manifest's api_index entry is one or the other.
 APIItem = APIClassInfo | APIFunctionInfo
-
-# Aliases for commonly used types
-JSONDict = dict[str, JsonValue]

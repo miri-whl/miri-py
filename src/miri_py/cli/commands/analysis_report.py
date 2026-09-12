@@ -20,6 +20,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
+from ...core.json_types import JsonObject
 from ...linter.integrations import ToolOutcome, ToolStatus
 
 # What a failed tool reports when it gave no reason.
@@ -368,7 +369,7 @@ class AnalysisReport(BaseModel):
         """Compute the summary from the results recorded so far."""
         self.summary = AnalysisSummary.of(self.tool_results)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """This report as the command publishes it.
 
         Returns:

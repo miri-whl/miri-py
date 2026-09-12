@@ -16,9 +16,10 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..consume.vocabulary import TaskId
+from ..core.json_types import JsonObject
 
 # The event wire version (§3.2), independent of the package release.
 EVENT_SCHEMA_VERSION: Final[str] = "1"
@@ -159,7 +160,7 @@ class EventSubject(BaseModel):
     version: str | None = Field(default=None)
     symbol: str | None = Field(default=None, pattern=SYMBOL_PATTERN)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize, omitting the fields this event does not carry.
 
         Returns:
@@ -181,7 +182,7 @@ class AgentEvent(BaseModel):
     phase: EventPhase = Field(default=EventPhase.BEFORE)
     subject: EventSubject = Field(default_factory=EventSubject)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize for validation or for a golden.
 
         Returns:
