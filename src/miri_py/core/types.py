@@ -12,7 +12,7 @@ that omits a key is indistinguishable from one that sets it empty.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing_extensions import TypedDict
 
 from .json_types import JsonObject
@@ -151,6 +151,58 @@ class ExampleMetadata(BaseModel):
             The record.
         """
         return self.model_dump(mode="json", exclude_unset=True)
+
+
+class UsagePatternRecord(BaseModel):
+    """One entry of `usage-patterns.json`'s `patterns` array.
+
+    `usage-patterns-v1.json` defines all thirteen fields. This was a
+    dict literal in the extractor and a four-field slice in the builder
+    (`ExtractedPattern`), with the other nine riding through as
+    `extra="allow"` — so the document's own shape was written down in
+    the schema, half-declared in the builder, and typed out as string
+    keys where it is produced.
+
+    `extra="allow"` stays: the extractor adds `complexity_analysis`,
+    which the schema permits (`additionalProperties` is unset, so it
+    defaults to true) without naming, and a field the schema gains
+    before we resync must not be dropped in transit.
+
+    Every field is optional so `exclude_none` omits what a producer did
+    not set — which is what an absent key in a dict did.
+
+    Attributes:
+        id: The pattern's identifier within the document.
+        name: Its display name.
+        description: What it demonstrates.
+        complexity: The declared difficulty label.
+        category: Which grouping it belongs to.
+        tags: Free-form labels.
+        code: The example source.
+        explanation: Steps and key points.
+        variations: Alternative spellings of the same pattern.
+        related_patterns: Ids of patterns worth reading next.
+        prerequisites: What a reader needs first.
+        estimated_time: How long it takes, as the pattern declares it.
+        antipatterns: What not to do. Declared by the schema; this
+            producer does not emit it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    id: str | None = Field(default=None)
+    name: str | None = Field(default=None)
+    description: str | None = Field(default=None)
+    complexity: str | None = Field(default=None)
+    category: str | None = Field(default=None)
+    tags: list[str] | None = Field(default=None)
+    code: str | None = Field(default=None)
+    explanation: JsonObject | None = Field(default=None)
+    variations: list[JsonValue] | None = Field(default=None)
+    related_patterns: list[str] | None = Field(default=None)
+    prerequisites: list[str] | None = Field(default=None)
+    estimated_time: str | None = Field(default=None)
+    antipatterns: list[JsonValue] | None = Field(default=None)
 
 
 class ExamplePattern(BaseModel):

@@ -45,7 +45,23 @@ def _sites() -> list[Site]:
         rel = str(path.relative_to(ROOT))
         for node in ast.walk(tree):
             annotation = None
-            if isinstance(node, ast.AnnAssign) or isinstance(node, ast.arg):
+            if isinstance(node, ast.AnnAssign):
+                # A type alias hides on the VALUE side:
+                # `PatternRecord: TypeAlias = dict[str, Any]` annotates
+                # the name as `TypeAlias` and puts the mapping in the
+                # assignment. Reading only `node.annotation` walked past
+                # every alias — which is where a raw mapping is least
+                # visible, because the name then spreads it to every
+                # site that uses it. This audit had that hole until an
+                # alias it should have caught turned up by hand.
+                annotation = node.annotation
+                if ast.unparse(annotation) == "TypeAlias" and node.value:
+                    annotation = node.value
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                # And the bare form: `PatternRecord = dict[str, Any]`.
+                if isinstance(node.targets[0], ast.Name):
+                    annotation = node.value
+            elif isinstance(node, ast.arg):
                 annotation = node.annotation
             elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 annotation = node.returns

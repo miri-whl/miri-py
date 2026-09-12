@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from enum import Enum
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,6 +54,52 @@ class PatternCategory(BaseModel):
     name: str = Field(default="")
     description: str = Field(default="")
     patterns: list[str] = Field(default_factory=list)
+
+
+class LearningPathKind(Enum):
+    """The three progressions this builder publishes, and their copy.
+
+    The keys were three string literals used as dict subscripts, and the
+    name and description beside each were written out at the same three
+    sites — so a path's id, title and blurb lived in three places with
+    nothing relating them. `usage-patterns-v1.json` leaves the keys
+    free-form (`patternProperties: ^[a-z_][a-z0-9_]*$`), which is why
+    nothing caught that; the closed set is ours, not the schema's, and
+    this is where it is closed.
+
+    Attributes:
+        key: The document key, which must match the schema's pattern.
+        title: The path's display name.
+        description: What the path is for.
+    """
+
+    BEGINNER = (
+        "beginner",
+        "Beginner Path",
+        "Essential patterns for getting started",
+    )
+    COMPLETE = (
+        "complete",
+        "Complete Guide",
+        "Full progression from basics to advanced usage",
+    )
+    PRODUCTION = (
+        "production",
+        "Production Ready",
+        "Patterns for production deployment",
+    )
+
+    def __init__(self, key: str, title: str, description: str) -> None:
+        """Attach this path's key and copy.
+
+        Args:
+            key: The document key.
+            title: The display name.
+            description: What the path is for.
+        """
+        self.key = key
+        self.title = title
+        self.description = description
 
 
 class LearningPath(BaseModel):
@@ -166,29 +213,23 @@ class PatternsBuilder:
         )
         complete = beginner + production
 
-        paths: dict[str, LearningPath] = {}
-        if beginner:
-            paths["beginner"] = LearningPath(
-                name="Beginner Path",
-                description="Essential patterns for getting started",
-                patterns=[p.id for p in beginner],
-                estimated_total_time=self._declared_total_time(beginner),
+        # Declared order, because the document's key order is the order
+        # a reader meets the paths in.
+        members = {
+            LearningPathKind.BEGINNER: beginner,
+            LearningPathKind.COMPLETE: complete,
+            LearningPathKind.PRODUCTION: production,
+        }
+        return {
+            kind.key: LearningPath(
+                name=kind.title,
+                description=kind.description,
+                patterns=[pattern.id for pattern in included],
+                estimated_total_time=self._declared_total_time(included),
             )
-        if complete:
-            paths["complete"] = LearningPath(
-                name="Complete Guide",
-                description="Full progression from basics to advanced usage",
-                patterns=[p.id for p in complete],
-                estimated_total_time=self._declared_total_time(complete),
-            )
-        if production:
-            paths["production"] = LearningPath(
-                name="Production Ready",
-                description="Patterns for production deployment",
-                patterns=[p.id for p in production],
-                estimated_total_time=self._declared_total_time(production),
-            )
-        return paths
+            for kind, included in members.items()
+            if included
+        }
 
     def _declared_total_time(self, patterns: list[ExtractedPattern]) -> str | None:
         """Sum the time estimates the patterns themselves declare.

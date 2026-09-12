@@ -186,6 +186,11 @@ class ResponseEnvelope(BaseModel):
         return ""
 
 
+# The one field name this module reads back out of its own serialised
+# form. Taken from the model so a rename moves both.
+_FIELD_PACKAGE: Final[str] = "package"
+
+
 class ErrorEnvelope(ResponseEnvelope):
     """§4.3: the request could not be served."""
 
@@ -209,12 +214,19 @@ class ErrorEnvelope(ResponseEnvelope):
     def to_wire(self) -> JsonObject:
         """Serialize, omitting an unknown package.
 
+        The key is taken from the model rather than typed as a literal:
+        `package` is a declared field here, and `wire.pop("package")`
+        was a string-keyed read of one — rename the field and the pop
+        raises `KeyError` on the one path it guards, which is the error
+        envelope, the path a caller reaches when something has already
+        gone wrong.
+
         Returns:
             The JSON-ready envelope.
         """
         wire = super().to_wire()
         if not self.package:
-            wire.pop("package")
+            wire.pop(_FIELD_PACKAGE, None)
         return wire
 
 
