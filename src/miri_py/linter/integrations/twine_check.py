@@ -16,7 +16,7 @@ from ..constants.integrations import (
     TWINE_CHECK_COMMAND,
     TWINE_CHECK_SUCCESS_PATTERN,
 )
-from .protocol import REASON_TIMED_OUT, ExternalToolResult
+from .protocol import ExternalToolResult
 
 # twine marks a file it is happy with.
 TWINE_PASSED_MARKER: Final[str] = "PASSED"
@@ -105,20 +105,10 @@ class TwineCheckIntegration:
             )
         except subprocess.TimeoutExpired:
             logger.warning("twine check timed out")
-            return ExternalToolResult(
-                passed=False,
-                reason=REASON_TIMED_OUT,
-                error=REASON_TIMED_OUT,
-                issues=[f"Validation timed out after {DEFAULT_TOOL_TIMEOUT} seconds"],
-            )
+            return ExternalToolResult.timed_out(DEFAULT_TOOL_TIMEOUT)
         except (OSError, subprocess.SubprocessError) as error:
             logger.warning(f"twine check failed: {error}")
-            return ExternalToolResult(
-                passed=False,
-                reason=str(error),
-                error=str(error),
-                issues=[f"Tool execution failed: {error}"],
-            )
+            return ExternalToolResult.execution_failed(error)
 
         return ExternalToolResult(
             passed=result.returncode == 0,

@@ -1,7 +1,6 @@
 """File paths, extensions, and patterns."""
 
 from enum import StrEnum
-from pathlib import Path
 from typing import Final
 
 # File Extensions
@@ -216,88 +215,12 @@ DIR_SRC: Final[str] = ProjectDirectory.SRC
 DIR_TESTS: Final[str] = ProjectDirectory.TESTS
 DIR_DOCS: Final[str] = ProjectDirectory.DOCS
 DIR_EXAMPLES: Final[str] = ProjectDirectory.EXAMPLES
-DIR_SCHEMAS: Final[str] = ProjectDirectory.SCHEMAS
 DIR_TEMPLATES: Final[str] = ProjectDirectory.TEMPLATES
-DIR_SCRIPTS: Final[str] = ProjectDirectory.SCRIPTS
 DIR_BUILD: Final[str] = ProjectDirectory.BUILD
-DIR_DIST: Final[str] = ProjectDirectory.DIST
-DIR_VENV: Final[str] = ProjectDirectory.VENV
-DIR_GIT: Final[str] = ProjectDirectory.GIT
-DIR_PYTEST_CACHE: Final[str] = ProjectDirectory.PYTEST_CACHE
-DIR_MYPY_CACHE: Final[str] = ProjectDirectory.MYPY_CACHE
-DIR_PYCACHE: Final[str] = ProjectDirectory.PYCACHE
-DIR_TOX: Final[str] = ProjectDirectory.TOX
-DIR_EGGS: Final[str] = ProjectDirectory.EGGS
 
 # Standard Files
 FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"
-FILE_SETUP_PY: Final[str] = "setup.py"
-FILE_SETUP_CFG: Final[str] = "setup.cfg"
-FILE_REQUIREMENTS_TXT: Final[str] = "requirements.txt"
-FILE_README_MD: Final[str] = "README.md"
-FILE_README_RST: Final[str] = "README.rst"
-FILE_LICENSE: Final[str] = "LICENSE"
-FILE_CHANGELOG_MD: Final[str] = "CHANGELOG.md"
-FILE_GITIGNORE: Final[str] = ".gitignore"
-FILE_GITATTRIBUTES: Final[str] = ".gitattributes"
-FILE_EDITORCONFIG: Final[str] = ".editorconfig"
-FILE_PRE_COMMIT_CONFIG: Final[str] = ".pre-commit-config.yaml"
-FILE_MAKEFILE: Final[str] = "Makefile"
-FILE_DOCKERFILE: Final[str] = "Dockerfile"
-FILE_INIT_PY: Final[str] = "__init__.py"
 
 # Path Patterns
 PATTERN_PYTHON_FILES: Final[str] = "**/*.py"
 PATTERN_JSON_FILES: Final[str] = "**/*.json"
-PATTERN_YAML_FILES: Final[str] = "**/*.{yaml,yml}"
-PATTERN_TEST_FILES: Final[str] = "**/test_*.py"
-PATTERN_INIT_FILES: Final[str] = "**/__init__.py"
-PATTERN_EXAMPLE_FILES: Final[str] = "**/example*.py"
-PATTERN_SCRIPT_FILES: Final[str] = "**/scripts/*.py"
-
-# Default Paths
-DEFAULT_SRC_PATH: Final[Path] = Path(DIR_SRC)
-DEFAULT_TESTS_PATH: Final[Path] = Path(DIR_TESTS)
-DEFAULT_DOCS_PATH: Final[Path] = Path(DIR_DOCS)
-DEFAULT_EXAMPLES_PATH: Final[Path] = Path(DIR_EXAMPLES)
-DEFAULT_SCHEMAS_PATH: Final[Path] = Path(DIR_SCHEMAS)
-DEFAULT_BUILD_PATH: Final[Path] = Path(DIR_BUILD)
-DEFAULT_DIST_PATH: Final[Path] = Path(DIR_DIST)
-
-# Skip Patterns (for file processing)
-SKIP_DIRECTORIES: Final[list[str]] = [
-    DIR_VENV,
-    DIR_GIT,
-    DIR_PYTEST_CACHE,
-    DIR_MYPY_CACHE,
-    DIR_PYCACHE,
-    DIR_BUILD,
-    DIR_DIST,
-    ".tox",
-    ".coverage",
-    "node_modules",
-]
-
-SKIP_FILE_PATTERNS: Final[list[str]] = [
-    "*.pyc",
-    "*.pyo",
-    "*.pyd",
-    "*.so",
-    "*.egg",
-    "*.egg-info",
-    ".DS_Store",
-    "Thumbs.db",
-    "*.tmp",
-    "*.temp",
-]
-
-# Configuration Files
-CONFIG_FILES: Final[list[str]] = [
-    FILE_PYPROJECT_TOML,
-    FILE_SETUP_PY,
-    FILE_SETUP_CFG,
-    ".flake8",
-    "tox.ini",
-    "pytest.ini",
-    "mypy.ini",
-]

@@ -316,6 +316,53 @@ class ExternalToolResult(BaseModel):
     issues: list[str] = Field(default_factory=list)
 
     @classmethod
+    def timed_out(cls, timeout_seconds: float) -> ExternalToolResult:
+        """The result for a tool that ran past its wall clock.
+
+        Four integrations built this by hand, each with the same two
+        fields and the same message — and each naming its own timeout
+        constant, three names across four files
+        (`TOOL_TIMEOUT_SECONDS`, `CHECK_TIMEOUT_SECONDS`,
+        `DEFAULT_TOOL_TIMEOUT`). The *values* genuinely differ per tool
+        and still do; the caller passes its own. What was duplicated was
+        the sentence, and a sentence spelled four times is four chances
+        for three of them to stop matching.
+
+        Args:
+            timeout_seconds: The limit that was exceeded.
+
+        Returns:
+            The record.
+        """
+        return cls(
+            passed=False,
+            reason=REASON_TIMED_OUT,
+            error=REASON_TIMED_OUT,
+            issues=[f"Validation timed out after {timeout_seconds} seconds"],
+        )
+
+    @classmethod
+    def execution_failed(cls, error: BaseException | str) -> ExternalToolResult:
+        """The result for a tool that could not be run at all.
+
+        The other half of the same four-way duplication.
+
+        Args:
+            error: What went wrong launching or reading the tool.
+
+        Returns:
+            The record, with the same text in `reason` and `error` the
+            four hand-built copies used.
+        """
+        detail = str(error)
+        return cls(
+            passed=False,
+            reason=detail,
+            error=detail,
+            issues=[f"Tool execution failed: {detail}"],
+        )
+
+    @classmethod
     def not_installed(cls, install_hint: str) -> ExternalToolResult:
         """The result for a tool that is not on the machine.
 

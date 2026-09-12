@@ -32,7 +32,6 @@ MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
-MIRI_PROMPT_TEMPLATES_FILE: Final[str] = "prompt-templates.md"
 
 
 class MetadataDocument(Enum):
@@ -86,66 +85,25 @@ class MetadataDocument(Enum):
 
 # Common Field Names
 FIELD_NAME: Final[str] = "name"
-FIELD_VERSION: Final[str] = "version"
 FIELD_DESCRIPTION: Final[str] = "description"
-FIELD_AUTHOR: Final[str] = "author"
-FIELD_AUTHORS: Final[str] = "authors"
-FIELD_LICENSE: Final[str] = "license"
-FIELD_HOMEPAGE: Final[str] = "homepage"
-FIELD_REPOSITORY: Final[str] = "repository"
-FIELD_KEYWORDS: Final[str] = "keywords"
-FIELD_CLASSIFIERS: Final[str] = "classifiers"
-FIELD_DEPENDENCIES: Final[str] = "dependencies"
-FIELD_CREATED_AT: Final[str] = "created_at"
-FIELD_UPDATED_AT: Final[str] = "updated_at"
 FIELD_GENERATED_AT: Final[str] = "generated_at"
 FIELD_MIRI_VERSION: Final[str] = "miri_version"
 
-# Manifest Fields
-FIELD_CAPABILITIES: Final[str] = "capabilities"
 FIELD_API_SURFACE: Final[str] = "api_surface"
 FIELD_API_INDEX: Final[str] = "api_index"
 FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
-FIELD_ERROR_HANDLING: Final[str] = "error_handling"
-FIELD_COMPATIBILITY: Final[str] = "compatibility"
-FIELD_PACKAGE_INFO: Final[str] = "package_info"
 
 # Pattern Fields
 FIELD_PATTERNS: Final[str] = "patterns"
-FIELD_CATEGORIES: Final[str] = "categories"
 FIELD_EXAMPLES: Final[str] = "examples"
-FIELD_USE_CASES: Final[str] = "use_cases"
-FIELD_INTEGRATION: Final[str] = "integration"
 FIELD_COMPLEXITY: Final[str] = "complexity"
-FIELD_TAGS: Final[str] = "tags"
-FIELD_ESTIMATED_TIME: Final[str] = "estimated_time"
 
-# Migration Fields
-FIELD_FROM_VERSION: Final[str] = "from_version"
-FIELD_TO_VERSION: Final[str] = "to_version"
-FIELD_BREAKING_CHANGES: Final[str] = "breaking_changes"
-FIELD_MIGRATION_STEPS: Final[str] = "migration_steps"
-FIELD_CHANGES: Final[str] = "changes"
 
-# Schema Fields
-FIELD_SCHEMA: Final[str] = "$schema"
-FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
-
-# API Graph Fields
-FIELD_NODES: Final[str] = "nodes"
-FIELD_EDGES: Final[str] = "edges"
-FIELD_MODULES: Final[str] = "modules"
 FIELD_CLASSES: Final[str] = "classes"
 FIELD_FUNCTIONS: Final[str] = "functions"
-FIELD_METHODS: Final[str] = "methods"
-FIELD_IMPORTS: Final[str] = "imports"
 
 # Example Fields
 FIELD_CODE: Final[str] = "code"
-FIELD_TITLE: Final[str] = "title"
-FIELD_CATEGORY: Final[str] = "category"
-FIELD_DIFFICULTY: Final[str] = "difficulty"
-FIELD_PREREQUISITES: Final[str] = "prerequisites"
 
 # Complexity Levels
 COMPLEXITY_SIMPLE: Final[str] = "simple"

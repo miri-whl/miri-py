@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Final
 
-from .protocol import REASON_TIMED_OUT, ExternalToolResult
+from .protocol import ExternalToolResult
 
 logger = logging.getLogger(__name__)
 
@@ -159,20 +159,10 @@ class PyDistCheckIntegration:
             )
         except subprocess.TimeoutExpired:
             logger.warning("pydistcheck timed out")
-            return ExternalToolResult(
-                passed=False,
-                reason=REASON_TIMED_OUT,
-                error=REASON_TIMED_OUT,
-                issues=[f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"],
-            )
+            return ExternalToolResult.timed_out(TOOL_TIMEOUT_SECONDS)
         except (OSError, subprocess.SubprocessError) as error:
             logger.warning(f"pydistcheck failed: {error}")
-            return ExternalToolResult(
-                passed=False,
-                reason=str(error),
-                error=str(error),
-                issues=[f"Tool execution failed: {error}"],
-            )
+            return ExternalToolResult.execution_failed(error)
 
         return ExternalToolResult(
             passed=result.returncode == 0,
