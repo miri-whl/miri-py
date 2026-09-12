@@ -6,7 +6,7 @@ and writes the result atomically; together they were 337 lines of a
 915-line class whose other work is planning and orchestration.
 
 A mixin rather than a collaborator: every method here reads state
-MetadataGenerator owns — the output directory, the force flag, the
+MetadataGenerator owns — the output directory, the
 parsers and the four builders — and splitting that ownership is a larger
 change than this move. The dependencies are named in the class docstring
 instead of left implicit.
@@ -162,7 +162,6 @@ class DocumentGeneration:
         project_path: Root of the project being described.
         package_dir: The package directory the documents describe.
         output_dir: Where the documents are written.
-        force: Whether an existing document is overwritten.
         entries: Builds one API index entry from one AST analysis.
         sources: Answers which files the metadata describes.
         ast_parser: Reads source into analysis dicts.
@@ -175,7 +174,6 @@ class DocumentGeneration:
     project_path: Path
     package_dir: Path
     output_dir: Path
-    force: bool
     entries: ApiEntryBuilder
     sources: SourceSelection
     ast_parser: MiriASTParser
@@ -237,10 +235,6 @@ class DocumentGeneration:
         """
         self.output_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = self.output_dir / MIRI_MANIFEST_FILE
-
-        if manifest_path.exists() and not self.force:
-            print(f"SDK manifest already exists: {manifest_path}", file=sys.stderr)
-            return
 
         print("Analyzing source code for SDK manifest...", file=sys.stderr)
 
@@ -328,10 +322,6 @@ class DocumentGeneration:
 
         patterns_path = self.output_dir / "usage-patterns.json"
 
-        if patterns_path.exists() and not self.force:
-            print(f"Usage patterns already exist: {patterns_path}", file=sys.stderr)
-            return
-
         print("Extracting usage patterns...", file=sys.stderr)
 
         patterns = []
@@ -393,10 +383,6 @@ class DocumentGeneration:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         graph_path = self.output_dir / "api-graph.json"
 
-        if graph_path.exists() and not self.force:
-            print(f"API graph already exists: {graph_path}", file=sys.stderr)
-            return
-
         print("Generating API relationship graph...", file=sys.stderr)
 
         if not self.package_dir:
@@ -446,9 +432,6 @@ class DocumentGeneration:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         readme_path = self.output_dir / "README.md"
-        if readme_path.exists() and not self.force:
-            print(f"Agent README already exists: {readme_path}", file=sys.stderr)
-            return
 
         print("Generating agent README...", file=sys.stderr)
 

@@ -24,18 +24,6 @@ class TestMetadataGenerator:
         )
 
         assert generator.project_path == Path("/test")
-        assert generator.force is False
-
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    def test_generator_initialization_with_force(self, mock_find_package):
-        """Test generator initialization with force flag."""
-        mock_find_package.return_value = Path("/fake/package")
-
-        generator = MetadataGenerator(
-            project_path=Path("/test"), output_dir=Path("/output"), force=True
-        )
-
-        assert generator.force is True
 
     @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
     def test_find_package_directory_src_layout(self, mock_find, tmp_path):

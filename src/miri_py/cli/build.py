@@ -155,7 +155,7 @@ def _generate_metadata(
     """
     task = progress.add_task("📋 Generating MIRI metadata...", total=None)
     try:
-        MetadataGenerator(project_path, force=True).generate_all_metadata()
+        MetadataGenerator(project_path).generate_all_metadata()
     except Exception as error:
         progress.stop()
         console.print(f"[red]❌ Metadata generation failed: {error}[/red]")
@@ -557,9 +557,7 @@ def _plan_build(
     documents: list[PlannedDocument] = []
     if generate_metadata:
         try:
-            documents = list(
-                MetadataGenerator(project_path, force=True).plan_metadata()
-            )
+            documents = list(MetadataGenerator(project_path).plan_metadata())
         except Exception:
             # A project the generator cannot read is a real build
             # failure, but it is not this function's to report: the run
