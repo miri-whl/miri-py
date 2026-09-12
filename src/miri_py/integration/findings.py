@@ -19,9 +19,9 @@ for the convenience of a caller that does not need it.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Final
+from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..consume.vocabulary import TaskId
 from .events import AgentEvent
@@ -65,7 +65,7 @@ class Finding(BaseModel):
     source: str | None = Field(default=None)
     quote: str | None = Field(default=None)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize, omitting what this finding does not carry.
 
         Returns:
@@ -134,7 +134,7 @@ class TriggerResponse(BaseModel):
         """
         return not self.present
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize to the §4 envelope.
 
         Returns:

@@ -80,3 +80,12 @@ also redundant: four of its five fields already sit on
 `ComplexityMetrics`, one of them spelled `functions_count` there against
 `functions_analyzed` here. See
 [dead-complexity-details/README.md](dead-complexity-details/README.md).
+
+## dead-type-aliases/
+
+Twelve of the fourteen type aliases in `core/types.py`, referenced by
+nothing in `src/` or `tests/` and absent from the sdk-manifest. Seven of
+them aliased a builtin to a synonym — `FilePath = Path`, three separate
+names for `list[str]` — which is how a reader loses track of which one a
+function returns. See
+[dead-type-aliases/README.md](dead-type-aliases/README.md).

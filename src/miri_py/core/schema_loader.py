@@ -33,7 +33,7 @@ from ..constants.metadata import (
     MIRI_PATTERNS_FILE,
 )
 from ..constants.validation import ComplianceLevel
-from .models import ValidationResult
+from .models import SchemaValidationContext, ValidationResult
 from .types import JSONDict
 
 # What a schema that declares neither is described as. These were
@@ -498,10 +498,7 @@ class SchemaLoader:
                 errors=errors,
                 warnings=warnings,
                 suggestions=suggestions,
-                metadata={
-                    "schema": schema_name,
-                    "total_issues": len(errors) + len(warnings),
-                },
+                metadata=SchemaValidationContext(schema_name=schema_name),
             )
 
         except Exception as e:

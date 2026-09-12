@@ -165,7 +165,7 @@ jobs:
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 51
+        run: poetry run python scripts/untyped_audit.py --ceiling 29
 
       # A string literal in index position fails silently: the key is
       # absent, the comparison is false, the membership test never
