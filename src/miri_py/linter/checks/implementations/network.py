@@ -32,6 +32,7 @@ from ..models import CheckDefinition
 from ._shared import (
     DISTRIBUTION_PRIVATE,
     SimpleIndexResponse,
+    UrlScheme,
     VexDocument,
     _declared_identity,
     _declared_registry_base,
@@ -146,7 +147,10 @@ def _unsafe_url_reason(url: str) -> str | None:
         A human-readable refusal reason, or None when the URL is fetchable.
     """
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https":
+    # A security policy URL must be https specifically — this is the
+    # transport question, not the reachability one `UrlScheme.is_reachable`
+    # answers, and the two used to be three separate string literals.
+    if parsed.scheme != UrlScheme.HTTPS:
         return f"scheme {parsed.scheme!r} refused (security URLs must be https)"
     if not parsed.hostname:
         return "URL has no host"

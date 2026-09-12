@@ -186,15 +186,19 @@ class WheelDiscoveryEngine:
         cache_directories: dict[DiscoveryStrategy, str] = {}
         pip_cache_available = False
 
-        # Check pip cache
+        # `isinstance`, not `hasattr`. The map is declared as the base
+        # strategy, so reaching a subclass field needed narrowing — and
+        # `hasattr` narrows by *name*, which is the mistake it looks
+        # like a guard against: rename `cache_dir` and this stops
+        # reporting the cache rather than failing, so the capability
+        # quietly reads as unavailable.
         pip_strategy = self.strategies[DiscoveryStrategy.PIP_CACHE]
-        if hasattr(pip_strategy, "cache_dir") and pip_strategy.cache_dir:
+        if isinstance(pip_strategy, PipCacheStrategy) and pip_strategy.cache_dir:
             pip_cache_available = pip_strategy.cache_dir.exists()
             cache_directories[DiscoveryStrategy.PIP_CACHE] = str(pip_strategy.cache_dir)
 
-        # Check download directory
         download_strategy = self.strategies[DiscoveryStrategy.DOWNLOAD]
-        if hasattr(download_strategy, "download_dir"):
+        if isinstance(download_strategy, DownloadStrategy):
             cache_directories[DiscoveryStrategy.DOWNLOAD] = str(
                 download_strategy.download_dir
             )
