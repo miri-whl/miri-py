@@ -73,7 +73,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             # Output directory should not exist initially
@@ -97,7 +97,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             generator.generate_sdk_manifest(include_complexity=False)
@@ -139,7 +139,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             generator.generate_sdk_manifest(include_complexity=False)
@@ -152,8 +152,16 @@ description = "A test package"
             manifest = json.loads(new_content)
             assert "$schema" in manifest
 
-    def test_generate_sdk_manifest_no_force_no_overwrite(self):
-        """Test that force=False does not overwrite existing manifest."""
+    def test_generate_sdk_manifest_overwrites_a_stale_one(self):
+        """An existing manifest is replaced, not kept.
+
+        This asserted the opposite — "Content should be unchanged" —
+        and passed for as long as the generator silently skipped three
+        of its six documents. The plan says
+        `sdk-manifest.json (always regenerated)`, and the run reads that
+        same plan, so keeping a stale file made the preview describe
+        work the run did not do.
+        """
         output_dir = self.temp_dir / "output"
         output_dir.mkdir()
         manifest_path = output_dir / "sdk-manifest.json"
@@ -166,15 +174,19 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path,
-                output_dir=output_dir,
-                force=False,  # Don't overwrite
+                project_path=self.project_path, output_dir=output_dir
             )
 
             generator.generate_sdk_manifest(include_complexity=False)
 
-            # Content should be unchanged
-            assert manifest_path.read_text() == original_content
+            assert (
+                manifest_path.read_text() != original_content
+            ), "a stale manifest survived regeneration"
+            import json
+
+            regenerated = json.loads(manifest_path.read_text())
+            assert "api_index" in regenerated
+            assert "old" not in regenerated
 
     def test_generate_usage_patterns_creates_directory(self):
         """Test that generate_usage_patterns creates the output directory."""
@@ -184,7 +196,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             # Output directory should not exist initially
@@ -208,7 +220,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             generator.generate_usage_patterns(include_complexity=False)
@@ -242,7 +254,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             # Generate all metadata
@@ -276,7 +288,7 @@ description = "A test package"
             mock_find.return_value = self.package_dir
 
             generator = MetadataGenerator(
-                project_path=self.project_path, output_dir=output_dir, force=True
+                project_path=self.project_path, output_dir=output_dir
             )
 
             # Fail the write itself. Metadata is written atomically —
@@ -368,7 +380,7 @@ class TestMigrationGuidePreservation:
             )
         )
 
-        generator = MetadataGenerator(project_path=project, force=True)
+        generator = MetadataGenerator(project_path=project)
         results = generator.generate_all_metadata()
 
         assert results["migration-guide.json"] is True

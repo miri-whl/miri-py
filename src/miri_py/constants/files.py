@@ -19,6 +19,40 @@ FILE_EXT_RST: Final[str] = ".rst"
 EGG_INFO_SUFFIX: Final[str] = ".egg-info"
 
 
+class DistInfoFile(StrEnum):
+    """The files PEP 427 requires inside a wheel's `.dist-info/`.
+
+    A closed vocabulary fixed by the spec — these three names and no
+    others — and it was declared five times: `FILE_METADATA` and its two
+    siblings in `linter/checks/constants.py`, `WHEEL_RECORD_FILENAME`
+    and its siblings in `linter/constants/files.py`, again in
+    `wheel_discovery.py`, again in `wheel_enhancer.py`, and once as a
+    bare `["METADATA", "WHEEL"]` list inside a validator.
+
+    Five declarations of three names is five chances to misspell one,
+    and a misspelt filename does not raise: the member is simply not
+    found and the check reports a missing file that is present.
+
+    `StrEnum` members are strings, so they drop into `dist_info / member`
+    and into archive-name comparisons with no conversion.
+    """
+
+    METADATA = "METADATA"
+    WHEEL = "WHEEL"
+    RECORD = "RECORD"
+
+    @classmethod
+    def required(cls) -> tuple["DistInfoFile", ...]:
+        """The members a conforming wheel must carry.
+
+        Returns:
+            METADATA and WHEEL. RECORD is required by PEP 427 too, but
+            MIRI-PY-001 checks its *contents* against the archive rather
+            than only its presence, so it is verified separately.
+        """
+        return (cls.METADATA, cls.WHEEL)
+
+
 class ProjectDirectory(StrEnum):
     """Directory names a Python project lays out by convention.
 
@@ -56,6 +90,41 @@ class ProjectDirectory(StrEnum):
     PYCACHE = "__pycache__"
     TOX = ".tox"
     EGGS = ".eggs"
+
+    @classmethod
+    def scaffolded_as_packages(cls) -> frozenset["ProjectDirectory"]:
+        """The scaffold directories that get an `__init__.py`.
+
+        `cli/init.py` asked this twice — once as a tuple and once as a
+        list — with the three names written out both times, on lines
+        adjacent to `ProjectDirectory.EXAMPLES` and `.DOCS` used
+        properly. That is the drift this enum's docstring already warns
+        about, reproduced against the enum itself.
+
+        Returns:
+            The directories `miri init` makes importable.
+        """
+        return frozenset({cls.EXAMPLES, cls.DOCS, cls.TEMPLATES})
+
+    def scaffolded_as_package(self) -> bool:
+        """Whether `miri init` gives this directory an `__init__.py`.
+
+        Returns:
+            True for the importable scaffold directories.
+        """
+        return self in self.scaffolded_as_packages()
+
+    @classmethod
+    def named(cls, name: str) -> "ProjectDirectory | None":
+        """The member a directory name belongs to, if any.
+
+        Args:
+            name: A directory's basename.
+
+        Returns:
+            The member, or None when no member claims that name.
+        """
+        return next((member for member in cls if member.value == name), None)
 
     @property
     def is_build_output(self) -> bool:

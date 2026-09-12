@@ -101,10 +101,20 @@ def _render_summary(
     health = report.scores.health_detail
     band = conformance.band
     band_style = _BAND_STYLES.get(band, "bold")
-    verdict = "CONFORMING" if conformance.is_conforming else "NON-CONFORMING"
+    # Three states, not two. A forfeited MUST leaves the artifact
+    # neither known to conform nor known to fail, and printing
+    # NON-CONFORMING for it would assert a failure nobody established.
+    # Spelled out here and again in the shipped example until the
+    # report learned to answer it: one decision, one vocabulary.
+    verdict = conformance.verdict().describe(conformance.verdict_count())
     lines = [
-        f"Conformance: [bold]{conformance.score}[/bold]/100 "
-        f"([{band_style}]{band.upper()}[/{band_style}]) — {verdict}",
+        # `/100` until 0.5.0: the denominator is now the weight that was
+        # assessed, and 100% of 55 and 100% of 64 are different claims.
+        # The band is not repeated beside the verdict — it *is* the
+        # verdict, and printing both said the same word twice.
+        f"Conformance: [bold]{conformance.score}%[/bold] of "
+        f"{conformance.effective_denominator} "
+        f"([{band_style}]{verdict}[/{band_style}])",
         f"Health:      [bold]{health.score}[/bold]/100 "
         f"via {health.method}/{health.profile} "
         f"({health.violation_count} violation(s))",
@@ -390,7 +400,15 @@ def score(
         _render_checks_table(console, registry, outcomes)
         _render_footer(console, report)
 
-    if not report.scores.is_conforming:
+    # Exit 1 means the artifact was found wanting, so it is reserved for
+    # a MUST that actually FAILED. `undetermined` is not
+    # non-conformance: the obligation applied and nobody checked it, and
+    # reporting that as a failure asserts something no one established.
+    # This follows the tri-state `check-update` already uses, where an
+    # offline run answers `update_available: null` and exits 0 —
+    # not knowing is a successful answer (MIRI-CLI-027). The verdict
+    # line says UNDETERMINED; the exit code does not overstate it.
+    if report.scores.conformance_detail.must_failures:
         ctx.exit(1)
 
 

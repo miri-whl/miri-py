@@ -95,8 +95,6 @@ MAX_SHOWN_WARNINGS: Final[int] = 10
 MAX_SHOWN_SUGGESTIONS: Final[int] = 10
 MAX_SHOWN_TOOL_ISSUES: Final[int] = 3
 MAX_SHOWN_CATEGORY_EXAMPLES: Final[int] = 2
-# The layer whose panel carries the discovery and tool sections.
-STANDARD_WHL_LAYER: Final[str] = "Standard WHL Compliance"
 # Longer messages are cut to this and marked.
 MAX_MESSAGE_LENGTH: Final[int] = 30
 ELLIPSIS: Final[str] = "..."

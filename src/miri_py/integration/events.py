@@ -14,9 +14,9 @@ schema rejects would be conformant to nothing.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Final
+from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..consume.vocabulary import TaskId
 
@@ -39,19 +39,58 @@ class EventKind(StrEnum):
 
     DEPENDENCY_ADD = "dependency.add"
     DEPENDENCY_VERSION_CHANGE = "dependency.version_change"
+    # 0.5.0. An installed artifact replaced without its version moving:
+    # a purl names a name and a version, not a byte stream, so nothing a
+    # consumer would compare has changed. The seventh kind, and the only
+    # one that routes to two tasks.
+    PACKAGE_REPLACED = "package.replaced"
     PACKAGE_FIRST_REFERENCE = "package.first_reference"
     INTEGRATION_BEGIN = "integration.begin"
     RUNTIME_ERROR = "runtime.error"
     TEST_AUTHOR = "test.author"
 
-    def task(self) -> TaskId:
-        """The Consumption Map task this kind makes actionable.
+    def tasks(self) -> tuple[TaskId, ...]:
+        """The Consumption Map tasks this kind makes actionable, in order.
+
+        Six kinds are one-per-task. `package.replaced` is the exception
+        and routes to two, because a replaced artifact raises two
+        independent questions — *what is the surface now* and *may it
+        still be trusted* — and answering one does not answer the other.
+
+        The order is normative: §3.1 first, because "what is here now"
+        must be settled before any judgement about it means anything,
+        then §3.5, because the artifact is new bytes and the previous
+        verdict was about the old ones.
 
         Returns:
-            The task, from §3.1's table. Typed rather than a bare id so
-            a kind cannot be mapped to a task that does not exist.
+            The tasks, most foundational first. Typed rather than bare
+            ids so a kind cannot be mapped to a task that does not
+            exist.
         """
         return _KIND_TASKS[self]
+
+    def is_necessarily_after(self) -> bool:
+        """Whether this kind can only describe something already done.
+
+        Returns:
+            True for the three §3.2 names as `after`: `runtime.error`,
+            because the error has happened, and `dependency.add` and
+            `package.replaced`, because the artifact must be installed
+            for there to be anything to read.
+        """
+        return self in _NECESSARILY_AFTER
+
+    def task(self) -> TaskId:
+        """The task this kind primarily makes actionable.
+
+        Returns:
+            The first of `tasks`. Kept because six of the seven kinds
+            have exactly one, and a caller that reads a single task from
+            `package.replaced` gets the one the contract says to take
+            first — not a silently truncated answer to a different
+            question.
+        """
+        return self.tasks()[0]
 
     def is_required(self) -> bool:
         """Whether a conforming binding must implement this kind.
@@ -67,13 +106,25 @@ class EventKind(StrEnum):
         )
 
 
-_KIND_TASKS: Final[dict[EventKind, TaskId]] = {
-    EventKind.DEPENDENCY_ADD: TaskId.SECURITY,
-    EventKind.DEPENDENCY_VERSION_CHANGE: TaskId.UPGRADING,
-    EventKind.PACKAGE_FIRST_REFERENCE: TaskId.FIRST_USE,
-    EventKind.INTEGRATION_BEGIN: TaskId.SCAFFOLDING,
-    EventKind.RUNTIME_ERROR: TaskId.DIAGNOSING,
-    EventKind.TEST_AUTHOR: TaskId.TESTING,
+# §3.2's three: the action has landed by the time the event exists.
+_NECESSARILY_AFTER: Final[frozenset[EventKind]] = frozenset(
+    {
+        EventKind.RUNTIME_ERROR,
+        EventKind.DEPENDENCY_ADD,
+        EventKind.PACKAGE_REPLACED,
+    }
+)
+
+# Was `dict[EventKind, TaskId]`, which could not express the seventh
+# kind: `package.replaced` reads two tasks and the order is normative.
+_KIND_TASKS: Final[dict[EventKind, tuple[TaskId, ...]]] = {
+    EventKind.DEPENDENCY_ADD: (TaskId.SECURITY,),
+    EventKind.DEPENDENCY_VERSION_CHANGE: (TaskId.UPGRADING,),
+    EventKind.PACKAGE_REPLACED: (TaskId.FIRST_USE, TaskId.SECURITY),
+    EventKind.PACKAGE_FIRST_REFERENCE: (TaskId.FIRST_USE,),
+    EventKind.INTEGRATION_BEGIN: (TaskId.SCAFFOLDING,),
+    EventKind.RUNTIME_ERROR: (TaskId.DIAGNOSING,),
+    EventKind.TEST_AUTHOR: (TaskId.TESTING,),
 }
 
 
@@ -108,7 +159,7 @@ class EventSubject(BaseModel):
     version: str | None = Field(default=None)
     symbol: str | None = Field(default=None, pattern=SYMBOL_PATTERN)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize, omitting the fields this event does not carry.
 
         Returns:
@@ -130,7 +181,7 @@ class AgentEvent(BaseModel):
     phase: EventPhase = Field(default=EventPhase.BEFORE)
     subject: EventSubject = Field(default_factory=EventSubject)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize for validation or for a golden.
 
         Returns:
@@ -143,22 +194,30 @@ class AgentEvent(BaseModel):
     def violates_phase_rule(self) -> str:
         """Why this event's phase is illegal, if it is.
 
-        §3.2 binds phase to kind in both directions: `runtime.error` is
-        necessarily `after`, and no other kind may be. A binding that
+        §3.2 binds phase to kind in both directions. A binding that
         emitted an out-of-phase event would be reporting a different
         moment under a contract kind's name — the fault §6.2 calls worse
         than omitting the kind, because a caller cannot tell them apart.
 
+        This admitted only `runtime.error` as an `after` kind, which
+        made it reject two conforming events. `dependency.add` is
+        necessarily `after` too, and the contract says so from
+        experience: a package not yet installed ships nothing a local
+        surface can read, so "before the dependency exists" is
+        unsatisfiable — there is no `lifecycle.json` to consult until
+        the install lands. `package.replaced` likewise: the artifact
+        must be installed for there to be anything to re-read.
+
         Returns:
             A reason, or an empty string when the phase is legal.
         """
-        if self.kind is EventKind.RUNTIME_ERROR:
+        if self.kind.is_necessarily_after():
             if self.phase is not EventPhase.AFTER:
-                return "runtime.error reports something that already happened"
+                return f"{self.kind.value} reports something that already happened"
             return ""
         if self.phase is EventPhase.AFTER:
             return (
                 f"{self.kind.value} fires while the action is still a "
-                "proposal; only runtime.error may be 'after'"
+                "proposal, so it may not be 'after'"
             )
         return ""

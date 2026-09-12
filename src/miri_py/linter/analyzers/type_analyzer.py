@@ -20,6 +20,7 @@ from .base import (
     BaseAnalyzer,
 )
 from .findings import AnnotationCoverage, MypyFindings, MypyRecord
+from .findings.documents import AnnotationMetrics
 
 # The tallies `_annotation_counts` keeps, named rather than spelled at
 # each of the ten sites that incremented or read them.
@@ -228,7 +229,7 @@ def _mypy_score(penalised: int, file_count: int) -> float:
     return max(PERFECT_SCORE - (ratio * PENALTY_PER_ISSUE_RATIO), 0.0)
 
 
-class TypeAnalyzer(BaseAnalyzer):
+class TypeAnalyzer(BaseAnalyzer[AnnotationMetrics]):
     """Analyzer for type annotations using mypy and AST analysis.
 
     Replaces placeholder type annotation coverage values with real measurements

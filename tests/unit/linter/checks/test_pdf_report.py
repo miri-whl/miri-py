@@ -265,12 +265,17 @@ class TestSkipAndVerdictPresentation:
         """The round-3 DX garble: band printed twice when non-conforming."""
         from miri_py.linter.checks.pdf_report import _verdict_line
 
+        # `must_failures` is carried twice — at report level, which the
+        # schema requires, and on the detail, which is where the verdict
+        # is decided. The builder fills both from one source; this
+        # fixture sets both because it is not the builder.
         report = LintReport.model_validate(
             {
                 "scores": {
                     "conformance_detail": {
                         "is_conforming": False,
                         "band": "non-conforming",
+                        "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
                     }
                 },
                 "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
@@ -279,7 +284,7 @@ class TestSkipAndVerdictPresentation:
         line = _verdict_line(report)
 
         assert line.count("CONFORMING") == 1
-        assert "2 MUST check(s) failing" in line
+        assert "2 MUST failed" in line
 
     def test_core_line_counts_the_on_ramp_distance(self):
         from miri_py.linter.checks.pdf_report import _core_line

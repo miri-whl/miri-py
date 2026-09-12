@@ -38,7 +38,7 @@ DOC_TEST_PATTERNS: Final[str] = "test-patterns.json"
 #
 # Anything not listed here returns DOCUMENT_NOT_SERVABLE — never a
 # filesystem error, and never the file.
-SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
+SERVABLE_DOCUMENTS: Final[frozenset[str]] = frozenset(
     {
         DOC_LIFECYCLE,
         DOC_MIGRATION_GUIDE,
@@ -54,7 +54,7 @@ SERVABLE_DOCUMENTS: Final[frozenset] = frozenset(
 # does not yet meet the second half of the criterion. A surface MAY serve
 # it; a consumer MUST NOT read its presence as evidence the producer
 # standard requires it.
-PROVISIONAL_DOCUMENTS: Final[frozenset] = frozenset({DOC_TEST_PATTERNS})
+PROVISIONAL_DOCUMENTS: Final[frozenset[str]] = frozenset({DOC_TEST_PATTERNS})
 
 VERSION_UNKNOWN: Final[str] = "unknown"
 JSON_SUFFIX: Final[str] = ".json"

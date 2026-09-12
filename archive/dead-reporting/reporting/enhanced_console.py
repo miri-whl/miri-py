@@ -5,7 +5,7 @@ Provides detailed, categorized reporting of all violations with proper
 organization by PEP standards, categories, and severity levels.
 """
 
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 from rich.console import Console
@@ -13,6 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ..integrations import ExternalToolResult
+from ..layers import ValidationLayer
 from ..models.layers import ExternalToolsResult, StandardWHLResult
 from ..models.report import LinterReport
 from ..wheel_discovery import WheelSource
@@ -23,7 +24,6 @@ from .console_display import (
     MAX_SHOWN_SUGGESTIONS,
     MAX_SHOWN_TOOL_ISSUES,
     MAX_SHOWN_WARNINGS,
-    STANDARD_WHL_LAYER,
     ScoreBand,
     _severity_block,
     overflow,
@@ -173,12 +173,8 @@ class EnhancedConsoleReporter:
         stats_table.add_row("", "", "")  # Separator
         for layer, violations in breakdown.by_layer.items():
             if violations:
-                layer_name = {
-                    "standard": "Standard WHL",
-                    "miri": "MIRI Compliance",
-                    "quality": "Quality Assessment",
-                    "practices": "Best Practices",
-                }.get(layer, layer.title())
+                known = ValidationLayer.for_key(layer)
+                layer_name = known.label if known else layer.title()
 
                 stats_table.add_row(
                     layer_name,
@@ -269,27 +265,44 @@ class EnhancedConsoleReporter:
     ) -> None:
         """Render detailed layer information."""
 
-        layers = [
-            ("Standard WHL Compliance", report.standard_whl_result, "standard"),
-            ("MIRI Standard Compliance", report.miri_compliance_result, "miri"),
-            ("SDK Quality Assessment", report.quality_assessment_result, "quality"),
-            ("Best Practices", report.best_practices_result, "practices"),
-        ]
+        # The four this view panels. Named from `ValidationLayer` rather
+        # than restated: the headings, the grouping keys and the result
+        # attributes were three parallel columns here and in three other
+        # modules, and they had already drifted apart.
+        panelled = (
+            ValidationLayer.STANDARD_WHL,
+            ValidationLayer.MIRI_COMPLIANCE,
+            ValidationLayer.QUALITY_ASSESSMENT,
+            ValidationLayer.BEST_PRACTICES,
+        )
 
-        for layer_name, layer_result, layer_key in layers:
-            self._render_layer_panel(
-                layer_name, layer_result, breakdown, layer_key, show_all_violations
-            )
+        for layer in panelled:
+            self._render_layer_panel(report, layer, breakdown, show_all_violations)
 
     def _render_layer_panel(
         self,
-        layer_name: str,
-        layer_result: Any,
+        report: LinterReport,
+        layer: ValidationLayer,
         breakdown: ViolationBreakdown,
-        layer_key: str,
         show_all_violations: bool,
     ) -> None:
-        """Render individual layer panel with violations."""
+        """Render individual layer panel with violations.
+
+        Takes the report and the layer rather than a pre-read result and
+        two of the layer's names. The two blocks at the end need a
+        specific layer's result, not this panel's, and reading them off
+        the report gives each its declared type — no cast, and no
+        comparing a display string to decide which layer this is.
+
+        Args:
+            report: The report being rendered.
+            layer: The layer this panel is for.
+            breakdown: Violations grouped by layer key.
+            show_all_violations: Whether to list beyond the cap.
+        """
+        layer_name = layer.heading
+        layer_key = layer.key
+        layer_result = report.result_for(layer)
 
         # Determine panel style
         if layer_result.is_valid:
@@ -329,18 +342,25 @@ class EnhancedConsoleReporter:
                 content_lines.append("")
             content_lines.extend(warning_lines)
 
-        # Add wheel discovery information for Standard WHL layer
-        # `StandardWHLResult` declares both of the fields these two
-        # blocks guarded on, so the `hasattr` checks were always true.
-        if layer_name == STANDARD_WHL_LAYER:
-            wheel_discovery_content = self._render_wheel_discovery_results(layer_result)
+        # Both blocks hang off the Standard WHL panel, because External
+        # Tools has no panel of its own. Each reads the layer that holds
+        # the data, which is not the same layer for both: wheel
+        # discovery is on Standard WHL, and the four tool results are on
+        # External Tools. This read was `layer_result` for both, so the
+        # tool block reported four missing tools on a machine where all
+        # four had run — the fields exist on Standard WHL too and are
+        # always None there.
+        if layer is ValidationLayer.STANDARD_WHL:
+            wheel_discovery_content = self._render_wheel_discovery_results(
+                report.standard_whl_result
+            )
             if wheel_discovery_content:
                 content_lines.append("")
                 content_lines.extend(wheel_discovery_content)
 
-        # Add external tool integration results for Standard WHL layer
-        if layer_name == STANDARD_WHL_LAYER:
-            integration_content = self._render_integration_results(layer_result)
+            integration_content = self._render_integration_results(
+                report.external_tools_result
+            )
             if integration_content:
                 content_lines.append("")
                 content_lines.extend(integration_content)

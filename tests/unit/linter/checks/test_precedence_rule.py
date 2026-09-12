@@ -1,0 +1,227 @@
+"""Evaluate the condition before the capability.
+
+0.5.0's precedence rule for a check that is both `conditional` and
+capability-gated:
+
+1. The condition provably does not apply -> EXCLUDED. The capability is
+   irrelevant.
+2. The condition provably applies and the capability is absent ->
+   FORFEITED.
+3. Whether the condition applies cannot itself be decided -> FORFEITED,
+   because a condition that cannot be settled is ignorance rather than
+   scope.
+
+Both leave the score untouched. They differ in what they claim, and a
+forfeited MUST leaves conformance `undetermined` where an excluded one
+does not — so getting this backwards withholds a verdict the linter
+could have given, or gives one it could not.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from miri_py.linter.checks import (
+    CheckRegistry,
+    OutcomeStatus,
+    SkipReason,
+    get_registry,
+)
+from miri_py.linter.checks.context import WheelContext
+from miri_py.linter.checks.implementations._shared import DISTRIBUTION_PRIVATE
+from miri_py.linter.checks.implementations.history import _absent_prior_release
+from miri_py.linter.checks.implementations.network import check_publish_attestations
+from miri_py.linter.checks.runner import NORMATIVE_OFFLINE_FALLBACKS
+
+DUAL_FLAGGED = (
+    "MIRI-PY-005",
+    "MIRI-PY-009",
+    "MIRI-PY-030",
+    "MIRI-PY-034",
+    "MIRI-PY-035",
+)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once."""
+    return get_registry()
+
+
+@pytest.fixture(scope="module")
+def wheel() -> Path:
+    """A built wheel of this project, or skip."""
+    built = sorted(Path("dist").glob("miri_py-*.whl"))
+    if not built:
+        pytest.skip("no wheel in dist/ — run `make build` first")
+    return built[-1]
+
+
+@pytest.mark.unit
+class TestDualFlaggedChecks:
+    """The five the standard names, and which the runner defers to."""
+
+    def test_the_standard_still_names_five(self, registry: CheckRegistry):
+        """A sixth would need its own decision, not this list's default."""
+        dual = sorted(
+            check.id
+            for check in registry.active()
+            if check.conditional and check.requirements
+        )
+        assert dual == sorted(DUAL_FLAGGED), dual
+
+    @pytest.mark.parametrize("check_id", DUAL_FLAGGED)
+    def test_every_dual_flagged_check_decides_for_itself(self, check_id: str):
+        """The runner hands all five over rather than skipping them.
+
+        MIRI-PY-005 was held out while its implementation reported an
+        unreachable index as a VIOLATION — deferring to it would have
+        failed an artifact for something nobody checked. Gating it in
+        the runner masked that rather than fixing it. The implementation
+        now excludes a private distribution and forfeits a public one it
+        cannot reach, so the exception is gone.
+        """
+        assert check_id in NORMATIVE_OFFLINE_FALLBACKS
+
+
+@pytest.mark.unit
+class TestAttestationPrecedence:
+    """MIRI-PY-005, whose condition is "is this publicly distributed?"."""
+
+    def test_a_private_distribution_is_excluded(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """Case 1: no public index exists, so the obligation does not.
+
+        Excluded rather than forfeited even with no network, because the
+        capability is irrelevant to an obligation that never applied.
+        """
+        from miri_py.linter.checks.implementations import _shared, network
+
+        monkeypatch.setattr(
+            _shared,
+            "_declared_identity",
+            lambda _ctx: _shared.LifecycleIdentity(distribution=DISTRIBUTION_PRIVATE),
+        )
+        monkeypatch.setattr(
+            network,
+            "_declared_identity",
+            lambda _ctx: _shared.LifecycleIdentity(distribution=DISTRIBUTION_PRIVATE),
+        )
+        context = WheelContext(wheel, network_allowed=False)
+        outcome = network.check_publish_attestations(
+            context, registry.get("MIRI-PY-005")
+        )
+
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+
+    def test_a_public_distribution_without_network_forfeits(
+        self, registry: CheckRegistry, wheel: Path
+    ):
+        """Case 2: the obligation applies and nobody could check it."""
+        context = WheelContext(wheel, network_allowed=False)
+        outcome = check_publish_attestations(context, registry.get("MIRI-PY-005"))
+
+        assert outcome.skip_reason is SkipReason.NETWORK_UNAVAILABLE
+        assert outcome.status is OutcomeStatus.SKIPPED
+
+    def test_an_unreachable_index_forfeits_rather_than_failing(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """The defect this class exists for.
+
+        An index that does not answer establishes nothing. Reporting a
+        violation for it would assert that attestations are absent on
+        the strength of never having looked.
+        """
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(
+            network, "http_fetch", lambda *a, **k: network.FetchResult(status=503)
+        )
+        context = WheelContext(wheel, network_allowed=True)
+        outcome = network.check_publish_attestations(
+            context, registry.get("MIRI-PY-005")
+        )
+
+        assert outcome.status is OutcomeStatus.SKIPPED
+        assert outcome.skip_reason is SkipReason.NETWORK_UNAVAILABLE
+
+    def test_a_404_is_the_index_answering_and_is_a_failure(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """Absence established is absence, and absence is a violation."""
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(
+            network, "http_fetch", lambda *a, **k: network.FetchResult(status=404)
+        )
+        context = WheelContext(wheel, network_allowed=True)
+        outcome = network.check_publish_attestations(
+            context, registry.get("MIRI-PY-005")
+        )
+
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "PEP 740" in outcome.violations[0].message
+
+
+@pytest.mark.unit
+class TestPriorReleasePrecedence:
+    """MIRI-PY-030 and 034, whose condition is "is there a predecessor?"."""
+
+    def test_no_network_cannot_settle_the_condition(
+        self, registry: CheckRegistry, wheel: Path
+    ):
+        """Case 3: unable to decide, so forfeit rather than assume."""
+        context = WheelContext(wheel, network_allowed=False)
+        outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
+
+        assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+    def test_an_index_that_lists_nothing_settles_it(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """Case 1: provably a first release, so exclude.
+
+        The obligation never existed — a first release has nothing to
+        diff against — and reporting that as a forfeit would withhold
+        conformance over a check that was never owed.
+        """
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: [])
+        context = WheelContext(wheel, network_allowed=True)
+        outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
+
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+
+    def test_an_unreachable_index_does_not_settle_it(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """Case 3 again: a linter that cannot reach an index knows nothing.
+
+        `None` means the query failed, which is not the same answer as
+        an index replying "no releases" — and conflating them would turn
+        every offline run into a claimed first release.
+        """
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: None)
+        context = WheelContext(wheel, network_allowed=True)
+        outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
+
+        assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+    def test_published_priors_that_were_not_fetched_forfeit(
+        self, registry: CheckRegistry, wheel: Path, monkeypatch
+    ):
+        """Case 2: the condition applies and the evidence is absent."""
+        from miri_py.linter.checks.implementations import network
+
+        monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: ["0.1.0"])
+        context = WheelContext(wheel, network_allowed=True)
+        outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
+
+        assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE

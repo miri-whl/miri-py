@@ -9,7 +9,6 @@ from pydantic import JsonValue
 
 from ....core.naming import normalize_name
 from ..constants import (
-    ADVISORY_SOURCE_TYPES,
     ADVISORY_TYPE_PUBLIC_OSV,
     DISTRIBUTION_PRIVATE,
     FIELD_PURL,
@@ -18,6 +17,7 @@ from ..constants import (
     PUBLIC_OSV_HOST,
     PURL_PYPI_PATTERN,
     UPDATE_CHECK_TYPES,
+    AdvisorySourceType,
 )
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
@@ -137,12 +137,26 @@ def check_advisory_sources(
         problems.append("advisory_sources is empty")
     for index, source in enumerate(sources):
         source_type = source.type
-        if source_type not in ADVISORY_SOURCE_TYPES:
+        declared = AdvisorySourceType.of(source_type)
+        if declared is None:
             problems.append(f"entry {index}: unknown type {source_type!r}")
         location = source.location()
         if not location:
             problems.append(f"entry {index}: no url or path")
-        elif source_type != "osv-local" and not _is_wellformed_url(location):
+        # Whether a location must be a URL is a property of the source
+        # type, so the type answers it. This compared against the bare
+        # literal "osv-local" — silently false if either spelling
+        # drifted, which would have demanded a URL of a local path.
+        #
+        # An undeclared type still requires a URL, which is what the
+        # literal comparison did: it already reported the unknown type
+        # above, and dropping the location problem as well would have
+        # said less about a document than before. A parity check across
+        # every input caught that; the first rewrite reported one
+        # problem where this reports two.
+        elif (
+            declared is None or declared.location_is_a_url
+        ) and not _is_wellformed_url(location):
             problems.append(f"entry {index}: url {location!r} is not well-formed")
     if problems:
         return _single_violation(definition, context, problems)

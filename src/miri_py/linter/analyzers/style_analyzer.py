@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
-from ..constants.metrics import AnalyzerMetric
 from ..wheel_path import is_readable_wheel
 from .base import (
     MAX_DIFF_CHARS,
@@ -22,6 +21,7 @@ from .findings import (
     FormatterTool,
     StyleMetrics,
 )
+from .findings.documents import StyleDocument
 
 
 def _issue_filename(issue: object) -> str:
@@ -101,7 +101,7 @@ CHECK_FLAGS: dict[FormatterTool, tuple[str, ...]] = {
 }
 
 
-class StyleAnalyzer(BaseAnalyzer):
+class StyleAnalyzer(BaseAnalyzer[StyleDocument]):
     """Analyzer for code style using flake8, black, and isort.
 
     Replaces placeholder PEP 8 compliance values with real measurements
@@ -174,28 +174,29 @@ class StyleAnalyzer(BaseAnalyzer):
             total_files=len(python_files),
         )
 
+        # `StyleDocument`, not a dict keyed by `AnalyzerMetric`. Its
+        # field names already were these ten keys, so this was the model
+        # written out a second time in another notation — the one shape
+        # in this package that built its document by hand while its five
+        # siblings constructed theirs.
+        #
+        # No defaults here. Each runner always sets its field, so a
+        # default could only fire if the shape changed — and `100.0`
+        # would then report an unmeasured tool as perfect. `black` and
+        # `isort` already report None when the tool is absent.
         return self.create_success_result(
-            {
-                AnalyzerMetric.PEP8_COMPLIANCE: round(
-                    style.pep8_compliance(), REPORTED_PRECISION
-                ),
-                AnalyzerMetric.TOTAL_FILES: style.total_files,
-                AnalyzerMetric.FILES_WITH_ISSUES: flake8_result.files_with_issues,
-                AnalyzerMetric.TOTAL_ISSUES: flake8_result.total_issues,
-                # No defaults here. Each runner always sets its key, so
-                # a default could only fire if the shape changed — and
-                # `100.0` would then report an unmeasured tool as
-                # perfect. `black`/`isort` already return the key set to
-                # None when the tool is absent, so the old default was
-                # dead as well as wrong: `.get` returns None for a
-                # present-but-None key, never the fallback.
-                AnalyzerMetric.FLAKE8_SCORE: flake8_result.score(),
-                AnalyzerMetric.BLACK_COMPLIANCE: black_result.compliance(),
-                AnalyzerMetric.ISORT_COMPLIANCE: isort_result.compliance(),
-                AnalyzerMetric.FLAKE8_DETAILS: flake8_result.as_details(),
-                AnalyzerMetric.BLACK_DETAILS: black_result.as_details(),
-                AnalyzerMetric.ISORT_DETAILS: isort_result.as_details(),
-            }
+            StyleDocument(
+                pep8_compliance=round(style.pep8_compliance(), REPORTED_PRECISION),
+                total_files=style.total_files,
+                files_with_issues=flake8_result.files_with_issues,
+                total_issues=flake8_result.total_issues,
+                flake8_score=flake8_result.score(),
+                black_compliance=black_result.compliance(),
+                isort_compliance=isort_result.compliance(),
+                flake8_details=flake8_result.as_details(),
+                black_details=black_result.as_details(),
+                isort_details=isort_result.as_details(),
+            )
         )
 
     def _analyze_wheel_style(self, wheel_path: Path) -> AnalysisResult:

@@ -177,7 +177,12 @@ class TestSourceEvidence:
         evidence = collect_source_evidence([module], root=tmp_path)
         result = self.builder.build_manifest(
             package_info={"name": "api", "version": "1.2.0"},
-            api_index={},
+            # `api_index: {}` until 0.5.0, when the schema gained
+            # `minProperties: 1` — a manifest indexing nothing satisfied
+            # MIRI-PY-007 vacuously, which is the finding this project
+            # reported and the maintainers fixed. The fixture had been
+            # shaped to the weaker rule.
+            api_index={"call": {"type": "function", "purpose": "Call the API."}},
             evidence=evidence,
         )
         schema = json.loads(open("src/miri_py/schemas/sdk-manifest-v1.json").read())

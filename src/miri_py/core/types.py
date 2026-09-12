@@ -12,17 +12,14 @@ that omits a key is indistinguishable from one that sets it empty.
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
-
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing_extensions import TypedDict
 
 
 class APIParameter(TypedDict, total=False):
     """One parameter of a documented callable.
 
-    Was `dict[str, Any]` in the two places that list parameters.
+    Was `dict[str, JsonValue]` in the two places that list parameters.
 
     Attributes:
         name: The parameter's name.
@@ -136,7 +133,7 @@ class ExampleMetadata(BaseModel):
         """
         return self.model_copy(update={"validation_status": status})
 
-    def as_pattern_record(self) -> dict[str, Any]:
+    def as_pattern_record(self) -> dict[str, JsonValue]:
         """This example as the patterns builder receives it.
 
         `extract_from_directory` returns a mixed list — pattern records
@@ -191,7 +188,7 @@ class ManifestSchema(TypedDict, total=False):
     miri_version: str
     # `QuickReference`, `ErrorHandling` and `Configuration` are declared
     # below in this same module; these four fields pointed at
-    # `dict[str, Any]` anyway, so the shapes were written twice and
+    # `dict[str, JsonValue]` anyway, so the shapes were written twice and
     # linked nowhere.
     quick_reference: QuickReference
     api_index: dict[str, APIItem]
@@ -274,30 +271,6 @@ class MigrationSchema(TypedDict, total=False):
 # Union types for API items
 # A manifest's api_index entry is one or the other.
 APIItem = APIClassInfo | APIFunctionInfo
-APIIndex = dict[str, APIItem]
 
 # Aliases for commonly used types
-JSONDict = dict[str, Any]
-StringDict = dict[str, str]
-StringList = list[str]
-OptionalString = str | None
-
-# File path types
-FilePath = Path
-DirectoryPath = Path
-
-# Validation types
-ErrorList = list[str]
-WarningList = list[str]
-SuggestionList = list[str]
-
-# Metadata types.
-#
-# `ConfigDict = dict[str, Any]` stood here, one name away from
-# pydantic's `ConfigDict`, which this codebase uses in some forty model
-# definitions — including two in this module now. Nothing imported the
-# alias; anything that had would have got a plain dict where it meant a
-# model config, or shadowed the real one on a star import.
-MetadataDict = dict[str, Any]
-ConfigMapping = dict[str, Any]
-EnvironmentDict = dict[str, str]
+JSONDict = dict[str, JsonValue]

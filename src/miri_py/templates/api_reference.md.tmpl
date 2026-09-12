@@ -1,0 +1,74 @@
+# API Reference for ${package_title}
+
+## Overview
+
+This document provides detailed API reference for ${package_name}.
+
+## Main Classes
+
+### YourMainClass
+
+Main class for interacting with the service.
+
+#### Constructor
+
+```python
+YourMainClass(param1: str, param2: int = 10)
+```
+
+**Parameters:**
+- `param1` (str): Description of parameter 1
+- `param2` (int, optional): Description of parameter 2 (default: 10)
+
+#### Methods
+
+##### method_name(arg1: str) -> dict
+
+Description of what this method does.
+
+**Parameters:**
+- `arg1` (str): Description of argument
+
+**Returns:**
+- `dict`: Description of return value
+
+**Raises:**
+- `ValueError`: If arg1 is invalid
+- `ConnectionError`: If connection fails
+
+**Example:**
+```python
+client = YourMainClass("param1")
+result = client.method_name("arg1")
+```
+
+## Exceptions
+
+### YourException
+
+Base exception for all package errors.
+
+### SpecificError
+
+Raised when specific condition occurs.
+
+## Configuration
+
+### Environment Variables
+
+- `${package_env}_API_KEY`: API key for authentication
+- `${package_env}_BASE_URL`: Base URL for API endpoints
+- `${package_env}_TIMEOUT`: Request timeout in seconds
+
+### Configuration Files
+
+- `config.yaml`: YAML configuration file
+- `.env`: Environment variables file
+
+## Examples
+
+See the `examples/` directory for working code examples:
+
+- `quickstart.py`: Basic usage patterns
+- `authentication.py`: Authentication examples
+- `advanced.py`: Advanced usage patterns

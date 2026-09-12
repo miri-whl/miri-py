@@ -161,7 +161,11 @@
   <div class="scores">
     <div class="card">
       <div class="label">Conformance — the MUST gate</div>
-      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">/100</span></div>
+      {# A score is a percentage of the weight that was ASSESSED since
+         0.5.0, so the denominator travels with it: 100% of 55 and 100%
+         of 64 are the same score over different amounts of evidence,
+         and "/100" said neither. #}
+      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">% of {{ report.scores.conformance_detail.effective_denominator }}</span></div>
       <div class="scale-wrap">
         <div class="scale">
           <div class="seg-non" style="width: {{ bronze_threshold }}%"></div>

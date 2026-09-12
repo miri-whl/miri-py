@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""
+Authentication Patterns for ${package_title}
+
+Comprehensive guide to authentication methods supported by the package.
+Includes error handling and best practices.
+
+Complexity: intermediate
+Category: authentication
+Tags: authentication, security, api-keys
+Estimated time: 10 minutes
+Prerequisites: quickstart
+"""
+
+import os
+# TODO: Replace with actual imports
+# from ${package_name} import YourClient, AuthError
+
+
+def api_key_auth() -> None:
+    """Demonstrate API key authentication."""
+    print("=== API Key Authentication ===")
+
+    # Method 1: Direct API key
+    try:
+        # TODO: Replace with actual authentication
+        print("✓ Direct API key: Success")
+    except Exception as e:
+        print(f"✗ Direct API key failed: {e}")
+
+    # Method 2: Environment variable (recommended)
+    try:
+        api_key = os.getenv("${package_env}_API_KEY")
+        if not api_key:
+            print("⚠ ${package_env}_API_KEY environment variable not set")
+            return
+
+        # TODO: Replace with actual authentication
+        print("✓ Environment API key: Success")
+    except Exception as e:
+        print(f"✗ Environment API key failed: {e}")
+
+
+def token_auth() -> None:
+    """Demonstrate token-based authentication."""
+    print("\n=== Token Authentication ===")
+
+    try:
+        # TODO: Replace with actual token authentication
+        print("✓ Token authentication: Success")
+    except Exception as e:
+        print(f"✗ Token authentication failed: {e}")
+
+
+def main() -> None:
+    """Run authentication examples."""
+    print("Authentication Examples for ${package_title}")
+    print("=" * 50)
+
+    api_key_auth()
+    token_auth()
+
+    print("\n=== Best Practices ===")
+    print("1. Store credentials in environment variables")
+    print("2. Never hardcode credentials in source code")
+    print("3. Always handle authentication errors")
+    print("4. Use the most secure method available")
+    print("5. Rotate credentials regularly")
+
+
+if __name__ == "__main__":
+    main()

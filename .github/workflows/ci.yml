@@ -50,13 +50,28 @@ jobs:
         run: poetry run pytest tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
 
       # Dogfood gate (round-3 A3): the DOCUMENTED pipeline — miri build,
-      # miri score — must reproduce the cited numbers from a cold rebuild:
-      # 79/Silver by default, 89/Silver with --execute, conforming + Core
-      # on both, zero MUST failures, Health 100. Metadata is regenerated
-      # at build time (fresh generated_at; MIRI-PY-011); --execute runs
-      # our own code; network/previous-release checks forfeit until
-      # publication. These pins move ONLY together with every "89"/"79"
-      # citation, e.g. when the vendored checklist is re-pinned.
+      # miri score — must reproduce the cited numbers from a cold rebuild.
+      #
+      # Under 0.5.0 a score is a percentage of the weight that was
+      # ASSESSED, so the denominator is pinned beside it: 100 of 55 by
+      # default and 100 of 64 with --execute are the same 100% over
+      # different amounts of evidence, and the number alone does not say
+      # that. Both report grade `undetermined`, which is the correct
+      # answer rather than a defect: MIRI-PY-015, 036 and 040 are
+      # MUST-level, require execution, and are not conditional, so a run
+      # that cannot execute forfeits three MUSTs and cannot claim
+      # conformance. `--execute` still leaves MIRI-PY-030 forfeited,
+      # because it needs `previous-release` and this project is
+      # unpublished.
+      #
+      # `is_conforming` is therefore false on both arms while
+      # `must_failures` is empty — not knowing is not failing. What the
+      # pins actually assert is that nothing FAILED and everything
+      # assessed passed.
+      #
+      # Metadata is regenerated at build time (fresh generated_at;
+      # MIRI-PY-011). These pins move ONLY together with every citation
+      # of them, e.g. when the vendored checklist is re-pinned.
       - name: Dogfood — rebuild and score our own wheel (pinned grades)
         run: |
           poetry run miri build --project-path . --output-dir dist
@@ -64,18 +79,29 @@ jobs:
           poetry run miri score dist/*.whl --execute --yes --json > report-execute.json
           poetry run python - <<'EOF'
           import json
-          PINS = {"report-default.json": 79, "report-execute.json": 89}
-          for path, conformance in PINS.items():
+          # (conformance, effective_denominator) per arm.
+          PINS = {"report-default.json": (100, 55), "report-execute.json": (100, 64)}
+          for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
               scores = report["scores"]
               assert scores["conformance"] == conformance, (path, scores["conformance"])
-              assert scores["grade"] == "silver", (path, scores["grade"])
+              assert scores["effective_denominator"] == denominator, (
+                  path, scores["effective_denominator"]
+              )
+              assert scores["grade"] == "undetermined", (path, scores["grade"])
               assert scores["health"] == 100.0, (path, scores["health"])
-              assert scores["is_conforming"], path
               assert scores["core_conforming"], path
+              # Nothing failed. `is_conforming` is false only because
+              # MUST checks went unassessed, which the grade already says.
               assert report["must_failures"] == [], (path, report["must_failures"])
-          print("dogfood pins hold: 79/Silver default, 89/Silver with --execute")
+              assert not scores["is_conforming"], path
+              assert scores["undetermined"] > 0, path
+              # The counts must agree with the arithmetic beside them:
+              # nothing in the schema relates them, so a serializer that
+              # was updated without the scorer validates clean.
+              assert scores["forfeited"] >= scores["undetermined"], path
+          print("dogfood pins hold: 100/55 default, 100/64 with --execute, undetermined")
           EOF
 
       # Conformance map (S6-1). The dogfood step above measures the one
@@ -139,7 +165,17 @@ jobs:
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 56
+        run: poetry run python scripts/untyped_audit.py --ceiling 29
+
+      # A string literal in index position fails silently: the key is
+      # absent, the comparison is false, the membership test never
+      # matches, and nothing says a word. Every misspelling this project
+      # has hit was one — PackageType read "installed_package" where the
+      # enum says "installed", so the installed-package branch of
+      # standard_whl was unreachable and its 241-line validator never
+      # ran. Pinned so the count can only fall.
+      - name: Index-position literals — at or below their pinned ceiling
+        run: poetry run python scripts/index_literal_audit.py --ceiling 52
 
       - name: Conformance map — every family at its pinned coverage
         run: |
@@ -157,7 +193,14 @@ jobs:
           #
           # consumer 15 -> 17: the 0.4.0 re-pin added CONSUMER-050 and
           # 051; both are covered.
-          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (17, 17)}
+          #
+          # consumer 17 -> 18: MIRI-CONSUMER-052 was implemented in
+          # 949b875, which updated the README scoreboard and this map's
+          # own output but not this pin — so the guard that exists to
+          # notice the map going stale went red for the one reason it
+          # should not, a check gaining coverage. The failure was
+          # correct and the pin was the stale thing.
+          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (18, 18)}
 
           with open("conformance.json", encoding="utf-8") as handle:
               coverage = json.load(handle)

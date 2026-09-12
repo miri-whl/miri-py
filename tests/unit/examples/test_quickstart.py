@@ -39,11 +39,18 @@ def test_the_example_runs_to_completion(wheel: Path) -> None:
         check=False,
     )
 
-    assert result.returncode in (0, 1), result.stderr
+    # Exit 1 is reserved for a MUST that actually failed. `in (0, 1)`
+    # accepted either, so it would not have noticed the example starting
+    # to report "could not tell" as a failure — which is what happened
+    # when the standard added `undetermined`.
+    assert result.returncode == 0, result.stderr
     assert not result.stderr, result.stderr
     lines = result.stdout.splitlines()
     assert len(lines) == 3, result.stdout
     assert lines[0].startswith("Conformance:")
+    # The denominator travels with the percentage: 100% of 55 and 100%
+    # of 64 are the same score over different amounts of evidence.
+    assert "% of " in lines[0], lines[0]
     assert lines[1].startswith("Health:")
     assert lines[2].startswith("Checklist ")
 

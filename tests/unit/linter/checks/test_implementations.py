@@ -22,12 +22,34 @@ VALID_MANIFEST = {
         "key_methods": [],
         "common_imports": [],
     },
-    "api_index": {},
+    # Non-empty since 0.5.0: `sdk-manifest-v1` gained `minProperties: 1`
+    # because an empty index satisfied MIRI-PY-007's clause vacuously —
+    # the clause quantifies over entries, and there were none. Reported
+    # by this project; the fixture had been shaped to the weaker rule.
+    "api_index": {
+        "greet": {
+            "type": "function",
+            "purpose": "Greet someone by name.",
+        }
+    },
 }
 VALID_PATTERNS = {
     "version": "1.0",
     "generated_at": "2026-08-18T12:00:00Z",
-    "patterns": [],
+    # `patterns: []` until 0.5.0, when `usage-patterns-v1` gained
+    # `minItems: 1` — the other half of the same finding as the empty
+    # `api_index`. MIRI-PY-008's clause quantifies over patterns, so a
+    # document declaring none satisfied it vacuously.
+    "patterns": [
+        {
+            "id": "greet_basic",
+            "name": "Greet someone",
+            "description": "Call greet() with a name.",
+            "complexity": "beginner",
+            "category": "general",
+            "code": "import example_pkg\n\nprint(example_pkg.__version__)\n",
+        }
+    ],
 }
 
 
@@ -37,7 +59,16 @@ def build_wheel(tmp_path: Path, overrides: dict | None = None) -> Path:
     An override value of None removes the member entirely.
     """
     members: dict[str, str] = {
-        "example_pkg/__init__.py": "__version__ = '1.2.0'\n",
+        # The package defines a real function because MIRI-PY-036
+        # resolves every api_index entry against the installed surface,
+        # and MIRI-PY-007 now requires the index to declare at least one
+        # entry. An index naming nothing used to satisfy both.
+        "example_pkg/__init__.py": (
+            "__version__ = '1.2.0'\n\n\n"
+            "def greet(name):\n"
+            '    """Greet someone by name."""\n'
+            "    return f'hello {name}'\n"
+        ),
         "example_pkg/agent-metadata/sdk-manifest.json": json.dumps(VALID_MANIFEST),
         "example_pkg/agent-metadata/usage-patterns.json": json.dumps(VALID_PATTERNS),
         f"{DIST_INFO}/METADATA": (

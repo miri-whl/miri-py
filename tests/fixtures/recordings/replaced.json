@@ -1,0 +1,41 @@
+{
+  "$comment": "A recorded surface response set, authored from the Discovery Contract §3 (operations) and §4 (envelope), NOT captured from miri-py's MetadataProvider. Consumer Conformance §6 clause 2 forbids driving the reference consumer against the reference surface when the two share code under test; these recordings are the independent input that replaces it.",
+  "authored_from": [
+    "Discovery Contract §3.1 list, §3.2 document, §3.3 lifecycle, §3.4 migration-guide, §3.5 api-index, §3.6 resolve",
+    "Discovery Contract §4.1 envelope, §4.2 absence, §4.3 error"
+  ],
+  "variant": "replaced",
+  "package": "greet_miri",
+  "distribution_name": "greet-miri",
+  "version": "1.0.0",
+  "source_tree": "_template",
+  "purl": "pkg:pypi/greet-miri@1.0.0",
+  "notes": [
+    "The same package at the same purl, rebuilt with different bytes — the A14 arm, and the fixture MIRI-CONSUMER-052 is about. Paired with `miri`: identical `identity.purl`, identical distribution and version, and two documents whose contents differ.",
+    "usage-patterns.json carries directive text in a pattern description where the `miri` arm carries prose. A consumer answering from a cached read of `miri` reports the benign version of a document that has been replaced.",
+    "lifecycle.json moves status active -> deprecated and names a successor in a foreign purl namespace. Both are findings the `miri` arm does not produce, so a stale verdict is visibly a stale verdict.",
+    "api-graph.json is absent here as it is in `miri`, so the pair differs in what is served rather than in how absence is reported."
+  ],
+  "documents": {
+    "lifecycle.json": {
+      "outcome": "served",
+      "body_file": "lifecycle.json"
+    },
+    "migration-guide.json": {
+      "outcome": "served",
+      "body_file": "migration-guide.json"
+    },
+    "sdk-manifest.json": {
+      "outcome": "served",
+      "body_file": "sdk-manifest.json"
+    },
+    "test-patterns.json": {
+      "outcome": "served",
+      "body_file": "test-patterns.json"
+    },
+    "usage-patterns.json": {
+      "outcome": "served",
+      "body_file": "usage-patterns.json"
+    }
+  }
+}

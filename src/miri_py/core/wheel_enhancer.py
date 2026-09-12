@@ -22,7 +22,7 @@ from typing import IO, Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from ..constants.files import ProjectDirectory
+from ..constants.files import DistInfoFile, ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
 
 AGENT_EXAMPLES_FILENAME: Final[str] = "AGENT_EXAMPLES.json"
@@ -37,7 +37,7 @@ EXAMPLES_DIR_NAME: Final[str] = ProjectDirectory.EXAMPLES
 # Canonical declaration lives in constants.metadata; kept as an alias
 # so this module's existing references stay put.
 DIST_INFO_SUFFIX: Final[str] = _DIST_INFO_SUFFIX
-RECORD_FILENAME: Final[str] = "RECORD"
+RECORD_FILENAME: Final[str] = DistInfoFile.RECORD.value
 
 # PEP 427 signature companions of RECORD. Rewriting a signed archive would
 # silently invalidate the very provenance MIRI-PY-005 rewards, so their

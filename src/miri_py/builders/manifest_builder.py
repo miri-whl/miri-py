@@ -13,9 +13,9 @@ import ast
 import contextlib
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Final, TypeAlias
+from typing import Final, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.models import PackageInfo
@@ -290,11 +290,11 @@ class ManifestBuilder:
 
     def build_manifest(
         self,
-        package_info: PackageInfo | dict[str, Any],
-        api_index: dict[str, ApiIndexEntry] | dict[str, Any],
+        package_info: PackageInfo | dict[str, JsonValue],
+        api_index: dict[str, ApiIndexEntry] | dict[str, JsonValue],
         include_complexity: bool = True,
         evidence: SourceEvidence | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         """Build the complete SDK manifest document.
 
         Args:

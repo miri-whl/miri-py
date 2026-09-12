@@ -3,7 +3,7 @@
 
 This script is the ONLY writer of src/miri_py/linter/checks/data/. It fetches
 the canonical check definitions (standards/python/checks/*.yaml) and their
-schema (schemas/check-v1.json) at a pinned upstream commit, validates them, and
+schema (schemas/check-v2.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
 
 Requires the `gh` CLI (authenticated) for repository access, or a local
@@ -34,7 +34,15 @@ import yaml
 
 UPSTREAM_REPO: Final[str] = "miri-whl/miri-standard"
 UPSTREAM_CHECKS_PATH: Final[str] = "standards/python/checks"
-UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v1.json"
+# v2 since 0.5.0. The pairing is hard both ways: a v2 corpus fails
+# against a vendored v1 and a v1 corpus fails against v2, because
+# every definition declares its `$schema` and v2 requires it. That
+# is the tripwire for a semantics change, and it fired on the first
+# re-pin attempt — 57 definitions rejected, nothing written.
+UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v2.json"
+
+# What each family mirror calls its copy.
+VENDORED_SCHEMA_NAME: Final[str] = "check-v2.json"
 # Shared wire-format schemas vendored verbatim into miri_py.schemas so the
 # generator, linter, and CLI validate against exactly what the standard
 # publishes. Same no-local-edits rule as the check mirror.
@@ -61,7 +69,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "cc5d0a4fece97268cbe6983c8f3bcaa7ccc9c29c"
+PINNED_SHA: Final[str] = "6f4493c38fc36557845c13a41d78567d5ee80d1f"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.
@@ -146,7 +154,11 @@ FAMILIES: Final[tuple[CheckFamily, ...]] = (
         # report answers absent, never empty) and -051 (trigger behavior is
         # independent of what the publisher ships). Both came from our
         # agent-integration proposal; 051 is the A13 attention attack.
-        expected_count=17,
+        # 17 -> 18 at 0.5.0: MIRI-CONSUMER-052, no trust determination
+        # survives a `package.replaced` event — a purl names a version,
+        # not a byte stream, so reinstalling different bytes at the same
+        # version moves nothing a consumer would compare.
+        expected_count=18,
         version_doc="standards/consumption/consumer-conformance.md",
         subdir="consumer",
     ),
@@ -368,7 +380,7 @@ def write_mirror(
     Args:
         family: The family being written.
         files: Its definition files, keyed by filename.
-        schema_text: The check-v1 schema text (vendored per family so each
+        schema_text: The check-v2 schema text (vendored per family so each
             mirror verifies standalone).
         sha: The upstream commit synced at.
         version_doc: Content of the family's specification document.
@@ -380,7 +392,7 @@ def write_mirror(
         stale.unlink()
     for name, content in files.items():
         (data_dir / name).write_text(content)
-    (data_dir / "check-v1.json").write_text(schema_text)
+    (data_dir / VENDORED_SCHEMA_NAME).write_text(schema_text)
     provenance = {
         "upstream_repo": UPSTREAM_REPO,
         "upstream_path": family.checks_path,

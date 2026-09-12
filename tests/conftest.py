@@ -172,7 +172,7 @@ def own_agent_metadata() -> Path:
     if all((metadata_dir / name).exists() for name in required):
         return metadata_dir
 
-    MetadataGenerator(project_path=repo_root, force=True).generate_all_metadata(
+    MetadataGenerator(project_path=repo_root).generate_all_metadata(
         include_api_graph=True
     )
 

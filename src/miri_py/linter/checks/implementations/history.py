@@ -13,6 +13,7 @@ from ..constants import FIELD_API_INDEX, FIELD_DEPRECATED, FILE_SDK_MANIFEST
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
+from ._shared import PublishedVersions
 from .deprecation import _migration_deprecations, _names_match
 
 
@@ -35,6 +36,50 @@ def _api_surface(context: WheelContext) -> set | None:
     return set(api_index.keys())
 
 
+def _absent_prior_release(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """What a missing prior release means for a previous-release check.
+
+    The checklist's precedence rule: where a check is both conditional
+    and capability-gated, evaluate the condition first.
+
+    1. The condition provably does not apply — the index answers and
+       lists no prior release — so the check is EXCLUDED. A first
+       release has nothing to diff against, and the obligation never
+       existed for it.
+    2. The condition cannot be settled — no network, an unreachable
+       index, or priors that exist but were not fetched — so the check
+       is FORFEITED. A linter that merely cannot reach a predecessor
+       cannot distinguish a first release from an unreachable one, and
+       calling that "not applicable" would claim knowledge it lacks.
+
+    Both leave the score untouched; they differ in what they assert. The
+    forfeit is what makes conformance `undetermined` for a MUST, which
+    is the honest report of not knowing.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
+    Returns:
+        A skipped outcome carrying whichever reason applies.
+    """
+    from . import network as _network
+
+    if not context.network_allowed:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+
+    published = _network.fetch_published_versions(context)
+    if published is None:
+        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+
+    release = context.declared_version or ""
+    if PublishedVersions(versions=tuple(published)).is_first_release(release):
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+
+
 def check_no_silent_removals(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -53,7 +98,7 @@ def check_no_silent_removals(
     """
     previous = context.previous_wheel
     if previous is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        return _absent_prior_release(context, definition)
     previous_surface = _api_surface(previous)
     current_surface = _api_surface(context)
     if previous_surface is None or current_surface is None:
@@ -106,7 +151,7 @@ def check_grace_period(
     previous = context.previous_wheel
     grandparent = previous.previous_wheel if previous is not None else None
     if previous is None or grandparent is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        return _absent_prior_release(context, definition)
     previous_surface = _api_surface(previous)
     current_surface = _api_surface(context)
     if previous_surface is None or current_surface is None:

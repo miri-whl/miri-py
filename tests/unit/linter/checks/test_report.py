@@ -132,14 +132,22 @@ class TestReportSections:
     """The report carries the per-category score breakdown and docs links."""
 
     def test_sections_reconcile_with_conformance(self, registry: CheckRegistry):
-        """Section earned/possible sums match raw score and 100."""
+        """The section view and the score count the same things.
+
+        `possible` summed to a fixed 100 until 0.5.0, because a
+        not-applicable check added its weight to both sides. It now sums
+        to the effective denominator: the section table and the headline
+        describe one calculation, and a section reporting 16 of 25 where
+        most of those 25 were never in play described a different one.
+        """
         report = build_report(
             worked_example_outcomes(registry), registry, "pkg", "1.0.0"
         )
         sections = report["sections"]
-        assert sum(section["possible"] for section in sections) == 100
-        earned = sum(section["earned"] for section in sections)
-        assert earned == report["scores"]["conformance_detail"]["raw_score"]
+        detail = report["scores"]["conformance_detail"]
+
+        assert sum(s["possible"] for s in sections) == detail["effective_denominator"]
+        assert sum(s["earned"] for s in sections) == detail["earned"]
         jsonschema.validate(report, REPORT_SCHEMA)
 
     def test_checklist_declares_docs_base_url(self, registry: CheckRegistry):

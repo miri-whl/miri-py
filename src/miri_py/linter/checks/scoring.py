@@ -17,7 +17,7 @@ proposal and the maintainers' response:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Final
 
@@ -33,12 +33,34 @@ from .constants import (
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHODS,
     HEALTH_PROFILES,
+    MAX_CONFORMANCE,
     MUST_FAILURE_SCORE_CAP,
+    NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
-from .findings import CheckOutcome, OutcomeStatus
-from .models import Severity
+from .findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from .models import CheckDefinition, Severity
 from .registry import CheckRegistry
+
+__all__ = [
+    "ConformanceScore",
+    "GradeBand",
+    "Verdict",
+    "HealthScore",
+    "SectionScore",
+    "TwoScoreResult",
+    "conformance_score",
+    "health_score",
+    "score",
+    "section_scores",
+]
+
+# Re-exported, not re-implemented. `section_scores` moved to `sections`
+# when this file crossed the 700-line cap; every caller and test already
+# imports it from here, and a split is not a reason to break a dotted
+# path. `ruff` strips an unused import, so the names are listed in
+# `__all__` below rather than left to look accidental.
+from .sections import SectionScore, section_scores
 
 
 class GradeBand(str, Enum):
@@ -48,35 +70,175 @@ class GradeBand(str, Enum):
     SILVER = "silver"
     BRONZE = "bronze"
     NON_CONFORMING = "non-conforming"
+    # 0.5.0. A MUST that was FORFEITED — the obligation applied and went
+    # unassessed — leaves the artifact neither known to conform nor
+    # known to fail. This is NOT non-conformance, and an EXCLUDED MUST
+    # never produces it: that obligation did not exist here.
+    UNDETERMINED = "undetermined"
+
+
+class Verdict(Enum):
+    """What a run concluded about an artifact, in three states.
+
+    A boolean cannot carry this. `is_conforming` is false both for an
+    artifact that FAILED a MUST and for one whose MUSTs nobody assessed,
+    and those are opposite claims — the first is a finding, the second
+    is its absence. The CLI and the shipped example each spelled the
+    three answers out as literals, which is two vocabularies for one
+    decision.
+
+    Attributes:
+        label: How the verdict is named in output.
+        detail: The clause that explains it, when it needs one.
+    """
+
+    CONFORMING = ("CONFORMING", "")
+    NON_CONFORMING = ("NON-CONFORMING", "MUST failed")
+    UNDETERMINED = ("UNDETERMINED", "MUST not assessed")
+
+    def __init__(self, label: str, detail: str) -> None:
+        """Attach the verdict's label and explanatory clause.
+
+        Args:
+            label: How the verdict is named in output.
+            detail: The clause that explains it.
+        """
+        self.label = label
+        self.detail = detail
+
+    @classmethod
+    def of(
+        cls, *, failed_musts: int, unassessed_musts: int, is_conforming: bool
+    ) -> Verdict:
+        """The verdict these three facts imply.
+
+        A classmethod rather than a method on either score model,
+        because there are two: the internal `ConformanceScore` and the
+        published `ConformanceDetail`. One rule, called from both, is
+        the only arrangement where they cannot disagree.
+
+        Args:
+            failed_musts: How many MUST checks failed.
+            unassessed_musts: How many MUST checks were forfeited.
+            is_conforming: Whether the score cleared the Bronze
+                threshold with nothing outstanding.
+
+        Returns:
+            NON_CONFORMING where a MUST failed, which takes precedence:
+            an artifact known to fail is not made unknown by a separate
+            obligation going unassessed. UNDETERMINED where a MUST went
+            unassessed. CONFORMING otherwise.
+        """
+        if failed_musts:
+            return cls.NON_CONFORMING
+        if unassessed_musts:
+            return cls.UNDETERMINED
+        return cls.CONFORMING if is_conforming else cls.NON_CONFORMING
+
+    def describe(self, count: int) -> str:
+        """This verdict, with the count of checks behind it.
+
+        Args:
+            count: How many checks produced it — failed MUSTs for
+                NON_CONFORMING, unassessed ones for UNDETERMINED.
+
+        Returns:
+            The label alone when the verdict needs no explanation, and
+            otherwise the label with the count and its clause.
+        """
+        # A count of zero explains nothing. NON_CONFORMING is reached
+        # two ways — a failed MUST, or a score below Bronze with none —
+        # and the second produced "NON-CONFORMING — 0 MUST failed",
+        # which names a cause that is not the cause.
+        if not self.detail or not count:
+            return self.label
+        return f"{self.label} — {count} {self.detail}"
 
 
 class ConformanceScore(BaseModel):
     """The checklist's additive conformance result.
 
+    Since 0.5.0 the score is a percentage of the weight that was
+    *assessed*, not a total out of a fixed 100. Two scores of 75 used to
+    mean different things — an artifact with nothing to deprecate
+    collected that whole category for free — and comparing them is the
+    one thing a score exists to allow.
+
     Attributes:
-        score: Reported score, capped at 74 when a MUST check failed.
-        raw_score: Uncapped sum of counted weights.
+        score: Percentage of applicable weight earned, capped at 74 when
+            a MUST check failed. Bounded 0-100.
+        earned: Summed weight of the checks that passed.
+        effective_denominator: Summed weight of the checks that applied
+            and could be evaluated. Gated checks are in neither sum.
         is_conforming: False on any MUST failure or score below Bronze.
-        band: Gold / Silver / Bronze / non-conforming.
+        band: Gold / Silver / Bronze / non-conforming / undetermined.
         must_failures: IDs of failed MUST checks.
-        forfeited: IDs of skipped checks whose weight was forfeited.
+        excluded: IDs whose condition did not apply — a statement of
+            SCOPE. Nothing about them is unknown.
+        forfeited: IDs the linter could not evaluate for want of a
+            capability — a statement of IGNORANCE. The obligation
+            applied and went unchecked.
+        undetermined: IDs of forfeited MUST checks. A subset of
+            `forfeited`: a forfeited SHOULD costs coverage, not
+            conformance.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    score: int
-    raw_score: int
+    score: int = Field(ge=0, le=MAX_CONFORMANCE)
+    earned: int
+    effective_denominator: int
     is_conforming: bool
     band: GradeBand
     must_failures: list[str]
-    forfeited: list[str]
+    excluded: list[str] = Field(default_factory=list)
+    forfeited: list[str] = Field(default_factory=list)
+    undetermined: list[str] = Field(default_factory=list)
+
+    def verdict(self) -> Verdict:
+        """What this score concludes about the artifact.
+
+        Returns:
+            NON_CONFORMING where a MUST failed, which takes precedence:
+            an artifact known to fail is not made unknown by a separate
+            obligation going unassessed. UNDETERMINED where a MUST was
+            forfeited. CONFORMING otherwise.
+        """
+        return Verdict.of(
+            failed_musts=len(self.must_failures),
+            unassessed_musts=len(self.undetermined),
+            is_conforming=self.is_conforming,
+        )
+
+    def verdict_count(self) -> int:
+        """How many checks produced this verdict.
+
+        Returns:
+            The number of failed MUSTs, or of unassessed ones, whichever
+            the verdict rests on; zero when it rests on neither.
+        """
+        if self.must_failures:
+            return len(self.must_failures)
+        return len(self.undetermined)
+
+    @property
+    def raw_score(self) -> int:
+        """The uncapped percentage, before any MUST failure caps it.
+
+        Returns:
+            Earned over applicable as a percentage, or 0 when nothing
+            was applicable.
+        """
+        if self.effective_denominator == 0:
+            return 0
+        return round(self.earned * MAX_CONFORMANCE / self.effective_denominator)
 
     @property
     def capped(self) -> bool:
         """Whether the reported score was capped by a MUST failure.
 
         Returns:
-            True when score differs from raw_score.
+            True when score differs from the uncapped percentage.
         """
         return self.score != self.raw_score
 
@@ -132,9 +294,11 @@ class TieredPenaltyParameters(AnnexParameters):
             severity costs over the previous.
         caps: The most any single severity may contribute, by severity.
             Keyed by `Severity` rather than by the bare strings the
-            literal used; the five names were written out by hand in
-            five places (`_SEVERITY_NUMERIC`, three health profiles and
-            this map) and agree today.
+            literal used. The five names were written out by hand in
+            five places and agreed only by luck; the duplicate numeric
+            table here is gone — `Severity.numeric` answers it — and
+            what remains is the three health profiles, which are
+            checked against the enum by a test.
     """
 
     escalation_factor: float = Field(default=1.2, ge=1.0)
@@ -218,141 +382,90 @@ class TwoScoreResult(BaseModel):
     checks_commit_sha: str
 
 
-class SectionScore(BaseModel):
-    """One checklist category's contribution to the conformance score.
-
-    Report data for the "how did each section do?" view: earned versus
-    possible conformance points per category, under exactly the same
-    counting rules as the conformance score (so section earned values always
-    sum to the raw conformance score, and possible values sum to 100).
-
-    Attributes:
-        category: The checklist category name (canonical).
-        earned: Conformance points earned by this category's checks.
-        possible: Sum of the category's active check weights.
-        passed: Number of checks counted at full weight.
-        failed: Number of failed checks.
-        skipped: Number of skipped checks that forfeited their weight.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    category: str
-    earned: int
-    possible: int
-    passed: int
-    failed: int
-    skipped: int
-
-
-@dataclass
-class _CategoryTally:
-    """One category's running totals while `section_scores` walks.
-
-    Was a five-key `dict[str, int]` built from a literal, incremented by
-    string key at four sites, and finally splatted into `SectionScore`
-    with `**` — so the dict's keys had to match the model's field names
-    exactly, with nothing checking that they did.
-
-    Attributes:
-        earned: Conformance points earned.
-        possible: Points that were available.
-        passed: Checks counted at full weight.
-        failed: Checks that failed.
-        skipped: Checks that forfeited their weight.
-    """
-
-    earned: int = 0
-    possible: int = 0
-    passed: int = 0
-    failed: int = 0
-    skipped: int = 0
-
-    def record(self, weight: int, outcome: CheckOutcome) -> None:
-        """Add one check's outcome to the tally.
-
-        Args:
-            weight: The check's conformance weight.
-            outcome: What it reported.
-        """
-        self.possible += weight
-
-        if outcome.counts_full_weight:
-            self.earned += weight
-            self.passed += 1
-        elif outcome.status is OutcomeStatus.FAILED:
-            self.failed += 1
-        elif outcome.status is OutcomeStatus.SKIPPED:
-            self.skipped += 1
-
-    def scored(self, category: str) -> SectionScore:
-        """This tally as the report publishes it.
-
-        Args:
-            category: The category the tally is for.
-
-        Returns:
-            Its section score.
-        """
-        return SectionScore(
-            category=category,
-            earned=self.earned,
-            possible=self.possible,
-            passed=self.passed,
-            failed=self.failed,
-            skipped=self.skipped,
-        )
-
-
-def section_scores(
-    outcomes: list[CheckOutcome], registry: CheckRegistry
-) -> list[SectionScore]:
-    """Aggregate conformance points per checklist category.
-
-    Categories appear in checklist order (the order of the active
-    definitions). A conditional check whose trigger is absent counts as
-    passed at full weight here, mirroring :func:`conformance_score`.
-
-    Args:
-        outcomes: One outcome per active check.
-        registry: The vendored definitions supplying categories and weights.
-
-    Returns:
-        One entry per category, in checklist order.
-    """
-    by_id = {outcome.check_id: outcome for outcome in outcomes}
-    order: list[str] = []
-    tallies: dict[str, _CategoryTally] = {}
-
-    for definition in registry.active():
-        outcome = by_id.get(definition.id)
-        if outcome is None:
-            continue
-        if definition.category not in tallies:
-            order.append(definition.category)
-            tallies[definition.category] = _CategoryTally()
-        tallies[definition.category].record(definition.weight, outcome)
-
-    return [tallies[category].scored(category) for category in order]
-
-
-def _band_for(score: int, is_conforming: bool) -> GradeBand:
+def _band_for(score: int, *, failed_must: bool, undetermined: bool) -> GradeBand:
     """Grade band from a conformance score.
+
+    Three states, in precedence order. A failed MUST is non-conformance
+    and wins: an artifact KNOWN to fail is not made unknown by a
+    separate obligation going unassessed. A forfeited MUST then yields
+    `undetermined` — neither known to conform nor known to fail, and
+    explicitly not non-conformance. Only then does the score decide.
 
     Args:
         score: The reported (possibly capped) conformance score.
-        is_conforming: Whether the wheel conforms at all.
+        failed_must: Whether any MUST check failed.
+        undetermined: Whether any MUST check was forfeited.
 
     Returns:
-        The band; non-conforming whenever is_conforming is False.
+        The band.
     """
-    if not is_conforming or score < BRONZE_THRESHOLD:
+    if failed_must:
+        return GradeBand.NON_CONFORMING
+    if undetermined:
+        return GradeBand.UNDETERMINED
+    if score < BRONZE_THRESHOLD:
         return GradeBand.NON_CONFORMING
     if score >= GOLD_THRESHOLD:
         return GradeBand.GOLD
     if score >= SILVER_THRESHOLD:
         return GradeBand.SILVER
     return GradeBand.BRONZE
+
+
+@dataclass
+class _ConformanceTally:
+    """The running sums `conformance_score` builds.
+
+    The loop that filled these was four levels deep, branching on a
+    definition's `scoring` and an outcome's `status` and `skip_reason`
+    in one expression. Each rule is a sentence about one check now.
+
+    Attributes:
+        earned: Summed weight of the checks that passed.
+        applicable: Summed weight of the checks that were assessed.
+        must_failures: MUST checks that failed, gates included.
+        excluded: Checks whose condition did not apply.
+        forfeited: Checks a missing capability left unassessed.
+        undetermined: The MUST subset of `forfeited`.
+    """
+
+    earned: int = 0
+    applicable: int = 0
+    must_failures: list[str] = field(default_factory=list)
+    excluded: list[str] = field(default_factory=list)
+    forfeited: list[str] = field(default_factory=list)
+    undetermined: list[str] = field(default_factory=list)
+
+    def record(self, definition: CheckDefinition, outcome: CheckOutcome) -> None:
+        """Add one active check's outcome to the tally.
+
+        Args:
+            definition: The check, supplying weight, level and scoring.
+            outcome: What it reported.
+        """
+        if outcome.status is OutcomeStatus.FAILED and definition.is_must:
+            self.must_failures.append(outcome.check_id)
+
+        # A gate is a precondition, not a measurement. It is in neither
+        # sum: failing one is non-conformance, which `must_failures`
+        # already carries, and weighting it too would count one fact
+        # twice.
+        if definition.gates:
+            return
+
+        disposition = outcome.disposition()
+        if disposition is ScoreDisposition.EXCLUDED:
+            self.excluded.append(outcome.check_id)
+            return
+        if disposition is ScoreDisposition.FORFEITED:
+            self.forfeited.append(outcome.check_id)
+            if definition.is_must:
+                self.undetermined.append(outcome.check_id)
+            return
+
+        self.applicable += definition.weight
+        if outcome.status is OutcomeStatus.PASSED:
+            self.earned += definition.weight
 
 
 def conformance_score(
@@ -367,31 +480,46 @@ def conformance_score(
     Returns:
         The additive conformance result with MUST gating applied.
     """
-    raw = 0
-    must_failures: list[str] = []
-    forfeited: list[str] = []
+    tally = _ConformanceTally()
     for outcome in outcomes:
         definition = registry.get(outcome.check_id)
-        if not definition.is_active:
-            continue
-        if outcome.counts_full_weight:
-            raw += definition.weight
-        elif outcome.status is OutcomeStatus.SKIPPED:
-            forfeited.append(outcome.check_id)
-        if outcome.status is OutcomeStatus.FAILED and definition.is_must:
-            must_failures.append(outcome.check_id)
+        if definition.is_active:
+            tally.record(definition, outcome)
 
+    earned = tally.earned
+    applicable = tally.applicable
+    must_failures = tally.must_failures
+    excluded = tally.excluded
+    forfeited = tally.forfeited
+    undetermined = tally.undetermined
+
+    raw = round(earned * MAX_CONFORMANCE / applicable) if applicable else NO_CONFORMANCE
     reported = min(raw, MUST_FAILURE_SCORE_CAP) if must_failures else raw
-    # Non-conforming two ways per the checklist: any failing MUST check, or a
-    # score below the Bronze threshold.
-    is_conforming = not must_failures and reported >= BRONZE_THRESHOLD
+    # Non-conforming two ways per the checklist: any failing MUST check,
+    # or a score below the Bronze threshold. A forfeited MUST is neither
+    # — see `_band_for`.
+    # A forfeited MUST was an obligation and went unassessed, so the
+    # artifact is not KNOWN to conform — reporting `is_conforming: true`
+    # would report it as met, which the checklist forbids. It is equally
+    # not known to fail: `undetermined` is not non-conformance, and the
+    # band carries that distinction where a boolean cannot.
+    is_conforming = (
+        not must_failures and not undetermined and reported >= BRONZE_THRESHOLD
+    )
     return ConformanceScore(
         score=reported,
-        raw_score=raw,
+        earned=earned,
+        effective_denominator=applicable,
         is_conforming=is_conforming,
-        band=_band_for(reported, is_conforming),
+        band=_band_for(
+            reported,
+            failed_must=bool(must_failures),
+            undetermined=bool(undetermined),
+        ),
         must_failures=sorted(must_failures),
+        excluded=sorted(excluded),
         forfeited=sorted(forfeited),
+        undetermined=sorted(undetermined),
     )
 
 
@@ -424,15 +552,6 @@ def _severity_counts(outcomes: list[CheckOutcome]) -> dict[str, int]:
     return counts
 
 
-_SEVERITY_NUMERIC: Final[dict[str, int]] = {
-    "LOW": 1,
-    "MINOR": 2,
-    "MEDIUM": 3,
-    "HIGH": 4,
-    "CRITICAL": 5,
-}
-
-
 def _method_score(
     method: str,
     counts: dict[str, int],
@@ -460,8 +579,7 @@ def _method_score(
 
     if isinstance(parameters, ExponentialDecayParameters):
         weighted = sum(
-            (_SEVERITY_NUMERIC[name] ** SQUARE) * count
-            for name, count in counts.items()
+            (Severity(name).numeric ** SQUARE) * count for name, count in counts.items()
         )
         return MAX_HEALTH * math.exp(-parameters.sensitivity_factor * weighted)
 
@@ -477,7 +595,7 @@ def _method_score(
 
     if isinstance(parameters, RiskWeightedParameters):
         risk: float = sum(
-            (_SEVERITY_NUMERIC[name] ** CUBE) * count * parameters.frequency_weight
+            (Severity(name).numeric ** CUBE) * count * parameters.frequency_weight
             for name, count in counts.items()
         )
         return MAX_HEALTH / (1.0 + risk / parameters.risk_threshold)

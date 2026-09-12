@@ -24,6 +24,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .findings import OutcomeStatus, SkipReason
+from .scoring import Verdict
 
 # A section that has no points available is drawn full rather than
 # empty: nothing was asked of it, so nothing is missing.
@@ -172,7 +173,12 @@ class ConformanceDetail(ReportModel):
         is_conforming: Whether it conforms.
         band: Gold, Silver, Bronze or none.
         must_failures: The MUST checks that failed.
-        forfeited: The checks that forfeited their weight.
+        excluded: The checks whose condition did not apply.
+        forfeited: The checks that could not be evaluated.
+        undetermined: The forfeited MUST checks — the subset of
+            `forfeited` that leaves conformance unknown.
+        earned: Summed weight of the checks that passed.
+        effective_denominator: Summed weight of the checks assessed.
     """
 
     score: int = 0
@@ -180,7 +186,38 @@ class ConformanceDetail(ReportModel):
     is_conforming: bool = False
     band: str = ""
     must_failures: list[str] = Field(default_factory=list)
+    excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
+    undetermined: list[str] = Field(default_factory=list)
+    earned: int = 0
+    effective_denominator: int = 0
+
+    def verdict(self) -> Verdict:
+        """What this report concludes about the artifact.
+
+        The same rule the scorer applied, called rather than restated —
+        a reader of the published document reaches the same three-state
+        answer without re-deriving it from three fields.
+
+        Returns:
+            The verdict.
+        """
+        return Verdict.of(
+            failed_musts=len(self.must_failures),
+            unassessed_musts=len(self.undetermined),
+            is_conforming=self.is_conforming,
+        )
+
+    def verdict_count(self) -> int:
+        """How many checks the verdict rests on.
+
+        Returns:
+            The number of failed MUSTs, or of unassessed ones, whichever
+            the verdict rests on; zero when it rests on neither.
+        """
+        if self.must_failures:
+            return len(self.must_failures)
+        return len(self.undetermined)
 
 
 class HealthDetail(ReportModel):
@@ -209,6 +246,10 @@ class ReportScores(ReportModel):
 
     Attributes:
         conformance: The conformance score, an `int` like the detail.
+        effective_denominator: The weight the score was computed over.
+        excluded: How many checks left the ratio as not applicable.
+        forfeited: How many left it unassessed.
+        undetermined: How many of those forfeits were MUST checks.
         health: The health score, a `float`.
         grade: The conformance band.
         profile: The conformance profile.
@@ -219,6 +260,15 @@ class ReportScores(ReportModel):
     """
 
     conformance: int = 0
+    # Required since 0.5.0, and required together: the number alone is
+    # not interpretable, because 80 out of 100 and 80 out of 58 are
+    # different claims. `excluded` and `forfeited` are the same
+    # arithmetic and different claims, so the schema makes carrying both
+    # counts a MUST rather than letting a reader see one total.
+    effective_denominator: int = 0
+    excluded: int = 0
+    forfeited: int = 0
+    undetermined: int = 0
     health: float = 0.0
     grade: str = ""
     profile: str = ""

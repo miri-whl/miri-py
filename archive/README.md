@@ -7,6 +7,13 @@ by ruff or mypy, or counted by any metric script. It is excluded in
 `pyproject.toml` and in the CI workflow. Treat it as a git-tracked
 record, not as source.
 
+## dead-linter-config
+
+`miri_py.linter.config` — a configuration model that configured nothing.
+Nothing under `src/` read it, so setting `strict_mode` changed no
+observable behaviour, and all four of its names were in this project's
+own published sdk-manifest. See `dead-linter-config/README.md`.
+
 ## legacy-rule-engine
 
 The declarative rule engine that predated `linter/checks/`, removed on
@@ -52,3 +59,33 @@ Wanting them back is a proposal to the committee, not a revival of this.
 `miri validate-rules` validated these definitions against their schema.
 It is deprecated rather than removed, per MIRI-CLI-031/032: see
 `cli/deprecations.py`.
+
+## dead-reporting/
+
+`linter/reporting/`, 1,476 source lines and 948 test lines. Imported by
+nothing under `src/` and absent from `sys.modules` after the full CLI
+and the full linter load. Its only consumer, `cli/lint.py`, was deleted
+on 2026-09-08; the commit that deleted it recorded that the package was
+left referenced by nothing, and that went unactioned for three days.
+`EnhancedConsoleReporter` was advertised in our own sdk-manifest. See
+[dead-reporting/README.md](dead-reporting/README.md).
+
+## dead-complexity-details/
+
+`ComplexityDetails` and `ComplexityMeasurement.as_details()`, one class
+and one method. The method had no caller anywhere, and
+`ComplexityMetrics` has no field for what it built — every other
+`as_details` in the package lands on a named field of its parent. It was
+also redundant: four of its five fields already sit on
+`ComplexityMetrics`, one of them spelled `functions_count` there against
+`functions_analyzed` here. See
+[dead-complexity-details/README.md](dead-complexity-details/README.md).
+
+## dead-type-aliases/
+
+Twelve of the fourteen type aliases in `core/types.py`, referenced by
+nothing in `src/` or `tests/` and absent from the sdk-manifest. Seven of
+them aliased a builtin to a synonym — `FilePath = Path`, three separate
+names for `list[str]` — which is how a reader loses track of which one a
+function returns. See
+[dead-type-aliases/README.md](dead-type-aliases/README.md).

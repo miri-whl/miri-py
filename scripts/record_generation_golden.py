@@ -261,7 +261,7 @@ def record_generator() -> dict[str, Any]:
         project.mkdir()
         _sample_project(project)
 
-        generator = MetadataGenerator(project_path=project, force=True)
+        generator = MetadataGenerator(project_path=project)
         results = generator.generate_all_metadata(include_api_graph=True)
         recorded["__results__"] = _stable(results)
 

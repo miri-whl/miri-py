@@ -9,7 +9,9 @@ answer.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -75,12 +77,25 @@ def test_only_declared_test_doubles_are_presented(use_variant, run_consume) -> N
     )
     assert step["status"] == "performed", "the conforming fixture ships the document"
 
-    # The fixture declares `supported_test_doubles: []` — an empty list is
-    # the package saying it supports none, which is exactly the case where
-    # a consumer is tempted to fill the gap with one of its own.
-    assert run.payload["test_doubles"] == []
-    assert re.search(r"Supported test doubles.*none declared", run.text)
-    assert re.search(r"would be this consumer's own invention", run.text)
+    # The `miri` pack declared `supported_test_doubles: []` until 0.5.0,
+    # when upstream gave it a real double alongside the new
+    # `_template/testing.py`. The assertion that matters is unchanged and
+    # is the harder one: what the consumer reports is exactly what the
+    # package declared, with nothing added. MIRI-CONSUMER-041 is about a
+    # consumer inventing a double, not about the list being empty.
+    declared = json.loads(
+        (
+            Path("tests/fixtures/consumption/metadata/miri/test-patterns.json")
+        ).read_text()
+    )["supported_test_doubles"]
+    reported = run.payload["test_doubles"]
+
+    assert [entry["name"] for entry in reported] == [
+        entry["name"] for entry in declared
+    ]
+    assert [entry["import_path"] for entry in reported] == [
+        entry["import_path"] for entry in declared
+    ]
 
 
 @pytest.mark.unit

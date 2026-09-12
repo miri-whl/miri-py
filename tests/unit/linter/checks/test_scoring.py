@@ -126,11 +126,19 @@ class TestConformanceScore:
         assert result.band is GradeBand.GOLD
 
     def test_must_failure_caps_at_74(self, registry: CheckRegistry):
-        """Any failing MUST check caps the reported score at 74."""
+        """Any failing MUST check caps the reported score at 74.
+
+        MIRI-PY-001 carries `scoring: gate` since 0.5.0, so failing it
+        costs no weight — the uncapped percentage stays 100 because
+        everything measured passed. It still makes the artifact
+        non-conforming, which is the whole job of a gate: a precondition
+        is not a measurement, and counting it as both would count one
+        fact twice.
+        """
         outcomes = outcomes_all_passing(registry)
-        fail_with_violations(registry, outcomes, "MIRI-PY-001", 1)  # MUST, w2
+        fail_with_violations(registry, outcomes, "MIRI-PY-001", 1)  # MUST, gate
         result = conformance_score(list(outcomes.values()), registry)
-        assert result.raw_score == 98
+        assert result.raw_score == 100
         assert result.score == 74
         assert result.capped is True
         assert result.is_conforming is False
@@ -158,15 +166,26 @@ class TestConformanceScore:
         assert result.forfeited == []
 
     def test_forfeited_skip_is_reported(self, registry: CheckRegistry):
-        """A forfeited skip loses its weight and is listed, not hidden."""
+        """A forfeit costs the claim, not the score.
+
+        Under 0.4.0 this lost MIRI-PY-030's five points and still
+        reported conformance. 0.5.0 reverses both halves: the check
+        leaves the numerator *and* the denominator, so everything
+        assessed passed and the score is 100 — but it was a MUST that
+        went unassessed, so the artifact is not known to conform.
+        """
         outcomes = outcomes_all_passing(registry)
         outcomes["MIRI-PY-030"] = CheckOutcome.skipped(
             registry.get("MIRI-PY-030"), SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
-        )  # MUST, w5 — but a skip is not a failure
+        )  # MUST — a skip is not a failure, and no longer a deduction
         result = conformance_score(list(outcomes.values()), registry)
-        assert result.score == 95
-        assert result.is_conforming is True
+        assert result.score == 100
+        assert result.effective_denominator == 95
+        assert result.is_conforming is False
+        assert result.band is GradeBand.UNDETERMINED
         assert result.forfeited == ["MIRI-PY-030"]
+        assert result.undetermined == ["MIRI-PY-030"]
+        assert result.must_failures == []
 
 
 @pytest.mark.unit
@@ -204,9 +223,14 @@ class TestWheelABWorkedExample:
         return list(outcomes.values())
 
     def test_wheel_a_one_broken_example(self, registry: CheckRegistry):
-        """Wheel A: 1 of 40 examples broken → (74, 95.6)."""
+        """Wheel A: 1 of 40 examples broken → (74, 95.6).
+
+        93 → 92 at 0.5.0: MIRI-PY-015's weight went 3 → 4, one of the
+        six points freed by gating 001–003. The three failing checks now
+        cost 4 + 2 + 2 of an applicable 100.
+        """
         result = score(self.build(registry, failing_examples=1), registry)
-        assert result.conformance.raw_score == 93
+        assert result.conformance.raw_score == 92
         assert result.conformance.score == 74
         assert result.conformance.is_conforming is False
         assert result.health.score == 95.6  # 100 − (1×2 + 3×0.8)
@@ -259,8 +283,18 @@ class TestPopulationAndDensity:
 class TestLowScoreNonConformance:
     """Score below Bronze is non-conforming even without MUST failures."""
 
-    def test_heavy_forfeits_drop_conformance(self, registry: CheckRegistry):
-        """A wheel scoring under 50 from forfeited skips is non-conforming."""
+    def test_heavy_forfeits_leave_conformance_undetermined(
+        self, registry: CheckRegistry
+    ):
+        """Forfeiting nearly everything is ignorance, not failure.
+
+        This asserted the opposite under 0.4.0: forfeits dropped the
+        score below Bronze and the wheel was reported non-conforming.
+        That said an artifact nobody examined had been found wanting.
+        0.5.0 makes forfeits leave the ratio, so the score describes
+        only what was assessed, and the unassessed MUSTs withhold the
+        verdict instead of inventing one.
+        """
         outcomes = []
         for check in registry.active():
             if check.id in ("MIRI-PY-001", "MIRI-PY-002"):
@@ -270,10 +304,10 @@ class TestLowScoreNonConformance:
                     CheckOutcome.skipped(check, SkipReason.EXECUTION_DISABLED)
                 )
         result = conformance_score(outcomes, registry)
-        assert result.score < 50
         assert result.is_conforming is False
-        assert result.band is GradeBand.NON_CONFORMING
+        assert result.band is GradeBand.UNDETERMINED
         assert result.must_failures == []
+        assert result.undetermined, "MUST checks went unassessed"
 
 
 @pytest.mark.unit
@@ -358,7 +392,10 @@ class TestSectionScores:
                 outcomes.append(CheckOutcome.passed(check))
         sections = section_scores(outcomes, registry)
         conformance = conformance_score(outcomes, registry)
-        assert sum(section.earned for section in sections) == conformance.raw_score
+        # Section `earned` is weight; `raw_score` is now a percentage of
+        # the applicable weight, so the two are only equal when nothing
+        # left the ratio. Compare weight against weight.
+        assert sum(section.earned for section in sections) == conformance.earned
         assert sum(section.failed for section in sections) == 14
         assert sum(section.skipped for section in sections) == 13
 

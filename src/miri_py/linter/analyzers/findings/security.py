@@ -22,7 +22,6 @@ from .common import (
 from .documents import (
     BanditDetails,
     BanditIssue,
-    ComplexityDetails,
     ComplexityMetrics,
     SecurityMetrics,
 )
@@ -178,7 +177,7 @@ class BanditFindings(BaseModel):
         )
         return max(PERFECT_PERCENTAGE - penalty, 0.0)
 
-    def as_details(self) -> dict[str, JsonValue]:
+    def as_details(self) -> BanditDetails:
         """The findings, as the report nests them under `bandit_details`.
 
         Returns:
@@ -195,10 +194,9 @@ class BanditFindings(BaseModel):
             )
             .with_note(self.note)
             .with_error(self.error)
-            .as_document()
         )
 
-    def as_metrics(self) -> dict[str, JsonValue]:
+    def as_metrics(self) -> SecurityMetrics:
         """This result as the report publishes it.
 
         `vulnerability_count` and `total_vulnerabilities` are the same
@@ -214,10 +212,10 @@ class BanditFindings(BaseModel):
             total_vulnerabilities=self.issues_count,
             bandit_issues=[issue.model_dump(mode="json") for issue in self.issues],
             bandit_details=self.as_details(),
-        ).as_document()
+        )
 
     @staticmethod
-    def no_files() -> dict[str, JsonValue]:
+    def no_files() -> SecurityMetrics:
         """Metrics for a package with no Python files.
 
         Returns:
@@ -229,10 +227,10 @@ class BanditFindings(BaseModel):
             total_vulnerabilities=0,
             bandit_issues=[],
             note=NOTE_NO_PYTHON_FILES,
-        ).as_document()
+        )
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> SecurityMetrics:
         """Metrics for a wheel, whose source cannot be scanned.
 
         Returns:
@@ -245,7 +243,7 @@ class BanditFindings(BaseModel):
             bandit_issues=[],
             wheel_analysis=True,
             note=NOTE_SECURITY_LIMITED,
-        ).as_document()
+        )
 
 
 class RadonFunction(BaseModel):
@@ -295,23 +293,7 @@ class ComplexityMeasurement(BaseModel):
         over = self.average_complexity - STEEP_BAND_START
         return max(STEEP_BAND_BASE - over * STEEP_BAND_COST_PER_POINT, 0.0)
 
-    def as_details(self) -> dict[str, JsonValue]:
-        """The raw measurement, as `_run_cyclomatic_complexity` returned it.
-
-        Returns:
-            The measurement document.
-        """
-        return (
-            ComplexityDetails(
-                average_complexity=self.average_complexity,
-                max_complexity=self.max_complexity,
-                functions_count=self.functions_count,
-            )
-            .with_error(self.error)
-            .as_document()
-        )
-
-    def as_metrics(self) -> dict[str, JsonValue]:
+    def as_metrics(self) -> ComplexityMetrics:
         """This measurement as the report publishes it.
 
         `maintainability_index` repeats `complexity_score`; the comment
@@ -328,10 +310,10 @@ class ComplexityMeasurement(BaseModel):
             average_complexity=round(self.average_complexity, REPORTED_PRECISION),
             max_complexity=self.max_complexity,
             functions_analyzed=self.functions_count,
-        ).as_document()
+        )
 
     @staticmethod
-    def tool_unavailable() -> dict[str, JsonValue]:
+    def tool_unavailable() -> ComplexityMetrics:
         """Metrics for a package radon could not be run against.
 
         Returns:
@@ -344,10 +326,10 @@ class ComplexityMeasurement(BaseModel):
             max_complexity=UNMEASURED,
             functions_analyzed=0,
             note=NOTE_RADON_UNAVAILABLE,
-        ).as_document()
+        )
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> ComplexityMetrics:
         """Metrics for an artifact whose source is not available.
 
         Returns:
@@ -361,4 +343,4 @@ class ComplexityMeasurement(BaseModel):
             functions_analyzed=UNMEASURED,
             wheel_analysis=True,
             note=NOTE_COMPLEXITY_NEEDS_SOURCE,
-        ).as_document()
+        )

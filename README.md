@@ -24,10 +24,10 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **79/100, silver** by default; **90/100, gold** with every capability (health 100, zero MUST failures) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **100% of 55** by default, grade **undetermined** (health 100, zero MUST failures, zero failing checks) | `miri score` run against our own wheel — see the caveat below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
-| `MIRI-CONSUMER-*` consumer | 17 | the **subject** | 17/17 pinned | our own tests, driven against upstream fixtures |
+| `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 
 **Read the third column before the fourth.** For `python-wheel` we implement
 the scorer, so the number is measured. For the other three families no scorer
@@ -37,28 +37,45 @@ That is a weaker claim than a score, and labelling it as one would be the
 "grading its own homework" pattern these families exist to expose. Each pinned
 check names its id in a test (`@pytest.mark.conformance("MIRI-CLI-032")`), and
 `poetry run python scripts/conformance_map.py` lists exactly which ids are
-pinned and which are unclaimed. The unclaimed list is the remaining work.
+pinned and which are unclaimed. The unclaimed list is the remaining work, and
+it is currently empty for all three families.
 
 Two further honesties:
 
-- **The default is 79; 90 needs capabilities.** The table leads with the
-  number a reader reproduces by running `miri score` with no flags, because a
-  headline should be the default and not the ceiling. The full ladder, measured
-  against checklist 0.2-draft @ `cc5d0a4`:
+- **There is no band, and that is the correct answer.** Standard 0.5.0 scores
+  a percentage of the weight that was *assessed*, and withholds a grade where
+  a MUST went unassessed. `MIRI-PY-015`, `036` and `040` are MUST-level,
+  require execution, and are not conditional — so a run that cannot execute
+  forfeits three MUSTs and cannot honestly claim conformance. The standard
+  says so explicitly: *"run with `execution` available, or accept that a
+  static-only run reports a score and no verdict."*
 
-  | Run | Score |
-  | --- | --- |
-  | `miri score` (default, offline) | 79/100 silver |
-  | `--network` | 80/100 silver |
-  | `--execute` | 89/100 silver |
-  | `--execute --network` | **90/100 gold** |
+  The full ladder, measured against checklist 0.2-draft @ `6f4493c`:
 
-  The difference is forfeited checks, not failed ones — checks that cannot be
-  evaluated without evidence the run was not given. **Zero checks fail at any
-  capability level.** The remaining non-passes (005, 027, 030, 034) are gated
-  on publishing, not on code: 030 and 034 need a previous release, 027 needs
-  the repository public so its `SECURITY.md` URL resolves, and 005 needs PEP
-  740 attestations, which only a publish produces.
+  | Run | Score | Grade | Excluded | Forfeited |
+  | --- | --- | --- | --- | --- |
+  | `miri score` (default, offline) | 100% of 55 | undetermined | 9 | 8 |
+  | `--network` | 95% of 59 | undetermined | 11 | 3 |
+  | `--execute` | 100% of 64 | undetermined | 9 | 5 |
+  | `--execute --network` | **96% of 68** | **gold** | 11 | 0 |
+
+  Read the denominator with the percentage: 100% of 55 and 100% of 64 are the
+  same score over different amounts of evidence, and the number alone does not
+  say that. **`--network` lowers the score**, which is the model working: more
+  evidence means more that can be found wanting. It reveals two SHOULD
+  failures — `005` (PEP 740 attestations, which only a publish produces) and
+  `027` (a `SECURITY.md` URL that needs the repository public) — that a
+  capability-less run could only forfeit.
+
+  **Zero MUST checks fail at any capability level**, and with every capability
+  the run forfeits nothing: `--execute --network` reaches **gold**. That is the
+  precedence rule working. `MIRI-PY-030` and `034` need a previous release,
+  and a networked run can ask the index and be told there is none — which
+  *excludes* them, because the obligation never existed for a first release.
+  Without the network the same checks are *forfeited*: identical arithmetic,
+  different claim. An exclusion says the obligation did not exist; a forfeit
+  says it existed and nobody checked, and a linter that cannot reach an index
+  cannot tell a first release from an unreachable predecessor.
 - **The consumer suite does not drive our own surface.** Consumer Conformance
   §6 forbids the reference consumer and reference surface sharing the code
   under test, and ours did. It now runs against recordings authored from the
@@ -95,7 +112,11 @@ miri score pkg.whl --network --execute
 
 ### Scoring model
 
-- **Conformance** — additive checklist weights with a MUST gate: any MUST failure caps the score at 74 (below the Silver band). Bands: Gold ≥ 90, Silver ≥ 75, Bronze ≥ 50.
+- **Conformance** — the earned share of the weight that was *assessed*, as a percentage, with a MUST gate: any MUST **failure** caps the score at 74 and makes the artifact non-conforming. Bands: Gold ≥ 90, Silver ≥ 75, Bronze ≥ 50, plus `undetermined`.
+
+  Three checks (`MIRI-PY-001`–`003`) carry `scoring: gate`: they remain MUSTs and still make a failing artifact non-conforming, but they are weight 0 and enter neither side of the ratio. A precondition is not a measurement — every correctly built wheel earns them, so scoring them measured nothing.
+
+  A check whose condition does not apply is **excluded** and leaves both sides of the ratio; not-applicable is not a pass. A check a missing capability left unassessed is **forfeited** and also leaves both sides. The arithmetic is identical and the claim is not: an exclusion says the obligation did not exist, a forfeit says it existed and went unchecked. A forfeited MUST yields `undetermined`, which is **not** non-conformance — the artifact is neither known to conform nor known to fail.
 - **Health** — severity-graded violations under a versioned profile (`--profile`).
 - **Skips are honest** — checks needing capabilities the run lacks are forfeited and reported with the standard's skip reasons, never silently passed.
 

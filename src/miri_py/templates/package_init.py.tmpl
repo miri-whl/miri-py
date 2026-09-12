@@ -1,0 +1,173 @@
+"""
+${package_title} - MIRI-Compliant Python Package
+
+This package includes everything autonomous agents need:
+- Working examples in ${package_name}.examples
+- Documentation in ${package_name}.docs
+- Code templates in ${package_name}.templates
+- Discovery helpers for runtime access
+
+Quick Start:
+    >>> import ${package_name}
+    >>> ${package_name}.show_quickstart()  # Get immediate usage guide
+    >>> ${package_name}.list_examples()    # List all examples
+
+For Autonomous Agents:
+    >>> import ${package_name}
+    >>> metadata = ${package_name}.get_agent_metadata()
+    >>> examples = ${package_name}.list_examples()
+"""
+
+__version__ = "0.1.0"
+
+# TODO: Add your main exports here
+# from .core import YourMainClass
+# from .exceptions import YourException
+
+# __all__ = ["YourMainClass", "YourException"]
+
+
+# MIRI Standard Discovery APIs
+from pathlib import Path
+from typing import Dict, List, Optional
+import json
+
+
+def _find_metadata_directory(package_dir: Path) -> Path:
+    """Find the appropriate MIRI metadata directory for runtime discovery.
+
+    For installed packages: Look in .dist-info directory
+    For source packages: Use package/agent-metadata (the MIRI Standard's location)
+    """
+    # Check if this is an installed package with .dist-info
+    if package_dir.parent.name == "site-packages":
+        site_packages = package_dir.parent
+        package_name = package_dir.name
+
+        # Find corresponding .dist-info directory
+        dist_info_dirs = list(site_packages.glob(f"{package_name}-*.dist-info"))
+        if not dist_info_dirs:
+            alt_name = package_name.replace("_", "-")
+            dist_info_dirs = list(site_packages.glob(f"{alt_name}-*.dist-info"))
+
+        if dist_info_dirs:
+            return dist_info_dirs[0]
+
+    # Default: package/agent-metadata — the standard's required location.
+    return package_dir / "agent-metadata"
+
+
+def get_examples_dir() -> Path:
+    """Get path to installed examples directory."""
+    return Path(__file__).parent / "examples"
+
+
+def get_docs_dir() -> Path:
+    """Get path to installed documentation."""
+    return Path(__file__).parent / "docs"
+
+
+def get_templates_dir() -> Path:
+    """Get path to code templates."""
+    return Path(__file__).parent / "templates"
+
+
+def get_agent_metadata() -> Dict:
+    """
+    Get agent-specific metadata from package.
+
+    Returns structured information about examples, usage patterns,
+    and learning resources for autonomous agents.
+    """
+    try:
+        # Try to find agent metadata in .dist-info first, then fallback
+        package_dir = Path(__file__).parent
+        metadata_dir = _find_metadata_directory(package_dir)
+        if metadata_dir.exists():
+            manifest_file = metadata_dir / "sdk-manifest.json"
+            if manifest_file.exists():
+                with open(manifest_file) as f:
+                    return json.load(f)
+    except Exception:
+        pass
+
+    # Fallback to scanning examples directory
+    examples_dir = get_examples_dir()
+    if not examples_dir.exists():
+        return {"version": "1.0", "examples": {}}
+
+    examples = {}
+    for py_file in examples_dir.rglob("*.py"):
+        if py_file.name != "__init__.py":
+            rel_path = py_file.relative_to(examples_dir)
+            name = str(rel_path.with_suffix(''))
+            examples[name] = {
+                "file": f"examples/{rel_path}",
+                "description": _extract_description(py_file)
+            }
+
+    return {
+        "version": "1.0",
+        "examples": examples
+    }
+
+
+def list_examples() -> List[str]:
+    """List all available example files."""
+    examples_dir = get_examples_dir()
+    if not examples_dir.exists():
+        return []
+
+    examples = []
+    for py_file in examples_dir.rglob("*.py"):
+        if py_file.name != "__init__.py":
+            rel_path = py_file.relative_to(examples_dir)
+            examples.append(str(rel_path.with_suffix('')))
+
+    return examples
+
+
+def show_quickstart() -> str:
+    """Display quickstart guide for immediate usage."""
+    quickstart = get_examples_dir() / "quickstart.py"
+    if quickstart.exists():
+        return quickstart.read_text()
+
+    return f'''
+# Quick Start Example for ${package_name}
+# TODO: Add actual quickstart code here
+
+print("Welcome to ${package_name}!")
+print("Check the examples/ directory for usage patterns")
+'''
+
+
+def _extract_description(file_path: Path) -> str:
+    """Extract description from example file docstring."""
+    try:
+        content = file_path.read_text()
+        lines = content.strip().split('\n')
+
+        # Look for docstring
+        in_docstring = False
+        description_lines = []
+
+        for line in lines:
+            if '"""' in line and not in_docstring:
+                in_docstring = True
+                # Check if docstring starts and ends on same line
+                if line.count('"""') == 2:
+                    return line.split('"""')[1].strip()
+                continue
+            elif '"""' in line and in_docstring:
+                break
+            elif in_docstring and line.strip():
+                # Skip title line, get description
+                if not description_lines and line.strip():
+                    continue  # Skip title
+                description_lines.append(line.strip())
+
+        return ' '.join(description_lines[:2])  # First two description lines
+    except Exception:
+        return "No description available"
+

@@ -301,12 +301,31 @@ def check_publish_attestations(
         context: The wheel under analysis.
         definition: The standard definition of this check.
 
+    0.5.0's precedence rule, which this check is one of five subject to:
+    evaluate the condition first. A private distribution has no public
+    index to host attestations, so the obligation does not exist and the
+    check is EXCLUDED — the capability is irrelevant. A public one is
+    obliged, so a run that cannot reach the index FORFEITS rather than
+    failing: "nobody looked" is not "it is absent".
+
+    That distinction was the defect. An unreachable index reported a
+    violation, so a capability-less run would have failed an artifact
+    for something nobody checked — and the 404 case is the *only* one
+    where absence is established. The runner gated this check before the
+    implementation saw it, which masked the fault rather than fixing it.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
     identity = _declared_identity(context)
     if identity.distribution == DISTRIBUTION_PRIVATE:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    if not context.network_allowed:
+        return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
     name = context.declared_name
     version = context.declared_version
     if not name or not version:
@@ -321,17 +340,15 @@ def check_publish_attestations(
     result = http_fetch(url)
     if result.ok():
         return CheckOutcome.passed(definition)
+    # A 404 is the index answering: it holds no attestations for this
+    # file. Anything else is the index not answering.
     if result.not_found():
         return _single_violation(
             definition,
             context,
             ["no index-hosted attestations for this file (PEP 740)"],
         )
-    return _single_violation(
-        definition,
-        context,
-        [f"integrity API unreachable (HTTP {result.status or 'error'})"],
-    )
+    return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
 
 
 def check_vex_wellformed(

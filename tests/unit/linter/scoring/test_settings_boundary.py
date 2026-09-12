@@ -2,7 +2,6 @@
 
 import pytest
 
-from miri_py.linter.config import LinterConfig
 from miri_py.linter.constants.scoring import (
     SCORING_METHOD_DISPLAY_NAMES,
     SCORING_METHODS_IMPLEMENTED,
@@ -77,9 +76,14 @@ class TestAdvertisedMethodsExist:
     """Nothing is offered that cannot be selected."""
 
     def test_every_advertised_method_can_be_created(self):
-        """The listing merged in three names implemented nowhere."""
-        for name in LinterConfig().get_available_scoring_methods():
-            LinterConfig(scoring_method=name).get_scoring_method()
+        """The listing merged in three names implemented nowhere.
+
+        Asked through `LinterConfig` until that model was archived for
+        configuring nothing; the filtering it carried is about the
+        factory and moved there with it.
+        """
+        for name in ScoringFactory.selectable():
+            ScoringFactory.create(name)
 
     def test_the_unimplemented_names_are_recorded_as_such(self):
         """They stay named, and stay out of the listing."""
@@ -89,8 +93,7 @@ class TestAdvertisedMethodsExist:
             "documentation_focused",
             "miri_compliance",
         }
-        listed = LinterConfig().get_available_scoring_methods()
-        assert not unimplemented & set(listed)
+        assert not unimplemented & set(ScoringFactory.selectable())
 
 
 @pytest.mark.unit

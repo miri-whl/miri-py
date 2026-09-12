@@ -1,20 +1,27 @@
 """Constants for the vendored MIRI Standard check definitions."""
 
+from enum import StrEnum
 from typing import Final
 
+from ...constants.files import DistInfoFile
 from ...core.generation.lifecycle import SupportStatus
 
 # Invariants defined by the upstream checklist (linter-checklist.md).
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
 
-# Stable ID namespaces (check-v1.json id pattern).
+# Stable ID namespaces (check-v2.json id pattern).
 CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"
 
 # Vendored data layout (relative to the miri_py.linter.checks package).
 DATA_DIR_NAME: Final[str] = "data"
-SCHEMA_FILENAME: Final[str] = "check-v1.json"
+# The interpretation contract the vendored corpus is written
+# against. v2 since 0.5.0: `conditional` reversed meaning without
+# one byte of validating content changing, so the schema was
+# versioned to make the semantics change loud. A v1 corpus fails
+# against v2 and a v2 corpus fails against v1, in both directions.
+SCHEMA_FILENAME: Final[str] = "check-v2.json"
 PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 
 # Conformance-score semantics from the checklist.
@@ -92,9 +99,12 @@ PROJECT_URL_HOME_LABELS: Final[tuple[str, ...]] = (
 CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 
 # Required .dist-info member basenames (PEP 427).
-FILE_METADATA: Final[str] = "METADATA"
-FILE_WHEEL: Final[str] = "WHEEL"
-FILE_RECORD: Final[str] = "RECORD"
+# PEP 427 fixes these three names; `DistInfoFile` is where they are
+# stated. Kept as aliases because the checks refer to them by these
+# spellings throughout, and a rename is not what this change is about.
+FILE_METADATA: Final[str] = DistInfoFile.METADATA.value
+FILE_WHEEL: Final[str] = DistInfoFile.WHEEL.value
+FILE_RECORD: Final[str] = DistInfoFile.RECORD.value
 REQUIRED_DIST_INFO_FILES: Final[tuple] = (FILE_METADATA, FILE_WHEEL, FILE_RECORD)
 
 # agent-metadata document basenames and their vendored schema files.
@@ -125,7 +135,14 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
 # Check IDs referenced by name in runner logic.
+CHECK_ID_PUBLISH_ATTESTATIONS: Final[str] = "MIRI-PY-005"
 CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
+
+# The other dual-flagged checks whose implementations evaluate their own
+# condition before deciding that a missing capability is a forfeit.
+CHECK_ID_NO_SILENT_REMOVALS: Final[str] = "MIRI-PY-030"
+CHECK_ID_GRACE_PERIOD: Final[str] = "MIRI-PY-034"
+CHECK_ID_RUNTIME_WARNINGS: Final[str] = "MIRI-PY-035"
 
 # bindings.yaml document key.
 KEY_BINDINGS: Final[str] = "bindings"
@@ -134,12 +151,73 @@ KEY_BINDINGS: Final[str] = "bindings"
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
 PURL_PYPI_PATTERN: Final[str] = r"^pkg:pypi/([^@\s]+)@([^\s]+)$"
-ADVISORY_SOURCE_TYPES: Final[frozenset] = frozenset(
-    {"osv", "osv-internal", "osv-local"}
-)
-ADVISORY_TYPE_PUBLIC_OSV: Final[str] = "osv"
+
+
+class AdvisorySourceType(StrEnum):
+    """Where a lifecycle document says its advisories come from.
+
+    The three values were literals inside a frozenset, with only `osv`
+    also given a name. `MIRI-PY-020` then compared a source type to the
+    bare literal `"osv-local"` to decide whether a location has to be a
+    well-formed URL — a comparison that is silently false if either
+    spelling ever drifts, which would make the check demand a URL of a
+    local path.
+
+    Attributes:
+        location_is_a_url: Whether a source of this type must carry a
+            resolvable URL rather than a local path.
+    """
+
+    # Annotated without a value: an Enum treats a bare annotation as a
+    # declaration rather than a member, which is what lets the type
+    # checker see the attribute `__new__` attaches.
+    location_is_a_url: bool
+
+    OSV = ("osv", True)
+    OSV_INTERNAL = ("osv-internal", True)
+    OSV_LOCAL = ("osv-local", False)
+
+    def __new__(cls, value: str, location_is_a_url: bool) -> "AdvisorySourceType":
+        """Attach each type's location rule to the member.
+
+        Args:
+            value: The wire value.
+            location_is_a_url: Whether its location must be a URL.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.location_is_a_url = location_is_a_url
+        return member
+
+    @classmethod
+    def of(cls, value: str) -> "AdvisorySourceType | None":
+        """The source type a document names, if it names a declared one.
+
+        Args:
+            value: The `type` field from an advisory source entry.
+
+        Returns:
+            The member, or None when the value is not a declared type.
+        """
+        return next((member for member in cls if member.value == value), None)
+
+    @classmethod
+    def values(cls) -> frozenset[str]:
+        """Every declared source type, as wire values.
+
+        Returns:
+            The closed set a document may name.
+        """
+        return frozenset(member.value for member in cls)
+
+
+ADVISORY_SOURCE_TYPES: Final[frozenset[str]] = AdvisorySourceType.values()
+ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
-UPDATE_CHECK_TYPES: Final[frozenset] = frozenset({"pypi-json", "pep700-index"})
+UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 
 # SBOM detection (PEP 770; category D conditional checks).
@@ -181,6 +259,14 @@ FIELD_NAME: Final[str] = "name"
 # where the other two said "eol". Derived from the enum now, which is
 # itself checked against the schema by a test, so there is one statement
 # of the vocabulary and one place a new status is added.
+# A conformance score is a percentage, and 0.5.0 bounds it: an
+# earlier unbounded field let 480 over a denominator of 20 validate.
+MAX_CONFORMANCE: Final[int] = 100
+
+# What a run scores when nothing was applicable at all. Reported
+# rather than left undefined: the denominator says why.
+NO_CONFORMANCE: Final[int] = 0
+
 SUPPORT_STATUSES: Final[frozenset[str]] = frozenset(SupportStatus)
 SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
     status for status in SupportStatus if status.needs_replacement()
@@ -230,7 +316,7 @@ HEALTH_METHODS: Final[tuple] = (
 # generation pipeline. Core-conforming = every MUST in this set passes.
 CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
-CORE_PROFILE_CHECK_IDS: Final[frozenset] = frozenset(
+CORE_PROFILE_CHECK_IDS: Final[frozenset[str]] = frozenset(
     {
         "MIRI-PY-001",
         "MIRI-PY-002",

@@ -6,7 +6,7 @@ consolidating all MIRI tools under a single, intuitive command structure.
 
 import sys
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, TypeAlias
 
 import click
 from pydantic import JsonValue
@@ -30,7 +30,6 @@ class MIRIContext:
         self.verbose = False
         self.quiet = False
         self.json_output = False
-        self.config: dict[str, Any] = {}
 
     @classmethod
     def of(cls, ctx: click.Context) -> "MIRIContext":

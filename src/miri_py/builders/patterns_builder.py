@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..core.api_index import ComplexityLevel
 from ..core.timestamps import utc_stamp
@@ -93,7 +93,7 @@ class PatternsBuilder:
         self,
         patterns: Sequence[ExtractedPattern] | Sequence[Mapping[str, Any]],
         include_complexity: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         """Build the complete usage patterns document.
 
         Args:

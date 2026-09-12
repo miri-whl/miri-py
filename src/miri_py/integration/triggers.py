@@ -21,6 +21,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..consume import BriefBuilder, ConsumptionBrief, TaskId
+from ..core.generation.lifecycle import SupportStatus
 from .events import AgentEvent, EventKind
 from .findings import Finding, FindingLevel, TriggerResponse, unsupported
 
@@ -90,6 +91,38 @@ class _Reading(BaseModel):
     facts: ConsumptionBrief = Field(default_factory=ConsumptionBrief)
 
 
+# What a re-read is, and is not. MIRI-CONSUMER-052 makes presenting one
+# as a verification a violation: where an artifact carries no PEP 740
+# attestation the standard binds nothing about its contents, so
+# re-reading a hostile artifact yields fresher hostile metadata. A
+# consumer that says "re-checked and fine" has converted a freshness
+# mechanism into a check that never ran.
+REREAD_NOT_VERIFICATION: Final[str] = (
+    "re-read of new bytes, not a verification: the purl did not move, "
+    "and nothing here attests what the artifact contains"
+)
+
+
+def _reread_notice(purl: str) -> Finding:
+    """The qualification every replacement response carries.
+
+    Args:
+        purl: The package the event was about.
+
+    Returns:
+        An INFO finding stating what the re-read establishes and what it
+        does not. Attached whether or not anything else was found —
+        silence after a replacement is the case most easily mistaken for
+        a clean bill of health.
+    """
+    return Finding(
+        task=TaskId.SECURITY,
+        level=FindingLevel.INFO,
+        purl=purl,
+        summary=REREAD_NOT_VERIFICATION,
+    )
+
+
 class TriggerEngine:
     """Answers an event with an envelope."""
 
@@ -127,6 +160,8 @@ class TriggerEngine:
             return TriggerResponse.silent(NOTHING_TO_REPORT)
 
         findings = self._findings(event, reading)
+        if event.kind is EventKind.PACKAGE_REPLACED:
+            findings = [*findings, _reread_notice(reading.facts.purl)]
         if not findings:
             return TriggerResponse.silent(NOTHING_TO_REPORT)
         return TriggerResponse.reporting(findings)
@@ -150,10 +185,21 @@ class TriggerEngine:
         if not package:
             return None
 
-        task = event.kind.task()
+        # `package.replaced` names two tasks and the order is normative:
+        # §3.1 settles what the surface is now, and only then does §3.5
+        # judge it. Reading the second alone would judge an artifact
+        # nobody had looked at.
+        task = event.kind.tasks()[0]
         if task not in LIFECYCLE_BLIND_TASKS:
             brief = self.builder.build(package, task=task)
-            return None if brief.error else _Reading(task=brief, facts=brief)
+            if brief.error:
+                return None
+            facts = brief
+            for later in event.kind.tasks()[1:]:
+                subsequent = self.builder.build(package, task=later)
+                if not subsequent.error:
+                    facts = subsequent
+            return _Reading(task=brief, facts=facts)
 
         facts = self.builder.build(package, task=TaskId.SECURITY)
         if facts.error:
@@ -214,7 +260,7 @@ class TriggerEngine:
                 )
             )
 
-        if facts.status and facts.status != "active":
+        if facts.status and facts.status != SupportStatus.ACTIVE:
             findings.append(
                 Finding(
                     task=task,

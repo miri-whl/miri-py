@@ -13,6 +13,7 @@ from .base import (
     BaseAnalyzer,
 )
 from .findings import CoverageMetrics, CoverageReport
+from .findings.documents import CoverageDocument
 
 # The coverage.py invocation, spelled out as bare strings three times —
 # once for the pytest attempt, once for the unittest attempt, once for
@@ -55,7 +56,7 @@ COVERAGE_RUNNERS: Final[tuple[CoverageRunner, ...]] = (
 )
 
 
-class CoverageAnalyzer(BaseAnalyzer):
+class CoverageAnalyzer(BaseAnalyzer[CoverageDocument]):
     """Analyzer for test coverage using coverage.py.
 
     Replaces placeholder test coverage values with real measurements

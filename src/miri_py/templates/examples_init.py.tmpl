@@ -1,0 +1,47 @@
+"""
+Examples module for ${package_name}
+
+This module contains working examples that AI agents can immediately
+understand and adapt for their specific use cases.
+
+Available examples:
+- quickstart: Basic usage patterns
+- authentication: Auth handling patterns (if applicable)
+- advanced: Complex workflows (if available)
+
+Usage:
+    from ${package_name}.examples import quickstart
+    # or
+    import ${package_name}
+    examples_dir = ${package_name}.get_examples_dir()
+"""
+
+from pathlib import Path
+from typing import List
+
+
+EXAMPLES_DIR = Path(__file__).parent
+
+
+def list_examples() -> List[str]:
+    """Return all available example files."""
+    examples = []
+    for py_file in EXAMPLES_DIR.rglob("*.py"):
+        if py_file.name != "__init__.py":
+            rel_path = py_file.relative_to(EXAMPLES_DIR)
+            examples.append(str(rel_path.with_suffix('')))
+    return examples
+
+
+def get_example_content(name: str) -> str:
+    """Get content of specific example file."""
+    # Try direct file
+    example_file = EXAMPLES_DIR / f"{name}.py"
+    if example_file.exists():
+        return example_file.read_text()
+
+    # Try in subdirectories
+    for py_file in EXAMPLES_DIR.rglob(f"{name}.py"):
+        return py_file.read_text()
+
+    raise FileNotFoundError(f"Example '{name}' not found")

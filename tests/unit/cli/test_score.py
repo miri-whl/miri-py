@@ -18,7 +18,15 @@ REPORT_SCHEMA = json.loads(
 
 
 def silver_wheel(tmp_path: Path) -> Path:
-    """The maximal offline fixture: Silver, conforming."""
+    """The maximal offline fixture.
+
+    Silver and conforming until 0.5.0. Offline it now reports
+    `undetermined`: MIRI-PY-015, 036 and 040 are MUST-level, require
+    execution, and are not conditional, so a static run forfeits three
+    MUSTs and cannot claim conformance. The standard calls this the
+    correct answer rather than a defect — a wheel's runtime behaviour
+    cannot be verified without running it.
+    """
     return build_wheel(tmp_path, {**RICH_OVERRIDES, **COHERENT_OVERRIDES})
 
 
@@ -27,12 +35,20 @@ def silver_wheel(tmp_path: Path) -> Path:
 class TestScoreCommand:
     """miri score runs the standard checks and reports both scores."""
 
-    def test_conforming_wheel_exits_zero(self, tmp_path: Path):
-        """A conforming wheel renders the summary and exits 0."""
+    def test_a_wheel_with_no_failures_exits_zero(self, tmp_path: Path):
+        """Nothing failed, so nothing is reported as failing.
+
+        Exit 1 is reserved for a MUST that FAILED. A static run cannot
+        assess three execution-gated MUSTs, which withholds the verdict
+        without asserting one — the same tri-state `check-update` uses
+        when it cannot reach the index.
+        """
         result = CliRunner().invoke(miri, ["score", str(silver_wheel(tmp_path))])
         assert result.exit_code == 0, result.output
-        assert "SILVER" in result.output
-        assert "CONFORMING" in result.output
+        assert "UNDETERMINED" in result.output
+        # The denominator travels with the percentage: 100% of 55 and
+        # 100% of 73 are the same score over different evidence.
+        assert "100% of" in result.output
 
     def test_non_conforming_wheel_exits_one(self, tmp_path: Path):
         """The bare fixture forfeits too much weight to conform."""
@@ -50,7 +66,15 @@ class TestScoreCommand:
         assert result.exit_code == 0, result.output
         report = json.loads(result.output)
         jsonschema.validate(report, REPORT_SCHEMA)
-        assert report["scores"]["conformance_detail"]["band"] == "silver"
+        scores = report["scores"]
+        assert scores["conformance_detail"]["band"] == "undetermined"
+        # The three fields 0.5.0 made required, carried together: the
+        # number alone is not interpretable, because 80 out of 100 and
+        # 80 out of 58 are different claims.
+        assert scores["effective_denominator"] > 0
+        assert scores["conformance"] <= 100
+        assert scores["excluded"] >= 0
+        assert scores["forfeited"] >= scores["undetermined"] > 0
 
     def test_output_file_written(self, tmp_path: Path):
         """-o writes the JSON report to the given path."""

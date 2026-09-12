@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Any, Final
+from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..core.timestamps import utc_stamp
 from ..parsers.analysis import ClassAnalysis, FunctionAnalysis
@@ -23,7 +23,7 @@ API_GRAPH_VERSION: Final[str] = "1.0"
 
 # `FunctionAnalysis`, `AnalyzedClass` and `AnalyzedFunction` lived here:
 # three models describing the slice of an AST analysis this builder
-# reads, written because the analysis itself was `dict[str, Any]` and
+# reads, written because the analysis itself was `dict[str, JsonValue]` and
 # there was nothing to name. There is now — `ClassAnalysis` and
 # `FunctionAnalysis` carry `bases`, `methods` and `return_type` — so the
 # slices are gone and the builder takes the real thing.
@@ -83,14 +83,14 @@ class ApiGraph(BaseModel):
     nodes: dict[str, GraphNode] = Field(default_factory=dict)
     edges: list[GraphEdge] = Field(default_factory=list)
 
-    def as_document(self) -> dict[str, Any]:
+    def as_document(self) -> dict[str, JsonValue]:
         """This graph as api-graph.json carries it.
 
         Returns:
             The document, with `from` spelled the way the schema spells
             it and optional keys omitted rather than nulled.
         """
-        document: dict[str, Any] = self.model_dump(
+        document: dict[str, JsonValue] = self.model_dump(
             by_alias=True, exclude_none=True, mode="json"
         )
         return document
@@ -103,7 +103,7 @@ class ApiGraphBuilder:
         self,
         classes: Mapping[str, ClassAnalysis],
         functions: Mapping[str, FunctionAnalysis],
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         """The API graph as a JSON-ready document.
 
         Args:

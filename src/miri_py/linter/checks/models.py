@@ -1,6 +1,6 @@
 """Typed models for the canonical MIRI Standard check definitions.
 
-These model the check-v1.json schema. The definitions themselves are vendored
+These model the check-v2.json schema. The definitions themselves are vendored
 verbatim under data/ by scripts/sync_checks.py and MUST NOT be edited locally:
 severity and violation units are assigned by the standard, never by this
 implementation. Disagreements are filed as issues against the upstream check
@@ -10,7 +10,7 @@ file, not patched here.
 from __future__ import annotations
 
 import json
-from enum import Enum
+from enum import Enum, StrEnum
 from importlib import resources
 from typing import Final
 
@@ -194,8 +194,21 @@ class CheckUrls(BaseModel):
     html: str = Field(default="")
 
 
+class CheckScoring(StrEnum):
+    """How a check participates in the conformance score.
+
+    `weight: 0` already meant "extension check", and one value cannot
+    mean two things — which is why the standard added this field rather
+    than overloading the weight. v2 couples the two: a `gate` check
+    carries weight 0 and MUST level, enforced in the schema itself.
+    """
+
+    SCORED = "scored"
+    GATE = "gate"
+
+
 class CheckDefinition(BaseModel):
-    """One canonical check definition (check-v1.json).
+    """One canonical check definition (check-v2.json).
 
     Attributes:
         id: Stable check ID (MIRI-PY-NNN); never renumbered.
@@ -207,7 +220,11 @@ class CheckDefinition(BaseModel):
         level: MUST (failure ⇒ non-conforming) or SHOULD.
         category: Checklist category the check belongs to.
         weight: Conformance points (all active weights sum to 100).
-        conditional: Whether an absent trigger scores full weight.
+        conditional: Whether the check applies only when its trigger is
+            present. Since 0.5.0 an absent trigger means the check is
+            EXCLUDED from both sides of the score, not awarded its
+            weight — the reversal that release calls breaking.
+        scoring: Whether the check is measured or merely gates.
         requirements: Capabilities needed beyond static analysis.
         severity: Standard severity, violation unit, population unit.
         short_description: One-line statement of what is verified.
@@ -220,9 +237,10 @@ class CheckDefinition(BaseModel):
         suggested_fix: How to resolve a violation.
         references: Standards trail the check derives from.
         urls: Canonical locations of the definition (YAML + HTML page).
+        schema_url: The interpretation contract the definition declares.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     id: str = Field(pattern=CHECK_ID_PATTERN)
     name: str
@@ -233,6 +251,7 @@ class CheckDefinition(BaseModel):
     level: Level
     category: str
     weight: int = Field(ge=0, le=10)
+    scoring: CheckScoring = Field(default=CheckScoring.SCORED)
     conditional: bool
     requirements: list[Requirement] = Field(default_factory=list)
     severity: SeveritySpec
@@ -245,6 +264,27 @@ class CheckDefinition(BaseModel):
     suggested_fix: str
     references: list[CheckReference]
     urls: CheckUrls = Field(default_factory=CheckUrls)
+    # v2 requires every definition to declare the interpretation
+    # contract it is written against, and requires the value to be
+    # exact. That is what makes a semantics change loud: a v2 definition
+    # carries a key v1's closed `additionalProperties` rejects, and a v1
+    # definition omits a key v2 requires, so a mismatched pairing fails
+    # in both directions. Read but not interpreted — the sync script
+    # validates the corpus against the vendored schema, which is where
+    # the pairing is actually enforced.
+    schema_url: str = Field(default="", alias="$schema")
+
+    @property
+    def gates(self) -> bool:
+        """Whether this check gates conformance rather than scoring it.
+
+        Returns:
+            True for a `scoring: gate` check — weight 0 and MUST level,
+            an invariant v2 enforces in the schema. It appears in
+            `outcomes` and makes a failing artifact non-conforming
+            without entering either side of the ratio.
+        """
+        return self.scoring is CheckScoring.GATE
 
     @property
     def is_active(self) -> bool:
@@ -273,7 +313,7 @@ class CheckProvenance(BaseModel):
         upstream_path: Path of the checks directory in that repository.
         commit_sha: Pinned upstream commit the mirror was synced at.
         standard_version: The MIRI Standard release the pin belongs to
-            (0.4.0 at `cc5d0a4`). Distinct from `checklist_version`,
+            (0.5.0 at `6f4493c`). Distinct from `checklist_version`,
             which is the checklist's own stamp inside that release
             (0.2-draft) — a report naming one number must say which.
         checklist_version: Checklist version of the synced definitions.
