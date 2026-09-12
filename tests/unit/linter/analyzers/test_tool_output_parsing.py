@@ -179,9 +179,7 @@ class TestBandit:
         assert counts[BanditSeverity.HIGH] == 1
         assert counts[BanditSeverity.MEDIUM] == 1
 
-    def test_unknown_severity_lands_in_undefined(
-        self, logger: logging.Logger
-    ) -> None:
+    def test_unknown_severity_lands_in_undefined(self, logger: logging.Logger) -> None:
         """It is reported, and counted as undefined rather than nowhere.
 
         This asserted `sum(counts.values()) == 0` — the finding appeared

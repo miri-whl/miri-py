@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from pydantic import (
     BaseModel,
@@ -359,6 +359,25 @@ class IssueCounts(BaseModel):
     suggestions: int = Field(default=0)
 
 
+class SchemaValidationContext(BaseModel):
+    """Which schema a validation ran against.
+
+    `ValidationResult.metadata` was `dict[str, Any]`, written at exactly
+    one site with two keys and read at none. One of those keys,
+    `total_issues`, was `len(errors) + len(warnings)` — a derivation
+    from the result's own fields, stored beside them; it is a method on
+    the result now. The other names the schema, which is a fact about
+    the run and belongs in a field.
+
+    Attributes:
+        schema_name: The schema the data was validated against.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    schema_name: str = Field(default="")
+
+
 class ValidationResult(BaseModel):
     """Result of MIRI compliance validation.
 
@@ -467,8 +486,8 @@ class ValidationResult(BaseModel):
             if by_severity[severity]
         ]
 
-    metadata: dict[str, Any] = Field(
-        default_factory=dict, description="Additional validation metadata"
+    metadata: SchemaValidationContext | None = Field(
+        default=None, description="Which schema produced this result, when one did"
     )
     # Declared rather than stashed under `metadata["file_path"]`, which
     # was the only write into that bag and had no reader anywhere — a
@@ -544,7 +563,13 @@ class ValidationResult(BaseModel):
 
     @property
     def total_issues(self) -> int:
-        """Get total count of errors and warnings."""
+        """Get total count of errors and warnings.
+
+        `schema_loader` stored this same expression into
+        `metadata["total_issues"]` — a second copy of a value this
+        model already computed, ninety lines above in the same class.
+        The bag is a typed field now, and this is the one answer.
+        """
         return len(self.errors) + len(self.warnings)
 
     @property
@@ -581,6 +606,39 @@ class ValidationResult(BaseModel):
     )
 
 
+class SourceComplexityCounts(BaseModel):
+    """What an AST walk counted in one source file.
+
+    These six were a dict literal built at `calculate_complexity`, keyed
+    by strings that are field names in everything but declaration. Two
+    of the six were renamed in transit — `ComplexityVisitor.complexity`
+    is published as `cyclomatic_complexity` and `max_depth` as
+    `max_nesting_depth` — so the walker's name and the published name
+    already differed, with nothing recording that they were the same
+    number.
+
+    Nothing reads the bag back. It is written once and carried, which
+    is the shape a class has and a dict does not.
+
+    Attributes:
+        cyclomatic_complexity: One plus the branch points on the walk.
+        lines_of_code: Non-blank lines counted in the file.
+        functions_count: Function definitions found.
+        classes_count: Class definitions found.
+        max_nesting_depth: The deepest block nesting reached.
+        cognitive_complexity: Branch points weighted by nesting.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    cyclomatic_complexity: int = Field(default=0, ge=0)
+    lines_of_code: int = Field(default=0, ge=0)
+    functions_count: int = Field(default=0, ge=0)
+    classes_count: int = Field(default=0, ge=0)
+    max_nesting_depth: int = Field(default=0, ge=0)
+    cognitive_complexity: int = Field(default=0, ge=0)
+
+
 class CodeComplexity(BaseModel):
     """Code complexity analysis result."""
 
@@ -592,8 +650,9 @@ class CodeComplexity(BaseModel):
     score: float | None = Field(
         None, ge=0.0, le=100.0, description="Complexity score (0-100)"
     )
-    metrics: dict[str, Any] = Field(
-        default_factory=dict, description="Detailed complexity metrics"
+    metrics: SourceComplexityCounts = Field(
+        default_factory=SourceComplexityCounts,
+        description="Detailed complexity metrics",
     )
 
     # @validator("level")

@@ -1,5 +1,6 @@
 """Constants for the vendored MIRI Standard check definitions."""
 
+from enum import StrEnum
 from typing import Final
 
 from ...constants.files import DistInfoFile
@@ -150,12 +151,73 @@ KEY_BINDINGS: Final[str] = "bindings"
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
 PURL_PYPI_PATTERN: Final[str] = r"^pkg:pypi/([^@\s]+)@([^\s]+)$"
-ADVISORY_SOURCE_TYPES: Final[frozenset] = frozenset(
-    {"osv", "osv-internal", "osv-local"}
-)
-ADVISORY_TYPE_PUBLIC_OSV: Final[str] = "osv"
+
+
+class AdvisorySourceType(StrEnum):
+    """Where a lifecycle document says its advisories come from.
+
+    The three values were literals inside a frozenset, with only `osv`
+    also given a name. `MIRI-PY-020` then compared a source type to the
+    bare literal `"osv-local"` to decide whether a location has to be a
+    well-formed URL — a comparison that is silently false if either
+    spelling ever drifts, which would make the check demand a URL of a
+    local path.
+
+    Attributes:
+        location_is_a_url: Whether a source of this type must carry a
+            resolvable URL rather than a local path.
+    """
+
+    # Annotated without a value: an Enum treats a bare annotation as a
+    # declaration rather than a member, which is what lets the type
+    # checker see the attribute `__new__` attaches.
+    location_is_a_url: bool
+
+    OSV = ("osv", True)
+    OSV_INTERNAL = ("osv-internal", True)
+    OSV_LOCAL = ("osv-local", False)
+
+    def __new__(cls, value: str, location_is_a_url: bool) -> "AdvisorySourceType":
+        """Attach each type's location rule to the member.
+
+        Args:
+            value: The wire value.
+            location_is_a_url: Whether its location must be a URL.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.location_is_a_url = location_is_a_url
+        return member
+
+    @classmethod
+    def of(cls, value: str) -> "AdvisorySourceType | None":
+        """The source type a document names, if it names a declared one.
+
+        Args:
+            value: The `type` field from an advisory source entry.
+
+        Returns:
+            The member, or None when the value is not a declared type.
+        """
+        return next((member for member in cls if member.value == value), None)
+
+    @classmethod
+    def values(cls) -> frozenset[str]:
+        """Every declared source type, as wire values.
+
+        Returns:
+            The closed set a document may name.
+        """
+        return frozenset(member.value for member in cls)
+
+
+ADVISORY_SOURCE_TYPES: Final[frozenset[str]] = AdvisorySourceType.values()
+ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
-UPDATE_CHECK_TYPES: Final[frozenset] = frozenset({"pypi-json", "pep700-index"})
+UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 
 # SBOM detection (PEP 770; category D conditional checks).
@@ -254,7 +316,7 @@ HEALTH_METHODS: Final[tuple] = (
 # generation pipeline. Core-conforming = every MUST in this set passes.
 CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
-CORE_PROFILE_CHECK_IDS: Final[frozenset] = frozenset(
+CORE_PROFILE_CHECK_IDS: Final[frozenset[str]] = frozenset(
     {
         "MIRI-PY-001",
         "MIRI-PY-002",

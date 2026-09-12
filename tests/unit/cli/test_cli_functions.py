@@ -190,28 +190,6 @@ class TestCLIFunctions:
         mock_validator.validate_project.assert_called_once()
         assert result == 0
 
-    @patch("miri_py.cli.generate.MetadataGenerator")
-    def test_generate_command_force_mode(self, mock_generator_class):
-        """Test generate command with force flag."""
-        # Mock the generator
-        mock_generator = Mock()
-        mock_generator.output_dir = Path("./agent-metadata")
-        mock_generator.plan_metadata.return_value = _fake_plan()
-        mock_generator.generate_all_metadata.return_value = {
-            "sdk-manifest.json": True,
-            "usage-patterns.json": True,
-        }
-        mock_generator_class.return_value = mock_generator
-
-        # Test force mode
-        result = generate_command(force=True, project_path=Path("."))
-
-        # Should call generator with force=True
-        mock_generator_class.assert_called_with(
-            project_path=Path("."), output_dir=None, force=True
-        )
-        assert result == 0
-
 
 def _fake_plan() -> list:
     """A minimal generation plan for command-level doubles.

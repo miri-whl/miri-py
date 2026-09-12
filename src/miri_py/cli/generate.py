@@ -17,7 +17,6 @@ console = Console()
 
 
 def generate_command(
-    force: bool = False,
     output_dir: Path | None = None,
     manifest_only: bool = False,
     patterns_only: bool = False,
@@ -31,7 +30,6 @@ def generate_command(
     """Run agent metadata generation.
 
     Args:
-        force: Overwrite existing metadata files
         output_dir: Custom output directory for metadata
         manifest_only: Generate SDK manifest only
         patterns_only: Generate usage patterns only
@@ -46,9 +44,7 @@ def generate_command(
         Exit code (0 for success, 1 for failure)
     """
     try:
-        generator = MetadataGenerator(
-            project_path=project_path, output_dir=output_dir, force=force
-        )
+        generator = MetadataGenerator(project_path=project_path, output_dir=output_dir)
 
         if not quiet:
             console.print(
@@ -59,9 +55,6 @@ def generate_command(
             options_table = Table(show_header=False, box=None, padding=(0, 1))
             options_table.add_row(
                 "Output directory:", f"[bold]{generator.output_dir}[/bold]"
-            )
-            options_table.add_row(
-                "Force overwrite:", f"[bold]{'Yes' if force else 'No'}[/bold]"
             )
             options_table.add_row(
                 "From tests:", f"[bold]{'Yes' if from_tests else 'No'}[/bold]"

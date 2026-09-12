@@ -84,7 +84,7 @@ CHECK_PREREQUISITE: Final[dict[str, str]] = {
 # The one command that (re)generates every metadata artifact the MUST
 # checks look for — shown up top when those checks fail.
 GENERATE_COMMAND: Final[str] = "pip install miri-py && miri build"
-METADATA_ARTIFACT_CHECKS: Final[frozenset] = frozenset(
+METADATA_ARTIFACT_CHECKS: Final[frozenset[str]] = frozenset(
     {"MIRI-PY-006", "MIRI-PY-011", "MIRI-PY-016", "MIRI-PY-018"}
 )
 

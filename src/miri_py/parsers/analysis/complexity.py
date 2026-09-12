@@ -15,7 +15,7 @@ from ...constants.metadata import (
     COMPLEXITY_MODERATE,
     COMPLEXITY_SIMPLE,
 )
-from ...core.models import CodeComplexity
+from ...core.models import CodeComplexity, SourceComplexityCounts
 
 
 class ComplexityVisitor(ast.NodeVisitor):
@@ -159,14 +159,14 @@ def calculate_complexity(tree: ast.AST, content: str) -> CodeComplexity:
     return CodeComplexity(
         level=level,
         score=score,
-        metrics={
-            "cyclomatic_complexity": cyclomatic,
-            "lines_of_code": lines_of_code,
-            "functions_count": complexity_visitor.functions_count,
-            "classes_count": complexity_visitor.classes_count,
-            "max_nesting_depth": complexity_visitor.max_depth,
-            "cognitive_complexity": complexity_visitor.cognitive_complexity,
-        },
+        metrics=SourceComplexityCounts(
+            cyclomatic_complexity=cyclomatic,
+            lines_of_code=lines_of_code,
+            functions_count=complexity_visitor.functions_count,
+            classes_count=complexity_visitor.classes_count,
+            max_nesting_depth=complexity_visitor.max_depth,
+            cognitive_complexity=complexity_visitor.cognitive_complexity,
+        ),
     )
 
 

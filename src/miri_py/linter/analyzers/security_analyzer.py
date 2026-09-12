@@ -28,6 +28,7 @@ from .findings import (
     DocstringCoverage,
     RadonFunction,
 )
+from .findings.documents import ComplexityMetrics, DocstringMetrics, SecurityMetrics
 
 # The tallies `_docstring_counts` keeps, named rather than spelled at
 # each of the eight sites that incremented or read them.
@@ -132,7 +133,7 @@ def _bandit_findings(
     return report.severity_counts(), list(report.results)
 
 
-class SecurityAnalyzer(BaseAnalyzer):
+class SecurityAnalyzer(BaseAnalyzer[SecurityMetrics]):
     """Analyzer for security vulnerabilities using bandit, safety, and pip-audit."""
 
     @property
@@ -225,7 +226,7 @@ class SecurityAnalyzer(BaseAnalyzer):
             return False
 
 
-class DocumentationAnalyzer(BaseAnalyzer):
+class DocumentationAnalyzer(BaseAnalyzer[DocstringMetrics]):
     """Analyzer for documentation quality and coverage."""
 
     @property
@@ -320,7 +321,7 @@ class DocumentationAnalyzer(BaseAnalyzer):
         )
 
 
-class ComplexityAnalyzer(BaseAnalyzer):
+class ComplexityAnalyzer(BaseAnalyzer[ComplexityMetrics]):
     """Analyzer for code complexity using radon."""
 
     @property

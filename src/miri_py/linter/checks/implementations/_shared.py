@@ -153,28 +153,44 @@ class LifecycleIdentity(BaseModel):
 
 
 class AdvisorySource(BaseModel):
-    """One entry of `advisory_sources`.
+    """One entry of `advisory_sources`, as a reader sees it.
+
+    Deliberately looser than
+    `core.generation.lifecycle.AdvisorySource`, which the builder uses:
+    `type` is a free string here so a check can *report* a type outside
+    the schema's enum, which a model that enforced the enum would refuse
+    to load at all.
+
+    `path` used to be declared beside `url`, and `location()` fell back
+    to it. No schema-valid document can carry it — `lifecycle-v1.json`
+    sets `additionalProperties: false` on this block and lists only
+    `type`, `ecosystem`, `url` and `authoritative`, with `url`
+    required. The field came from reading MIRI-PY-018's phrase "a
+    well-formed URL or path" as two fields, when it describes what the
+    single `url` may contain: for `osv-local`, a local path.
+
+    Worse than dead: a malformed entry carrying `path` and no `url` used
+    to satisfy the "no url or path" test through the fallback, so the
+    one entry the check should have flagged looked located.
 
     Attributes:
-        type: Which kind of source this is.
-        url: Where it lives, for a hosted source.
-        path: Where it lives, for a bundled one.
+        type: Which kind of source this is, as written.
+        url: Where it lives. For `osv-local`, a local path.
     """
 
     model_config = ConfigDict(frozen=True, extra="allow")
 
     type: str = ""
     url: str = ""
-    path: str = ""
 
     def location(self) -> str:
-        """Wherever this source is, by whichever field carries it.
+        """Where this source says it is.
 
         Returns:
-            The url, else the path, else an empty string — which is what
-            `source.get("url") or source.get("path") or ""` said.
+            The url, which for `osv-local` carries a path, or an empty
+            string when the entry names nowhere.
         """
-        return self.url or self.path
+        return self.url
 
 
 class UpdateCheck(BaseModel):

@@ -95,20 +95,35 @@ class PlannedDocument(BaseModel):
 class MetadataGenerator(DocumentGeneration):
     """Generate agent metadata from source code."""
 
-    def __init__(
-        self, project_path: Path, output_dir: Path | None = None, force: bool = False
-    ) -> None:
+    def __init__(self, project_path: Path, output_dir: Path | None = None) -> None:
         """Initialize metadata generator.
+
+        `force` used to sit here. Four document writers consulted it as
+        `if path.exists() and not self.force: return`, and `miri generate`
+        had no `--force` flag, so it could only ever be False — three of
+        six documents were silently skipped while the run printed each
+        one as generated and exited 0. Worse, the plan says
+        `sdk-manifest.json (always regenerated)`, and the run reads that
+        same plan, so the preview described work the run did not do.
+
+        The skip also drifted the output toward failing one of our own
+        MUST checks: a plain run moved only `lifecycle.json`, leaving
+        three different `generated_at` stamps in one metadata set, which
+        is the cross-file spread MIRI-PY-011 rejects beyond its
+        twenty-four hour tolerance.
+
+        The plan is now the only decision point. It already separates
+        regenerate (`WRITE`) from preserve-content (`REFRESH_STAMP`, for
+        the hand-authored migration guide), so a second flag deciding
+        the same thing was both redundant and wrong.
 
         Args:
             project_path: Path to project directory
             output_dir: Custom output directory for metadata
-            force: Overwrite existing metadata files
         """
         # Coerce at the boundary: CLI layers may hand in strings, and a
         # str output_dir crashes every `self.output_dir / name` join.
         self.project_path = Path(project_path)
-        self.force = force
 
         # Narrowed before the attribute is bound, so `package_dir` is a
         # Path rather than `Path | None` for every later reader.

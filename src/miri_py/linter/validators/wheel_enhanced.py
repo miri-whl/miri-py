@@ -10,6 +10,7 @@ from ..constants.messages import (
     INFO_WHEEL_NOT_FOUND,
     INSTALLATION_DIST_INFO_MISSING,
 )
+from ..constants.validation import PackageType
 from ..discovery_policy import ProvidedWheel
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
@@ -70,7 +71,7 @@ class EnhancedWheelValidator(StandardWHLValidator):
             return validation_result, None
 
         # For installed packages, try wheel discovery
-        if package_info.package_type == "installed":
+        if package_info.package_type == PackageType.INSTALLED:
             self.logger.info(INFO_WHEEL_DISCOVERY_START.format(path=package_path))
             wheel_discovery_result = self.wheel_discovery.find_wheel_for_package(
                 package_path, download_if_missing, cache_dir

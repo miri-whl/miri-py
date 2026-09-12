@@ -14,13 +14,27 @@ an artifact.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from importlib import resources
-from typing import Any, Final
+from typing import Final
 
 import jsonschema
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+)
 
-from ..core.generation.lifecycle import SupportStatus
+from ..core.generation.lifecycle import (
+    AdvisorySource,
+    AdvisorySourceKind,
+    SupportBlock,
+    SupportStatus,
+    UpdateCheckBlock,
+    UpdateCheckType,
+)
 from ..core.naming import normalize_name
 from ..core.timestamps import utc_stamp
 
@@ -116,16 +130,20 @@ class IdentityBlock(BaseModel):
 class LifecycleDraft(BaseModel):
     """The lifecycle document as this builder assembles it.
 
-    Built as a `dict[str, Any]` literal with two conditional keys
+    Built as a `dict[str, JsonValue]` literal with two conditional keys
     assigned afterwards. The schema sets `additionalProperties: false`
     at every level, so which keys appear is the contract — `vex` and
     `source_repository` appear only when there is something to say, and
     `exclude_unset` is what keeps that true without a branch per key.
 
-    `update_check` and `support` stay documents rather than models: both
-    are caller-supplied, and the vendored schema is their authority. The
-    builder validates against it before returning, which is where an
-    unknown support status is caught.
+    `advisory_sources`, `update_check` and `support` were carried as
+    bare documents, justified as caller-supplied with the vendored
+    schema as their authority. That schema is vendored here, so the
+    shape was known and declared nowhere — and neither `SupportBlock`
+    modelled `supported_versions` or `eol_date`, which the schema
+    defines, so a caller could only reach them by passing a raw dict.
+    They are declared models now; the schema check still runs, and
+    still has the last word on a document.
 
     Attributes:
         schema_url: The `$schema` pointer, written verbatim.
@@ -142,12 +160,12 @@ class LifecycleDraft(BaseModel):
     schema_url: str = Field(default=SCHEMA_URL_LIFECYCLE, alias="$schema")
     miri_lifecycle_version: str = Field(default=MIRI_LIFECYCLE_VERSION)
     identity: IdentityBlock = Field(default_factory=IdentityBlock)
-    advisory_sources: list[JsonValue] = Field(default_factory=list)
-    update_check: dict[str, JsonValue] = Field(default_factory=dict)
-    support: dict[str, JsonValue] = Field(default_factory=dict)
+    advisory_sources: list[AdvisorySource] = Field(default_factory=list)
+    update_check: UpdateCheckBlock = Field(default_factory=UpdateCheckBlock)
+    support: SupportBlock = Field(default_factory=SupportBlock)
     vex: str | None = Field(default=None)
 
-    def as_document(self) -> dict[str, Any]:
+    def as_document(self) -> dict[str, JsonValue]:
         """This draft as the document that gets validated and written.
 
         Returns:
@@ -155,7 +173,7 @@ class LifecycleDraft(BaseModel):
             read at serialisation rather than declared as a field so
             that two drafts built from the same inputs stay comparable.
         """
-        document: dict[str, Any] = self.model_dump(
+        document: dict[str, JsonValue] = self.model_dump(
             by_alias=True, exclude_none=True, exclude={FIELD_IDENTITY}
         )
         document[FIELD_IDENTITY] = self.identity.model_dump(exclude_unset=True)
@@ -172,9 +190,9 @@ class LifecycleBuilder:
 
     def __init__(self) -> None:
         """Create the builder; the schema is loaded lazily on first build."""
-        self._schema: dict[str, Any] | None = None
+        self._schema: dict[str, JsonValue] | None = None
 
-    def _load_schema(self) -> dict[str, Any]:
+    def _load_schema(self) -> dict[str, JsonValue]:
         """Load the vendored lifecycle schema once per builder.
 
         Returns:
@@ -194,11 +212,12 @@ class LifecycleBuilder:
         distribution: str = DISTRIBUTION_OPEN_SOURCE,
         registry: str | None = None,
         source_repository: str | None = None,
-        advisory_sources: list | None = None,
-        update_check: dict | None = None,
-        support: dict | None = None,
+        advisory_sources: Sequence[AdvisorySource | Mapping[str, JsonValue]]
+        | None = None,
+        update_check: UpdateCheckBlock | Mapping[str, JsonValue] | None = None,
+        support: SupportBlock | Mapping[str, JsonValue] | None = None,
         vex: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         """Build a lifecycle.json document with open-source defaults.
 
         Args:
@@ -227,18 +246,20 @@ class LifecycleBuilder:
         normalized = normalize_name(package_name)
         if distribution == DISTRIBUTION_OPEN_SOURCE:
             registry = registry or DEFAULT_REGISTRY_URL
+            # The spec 4.1 defaults, built rather than written as dict
+            # literals whose keys were the model's field names.
             advisory_sources = advisory_sources or [
-                {
-                    "type": ADVISORY_TYPE_OSV,
-                    "ecosystem": OSV_ECOSYSTEM_PYPI,
-                    "url": OSV_QUERY_URL,
-                    "authoritative": True,
-                }
+                AdvisorySource(
+                    type=AdvisorySourceKind.OSV,
+                    ecosystem=OSV_ECOSYSTEM_PYPI,
+                    url=OSV_QUERY_URL,
+                    authoritative=True,
+                )
             ]
-            update_check = update_check or {
-                "type": UPDATE_CHECK_TYPE_PYPI_JSON,
-                "url": PYPI_JSON_URL_TEMPLATE.format(name=normalized),
-            }
+            update_check = update_check or UpdateCheckBlock(
+                type=UpdateCheckType.PYPI_JSON,
+                url=PYPI_JSON_URL_TEMPLATE.format(name=normalized),
+            )
         else:
             if not registry or not advisory_sources or not update_check:
                 raise LifecycleBuildError(
@@ -246,18 +267,31 @@ class LifecycleBuilder:
                     "advisory_sources, and update_check (Lifecycle spec §5)"
                 )
 
-        draft = LifecycleDraft(
-            identity=IdentityBlock.of(
-                purl=f"pkg:pypi/{normalized}@{version}",
-                distribution=distribution,
-                registry=registry or "",
-                source_repository=source_repository or "",
-            ),
-            advisory_sources=list(advisory_sources or []),
-            update_check=dict(update_check or {}),
-            support=dict(support or {"status": SUPPORT_STATUS_ACTIVE}),
-            vex=vex,
-        )
+        # `LifecycleBuildError` is this builder's declared failure, and
+        # callers catch it. Declaring the blocks moved the unknown-status
+        # rejection earlier — pydantic now refuses at construction where
+        # the schema gate used to refuse at the end — so the earlier
+        # failure is reported under the same name.
+        try:
+            draft = LifecycleDraft(
+                identity=IdentityBlock.of(
+                    purl=f"pkg:pypi/{normalized}@{version}",
+                    distribution=distribution,
+                    registry=registry or "",
+                    source_repository=source_repository or "",
+                ),
+                # A caller may hand over models or the raw documents the
+                # public API has always accepted; pydantic validates
+                # either into the declared block.
+                advisory_sources=list(advisory_sources or []),
+                update_check=update_check or UpdateCheckBlock(),
+                support=support or SupportBlock(),
+                vex=vex,
+            )
+        except ValidationError as error:
+            raise LifecycleBuildError(
+                f"lifecycle schema validation failed: {error}"
+            ) from error
         document = draft.as_document()
 
         try:

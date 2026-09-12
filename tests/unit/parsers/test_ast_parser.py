@@ -13,6 +13,7 @@ import ast
 import tempfile
 from pathlib import Path
 
+from miri_py.core.models import SourceComplexityCounts
 from miri_py.parsers.analysis import (
     DirectoryAnalysis,
     FailedAnalysis,
@@ -198,14 +199,21 @@ async def async_function():
             test_file = Path(f.name)
             analysis = self.parser.analyze_file(test_file)
 
-            # Check complexity analysis
+            # Check complexity analysis. The `hasattr` guards that used
+            # to wrap these made every assertion optional: a renamed
+            # field would have skipped its own check rather than failing.
             assert analysis.complexity is not None
             complexity = analysis.complexity
-            # CodeComplexity is a Pydantic model with different structure
-            assert hasattr(complexity, "level")
             assert complexity.level in ["simple", "moderate", "complex", "unknown"]
-            if hasattr(complexity, "metrics"):
-                assert isinstance(complexity.metrics, dict)
+
+            # `metrics` was a six-key dict; it is a declared model, so
+            # the counts are reachable by name.
+            counts = complexity.metrics
+            assert isinstance(counts, SourceComplexityCounts)
+            assert counts.cyclomatic_complexity >= 1
+            assert counts.functions_count >= 1
+            assert counts.classes_count >= 1
+            assert counts.max_nesting_depth >= 1
 
             # Check class analysis
             assert "ComplexClass" in analysis.classes

@@ -118,7 +118,7 @@ class CoverageMetrics(BaseModel):
             files_analyzed=files_analyzed,
         )
 
-    def as_metrics(self) -> dict[str, JsonValue]:
+    def as_metrics(self) -> CoverageDocument:
         """This run as the report publishes it.
 
         Returns:
@@ -133,10 +133,10 @@ class CoverageMetrics(BaseModel):
             has_tests=self.has_tests,
             test_files_found=self.test_files_found,
             files_analyzed=self.files_analyzed,
-        ).as_document()
+        )
 
     @staticmethod
-    def no_tests() -> dict[str, JsonValue]:
+    def no_tests() -> CoverageDocument:
         """Metrics for a package with no tests to run.
 
         Returns:
@@ -152,32 +152,41 @@ class CoverageMetrics(BaseModel):
             missing_lines=0,
             has_tests=False,
             test_files_found=0,
-        ).as_document()
+        )
 
     @staticmethod
-    def _incomplete(test_files: int, **extra: JsonValue) -> dict[str, JsonValue]:
+    def _incomplete(test_files: int) -> CoverageDocument:
         """The shared shape of the two runs that produced no numbers.
+
+        This was a dict literal whose seven keys were hand-typed to
+        match `CoverageDocument`'s field names, with a `**extra` bag for
+        the eighth — so the two sides agreed only by inspection, and its
+        callers' docstrings said "the metrics document" about something
+        that was not one.
+
+        Neither outcome key is set here. `exclude_unset` publishes on
+        whether a field was *set*, and passing `None` sets it, so a run
+        that errored would otherwise publish `analysis_failed: null`
+        beside its error. The callers say which outcome this was.
 
         Args:
             test_files: How many test paths were found.
-            **extra: The key distinguishing this case.
 
         Returns:
-            The metrics document.
+            The metrics document, with neither outcome key set.
         """
-        return {
-            "line_coverage": 0.0,
-            "branch_coverage": 0.0,
-            "total_lines": 0,
-            "covered_lines": 0,
-            "missing_lines": 0,
-            "has_tests": True,
-            "test_files_found": test_files,
-            **extra,
-        }
+        return CoverageDocument(
+            line_coverage=0.0,
+            branch_coverage=0.0,
+            total_lines=0,
+            covered_lines=0,
+            missing_lines=0,
+            has_tests=True,
+            test_files_found=test_files,
+        )
 
     @staticmethod
-    def run_failed(test_files: int, reason: str) -> dict[str, JsonValue]:
+    def run_failed(test_files: int, reason: str) -> CoverageDocument:
         """Metrics for a run that raised.
 
         Args:
@@ -187,10 +196,10 @@ class CoverageMetrics(BaseModel):
         Returns:
             The metrics document.
         """
-        return CoverageMetrics._incomplete(test_files, analysis_error=reason)
+        return CoverageMetrics._incomplete(test_files).that_errored(reason)
 
     @staticmethod
-    def produced_no_report(test_files: int) -> dict[str, JsonValue]:
+    def produced_no_report(test_files: int) -> CoverageDocument:
         """Metrics for a run that finished without a usable report.
 
         Args:
@@ -199,10 +208,10 @@ class CoverageMetrics(BaseModel):
         Returns:
             The metrics document.
         """
-        return CoverageMetrics._incomplete(test_files, analysis_failed=True)
+        return CoverageMetrics._incomplete(test_files).that_produced_no_report()
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> CoverageDocument:
         """Metrics for an artifact whose source is not available.
 
         Returns:
@@ -218,4 +227,4 @@ class CoverageMetrics(BaseModel):
             test_files_found=0,
             wheel_analysis=True,
             note=NOTE_COVERAGE_NEEDS_SOURCE,
-        ).as_document()
+        )

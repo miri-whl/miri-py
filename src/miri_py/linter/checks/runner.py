@@ -68,7 +68,7 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
 #
 # All five dual-flagged checks now decide for themselves, which is what
 # the precedence rule asks for.
-NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset] = frozenset(
+NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset[str]] = frozenset(
     {
         CHECK_ID_PUBLISH_ATTESTATIONS,
         CHECK_ID_MIGRATION_GUIDE,

@@ -91,6 +91,41 @@ class ProjectDirectory(StrEnum):
     TOX = ".tox"
     EGGS = ".eggs"
 
+    @classmethod
+    def scaffolded_as_packages(cls) -> frozenset["ProjectDirectory"]:
+        """The scaffold directories that get an `__init__.py`.
+
+        `cli/init.py` asked this twice — once as a tuple and once as a
+        list — with the three names written out both times, on lines
+        adjacent to `ProjectDirectory.EXAMPLES` and `.DOCS` used
+        properly. That is the drift this enum's docstring already warns
+        about, reproduced against the enum itself.
+
+        Returns:
+            The directories `miri init` makes importable.
+        """
+        return frozenset({cls.EXAMPLES, cls.DOCS, cls.TEMPLATES})
+
+    def scaffolded_as_package(self) -> bool:
+        """Whether `miri init` gives this directory an `__init__.py`.
+
+        Returns:
+            True for the importable scaffold directories.
+        """
+        return self in self.scaffolded_as_packages()
+
+    @classmethod
+    def named(cls, name: str) -> "ProjectDirectory | None":
+        """The member a directory name belongs to, if any.
+
+        Args:
+            name: A directory's basename.
+
+        Returns:
+            The member, or None when no member claims that name.
+        """
+        return next((member for member in cls if member.value == name), None)
+
     @property
     def is_build_output(self) -> bool:
         """Whether a build produced this directory.

@@ -14,9 +14,9 @@ schema rejects would be conformant to nothing.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Final
+from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..consume.vocabulary import TaskId
 
@@ -159,7 +159,7 @@ class EventSubject(BaseModel):
     version: str | None = Field(default=None)
     symbol: str | None = Field(default=None, pattern=SYMBOL_PATTERN)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize, omitting the fields this event does not carry.
 
         Returns:
@@ -181,7 +181,7 @@ class AgentEvent(BaseModel):
     phase: EventPhase = Field(default=EventPhase.BEFORE)
     subject: EventSubject = Field(default_factory=EventSubject)
 
-    def to_wire(self) -> dict[str, Any]:
+    def to_wire(self) -> dict[str, JsonValue]:
         """Serialize for validation or for a golden.
 
         Returns:

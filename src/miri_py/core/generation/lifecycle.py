@@ -108,11 +108,102 @@ class DocumentIdentity(BaseModel):
             return ""
 
 
+class UpdateCheckType(StrEnum):
+    """How a consumer learns that a new release exists.
+
+    `lifecycle-v1.json` fixes this enum. It was spelled three times: a
+    `Final[str]` in the builder, a two-element frozenset in the checks'
+    constants, and a free `type: str` on two reader models — so the
+    writer and the readers agreed only by inspection.
+    """
+
+    PYPI_JSON = "pypi-json"
+    PEP700_INDEX = "pep700-index"
+
+
+class AdvisorySourceKind(StrEnum):
+    """Where a package's advisories are published.
+
+    The same three values `linter/checks/constants.AdvisorySourceType`
+    names, declared here because the builder writes them and the
+    schema owns them. The two must not drift; a test pins them equal.
+    """
+
+    OSV = "osv"
+    OSV_INTERNAL = "osv-internal"
+    OSV_LOCAL = "osv-local"
+
+
+class AdvisorySource(BaseModel):
+    """One entry of `advisory_sources`.
+
+    Three spellings of this block existed: a reader model in the
+    checks with `type`/`url`/`path`, another in `cli/describe` with
+    `type`/`ecosystem`/`url`/`authoritative`, and the builder writing a
+    fourth shape as a dict literal. The schema names exactly four
+    fields with `additionalProperties: false`, which is the second of
+    those.
+
+    `path` was not one of them, and never could be: the schema forbids
+    it and requires `url`. It came from reading the standard's phrase
+    "a well-formed URL or path" (MIRI-PY-018) as two fields, when it
+    describes what the single `url` field may contain — for `osv-local`,
+    a local path.
+
+    Attributes:
+        type: Which kind of source this is.
+        ecosystem: The ecosystem the source indexes, when it says.
+        url: Where it lives. For `osv-local` this is a local path.
+        authoritative: Whether the publisher vouches for it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    type: str = Field(default="")
+    ecosystem: str = Field(default="")
+    url: str = Field(default="")
+    authoritative: bool | None = Field(default=None)
+
+    def location(self) -> str:
+        """Where this source is.
+
+        Returns:
+            The `url`, which for `osv-local` carries a path.
+        """
+        return self.url
+
+    def kind(self) -> AdvisorySourceKind | None:
+        """The declared kind, when this entry names one.
+
+        Returns:
+            The member, or None for a type no schema-valid document
+            may carry.
+        """
+        return next((k for k in AdvisorySourceKind if k.value == self.type), None)
+
+
+class UpdateCheckBlock(BaseModel):
+    """The `update_check` section of the lifecycle document.
+
+    Attributes:
+        type: How updates are checked for.
+        url: The endpoint to read.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    type: str = Field(default="")
+    url: str = Field(default="")
+
+
 class SupportBlock(BaseModel):
     """The `support` section of the lifecycle document.
 
     Attributes:
         status: How actively the package is supported.
+        supported_versions: Which release lines still get fixes.
+        eol_date: When support ends, for a package that has said.
+        replacement: What supersedes it, for the statuses that need one.
         security_policy: Where to report a vulnerability, or
             SECURITY_POLICY_UNDECLARED when the project names nowhere.
     """
@@ -120,6 +211,14 @@ class SupportBlock(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     status: SupportStatus = Field(default=SupportStatus.ACTIVE)
+    # `| None`, like its two siblings below, because `to_wire` and
+    # `LifecycleDraft.as_document` both publish with `exclude_none`.
+    # An empty list is not None, so a default of `[]` would put
+    # `supported_versions: []` into every document — a key the schema
+    # allows but that says a package supports no versions.
+    supported_versions: list[str] | None = Field(default=None)
+    eol_date: str | None = Field(default=None)
+    replacement: str | None = Field(default=None)
     security_policy: str | None = Field(default=None)
 
     @field_validator("security_policy", mode="before")

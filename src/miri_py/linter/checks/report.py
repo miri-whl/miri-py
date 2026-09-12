@@ -13,7 +13,9 @@ input to any score.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
+
+from pydantic import JsonValue
 
 from ..._version import package_version
 from ...core.timestamps import utc_stamp
@@ -279,7 +281,7 @@ def build_report(
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
     method: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     """Build a lint-report-v1 document from a full set of check outcomes.
 
     Args:

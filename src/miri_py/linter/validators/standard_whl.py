@@ -17,6 +17,7 @@ from typing import Final
 from ...constants.files import EGG_INFO_SUFFIX, DistInfoFile
 from ...core.models import AppConfig
 from ...core.naming import same_distribution
+from ..constants.validation import PackageType
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
 from ..wheel_path import WHEEL_SUFFIX
@@ -143,7 +144,16 @@ class StandardWHLValidator(
 
         if self._is_wheel_file(package_path):
             self._validate_wheel_file(package_path, package_info, result)
-        elif package_info.package_type == "installed_package":
+        # `PackageType.INSTALLED`, not the literal. This read
+        # `"installed_package"` — the spelling the enum's own docstring
+        # records as the one that was wrong, kept after the enum was
+        # corrected to `"installed"`. The comparison could never be
+        # true, so this branch was unreachable and every installed
+        # package fell through to `_is_source_directory`, which is
+        # `package_path.is_dir()` and therefore matches any directory.
+        # The 241-line installed-package validator has exactly this one
+        # call site, so none of it ran.
+        elif package_info.package_type == PackageType.INSTALLED:
             self._validate_installed_package(package_path, package_info, result)
         elif self._is_source_directory(package_path):
             self._validate_source_directory(package_path, package_info, result)

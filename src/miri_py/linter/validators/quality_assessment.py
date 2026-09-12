@@ -5,6 +5,7 @@ code quality, documentation, testing, and maintainability metrics.
 """
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from ...core.models import AppConfig
@@ -15,8 +16,7 @@ from ..analyzers import (
     StyleAnalyzer,
     TypeAnalyzer,
 )
-from ..analyzers.base import AnalysisResult
-from ..constants.metrics import AnalyzerMetric
+from ..analyzers.base import AnalysisResult, MetricsT
 from ..models.layers import CodeQualityMetrics, QualityAssessmentResult
 from ..models.results import PackageInfo
 from .base import BaseValidator
@@ -88,17 +88,13 @@ class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
         # spelling mismatch graded the package as though the check had
         # run and found the worst possible result. Five reads, five
         # chances, none of them loud.
-        test_coverage = _read_metric(coverage_result, AnalyzerMetric.LINE_COVERAGE)
-        pep8_compliance = _read_metric(style_result, AnalyzerMetric.PEP8_COMPLIANCE)
-        type_annotation_coverage = _read_metric(
-            type_result, AnalyzerMetric.ANNOTATION_COVERAGE
+        test_coverage = _measured(coverage_result, lambda m: m.line_coverage)
+        pep8_compliance = _measured(style_result, lambda m: m.pep8_compliance)
+        type_annotation_coverage = _measured(
+            type_result, lambda m: m.annotation_coverage
         )
-        docstring_coverage = _read_metric(
-            docs_result, AnalyzerMetric.DOCSTRING_COVERAGE
-        )
-        complexity_score = _read_metric(
-            complexity_result, AnalyzerMetric.COMPLEXITY_SCORE
-        )
+        docstring_coverage = _measured(docs_result, lambda m: m.docstring_coverage)
+        complexity_score = _measured(complexity_result, lambda m: m.complexity_score)
 
         # Create code quality metrics with REAL values
         code_quality = CodeQualityMetrics(
@@ -133,32 +129,39 @@ class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
         return result
 
 
-def _read_metric(result: AnalysisResult | None, metric: AnalyzerMetric) -> float:
-    """One analyzer metric, or zero when the analyzer produced nothing.
+def _measured(
+    result: AnalysisResult[MetricsT] | None,
+    read: Callable[[MetricsT], float | None],
+) -> float:
+    """One analyzer measurement, or zero when the analyzer produced none.
 
-    The gate was written out five times — `if x.success and x.metrics:`
-    then `.get(key, 0.0) or 0.0` — once per metric. One implementation
-    means the `or 0.0` coercion, which turns a `None` from an unavailable
-    tool into a zero, happens in a single place a reader can find.
+    The read used to be `result.metrics.get(metric, 0.0)` against a
+    `dict[str, Any]`, with `AnalyzerMetric` naming the key. That is a
+    lookup which cannot fail loudly: a key the analyzer stopped
+    publishing, or a renamed field, yields the fallback — and the
+    fallback is 0.0, which grades the package as though the check had
+    run and found the worst possible result. Five reads, five chances,
+    none of them loud.
 
-    That coercion is preserved rather than corrected: `pep8_compliance`
-    carries 0.15 of the quality score, so distinguishing "not measured"
+    `result.metrics` is now the analyzer's own document, so the caller
+    passes a function that reaches a declared field. A field that is
+    renamed or removed is a type error, not a zero.
+
+    The `or 0.0` coercion is preserved rather than corrected: it turns a
+    `None` from an unavailable tool into a zero, and `pep8_compliance`
+    carries 0.15 of the quality score — so distinguishing "not measured"
     from "measured zero" moves every score and is a decision, not a
     cleanup.
 
     Args:
         result: The analyzer's result object.
-        metric: Which metric to read.
+        read: Reaches the measurement on that analyzer's document.
 
     Returns:
         The value, or 0.0 when the analyzer failed or omitted it.
     """
-    # `getattr` with a default on a typed object hides exactly the
-    # mistake it looks like it is guarding against — a renamed field
-    # reads as a missing one and silently returns the default.
-    if result is None:
+    if result is None or result.metrics is None:
         return 0.0
     if not result.produced_metrics():
         return 0.0
-    value = result.metrics.get(metric, 0.0)
-    return float(value or 0.0)
+    return float(read(result.metrics) or 0.0)
