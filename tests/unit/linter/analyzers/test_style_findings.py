@@ -156,7 +156,7 @@ class TestPublishedShapes:
 
     def test_no_files_shape(self) -> None:
         """Seven metrics and the shared note."""
-        metrics = StyleMetrics.no_files()
+        metrics = StyleMetrics.no_files().as_document()
 
         assert metrics["pep8_compliance"] == 100.0
         assert metrics["flake8_score"] == 100.0
@@ -166,7 +166,7 @@ class TestPublishedShapes:
 
     def test_wheel_shape_measures_nothing(self) -> None:
         """Every measurement absent, not zero."""
-        metrics = StyleMetrics.not_measurable()
+        metrics = StyleMetrics.not_measurable().as_document()
 
         assert metrics["pep8_compliance"] is None
         assert metrics["flake8_score"] is None

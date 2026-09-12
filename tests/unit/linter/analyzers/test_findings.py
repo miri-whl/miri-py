@@ -78,9 +78,13 @@ class TestDocstringCoverage:
 
     def test_metrics_shape(self) -> None:
         """The published keys are the ones the dict literal had."""
-        metrics = DocstringCoverage(
-            total_functions=2, documented_functions=1, files_analyzed=3
-        ).as_metrics()
+        metrics = (
+            DocstringCoverage(
+                total_functions=2, documented_functions=1, files_analyzed=3
+            )
+            .as_metrics()
+            .as_document()
+        )
 
         assert set(metrics) == {
             "docstring_coverage",
@@ -93,7 +97,7 @@ class TestDocstringCoverage:
 
     def test_no_files_shape(self) -> None:
         """The no-files document, unchanged."""
-        assert DocstringCoverage.no_files() == {
+        assert DocstringCoverage.no_files().as_document() == {
             "docstring_coverage": 100.0,
             "total_functions": 0,
             "documented_functions": 0,
@@ -108,7 +112,7 @@ class TestDocstringCoverage:
         Zero would read as "measured, and none" rather than "not
         measured".
         """
-        metrics = DocstringCoverage.not_measurable()
+        metrics = DocstringCoverage.not_measurable().as_document()
 
         assert metrics["docstring_coverage"] is None
         assert metrics["wheel_analysis"] is True
@@ -140,14 +144,15 @@ class TestAnnotationCoverage:
             total_functions=1, annotated_functions=1
         ).as_metrics(MypyFindings(score=90.0, errors=2), file_count=1)
 
-        assert metrics["mypy_score"] == 90.0
-        assert metrics["mypy_errors"] == 2
-        assert "ast_details" in metrics
-        assert "mypy_details" in metrics
+        assert metrics.mypy_score == 90.0
+        assert metrics.mypy_errors == 2
+        published = metrics.as_document()
+        assert "ast_details" in published
+        assert "mypy_details" in published
 
     def test_no_files_shape(self) -> None:
         """The no-files document, unchanged."""
-        assert AnnotationCoverage.no_files() == {
+        assert AnnotationCoverage.no_files().as_document() == {
             "annotation_coverage": 100.0,
             "total_functions": 0,
             "annotated_functions": 0,
@@ -198,14 +203,14 @@ class TestBanditFindings:
 
         Published under both names because consumers read both.
         """
-        metrics = BanditFindings(issues=[{}, {}, {}]).as_metrics()
+        metrics = BanditFindings(issues=[{}, {}, {}]).as_metrics().as_document()
 
         assert metrics["vulnerability_count"] == metrics["total_vulnerabilities"] == 3
 
     def test_wheel_carries_an_assumption_not_a_measurement(self) -> None:
         """A wheel's score is assumed; the number is named."""
         assert (
-            BanditFindings.not_measurable()["security_score"]
+            BanditFindings.not_measurable().as_document()["security_score"]
             == WHEEL_ASSUMED_SECURITY_SCORE
         )
 

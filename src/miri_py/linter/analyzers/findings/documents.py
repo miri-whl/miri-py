@@ -344,6 +344,32 @@ class CoverageDocument(MetricsDocument):
     wheel_analysis: bool | None = None
     note: str | None = None
 
+    def that_errored(self, reason: str) -> CoverageDocument:
+        """This run, marked as having raised.
+
+        `model_copy(update=...)` marks the field as set, which is what
+        `exclude_unset` publishes on. Passing `analysis_error=None` to
+        the constructor instead would mark it set as well, and publish
+        `analysis_error: null` on runs that did not error — so the two
+        outcomes have to be stated separately rather than by one
+        constructor taking both as optionals.
+
+        Args:
+            reason: What went wrong.
+
+        Returns:
+            A copy carrying `analysis_error` and nothing else new.
+        """
+        return self.model_copy(update={"analysis_error": reason})
+
+    def that_produced_no_report(self) -> CoverageDocument:
+        """This run, marked as having finished without a usable report.
+
+        Returns:
+            A copy carrying `analysis_failed` and nothing else new.
+        """
+        return self.model_copy(update={"analysis_failed": True})
+
 
 class StyleDocument(MetricsDocument):
     """What the style analyzer publishes.

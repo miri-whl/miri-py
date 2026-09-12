@@ -288,7 +288,7 @@ class StyleMetrics(BaseModel):
         return max(file_compliance - penalty, 0.0)
 
     @staticmethod
-    def no_files() -> dict[str, JsonValue]:
+    def no_files() -> StyleDocument:
         """Metrics for a package with no Python files.
 
         Returns:
@@ -303,10 +303,10 @@ class StyleMetrics(BaseModel):
             black_compliance=PERFECT_PERCENTAGE,
             isort_compliance=PERFECT_PERCENTAGE,
             note=NOTE_NO_PYTHON_FILES,
-        ).as_document()
+        )
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> StyleDocument:
         """Metrics for an artifact whose source is not available.
 
         Returns:
@@ -322,4 +322,4 @@ class StyleMetrics(BaseModel):
             isort_compliance=UNMEASURED,
             wheel_analysis=True,
             note=NOTE_STYLE_NEEDS_SOURCE,
-        ).as_document()
+        )

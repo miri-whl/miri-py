@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from .common import (
     NOTE_NO_PYTHON_FILES,
@@ -65,7 +65,7 @@ class DocstringCoverage(BaseModel):
             percentage(self.documented_items, self.total_items), REPORTED_PRECISION
         )
 
-    def as_metrics(self) -> dict[str, JsonValue]:
+    def as_metrics(self) -> DocstringMetrics:
         """This coverage as the report publishes it.
 
         Returns:
@@ -78,10 +78,10 @@ class DocstringCoverage(BaseModel):
             total_classes=self.total_classes,
             documented_classes=self.documented_classes,
             files_analyzed=self.files_analyzed,
-        ).as_document()
+        )
 
     @staticmethod
-    def no_files() -> dict[str, JsonValue]:
+    def no_files() -> DocstringMetrics:
         """Metrics for a package with no Python files.
 
         Returns:
@@ -94,10 +94,10 @@ class DocstringCoverage(BaseModel):
             total_classes=0,
             documented_classes=0,
             note=NOTE_NO_PYTHON_FILES,
-        ).as_document()
+        )
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> DocstringMetrics:
         """Metrics for an artifact whose source is not available.
 
         Returns:
@@ -111,4 +111,4 @@ class DocstringCoverage(BaseModel):
             documented_classes=UNMEASURED,
             wheel_analysis=True,
             note=NOTE_DOCS_NEED_SOURCE,
-        ).as_document()
+        )

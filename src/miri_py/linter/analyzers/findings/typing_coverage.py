@@ -197,7 +197,7 @@ class AnnotationCoverage(BaseModel):
             files_analyzed=self.files_analyzed,
         ).as_document()
 
-    def as_metrics(self, mypy: MypyFindings, file_count: int) -> dict[str, JsonValue]:
+    def as_metrics(self, mypy: MypyFindings, file_count: int) -> AnnotationMetrics:
         """This coverage as the report publishes it.
 
         Args:
@@ -220,10 +220,10 @@ class AnnotationCoverage(BaseModel):
             files_analyzed=file_count,
             ast_details=self.as_details(),
             mypy_details=mypy.as_metrics(),
-        ).as_document()
+        )
 
     @staticmethod
-    def no_files() -> dict[str, JsonValue]:
+    def no_files() -> AnnotationMetrics:
         """Metrics for a package with no Python files.
 
         Returns:
@@ -237,10 +237,10 @@ class AnnotationCoverage(BaseModel):
             annotated_parameters=0,
             mypy_score=PERFECT_PERCENTAGE,
             note=NOTE_NO_PYTHON_FILES,
-        ).as_document()
+        )
 
     @staticmethod
-    def not_measurable() -> dict[str, JsonValue]:
+    def not_measurable() -> AnnotationMetrics:
         """Metrics for an artifact whose source is not available.
 
         Returns:
@@ -257,4 +257,4 @@ class AnnotationCoverage(BaseModel):
             mypy_score=UNMEASURED,
             wheel_analysis=True,
             note=NOTE_TYPES_NEED_SOURCE,
-        ).as_document()
+        )

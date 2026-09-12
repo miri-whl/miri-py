@@ -4,11 +4,18 @@ import logging
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Final, Generic, TypeVar
 
 from ...core.models import AppConfig
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    # Typing only, and the TypeVar bound below is a string for the same
+    # reason: `findings/common.py` imports this module, so a runtime
+    # import here closes the cycle. mypy does not see that — the
+    # interpreter did, on the first run after the edit.
+    from .findings.documents import MetricsDocument
 
 logger = logging.getLogger(__name__)
 
@@ -44,19 +51,36 @@ MAX_DIFF_CHARS: Final[int] = 1000
 MAX_REPORTED_ISSUES: Final[int] = 20
 
 
+#: The metrics document a given analyzer publishes. Each analyzer
+#: produces exactly one kind, so binding it on the subclass lets a
+#: reader reach a named field instead of a string key.
+MetricsT = TypeVar("MetricsT", bound="MetricsDocument")
+
+
 @dataclass
-class AnalysisResult:
-    """Base class for analysis results."""
+class AnalysisResult(Generic[MetricsT]):
+    """One analyzer's run, carrying the document it published.
+
+    `metrics` was `dict[str, Any]`, justified as "a dict because it is
+    the published boundary". It is not one: `AnalysisResult` is imported
+    by exactly two modules, both validators, and neither serialises it.
+    The publish boundary is `MetricsDocument.as_document()`, one layer
+    further out.
+
+    So every analyzer built its typed document and immediately flattened
+    it — `CoverageMetrics.as_metrics()` constructed a `CoverageDocument`
+    and returned `.as_document()` — after which readers reached back in
+    by string key with a `0.0` fallback that reaches a score. The
+    document now travels intact, and the generic parameter means a
+    reader gets the named field rather than a key that might not be
+    there.
+    """
 
     tool_name: str
     success: bool
     error_message: str | None = None
     raw_output: str | None = None
-    # Declared as `dict[str, Any] = None` and repaired in
-    # `__post_init__`, which is the mutable-default dance a
-    # `default_factory` exists to remove — and it made the declared type
-    # a lie that mypy called unreachable.
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: MetricsT | None = None
 
     def produced_metrics(self) -> bool:
         """Whether this result carries a document worth reading.
@@ -68,12 +92,12 @@ class AnalysisResult:
         between them is not one any caller acts on.
 
         Returns:
-            True when the run succeeded and returned metrics.
+            True when the run succeeded and returned a document.
         """
-        return self.success and bool(self.metrics)
+        return self.success and self.metrics is not None
 
 
-class BaseAnalyzer(ABC):
+class BaseAnalyzer(ABC, Generic[MetricsT]):
     """Base class for all quality analyzers.
 
     Provides common functionality for running external tools,
@@ -173,7 +197,7 @@ class BaseAnalyzer(ABC):
             raise
 
     @abstractmethod
-    def analyze(self, package_path: Path) -> AnalysisResult:
+    def analyze(self, package_path: Path) -> AnalysisResult[MetricsT]:
         """Analyze the package and return results.
 
         Args:
@@ -193,13 +217,13 @@ class BaseAnalyzer(ABC):
         Returns:
             AnalysisResult indicating failure
         """
-        return AnalysisResult(
+        return AnalysisResult[MetricsT](
             tool_name=self.tool_name, success=False, error_message=error_message
         )
 
     def create_success_result(
-        self, metrics: dict[str, Any], raw_output: str | None = None
-    ) -> AnalysisResult:
+        self, metrics: MetricsT, raw_output: str | None = None
+    ) -> AnalysisResult[MetricsT]:
         """Create a success result.
 
         Args:
@@ -209,7 +233,7 @@ class BaseAnalyzer(ABC):
         Returns:
             AnalysisResult indicating success
         """
-        return AnalysisResult(
+        return AnalysisResult[MetricsT](
             tool_name=self.tool_name,
             success=True,
             metrics=metrics,
