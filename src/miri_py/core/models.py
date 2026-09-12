@@ -373,7 +373,13 @@ class SchemaValidationContext(BaseModel):
         schema_name: The schema the data was validated against.
     """
 
-    model_config = ConfigDict(frozen=True)
+    # `extra="forbid"`, because the field this replaced was a bag and
+    # callers had filled it with whatever they liked. Ignoring an
+    # unrecognised key would silently drop it — which is exactly what
+    # happened to three CLI test fixtures passing `files_validated` and
+    # friends into a context that declares one field. A caller writing
+    # somewhere that is not read should hear about it.
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_name: str = Field(default="")
 

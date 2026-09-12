@@ -52,11 +52,6 @@ class TestValidateCommand:
             errors=[],
             warnings=[],
             suggestions=["Consider adding more examples"],
-            metadata={
-                "files_validated": 5,
-                "schemas_validated": 2,
-                "examples_validated": 3,
-            },
         )
 
     @pytest.fixture
@@ -71,11 +66,6 @@ class TestValidateCommand:
             ],
             warnings=["Outdated Python version specified"],
             suggestions=["Update pyproject.toml", "Add migration guide"],
-            metadata={
-                "files_validated": 3,
-                "schemas_validated": 1,
-                "examples_validated": 0,
-            },
         )
 
     def test_validate_command_success(
@@ -231,11 +221,6 @@ class TestOutputFormatting:
             errors=[],
             warnings=["Minor warning"],
             suggestions=["Suggestion 1", "Suggestion 2"],
-            metadata={
-                "files_validated": 5,
-                "schemas_validated": 2,
-                "examples_validated": 3,
-            },
         )
 
     @pytest.fixture
@@ -247,7 +232,6 @@ class TestOutputFormatting:
             errors=["Error 1", "Error 2"],
             warnings=["Warning 1"],
             suggestions=["Fix suggestion"],
-            metadata={"files_validated": 2},
         )
 
     def test_output_text_success(self, sample_result):
@@ -322,7 +306,6 @@ class TestAutoFixing:
             ],
             warnings=[],
             suggestions=[],
-            metadata={},
         )
 
         with (
@@ -343,7 +326,6 @@ class TestAutoFixing:
             errors=["Complex structural error"],
             warnings=[],
             suggestions=[],
-            metadata={},
         )
 
         with (

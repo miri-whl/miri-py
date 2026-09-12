@@ -65,7 +65,6 @@ from .documents import (
     _ApiGraphSlice,
     _ManifestSlice,
     _PatternFields,
-    _RawIndexEntry,
     _UsagePatternsSlice,
 )
 from .envelopes import _as_envelope, raise_stateless_cursor
@@ -660,11 +659,7 @@ class MetadataProvider:
 
         needle = (query or "").lower()
         entries: dict[str, ApiIndexEntry] = {}
-        for symbol, raw in sorted(manifest.api_index.items()):
-            try:
-                candidate = _RawIndexEntry.model_validate(raw)
-            except ValidationError:
-                continue
+        for symbol, candidate in manifest.entries().items():
             if not candidate.matches(needle, symbol):
                 continue
             entries[symbol] = ApiIndexEntry(
