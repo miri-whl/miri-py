@@ -183,7 +183,14 @@ jobs:
           #
           # consumer 15 -> 17: the 0.4.0 re-pin added CONSUMER-050 and
           # 051; both are covered.
-          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (17, 17)}
+          #
+          # consumer 17 -> 18: MIRI-CONSUMER-052 was implemented in
+          # 949b875, which updated the README scoreboard and this map's
+          # own output but not this pin — so the guard that exists to
+          # notice the map going stale went red for the one reason it
+          # should not, a check gaining coverage. The failure was
+          # correct and the pin was the stale thing.
+          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (18, 18)}
 
           with open("conformance.json", encoding="utf-8") as handle:
               coverage = json.load(handle)
