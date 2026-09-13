@@ -3,13 +3,6 @@
 from enum import StrEnum
 from typing import Final
 
-# Validation Layers
-VALIDATION_LAYER_EXTERNAL_TOOLS: Final[str] = "external_tools"
-VALIDATION_LAYER_STANDARD: Final[str] = "standard_whl"
-VALIDATION_LAYER_MIRI: Final[str] = "miri_compliance"
-VALIDATION_LAYER_QUALITY: Final[str] = "quality_assessment"
-VALIDATION_LAYER_BEST_PRACTICES: Final[str] = "best_practices"
-
 
 # Package Types
 class WheelDiscoveryMode(StrEnum):

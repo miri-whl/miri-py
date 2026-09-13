@@ -22,11 +22,4 @@ class ExitCode(IntEnum):
 
 # Error Messages
 ERROR_FILE_NOT_FOUND: Final[str] = "File not found: {path}"
-ERROR_DIRECTORY_NOT_FOUND: Final[str] = "Directory not found: {path}"
 ERROR_INVALID_JSON: Final[str] = "Invalid JSON format in file: {path}"
-ERROR_PACKAGE_NOT_FOUND: Final[str] = "Package not found: {package}"
-ERROR_VALIDATION_FAILED: Final[str] = "Validation failed: {details}"
-
-# Warning Messages
-WARNING_DEPRECATED_FEATURE: Final[str] = "Feature is deprecated: {feature}"
-WARNING_INCOMPLETE_METADATA: Final[str] = "Metadata is incomplete: {details}"

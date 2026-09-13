@@ -36,9 +36,6 @@ class ComplianceLevel(StrEnum):
 # Validation Rules
 REQUIRED_DIRECTORIES: Final[list[str]] = ["src", "tests", "docs"]
 
-# Metadata Validation
-REQUIRED_METADATA_FIELDS: Final[list[str]] = ["name", "version", "description"]
-
 
 class LintProfile(StrEnum):
     """A validation profile the linter can run under.

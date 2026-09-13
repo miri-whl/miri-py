@@ -569,3 +569,18 @@ DIR_PYCACHE: Final[str] = ProjectDirectory.PYCACHE
 FILE_SETUP_PY: Final[str] = "setup.py"
 
 FILE_SETUP_CFG: Final[str] = "setup.cfg"
+
+
+# The five VALIDATION_LAYER_* log labels, derivable from
+# ValidationLayer.attribute and now ValidationLayer.log_name().
+
+# Validation Layers
+VALIDATION_LAYER_EXTERNAL_TOOLS: Final[str] = "external_tools"
+
+VALIDATION_LAYER_STANDARD: Final[str] = "standard_whl"
+
+VALIDATION_LAYER_MIRI: Final[str] = "miri_compliance"
+
+VALIDATION_LAYER_QUALITY: Final[str] = "quality_assessment"
+
+VALIDATION_LAYER_BEST_PRACTICES: Final[str] = "best_practices"

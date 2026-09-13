@@ -23,19 +23,3 @@ DEFAULT_AUTO_FIX: Final[bool] = False
 
 # Environment Variable Prefixes
 ENV_PREFIX: Final[str] = "MIRI_"
-
-
-# Log Levels
-LOG_LEVEL_DEBUG: Final[str] = "DEBUG"
-LOG_LEVEL_INFO: Final[str] = "INFO"
-LOG_LEVEL_WARNING: Final[str] = "WARNING"
-LOG_LEVEL_ERROR: Final[str] = "ERROR"
-LOG_LEVEL_CRITICAL: Final[str] = "CRITICAL"
-
-VALID_LOG_LEVELS: Final[list[str]] = [
-    LOG_LEVEL_DEBUG,
-    LOG_LEVEL_INFO,
-    LOG_LEVEL_WARNING,
-    LOG_LEVEL_ERROR,
-    LOG_LEVEL_CRITICAL,
-]

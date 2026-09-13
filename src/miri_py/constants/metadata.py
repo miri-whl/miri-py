@@ -1,6 +1,6 @@
 """MIRI metadata field names and structures."""
 
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Final
 
 from .files import EGG_INFO_SUFFIX
@@ -90,13 +90,10 @@ FIELD_GENERATED_AT: Final[str] = "generated_at"
 FIELD_MIRI_VERSION: Final[str] = "miri_version"
 
 FIELD_API_SURFACE: Final[str] = "api_surface"
-FIELD_API_INDEX: Final[str] = "api_index"
-FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 
 # Pattern Fields
 FIELD_PATTERNS: Final[str] = "patterns"
 FIELD_EXAMPLES: Final[str] = "examples"
-FIELD_COMPLEXITY: Final[str] = "complexity"
 
 
 FIELD_CLASSES: Final[str] = "classes"
@@ -105,11 +102,47 @@ FIELD_FUNCTIONS: Final[str] = "functions"
 # Example Fields
 FIELD_CODE: Final[str] = "code"
 
-# Complexity Levels
-COMPLEXITY_SIMPLE: Final[str] = "simple"
-COMPLEXITY_MODERATE: Final[str] = "moderate"
-COMPLEXITY_COMPLEX: Final[str] = "complex"
-COMPLEXITY_BEGINNER: Final[str] = "beginner"
-COMPLEXITY_INTERMEDIATE: Final[str] = "intermediate"
-COMPLEXITY_ADVANCED: Final[str] = "advanced"
-COMPLEXITY_UNKNOWN: Final[str] = "unknown"
+
+class CodeComplexityLevel(StrEnum):
+    """How much a piece of code costs a reader to follow.
+
+    A property of the code. `parsers/analysis/complexity.py` and
+    `docstring_parser.py` produce these from an AST walk.
+    """
+
+    SIMPLE = "simple"
+    MODERATE = "moderate"
+    COMPLEX = "complex"
+    UNKNOWN = "unknown"
+
+
+class LearnerLevel(StrEnum):
+    """How much a reader needs to know before an example helps.
+
+    A property of the audience, not of the code.
+    `parsers/example_annotations.py` produces these, and
+    `usage-patterns.json` publishes them on each pattern.
+    """
+
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+# The seven were one flat run of `COMPLEXITY_*` constants, which is how
+# two different scales came to share a regex: `CodeComplexity.level`
+# admits `^(simple|moderate|complex|beginner|intermediate|advanced|
+# unknown)$`, so a code-complexity field accepts `beginner` — a reader
+# level — and a pattern's audience level accepts `complex`.
+#
+# Splitting them here names the two scales without changing what any
+# field accepts. Narrowing the models to one scale each is a separate,
+# behaviour-affecting decision; see `test_complexity_vocabulary.py`,
+# which records the overlap rather than asserting it is fine.
+COMPLEXITY_SIMPLE: Final[str] = CodeComplexityLevel.SIMPLE.value
+COMPLEXITY_MODERATE: Final[str] = CodeComplexityLevel.MODERATE.value
+COMPLEXITY_COMPLEX: Final[str] = CodeComplexityLevel.COMPLEX.value
+COMPLEXITY_UNKNOWN: Final[str] = CodeComplexityLevel.UNKNOWN.value
+COMPLEXITY_BEGINNER: Final[str] = LearnerLevel.BEGINNER.value
+COMPLEXITY_INTERMEDIATE: Final[str] = LearnerLevel.INTERMEDIATE.value
+COMPLEXITY_ADVANCED: Final[str] = LearnerLevel.ADVANCED.value

@@ -4,14 +4,7 @@ from typing import Final
 
 # Error Messages - File Operations
 ERROR_PACKAGE_NOT_FOUND: Final[str] = "Package not found: {path}"
-ERROR_DIRECTORY_NOT_FOUND: Final[str] = "Directory not found: {path}"
 
-# Error Messages - Validation
-ERROR_VALIDATION_FAILED: Final[str] = "Validation failed for {package}"
-
-
-WARNING_INCOMPLETE_METADATA: Final[str] = "Incomplete metadata in {file}"
-WARNING_DEPRECATED_FEATURE: Final[str] = "Deprecated feature detected: {feature}"
 
 # Info Messages
 INFO_PROCESSING_PACKAGE: Final[str] = "Processing package: {package}"

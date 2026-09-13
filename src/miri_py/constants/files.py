@@ -6,12 +6,7 @@ from typing import Final
 # File Extensions
 FILE_EXT_PY: Final[str] = ".py"
 FILE_EXT_JSON: Final[str] = ".json"
-FILE_EXT_YAML: Final[str] = ".yaml"
-FILE_EXT_YML: Final[str] = ".yml"
 FILE_EXT_TOML: Final[str] = ".toml"
-FILE_EXT_MD: Final[str] = ".md"
-FILE_EXT_TXT: Final[str] = ".txt"
-FILE_EXT_RST: Final[str] = ".rst"
 
 # A directory suffix, not a name: `<dist>.egg-info` varies with the
 # distribution, so it is matched rather than compared.
@@ -209,18 +204,9 @@ _NEVER_A_PACKAGE: Final[frozenset[ProjectDirectory]] = frozenset(
     }
 )
 
-# Kept so existing imports keep working. New code uses the enum: these
-# are the spellings that went unused while their literals spread.
-DIR_SRC: Final[str] = ProjectDirectory.SRC
-DIR_TESTS: Final[str] = ProjectDirectory.TESTS
 DIR_DOCS: Final[str] = ProjectDirectory.DOCS
 DIR_EXAMPLES: Final[str] = ProjectDirectory.EXAMPLES
 DIR_TEMPLATES: Final[str] = ProjectDirectory.TEMPLATES
-DIR_BUILD: Final[str] = ProjectDirectory.BUILD
 
 # Standard Files
 FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"
-
-# Path Patterns
-PATTERN_PYTHON_FILES: Final[str] = "**/*.py"
-PATTERN_JSON_FILES: Final[str] = "**/*.json"

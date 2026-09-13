@@ -23,15 +23,11 @@ from .constants.messages import (
     INFO_RUNNING_VALIDATION_LAYER,
 )
 from .constants.validation import (
-    VALIDATION_LAYER_BEST_PRACTICES,
-    VALIDATION_LAYER_EXTERNAL_TOOLS,
-    VALIDATION_LAYER_MIRI,
-    VALIDATION_LAYER_QUALITY,
-    VALIDATION_LAYER_STANDARD,
     PackageType,
     WheelDiscoveryMode,
 )
 from .discovery_policy import ProvidedWheel, WheelDiscoveryPolicy
+from .layers import ValidationLayer
 from .linting import PackageDetection
 from .models.layers import StandardWHLResult
 from .models.report import LinterReport
@@ -151,7 +147,9 @@ class MIRILinter(PackageDetection):
 
         # Layer 1: Enhanced WHL Validation with Discovery
         logger.info(
-            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_STANDARD)
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.STANDARD_WHL.log_name()
+            )
         )
 
         # Either the discovery engine's result or, when the caller
@@ -203,21 +201,29 @@ class MIRILinter(PackageDetection):
 
         # Layer 2: External Tools Validation
         logger.info(
-            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_EXTERNAL_TOOLS)
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.EXTERNAL_TOOLS.log_name()
+            )
         )
         external_tools_result = self.external_tools_validator.validate(
             package_path, package_info
         )
 
         # Layer 3: MIRI Compliance Validation
-        logger.info(INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_MIRI))
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.MIRI_COMPLIANCE.log_name()
+            )
+        )
         miri_compliance_result = self.miri_compliance_validator.validate(
             package_path, package_info
         )
 
         # Layer 4: SDK Quality Assessment
         logger.info(
-            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_QUALITY)
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.QUALITY_ASSESSMENT.log_name()
+            )
         )
         quality_assessment_result = self.quality_assessment_validator.validate(
             package_path, package_info
@@ -225,14 +231,20 @@ class MIRILinter(PackageDetection):
 
         # Layer 5: Best Practices Validation
         logger.info(
-            INFO_RUNNING_VALIDATION_LAYER.format(layer=VALIDATION_LAYER_BEST_PRACTICES)
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.BEST_PRACTICES.log_name()
+            )
         )
         best_practices_result = self.best_practices_validator.validate(
             package_path, package_info
         )
 
         # Layer 6: Changelog & Documentation Validation
-        logger.info("Running changelog and documentation validation")
+        logger.info(
+            INFO_RUNNING_VALIDATION_LAYER.format(
+                layer=ValidationLayer.CHANGELOG.log_name()
+            )
+        )
         changelog_result = self.changelog_validator.validate(package_path, package_info)
 
         # Create comprehensive report
