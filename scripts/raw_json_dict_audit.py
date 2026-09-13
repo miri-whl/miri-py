@@ -21,8 +21,25 @@ import sys
 from dataclasses import dataclass
 
 ROOT = pathlib.Path("src/miri_py")
-# Where the aliases themselves are declared.
-ALIAS_HOME = ROOT / "core" / "json_types.py"
+
+# Where the aliases themselves are declared. `core/json_types.py` is the
+# canonical one and should stay the only one; the probe is here because
+# it physically cannot import it. A probe module runs inside the child
+# process with the *target wheel* first on `sys.path`, so `import
+# miri_py` there resolves against the wheel under analysis -- see
+# `linter/checks/probes/__init__.py`. It therefore declares the alias a
+# second time rather than leaving a bare `dict` in its signatures.
+#
+# Adding to this set is not a way past the guard. Every other file must
+# import an alias, never declare one, because a locally-declared alias
+# spreads a raw mapping to every site that uses the name -- which is
+# exactly what this audit exists to catch.
+ALIAS_HOMES = frozenset(
+    {
+        ROOT / "core" / "json_types.py",
+        ROOT / "linter" / "checks" / "probes" / "discovery_apis.py",
+    }
+)
 RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
 
 
@@ -36,10 +53,10 @@ class Site:
 
 
 def _sites() -> list[Site]:
-    """Every raw mapping annotation outside the alias module."""
+    """Every raw mapping annotation outside the alias modules."""
     found: list[Site] = []
     for path in sorted(ROOT.rglob("*.py")):
-        if path == ALIAS_HOME:
+        if path in ALIAS_HOMES:
             continue
         tree = ast.parse(path.read_text())
         rel = str(path.relative_to(ROOT))

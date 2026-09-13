@@ -142,7 +142,7 @@ def init_command(
             progress.update(task1, description="✅ Directory structure created")
 
             task2 = progress.add_task("Updating pyproject.toml...", total=None)
-            _update_pyproject_toml(project_path, final_package_name, compliance_level)
+            _update_pyproject_toml(project_path, final_package_name)
             progress.update(task2, description="✅ Configuration updated")
 
             task3 = progress.add_task("Creating initial files...", total=None)
@@ -327,75 +327,24 @@ def _without_miri_sections(content: str) -> str:
     return "\n".join(kept)
 
 
-def _update_pyproject_toml(
-    project_path: Path, package_name: str, compliance_level: str
-) -> None:
-    """Update pyproject.toml with MIRI configuration."""
+def _update_pyproject_toml(project_path: Path, package_name: str) -> None:
+    """Write the MIRI configuration into the project's pyproject.toml.
+
+    Both documents live in `miri_py/templates/` rather than in this
+    function: TOML written as a Python string is TOML that nothing parses
+    until a user runs the generated project.
+
+    Args:
+        project_path: The project being initialized.
+        package_name: The package being scaffolded.
+    """
+    templates = ProjectTemplates()
     pyproject_path = project_path / "pyproject.toml"
-
-    miri_config = """
-# MIRI Standard configuration. Conformance is measured by `miri score`,
-# never self-declared, so no compliance field is written here.
-[tool.miri]
-enabled = true
-version = "1.0"
-
-[tool.miri.agent-metadata]
-generate = true
-output-dir = "agent-metadata"
-validate-schemas = true
-include-api-graph = false
-
-[tool.miri.examples]
-directory = "examples"
-auto-generate-index = true
-complexity-levels = ["beginner", "intermediate", "advanced"]
-extract-from-tests = false
-include-use-cases = true
-
-[tool.miri.discovery]
-enable-runtime-apis = true
-include-usage-patterns = true
-include-migration-guides = false
-api-complexity-analysis = true
-
-[tool.miri.validation]
-required-files = ["sdk-manifest.json", "usage-patterns.json"]
-optional-files = ["migration-guide.json", "api-graph.json"]
-strict-validation = false
-"""
-
     if pyproject_path.exists():
         existing = _without_miri_sections(pyproject_path.read_text())
-        content = existing.rstrip() + miri_config
+        content = existing.rstrip() + templates.get_pyproject_miri_section()
     else:
-        # Create minimal pyproject.toml
-        content = f"""[build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "{package_name.replace("_", "-")}"
-version = "0.1.0"
-description = "A MIRI-compliant Python package"
-requires-python = ">=3.8"
-dependencies = []
-
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["{package_name}*"]
-
-[tool.setuptools.package-data]
-{package_name} = [
-    "examples/*.py",
-    "examples/**/*.py",
-    "docs/*.md",
-    "docs/**/*.md",
-    "templates/*.py",
-    "templates/**/*.py"
-]
-{miri_config}"""
-
+        content = templates.get_pyproject_template(package_name)
     pyproject_path.write_text(content)
 
 
@@ -436,12 +385,7 @@ def _create_initial_files(project_path: Path, package_name: str, template: str) 
         api_ref.write_text(templates.get_api_reference_template(package_name))
     troubleshooting = package_dir / ProjectDirectory.DOCS / "troubleshooting.md"
     if not troubleshooting.exists():
-        troubleshooting.write_text(
-            f"# Troubleshooting {package_name}\n\n"
-            "## Common Issues\n\n"
-            "Document known failure modes and their fixes here — agents read\n"
-            "this file to resolve errors without external lookups.\n"
-        )
+        troubleshooting.write_text(templates.get_troubleshooting_template(package_name))
 
     # Create additional files for advanced templates
     if InitTemplate.of(template).scaffolds_extras():

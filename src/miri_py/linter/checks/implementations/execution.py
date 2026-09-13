@@ -18,13 +18,14 @@ from typing import Final
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ..subprocess_runner import extract_wheel, run_untrusted_code
+from ..probes import discovery_apis, runtime_warnings
+from ..subprocess_runner import extract_wheel, run_probe, run_untrusted_code
 from ._shared import _single_violation
 from .deprecation import _wheel_deprecation_markers
 
 # The package-level discovery functions the wheel-extensions spec §6.1
 # requires in the main __init__.py.
-DISCOVERY_FUNCTIONS: Final[tuple] = (
+DISCOVERY_FUNCTIONS: Final[tuple[str, ...]] = (
     "get_examples_dir",
     "get_docs_dir",
     "get_templates_dir",
@@ -115,18 +116,11 @@ def check_examples_runnable(
                 wheel_root,
             )
             if not result.ok:
-                reason = (
-                    "timed out"
-                    if result.timed_out
-                    else (
-                        result.stderr.strip().splitlines()[-1]
-                        if result.stderr.strip()
-                        else f"exit {result.returncode}"
-                    )
-                )
                 violations.append(
                     Violation.for_check(
-                        definition, f"fails to execute: {reason}", location=member
+                        definition,
+                        f"fails to execute: {result.failure_reason}",
+                        location=member,
                     )
                 )
     if violations:
@@ -155,60 +149,14 @@ def check_runtime_warnings(
         len(markers) if definition.severity.population_unit is not None else None
     )
     targets = [marker.qualified_name for marker in markers]
-    payload = f"""
-import importlib
-import json
-import warnings
-
-silent = []
-for qualified in {targets!r}:
-    # Resolve the longest importable module prefix, then walk the remaining
-    # attributes: 'pkg.mod.Class.method' imports 'pkg.mod' and walks
-    # Class.method (rpartition would try to import 'pkg.mod.Class').
-    parts = qualified.split(".")
-    module = None
-    attributes = []
-    for cut in range(len(parts), 0, -1):
-        try:
-            module = importlib.import_module(".".join(parts[:cut]))
-            attributes = parts[cut:]
-            break
-        except Exception:
-            continue
-    if module is None:
-        silent.append([qualified, "unresolvable: no importable module prefix"])
-        continue
-    # Attribute access happens inside the recording context: PEP 702
-    # deprecations on module attributes and properties warn at access time,
-    # not call time.
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        resolution_error = None
-        target = module
-        try:
-            for attribute in attributes:
-                target = getattr(target, attribute)
-        except Exception as exc:
-            resolution_error = f"unresolvable: {{exc}}"
-        if resolution_error is None and callable(target):
-            try:
-                target()
-            except Exception:
-                pass  # the warning fires before the body; call errors are fine
-    if resolution_error is not None:
-        silent.append([qualified, resolution_error])
-    elif not any(issubclass(w.category, DeprecationWarning) for w in caught):
-        silent.append([qualified, "no DeprecationWarning emitted"])
-print(json.dumps(silent))
-"""
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_untrusted_code(payload, wheel_root)
+        result = run_probe(runtime_warnings, wheel_root, [targets])
     if not result.ok:
         return _single_violation(
             definition,
             context,
-            [f"could not probe deprecated interfaces: {result.stderr.strip()[:200]}"],
+            [f"could not probe deprecated interfaces: {result.failure_reason}"],
         )
     silent = json.loads(result.stdout or "[]")
     violations = [
@@ -241,114 +189,16 @@ def check_discovery_apis(
     package = _top_level_package(context)
     if package is None:
         return _single_violation(definition, context, ["no importable package found"])
-    payload = f"""
-import importlib
-import inspect
-import json
-import pathlib
-
-problems = []
-
-
-def _resolve(package, entry_name, entry):
-    module = package
-    file_path = entry.get("file", "")
-    if file_path.endswith(".py"):
-        dotted = file_path[:-3].replace("/", ".")
-        if dotted.endswith(".__init__"):
-            dotted = dotted[: -len(".__init__")]
-        candidate = package.__name__ + ("." + dotted if dotted else "")
-        try:
-            module = importlib.import_module(candidate)
-        except Exception:
-            module = package
-    return getattr(module, entry_name, getattr(package, entry_name, None))
-
-
-def _signature_names(target):
-    try:
-        return set(inspect.signature(target).parameters)
-    except (TypeError, ValueError):
-        return None
-
-
-def _check_parameters(owner_label, declared, target):
-    actual = _signature_names(target)
-    if actual is None:
-        return
-    for parameter in declared or []:
-        declared_name = parameter.get("name")
-        if declared_name and declared_name not in actual and declared_name != "self":
-            problems.append(
-                f"{{owner_label}}: declared parameter "
-                f"{{declared_name!r}} not in actual signature"
-            )
-
-
-try:
-    package = importlib.import_module({package!r})
-except Exception as exc:
-    problems.append(f"package import failed: {{exc}}")
-else:
-    for name in {list(DISCOVERY_FUNCTIONS)!r}:
-        function = getattr(package, name, None)
-        if not callable(function):
-            problems.append(f"{{name}} missing or not callable")
-    if not problems:
-        try:
-            if not isinstance(package.get_agent_metadata(), dict):
-                problems.append("get_agent_metadata() did not return a dict")
-            if not isinstance(package.list_examples(), list):
-                problems.append("list_examples() did not return a list")
-        except Exception as exc:
-            problems.append(f"discovery call failed: {{exc}}")
-
-    # v0.2 manifest↔surface verification: api_index entries must exist.
-    manifest_path = (
-        pathlib.Path(package.__file__).parent / "agent-metadata" / "sdk-manifest.json"
-    )
-    if manifest_path.exists():
-        try:
-            manifest = json.loads(manifest_path.read_text())
-        except ValueError:
-            manifest = None
-            problems.append("sdk-manifest.json unreadable in installed package")
-        for entry_name, entry in ((manifest or {{}}).get("api_index") or {{}}).items():
-            if not isinstance(entry, dict):
-                continue
-            target = _resolve(package, entry_name, entry)
-            if target is None:
-                problems.append(
-                    f"api_index entry {{entry_name!r}} does not resolve "
-                    "against the installed package"
-                )
-                continue
-            if entry.get("type") == "function":
-                _check_parameters(entry_name, entry.get("parameters"), target)
-            elif entry.get("type") == "class":
-                for method_name, method in (entry.get("methods") or {{}}).items():
-                    method_target = getattr(target, method_name, None)
-                    if method_target is None:
-                        problems.append(
-                            f"api_index {{entry_name}}.{{method_name}} not "
-                            "present on the installed class"
-                        )
-                        continue
-                    _check_parameters(
-                        f"{{entry_name}}.{{method_name}}",
-                        (method or {{}}).get("parameters"),
-                        method_target,
-                    )
-print(json.dumps(problems))
-"""
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
-        result = run_untrusted_code(payload, wheel_root)
+        result = run_probe(
+            discovery_apis, wheel_root, [package, list(DISCOVERY_FUNCTIONS)]
+        )
     if not result.ok:
         return _single_violation(
             definition,
             context,
-            [f"discovery probe failed: {result.stderr.strip()[:200]}"],
+            [f"discovery probe failed: {result.failure_reason}"],
         )
     problems = json.loads(result.stdout or "[]")
     if problems:
@@ -386,14 +236,9 @@ def check_graceful_degradation(
                 path.unlink(missing_ok=True)
         result = run_untrusted_code(f"import {package}", wheel_root)
     if not result.ok:
-        detail = (
-            result.stderr.strip().splitlines()[-1]
-            if result.stderr.strip()
-            else "import failed"
-        )
         return _single_violation(
             definition,
             context,
-            [f"import fails with Miri metadata stripped: {detail}"],
+            [f"import fails with Miri metadata stripped: {result.failure_reason}"],
         )
     return CheckOutcome.passed(definition)

@@ -48,6 +48,13 @@ class ArtifactTemplate(StrEnum):
     PACKAGE_INIT = "package_init.py.tmpl"
     AUTHENTICATION = "authentication.py.tmpl"
     API_REFERENCE = "api_reference.md.tmpl"
+    TROUBLESHOOTING = "troubleshooting.md.tmpl"
+
+    # The two documents `miri init` writes into pyproject.toml. Same
+    # reason as the scaffold above: TOML written as a Python string is
+    # TOML nothing parses until a user runs the generated project.
+    PYPROJECT_MIRI = "pyproject_miri.toml.tmpl"
+    PYPROJECT_MINIMAL = "pyproject_minimal.toml.tmpl"
 
     def read(self) -> str:
         """This template's raw text.
