@@ -42,6 +42,7 @@ from miri_py.constants.metadata import (
     COMPLEXITY_MODERATE,
     COMPLEXITY_SIMPLE,
     COMPLEXITY_UNKNOWN,
+    CodeComplexityLevel,
 )
 
 # Re-exported, not moved out of reach. These live in
@@ -319,11 +320,12 @@ class SourceComplexityCounts(BaseModel):
 class CodeComplexity(BaseModel):
     """Code complexity analysis result."""
 
-    level: str = Field(
-        ...,
-        description="Complexity level",
-        pattern="^(simple|moderate|complex|beginner|intermediate|advanced|unknown)$",
-    )
+    # This was a `str` whose pattern admitted all seven `COMPLEXITY_*`
+    # values, which is how a field about the *code* came to accept
+    # `beginner` — a statement about the reader. The two scales were one
+    # flat run of constants, so one regex covered both. The producers
+    # (`parsers/analysis/complexity.py`) only ever emit these four.
+    level: CodeComplexityLevel = Field(..., description="Complexity level")
     score: float | None = Field(
         None, ge=0.0, le=100.0, description="Complexity score (0-100)"
     )
@@ -331,24 +333,6 @@ class CodeComplexity(BaseModel):
         default_factory=SourceComplexityCounts,
         description="Detailed complexity metrics",
     )
-
-    # @validator("level")
-    def validate_complexity_level(cls, v: str) -> str:
-        """Validate complexity level."""
-        valid_levels = {
-            COMPLEXITY_SIMPLE,
-            COMPLEXITY_MODERATE,
-            COMPLEXITY_COMPLEX,
-            COMPLEXITY_BEGINNER,
-            COMPLEXITY_INTERMEDIATE,
-            COMPLEXITY_ADVANCED,
-            COMPLEXITY_UNKNOWN,
-        }
-        if v not in valid_levels:
-            raise ValueError(
-                f"Invalid complexity level: {v}. Must be one of: {valid_levels}"
-            )
-        return v
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")
 

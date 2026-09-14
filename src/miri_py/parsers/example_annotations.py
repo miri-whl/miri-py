@@ -26,9 +26,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..constants.metadata import (
-    COMPLEXITY_ADVANCED,
-    COMPLEXITY_BEGINNER,
-    COMPLEXITY_INTERMEDIATE,
+    LearnerLevel,
 )
 from ..core.json_types import JsonObject
 
@@ -225,29 +223,29 @@ def label_for(line: str) -> DocstringLabel | None:
     return None
 
 
-def assess_complexity(code: str) -> str:
-    """How involved a code example is.
+def assess_complexity(code: str) -> LearnerLevel:
+    """How involved a code example is, measured from its source.
 
     Args:
         code: The example's source.
 
     Returns:
-        A level from the usage-patterns-v1 schema enum. Source that does
-        not parse is reported as the simplest level.
+        The level the code measures at. Source that does not parse is
+        reported as the simplest level.
     """
     try:
         tree = ast.parse(code)
     except SyntaxError:
-        return COMPLEXITY_BEGINNER
+        return LearnerLevel.BEGINNER
 
     score = sum(complexity_weight(node) for node in ast.walk(tree))
     lines = len(code.split("\n"))
 
     if score == 0 and lines <= BEGINNER_MAX_LINES:
-        return COMPLEXITY_BEGINNER
+        return LearnerLevel.BEGINNER
     if score <= INTERMEDIATE_MAX_SCORE and lines <= INTERMEDIATE_MAX_LINES:
-        return COMPLEXITY_INTERMEDIATE
-    return COMPLEXITY_ADVANCED
+        return LearnerLevel.INTERMEDIATE
+    return LearnerLevel.ADVANCED
 
 
 def steps_in(content: str, docstring: str | None) -> list[str]:
@@ -273,7 +271,13 @@ def steps_in(content: str, docstring: str | None) -> list[str]:
 # not. These defaults were written at the read site instead — five
 # `.get(key, default)` calls in `example_patterns`, one per field, with
 # the key spelled again each time. A default belongs to the field.
-DEFAULT_COMPLEXITY: Final[str] = "beginner"
+DEFAULT_COMPLEXITY: Final[LearnerLevel] = LearnerLevel.BEGINNER
+
+# `metadata_in` builds a mapping keyed by the model's own field names,
+# so these two are read in index position and are named rather than
+# written out. `DOCSTRING_LABELS` already binds the first to its label.
+FIELD_COMPLEXITY: Final[str] = "complexity"
+FIELD_UNRECOGNISED_COMPLEXITY: Final[str] = "unrecognised_complexity"
 DEFAULT_CATEGORY: Final[str] = "general"
 DEFAULT_ESTIMATED_TIME: Final[str] = "unknown"
 
@@ -291,7 +295,14 @@ class ExampleAnnotations(BaseModel):
         name: The docstring's first line. Empty when there is no
             docstring, and the caller supplies a name from the filename.
         description: The prose before the first label.
-        complexity: How involved the example is.
+        complexity: How involved the example is. A level, because the
+            three schemas that publish one constrain it to exactly
+            these three values.
+        unrecognised_complexity: What the docstring declared when that
+            was not a level, so the caller can measure the code instead
+            of publishing a default invented from a typo. None when the
+            label was absent or valid — those are different, and only
+            the invalid case changes what is published.
         category: What kind of example it is.
         tags: Free-form labels.
         estimated_time: How long it takes to work through.
@@ -303,12 +314,33 @@ class ExampleAnnotations(BaseModel):
 
     name: str = ""
     description: str = ""
-    complexity: str = DEFAULT_COMPLEXITY
+    complexity: LearnerLevel = DEFAULT_COMPLEXITY
+    unrecognised_complexity: str | None = None
     category: str = DEFAULT_CATEGORY
     tags: list[str] = Field(default_factory=list)
     estimated_time: str = DEFAULT_ESTIMATED_TIME
     prerequisites: list[str] = Field(default_factory=list)
     related_patterns: list[str] = Field(default_factory=list)
+
+    def complexity_for(self, code: str) -> LearnerLevel:
+        """The level to publish for this example.
+
+        A declared level is used as declared. A declaration that is not
+        a level is replaced by what the code measures — measurement
+        rather than a value invented from a typo — and an absent label
+        keeps the default, because "misspelled" and "not stated" are
+        different things to have said.
+
+        Args:
+            code: The example's source, measured only when the
+                declaration was unusable.
+
+        Returns:
+            A level the publishing schemas accept.
+        """
+        if self.unrecognised_complexity is None:
+            return self.complexity
+        return assess_complexity(code)
 
     def named(self, name: str) -> ExampleAnnotations:
         """A copy carrying the name the docstring's first line gives.
@@ -379,6 +411,22 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
         if value is None:
             continue
         labelled[label.field] = value
+
+    # A docstring is a foreign document, so a declared level is checked
+    # rather than passed along. `Complexity: banana` used to validate
+    # into a plain `str` field and reach `usage-patterns.json`, where
+    # the schema enum rejects it — a document this package generates and
+    # then fails itself on MIRI-PY-008.
+    declared = labelled.pop(FIELD_COMPLEXITY, None)
+    unrecognised: str | None = None
+    if isinstance(declared, str):
+        level = LearnerLevel.parse(declared)
+        if level is None:
+            unrecognised = declared
+        else:
+            labelled[FIELD_COMPLEXITY] = level
+    if unrecognised is not None:
+        labelled[FIELD_UNRECOGNISED_COMPLEXITY] = unrecognised
 
     # The labels are the model's own field names, so the parsed mapping
     # validates directly; a label whose value did not parse is absent

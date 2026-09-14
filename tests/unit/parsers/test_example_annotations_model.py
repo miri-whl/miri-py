@@ -29,11 +29,21 @@ class TestVocabularyIsClosed:
         for label in DOCSTRING_LABELS:
             assert label.field in modelled, label.field
 
-    def test_the_model_adds_only_name_and_description(self):
-        """Those two come from the first line and the leading prose."""
+    def test_the_model_adds_only_what_is_not_a_label(self):
+        """`name` and `description` come from the docstring's shape.
+
+        `unrecognised_complexity` is the third: it carries what a
+        `Complexity:` label declared when that was not a level, so the
+        caller can measure the code instead of publishing a default
+        invented from a typo. No label produces it.
+        """
         modelled = set(ExampleAnnotations.model_fields)
         from_labels = {label.field for label in DOCSTRING_LABELS}
-        assert modelled - from_labels == {"name", "description"}
+        assert modelled - from_labels == {
+            "name",
+            "description",
+            "unrecognised_complexity",
+        }
 
 
 @pytest.mark.unit

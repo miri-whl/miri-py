@@ -24,7 +24,7 @@ from ..api_index import (
     ApiIndexEntry,
     ApiMethodEntry,
     ApiParameter,
-    ComplexityLevel,
+    LearnerLevel,
 )
 
 # Complexity heuristic thresholds (methods for classes, params for
@@ -108,7 +108,7 @@ class AnalyzedDefinition(BaseModel):
         return cls.model_validate(analysis)
 
 
-def _by_thresholds(count: int, *, advanced: int, intermediate: int) -> ComplexityLevel:
+def _by_thresholds(count: int, *, advanced: int, intermediate: int) -> LearnerLevel:
     """A complexity label for a count, against two floors.
 
     The same three-step ladder was written twice, once per measure.
@@ -122,10 +122,10 @@ def _by_thresholds(count: int, *, advanced: int, intermediate: int) -> Complexit
         The label.
     """
     if count > advanced:
-        return ComplexityLevel.ADVANCED
+        return LearnerLevel.ADVANCED
     if count > intermediate:
-        return ComplexityLevel.INTERMEDIATE
-    return ComplexityLevel.BEGINNER
+        return LearnerLevel.INTERMEDIATE
+    return LearnerLevel.BEGINNER
 
 
 # What the builders read, whichever model carries it. `AnalyzedDefinition`
@@ -218,7 +218,7 @@ class ApiEntryBuilder(BaseModel):
 
     def complexity_of(
         self, item_info: DefinitionLike, component_type: ApiComponentType
-    ) -> ComplexityLevel:
+    ) -> LearnerLevel:
         """Classify a code item's complexity from its analyzed surface.
 
         The component type is passed explicitly: raw AST analyses carry no

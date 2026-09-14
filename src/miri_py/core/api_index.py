@@ -13,6 +13,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from ..constants.metadata import LearnerLevel as LearnerLevel
 from ..parsers.analysis.nodes import AnalyzedParameter
 
 
@@ -23,14 +24,6 @@ class ApiComponentType(StrEnum):
     FUNCTION = "function"
     MODULE = "module"
     CONSTANT = "constant"
-
-
-class ComplexityLevel(StrEnum):
-    """The closed set of complexity labels used across metadata documents."""
-
-    BEGINNER = "beginner"
-    INTERMEDIATE = "intermediate"
-    ADVANCED = "advanced"
 
 
 # `ApiParameter` and the parser's `AnalyzedParameter` declared the same
@@ -65,7 +58,7 @@ class ApiIndexEntry(BaseModel):
     methods: dict[str, ApiMethodEntry] = Field(default_factory=dict)
     parameters: list[ApiParameter] = Field(default_factory=list)
     returns: str | None = Field(default=None)
-    complexity: ComplexityLevel | None = Field(default=None)
+    complexity: LearnerLevel | None = Field(default=None)
 
     @property
     def is_class(self) -> bool:

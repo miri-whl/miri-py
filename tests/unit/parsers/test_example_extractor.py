@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from miri_py.constants.metadata import LearnerLevel
 from miri_py.core.types import CodeSection, ExampleMetadata
 from miri_py.parsers.example_annotations import ExampleAnnotations
 from miri_py.parsers.example_extractor import ExampleExtractor
@@ -719,7 +720,7 @@ result = mymodule.func()
                 code_sections=[
                     CodeSection(code="x = 1", language="python", title="Simple")
                 ],
-                complexity="simple",
+                complexity=LearnerLevel.BEGINNER,
                 tags=["basic"],
                 use_case="documentation",
                 source_file="test.py",
@@ -732,7 +733,7 @@ result = mymodule.func()
                         code="class X: pass", language="python", title="Complex"
                     )
                 ],
-                complexity="complex",
+                complexity=LearnerLevel.ADVANCED,
                 tags=["advanced"],
                 use_case="documentation",
                 source_file="test.py",

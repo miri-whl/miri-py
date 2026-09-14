@@ -128,6 +128,29 @@ class LearnerLevel(StrEnum):
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
 
+    @classmethod
+    def parse(cls, text: str) -> "LearnerLevel | None":
+        """The level this text names, or None when it names none.
+
+        The three schemas that publish a `complexity` —
+        `usage-patterns-v1` and both `api_component` and `method_info`
+        in `sdk-manifest-v1` — constrain it to exactly these members. A
+        docstring is a foreign document, so what it declares has to be
+        checked rather than passed along: `Complexity: banana` used to
+        reach `usage-patterns.json` unexamined and make the document
+        schema-invalid, which MIRI-PY-008 then failed.
+
+        Args:
+            text: A declared level, in any casing.
+
+        Returns:
+            The member, or None when the text is not one of them.
+        """
+        try:
+            return cls(text.strip().lower())
+        except ValueError:
+            return None
+
 
 # The seven were one flat run of `COMPLEXITY_*` constants, which is how
 # two different scales came to share a regex: `CodeComplexity.level`
