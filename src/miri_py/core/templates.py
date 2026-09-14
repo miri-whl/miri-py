@@ -124,3 +124,42 @@ class ProjectTemplates:
             The rendered template.
         """
         return ArtifactTemplate.API_REFERENCE.render(**_name_forms(package_name))
+
+    def get_troubleshooting_template(self, package_name: str) -> str:
+        """The docs/troubleshooting.md this package scaffolds.
+
+        MIRI-PY-037 requires it alongside the API reference.
+
+        Args:
+            package_name: Name of the package being scaffolded.
+
+        Returns:
+            The rendered template.
+        """
+        return ArtifactTemplate.TROUBLESHOOTING.render(**_name_forms(package_name))
+
+    def get_pyproject_miri_section(self) -> str:
+        """The `[tool.miri]` block `miri init` appends to pyproject.toml.
+
+        Takes no name forms: the block is the same for every project.
+
+        Returns:
+            The block, leading blank line included so it appends cleanly.
+        """
+        return ArtifactTemplate.PYPROJECT_MIRI.read()
+
+    def get_pyproject_template(self, package_name: str) -> str:
+        """A whole minimal pyproject.toml, MIRI section included.
+
+        Args:
+            package_name: Name of the package being scaffolded.
+
+        Returns:
+            The rendered template. No trailing newline: the MIRI block it
+            ends with has none either, so appending to an existing file
+            and writing a fresh one produce the same last line.
+        """
+        return ArtifactTemplate.PYPROJECT_MINIMAL.render(
+            **_name_forms(package_name),
+            miri_config=self.get_pyproject_miri_section(),
+        )

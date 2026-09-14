@@ -12,7 +12,6 @@ from typing import Final
 
 from .protocol import (
     REASON_NOT_INSTALLED,
-    REASON_TIMED_OUT,
     ExternalToolResult,
 )
 
@@ -87,6 +86,26 @@ def _is_issue(line: str) -> bool:
     """
     lowered = line.lower()
     return any(marker in lowered for marker in ISSUE_MARKERS)
+
+
+# pyroma's own published key. `ExternalToolResult` allows extras by
+# design — its docstring names "pyroma's score" as one — so the field
+# is attached rather than declared on the shared model, and the name is
+# written once here rather than at each of the four sites that set it.
+_FIELD_SCORE: Final[str] = "score"
+
+
+def _scored(result: ExternalToolResult, score: int = NO_SCORE) -> ExternalToolResult:
+    """One shared-factory result, carrying pyroma's score.
+
+    Args:
+        result: The result a shared factory built.
+        score: pyroma's score, defaulting to none.
+
+    Returns:
+        The same result with `score` attached.
+    """
+    return result.model_copy(update={_FIELD_SCORE: score})
 
 
 def _parse_output(stdout: str) -> tuple[int, list[str]]:
@@ -233,22 +252,10 @@ class PyromaIntegration:
             )
         except subprocess.TimeoutExpired:
             logger.warning("pyroma timed out")
-            return ExternalToolResult(
-                passed=False,
-                reason=REASON_TIMED_OUT,
-                error=REASON_TIMED_OUT,
-                issues=[f"Validation timed out after {TOOL_TIMEOUT_SECONDS} seconds"],
-                score=NO_SCORE,
-            )
+            return _scored(ExternalToolResult.timed_out(TOOL_TIMEOUT_SECONDS))
         except (OSError, subprocess.SubprocessError) as error:
             logger.warning(f"pyroma failed: {error}")
-            return ExternalToolResult(
-                passed=False,
-                reason=str(error),
-                error=str(error),
-                issues=[f"Tool execution failed: {error}"],
-                score=NO_SCORE,
-            )
+            return _scored(ExternalToolResult.execution_failed(error))
 
         score, issues = _parse_output(result.stdout)
         issues.extend(_stderr_issues(result.stderr))

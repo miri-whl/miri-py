@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from pydantic import JsonValue
+
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ..wheel_path import is_readable_wheel
 from .base import (
@@ -24,7 +26,7 @@ from .findings import (
 from .findings.documents import StyleDocument
 
 
-def _issue_filename(issue: object) -> str:
+def _issue_filename(issue: JsonValue) -> str:
     """The file one flake8 record names.
 
     Args:
@@ -38,7 +40,7 @@ def _issue_filename(issue: object) -> str:
     return ""
 
 
-def _flake8_issues(stdout: str) -> list[object]:
+def _flake8_issues(stdout: str) -> list[JsonValue]:
     """Every finding in flake8's output.
 
     flake8 is asked for JSON; when it answers with plain text the lines
@@ -61,7 +63,7 @@ def _flake8_issues(stdout: str) -> list[object]:
     return list(parsed)
 
 
-def _flake8_text_issues(stdout: str) -> list[object]:
+def _flake8_text_issues(stdout: str) -> list[JsonValue]:
     """Findings parsed from flake8's plain-text output.
 
     Args:
@@ -70,7 +72,7 @@ def _flake8_text_issues(stdout: str) -> list[object]:
     Returns:
         One record per `file:line:col: message` line.
     """
-    issues: list[object] = []
+    issues: list[JsonValue] = []
 
     for line in stdout.split("\n"):
         if not line.strip():

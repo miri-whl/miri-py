@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import Final, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
+from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
+
+from ...core.json_types import JsonObject
 
 # How often a violation recurs, which weights its risk. Declared
 # here rather than in `settings` because both the published
@@ -65,7 +67,7 @@ class ScoringMethodInfo(BaseModel):
     sensitivity_factor: float | None = None
     configuration: SerializeAsAny[MethodSettings] | None = None
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This method's information as the report publishes it.
 
         Returns:

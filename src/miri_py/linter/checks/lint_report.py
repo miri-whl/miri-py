@@ -21,10 +21,16 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializeAsAny,
+)
 
+from ...core.json_types import JsonObject
 from .findings import OutcomeStatus, SkipReason
-from .scoring import Verdict
+from .scoring import AnnexParameters, Verdict
 
 # A section that has no points available is drawn full rather than
 # empty: nothing was asked of it, so nothing is missing.
@@ -73,7 +79,7 @@ class ReportModel(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This part as the report publishes it.
 
         Returns:
@@ -229,13 +235,23 @@ class HealthDetail(ReportModel):
         profile: Which profile it ran under.
         violation_count: How many violations it weighed.
         parameters: The method's settings, omitted when it declares none.
+            The same `SerializeAsAny[AnnexParameters]` the source
+            carries, for the same reason: pydantic serialises by the
+            declared type, so plain `AnnexParameters` would drop every
+            subclass field and publish an empty object.
     """
 
     score: float = 0.0
     method: str = ""
     profile: str = ""
     violation_count: int = 0
-    parameters: dict[str, JsonValue] | None = None
+    # Declared `JsonObject | None` here while `HealthScore`
+    # carries the model, and `build_report` passes that model straight
+    # across — so any method that declares parameters raised a
+    # ValidationError while building the report. Three of the four
+    # `--method` values `miri score --help` advertises did exactly
+    # that: only `weighted_linear` worked, because it declares none.
+    parameters: SerializeAsAny[AnnexParameters] | None = None
 
 
 class ReportScores(ReportModel):

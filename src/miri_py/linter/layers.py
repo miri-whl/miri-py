@@ -87,6 +87,24 @@ class ValidationLayer(Enum):
         self.heading = heading
         self.attribute = attribute
 
+    def log_name(self) -> str:
+        """What the run log calls this layer.
+
+        Five `VALIDATION_LAYER_*` constants carried this — a fifth name
+        per layer beside the key, the two display names and the
+        attribute — and every one of them was exactly the attribute
+        without its `_result` suffix, so it was derivable and declared.
+
+        There were five for six layers. The changelog layer logged a
+        hand-written sentence instead, which is what a vocabulary
+        spelled at call sites does when a member is added: the new one
+        does not get the treatment, and nothing says so.
+
+        Returns:
+            The layer's log name, e.g. `standard_whl`.
+        """
+        return self.attribute.removesuffix("_result")
+
     @classmethod
     def for_key(cls, key: str) -> ValidationLayer | None:
         """The layer a grouping token names.

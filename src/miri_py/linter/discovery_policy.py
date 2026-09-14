@@ -101,7 +101,12 @@ class WheelDiscoveryPolicy(BaseModel):
         """
         if not self.mode.requires_wheel:
             return False
-        return result is None or not getattr(result, "wheel_path", None)
+        # Direct access, not `getattr(..., None)`. Both members of
+        # `DiscoveredWheel` declare `wheel_path`, so the default could
+        # never fire — and a default on a typed object hides exactly
+        # the mistake it looks like it is guarding against: a renamed
+        # field reads as a missing one and answers None.
+        return result is None or not result.wheel_path
 
     @staticmethod
     def failure_reason(result: DiscoveredWheel | None) -> str:
@@ -116,7 +121,8 @@ class WheelDiscoveryPolicy(BaseModel):
         """
         if result is None:
             return "Wheel discovery failed"
-        return str(getattr(result, "error", None) or "Wheel discovery failed")
+        # Both members declare `error`; see `is_unsatisfied_by`.
+        return str(result.error or "Wheel discovery failed")
 
 
 class WheelDiscoverySummary(BaseModel):

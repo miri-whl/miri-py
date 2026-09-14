@@ -19,7 +19,9 @@ import re
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..core.json_types import JsonObject
 
 DECORATOR_NAME: Final[str] = "deprecated"
 DECORATOR_MODULES: Final[frozenset[str]] = frozenset({"warnings", "typing_extensions"})
@@ -96,14 +98,14 @@ class MigrationDeprecation(BaseModel):
             removal_version=marker.removal_version,
         )
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This entry as the migration guide carries it.
 
         Returns:
             The entry, omitting `removal_version` when the message
             named none.
         """
-        document: dict[str, JsonValue] = self.model_dump(exclude_unset=True)
+        document: JsonObject = self.model_dump(exclude_unset=True)
         return document
 
 

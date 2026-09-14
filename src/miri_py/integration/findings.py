@@ -21,9 +21,10 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..consume.vocabulary import TaskId
+from ..core.json_types import JsonObject
 from .events import AgentEvent
 
 # The envelope wire version, shared with every other surface response.
@@ -65,7 +66,7 @@ class Finding(BaseModel):
     source: str | None = Field(default=None)
     quote: str | None = Field(default=None)
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize, omitting what this finding does not carry.
 
         Returns:
@@ -134,7 +135,7 @@ class TriggerResponse(BaseModel):
         """
         return not self.present
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize to the §4 envelope.
 
         Returns:

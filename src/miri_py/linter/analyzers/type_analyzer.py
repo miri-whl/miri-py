@@ -11,6 +11,7 @@ from typing import Final
 from pydantic import JsonValue
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ...core.json_types import JsonObject
 from ..wheel_path import is_readable_wheel
 from .base import (
     MAX_REPORTED_ISSUES,
@@ -162,7 +163,7 @@ def _text_severity(line: str) -> MypySeverity | None:
     return None
 
 
-def _json_severity(record: dict[str, JsonValue]) -> MypySeverity:
+def _json_severity(record: JsonObject) -> MypySeverity:
     """The severity a mypy JSON record declares.
 
     Args:

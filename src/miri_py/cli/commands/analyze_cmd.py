@@ -2,14 +2,15 @@
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from ...core.json_types import JsonObject
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 from .analysis_report import AnalysisReport
@@ -40,10 +41,20 @@ STATUS_DISPLAYS: Final[dict[str, str]] = {
 class AnalyzePayload(BaseModel):
     """Machine payload for `miri analyze-code`.
 
-    The tool results arrive as nested dicts from a dozen external
-    programs with no shared shape, so `results` is a genuine boundary
-    value and stays typed as such rather than being forced into a model
-    that would misrepresent what those tools return.
+    `results` was `dict[str, Any]`, justified as a genuine boundary
+    because "the tool results arrive as nested dicts from a dozen
+    external programs with no shared shape". They do not arrive that
+    way: `analyze_package` returns an `AnalysisReport`, whose
+    `tool_results` is `SerializeAsAny[ToolReport]` precisely so each
+    program's own subclass keeps its fields. The model existed and the
+    handoff flattened it with `to_wire()` one line before the payload
+    was built.
+
+    Attributes:
+        command: The command this payload answers for.
+        package: The artifact analysed.
+        tools_requested: Which tools the caller asked for.
+        results: The analysis report.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -51,7 +62,24 @@ class AnalyzePayload(BaseModel):
     command: str = Field(default="analyze-code")
     package: str = Field(default="")
     tools_requested: list[str] = Field(default_factory=list)
-    results: dict[str, Any] = Field(default_factory=dict)
+    results: AnalysisReport = Field(default_factory=AnalysisReport)
+
+    @field_serializer("results")
+    def _publish_results(self, report: AnalysisReport) -> JsonObject:
+        """Publish the report the way the command always has.
+
+        The envelope dumps this payload without `exclude_none`, and
+        `to_wire()` omits nulls — so the report must publish itself
+        rather than being recursed into, or every unset tool field
+        appears as a null it never used to.
+
+        Args:
+            report: The analysis report.
+
+        Returns:
+            The JSON-ready document, nulls omitted.
+        """
+        return report.to_wire()
 
 
 @click.command("analyze-code")
@@ -109,7 +137,7 @@ def analyze_code(
     include_miri: bool,
     parallel: bool,
     timeout: int,
-) -> dict[str, Any]:
+) -> JsonObject:
     """📊 Analyze code quality using multiple tools.
 
     Runs comprehensive code analysis including static analysis, type checking,
@@ -221,7 +249,7 @@ def _present(
             AnalyzePayload(
                 package=str(package_path),
                 tools_requested=sorted(tools) if tools else [],
-                results=report.to_wire(),
+                results=report,
             )
         )
         return

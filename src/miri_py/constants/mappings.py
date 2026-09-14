@@ -21,15 +21,6 @@ from typing import TypeAlias
 # "warning", …). Absent severities are omitted rather than zero-filled.
 SeverityTally: TypeAlias = dict[str, int]
 
-# A count keyed by PEP reference, e.g. "PEP 427". The key set is open:
-# it is whatever the loaded rules cite.
-PepTally: TypeAlias = dict[str, int]
-
-# A count keyed by violation category name.
-CategoryTally: TypeAlias = dict[str, int]
-
-# A count keyed by file extension, e.g. ".json".
-ExtensionTally: TypeAlias = dict[str, int]
 
 # A short human-readable description keyed by the thing it describes —
 # a scoring method name, a preset name.

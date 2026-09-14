@@ -30,6 +30,7 @@ from ..constants.metadata import (
     COMPLEXITY_BEGINNER,
     COMPLEXITY_INTERMEDIATE,
 )
+from ..core.json_types import JsonObject
 
 
 class ValueShape(StrEnum):
@@ -282,7 +283,7 @@ class ExampleAnnotations(BaseModel):
 
     The label vocabulary is closed — `DOCSTRING_LABELS` names six, and
     the first line and leading prose supply two more — so the shape was
-    known and was carried as `dict[str, JsonValue]` anyway. The reader
+    known and was carried as `JsonObject` anyway. The reader
     then pulled each field back out by string key with its own default,
     which is the same eight names written twice.
 
@@ -350,7 +351,7 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
         `description` from the prose before the first label. A file with
         no docstring declares nothing, so every field takes its default.
     """
-    labelled: dict[str, JsonValue] = {}
+    labelled: JsonObject = {}
 
     if not docstring:
         return ExampleAnnotations()

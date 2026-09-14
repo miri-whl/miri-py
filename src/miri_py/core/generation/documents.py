@@ -27,6 +27,7 @@ from ...constants.files import ProjectDirectory
 from ...constants.metadata import MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
+from ..json_types import JsonObject
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .lifecycle import SupportBlock
@@ -56,10 +57,10 @@ class ManifestSummary(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     version: str = Field(default=VERSION_UNKNOWN, alias="sdk_version")
-    api_index: dict[str, JsonValue] = Field(default_factory=dict)
+    api_index: JsonObject = Field(default_factory=dict)
 
     @classmethod
-    def of(cls, document: dict[str, JsonValue] | None) -> ManifestSummary:
+    def of(cls, document: JsonObject | None) -> ManifestSummary:
         """The summary of one manifest document, or an empty one.
 
         Args:
@@ -115,7 +116,7 @@ class PatternsSummary(BaseModel):
     patterns: list[JsonValue] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, document: dict[str, JsonValue] | None) -> PatternsSummary:
+    def of(cls, document: JsonObject | None) -> PatternsSummary:
         """The summary of one patterns document, or an empty one.
 
         Args:
@@ -485,7 +486,7 @@ class DocumentGeneration:
 
         print(f"✓ Agent README generated: {readme_path}", file=sys.stderr)
 
-    def _load_metadata_json(self, basename: str) -> dict[str, JsonValue] | None:
+    def _load_metadata_json(self, basename: str) -> JsonObject | None:
         """Load one generated metadata document from the output directory.
 
         Args:

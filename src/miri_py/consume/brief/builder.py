@@ -20,8 +20,8 @@ called afterwards.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
+from ...core.json_types import JsonObject
 from ...mcp.envelope import (
     AbsentEnvelope,
     ApiIndexEnvelope,
@@ -245,7 +245,7 @@ class BriefBuilder:
         return envelope
 
     @staticmethod
-    def _payload(envelope: DocumentEnvelope) -> dict[str, Any]:
+    def _payload(envelope: DocumentEnvelope) -> JsonObject:
         """The publisher's JSON body, at the one place it stays a dict.
 
         Args:

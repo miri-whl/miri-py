@@ -14,17 +14,28 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Final, TypeAlias
+from typing import Final, TypeAlias
 
 from ..constants.metadata import (
     COMPLEXITY_ADVANCED,
     COMPLEXITY_BEGINNER,
     COMPLEXITY_INTERMEDIATE,
 )
-from ..core.types import ExampleMetadata, ExamplePattern
+from ..core.json_types import JsonObject
+from ..core.types import (
+    ExampleMetadata,
+    ExamplePattern,
+    UsagePatternRecord,
+)
 from .example_annotations import ExampleAnnotations
 
-PatternRecord: TypeAlias = dict[str, Any]
+# What the extractor hands on: `UsagePatternRecord` flattened, plus
+# the `complexity_analysis` the schema permits without naming.
+PatternRecord: TypeAlias = JsonObject
+
+# The one key added after the model, because the model does not declare
+# it — named here so the addition and any later read agree.
+_FIELD_COMPLEXITY_ANALYSIS: Final[str] = "complexity_analysis"
 
 # How long one example of each complexity takes to read.
 MINUTES_PER_EXAMPLE: dict[str, int] = {
@@ -151,28 +162,31 @@ class PatternExtraction(ABC):
             # no docstring label produces it, so that read returned its
             # default every time and the published `key_points` has
             # always been empty.
-            pattern: PatternRecord = {
-                "id": pattern_id,
-                "name": metadata.name or file_path.stem.replace("_", " ").title(),
-                "description": metadata.description,
-                "complexity": metadata.complexity,
-                "category": metadata.category,
-                "tags": metadata.tags,
-                "code": content,
-                "explanation": {
+            record = UsagePatternRecord(
+                id=pattern_id,
+                name=metadata.name or file_path.stem.replace("_", " ").title(),
+                description=metadata.description,
+                complexity=metadata.complexity,
+                category=metadata.category,
+                tags=metadata.tags,
+                code=content,
+                explanation={
                     "steps": self._extract_steps(content, docstring),
                     "key_points": [],
                 },
-                "variations": [],
-                "related_patterns": metadata.related_patterns,
-                "prerequisites": metadata.prerequisites,
-                "estimated_time": metadata.estimated_time,
-            }
+                variations=[],
+                related_patterns=metadata.related_patterns,
+                prerequisites=metadata.prerequisites,
+                estimated_time=metadata.estimated_time,
+            )
 
+            # `complexity_analysis` is not one of the schema's named
+            # fields — it is permitted rather than declared — so it
+            # rides in the model's extras, which is what a dict
+            # subscript used to express.
+            pattern = record.model_dump(exclude_none=True)
             if include_complexity:
-                # Serialised here: `pattern` is published as a
-                # document, so the model stays internal.
-                pattern["complexity_analysis"] = asdict(
+                pattern[_FIELD_COMPLEXITY_ANALYSIS] = asdict(
                     self._analyze_code_complexity(tree)
                 )
 

@@ -13,12 +13,12 @@ from pathlib import Path
 # has, while annotating the other; it worked because the caller passes
 # the right one, and the annotation simply said otherwise.
 from ...core.models import AppConfig
-from ..constants.validation import VALIDATION_LAYER_EXTERNAL_TOOLS
 from ..integrations import ExternalTool, ExternalToolResult
 from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
 from ..integrations.pydistcheck import PyDistCheckIntegration
 from ..integrations.pyroma import PyromaIntegration
 from ..integrations.twine_check import TwineCheckIntegration
+from ..layers import ValidationLayer
 from ..models.layers import ExternalToolsResult
 from ..models.results import PackageInfo
 from .base import BaseValidator
@@ -77,7 +77,7 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
             package_name=package_info.name,
             package_version=package_info.version,
             package_type=package_info.package_type,
-            validation_layer=VALIDATION_LAYER_EXTERNAL_TOOLS,
+            validation_layer=ValidationLayer.EXTERNAL_TOOLS.log_name(),
         )
 
         # Determine if we can run tools (only on wheel files)

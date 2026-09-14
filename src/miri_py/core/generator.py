@@ -10,9 +10,10 @@ Generates agent-friendly metadata from source code including:
 
 import json
 import sys
+from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -294,7 +295,13 @@ class MetadataGenerator(DocumentGeneration):
         # Ensure output directory exists
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        executors: dict[str, Any] = {
+        # Every value here is a zero-argument writer. `dict[str, Any]`
+        # meant the type checker could not say so, and the lookup below
+        # is `executors[entry.name]()` — an entry the plan names with no
+        # writer raises KeyError inside the `except Exception` and is
+        # reported as "Failed to generate", which reads like the writer
+        # ran and failed rather than like it does not exist.
+        executors: dict[str, Callable[[], None]] = {
             "sdk-manifest.json": lambda: self.generate_sdk_manifest(
                 include_complexity=include_complexity
             ),
@@ -312,8 +319,20 @@ class MetadataGenerator(DocumentGeneration):
 
         results: dict[str, bool] = {}
         for entry in plan:
+            writer = executors.get(entry.name)
+            if writer is None:
+                # The plan named a document with no writer. That is a
+                # bug here, not a failure of the document, and saying
+                # so is the difference between "this run went wrong"
+                # and "this build is broken".
+                print(
+                    f"No writer for planned document {entry.name}",
+                    file=sys.stderr,
+                )
+                results[entry.name] = False
+                continue
             try:
-                executors[entry.name]()
+                writer()
                 results[entry.name] = True
             except Exception as e:
                 print(f"Failed to generate {entry.name}: {e}", file=sys.stderr)

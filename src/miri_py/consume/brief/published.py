@@ -24,7 +24,7 @@ nothing — not that the consumer should fail.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
@@ -40,7 +40,7 @@ class PublishedModel(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _null_is_absent(cls, data: Any) -> Any:
+    def _null_is_absent(cls, data: JsonValue) -> JsonValue:
         """Drop explicit nulls so each field's default applies.
 
         Args:
@@ -55,8 +55,14 @@ class PublishedModel(BaseModel):
         return {key: value for key, value in data.items() if value is not None}
 
     @classmethod
-    def of(cls, value: Any) -> Any:
+    def of(cls, value: JsonValue) -> Self:
         """Read one value that should be an object of this shape.
+
+        Takes `JsonValue` and returns `Self`: this is the parse point,
+        so the input is whatever a document held and the output is the
+        model. It was `Any -> Any`, which said neither — and let a
+        caller reach `.support` on the return without the type checker
+        having any opinion about whether it existed.
 
         Args:
             value: Whatever the publisher put there.

@@ -14,7 +14,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    JsonValue,
 )
 
 from ..constants.validation import PackageType
@@ -211,9 +210,6 @@ class ValidationResult(BaseModel):
     warnings: list[str] = Field(default_factory=list, description="Validation warnings")
     suggestions: list[str] = Field(
         default_factory=list, description="Improvement suggestions"
-    )
-    metadata: dict[str, JsonValue] = Field(
-        default_factory=dict, description="Additional metadata"
     )
 
     @property

@@ -17,10 +17,10 @@ positionally against the raw list.
 from __future__ import annotations
 
 import unicodedata
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
+from ...core.json_types import JsonObject
 from ..envelope import MAX_GRAPH_NODES
 
 
@@ -57,9 +57,38 @@ class _RawIndexEntry(BaseModel):
 
 
 class _ManifestSlice(BaseModel):
-    """The slice of sdk-manifest.json the api-index operation reads."""
+    """The slice of sdk-manifest.json the api-index operation reads.
 
-    api_index: dict[str, JsonValue] | None = Field(default=None)
+    `api_index` stays a raw map deliberately. Declaring it
+    `dict[str, _RawIndexEntry]` would validate the whole index at once,
+    and one malformed entry would then fail the parse — after which the
+    `except ValidationError` fallback yields an empty slice and the
+    caller is told the manifest "declares no api_index". A single junk
+    entry would hide every good one beside it. This project has made
+    that exact mistake before, on the templates index.
+
+    So the tolerance is per entry, and it lives here rather than as a
+    try/except at the call site: the slice owns the map, so it owns
+    what a broken row in it means.
+    """
+
+    api_index: JsonObject | None = Field(default=None)
+
+    def entries(self) -> dict[str, _RawIndexEntry]:
+        """Every entry that parses, keyed by symbol, in sorted order.
+
+        Returns:
+            The readable entries. An entry that will not parse is
+            skipped, not coerced: a half-read entry would describe a
+            symbol wrongly, which is worse than omitting it.
+        """
+        readable: dict[str, _RawIndexEntry] = {}
+        for symbol, raw in sorted((self.api_index or {}).items()):
+            try:
+                readable[symbol] = _RawIndexEntry.model_validate(raw)
+            except ValidationError:
+                continue
+        return readable
 
 
 class _PatternFields(BaseModel):
@@ -158,7 +187,7 @@ class _GraphEdge(BaseModel):
         """
         return bool(self.source) and self.source in reached and self.target in reached
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """This edge as the caller receives it.
 
         `extra="allow"` keeps whatever else the publisher declared on the
@@ -176,16 +205,19 @@ class _GraphNode(BaseModel):
 
     Attributes:
         name: The qualified name, which is ours — it keys the graph.
-        payload: What the publisher declared about it. Untyped on
-            purpose: node contents are the publisher's schema, we route
-            them rather than read them, and modelling them here would
-            silently drop fields a future api-graph version adds.
+        payload: What the publisher declared about it. Not modelled on
+            purpose — node contents are the publisher's schema, we route
+            them rather than read them, and declaring fields here would
+            drop any a future api-graph version adds. `JsonValue` rather
+            than `Any` because it came out of a JSON document and goes
+            back into one: it carries the same pass-through and rejects
+            what could never have been in either.
     """
 
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(default="")
-    payload: Any = Field(default=None)
+    payload: JsonValue = Field(default=None)
 
 
 class _Neighbourhood(BaseModel):
@@ -200,14 +232,19 @@ class _Neighbourhood(BaseModel):
     Attributes:
         nodes: In breadth-first order. §3.8's answer is ordered, which is
             why this is a sequence and not the membership set.
-        edges: The edges internal to those nodes, publisher fields intact.
+        edges: The edges internal to those nodes, typed. They were
+            flattened to dicts here — `typed_edges()` parsed each one
+            and `to_wire()` immediately undid that — so the walk that
+            decided which edges to keep held the only typed view and
+            threw it away before returning. Publisher fields stay
+            intact: `_GraphEdge` allows extras.
         truncated: Whether the node cap cut the answer short.
     """
 
     model_config = ConfigDict(frozen=True)
 
     nodes: tuple[_GraphNode, ...] = Field(default=())
-    edges: tuple[dict[str, JsonValue], ...] = Field(default=())
+    edges: tuple[_GraphEdge, ...] = Field(default=())
     truncated: bool = Field(default=False)
 
     def names(self) -> frozenset[str]:
@@ -219,7 +256,7 @@ class _Neighbourhood(BaseModel):
         """
         return frozenset(node.name for node in self.nodes)
 
-    def node_map(self) -> dict[str, JsonValue]:
+    def node_map(self) -> JsonObject:
         """The nodes as the envelope carries them.
 
         Returns:
@@ -228,19 +265,22 @@ class _Neighbourhood(BaseModel):
         """
         return {node.name: node.payload for node in self.nodes}
 
-    def edge_list(self) -> list[dict[str, JsonValue]]:
+    def edge_list(self) -> list[JsonObject]:
         """The edges as the envelope carries them.
+
+        The flattening happens here, at the one place that publishes,
+        rather than on the way in.
 
         Returns:
             The internal edges, in declared order.
         """
-        return list(self.edges)
+        return [edge.to_wire() for edge in self.edges]
 
 
 class _ApiGraphSlice(BaseModel):
     """The slice of api-graph.json the graph operation reads."""
 
-    nodes: dict[str, JsonValue] = Field(default_factory=dict)
+    nodes: JsonObject = Field(default_factory=dict)
     edges: list[JsonValue] = Field(default_factory=list)
 
     def neighbourhood(self, start: str, depth: int) -> _Neighbourhood:
@@ -270,7 +310,7 @@ class _ApiGraphSlice(BaseModel):
             return _Neighbourhood()
 
         adjacency = self.adjacency()
-        reached: dict[str, JsonValue] = {}
+        reached: JsonObject = {}
         frontier = [start]
         truncated = False
         for _ in range(max(depth, 0) + 1):
@@ -293,9 +333,7 @@ class _ApiGraphSlice(BaseModel):
                 _GraphNode(name=name, payload=payload)
                 for name, payload in reached.items()
             ),
-            edges=tuple(
-                edge.to_wire() for edge in self.typed_edges() if edge.connects(kept)
-            ),
+            edges=tuple(edge for edge in self.typed_edges() if edge.connects(kept)),
             truncated=truncated,
         )
 

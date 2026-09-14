@@ -165,7 +165,7 @@ jobs:
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 29
+        run: poetry run python scripts/untyped_audit.py --ceiling 9
 
       # A string literal in index position fails silently: the key is
       # absent, the comparison is false, the membership test never
@@ -175,7 +175,38 @@ jobs:
       # standard_whl was unreachable and its 241-line validator never
       # ran. Pinned so the count can only fall.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 52
+        run: poetry run python scripts/index_literal_audit.py --ceiling 36
+
+      # A `dict[str, JsonValue]` written out at a call site says only
+      # "some mapping". `JsonObject` / `JsonDocument` say which of the
+      # three boundaries it is — serialised output, a foreign document,
+      # a protocol payload — and `core/json_types.py` states them. This
+      # does not forbid mappings; it makes choosing one show up in the
+      # diff, because the alias has to be imported. Pinned at zero.
+      #
+      # Two files may declare an alias rather than import one:
+      # `core/json_types.py`, and the probe that cannot import it
+      # because it runs with the analysed wheel on `sys.path`.
+      - name: Raw str-keyed mappings — none outside the alias modules
+        run: poetry run python scripts/raw_json_dict_audit.py --ceiling 0
+
+      # CLAUDE.md states the ~700-line cap and says to split by
+      # responsibility before crossing it. Nothing enforced it, so two
+      # files drifted past — 722 and 713 — and the rule was fiction
+      # until something measured it. The number is not sacred; the
+      # split is. A file over it has stopped having one responsibility.
+      - name: File size — every source file under the ~700-line cap
+        run: poetry run python scripts/file_size_audit.py --cap 700
+
+      # Constants nobody imports, found by RESOLVING imports rather than
+      # matching names. Both constants packages declare `DIR_DOCS`,
+      # `FILE_EXT_JSON` and a dozen more, so a name-based sweep reports
+      # a dead constant as live because a different one shares its name.
+      # That false negative hid 40 of the 344 removed here. Pinned at
+      # zero: a constant with no importer is either a rename that lost
+      # its call site or a feature that left one behind.
+      - name: Constants — none without an importer
+        run: poetry run python scripts/dead_constant_audit.py --ceiling
 
       - name: Conformance map — every family at its pinned coverage
         run: |

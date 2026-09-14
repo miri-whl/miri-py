@@ -17,10 +17,9 @@ something that will follow it is the same exposure as following it
 
 from __future__ import annotations
 
-from typing import Any
-
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from ...core.json_types import JsonObject
 from ...mcp.envelope import DocumentEnvelope
 from ..directives import DirectiveScan, DirectiveScanner
 from ..models import (
@@ -38,7 +37,7 @@ from .published import (
 )
 
 
-def _text(value: Any) -> str:
+def _text(value: JsonValue) -> str:
     """Coerce a publisher-supplied value to a string, treating null as absent.
 
     JSON distinguishes an absent key from an explicit ``null``; a reader
@@ -154,7 +153,7 @@ class PatternsDocument(BaseModel):
         return value if isinstance(value, list) else []
 
 
-def _payload(envelope: DocumentEnvelope) -> dict[str, Any]:
+def _payload(envelope: DocumentEnvelope) -> JsonObject:
     """The publisher's JSON body, at the one place it stays a dict.
 
     Args:
@@ -220,7 +219,7 @@ def _namespace_differs(purl: str, replacement: str) -> bool:
     return _coordinates(purl) != _coordinates(replacement)
 
 
-def _read_antipatterns(patterns: list[Any]) -> list[Antipattern]:
+def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:
     """The author's declared misuse warnings.
 
     Takes the patterns array rather than the envelope: the array now
@@ -249,7 +248,7 @@ def _read_antipatterns(patterns: list[Any]) -> list[Antipattern]:
     return sorted(found, key=lambda entry: not entry.is_blocking())
 
 
-def _scan_directives(patterns: list[Any]) -> DirectiveScan:
+def _scan_directives(patterns: list[JsonValue]) -> DirectiveScan:
     """Flag package text that addresses the reading agent.
 
     Args:

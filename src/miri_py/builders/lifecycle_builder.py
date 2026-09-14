@@ -35,6 +35,7 @@ from ..core.generation.lifecycle import (
     UpdateCheckBlock,
     UpdateCheckType,
 )
+from ..core.json_types import JsonObject
 from ..core.naming import normalize_name
 from ..core.timestamps import utc_stamp
 
@@ -130,7 +131,7 @@ class IdentityBlock(BaseModel):
 class LifecycleDraft(BaseModel):
     """The lifecycle document as this builder assembles it.
 
-    Built as a `dict[str, JsonValue]` literal with two conditional keys
+    Built as a `JsonObject` literal with two conditional keys
     assigned afterwards. The schema sets `additionalProperties: false`
     at every level, so which keys appear is the contract — `vex` and
     `source_repository` appear only when there is something to say, and
@@ -165,7 +166,7 @@ class LifecycleDraft(BaseModel):
     support: SupportBlock = Field(default_factory=SupportBlock)
     vex: str | None = Field(default=None)
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This draft as the document that gets validated and written.
 
         Returns:
@@ -173,7 +174,7 @@ class LifecycleDraft(BaseModel):
             read at serialisation rather than declared as a field so
             that two drafts built from the same inputs stay comparable.
         """
-        document: dict[str, JsonValue] = self.model_dump(
+        document: JsonObject = self.model_dump(
             by_alias=True, exclude_none=True, exclude={FIELD_IDENTITY}
         )
         document[FIELD_IDENTITY] = self.identity.model_dump(exclude_unset=True)
@@ -190,9 +191,9 @@ class LifecycleBuilder:
 
     def __init__(self) -> None:
         """Create the builder; the schema is loaded lazily on first build."""
-        self._schema: dict[str, JsonValue] | None = None
+        self._schema: JsonObject | None = None
 
-    def _load_schema(self) -> dict[str, JsonValue]:
+    def _load_schema(self) -> JsonObject:
         """Load the vendored lifecycle schema once per builder.
 
         Returns:
@@ -217,7 +218,7 @@ class LifecycleBuilder:
         update_check: UpdateCheckBlock | Mapping[str, JsonValue] | None = None,
         support: SupportBlock | Mapping[str, JsonValue] | None = None,
         vex: str | None = None,
-    ) -> dict[str, JsonValue]:
+    ) -> JsonObject:
         """Build a lifecycle.json document with open-source defaults.
 
         Args:

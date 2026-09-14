@@ -1,6 +1,6 @@
 """MIRI metadata field names and structures."""
 
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Final
 
 from .files import EGG_INFO_SUFFIX
@@ -32,7 +32,6 @@ MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
-MIRI_PROMPT_TEMPLATES_FILE: Final[str] = "prompt-templates.md"
 
 
 class MetadataDocument(Enum):
@@ -86,72 +85,64 @@ class MetadataDocument(Enum):
 
 # Common Field Names
 FIELD_NAME: Final[str] = "name"
-FIELD_VERSION: Final[str] = "version"
 FIELD_DESCRIPTION: Final[str] = "description"
-FIELD_AUTHOR: Final[str] = "author"
-FIELD_AUTHORS: Final[str] = "authors"
-FIELD_LICENSE: Final[str] = "license"
-FIELD_HOMEPAGE: Final[str] = "homepage"
-FIELD_REPOSITORY: Final[str] = "repository"
-FIELD_KEYWORDS: Final[str] = "keywords"
-FIELD_CLASSIFIERS: Final[str] = "classifiers"
-FIELD_DEPENDENCIES: Final[str] = "dependencies"
-FIELD_CREATED_AT: Final[str] = "created_at"
-FIELD_UPDATED_AT: Final[str] = "updated_at"
 FIELD_GENERATED_AT: Final[str] = "generated_at"
 FIELD_MIRI_VERSION: Final[str] = "miri_version"
 
-# Manifest Fields
-FIELD_CAPABILITIES: Final[str] = "capabilities"
 FIELD_API_SURFACE: Final[str] = "api_surface"
-FIELD_API_INDEX: Final[str] = "api_index"
-FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
-FIELD_ERROR_HANDLING: Final[str] = "error_handling"
-FIELD_COMPATIBILITY: Final[str] = "compatibility"
-FIELD_PACKAGE_INFO: Final[str] = "package_info"
 
 # Pattern Fields
 FIELD_PATTERNS: Final[str] = "patterns"
-FIELD_CATEGORIES: Final[str] = "categories"
 FIELD_EXAMPLES: Final[str] = "examples"
-FIELD_USE_CASES: Final[str] = "use_cases"
-FIELD_INTEGRATION: Final[str] = "integration"
-FIELD_COMPLEXITY: Final[str] = "complexity"
-FIELD_TAGS: Final[str] = "tags"
-FIELD_ESTIMATED_TIME: Final[str] = "estimated_time"
 
-# Migration Fields
-FIELD_FROM_VERSION: Final[str] = "from_version"
-FIELD_TO_VERSION: Final[str] = "to_version"
-FIELD_BREAKING_CHANGES: Final[str] = "breaking_changes"
-FIELD_MIGRATION_STEPS: Final[str] = "migration_steps"
-FIELD_CHANGES: Final[str] = "changes"
 
-# Schema Fields
-FIELD_SCHEMA: Final[str] = "$schema"
-FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
-
-# API Graph Fields
-FIELD_NODES: Final[str] = "nodes"
-FIELD_EDGES: Final[str] = "edges"
-FIELD_MODULES: Final[str] = "modules"
 FIELD_CLASSES: Final[str] = "classes"
 FIELD_FUNCTIONS: Final[str] = "functions"
-FIELD_METHODS: Final[str] = "methods"
-FIELD_IMPORTS: Final[str] = "imports"
 
 # Example Fields
 FIELD_CODE: Final[str] = "code"
-FIELD_TITLE: Final[str] = "title"
-FIELD_CATEGORY: Final[str] = "category"
-FIELD_DIFFICULTY: Final[str] = "difficulty"
-FIELD_PREREQUISITES: Final[str] = "prerequisites"
 
-# Complexity Levels
-COMPLEXITY_SIMPLE: Final[str] = "simple"
-COMPLEXITY_MODERATE: Final[str] = "moderate"
-COMPLEXITY_COMPLEX: Final[str] = "complex"
-COMPLEXITY_BEGINNER: Final[str] = "beginner"
-COMPLEXITY_INTERMEDIATE: Final[str] = "intermediate"
-COMPLEXITY_ADVANCED: Final[str] = "advanced"
-COMPLEXITY_UNKNOWN: Final[str] = "unknown"
+
+class CodeComplexityLevel(StrEnum):
+    """How much a piece of code costs a reader to follow.
+
+    A property of the code. `parsers/analysis/complexity.py` and
+    `docstring_parser.py` produce these from an AST walk.
+    """
+
+    SIMPLE = "simple"
+    MODERATE = "moderate"
+    COMPLEX = "complex"
+    UNKNOWN = "unknown"
+
+
+class LearnerLevel(StrEnum):
+    """How much a reader needs to know before an example helps.
+
+    A property of the audience, not of the code.
+    `parsers/example_annotations.py` produces these, and
+    `usage-patterns.json` publishes them on each pattern.
+    """
+
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+# The seven were one flat run of `COMPLEXITY_*` constants, which is how
+# two different scales came to share a regex: `CodeComplexity.level`
+# admits `^(simple|moderate|complex|beginner|intermediate|advanced|
+# unknown)$`, so a code-complexity field accepts `beginner` — a reader
+# level — and a pattern's audience level accepts `complex`.
+#
+# Splitting them here names the two scales without changing what any
+# field accepts. Narrowing the models to one scale each is a separate,
+# behaviour-affecting decision; see `test_complexity_vocabulary.py`,
+# which records the overlap rather than asserting it is fine.
+COMPLEXITY_SIMPLE: Final[str] = CodeComplexityLevel.SIMPLE.value
+COMPLEXITY_MODERATE: Final[str] = CodeComplexityLevel.MODERATE.value
+COMPLEXITY_COMPLEX: Final[str] = CodeComplexityLevel.COMPLEX.value
+COMPLEXITY_UNKNOWN: Final[str] = CodeComplexityLevel.UNKNOWN.value
+COMPLEXITY_BEGINNER: Final[str] = LearnerLevel.BEGINNER.value
+COMPLEXITY_INTERMEDIATE: Final[str] = LearnerLevel.INTERMEDIATE.value
+COMPLEXITY_ADVANCED: Final[str] = LearnerLevel.ADVANCED.value

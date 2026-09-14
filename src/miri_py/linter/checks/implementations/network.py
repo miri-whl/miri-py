@@ -19,6 +19,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from enum import StrEnum
 from http import HTTPStatus
 from http.client import HTTPMessage
 from typing import IO, Final
@@ -32,6 +33,7 @@ from ..models import CheckDefinition
 from ._shared import (
     DISTRIBUTION_PRIVATE,
     SimpleIndexResponse,
+    UrlScheme,
     VexDocument,
     _declared_identity,
     _declared_registry_base,
@@ -128,6 +130,24 @@ def _resolve_addresses(host: str) -> list[str]:
     return [str(entry[4][0]) for entry in socket.getaddrinfo(host, None)]
 
 
+# The one media type this linter sends.
+CONTENT_TYPE_JSON: Final[str] = "application/json"
+
+
+class HttpHeader(StrEnum):
+    """The request headers this linter sets.
+
+    HTTP's vocabulary, not ours, and the exact spelling is the
+    contract — `Content-Type` is not `content-type` to a server that
+    matches case, and a typo here is a header silently not sent rather
+    than an error. Three literals at one call site, named once.
+    """
+
+    USER_AGENT = "User-Agent"
+    ACCEPT = "Accept"
+    CONTENT_TYPE = "Content-Type"
+
+
 def _unsafe_url_reason(url: str) -> str | None:
     """Why a URL must not be fetched, or None when it is safe.
 
@@ -146,7 +166,10 @@ def _unsafe_url_reason(url: str) -> str | None:
         A human-readable refusal reason, or None when the URL is fetchable.
     """
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https":
+    # A security policy URL must be https specifically — this is the
+    # transport question, not the reachability one `UrlScheme.is_reachable`
+    # answers, and the two used to be three separate string literals.
+    if parsed.scheme != UrlScheme.HTTPS:
         return f"scheme {parsed.scheme!r} refused (security URLs must be https)"
     if not parsed.hostname:
         return "URL has no host"
@@ -239,13 +262,13 @@ def http_fetch(
     """
     if _unsafe_url_reason(url) is not None:
         return FetchResult(status=REQUEST_FAILED, body="")
-    headers = {"User-Agent": USER_AGENT}
+    headers = {HttpHeader.USER_AGENT.value: USER_AGENT}
     if accept:
-        headers["Accept"] = accept
+        headers[HttpHeader.ACCEPT] = accept
     payload: bytes | None = None
     if json_body is not None:
         payload = json.dumps(json_body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
+        headers[HttpHeader.CONTENT_TYPE] = CONTENT_TYPE_JSON
     request = urllib.request.Request(url, data=payload, headers=headers)  # noqa: S310
     try:
         with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:

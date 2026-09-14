@@ -19,10 +19,9 @@ import json
 from importlib import metadata as importlib_metadata
 from importlib import resources
 from pathlib import Path
-from typing import Any
 
 import jsonschema
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from ...constants.files import ProjectDirectory
 from ...core.generation.lifecycle import DocumentIdentity
@@ -65,7 +64,6 @@ from .documents import (
     _ApiGraphSlice,
     _ManifestSlice,
     _PatternFields,
-    _RawIndexEntry,
     _UsagePatternsSlice,
 )
 from .envelopes import _as_envelope, raise_stateless_cursor
@@ -255,7 +253,7 @@ class MetadataProvider:
 
         if name.endswith(JSON_SUFFIX):
             try:
-                payload: Any = json.loads(text)
+                payload: JsonValue = json.loads(text)
             except ValueError:
                 # Never repair, re-serialize, partially serve, or report
                 # a malformed document as absent (§4.3).
@@ -277,7 +275,7 @@ class MetadataProvider:
         )
 
     @staticmethod
-    def _claimed_purl(payload: Any, derived: str) -> str | None:
+    def _claimed_purl(payload: JsonValue, derived: str) -> str | None:
         """The purl a served document claims for itself, when it disagrees.
 
         §4.1.1: the envelope's purl is derived from the installed
@@ -342,7 +340,7 @@ class MetadataProvider:
         except OSError:
             return None
 
-    def _schema_violations(self, name: str, payload: Any) -> bool:
+    def _schema_violations(self, name: str, payload: JsonValue) -> bool:
         """Whether a served document violates the schema the standard publishes.
 
         UNUSED at the serving path, and deliberately so. MIRI-SURFACE-012's
@@ -528,7 +526,7 @@ class MetadataProvider:
         # typed. Each entry is paired with the slice that decided it, so
         # the payload stays the publisher's bytes and the reasoning does
         # not read raw keys.
-        selected: list[tuple[str, Any]] = []
+        selected: list[tuple[str, JsonValue]] = []
         for raw in slice_.patterns:
             try:
                 fields = _PatternFields.model_validate(raw)
@@ -660,11 +658,7 @@ class MetadataProvider:
 
         needle = (query or "").lower()
         entries: dict[str, ApiIndexEntry] = {}
-        for symbol, raw in sorted(manifest.api_index.items()):
-            try:
-                candidate = _RawIndexEntry.model_validate(raw)
-            except ValidationError:
-                continue
+        for symbol, candidate in manifest.entries().items():
             if not candidate.matches(needle, symbol):
                 continue
             entries[symbol] = ApiIndexEntry(

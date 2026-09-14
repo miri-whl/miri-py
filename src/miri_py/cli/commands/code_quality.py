@@ -13,10 +13,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final, TypeAlias
 
-from pydantic import JsonValue, ValidationError
+from pydantic import ValidationError
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
+from ...core.json_types import JsonObject
 from ...core.timestamps import utc_stamp
 from ...linter.analyzers.findings import BanditOutput
 from ...linter.integrations import (
@@ -519,7 +520,7 @@ def _bandit_output(stdout: str) -> BanditOutput:
         return BanditOutput()
 
 
-def _parse_json_object(text: str) -> dict[str, JsonValue]:
+def _parse_json_object(text: str) -> JsonObject:
     """A tool's JSON output, when it produced a JSON object.
 
     Args:

@@ -15,9 +15,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Final, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.api_index import ApiIndexEntry, parse_api_index
+from ..core.json_types import JsonObject
 from ..core.models import PackageInfo
 from ..core.timestamps import utc_stamp
 
@@ -290,11 +291,11 @@ class ManifestBuilder:
 
     def build_manifest(
         self,
-        package_info: PackageInfo | dict[str, JsonValue],
-        api_index: dict[str, ApiIndexEntry] | dict[str, JsonValue],
+        package_info: PackageInfo | JsonObject,
+        api_index: dict[str, ApiIndexEntry] | JsonObject,
         include_complexity: bool = True,
         evidence: SourceEvidence | None = None,
-    ) -> dict[str, JsonValue]:
+    ) -> JsonObject:
         """Build the complete SDK manifest document.
 
         Args:

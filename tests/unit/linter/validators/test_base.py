@@ -22,7 +22,6 @@ class ConcreteValidator(BaseValidator):
             errors=[],
             warnings=[],
             suggestions=[],
-            metadata={},
         )
 
 
@@ -228,7 +227,6 @@ class TestBaseValidator:
         assert result.errors == []
         assert result.warnings == []
         assert result.suggestions == []
-        assert result.metadata == {}
 
     def test_logger_configuration(self, validator: ConcreteValidator) -> None:
         """Test logger is properly configured."""

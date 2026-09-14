@@ -13,9 +13,10 @@ from collections.abc import Sequence
 from enum import Enum, StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...constants.mappings import SeverityTally
+from ...core.json_types import JsonObject
 from .models import CheckDefinition, Severity
 
 # How a skipped check reads in a report.
@@ -154,7 +155,7 @@ class Violation(BaseModel):
     message: str
     location: str | None = None
 
-    def detail(self) -> dict[str, JsonValue]:
+    def detail(self) -> JsonObject:
         """This violation as one entry in a report's violation list.
 
         The report was assembling it: a dict literal naming `severity`,
@@ -360,7 +361,7 @@ class CheckOutcome(BaseModel):
             return not self.skip_reason.forfeits_weight
         return False
 
-    def violation_details(self) -> list[dict[str, JsonValue]]:
+    def violation_details(self) -> list[JsonObject]:
         """This outcome's violations, as a report's detail list.
 
         Returns:

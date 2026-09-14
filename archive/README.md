@@ -89,3 +89,13 @@ them aliased a builtin to a synonym — `FilePath = Path`, three separate
 names for `list[str]` — which is how a reader loses track of which one a
 function returns. See
 [dead-type-aliases/README.md](dead-type-aliases/README.md).
+
+## dead-rule-constants/
+
+90 constants left behind when `legacy-rule-engine/` was archived: all 54
+in `linter/constants/rules.py`, which was imported only by its own
+package `__init__` and whose names nothing imported from there either,
+plus 36 of 45 in `linter/constants/validation.py`. Rule prefixes,
+categories, severities, validator class names and directory paths — the
+vocabulary of an engine that is gone. See
+[dead-rule-constants/README.md](dead-rule-constants/README.md).

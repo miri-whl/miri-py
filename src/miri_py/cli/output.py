@@ -15,6 +15,8 @@ from typing import Final, NoReturn
 import click
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from ..core.json_types import JsonObject
+
 # Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
 # Versioned independently of the release: bump only on breaking payload
 # changes, never in lockstep with the package version.
@@ -179,7 +181,7 @@ class MachineError(BaseModel):
     # absent from the envelope unless an error actually carries detail,
     # and `exclude_none` is what expresses that. An empty dict here
     # would publish `"details": {}`, which says something different.
-    details: dict[str, JsonValue] | None = Field(default=None)
+    details: JsonObject | None = Field(default=None)
 
     @field_validator("details", mode="before")
     @classmethod
@@ -199,7 +201,7 @@ class MachineError(BaseModel):
         """
         return None if value == {} else value
 
-    def to_wire(self) -> dict[str, JsonValue]:
+    def to_wire(self) -> JsonObject:
         """Serialize for the wire, omitting empty details.
 
         Restated all four required keys as strings after the model had
@@ -212,7 +214,7 @@ class MachineError(BaseModel):
             suggestions (MIRI-CLI-013/014), plus details when the error
             carries any.
         """
-        wire: dict[str, JsonValue] = self.model_dump(mode="json", exclude_none=True)
+        wire: JsonObject = self.model_dump(mode="json", exclude_none=True)
         return wire
 
 
@@ -344,7 +346,7 @@ def guard_expected_version(
     )
 
 
-def build_success_envelope(payload: BaseModel) -> dict[str, JsonValue]:
+def build_success_envelope(payload: BaseModel) -> JsonObject:
     """Wrap a command payload in the stamped success envelope.
 
     Args:
@@ -353,7 +355,7 @@ def build_success_envelope(payload: BaseModel) -> dict[str, JsonValue]:
     Returns:
         The JSON-ready document: schema_version + ok + payload fields.
     """
-    document: dict[str, JsonValue] = {
+    document: JsonObject = {
         ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         ENVELOPE_FIELD_OK: True,
     }
@@ -375,7 +377,7 @@ def emit_error(
     code: ErrorCode,
     message: str,
     exit_code: int = 1,
-    details: dict[str, JsonValue] | None = None,
+    details: JsonObject | None = None,
     suggestions: list[str] | None = None,
     command: str = "",
 ) -> NoReturn:

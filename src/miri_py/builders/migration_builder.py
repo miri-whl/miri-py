@@ -19,6 +19,7 @@ from pydantic import (
     field_serializer,
 )
 
+from ..core.json_types import JsonObject
 from ..core.timestamps import utc_stamp
 
 MIGRATION_GUIDE_SCHEMA_URL: Final[str] = (
@@ -54,7 +55,7 @@ class ChangeSeverity(StrEnum):
     """How hard a breaking change is to absorb.
 
     `migration-guide-v1.json` fixes this enum, and the field was carried
-    as a free string inside a `dict[str, JsonValue]` — so `"HIGH"`
+    as a free string inside a `JsonObject` — so `"HIGH"`
     produced a schema-invalid document that nothing rejected until a
     linter read it back, if one ever did.
     """
@@ -68,7 +69,7 @@ class ChangeSeverity(StrEnum):
 class ChangeItem(BaseModel):
     """One entry in a migration guide's change lists.
 
-    These lists were `list[dict[str, JsonValue]]`, described as boundary
+    These lists were `list[JsonObject]`, described as boundary
     data the caller supplies and we pass through. The shape is not the
     caller's, though: `migration-guide-v1.json` defines it, we vendor
     that schema, and `MIRI-PY-009` validates against it. It was known on
@@ -85,7 +86,7 @@ class ChangeItem(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="allow")
 
-    def as_item(self) -> dict[str, JsonValue]:
+    def as_item(self) -> JsonObject:
         """This entry as the guide publishes it.
 
         Returns:
@@ -118,7 +119,7 @@ class BreakingChange(ChangeItem):
     old_code: str = Field(default="")
     new_code: str = Field(default="")
     migration_steps: list[JsonValue] = Field(default_factory=list)
-    automated_fix: dict[str, JsonValue] = Field(default_factory=dict)
+    automated_fix: JsonObject = Field(default_factory=dict)
     affected_patterns: list[JsonValue] = Field(default_factory=list)
 
 
@@ -193,7 +194,7 @@ class CompatibilityInfo(ChangeItem):
     dependencies: DependencyChanges = Field(default_factory=DependencyChanges)
 
     @field_serializer("dependencies")
-    def _publish_dependencies(self, changes: DependencyChanges) -> dict[str, JsonValue]:
+    def _publish_dependencies(self, changes: DependencyChanges) -> JsonObject:
         """Publish only the dependency lists the caller set.
 
         Args:
@@ -227,7 +228,7 @@ class MigrationGuide(BaseModel):
     compatibility: CompatibilityInfo = Field(default_factory=CompatibilityInfo)
 
     @field_serializer("breaking_changes", "new_features", "deprecations")
-    def _publish_items(self, items: list[ChangeItem]) -> list[dict[str, JsonValue]]:
+    def _publish_items(self, items: list[ChangeItem]) -> list[JsonObject]:
         """Publish each entry with only the fields its caller set.
 
         The document's own top-level fields are all supplied by the
@@ -245,7 +246,7 @@ class MigrationGuide(BaseModel):
         return [item.as_item() for item in items]
 
     @field_serializer("compatibility")
-    def _publish_compatibility(self, info: CompatibilityInfo) -> dict[str, JsonValue]:
+    def _publish_compatibility(self, info: CompatibilityInfo) -> JsonObject:
         """Publish compatibility with only the fields the caller set.
 
         Args:
@@ -290,7 +291,7 @@ class MigrationBuilder:
 
     def build_migration_guide(
         self, from_version: str, to_version: str, changes: ChangeSets
-    ) -> dict[str, JsonValue]:
+    ) -> JsonObject:
         """Build the complete migration guide document.
 
         Args:

@@ -15,7 +15,7 @@ import ast
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final, TypeAlias
+from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict
 
@@ -25,6 +25,7 @@ from ..constants.metadata import (
     COMPLEXITY_INTERMEDIATE,
 )
 from ..constants.validation import README_EXTENSIONS
+from ..core.json_types import JsonObject
 from ..core.types import CodeSection, ExampleMetadata
 from .docstring_models import DEFAULT_CODE_LANGUAGE
 from .docstring_parser import DocstringParser
@@ -49,7 +50,11 @@ from .example_scanning import (
 # it — these records carry `code`, `explanation`, `variations` and
 # `related_patterns`, which that TypedDict has no room for — and the
 # annotations here disagreed about which of the two it was.
-PatternRecord: TypeAlias = dict[str, Any]
+# The extractor's output: a `UsagePatternRecord` flattened, plus the
+# `complexity_analysis` the schema permits without naming. Spelled as
+# the alias so the mapping is a declared boundary rather than an
+# inline one — see `core/json_types.py`.
+PatternRecord: TypeAlias = JsonObject
 
 
 class MarkdownContext(BaseModel):

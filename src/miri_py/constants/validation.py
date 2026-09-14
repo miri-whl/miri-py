@@ -33,32 +33,8 @@ class ComplianceLevel(StrEnum):
     ENHANCED = "enhanced"
 
 
-# Error Categories
-ERROR_CATEGORY_SCHEMA: Final[str] = "schema"
-ERROR_CATEGORY_STRUCTURE: Final[str] = "structure"
-ERROR_CATEGORY_CONTENT: Final[str] = "content"
-ERROR_CATEGORY_FORMAT: Final[str] = "format"
-ERROR_CATEGORY_METADATA: Final[str] = "metadata"
-ERROR_CATEGORY_EXAMPLES: Final[str] = "examples"
-
-# Validation Thresholds
-MIN_COVERAGE_THRESHOLD: Final[float] = 0.5
-RECOMMENDED_COVERAGE_THRESHOLD: Final[float] = 0.8
-EXCELLENT_COVERAGE_THRESHOLD: Final[float] = 0.95
-
 # Validation Rules
 REQUIRED_DIRECTORIES: Final[list[str]] = ["src", "tests", "docs"]
-REQUIRED_FILES: Final[list[str]] = ["pyproject.toml", "README.md"]
-OPTIONAL_FILES: Final[list[str]] = ["LICENSE", ".gitignore", "CHANGELOG.md"]
-
-# Metadata Validation
-REQUIRED_METADATA_FIELDS: Final[list[str]] = ["name", "version", "description"]
-OPTIONAL_METADATA_FIELDS: Final[list[str]] = [
-    "author",
-    "license",
-    "homepage",
-    "repository",
-]
 
 
 class LintProfile(StrEnum):
@@ -101,15 +77,6 @@ class FileRule(StrEnum):
     PYPROJECT = "FILE-005"
     PACKAGE_INIT = "FILE-006"
     TESTS_DIRECTORY = "FILE-008"
-
-
-# The rules `standard_whl` falls back to when no profile applies:
-# README, LICENSE and CHANGELOG.
-FALLBACK_FILE_RULES: Final[tuple[FileRule, ...]] = (
-    FileRule.README,
-    FileRule.LICENSE,
-    FileRule.CHANGELOG,
-)
 
 
 # How a missing file announces itself in an error message. The same

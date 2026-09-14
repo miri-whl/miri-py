@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
+from ....core.json_types import JsonObject
 from .common import UNMEASURED
 from .documents import (
     CoverageDocument,
@@ -54,7 +55,7 @@ class CoverageReport(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     totals: CoverageTotals = Field(default_factory=CoverageTotals)
-    files: dict[str, JsonValue] = Field(default_factory=dict)
+    files: JsonObject = Field(default_factory=dict)
 
     def file_count(self) -> int:
         """How many files the report covered.

@@ -30,6 +30,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 # One `BanditIssue`, not two. See the note on the model itself.
+from ....core.json_types import JsonObject
 from ...models.layers import BanditIssue
 
 # What a package scores when its security was never measured. Was a
@@ -48,7 +49,7 @@ class MetricsDocument(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This document as the report publishes it.
 
         Returns:

@@ -20,10 +20,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import IO, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..constants.files import DistInfoFile, ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
+from .json_types import JsonObject
 
 AGENT_EXAMPLES_FILENAME: Final[str] = "AGENT_EXAMPLES.json"
 
@@ -116,13 +117,13 @@ class ExamplesIndex(BaseModel):
             ]
         )
 
-    def as_document(self) -> dict[str, JsonValue]:
+    def as_document(self) -> JsonObject:
         """This index as the wheel carries it.
 
         Returns:
             The document.
         """
-        document: dict[str, JsonValue] = self.model_dump(mode="json")
+        document: JsonObject = self.model_dump(mode="json")
         return document
 
 

@@ -107,7 +107,6 @@ class TestValidationResult:
             errors=[],
             warnings=["Minor issue"],
             suggestions=["Consider improvement"],
-            metadata={"test": "data"},
         )
 
         assert result.is_valid is True
@@ -115,7 +114,6 @@ class TestValidationResult:
         assert result.errors == []
         assert result.warnings == ["Minor issue"]
         assert result.suggestions == ["Consider improvement"]
-        assert result.metadata == {"test": "data"}
 
     def test_default_values(self) -> None:
         """Test default values for ValidationResult."""
@@ -124,7 +122,6 @@ class TestValidationResult:
         assert result.errors == []
         assert result.warnings == []
         assert result.suggestions == []
-        assert result.metadata == {}
 
     def test_add_error(self) -> None:
         """Test adding an error to ValidationResult."""
