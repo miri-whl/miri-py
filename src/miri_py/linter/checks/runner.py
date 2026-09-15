@@ -18,16 +18,10 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict
 
 from .bindings import get_bindings
-from .constants import (
-    CHECK_ID_GRACE_PERIOD,
-    CHECK_ID_MIGRATION_GUIDE,
-    CHECK_ID_NO_SILENT_REMOVALS,
-    CHECK_ID_PUBLISH_ATTESTATIONS,
-    CHECK_ID_RUNTIME_WARNINGS,
-)
 from .context import WheelContext
 from .findings import CheckOutcome, SkipReason
 from .models import Requirement
+from .policy import get_policy
 from .registry import CheckRegistry
 
 REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
@@ -35,48 +29,6 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.PREVIOUS_RELEASE: SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
     Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
 }
-
-# Checks that decide for themselves when a capability is missing, rather
-# than taking a blanket requirement skip.
-#
-# 0.5.0's precedence rule: where a check is both conditional and
-# capability-gated, EVALUATE THE CONDITION FIRST. A condition that
-# provably does not apply excludes the check and the capability is
-# irrelevant; only a condition that applies, or cannot be settled, is a
-# forfeit. The runner cannot make that call — establishing the condition
-# is the implementation's work — so for these it hands the check over
-# and lets the returned `skip_reason` say which it was.
-#
-# The distinction is not academic: an exclusion says the obligation did
-# not exist, a forfeit says nobody checked, and a forfeited MUST leaves
-# conformance `undetermined`. Skipping these at the runner reported
-# ignorance where the linter could have established scope.
-#
-# - 009 applies the standard's offline fallback (absent guide offline →
-#   condition-not-applicable) per the check-requirements response §2.
-# - 030 and 034 ask the index whether any prior release exists. An index
-#   that answers "none" settles the condition; an unreachable one does
-#   not, and they forfeit.
-# - 035 is not applicable to a wheel that marks nothing deprecated,
-#   which is decidable statically and does not need execution.
-#
-# - 005 excludes a private distribution, which has no public index to
-#   host attestations, and forfeits a public one it cannot reach. It was
-#   held out of this set while its implementation reported an
-#   unreachable index as a VIOLATION; gating it here masked that rather
-#   than fixing it, and the implementation is what changed.
-#
-# All five dual-flagged checks now decide for themselves, which is what
-# the precedence rule asks for.
-NORMATIVE_OFFLINE_FALLBACKS: Final[frozenset[str]] = frozenset(
-    {
-        CHECK_ID_PUBLISH_ATTESTATIONS,
-        CHECK_ID_MIGRATION_GUIDE,
-        CHECK_ID_NO_SILENT_REMOVALS,
-        CHECK_ID_GRACE_PERIOD,
-        CHECK_ID_RUNTIME_WARNINGS,
-    }
-)
 
 
 class LinterCapabilities(BaseModel):
@@ -153,6 +105,11 @@ def run_checks(
         network_allowed=capabilities.network,
     )
     bindings = get_bindings(registry)
+    # Checks with a normative offline fallback are handed to their
+    # implementation even when a capability is missing — the full
+    # precedence-rule rationale lives with the data, in
+    # policy/capabilities.yaml.
+    offline_fallbacks = get_policy().offline_fallbacks
     outcomes: list[CheckOutcome] = []
     for definition in registry.active():
         unsatisfied = [
@@ -161,7 +118,7 @@ def run_checks(
             if not capabilities.satisfies(requirement)
         ]
         implementation = bindings.get(definition.id)
-        if unsatisfied and definition.id not in NORMATIVE_OFFLINE_FALLBACKS:
+        if unsatisfied and definition.id not in offline_fallbacks:
             outcomes.append(
                 CheckOutcome.skipped(
                     definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]

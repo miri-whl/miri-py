@@ -22,7 +22,6 @@ from .constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
     CONFORMANCE_PROFILE_FULL,
-    CORE_PROFILE_CHECK_IDS,
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
@@ -41,6 +40,7 @@ from .lint_report import (
     WireStatus,
 )
 from .models import CheckDefinition
+from .policy import get_policy
 from .registry import CheckRegistry
 from .scoring import score, section_scores
 
@@ -63,7 +63,8 @@ def _core_conforming(must_failures: list[str]) -> bool:
     Returns:
         True when no Core-subset MUST check failed.
     """
-    return not any(check_id in CORE_PROFILE_CHECK_IDS for check_id in must_failures)
+    core_profile = get_policy().core_profile
+    return not any(check_id in core_profile for check_id in must_failures)
 
 
 # An INTEGER string, matching the CLI and Discovery envelopes. The

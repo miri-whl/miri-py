@@ -134,16 +134,6 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
-# Check IDs referenced by name in runner logic.
-CHECK_ID_PUBLISH_ATTESTATIONS: Final[str] = "MIRI-PY-005"
-CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
-
-# The other dual-flagged checks whose implementations evaluate their own
-# condition before deciding that a missing capability is a forfeit.
-CHECK_ID_NO_SILENT_REMOVALS: Final[str] = "MIRI-PY-030"
-CHECK_ID_GRACE_PERIOD: Final[str] = "MIRI-PY-034"
-CHECK_ID_RUNTIME_WARNINGS: Final[str] = "MIRI-PY-035"
-
 # bindings.yaml document key.
 KEY_BINDINGS: Final[str] = "bindings"
 
@@ -316,21 +306,5 @@ HEALTH_METHODS: Final[tuple] = (
 # generation pipeline. Core-conforming = every MUST in this set passes.
 CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
-CORE_PROFILE_CHECK_IDS: Final[frozenset[str]] = frozenset(
-    {
-        "MIRI-PY-001",
-        "MIRI-PY-002",
-        "MIRI-PY-003",
-        "MIRI-PY-004",
-        "MIRI-PY-005",
-        "MIRI-PY-013",
-        "MIRI-PY-018",
-        "MIRI-PY-019",
-        "MIRI-PY-020",
-        "MIRI-PY-021",
-        "MIRI-PY-022",
-        "MIRI-PY-023",
-        "MIRI-PY-033",
-        "MIRI-PY-040",
-    }
-)
+# The core profile's member ids live in checks/policy/profiles.yaml —
+# phase 0.6 Stage A: policy about the standard is data, not Python.

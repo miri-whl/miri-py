@@ -33,7 +33,7 @@ from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.implementations._shared import DISTRIBUTION_PRIVATE
 from miri_py.linter.checks.implementations.history import _absent_prior_release
 from miri_py.linter.checks.implementations.network import check_publish_attestations
-from miri_py.linter.checks.runner import NORMATIVE_OFFLINE_FALLBACKS
+from miri_py.linter.checks.policy import get_policy
 
 DUAL_FLAGGED = (
     "MIRI-PY-005",
@@ -83,7 +83,7 @@ class TestDualFlaggedChecks:
         now excludes a private distribution and forfeits a public one it
         cannot reach, so the exception is gone.
         """
-        assert check_id in NORMATIVE_OFFLINE_FALLBACKS
+        assert check_id in get_policy().offline_fallbacks
 
 
 @pytest.mark.unit

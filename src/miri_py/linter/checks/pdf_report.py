@@ -27,7 +27,6 @@ import jinja2
 from .constants import (
     BRONZE_THRESHOLD,
     CHECKS_SOURCE_TREE,
-    CORE_PROFILE_CHECK_IDS,
     GOLD_THRESHOLD,
     SILVER_THRESHOLD,
 )
@@ -40,6 +39,7 @@ from .lint_report import (
     WireStatus,
 )
 from .models import CheckDefinition
+from .policy import get_policy
 from .presentation import (
     CategoryTable,
     CheckRow,
@@ -65,28 +65,10 @@ PDF_UNAVAILABLE_HINT: Final[str] = (
     "(or MIRI_CHROME pointing at a browser binary)"
 )
 
-# Presentation-only cascade map: a failed check whose prerequisite ALSO
-# failed is a cascade child — creating the parent's artifact is the real
-# fix, and the child re-evaluates once it exists. This encodes check
-# semantics (which file each check reads), not standard policy.
-CHECK_PREREQUISITE: Final[dict[str, str]] = {
-    "MIRI-PY-007": "MIRI-PY-006",
-    "MIRI-PY-008": "MIRI-PY-006",
-    "MIRI-PY-018": "MIRI-PY-006",
-    "MIRI-PY-019": "MIRI-PY-018",
-    "MIRI-PY-020": "MIRI-PY-018",
-    "MIRI-PY-021": "MIRI-PY-018",
-    "MIRI-PY-022": "MIRI-PY-018",
-    "MIRI-PY-023": "MIRI-PY-018",
-    "MIRI-PY-033": "MIRI-PY-018",
-}
 
 # The one command that (re)generates every metadata artifact the MUST
 # checks look for — shown up top when those checks fail.
 GENERATE_COMMAND: Final[str] = "pip install miri-py && miri build"
-METADATA_ARTIFACT_CHECKS: Final[frozenset[str]] = frozenset(
-    {"MIRI-PY-006", "MIRI-PY-011", "MIRI-PY-016", "MIRI-PY-018"}
-)
 
 # Example-identity tokens that appear in standard check examples. Cards
 # substitute the scored wheel's real identity so a developer never has to
@@ -220,10 +202,7 @@ def _cascade_root(check_id: str, failed_ids: set[str]) -> str:
         The furthest ancestor whose own prerequisite did not fail (the
         check itself when it has no failed prerequisite).
     """
-    current = check_id
-    while CHECK_PREREQUISITE.get(current) in failed_ids:
-        current = CHECK_PREREQUISITE[current]
-    return current
+    return get_policy().cascade_root(check_id, frozenset(failed_ids))
 
 
 def _first_move(
@@ -252,7 +231,8 @@ def _first_move(
         if check_id != root:
             groups[root].append(check_id)
     ordered = sorted(groups.items(), key=lambda item: -len(item[1]))
-    show_command = any(root in METADATA_ARTIFACT_CHECKS for root, _ in ordered)
+    artifact_checks = get_policy().metadata_artifact_checks
+    show_command = any(root in artifact_checks for root, _ in ordered)
     return FirstMove(
         total=len(must_failures),
         groups=[
@@ -329,7 +309,7 @@ def _core_line(report: LintReport) -> str:
     core_failing = sorted(
         check_id
         for check_id in report.must_failures
-        if check_id in CORE_PROFILE_CHECK_IDS
+        if check_id in get_policy().core_profile
     )
     if not core_failing:
         return "Miri Core profile: not yet conforming"
@@ -418,7 +398,7 @@ def _presentation_rows(
             rows.append(_check_row(definition, entry))
             if entry.status is not WireStatus.FAIL:
                 continue
-            parent = CHECK_PREREQUISITE.get(definition.id, "")
+            parent = get_policy().prerequisites.get(definition.id, "")
             failures.append(
                 _failure_card(definition, entry, artifact).model_copy(
                     update={"blocked_by": parent if parent in failed_ids else ""}
@@ -463,7 +443,7 @@ def _check_row(definition: CheckDefinition, entry: ReportOutcome) -> CheckRow:
         weight=definition.weight,
         status=entry.status,
         detail=_outcome_detail(entry),
-        core=definition.id in CORE_PROFILE_CHECK_IDS,
+        core=definition.id in get_policy().core_profile,
         docs_url=docs_url_of(definition),
     )
 

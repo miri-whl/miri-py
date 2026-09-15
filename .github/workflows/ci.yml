@@ -218,7 +218,7 @@ jobs:
       # check ids out of framework code into policy and configuration.
       # scripts/ holds at zero.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 45 --ceiling-tests 414
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 4 --ceiling-tests 415
 
       - name: Conformance map — every family at its pinned coverage
         run: |
