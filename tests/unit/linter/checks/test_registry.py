@@ -77,7 +77,7 @@ class TestCheckLookup:
     def test_unknown_id_raises(self, registry: CheckRegistry):
         """Looking up an unknown id raises CheckRegistryError."""
         with pytest.raises(CheckRegistryError, match="unknown check id"):
-            registry.get("MIRI-PY-999")
+            registry.get("MIRI-PY-999")  # id-audit: deliberate-unknown
 
     def test_contains(self, registry: CheckRegistry):
         """Membership works for python ids and rejects other namespaces."""

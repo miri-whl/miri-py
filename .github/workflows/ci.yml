@@ -208,6 +208,18 @@ jobs:
       - name: Constants — none without an importer
         run: poetry run python scripts/dead_constant_audit.py --ceiling
 
+      # A check id literal fails silently when it is wrong: the lookup
+      # misses, the comparison is false, the assertion passes vacuously.
+      # Two shipped instances: SEC-002/SEC-005 matched nothing for as
+      # long as they existed, and "installed_package" left a 241-line
+      # validator unreachable. Every MIRI-*-NNN literal — code, docstring
+      # or comment — must resolve in the vendored registry, and the
+      # code-literal counts are ceilings that only fall: phase 0.6 moves
+      # check ids out of framework code into policy and configuration.
+      # scripts/ holds at zero.
+      - name: Check ids — every literal resolves; counts only fall
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 45 --ceiling-tests 414
+
       - name: Conformance map — every family at its pinned coverage
         run: |
           poetry run python scripts/conformance_map.py --json > conformance.json
