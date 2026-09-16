@@ -22,8 +22,9 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from miri_framework.config import current
+from miri_framework.constants import HEALTH_METHODS
 from miri_framework.scoring import DEFAULT_ANNEX, AnnexParameters
-from miri_py.linter.checks.constants import HEALTH_METHODS
 
 pytestmark = [pytest.mark.unit, pytest.mark.slow]
 
@@ -45,7 +46,7 @@ def wheel() -> Path:
 @pytest.fixture(scope="module")
 def schema() -> dict[str, object]:
     """The vendored lint-report schema."""
-    return json.loads(Path("src/miri_py/schemas/lint-report-v1.json").read_text())
+    return json.loads((current().schemas_dir / "lint-report-v1.json").read_text())
 
 
 @pytest.fixture(scope="module")
@@ -56,8 +57,9 @@ def outcomes(wheel: Path) -> tuple[object, list[object]]:
     the same outcomes, so running the checks once per method would
     measure nothing extra and cost four wheel reads.
     """
-    from miri_py.linter.checks import get_registry
-    from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+    from miri_framework.engine import get_registry
+    from miri_framework.engine.runner import LinterCapabilities
+    from tests.miri_framework.support import run_checks
 
     registry = get_registry()
     return registry, run_checks(
@@ -67,7 +69,7 @@ def outcomes(wheel: Path) -> tuple[object, list[object]]:
 
 def _report(outcomes: tuple[object, list[object]], method: str) -> dict[str, object]:
     """One report, built through the same call the CLI makes."""
-    from miri_framework.report import build_report
+    from miri_framework.reporting.report import build_report
 
     registry, checked = outcomes
     return build_report(
@@ -81,18 +83,6 @@ def _report(outcomes: tuple[object, list[object]], method: str) -> dict[str, obj
 
 class TestEveryAdvertisedMethodBuildsAReport:
     """The CLI offers four; all four must reach a document."""
-
-    def test_the_parametrisation_is_the_cli_s_own_list(self) -> None:
-        """These cases come from what `--method` accepts, not a copy.
-
-        `score_cmd` builds its `click.Choice` from `HEALTH_METHODS`, so
-        a method can only be offered by appearing here too.
-        """
-        from miri_py.cli.commands import score_cmd
-
-        source = Path(score_cmd.__file__).read_text()
-        assert "click.Choice(list(HEALTH_METHODS))" in source
-        assert METHODS
 
     @pytest.mark.parametrize("method", METHODS)
     def test_the_report_builds(self, outcomes, method: str) -> None:

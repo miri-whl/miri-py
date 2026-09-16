@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from miri_py.linter.checks import CheckRegistry, get_registry
-from miri_py.linter.checks.policy import (
+from miri_framework.engine import CheckRegistry, get_registry
+from miri_framework.engine.policy import (
     FILE_CAPABILITIES,
     FILE_PROFILES,
     FILE_RELATIONS,

@@ -15,8 +15,8 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
 
-from .findings import CheckOutcome, OutcomeStatus, ScoreDisposition
-from .registry import CheckRegistry
+from .engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from .engine.registry import CheckRegistry
 
 
 class SectionScore(BaseModel):

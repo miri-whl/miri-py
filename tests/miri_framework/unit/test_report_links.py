@@ -4,12 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from miri_framework.pdf_report import _presentation_rows
-from miri_framework.report import build_lint_report
-from miri_py.linter.checks import CheckRegistry
-from miri_py.linter.checks.constants import CHECKS_SOURCE_TREE
-from miri_py.linter.checks.runner import run_checks
-from tests.unit.linter.checks.test_implementations import build_wheel
+from miri_framework.constants import CHECKS_SOURCE_TREE
+from miri_framework.engine import CheckRegistry
+from miri_framework.reporting.pdf_report import _presentation_rows
+from miri_framework.reporting.report import build_lint_report
+from tests.miri_framework.support import build_wheel, run_checks
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +60,7 @@ class TestGlossary:
         jump."""
         import jinja2
 
-        from miri_framework import pdf_report as module
+        from miri_framework.reporting import pdf_report as module
 
         report = build_lint_report(
             run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
@@ -138,7 +137,7 @@ class TestTemplateFieldsResolve:
         with the version silently missing."""
         import jinja2
 
-        from miri_framework import pdf_report as module
+        from miri_framework.reporting import pdf_report as module
 
         report = build_lint_report(
             run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"

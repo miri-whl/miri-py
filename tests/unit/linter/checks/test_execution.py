@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_framework.findings import SkipReason
+from miri_framework.engine.findings import SkipReason
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
 from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks

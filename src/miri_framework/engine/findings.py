@@ -15,8 +15,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .constants import SeverityTally
-from .json_types import JsonObject
+from ..constants import SeverityTally
+from ..json_types import JsonObject
 from .models import CheckDefinition, Severity
 
 # How a skipped check reads in a report.

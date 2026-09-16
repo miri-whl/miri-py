@@ -28,9 +28,9 @@ from pydantic import (
     SerializeAsAny,
 )
 
-from .findings import OutcomeStatus, SkipReason
-from .json_types import JsonObject
-from .scoring import AnnexParameters, Verdict
+from ..engine.findings import OutcomeStatus, SkipReason
+from ..json_types import JsonObject
+from ..scoring import AnnexParameters, Verdict
 
 # A section that has no points available is drawn full rather than
 # empty: nothing was asked of it, so nothing is missing.

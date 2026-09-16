@@ -22,7 +22,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .constants import (
+from ..constants import (
     BRONZE_THRESHOLD,
     GOLD_THRESHOLD,
     PERFECT_THRESHOLD,

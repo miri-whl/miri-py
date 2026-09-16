@@ -6,21 +6,18 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from miri_framework.report import build_report, docs_url_for
-from miri_py.linter.checks import (
+from miri_framework.config import current
+from miri_framework.engine import (
     CheckOutcome,
     CheckRegistry,
     SkipReason,
     Violation,
 )
+from miri_framework.reporting.report import build_report, docs_url_for
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-REPORT_SCHEMA = json.loads(
-    (REPO_ROOT / "src" / "miri_py" / "schemas" / "lint-report-v1.json").read_text()
-)
-SCORING_SCHEMA = json.loads(
-    (REPO_ROOT / "src" / "miri_py" / "schemas" / "scoring-v1.json").read_text()
-)
+REPORT_SCHEMA = json.loads((current().schemas_dir / "lint-report-v1.json").read_text())
+SCORING_SCHEMA = json.loads((current().schemas_dir / "scoring-v1.json").read_text())
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +61,7 @@ class TestReportConformance:
         report = build_report(
             worked_example_outcomes(registry), registry, "pkg", "1.0.0"
         )
-        from miri_py.linter.checks.constants import (
+        from miri_framework.constants import (
             BRONZE_THRESHOLD,
             GOLD_THRESHOLD,
             MUST_FAILURE_SCORE_CAP,

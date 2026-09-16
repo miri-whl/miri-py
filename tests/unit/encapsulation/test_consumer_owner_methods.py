@@ -163,8 +163,8 @@ class TestViolationDetail:
     @pytest.mark.unit
     def test_location_is_absent_rather_than_null(self) -> None:
         """A null location reads as "known to be nowhere"."""
-        from miri_framework.findings import Violation
-        from miri_framework.models import Severity
+        from miri_framework.engine.findings import Violation
+        from miri_framework.engine.models import Severity
 
         without = Violation(
             check_id="MIRI-PY-001", severity=Severity.LOW, message="m"
@@ -182,8 +182,8 @@ class TestViolationDetail:
     @pytest.mark.unit
     def test_check_id_is_not_repeated(self) -> None:
         """The outcome already carries it; two copies can disagree."""
-        from miri_framework.findings import Violation
-        from miri_framework.models import Severity
+        from miri_framework.engine.findings import Violation
+        from miri_framework.engine.models import Severity
 
         detail = Violation(
             check_id="MIRI-PY-001", severity=Severity.HIGH, message="m"

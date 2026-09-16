@@ -1,6 +1,6 @@
 """The python-wheel entry to the engine loop.
 
-The loop itself is `miri_framework.runner.run_checks`, family-agnostic
+The loop itself is `miri_framework.engine.runner.run_checks`, family-agnostic
 behind the ArtifactContext protocol. What is wheel-specific — and what
 this module keeps — is constructing the context: the previous-release
 chain and the network flag. Existing callers keep the same signature
@@ -11,13 +11,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from miri_framework.findings import CheckOutcome
-from miri_framework.registry import CheckRegistry
-from miri_framework.runner import (
+from miri_framework.engine.findings import CheckOutcome
+from miri_framework.engine.registry import CheckRegistry
+from miri_framework.engine.runner import (
     REQUIREMENT_SKIP_REASONS as REQUIREMENT_SKIP_REASONS,
 )
-from miri_framework.runner import LinterCapabilities as LinterCapabilities
-from miri_framework.runner import run_checks as _run_engine
+from miri_framework.engine.runner import LinterCapabilities as LinterCapabilities
+from miri_framework.engine.runner import run_checks as _run_engine
 
 from .context import WheelContext
 

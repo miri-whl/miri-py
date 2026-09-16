@@ -91,7 +91,11 @@ def _annotations(tree: ast.AST) -> list[tuple[int, ast.expr]]:
     """
     found: list[tuple[int, ast.expr]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign) or isinstance(node, ast.arg) and node.annotation is not None:
+        if (
+            isinstance(node, ast.AnnAssign)
+            or isinstance(node, ast.arg)
+            and node.annotation is not None
+        ):
             found.append((node.lineno, node.annotation))
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             if node.returns is not None:

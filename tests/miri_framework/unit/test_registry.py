@@ -2,17 +2,14 @@
 
 import pytest
 
-from miri_py.linter.checks import (
+from miri_framework.config import current
+from miri_framework.engine import (
     CheckRegistry,
     CheckRegistryError,
     CheckStatus,
     Level,
     Severity,
     get_registry,
-)
-from miri_py.linter.checks.constants import (
-    EXPECTED_ACTIVE_CHECKS,
-    EXPECTED_TOTAL_WEIGHT,
 )
 
 
@@ -28,12 +25,12 @@ class TestCheckRegistryLoad:
 
     def test_loads_expected_number_of_checks(self, registry: CheckRegistry):
         """The mirror carries exactly the checklist's 40 active checks."""
-        assert len(registry) == EXPECTED_ACTIVE_CHECKS
-        assert len(registry.active()) == EXPECTED_ACTIVE_CHECKS
+        assert len(registry) == current().expected_active_checks
+        assert len(registry.active()) == current().expected_active_checks
 
     def test_active_weights_sum_to_total(self, registry: CheckRegistry):
         """Active check weights sum to exactly 100 points."""
-        assert registry.total_active_weight() == EXPECTED_TOTAL_WEIGHT
+        assert registry.total_active_weight() == current().expected_total_weight
 
     def test_invariants_hold(self, registry: CheckRegistry):
         """The loaded mirror passes all checklist invariants."""
@@ -101,7 +98,7 @@ class TestProvenance:
         provenance = registry.provenance
         assert provenance.upstream_repo == "miri-whl/miri-standard"
         assert len(provenance.commit_sha) == 40
-        assert provenance.check_count == EXPECTED_ACTIVE_CHECKS
+        assert provenance.check_count == current().expected_active_checks
         assert provenance.checklist_version
         assert len(provenance.content_sha256) == 64
 
@@ -146,20 +143,15 @@ class TestMirrorIntegrity:
 
     def test_vendored_mirror_matches_provenance_hash(self):
         """Recomputing the mirror hash reproduces the recorded value."""
-        from importlib import resources
+        from miri_framework.engine.registry import _mirror_content_hash
 
-        from miri_framework.registry import _mirror_content_hash
-        from miri_py.linter.checks import constants as checks_constants
-
-        data_dir = (
-            resources.files("miri_py.linter.checks") / checks_constants.DATA_DIR_NAME
-        )
+        data_dir = current().definitions_dir
         registry = CheckRegistry.load()
         assert _mirror_content_hash(data_dir) == registry.provenance.content_sha256
 
     def test_tampered_mirror_fails_load(self, monkeypatch):
         """A mirror whose content diverges from provenance must not load."""
-        from miri_framework import registry as registry_module
+        from miri_framework.engine import registry as registry_module
 
         monkeypatch.setattr(
             registry_module, "_mirror_content_hash", lambda data_dir: "0" * 64

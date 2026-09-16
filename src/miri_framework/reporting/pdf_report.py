@@ -24,14 +24,17 @@ from typing import Final
 
 import jinja2
 
-from .config import current
-from .constants import (
+from ..config import current
+from ..constants import (
     BRONZE_THRESHOLD,
     CHECKS_SOURCE_TREE,
     GOLD_THRESHOLD,
     SILVER_THRESHOLD,
 )
-from .findings import SkipReason, summarise
+from ..engine.findings import SkipReason, summarise
+from ..engine.models import CheckDefinition
+from ..engine.policy import get_policy
+from ..engine.registry import CheckRegistry
 from .lint_report import (
     LintReport,
     ReportArtifact,
@@ -39,8 +42,6 @@ from .lint_report import (
     ReportSection,
     WireStatus,
 )
-from .models import CheckDefinition
-from .policy import get_policy
 from .presentation import (
     CategoryTable,
     CheckRow,
@@ -52,7 +53,6 @@ from .presentation import (
     SectionTier,
     SkipSummary,
 )
-from .registry import CheckRegistry
 from .report import docs_url_of
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"

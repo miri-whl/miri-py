@@ -16,7 +16,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-from .artifact import ArtifactContext
+from ..artifact import ArtifactContext
 from .findings import CheckOutcome, SkipReason
 from .models import Requirement
 from .policy import get_policy

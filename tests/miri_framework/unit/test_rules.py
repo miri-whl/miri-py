@@ -22,20 +22,20 @@ from pathlib import Path
 import pytest
 import yaml
 
-from miri_framework.rules import (
+from miri_framework.engine import CheckRegistry, OutcomeStatus, get_registry
+from miri_framework.engine.rules import (
     OPERATOR_NATIVE,
     RuleError,
     RuleSet,
     get_rules,
     load_rules,
 )
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, get_registry
-from miri_py.linter.checks.context import WheelContext
-from tests.unit.linter.checks.test_identity_security import (
+from tests.miri_framework.support import (
     LIFECYCLE_MEMBER,
     VALID_LIFECYCLE,
+    WheelContext,
+    build_wheel,
 )
-from tests.unit.linter.checks.test_implementations import build_wheel
 
 pytestmark = pytest.mark.unit
 
@@ -254,7 +254,7 @@ class TestRefusals:
                     "check": planted,
                     "rule": {
                         "operator": "native",
-                        "binding": "miri_framework.rules:get_rules",
+                        "binding": "miri_framework.engine.rules:get_rules",
                     },
                 },
                 sort_keys=False,

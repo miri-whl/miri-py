@@ -17,9 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from miri_framework.models import CheckDefinition
+from miri_framework.config import current
+from miri_framework.engine.models import CheckDefinition
 
-DATA_DIR = Path(__file__).resolve().parents[4] / "src/miri_py/linter/checks/data"
+DATA_DIR = current().definitions_dir
 
 # Every family vendors its own copy of the schema so each mirror verifies
 # standalone; all four must stay covered.

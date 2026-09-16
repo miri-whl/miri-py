@@ -40,8 +40,8 @@ from typing import Final, cast
 import jsonschema
 import yaml
 
-from .artifact import ArtifactContext
-from .config import current
+from ..artifact import ArtifactContext
+from ..config import current
 from .findings import CheckOutcome
 from .models import CheckDefinition
 from .registry import CheckRegistry, get_registry
@@ -182,7 +182,7 @@ def _compile_schema_valid(arguments: dict, source: str) -> CheckImplementation:
         RuleError: When the named schema is not in the configured
             family schemas directory.
     """
-    from .operators.document import schema_valid
+    from ..operators.document import schema_valid
 
     document_name: str = arguments[KEY_DOCUMENT]
     schema_name: str = arguments[KEY_SCHEMA]

@@ -23,8 +23,8 @@ from typing import Final
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from .config import current
-from .constants import PROVENANCE_FILENAME
+from ..config import current
+from ..constants import PROVENANCE_FILENAME
 from .models import CheckDefinition, CheckProvenance
 from .registry import CheckRegistryError, _mirror_content_hash
 

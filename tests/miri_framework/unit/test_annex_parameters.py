@@ -18,7 +18,8 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from miri_framework.models import Severity
+from miri_framework.constants import HEALTH_METHODS, HEALTH_PROFILES
+from miri_framework.engine.models import Severity
 from miri_framework.scoring import (
     DEFAULT_ANNEX,
     DEFAULT_CAPS,
@@ -29,7 +30,6 @@ from miri_framework.scoring import (
     TieredPenaltyParameters,
     health_score,
 )
-from miri_py.linter.checks.constants import HEALTH_METHODS, HEALTH_PROFILES
 
 _NUMERIC = {"LOW": 1, "MINOR": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 

@@ -16,8 +16,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .constants import DATA_DIR_NAME, SCHEMA_FILENAME
-from .json_types import JsonObject
+from ..constants import DATA_DIR_NAME, SCHEMA_FILENAME
+from ..json_types import JsonObject
 
 # The id grammar belongs to the standard, not to us: read it from the
 # vendored check-v1 schema so a new family (SURFACE and CONSUMER were

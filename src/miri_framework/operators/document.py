@@ -8,9 +8,9 @@ from pathlib import Path
 import jsonschema
 
 from ..artifact import ArtifactContext
-from ..findings import CheckOutcome, Violation
+from ..engine.findings import CheckOutcome, Violation
+from ..engine.models import CheckDefinition
 from ..json_types import JsonObject
-from ..models import CheckDefinition
 
 
 def _load_schema(schema_path: Path) -> JsonObject:

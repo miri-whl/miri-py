@@ -15,8 +15,8 @@ from importlib.resources.abc import Traversable
 
 import yaml
 
-from .config import current
-from .constants import (
+from ..config import current
+from ..constants import (
     PROVENANCE_FILENAME,
     SCHEMA_FILENAME,
 )

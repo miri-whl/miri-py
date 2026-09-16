@@ -4,11 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from miri_framework.lint_report import ReportArtifact
-from miri_framework.report import build_lint_report
-from miri_py.linter.checks import CheckRegistry
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.runner import run_checks
+from miri_framework.engine import CheckRegistry
+from miri_framework.reporting.lint_report import ReportArtifact
+from miri_framework.reporting.report import build_lint_report
+from tests.miri_framework.support import WheelContext, run_checks
 from tests.unit.linter.checks.test_implementations import DIST_INFO, build_wheel
 
 RICH_METADATA = (

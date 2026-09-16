@@ -16,16 +16,21 @@ from __future__ import annotations
 from importlib import metadata
 from typing import Final
 
-from .config import current
-from .constants import (
+from ..config import current
+from ..constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
     CONFORMANCE_PROFILE_FULL,
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from .findings import CheckOutcome
-from .json_types import JsonObject
+from ..engine.findings import CheckOutcome
+from ..engine.models import CheckDefinition
+from ..engine.policy import get_policy
+from ..engine.registry import CheckRegistry
+from ..json_types import JsonObject
+from ..scoring import score, section_scores
+from ..timestamps import utc_stamp
 from .lint_report import (
     ConformanceDetail,
     HealthDetail,
@@ -39,11 +44,6 @@ from .lint_report import (
     ReportViolation,
     WireStatus,
 )
-from .models import CheckDefinition
-from .policy import get_policy
-from .registry import CheckRegistry
-from .scoring import score, section_scores
-from .timestamps import utc_stamp
 
 # Violation density is published to four decimal places.
 DENSITY_PRECISION: Final[int] = 4

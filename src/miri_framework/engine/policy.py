@@ -31,7 +31,7 @@ from typing import Final
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from .config import current
+from ..config import current
 from .registry import CheckRegistry, get_registry
 
 #: The files this package loads, and the keys each declares.

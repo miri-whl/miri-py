@@ -38,9 +38,9 @@ from .constants import (
     NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
-from .findings import CheckOutcome, OutcomeStatus, ScoreDisposition
-from .models import CheckDefinition, Severity
-from .registry import CheckRegistry
+from .engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from .engine.models import CheckDefinition, Severity
+from .engine.registry import CheckRegistry
 
 __all__ = [
     "ConformanceScore",
