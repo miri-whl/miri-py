@@ -18,9 +18,8 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from miri_py.linter.checks.constants import HEALTH_METHODS, HEALTH_PROFILES
-from miri_py.linter.checks.models import Severity
-from miri_py.linter.checks.scoring import (
+from miri_framework.models import Severity
+from miri_framework.scoring import (
     DEFAULT_ANNEX,
     DEFAULT_CAPS,
     AnnexParameters,
@@ -30,6 +29,7 @@ from miri_py.linter.checks.scoring import (
     TieredPenaltyParameters,
     health_score,
 )
+from miri_py.linter.checks.constants import HEALTH_METHODS, HEALTH_PROFILES
 
 _NUMERIC = {"LOW": 1, "MINOR": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 
@@ -108,7 +108,7 @@ class TestArithmeticUnchanged:
     ) -> None:
         """Every profile × method × count case scores identically."""
         monkeypatch.setattr(
-            "miri_py.linter.checks.scoring._severity_counts",
+            "miri_framework.scoring._severity_counts",
             lambda _outcomes: dict(counts),
         )
 

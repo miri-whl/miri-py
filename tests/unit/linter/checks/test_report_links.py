@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.pdf_report import _presentation_rows
+from miri_framework.report import build_lint_report
 from miri_py.linter.checks import CheckRegistry
 from miri_py.linter.checks.constants import CHECKS_SOURCE_TREE
-from miri_py.linter.checks.pdf_report import _presentation_rows
-from miri_py.linter.checks.report import build_lint_report
 from miri_py.linter.checks.runner import run_checks
 from tests.unit.linter.checks.test_implementations import build_wheel
 
@@ -61,7 +61,7 @@ class TestGlossary:
         jump."""
         import jinja2
 
-        from miri_py.linter.checks import pdf_report as module
+        from miri_framework import pdf_report as module
 
         report = build_lint_report(
             run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
@@ -69,25 +69,27 @@ class TestGlossary:
         source = module.resources.files(module.TEMPLATE_PACKAGE)
         text = (source / module.TEMPLATE_DIR / module.TEMPLATE_NAME).read_text()
         categories, failures = _presentation_rows(report, registry)
-        html = jinja2.Environment(
-            autoescape=True, undefined=jinja2.StrictUndefined
-        ).from_string(text).render(
-            report=report,
-            categories=categories,
-            failures=failures,
-            sections=module._section_bars(report),
-            first_move=module._first_move(
-                report, registry, module._failed_ids(report)
-            ),
-            skip_summary=module._skip_summary(report),
-            verdict_line=module._verdict_line(report),
-            core_line=module._core_line(report),
-            bronze_threshold=50,
-            silver_threshold=75,
-            gold_threshold=90,
-            checks_source_url="https://example.invalid",
-            generated_display="x",
-            logo_base64="",
+        html = (
+            jinja2.Environment(autoescape=True, undefined=jinja2.StrictUndefined)
+            .from_string(text)
+            .render(
+                report=report,
+                categories=categories,
+                failures=failures,
+                sections=module._section_bars(report),
+                first_move=module._first_move(
+                    report, registry, module._failed_ids(report)
+                ),
+                skip_summary=module._skip_summary(report),
+                verdict_line=module._verdict_line(report),
+                core_line=module._core_line(report),
+                bronze_threshold=50,
+                silver_threshold=75,
+                gold_threshold=90,
+                checks_source_url="https://example.invalid",
+                generated_display="x",
+                logo_base64="",
+            )
         )
 
         assert "How to read the check tables" in html
@@ -136,7 +138,7 @@ class TestTemplateFieldsResolve:
         with the version silently missing."""
         import jinja2
 
-        from miri_py.linter.checks import pdf_report as module
+        from miri_framework import pdf_report as module
 
         report = build_lint_report(
             run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
@@ -152,9 +154,7 @@ class TestTemplateFieldsResolve:
             categories=categories,
             failures=failures,
             sections=module._section_bars(report),
-            first_move=module._first_move(
-                report, registry, module._failed_ids(report)
-            ),
+            first_move=module._first_move(report, registry, module._failed_ids(report)),
             skip_summary=module._skip_summary(report),
             verdict_line=module._verdict_line(report),
             core_line=module._core_line(report),

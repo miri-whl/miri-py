@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.report import build_report
+from miri_framework.scoring import conformance_score
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus, get_registry
-from miri_py.linter.checks.report import build_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
-from miri_py.linter.checks.scoring import conformance_score
 
 POSTURES = {
     "offline": LinterCapabilities(),

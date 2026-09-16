@@ -32,7 +32,7 @@ class TestOneDeclaration:
         `_linter_version`, each with its own fallback — so an
         uninstalled checkout stamped "unknown" into a report while
         `__version__` answered a real number."""
-        from miri_py.linter.checks.report import _linter_version
+        from miri_framework.report import _linter_version
 
         reported = {
             miri_py.__version__,

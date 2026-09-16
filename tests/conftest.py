@@ -103,7 +103,7 @@ def pytest_collection_modifyitems(
     import json as json_module
     from pathlib import Path as PathType
 
-    from miri_py.linter.checks.families import CheckTarget, checks_for
+    from miri_framework.families import CheckTarget, checks_for
 
     known: dict[str, str] = {}
     for target in CheckTarget:

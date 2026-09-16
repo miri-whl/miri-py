@@ -175,7 +175,7 @@ jobs:
       # standard_whl was unreachable and its 241-line validator never
       # ran. Pinned so the count can only fall.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 36
+        run: poetry run python scripts/index_literal_audit.py --ceiling 35
 
       # A `dict[str, JsonValue]` written out at a call site says only
       # "some mapping". `JsonObject` / `JsonDocument` say which of the
@@ -230,6 +230,13 @@ jobs:
       # FLOOR — the inverse of the ceilings above.
       - name: Rules — the declarative count only rises
         run: poetry run python scripts/declarative_audit.py --floor 4
+
+      # Stage B2: miri_framework is the engine every Python miri-* tool
+      # shares. The day it imports miri_py it stops being shareable and
+      # becomes a private module with a misleading name. Product ->
+      # framework is the only allowed direction.
+      - name: Framework — never imports the product
+        run: poetry run python scripts/import_direction_audit.py
 
       - name: Conformance map — every family at its pinned coverage
         run: |

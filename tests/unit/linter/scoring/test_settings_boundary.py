@@ -105,9 +105,7 @@ class TestMethodsNameThemselves:
         raised, the bare `except` swallowed it, and the answer was
         always the title-cased registry key."""
         names = ScoringFactory.get_available_methods()
-        assert names[ScoringMethodName.WEIGHTED_LINEAR] == (
-            "Weighted Linear Deduction"
-        )
+        assert names[ScoringMethodName.WEIGHTED_LINEAR] == ("Weighted Linear Deduction")
         assert names[ScoringMethodName.RISK_WEIGHTED] == (
             "Risk-Weighted Composite Score"
         )

@@ -198,7 +198,9 @@ def _swallowing_frame(node: ast.AST, tree: ast.AST) -> tuple[bool, str]:
             if isinstance(caught, ast.Name) and caught.id == "Exception":
                 return True, "except Exception"
         # a miss that logs and returns is as silent as a swallowed raise
-        if isinstance(parent, ast.If) and any(inner is node for inner in ast.walk(parent)):
+        if isinstance(parent, ast.If) and any(
+            inner is node for inner in ast.walk(parent)
+        ):
             body = parent.body + parent.orelse
             logs = any(
                 isinstance(s, ast.Expr)

@@ -21,7 +21,6 @@ import pytest
 import yaml
 
 from miri_py.linter.checks import CheckRegistry, get_registry
-from miri_py.linter.checks import policy as policy_package
 from miri_py.linter.checks.policy import (
     FILE_CAPABILITIES,
     FILE_PROFILES,
@@ -35,7 +34,9 @@ from miri_py.linter.checks.policy import (
 
 pytestmark = pytest.mark.unit
 
-POLICY_DIR = Path(policy_package.__file__).parent
+from miri_framework.config import current
+
+POLICY_DIR = current().policy_dir
 
 
 @pytest.fixture(scope="module")

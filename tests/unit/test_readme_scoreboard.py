@@ -76,7 +76,11 @@ class TestScoreboardCounts:
     def test_the_row_states_the_vendored_count(self, family: str, subdir: str):
         """A re-pin that adds checks must move the README with it."""
         vendored = len(
-            list((PROJECT_ROOT / "src/miri_py/linter/checks/data" / subdir).glob("MIRI-*.yaml"))
+            list(
+                (PROJECT_ROOT / "src/miri_py/linter/checks/data" / subdir).glob(
+                    "MIRI-*.yaml"
+                )
+            )
         )
         row = scoreboard_row(f"MIRI-{family.upper()}-*")
         assert f"| {vendored} |" in row, (family, vendored, row)
@@ -144,6 +148,8 @@ class TestScoreboardScore:
             pytest.skip("no generated report; run `miri score --format json`")
         scores = json.loads(report.read_text(encoding="utf-8"))["scores"]
         row = scoreboard_row("MIRI-PY-*")
-        assert f"**{scores['conformance']}% of {scores['effective_denominator']}**" in row
+        assert (
+            f"**{scores['conformance']}% of {scores['effective_denominator']}**" in row
+        )
         assert f"grade **{scores['grade']}**" in row
         assert f"health {scores['health']:.0f}" in row

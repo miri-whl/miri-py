@@ -1,0 +1,319 @@
+"""Rules: how each committee check is verified, loaded from data — loudly.
+
+Phase 0.6 Stage B. A rule file under ``policy/rules/<family>/`` names an
+operator and gives it arguments; the operator vocabulary and each
+operator's exact argument shape live in ``policy/operators-v1.json``,
+and the rule file format in ``policy/rule-v1.json``. This module loads
+the rule set and turns each rule into the standard executable contract
+``(context, definition) -> CheckOutcome``.
+
+The authority model is enforced structurally: ``rule-v1.json`` closes
+its properties, so a rule restating a definition-owned field —
+``weight``, ``level``, ``severity`` — is a schema error at load, never a
+quiet override. Worth comes from the vendored definitions and nowhere
+else.
+
+Loading refuses, never degrades — the lesson this package keeps
+re-learning. A rule naming an unknown operator, an argument its operator
+does not declare, a check the registry lacks, a schema file the package
+does not ship, an unimportable native binding, or a duplicate rule for
+one check: each aborts naming the file and the problem. A check with
+*no* rule is not an error — the runner reports it skipped with its
+weight forfeited, exactly as an unbound check was reported before rules
+absorbed ``bindings.yaml``.
+
+This module spells no check id and no document name: those live in the
+rule files, which are the sanctioned home.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib import resources
+from pathlib import Path
+from typing import Final, cast
+
+import jsonschema
+import yaml
+
+from .artifact import ArtifactContext
+from .config import current
+from .findings import CheckOutcome
+from .models import CheckDefinition
+from .registry import CheckRegistry, get_registry
+
+#: The executable contract every rule compiles to.
+CheckImplementation = Callable[[ArtifactContext, CheckDefinition], CheckOutcome]
+
+#: Format documents, resolved inside the policy package.
+FILE_RULE_SCHEMA: Final[str] = "rule-v1.json"
+FILE_OPERATORS: Final[str] = "operators-v1.json"
+
+#: Rule-file keys this module reads (the schemas own the full shape).
+KEY_CHECK: Final[str] = "check"
+KEY_RULE: Final[str] = "rule"
+KEY_OPERATOR: Final[str] = "operator"
+KEY_BINDING: Final[str] = "binding"
+KEY_DOCUMENT: Final[str] = "document"
+KEY_SCHEMA: Final[str] = "schema"
+KEY_REQUIRED: Final[str] = "required"
+KEY_OPERATORS: Final[str] = "operators"
+KEY_ARGUMENTS: Final[str] = "arguments"
+
+OPERATOR_NATIVE: Final[str] = "native"
+OPERATOR_DOCUMENT_SCHEMA_VALID: Final[str] = "document.schema_valid"
+
+
+class RuleError(Exception):
+    """A rule failed validation; the run must not continue."""
+
+
+@dataclass(frozen=True)
+class Rule:
+    """One loaded rule.
+
+    Attributes:
+        check_id: The committee check this rule verifies.
+        operator: The operator the rule names.
+        implementation: The compiled executable for the runner.
+        source: The file the rule came from, for error messages.
+        binding: The native rule's module:function target; empty for
+            declarative rules.
+    """
+
+    check_id: str
+    operator: str
+    implementation: CheckImplementation
+    source: str
+    binding: str = ""
+
+
+@dataclass(frozen=True)
+class RuleSet:
+    """Every loaded rule, indexed for the runner and the audits.
+
+    Attributes:
+        rules: One rule per check id.
+    """
+
+    rules: dict[str, Rule]
+
+    def implementation_for(self, check_id: str) -> CheckImplementation | None:
+        """The executable for one check, or None when no rule exists.
+
+        Args:
+            check_id: The check to look up.
+
+        Returns:
+            The compiled implementation, or None — the runner reports
+            a None as skipped with the weight forfeited.
+        """
+        rule = self.rules.get(check_id)
+        return rule.implementation if rule else None
+
+    def native_bindings(self) -> dict[str, str]:
+        """Function name -> check id, for every native rule.
+
+        Returns:
+            The mapping the docstring-agreement test pins.
+        """
+        return {
+            rule.binding.rsplit(":", 1)[1]: rule.check_id
+            for rule in self.rules.values()
+            if rule.operator == OPERATOR_NATIVE
+        }
+
+
+def _resolve_native(binding: str, source: str) -> CheckImplementation:
+    """Import a native rule's callable.
+
+    Args:
+        binding: ``module:function``.
+        source: The rule file, for errors.
+
+    Returns:
+        The callable.
+
+    Raises:
+        RuleError: On an unimportable module, a missing attribute, or a
+            non-callable target — a stale binding must fail the load,
+            not skip the check.
+    """
+    module_name, _, function_name = binding.partition(":")
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError as exc:
+        raise RuleError(
+            f"{source}: binding module {module_name!r} not importable: {exc}"
+        )
+    try:
+        target = getattr(module, function_name)
+    except AttributeError:
+        raise RuleError(
+            f"{source}: binding {binding!r} names no attribute {function_name!r}"
+        )
+    if not callable(target):
+        raise RuleError(f"{source}: binding {binding!r} is not callable")
+    # getattr on a module is untyped; the callable check above is the
+    # runtime guarantee, and the contract is asserted by every rule
+    # executing through the runner's typed signature.
+    return cast(CheckImplementation, target)
+
+
+def _compile_schema_valid(arguments: dict, source: str) -> CheckImplementation:
+    """Compile a document.schema_valid rule into an executable.
+
+    The schema path is resolved and checked at compile time so a rule
+    naming a schema the family does not ship fails the load, not the
+    first score.
+
+    Args:
+        arguments: The rule's validated argument mapping.
+        source: The rule file, for errors.
+
+    Returns:
+        The executable.
+
+    Raises:
+        RuleError: When the named schema is not in the configured
+            family schemas directory.
+    """
+    from .operators.document import schema_valid
+
+    document_name: str = arguments[KEY_DOCUMENT]
+    schema_name: str = arguments[KEY_SCHEMA]
+    required: bool = arguments[KEY_REQUIRED]
+
+    schema_path = current().schemas_dir / schema_name
+    if not schema_path.is_file():
+        raise RuleError(
+            f"{source}: schema {schema_name!r} is not in the configured "
+            f"schemas directory ({current().schemas_dir}) - the rule "
+            "could never run"
+        )
+
+    def implementation(
+        context: ArtifactContext, definition: CheckDefinition
+    ) -> CheckOutcome:
+        return schema_valid(
+            context,
+            definition,
+            document_name=document_name,
+            schema_path=schema_path,
+            required=required,
+        )
+
+    return implementation
+
+
+@lru_cache(maxsize=4)
+def _format_documents(directory: str) -> tuple[dict, dict]:
+    """The rule schema and operator vocabulary, parsed once."""
+    base = Path(directory)
+    rule_schema = json.loads((base / FILE_RULE_SCHEMA).read_text())
+    operators = json.loads((base / FILE_OPERATORS).read_text())
+    return rule_schema, operators
+
+
+def load_rules(
+    registry: CheckRegistry,
+    rules_dir: Path | None = None,
+    policy_dir: Path | None = None,
+) -> RuleSet:
+    """Load and validate every rule file for the python-wheel family.
+
+    Args:
+        registry: The registry every check id must resolve against.
+        rules_dir: Where the rule files live; the installed package's
+            own rules directory when None. Tests point this at fixtures.
+        policy_dir: Where rule-v1.json and operators-v1.json live; the
+            installed policy package when None.
+
+    Returns:
+        The validated rule set.
+
+    Raises:
+        RuleError: On any invalid rule — see the module docstring for
+            the refusals.
+    """
+    if policy_dir is None:
+        # The format contracts (rule-v1, operators-v1) ship with the
+        # framework itself; family data arrives via configuration.
+        policy_dir = Path(str(resources.files(__package__)))
+    if rules_dir is None:
+        rules_dir = current().rules_dir
+
+    rule_schema, operators_document = _format_documents(str(policy_dir))
+    operators: dict = operators_document[KEY_OPERATORS]
+    rule_validator = jsonschema.Draft7Validator(rule_schema)
+
+    active = frozenset(definition.id for definition in registry.active())
+    rules: dict[str, Rule] = {}
+
+    for path in sorted(rules_dir.glob("*.yaml")):
+        source = path.name
+        document = yaml.safe_load(path.read_text())
+        errors = sorted(rule_validator.iter_errors(document), key=str)
+        if errors:
+            raise RuleError(f"{source}: {errors[0].message}")
+
+        check_id: str = document[KEY_CHECK]
+        if check_id != path.stem:
+            raise RuleError(
+                f"{source}: file is named {path.stem} but declares "
+                f"{check_id} - one of them is lying"
+            )
+        if check_id not in active:
+            raise RuleError(
+                f"{source}: {check_id} is not an active check in the "
+                "vendored registry - the rule would verify nothing"
+            )
+        if check_id in rules:
+            raise RuleError(f"{source}: duplicate rule for {check_id}")
+
+        rule_block: dict = document[KEY_RULE]
+        operator: str = rule_block[KEY_OPERATOR]
+        declared = operators.get(operator)
+        if declared is None:
+            raise RuleError(
+                f"{source}: operator {operator!r} is not in the "
+                f"vocabulary ({sorted(operators)}) - an unknown operator "
+                "must abort the run, never skip the check"
+            )
+        argument_errors = sorted(
+            jsonschema.Draft7Validator(declared[KEY_ARGUMENTS]).iter_errors(rule_block),
+            key=str,
+        )
+        if argument_errors:
+            raise RuleError(f"{source}: {argument_errors[0].message}")
+
+        binding = ""
+        if operator == OPERATOR_NATIVE:
+            binding = rule_block[KEY_BINDING]
+            implementation = _resolve_native(binding, source)
+        else:
+            implementation = _compile_schema_valid(rule_block, source)
+
+        rules[check_id] = Rule(
+            check_id=check_id,
+            operator=operator,
+            implementation=implementation,
+            source=source,
+            binding=binding,
+        )
+
+    return RuleSet(rules=rules)
+
+
+@lru_cache(maxsize=1)
+def get_rules() -> RuleSet:
+    """The validated rule set for the vendored registry, loaded once.
+
+    Returns:
+        The rule set.
+    """
+    return load_rules(get_registry())

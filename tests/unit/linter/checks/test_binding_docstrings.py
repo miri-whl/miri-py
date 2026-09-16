@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.rules import get_rules
 from miri_py.linter import checks as checks_package
-from miri_py.linter.checks.rules import get_rules
 
 pytestmark = pytest.mark.unit
 

@@ -19,10 +19,7 @@ import pytest
 
 from miri_py.integration.events import EventKind, TaskId
 
-SCHEMA = (
-    Path(__file__).resolve().parents[3]
-    / "src/miri_py/schemas/agent-event-v1.json"
-)
+SCHEMA = Path(__file__).resolve().parents[3] / "src/miri_py/schemas/agent-event-v1.json"
 
 
 def declared_kinds() -> set[str]:

@@ -32,6 +32,7 @@ from typing import Final
 # self.x`, and the like collide constantly and mean nothing.
 DEFAULT_MIN_STATEMENTS: Final[int] = 4
 
+
 # Nodes whose exact value distinguishes a divergent copy from a true
 # duplicate. Erasing names but KEEPING constants is what makes a
 # fallback difference visible instead of invisible.
@@ -161,9 +162,7 @@ def _walk(
             if _statement_count(child.body) >= minimum:
                 shape, constants = fingerprint(child.body)
                 qualified = ".".join([*stack, child.name])
-                found[shape].append(
-                    (str(source), qualified, child.lineno, constants)
-                )
+                found[shape].append((str(source), qualified, child.lineno, constants))
             _walk(child, [*stack, child.name], source, minimum, found)
         else:
             _walk(child, stack, source, minimum, found)
@@ -180,16 +179,16 @@ def main() -> int:
     parser.add_argument("--min-statements", type=int, default=DEFAULT_MIN_STATEMENTS)
     args = parser.parse_args()
 
-    found = collect(
-        [pathlib.Path(p) for p in args.paths], args.min_statements
-    )
+    found = collect([pathlib.Path(p) for p in args.paths], args.min_statements)
     clusters = {k: v for k, v in found.items() if len(v) > 1}
 
     diverged = {k: v for k, v in clusters.items() if len({c for *_, c in v}) > 1}
     identical = {k: v for k, v in clusters.items() if k not in diverged}
 
     print(f"Duplicate bodies (>= {args.min_statements} statements)\n")
-    print(f"  clusters: {len(clusters)}   sites: {sum(len(v) for v in clusters.values())}")
+    print(
+        f"  clusters: {len(clusters)}   sites: {sum(len(v) for v in clusters.values())}"
+    )
     print(f"  of those, ALREADY DIVERGED on a literal: {len(diverged)}\n")
 
     if diverged:

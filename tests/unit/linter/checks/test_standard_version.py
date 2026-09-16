@@ -22,7 +22,7 @@ class TestStandardVersion:
 
     def test_the_report_publishes_both(self, tmp_path):
         """`checklist.standard_version` rides alongside the checklist's."""
-        from miri_py.linter.checks.report import build_lint_report
+        from miri_framework.report import build_lint_report
         from miri_py.linter.checks.runner import run_checks
         from tests.unit.linter.checks.test_implementations import build_wheel
 

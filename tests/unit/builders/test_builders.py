@@ -117,7 +117,9 @@ class TestMigrationBuilder:
 
     def test_build_migration_guide_basic(self):
         """Test basic migration guide building."""
-        changes = ChangeSets.model_validate({"breaking_changes": [], "new_features": [], "deprecations": []})
+        changes = ChangeSets.model_validate(
+            {"breaking_changes": [], "new_features": [], "deprecations": []}
+        )
 
         result = self.builder.build_migration_guide(
             from_version="1.0.0", to_version="2.0.0", changes=changes
@@ -131,7 +133,7 @@ class TestMigrationBuilder:
     def test_build_migration_guide_with_changes(self):
         """Test migration guide with breaking changes."""
         changes = ChangeSets.model_validate(
-    {
+            {
                 "breaking_changes": [
                     {
                         "type": "removed_function",

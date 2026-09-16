@@ -22,8 +22,8 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from miri_framework.scoring import DEFAULT_ANNEX, AnnexParameters
 from miri_py.linter.checks.constants import HEALTH_METHODS
-from miri_py.linter.checks.scoring import DEFAULT_ANNEX, AnnexParameters
 
 pytestmark = [pytest.mark.unit, pytest.mark.slow]
 
@@ -67,7 +67,7 @@ def outcomes(wheel: Path) -> tuple[object, list[object]]:
 
 def _report(outcomes: tuple[object, list[object]], method: str) -> dict[str, object]:
     """One report, built through the same call the CLI makes."""
-    from miri_py.linter.checks.report import build_report
+    from miri_framework.report import build_report
 
     registry, checked = outcomes
     return build_report(

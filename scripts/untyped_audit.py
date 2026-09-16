@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src" / "miri_py"
+SRCS = (ROOT / "src" / "miri_py", ROOT / "src" / "miri_framework")
 
 # The names that carry no information about a value.
 UNTYPED_NAMES = frozenset({"Any", "object"})
@@ -91,9 +91,7 @@ def _annotations(tree: ast.AST) -> list[tuple[int, ast.expr]]:
     """
     found: list[tuple[int, ast.expr]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign):
-            found.append((node.lineno, node.annotation))
-        elif isinstance(node, ast.arg) and node.annotation is not None:
+        if isinstance(node, ast.AnnAssign) or isinstance(node, ast.arg) and node.annotation is not None:
             found.append((node.lineno, node.annotation))
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             if node.returns is not None:
@@ -142,12 +140,13 @@ def main() -> int:
         default=None,
         help="fail when the count exceeds this",
     )
-    parser.add_argument(
-        "--show", type=int, default=0, help="list this many sites"
-    )
+    parser.add_argument("--show", type=int, default=0, help="list this many sites")
     args = parser.parse_args()
 
-    report = scan(SRC)
+    report = Report()
+    for src in SRCS:
+        partial = scan(src)
+        report.sites.extend(partial.sites)
     total = report.total()
 
     print(f"Any/object in annotations: {total}")

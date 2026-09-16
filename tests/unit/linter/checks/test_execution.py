@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.findings import SkipReason
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
-from miri_py.linter.checks.findings import SkipReason
+from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
 from tests.unit.linter.checks.test_implementations import build_wheel
 
@@ -113,8 +114,7 @@ class TestExecutableWheel:
             )
         assert outcomes["MIRI-PY-035"].status is OutcomeStatus.SKIPPED
         assert (
-            outcomes["MIRI-PY-035"].skip_reason
-            is SkipReason.CONDITION_NOT_APPLICABLE
+            outcomes["MIRI-PY-035"].skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
         )
         assert outcomes["MIRI-PY-035"].counts_full_weight
 
@@ -349,3 +349,57 @@ class TestManifestSurfaceVerification:
         outcome = outcome_map_exec(wheel, registry)["MIRI-PY-036"]
         assert outcome.status is OutcomeStatus.FAILED
         assert any("retries" in v.message for v in outcome.violations)
+
+
+class TestMultiPackageWheel:
+    """A wheel may ship several top-level packages; the MAIN one wins.
+
+    Caught live by the Stage B2 split: miri-py began shipping
+    `miri_framework` beside `miri_py`, `top_level.txt` sorts
+    alphabetically, and both `package_import_name` and
+    `_top_level_package` took the first entry — so MIRI-PY-014 demanded
+    the quickstart import the engine library, and the execution probes
+    would have probed a package with no discovery functions. The main
+    package is the candidate matching the wheel's own declared
+    distribution name.
+    """
+
+    def _wheel(self, tmp_path: Path) -> Path:
+        """The base fixture plus an extra library package sorting first."""
+        return build_wheel(
+            tmp_path,
+            {
+                "aaa_engine/__init__.py": "",
+                "example_pkg-1.2.0.dist-info/top_level.txt": (
+                    "aaa_engine\nexample_pkg\n"
+                ),
+            },
+        )
+
+    def test_the_declared_name_beats_file_order(self, tmp_path: Path) -> None:
+        """example-pkg's main package is example_pkg, not aaa_engine."""
+        context = WheelContext(self._wheel(tmp_path))
+        assert context.import_name_candidates == ("aaa_engine", "example_pkg")
+        assert context.package_import_name == "example_pkg"
+
+    def test_the_probes_target_the_main_package(self, tmp_path: Path) -> None:
+        """036/040 must probe the product, not the library beside it."""
+        from miri_py.linter.checks.implementations.execution import (
+            _top_level_package,
+        )
+
+        assert _top_level_package(WheelContext(self._wheel(tmp_path))) == (
+            "example_pkg"
+        )
+
+    def test_no_match_falls_back_to_first(self, tmp_path: Path) -> None:
+        """A wheel whose packages all differ from its name keeps order."""
+        wheel = build_wheel(
+            tmp_path,
+            {
+                "example_pkg/__init__.py": None,
+                "zzz_other/__init__.py": "",
+                "example_pkg-1.2.0.dist-info/top_level.txt": "zzz_other\n",
+            },
+        )
+        assert WheelContext(wheel).package_import_name == "zzz_other"

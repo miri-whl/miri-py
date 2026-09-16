@@ -54,24 +54,18 @@ _MIRI_DIST_INFO_FILES: Final[tuple] = (
 def _top_level_package(context: WheelContext) -> str | None:
     """The wheel's main importable package name.
 
+    Delegates to the context's multi-package-aware resolution — the
+    candidate matching the declared distribution name wins, so a wheel
+    shipping an extra library package (as miri-py ships miri_framework)
+    probes its product package, not whichever name sorts first.
+
     Args:
         context: The wheel under analysis.
 
     Returns:
-        The dist-info top_level.txt entry when present, else the first
-        top-level directory carrying an __init__.py; None when neither.
+        The import name, or None when the wheel ships none.
     """
-    if context.dist_info is not None:
-        text = context.read_text(f"{context.dist_info}/top_level.txt")
-        if text:
-            names = [line.strip() for line in text.splitlines() if line.strip()]
-            if names:
-                return names[0]
-    for name in sorted(context.names):
-        parts = name.split("/")
-        if len(parts) == 2 and parts[1] == "__init__.py":
-            return parts[0]
-    return None
+    return context.package_import_name or None
 
 
 def check_examples_runnable(

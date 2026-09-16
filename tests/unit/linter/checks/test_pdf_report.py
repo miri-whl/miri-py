@@ -4,16 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry
-from miri_py.linter.checks.lint_report import LintReport
-from miri_py.linter.checks.pdf_report import (
+from miri_framework.lint_report import LintReport
+from miri_framework.pdf_report import (
     PdfRenderError,
     ReportArtifact,
     _presentation_rows,
     render_pdf,
 )
-from miri_py.linter.checks.presentation import SectionTier
-from miri_py.linter.checks.report import build_lint_report
+from miri_framework.presentation import SectionTier
+from miri_framework.report import build_lint_report
+from miri_py.linter.checks import CheckRegistry
 from miri_py.linter.checks.runner import run_checks
 from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
 from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
@@ -22,7 +22,7 @@ from tests.unit.linter.checks.test_implementations import build_wheel
 
 def chrome_available() -> bool:
     """Whether a Chrome/Chromium/Edge binary is discoverable."""
-    from miri_py.linter.checks.chrome_pdf import find_chrome
+    from miri_framework.chrome_pdf import find_chrome
 
     return find_chrome() is not None
 
@@ -83,7 +83,7 @@ class TestPresentationRows:
         self, tmp_path: Path, registry: CheckRegistry
     ):
         """Bar rows mirror the report's sections with derived percentages."""
-        from miri_py.linter.checks.pdf_report import _section_bars
+        from miri_framework.pdf_report import _section_bars
 
         report = silver_report(tmp_path, registry)
         bars = _section_bars(report)
@@ -112,7 +112,7 @@ class TestGracefulDegradation:
         self, tmp_path: Path, registry: CheckRegistry, monkeypatch
     ):
         """No discoverable browser yields PdfRenderError with the hint."""
-        from miri_py.linter.checks import chrome_pdf
+        from miri_framework import chrome_pdf
 
         monkeypatch.setattr(chrome_pdf, "find_chrome", lambda: None)
         with pytest.raises(PdfRenderError, match="Chrome"):
@@ -144,21 +144,21 @@ class TestFirstMoveTriage:
 
     def test_cascade_root_walks_to_the_ultimate_parent(self):
         """019 → 018 → 006 when the whole chain failed."""
-        from miri_py.linter.checks.pdf_report import _cascade_root
+        from miri_framework.pdf_report import _cascade_root
 
         failed = {"MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"}
         assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-006"
 
     def test_cascade_root_stops_at_a_passing_parent(self):
         """019 roots at 018 when the directory (006) exists."""
-        from miri_py.linter.checks.pdf_report import _cascade_root
+        from miri_framework.pdf_report import _cascade_root
 
         failed = {"MIRI-PY-018", "MIRI-PY-019"}
         assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-018"
 
     def test_first_move_groups_by_root(self, registry: CheckRegistry):
         """Five MUST failures collapse to two roots; 006 clears three."""
-        from miri_py.linter.checks.pdf_report import _first_move
+        from miri_framework.pdf_report import _first_move
 
         report = self._report()
         failed = {entry.check_id for entry in report.outcomes}
@@ -177,7 +177,7 @@ class TestFirstMoveTriage:
 
     def test_no_must_failures_means_no_block(self, registry: CheckRegistry):
         """A conforming wheel renders no first-move banner."""
-        from miri_py.linter.checks.pdf_report import _first_move
+        from miri_framework.pdf_report import _first_move
 
         report = LintReport()
         assert _first_move(report, registry, set()) is None
@@ -188,7 +188,7 @@ class TestIdentityLocalization:
     """Standard example copy is rewritten to the scored wheel."""
 
     ARTIFACT = ReportArtifact.model_validate(
-    {
+        {
             "name": "patitur-sdk",
             "version": "0.10.7",
             "purl": "pkg:pypi/patitur-sdk@0.10.7",
@@ -196,7 +196,7 @@ class TestIdentityLocalization:
     )
 
     def test_placeholders_substitute(self):
-        from miri_py.linter.checks.pdf_report import _localize
+        from miri_framework.pdf_report import _localize
 
         text = "add {{package}} at {{version}} ({{purl}})"
         assert (
@@ -205,7 +205,7 @@ class TestIdentityLocalization:
         )
 
     def test_stranger_purls_become_the_wheel_purl(self):
-        from miri_py.linter.checks.pdf_report import _localize
+        from miri_framework.pdf_report import _localize
 
         text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
         assert _localize(text, self.ARTIFACT) == (
@@ -213,7 +213,7 @@ class TestIdentityLocalization:
         )
 
     def test_stranger_names_become_the_wheel_name(self):
-        from miri_py.linter.checks.pdf_report import _localize
+        from miri_framework.pdf_report import _localize
 
         assert (
             _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
@@ -224,7 +224,7 @@ class TestIdentityLocalization:
         )
 
     def test_unknown_text_unchanged(self):
-        from miri_py.linter.checks.pdf_report import _localize
+        from miri_framework.pdf_report import _localize
 
         assert _localize("no strangers here", self.ARTIFACT) == "no strangers here"
 
@@ -234,22 +234,22 @@ class TestSkipAndVerdictPresentation:
     """Environmental skips and the verdict/core lines."""
 
     def test_skip_summary_separates_environmental_from_not_applicable(self):
-        from miri_py.linter.checks.pdf_report import _skip_summary
+        from miri_framework.pdf_report import _skip_summary
 
         report = LintReport.model_validate(
             {
                 "outcomes": [
-                {
-                    "check_id": "MIRI-PY-005",
-                    "status": "skipped",
-                    "skip_reason": "network_unavailable",
-                },
-                {
-                    "check_id": "MIRI-PY-009",
-                    "status": "skipped",
-                    "skip_reason": "condition_not_applicable",
-                },
-                {"check_id": "MIRI-PY-001", "status": "pass"},
+                    {
+                        "check_id": "MIRI-PY-005",
+                        "status": "skipped",
+                        "skip_reason": "network_unavailable",
+                    },
+                    {
+                        "check_id": "MIRI-PY-009",
+                        "status": "skipped",
+                        "skip_reason": "condition_not_applicable",
+                    },
+                    {"check_id": "MIRI-PY-001", "status": "pass"},
                 ]
             }
         )
@@ -263,7 +263,7 @@ class TestSkipAndVerdictPresentation:
 
     def test_verdict_line_never_repeats_the_band(self):
         """The round-3 DX garble: band printed twice when non-conforming."""
-        from miri_py.linter.checks.pdf_report import _verdict_line
+        from miri_framework.pdf_report import _verdict_line
 
         # `must_failures` is carried twice — at report level, which the
         # schema requires, and on the detail, which is where the verdict
@@ -287,7 +287,7 @@ class TestSkipAndVerdictPresentation:
         assert "2 MUST failed" in line
 
     def test_core_line_counts_the_on_ramp_distance(self):
-        from miri_py.linter.checks.pdf_report import _core_line
+        from miri_framework.pdf_report import _core_line
 
         report = LintReport.model_validate(
             {
@@ -299,7 +299,7 @@ class TestSkipAndVerdictPresentation:
         assert "2 Core check(s) from conforming" in _core_line(report)
 
     def test_core_line_conforming(self):
-        from miri_py.linter.checks.pdf_report import _core_line
+        from miri_framework.pdf_report import _core_line
 
         report = LintReport.model_validate({"scores": {"core_conforming": True}})
         assert _core_line(report) == "Miri Core profile: CONFORMING"

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks.models import CheckDefinition
+from miri_framework.models import CheckDefinition
 
 DATA_DIR = Path(__file__).resolve().parents[4] / "src/miri_py/linter/checks/data"
 

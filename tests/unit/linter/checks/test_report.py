@@ -6,13 +6,13 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from miri_framework.report import build_report, docs_url_for
 from miri_py.linter.checks import (
     CheckOutcome,
     CheckRegistry,
     SkipReason,
     Violation,
 )
-from miri_py.linter.checks.report import build_report, docs_url_for
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 REPORT_SCHEMA = json.loads(

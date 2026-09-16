@@ -19,7 +19,7 @@ import pathlib
 import sys
 from dataclasses import dataclass
 
-ROOT = pathlib.Path("src/miri_py")
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
 DEFAULT_CAP = 700
 
 
@@ -34,8 +34,11 @@ class Sized:
 def _sizes() -> list[Sized]:
     """Every source file, longest first."""
     found = [
-        Sized(str(path.relative_to(ROOT)), len(path.read_text().splitlines()))
-        for path in ROOT.rglob("*.py")
+        Sized(
+            str(path.relative_to(path.parts[0] + "/" + path.parts[1])),
+            len(path.read_text().splitlines()),
+        )
+        for path in [f for root in ROOTS for f in root.rglob("*.py")]
     ]
     return sorted(found, key=lambda s: s.lines, reverse=True)
 

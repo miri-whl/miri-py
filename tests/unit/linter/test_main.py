@@ -696,7 +696,6 @@ description = "Test extraction"
 
             assert size == 300
 
-
     @pytest.mark.slow
     def test_validate_directory_method(self, linter: MIRILinter, tmp_path: Path):
         """Test validate_directory method.
@@ -734,6 +733,3 @@ description = "Test extraction"
 
             mock_validate.assert_called_once_with(wheel_path)
             assert result is mock_validate.return_value
-
-
-

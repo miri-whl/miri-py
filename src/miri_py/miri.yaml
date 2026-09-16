@@ -1,0 +1,18 @@
+# The engine's wiring for this product — the one file miri_framework
+# reads unprompted (phase 0.6, the governing rule). Relative paths
+# resolve against this package's installed directory, so the wiring
+# travels with the wheel. Plugins and further families land here as the
+# framework grows; nothing in engine code names any of these locations.
+family: python-wheel
+engine:
+  assets_package: miri_py
+  logo: miri-green.png
+  product_distribution: miri-py
+families:
+  python-wheel:
+    definitions: linter/checks/data
+    policy: linter/checks/policy
+    rules: linter/checks/policy/rules/python-wheel
+    schemas: schemas
+    expected_active: 40
+    expected_total_weight: 100

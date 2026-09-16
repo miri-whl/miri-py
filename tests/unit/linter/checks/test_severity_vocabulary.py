@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import pytest
 
+from miri_framework.models import Severity
 from miri_py.linter.checks.constants import DEFAULT_HEALTH_PROFILE, HEALTH_PROFILES
-from miri_py.linter.checks.models import Severity
 
 
 @pytest.mark.unit

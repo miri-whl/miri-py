@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.findings import SkipReason
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
-from miri_py.linter.checks.findings import SkipReason
 from tests.unit.linter.checks.test_identity_security import (
     LIFECYCLE_MEMBER,
     VALID_LIFECYCLE,

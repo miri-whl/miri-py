@@ -148,8 +148,8 @@ class TestMirrorIntegrity:
         """Recomputing the mirror hash reproduces the recorded value."""
         from importlib import resources
 
+        from miri_framework.registry import _mirror_content_hash
         from miri_py.linter.checks import constants as checks_constants
-        from miri_py.linter.checks.registry import _mirror_content_hash
 
         data_dir = (
             resources.files("miri_py.linter.checks") / checks_constants.DATA_DIR_NAME
@@ -159,7 +159,7 @@ class TestMirrorIntegrity:
 
     def test_tampered_mirror_fails_load(self, monkeypatch):
         """A mirror whose content diverges from provenance must not load."""
-        from miri_py.linter.checks import registry as registry_module
+        from miri_framework import registry as registry_module
 
         monkeypatch.setattr(
             registry_module, "_mirror_content_hash", lambda data_dir: "0" * 64

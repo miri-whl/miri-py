@@ -22,16 +22,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, get_registry
-from miri_py.linter.checks import policy as policy_package
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.rules import (
+from miri_framework.rules import (
     OPERATOR_NATIVE,
     RuleError,
     RuleSet,
     get_rules,
     load_rules,
 )
+from miri_py.linter.checks import CheckRegistry, OutcomeStatus, get_registry
+from miri_py.linter.checks.context import WheelContext
 from tests.unit.linter.checks.test_identity_security import (
     LIFECYCLE_MEMBER,
     VALID_LIFECYCLE,
@@ -40,8 +39,9 @@ from tests.unit.linter.checks.test_implementations import build_wheel
 
 pytestmark = pytest.mark.unit
 
-POLICY_DIR = Path(policy_package.__file__).parent
-RULES_DIR = POLICY_DIR / "rules" / "python-wheel"
+from miri_framework.config import current
+
+RULES_DIR = current().rules_dir
 
 #: How each named fixture is materialised: build_wheel overrides.
 #: A None value removes the member entirely.
@@ -254,7 +254,7 @@ class TestRefusals:
                     "check": planted,
                     "rule": {
                         "operator": "native",
-                        "binding": "miri_py.linter.checks.rules:get_rules",
+                        "binding": "miri_framework.rules:get_rules",
                     },
                 },
                 sort_keys=False,

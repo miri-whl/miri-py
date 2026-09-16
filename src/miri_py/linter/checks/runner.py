@@ -1,69 +1,25 @@
-"""Run all active checks against a wheel, producing a full outcome set.
+"""The python-wheel entry to the engine loop.
 
-Skip semantics are data-driven from the canonical definitions' `requirements`
-field (never hardcoded): a capability the linter lacks skips the check with
-the standard's fixed reason — network → network_unavailable, previous-release
-→ previous_release_unavailable, execution → execution_disabled — forfeited and
-reported. Checks with satisfied requirements but no implementation yet skip as
-execution_disabled; per the standard, skipping a static check is
-non-conforming behavior, which is exactly what the report should say during
-rollout.
+The loop itself is `miri_framework.runner.run_checks`, family-agnostic
+behind the ArtifactContext protocol. What is wheel-specific — and what
+this module keeps — is constructing the context: the previous-release
+chain and the network flag. Existing callers keep the same signature
+they always had.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final
 
-from pydantic import BaseModel, ConfigDict
+from miri_framework.findings import CheckOutcome
+from miri_framework.registry import CheckRegistry
+from miri_framework.runner import (
+    REQUIREMENT_SKIP_REASONS as REQUIREMENT_SKIP_REASONS,
+)
+from miri_framework.runner import LinterCapabilities as LinterCapabilities
+from miri_framework.runner import run_checks as _run_engine
 
 from .context import WheelContext
-from .findings import CheckOutcome, SkipReason
-from .models import Requirement
-from .policy import get_policy
-from .registry import CheckRegistry
-from .rules import get_rules
-
-REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
-    Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
-    Requirement.PREVIOUS_RELEASE: SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
-    Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
-}
-
-
-class LinterCapabilities(BaseModel):
-    """Which operating capabilities this run has beyond static analysis.
-
-    Defaults are the offline, no-execution posture — the safest mode and the
-    one the standard's requirements field is designed around.
-
-    Attributes:
-        network: Live external endpoints may be contacted.
-        previous_release: The prior release's artifact/metadata is available.
-        execution: Artifact code may be executed (child process with the
-            caller's privileges — not a security boundary).
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    network: bool = False
-    previous_release: bool = False
-    execution: bool = False
-
-    def satisfies(self, requirement: Requirement) -> bool:
-        """Whether this run provides the given capability.
-
-        Args:
-            requirement: A standard-declared requirement.
-
-        Returns:
-            True when the corresponding capability is enabled.
-        """
-        return {
-            Requirement.NETWORK: self.network,
-            Requirement.PREVIOUS_RELEASE: self.previous_release,
-            Requirement.EXECUTION: self.execution,
-        }[requirement]
 
 
 def run_checks(
@@ -82,13 +38,12 @@ def run_checks(
             offline, no-execution posture.
         previous_wheel_path: The prior release's wheel, enabling the
             previous-release capability for silent-removal detection.
-        previous_wheel_paths: Ordered prior releases, newest first; two or
-            more enable the grace-period check (034). Supersedes
+        previous_wheel_paths: Ordered prior releases, newest first; two
+            or more enable the grace-period check. Supersedes
             previous_wheel_path when given.
 
     Returns:
-        One outcome per active check — passes, failures with graded
-        violations, and skips with standard reasons.
+        One outcome per active check.
     """
     capabilities = capabilities or LinterCapabilities()
     chain_paths = previous_wheel_paths or (
@@ -104,30 +59,4 @@ def run_checks(
         previous_wheel=previous_chain,
         network_allowed=capabilities.network,
     )
-    rule_set = get_rules()
-    # Checks with a normative offline fallback are handed to their
-    # implementation even when a capability is missing — the full
-    # precedence-rule rationale lives with the data, in
-    # policy/capabilities.yaml.
-    offline_fallbacks = get_policy().offline_fallbacks
-    outcomes: list[CheckOutcome] = []
-    for definition in registry.active():
-        unsatisfied = [
-            requirement
-            for requirement in definition.requirements
-            if not capabilities.satisfies(requirement)
-        ]
-        implementation = rule_set.implementation_for(definition.id)
-        if unsatisfied and definition.id not in offline_fallbacks:
-            outcomes.append(
-                CheckOutcome.skipped(
-                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
-                )
-            )
-        elif implementation is None:
-            outcomes.append(
-                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
-            )
-        else:
-            outcomes.append(implementation(context, definition))
-    return outcomes
+    return _run_engine(context, registry, capabilities)

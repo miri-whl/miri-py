@@ -54,7 +54,6 @@ class TestTheVocabularyIsClosed:
             assert kind.is_analysable
 
 
-
 class TestPackageInfoOwnsTheClassification:
     """Callers ask the model; they do not compare its field."""
 

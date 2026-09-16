@@ -3,6 +3,12 @@
 import pytest
 from pydantic import ValidationError
 
+from miri_framework.models import Severity
+from miri_framework.presentation import SectionTier
+from miri_framework.scoring import (
+    ExponentialDecayParameters,
+    TieredPenaltyParameters,
+)
 from miri_py.linter.checks import (
     CheckOutcome,
     CheckRegistry,
@@ -14,12 +20,6 @@ from miri_py.linter.checks import (
     health_score,
     score,
     section_scores,
-)
-from miri_py.linter.checks.models import Severity
-from miri_py.linter.checks.presentation import SectionTier
-from miri_py.linter.checks.scoring import (
-    ExponentialDecayParameters,
-    TieredPenaltyParameters,
 )
 
 

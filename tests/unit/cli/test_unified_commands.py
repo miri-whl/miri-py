@@ -188,9 +188,7 @@ class TestUnifiedCLICommands:
                 {
                     "package_path": "/tmp/test",
                     "tools_run": ["ruff"],
-                    "tool_results": {
-                        "ruff": {"status": "completed", "score": 85.0}
-                    },
+                    "tool_results": {"ruff": {"status": "completed", "score": 85.0}},
                     "summary": {"average_score": 85.0, "overall_grade": "B"},
                 }
             )
