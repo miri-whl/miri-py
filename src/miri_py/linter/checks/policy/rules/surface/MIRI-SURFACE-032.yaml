@@ -1,11 +1,15 @@
-# Empty is not absent: a query matching nothing on an installed package
-# answers present true with empty entries, never present false.
+# Empty is not absent: a query matching nothing on a package that ships
+# a manifest answers present true with empty entries, never present
+# false. Subject: the greet-miri fixture wheel (make fixtures) - it
+# always ships sdk-manifest.json, where miri_py's own metadata is
+# build-time generated and absent on a fresh checkout (the
+# MIRI-CLI-034 lesson: a rule must not depend on our build state).
 # (The no-manifest fixture clause needs a fixture subject - ledgered.)
 check: MIRI-SURFACE-032
 rule:
   operator: mcp.invoke
   tool: miri_api_index
-  arguments: {package: miri_py, query: zzz_matches_nothing_zzz}
+  arguments: {package: greet_miri, query: zzz_matches_nothing_zzz}
   expect:
     envelope_json:
       ok: {eq: true}

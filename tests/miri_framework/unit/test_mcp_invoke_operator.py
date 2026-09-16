@@ -11,6 +11,7 @@ passed.
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -25,7 +26,19 @@ from miri_framework.engine.findings import OutcomeStatus
 from miri_framework.engine.rules import get_family_rules, load_rules
 from miri_framework.engine.runner import run_family_checks
 
-pytestmark = pytest.mark.unit
+pytestmark = [
+    pytest.mark.unit,
+    # MIRI-SURFACE-032 drives the greet-miri fixture wheel (the one
+    # subject that always ships a manifest; miri_py's own metadata is
+    # build-time generated and absent on a fresh checkout).
+    pytest.mark.skipif(
+        importlib.util.find_spec("greet_miri") is None,
+        reason=(
+            "consumption fixtures not installed - run "
+            "scripts/build_fixture_wheels.py --install"
+        ),
+    ),
+]
 
 FAMILY = "surface"
 
