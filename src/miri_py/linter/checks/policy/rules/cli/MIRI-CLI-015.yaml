@@ -1,0 +1,10 @@
+# --describe implemented: machine self-description with the command map.
+check: MIRI-CLI-015
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      commands: {exists: true}
+      update_check: {exists: true}

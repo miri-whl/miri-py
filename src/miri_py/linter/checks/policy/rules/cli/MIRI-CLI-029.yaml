@@ -1,0 +1,8 @@
+# changelog --since exists on the changelog surface.
+check: MIRI-CLI-029
+rule:
+  operator: cli.invoke
+  argv: [changelog, --help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['--since']

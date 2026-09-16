@@ -1,0 +1,8 @@
+# Identity purl: pkg:pypi form in the described identity.
+check: MIRI-CLI-016
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_json:
+      identity.purl: {matches: "^pkg:pypi/"}

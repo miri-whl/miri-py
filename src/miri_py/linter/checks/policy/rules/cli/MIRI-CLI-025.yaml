@@ -1,0 +1,8 @@
+# check-update implemented as a real command with its own help.
+check: MIRI-CLI-025
+rule:
+  operator: cli.invoke
+  argv: [check-update, --help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['Usage: .+ check-update']

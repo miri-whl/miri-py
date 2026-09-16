@@ -1,0 +1,8 @@
+# Support block present with a status from the lifecycle vocabulary.
+check: MIRI-CLI-020
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_json:
+      support.status: {in: [active, maintenance, deprecated, eol]}

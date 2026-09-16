@@ -231,7 +231,7 @@ jobs:
       # reading the same rule files, so the declarative count is a
       # FLOOR — the inverse of the ceilings above.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 8
+        run: poetry run python scripts/declarative_audit.py --floor 27
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

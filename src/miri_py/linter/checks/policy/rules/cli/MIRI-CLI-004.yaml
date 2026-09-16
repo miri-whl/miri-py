@@ -1,0 +1,8 @@
+# Per-subcommand help: score --help is real help, not an error.
+check: MIRI-CLI-004
+rule:
+  operator: cli.invoke
+  argv: [score, --help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['Usage: .+ score']
