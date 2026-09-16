@@ -55,7 +55,7 @@
       }
     },
     "cli.invoke": {
-      "description": "Invoke the family's configured subject (its own CLI) with argv and assert the machine contract: exit code, fields of the JSON envelope on stdout addressed by dotted path, and regex constraints on raw output. One violation per failed expectation, each naming expected and actual. The subject argv comes from configuration (families.<family>.subject), never from the rule - a rule says WHAT must hold, wiring says WHO is under test.",
+      "description": "Invoke the family's configured subject (its own CLI) with argv and assert the machine contract: exit code, fields of the JSON envelope on stdout addressed by dotted path, and regex constraints on raw output. One violation per failed expectation, each naming expected and actual. The subject argv comes from configuration (families.<family>.subject), never from the rule - a rule says WHAT must hold, wiring says WHO is under test. stderr_matches and stderr_not_matches apply the same regex semantics to the diagnostic channel.",
       "arguments": {
         "type": "object",
         "additionalProperties": false,
@@ -126,6 +126,20 @@
                 "minItems": 1
               },
               "stdout_not_matches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "stderr_matches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "stderr_not_matches": {
                 "type": "array",
                 "items": {
                   "type": "string"

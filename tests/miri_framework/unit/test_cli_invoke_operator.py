@@ -103,3 +103,21 @@ class TestExpectationsJudge:
         outcome = implementation(NoArtifact(), definition)
         assert outcome.status is OutcomeStatus.FAILED
         assert "forbidden" in outcome.violations[0].message
+
+    def test_a_planted_stderr_expectation_fails(self, tmp_path: Path) -> None:
+        """stderr ops judge the diagnostic channel like stdout ops do."""
+        rules_dir = current().family_config(FAMILY).rules_dir
+        copy = tmp_path / "rules"
+        shutil.copytree(rules_dir, copy)
+        target = copy / "MIRI-CLI-005.yaml"
+        document = yaml.safe_load(target.read_text())
+        document["rule"]["expect"]["stderr_matches"] = ["NEVER_ON_STDERR_PLANTED"]
+        target.write_text(yaml.safe_dump(document, sort_keys=False))
+
+        ids = frozenset(checks_for(CheckTarget.CLI).ids())
+        rule_set = load_rules(rules_dir=copy, active_ids=ids)
+        implementation = rule_set.implementation_for("MIRI-CLI-005")
+        definition = checks_for(CheckTarget.CLI).get("MIRI-CLI-005")
+        outcome = implementation(NoArtifact(), definition)
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "stderr does not match" in outcome.violations[0].message

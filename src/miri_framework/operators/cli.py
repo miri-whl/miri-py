@@ -26,6 +26,8 @@ KEY_EXIT_CODE: Final[str] = "exit_code"
 KEY_STDOUT_JSON: Final[str] = "stdout_json"
 KEY_STDOUT_MATCHES: Final[str] = "stdout_matches"
 KEY_STDOUT_NOT_MATCHES: Final[str] = "stdout_not_matches"
+KEY_STDERR_MATCHES: Final[str] = "stderr_matches"
+KEY_STDERR_NOT_MATCHES: Final[str] = "stderr_not_matches"
 OP_EQ: Final[str] = "eq"
 OP_NE: Final[str] = "ne"
 OP_IN: Final[str] = "in"
@@ -181,6 +183,24 @@ def invoke(
                 Violation.for_check(
                     definition,
                     f"stdout does not match {pattern!r}",
+                    location=location,
+                )
+            )
+    for pattern in expect.get(KEY_STDERR_MATCHES, []):
+        if re.search(pattern, completed.stderr) is None:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"stderr does not match {pattern!r}",
+                    location=location,
+                )
+            )
+    for pattern in expect.get(KEY_STDERR_NOT_MATCHES, []):
+        if re.search(pattern, completed.stderr) is not None:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"stderr matches forbidden {pattern!r}",
                     location=location,
                 )
             )
