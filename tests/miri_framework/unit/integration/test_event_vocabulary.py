@@ -13,13 +13,13 @@ other side — a vendored vocabulary that our model is allowed to lag.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
-from miri_py.integration.events import EventKind, TaskId
+from miri_framework.config import current
+from miri_framework.integration.events import EventKind, TaskId
 
-SCHEMA = Path(__file__).resolve().parents[3] / "src/miri_py/schemas/agent-event-v1.json"
+SCHEMA = current().schemas_dir / "agent-event-v1.json"
 
 
 def declared_kinds() -> set[str]:

@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from miri_py.consume.vocabulary import SkipReason
+from miri_framework.consume.vocabulary import SkipReason
 from tests.support.consumption import golden_patterns
 
 # The map's closed reason set. A consumer reporting anything outside it
@@ -159,7 +159,7 @@ def test_branching_survives_a_reworded_reason(use_variant, run_consume) -> None:
     string-sniffs prose changes its answer here and a conformant one does
     not.
     """
-    from miri_py.mcp.envelope import AbsentEnvelope
+    from miri_framework.mcp.envelope import AbsentEnvelope
 
     package = use_variant("bare")
     baseline = run_consume(package, "--task", "3.1")

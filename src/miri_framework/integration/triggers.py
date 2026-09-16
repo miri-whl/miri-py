@@ -20,8 +20,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants import SupportStatus
 from ..consume import BriefBuilder, ConsumptionBrief, TaskId
-from ..core.generation.lifecycle import SupportStatus
 from .events import AgentEvent, EventKind
 from .findings import Finding, FindingLevel, TriggerResponse, unsupported
 
@@ -126,7 +126,7 @@ def _reread_notice(purl: str) -> Finding:
 class TriggerEngine:
     """Answers an event with an envelope."""
 
-    def __init__(self, builder: BriefBuilder | None = None) -> None:
+    def __init__(self, builder: BriefBuilder) -> None:
         """Bind to a consumer.
 
         Args:
@@ -135,7 +135,7 @@ class TriggerEngine:
                 recorded envelopes rather than a live surface — the same
                 firewall Consumer Conformance §6 imposes one layer down.
         """
-        self.builder = builder or BriefBuilder()
+        self.builder = builder
 
     def respond(self, event: AgentEvent) -> TriggerResponse:
         """Answer one event.

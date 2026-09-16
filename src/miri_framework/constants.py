@@ -7,6 +7,7 @@ and the product constants — the split follows the package line.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Final, TypeAlias
 
 #: Severity name -> violation count, as reports tally it.
@@ -91,3 +92,32 @@ HEALTH_METHODS: Final[tuple] = (
 CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
+
+
+class SupportStatus(StrEnum):
+    """How actively a package is supported.
+
+    The vocabulary is `lifecycle-v1.json`'s, and the builder validates
+    every document against that schema before returning it — so a member
+    the schema does not list is a member no document can carry. This
+    declared `UNSUPPORTED = "unsupported"` where the schema says `eol`,
+    which made the terminal status unbuildable: `to_wire()` produced
+    `{"status": "unsupported"}` and `LifecycleBuilder.build` raised
+    `LifecycleBuildError` on it. Nothing set a status yet, so the whole
+    generator ran on the default and never reached it.
+    """
+
+    ACTIVE = "active"
+    MAINTENANCE = "maintenance"
+    DEPRECATED = "deprecated"
+    EOL = "eol"
+
+    def needs_replacement(self) -> bool:
+        """Whether a document at this status must name a successor.
+
+        Returns:
+            True for the two statuses that end a package's life —
+            MIRI-PY-033 fails a document that reaches one without
+            `support.replacement`.
+        """
+        return self in (SupportStatus.DEPRECATED, SupportStatus.EOL)

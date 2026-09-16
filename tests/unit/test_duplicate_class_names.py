@@ -47,7 +47,7 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/linter/integrations/protocol.py",
     },
     "SkipReason": {
-        "miri_py/consume/vocabulary.py",
+        "miri_framework/consume/vocabulary.py",
         "miri_py/linter/checks/findings.py",
     },
     "ComplianceLevel": {

@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from miri_py.consume.pointers import DeclaredPointer, PointerDisposition
+from miri_framework.consume.pointers import DeclaredPointer, PointerDisposition
 from tests.support.consumption import golden_patterns
 
 

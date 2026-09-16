@@ -36,6 +36,7 @@ from ...consume import (
     TestDouble,
     TestPattern,
 )
+from ...mcp.provider import LocalMetadataProvider
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 
@@ -443,7 +444,7 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
         miri consume miri_py --json
     """
     miri_ctx = MIRIContext.of(ctx)
-    brief = BriefBuilder().build(package, query, TaskId(task))
+    brief = BriefBuilder(LocalMetadataProvider()).build(package, query, TaskId(task))
 
     if brief.error:
         emit_error(

@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.consume import BriefBuilder
-from miri_py.integration import (
+from miri_framework.consume import BriefBuilder
+from miri_framework.integration import (
     AgentEvent,
     EventKind,
     EventPhase,
@@ -211,7 +211,7 @@ class TestPublisherIndependentTriggers:
         """
         from pathlib import Path
 
-        from miri_py.integration import triggers
+        from miri_framework.integration import triggers
 
         source = Path(triggers.__file__).read_text(encoding="utf-8")
         for forbidden in ("agent_integration", "always_notify", "notify_on"):
@@ -233,8 +233,8 @@ class TestAuthorTrigger:
         Returns:
             (engine, package name).
         """
-        from miri_py.consume import BriefBuilder
-        from miri_py.integration.triggers import TriggerEngine
+        from miri_framework.consume import BriefBuilder
+        from miri_framework.integration.triggers import TriggerEngine
         from tests.support.recorded_surface import RecordedSurface
 
         surface = RecordedSurface(variant)
@@ -251,7 +251,7 @@ class TestAuthorTrigger:
         Returns:
             The §4 envelope, as a dict.
         """
-        from miri_py.integration.events import (
+        from miri_framework.integration.events import (
             AgentEvent,
             EventKind,
             EventPhase,
@@ -274,8 +274,8 @@ class TestAuthorTrigger:
         things and stay listed — two have no observable host boundary at
         all, which is a permanent answer, not a backlog item.
         """
-        from miri_py.integration.events import EventKind
-        from miri_py.integration.triggers import UNSUPPORTED_KINDS
+        from miri_framework.integration.events import EventKind
+        from miri_framework.integration.triggers import UNSUPPORTED_KINDS
 
         assert EventKind.TEST_AUTHOR not in UNSUPPORTED_KINDS
         assert EventKind.PACKAGE_FIRST_REFERENCE in UNSUPPORTED_KINDS
@@ -383,9 +383,9 @@ class TestAuthorTrigger:
         by a consumer following 3.6 exactly. The engine reads 3.5 as well
         for exactly this reason, and `LIFECYCLE_BLIND_TASKS` records why.
         """
-        from miri_py.consume.brief import TASK_STEPS
-        from miri_py.consume.vocabulary import TaskId
-        from miri_py.integration.triggers import LIFECYCLE_BLIND_TASKS
+        from miri_framework.consume.brief import TASK_STEPS
+        from miri_framework.consume.vocabulary import TaskId
+        from miri_framework.integration.triggers import LIFECYCLE_BLIND_TASKS
 
         reads = {
             step.action.value for step in TASK_STEPS if step.task is TaskId.TESTING

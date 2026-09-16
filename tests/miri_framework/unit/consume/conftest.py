@@ -79,8 +79,8 @@ def use_variant(monkeypatch) -> Callable[[str], str]:
         A callable taking a variant name and returning the package name
         to pass to the command.
     """
+    from miri_framework.consume import BriefBuilder
     from miri_py.cli.commands import consume_cmd
-    from miri_py.consume import BriefBuilder
 
     def _use(variant: str) -> str:
         surface = RecordedSurface(variant)

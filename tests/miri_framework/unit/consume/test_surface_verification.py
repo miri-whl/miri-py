@@ -101,7 +101,7 @@ def test_the_status_vocabulary_cannot_express_absence() -> None:
     that cannot say a thing cannot drift into saying it, so the guarantee
     lives in the enum rather than in the renderer.
     """
-    from miri_py.consume.vocabulary import SymbolStatus
+    from miri_framework.consume.vocabulary import SymbolStatus
 
     assert {status.value for status in SymbolStatus} == {
         "verified-present",

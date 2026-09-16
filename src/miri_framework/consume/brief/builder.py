@@ -21,7 +21,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from miri_framework.mcp.envelope import (
+from ...json_types import JsonObject
+from ...mcp.envelope import (
     AbsentEnvelope,
     ApiIndexEnvelope,
     DocumentEnvelope,
@@ -31,10 +32,7 @@ from miri_framework.mcp.envelope import (
     PatternsEnvelope,
     ResolveEnvelope,
 )
-from miri_framework.mcp.provider import MetadataProvider
-
-from ...core.json_types import JsonObject
-from ...mcp.provider import LocalMetadataProvider
+from ...mcp.provider import MetadataProvider
 from ..models import (
     ConsumptionBrief,
     DocumentState,
@@ -74,14 +72,18 @@ StepHandler = Callable[["StepSpec", "_Draft", str], StepOutcome]
 class BriefBuilder:
     """Runs one Consumption Map task and reports what it established."""
 
-    def __init__(self, provider: MetadataProvider | None = None) -> None:
+    def __init__(self, provider: MetadataProvider) -> None:
         """Bind to a metadata-query surface.
 
+        The provider is injected: the brief engine is family-agnostic,
+        and constructing a metadata source is the one thing only a
+        family knows how to do (the same inversion the MCP server made
+        in C2).
+
         Args:
-            provider: The surface to consume through; a default local
-                one is used when none is given.
+            provider: The surface to consume through.
         """
-        self.provider = provider or LocalMetadataProvider()
+        self.provider = provider
 
     def build(
         self,

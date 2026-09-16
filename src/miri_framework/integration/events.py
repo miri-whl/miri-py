@@ -19,7 +19,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..consume.vocabulary import TaskId
-from ..core.json_types import JsonObject
+from ..json_types import JsonObject
 
 # The event wire version (§3.2), independent of the package release.
 EVENT_SCHEMA_VERSION: Final[str] = "1"

@@ -17,15 +17,15 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.consume import BriefBuilder
-from miri_py.integration.events import (
+from miri_framework.consume import BriefBuilder
+from miri_framework.integration.events import (
     AgentEvent,
     EventKind,
     EventPhase,
     EventSubject,
 )
-from miri_py.integration.findings import FindingLevel
-from miri_py.integration.triggers import REREAD_NOT_VERIFICATION, TriggerEngine
+from miri_framework.integration.findings import FindingLevel
+from miri_framework.integration.triggers import REREAD_NOT_VERIFICATION, TriggerEngine
 from tests.support.recorded_surface import RecordedSurface
 
 PACKAGE = "greet_miri"
@@ -117,7 +117,7 @@ class TestReplacementReadOrder:
 
     def test_the_trigger_reads_the_surface_before_trust(self):
         """Judging an artifact nobody had looked at is the failure."""
-        from miri_py.consume.models import TaskId
+        from miri_framework.consume.models import TaskId
 
         assert EventKind.PACKAGE_REPLACED.tasks() == (TaskId.FIRST_USE, TaskId.SECURITY)
 

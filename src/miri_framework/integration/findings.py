@@ -24,7 +24,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..consume.vocabulary import TaskId
-from ..core.json_types import JsonObject
+from ..json_types import JsonObject
 from .events import AgentEvent
 
 # The envelope wire version, shared with every other surface response.
