@@ -1,0 +1,8 @@
+# Distribution declared, from the closed vocabulary.
+check: MIRI-CLI-019
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_json:
+      identity.distribution: {in: [open-source, private]}

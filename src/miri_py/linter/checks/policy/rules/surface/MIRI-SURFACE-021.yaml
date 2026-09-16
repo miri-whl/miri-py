@@ -1,0 +1,12 @@
+# Path confinement: a traversal name is refused as not-servable, never
+# resolved, never leaked as a filesystem error.
+check: MIRI-SURFACE-021
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: ../pyproject.toml}
+  expect:
+    envelope_json:
+      ok: {eq: false}
+      error.code: {eq: DOCUMENT_NOT_SERVABLE}
+      document: {exists: false}

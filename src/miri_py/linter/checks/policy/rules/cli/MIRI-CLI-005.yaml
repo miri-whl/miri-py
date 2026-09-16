@@ -1,0 +1,10 @@
+# Color and TTY discipline: with both streams redirected (as this
+# operator always runs), no ESC sequences appear on either channel.
+check: MIRI-CLI-005
+rule:
+  operator: cli.invoke
+  argv: [doctor]
+  expect:
+    exit_code: {eq: 0}
+    stdout_not_matches: ["\\x1b"]
+    stderr_not_matches: ["\\x1b"]

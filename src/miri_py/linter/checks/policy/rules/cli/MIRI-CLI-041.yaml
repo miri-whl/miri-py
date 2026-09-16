@@ -1,0 +1,8 @@
+# Read/write visibility: every described flag declares destructive
+# true or false, so an agent can see writes before invoking them.
+check: MIRI-CLI-041
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_matches: ['"destructive": (true|false)']

@@ -3,6 +3,45 @@
 from enum import StrEnum
 from typing import Final
 
+# Engine constants moved to miri_framework (Stage B2); re-exported
+# so existing dotted paths keep working.
+from miri_framework.constants import BRONZE_THRESHOLD as BRONZE_THRESHOLD
+from miri_framework.constants import CHECK_DOCS_BASE_URL as CHECK_DOCS_BASE_URL
+from miri_framework.constants import CHECK_DOCS_PAGE_SUFFIX as CHECK_DOCS_PAGE_SUFFIX
+from miri_framework.constants import CHECK_ID_PREFIX as CHECK_ID_PREFIX
+from miri_framework.constants import CHECKS_SOURCE_TREE as CHECKS_SOURCE_TREE
+from miri_framework.constants import (
+    CONFORMANCE_PROFILE_CORE as CONFORMANCE_PROFILE_CORE,
+)
+from miri_framework.constants import (
+    CONFORMANCE_PROFILE_FULL as CONFORMANCE_PROFILE_FULL,
+)
+from miri_framework.constants import DATA_DIR_NAME as DATA_DIR_NAME
+from miri_framework.constants import DEFAULT_HEALTH_PROFILE as DEFAULT_HEALTH_PROFILE
+from miri_framework.constants import EXTENSION_ID_PREFIX as EXTENSION_ID_PREFIX
+from miri_framework.constants import GOLD_THRESHOLD as GOLD_THRESHOLD
+from miri_framework.constants import (
+    HEALTH_METHOD_EXPONENTIAL_DECAY as HEALTH_METHOD_EXPONENTIAL_DECAY,
+)
+from miri_framework.constants import (
+    HEALTH_METHOD_RISK_WEIGHTED as HEALTH_METHOD_RISK_WEIGHTED,
+)
+from miri_framework.constants import (
+    HEALTH_METHOD_TIERED_PENALTY as HEALTH_METHOD_TIERED_PENALTY,
+)
+from miri_framework.constants import (
+    HEALTH_METHOD_WEIGHTED_LINEAR as HEALTH_METHOD_WEIGHTED_LINEAR,
+)
+from miri_framework.constants import HEALTH_METHODS as HEALTH_METHODS
+from miri_framework.constants import HEALTH_PROFILES as HEALTH_PROFILES
+from miri_framework.constants import MAX_CONFORMANCE as MAX_CONFORMANCE
+from miri_framework.constants import MUST_FAILURE_SCORE_CAP as MUST_FAILURE_SCORE_CAP
+from miri_framework.constants import NO_CONFORMANCE as NO_CONFORMANCE
+from miri_framework.constants import PERFECT_THRESHOLD as PERFECT_THRESHOLD
+from miri_framework.constants import PROVENANCE_FILENAME as PROVENANCE_FILENAME
+from miri_framework.constants import SCHEMA_FILENAME as SCHEMA_FILENAME
+from miri_framework.constants import SILVER_THRESHOLD as SILVER_THRESHOLD
+
 from ...constants.files import DistInfoFile
 from ...core.generation.lifecycle import SupportStatus
 
@@ -11,61 +50,26 @@ EXPECTED_ACTIVE_CHECKS: Final[int] = 40
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
 
 # Stable ID namespaces (check-v2.json id pattern).
-CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
-EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"
 
 # Vendored data layout (relative to the miri_py.linter.checks package).
-DATA_DIR_NAME: Final[str] = "data"
 # The interpretation contract the vendored corpus is written
 # against. v2 since 0.5.0: `conditional` reversed meaning without
 # one byte of validating content changing, so the schema was
 # versioned to make the semantics change loud. A v1 corpus fails
 # against v2 and a v2 corpus fails against v1, in both directions.
-SCHEMA_FILENAME: Final[str] = "check-v2.json"
-PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 
 # Conformance-score semantics from the checklist.
-MUST_FAILURE_SCORE_CAP: Final[int] = 74
 # A section earns the perfect tier only by taking every point it
 # could. This sat as a bare `100.0` above the three named thresholds
 # it belongs with.
-PERFECT_THRESHOLD: Final[int] = 100
-GOLD_THRESHOLD: Final[int] = 90
-SILVER_THRESHOLD: Final[int] = 75
-BRONZE_THRESHOLD: Final[int] = 50
 
 # Health-score baseline method identifier ("no naked scores": every reported
 # health score declares its method and profile).
-HEALTH_METHOD_WEIGHTED_LINEAR: Final[str] = "weighted_linear"
 
 # Versioned severity-weight profiles for the baseline health method. Changing
 # a profile's weights is a NEW profile version — existing versions are frozen.
 # Weights per severity name LOW/MINOR/MEDIUM/HIGH/CRITICAL, seeded from the
 # linter's pre-existing scoring presets.
-HEALTH_PROFILES: Final[dict[str, dict[str, float]]] = {
-    "strict@1": {
-        "LOW": 0.5,
-        "MINOR": 1.5,
-        "MEDIUM": 4.0,
-        "HIGH": 10.0,
-        "CRITICAL": 25.0,
-    },
-    "balanced@1": {
-        "LOW": 0.2,
-        "MINOR": 0.8,
-        "MEDIUM": 2.0,
-        "HIGH": 5.0,
-        "CRITICAL": 10.0,
-    },
-    "lenient@1": {
-        "LOW": 0.1,
-        "MINOR": 0.4,
-        "MEDIUM": 1.0,
-        "HIGH": 2.5,
-        "CRITICAL": 5.0,
-    },
-}
-DEFAULT_HEALTH_PROFILE: Final[str] = "balanced@1"
 
 # METADATA (Core Metadata) header field names.
 HEADER_METADATA_VERSION: Final[str] = "Metadata-Version"
@@ -133,19 +137,6 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
-
-# Check IDs referenced by name in runner logic.
-CHECK_ID_PUBLISH_ATTESTATIONS: Final[str] = "MIRI-PY-005"
-CHECK_ID_MIGRATION_GUIDE: Final[str] = "MIRI-PY-009"
-
-# The other dual-flagged checks whose implementations evaluate their own
-# condition before deciding that a missing capability is a forfeit.
-CHECK_ID_NO_SILENT_REMOVALS: Final[str] = "MIRI-PY-030"
-CHECK_ID_GRACE_PERIOD: Final[str] = "MIRI-PY-034"
-CHECK_ID_RUNTIME_WARNINGS: Final[str] = "MIRI-PY-035"
-
-# bindings.yaml document key.
-KEY_BINDINGS: Final[str] = "bindings"
 
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
@@ -261,11 +252,9 @@ FIELD_NAME: Final[str] = "name"
 # of the vocabulary and one place a new status is added.
 # A conformance score is a percentage, and 0.5.0 bounds it: an
 # earlier unbounded field let 480 over a denominator of 20 validate.
-MAX_CONFORMANCE: Final[int] = 100
 
 # What a run scores when nothing was applicable at all. Reported
 # rather than left undefined: the denominator says why.
-NO_CONFORMANCE: Final[int] = 0
 
 SUPPORT_STATUSES: Final[frozenset[str]] = frozenset(SupportStatus)
 SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
@@ -276,29 +265,15 @@ SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
 # derive from the stable check IDs (lowercased), so links never go stale as
 # long as the convention holds; a standard-declared canonical field in the
 # checklist metadata is the intended long-term source (upstream ask pending).
-CHECK_DOCS_BASE_URL: Final[str] = "https://miri-whl.github.io/checks/python/"
 
 # The committee-owned check definitions themselves, in the upstream
 # repository. The report pins a `checks_commit_sha`; pointing at the
 # tree *at that sha* is what makes the pin checkable — a reader can see
 # the exact definitions the score was computed against, not whatever
 # main says today.
-CHECKS_SOURCE_TREE: Final[str] = (
-    "https://github.com/miri-whl/miri-standard/tree/{sha}/standards/python/checks"
-)
-CHECK_DOCS_PAGE_SUFFIX: Final[str] = ".html"
 
 # Annex health-score methods (scoring-v1 draft): available only as declared
 # alternatives to the weighted_linear baseline — no naked scores.
-HEALTH_METHOD_EXPONENTIAL_DECAY: Final[str] = "exponential_decay"
-HEALTH_METHOD_TIERED_PENALTY: Final[str] = "tiered_penalty"
-HEALTH_METHOD_RISK_WEIGHTED: Final[str] = "risk_weighted"
-HEALTH_METHODS: Final[tuple] = (
-    HEALTH_METHOD_WEIGHTED_LINEAR,
-    HEALTH_METHOD_EXPONENTIAL_DECAY,
-    HEALTH_METHOD_TIERED_PENALTY,
-    HEALTH_METHOD_RISK_WEIGHTED,
-)
 
 # Implementation-default annex parameters, echoed into the report's scoring
 # declaration; these are miri-py defaults pending standardization, never
@@ -314,23 +289,5 @@ HEALTH_METHODS: Final[tuple] = (
 # Core is a named subset of the one check corpus, not a separate standard:
 # the identity/security/lifecycle layer adoptable without a metadata
 # generation pipeline. Core-conforming = every MUST in this set passes.
-CONFORMANCE_PROFILE_CORE: Final[str] = "core"
-CONFORMANCE_PROFILE_FULL: Final[str] = "full"
-CORE_PROFILE_CHECK_IDS: Final[frozenset[str]] = frozenset(
-    {
-        "MIRI-PY-001",
-        "MIRI-PY-002",
-        "MIRI-PY-003",
-        "MIRI-PY-004",
-        "MIRI-PY-005",
-        "MIRI-PY-013",
-        "MIRI-PY-018",
-        "MIRI-PY-019",
-        "MIRI-PY-020",
-        "MIRI-PY-021",
-        "MIRI-PY-022",
-        "MIRI-PY-023",
-        "MIRI-PY-033",
-        "MIRI-PY-040",
-    }
-)
+# The core profile's member ids live in checks/policy/profiles.yaml —
+# phase 0.6 Stage A: policy about the standard is data, not Python.

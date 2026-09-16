@@ -14,7 +14,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..envelope import DiscoveryError, DiscoveryErrorCode
+from miri_framework.mcp.envelope import DiscoveryError, DiscoveryErrorCode
+
 from .constants import VERSION_UNKNOWN
 
 

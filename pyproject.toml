@@ -57,7 +57,10 @@ Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 "MIRI Standard" = "https://github.com/miri-whl/miri-standard"
 
 [tool.poetry]
-packages = [{include = "miri_py", from = "src"}]
+packages = [
+    {include = "miri_py", from = "src"},
+    {include = "miri_framework", from = "src"},
+]
 include = [
     "src/miri_py/schemas/*.json",
     # Artifact templates. Read with importlib.resources at runtime, so a

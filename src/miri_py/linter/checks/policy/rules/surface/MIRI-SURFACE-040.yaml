@@ -1,0 +1,11 @@
+# purl is derived from the installed distribution, not read from the
+# served document - the value names this product's distribution.
+check: MIRI-SURFACE-040
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: sdk-manifest.json}
+  expect:
+    envelope_json:
+      ok: {eq: true}
+      purl: {matches: "^pkg:pypi/miri-py@[0-9]"}

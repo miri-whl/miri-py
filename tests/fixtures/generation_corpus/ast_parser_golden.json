@@ -6054,7 +6054,7 @@
                 "type_annotation": "ApiComponentType"
               }
             ],
-            "return_type": "ComplexityLevel"
+            "return_type": "LearnerLevel"
           },
           "_build_class_entry": {
             "complexity": 5,
@@ -7178,7 +7178,7 @@
             "ApiComponentType",
             "ApiIndexEntry",
             "ApiMethodEntry",
-            "ComplexityLevel",
+            "LearnerLevel",
             "parse_api_index"
           ],
           "type": "from_import"

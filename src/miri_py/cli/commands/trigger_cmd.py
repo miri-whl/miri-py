@@ -21,7 +21,9 @@ import sys
 import click
 from pydantic import ValidationError
 
+from ...consume import BriefBuilder
 from ...integration import AgentEvent, TriggerEngine
+from ...mcp.provider import LocalMetadataProvider
 from ..output import ErrorCode, emit_error, json_output_option
 
 
@@ -69,6 +71,8 @@ def trigger(ctx: click.Context, event: str) -> bool:
             details={"errors": [str(error["loc"]) for error in exc.errors()[:5]]},
         )
 
-    response = TriggerEngine().respond(parsed)
+    response = TriggerEngine(builder=BriefBuilder(LocalMetadataProvider())).respond(
+        parsed
+    )
     click.echo(json.dumps(response.to_wire()))
     return True

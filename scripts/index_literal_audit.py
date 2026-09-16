@@ -28,7 +28,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-ROOT = pathlib.Path("src/miri_py")
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
 MIN_LEN = 2
 
 
@@ -45,7 +45,7 @@ def _walk(path: pathlib.Path) -> list[Site]:
     source = path.read_text()
     tree = ast.parse(source)
     lines = source.splitlines()
-    rel = str(path.relative_to(ROOT))
+    rel = str(path.relative_to(path.parts[0] + "/" + path.parts[1]))
     sites: list[Site] = []
 
     def add(node: ast.AST, form: str, literal: str) -> None:
@@ -104,7 +104,11 @@ def main() -> None:
     parser.add_argument("--detail", action="store_true", help="list every site")
     args = parser.parse_args()
 
-    sites = [s for p in sorted(ROOT.rglob("*.py")) for s in _walk(p)]
+    sites = [
+        s
+        for p in sorted([f for root in ROOTS for f in root.rglob("*.py")])
+        for s in _walk(p)
+    ]
     print(f"  STRING LITERALS IN INDEX POSITION: {len(sites)}\n")
     print("  by form")
     for form, n in Counter(s.form for s in sites).most_common():
@@ -143,6 +147,10 @@ if __name__ == "__main__":
 
 
 def detail() -> None:
-    sites = [s for p in sorted(ROOT.rglob("*.py")) for s in _walk(p)]
+    sites = [
+        s
+        for p in sorted([f for root in ROOTS for f in root.rglob("*.py")])
+        for s in _walk(p)
+    ]
     for s in sites:
         print(f"{s.path}:{s.line:<5} {s.form:<9} {s.literal!r:<26} {s.context}")

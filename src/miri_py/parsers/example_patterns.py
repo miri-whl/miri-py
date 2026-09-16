@@ -166,7 +166,7 @@ class PatternExtraction(ABC):
                 id=pattern_id,
                 name=metadata.name or file_path.stem.replace("_", " ").title(),
                 description=metadata.description,
-                complexity=metadata.complexity,
+                complexity=metadata.complexity_for(content),
                 category=metadata.category,
                 tags=metadata.tags,
                 code=content,

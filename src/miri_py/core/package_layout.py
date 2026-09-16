@@ -101,7 +101,13 @@ def find_package_directory(project_path: Path) -> Path | None:
     if not project_path.is_dir():
         return None
 
-    preferred = project_path.name.replace("-", "_")
+    # Resolve before reading the name: a relative path like `.` has an
+    # empty `.name`, so the preference below silently never matched and
+    # the pick fell to iteration order — harmless with one package, but
+    # the src/miri_framework + src/miri_py layout made "first candidate"
+    # the wrong package on a fresh checkout (CI generated metadata into
+    # the framework package and the dogfood score step failed).
+    preferred = project_path.resolve().name.replace("-", "_")
 
     source_root = project_path / ProjectDirectory.SRC
     if source_root.exists():

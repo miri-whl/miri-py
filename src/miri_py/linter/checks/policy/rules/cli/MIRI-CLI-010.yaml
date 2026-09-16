@@ -1,0 +1,9 @@
+# schema_version stamped on every machine payload.
+check: MIRI-CLI-010
+rule:
+  operator: cli.invoke
+  argv: [version, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      schema_version: {matches: "^[0-9]+$"}

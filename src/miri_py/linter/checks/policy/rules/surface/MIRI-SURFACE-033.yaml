@@ -1,0 +1,14 @@
+# Cursors are honest: an unrecognized cursor is INVALID_CURSOR, never
+# INVALID_INPUT, never a silent restart, never absence.
+# (Continuation semantics need multi-request state - this executes the
+# rejection clause.)
+check: MIRI-SURFACE-033
+rule:
+  operator: mcp.invoke
+  tool: miri_api_index
+  arguments: {package: miri_py, cursor: garbage_cursor_planted_zz}
+  expect:
+    envelope_json:
+      ok: {eq: false}
+      error.code: {eq: INVALID_CURSOR}
+      error.retryable: {eq: false}

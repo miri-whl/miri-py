@@ -20,7 +20,7 @@ import pathlib
 import sys
 from dataclasses import dataclass
 
-ROOT = pathlib.Path("src/miri_py")
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
 
 # Where the aliases themselves are declared. `core/json_types.py` is the
 # canonical one and should stay the only one; the probe is here because
@@ -36,8 +36,8 @@ ROOT = pathlib.Path("src/miri_py")
 # exactly what this audit exists to catch.
 ALIAS_HOMES = frozenset(
     {
-        ROOT / "core" / "json_types.py",
-        ROOT / "linter" / "checks" / "probes" / "discovery_apis.py",
+        pathlib.Path("src/miri_framework/json_types.py"),
+        pathlib.Path("src/miri_py/linter/checks/probes/discovery_apis.py"),
     }
 )
 RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
@@ -55,11 +55,11 @@ class Site:
 def _sites() -> list[Site]:
     """Every raw mapping annotation outside the alias modules."""
     found: list[Site] = []
-    for path in sorted(ROOT.rglob("*.py")):
+    for path in sorted([f for root in ROOTS for f in root.rglob("*.py")]):
         if path in ALIAS_HOMES:
             continue
         tree = ast.parse(path.read_text())
-        rel = str(path.relative_to(ROOT))
+        rel = str(path.relative_to(path.parts[0] + "/" + path.parts[1]))
         for node in ast.walk(tree):
             annotation = None
             if isinstance(node, ast.AnnAssign):

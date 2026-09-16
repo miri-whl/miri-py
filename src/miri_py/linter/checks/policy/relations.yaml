@@ -1,0 +1,33 @@
+# How checks relate to one another — OUR policy, not the committee's.
+# The committee defines each check in isolation (checks/data/, vendored,
+# never edited); which check reads the artifact another check creates is
+# implementation knowledge, and it lived as dict literals in
+# pdf_report.py until phase 0.6 Stage A.
+#
+# The loader (checks/policy/__init__.py) refuses this file unless every
+# id is active in the vendored registry, no check is its own
+# prerequisite, and every chain terminates. A wrong id here used to
+# fail silently — the membership test just never matched.
+
+# A failed check whose prerequisite ALSO failed is a cascade child:
+# creating the parent's artifact is the real fix, and the child
+# re-evaluates once it exists. 019 -> 018 -> 006 is a real chain.
+prerequisites:
+  MIRI-PY-007: MIRI-PY-006
+  MIRI-PY-008: MIRI-PY-006
+  MIRI-PY-018: MIRI-PY-006
+  MIRI-PY-019: MIRI-PY-018
+  MIRI-PY-020: MIRI-PY-018
+  MIRI-PY-021: MIRI-PY-018
+  MIRI-PY-022: MIRI-PY-018
+  MIRI-PY-023: MIRI-PY-018
+  MIRI-PY-033: MIRI-PY-018
+
+# The checks whose failure means "the metadata artifacts are missing" —
+# the report shows the one regenerate command when any of these is a
+# failure root.
+metadata_artifact_checks:
+  - MIRI-PY-006
+  - MIRI-PY-011
+  - MIRI-PY-016
+  - MIRI-PY-018

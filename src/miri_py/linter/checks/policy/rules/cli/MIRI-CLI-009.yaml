@@ -1,0 +1,8 @@
+# One output flag: the machine channel is --json, advertised in help.
+check: MIRI-CLI-009
+rule:
+  operator: cli.invoke
+  argv: [score, --help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['--json']

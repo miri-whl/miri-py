@@ -1,0 +1,9 @@
+# Advisory sources declared and non-empty.
+check: MIRI-CLI-022
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_json:
+      advisory_sources: {exists: true}
+    stdout_not_matches: ['"advisory_sources": \[\]']

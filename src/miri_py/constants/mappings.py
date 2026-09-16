@@ -17,15 +17,6 @@ from __future__ import annotations
 
 from typing import TypeAlias
 
-# A count keyed by severity name, as the wire spells it ("error",
-# "warning", …). Absent severities are omitted rather than zero-filled.
-SeverityTally: TypeAlias = dict[str, int]
-
-
-# A short human-readable description keyed by the thing it describes —
-# a scoring method name, a preset name.
-Descriptions: TypeAlias = dict[str, str]
-
 # A file's path keyed by its basename.
 FilesByName: TypeAlias = dict[str, str]
 

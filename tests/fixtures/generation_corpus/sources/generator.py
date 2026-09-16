@@ -34,7 +34,7 @@ from .api_index import (
     ApiComponentType,
     ApiIndexEntry,
     ApiMethodEntry,
-    ComplexityLevel,
+    LearnerLevel,
     parse_api_index,
 )
 from .models import PackageInfo
@@ -1019,7 +1019,7 @@ class MetadataGenerator:
 
     def _analyze_complexity(
         self, item_info: dict[str, Any], component_type: ApiComponentType
-    ) -> ComplexityLevel:
+    ) -> LearnerLevel:
         """Classify a code item's complexity from its analyzed surface.
 
         The component type is passed explicitly: raw AST analyses carry no
@@ -1036,16 +1036,16 @@ class MetadataGenerator:
         if component_type is ApiComponentType.CLASS:
             method_count = len(item_info.get("methods", {}))
             if method_count > ADVANCED_METHOD_COUNT:
-                return ComplexityLevel.ADVANCED
+                return LearnerLevel.ADVANCED
             if method_count > INTERMEDIATE_METHOD_COUNT:
-                return ComplexityLevel.INTERMEDIATE
-            return ComplexityLevel.BEGINNER
+                return LearnerLevel.INTERMEDIATE
+            return LearnerLevel.BEGINNER
         param_count = len(item_info.get("parameters", []))
         if param_count > ADVANCED_PARAMETER_COUNT:
-            return ComplexityLevel.ADVANCED
+            return LearnerLevel.ADVANCED
         if param_count > INTERMEDIATE_PARAMETER_COUNT:
-            return ComplexityLevel.INTERMEDIATE
-        return ComplexityLevel.BEGINNER
+            return LearnerLevel.INTERMEDIATE
+        return LearnerLevel.BEGINNER
 
     def _load_metadata_json(self, basename: str) -> dict[str, Any] | None:
         """Load one generated metadata document from the output directory.

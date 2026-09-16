@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from miri_framework.scoring.base import ViolationSeverity
 from miri_py.linter.models.report import (
     DEFAULT_ERROR_SEVERITY,
     DEFAULT_WARNING_SEVERITY,
@@ -25,7 +26,6 @@ from miri_py.linter.models.report import (
     WARNING_PHRASES,
     _severity_of,
 )
-from miri_py.linter.scoring.base import ViolationSeverity
 
 
 class TestErrorWording:

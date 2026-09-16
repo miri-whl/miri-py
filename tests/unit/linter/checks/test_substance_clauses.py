@@ -95,7 +95,10 @@ class TestQuickstartSubstance:
     ):
         """Clause 3: contains no executable statements."""
         result = outcome(
-            tmp_path, registry, "MIRI-PY-014", {"example_pkg/examples/quickstart.py": body}
+            tmp_path,
+            registry,
+            "MIRI-PY-014",
+            {"example_pkg/examples/quickstart.py": body},
         )
         assert result.status is OutcomeStatus.FAILED
         assert "no executable statements" in result.violations[0].message
@@ -119,7 +122,9 @@ class TestQuickstartSubstance:
             tmp_path,
             registry,
             "MIRI-PY-014",
-            {"example_pkg/examples/quickstart.py": "from .. import __version__\nprint(__version__)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "from .. import __version__\nprint(__version__)\n"
+            },
         )
         assert result.status is OutcomeStatus.PASSED
 
@@ -128,7 +133,10 @@ class TestQuickstartSubstance:
     ):
         """A file that does not parse demonstrates nothing."""
         result = outcome(
-            tmp_path, registry, "MIRI-PY-014", {"example_pkg/examples/quickstart.py": "def broken(\n"}
+            tmp_path,
+            registry,
+            "MIRI-PY-014",
+            {"example_pkg/examples/quickstart.py": "def broken(\n"},
         )
         assert result.status is OutcomeStatus.FAILED
         assert "does not parse" in result.violations[0].message

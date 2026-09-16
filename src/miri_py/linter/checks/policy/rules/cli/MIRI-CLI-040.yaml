@@ -1,0 +1,8 @@
+# Danger marked: at least one flag is declared destructive true, so
+# the marking mechanism demonstrably exists and is populated.
+check: MIRI-CLI-040
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_matches: ['"destructive": true']

@@ -15,6 +15,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing_extensions import TypedDict
 
+from ..constants.metadata import LearnerLevel
 from .json_types import JsonObject
 
 
@@ -116,7 +117,7 @@ class ExampleMetadata(BaseModel):
     title: str = ""
     description: str = ""
     code_sections: list[CodeSection] = Field(default_factory=list)
-    complexity: str = ""
+    complexity: LearnerLevel = LearnerLevel.BEGINNER
     tags: list[str] = Field(default_factory=list)
     use_case: str = ""
     source_file: str = ""
@@ -193,7 +194,7 @@ class UsagePatternRecord(BaseModel):
     id: str | None = Field(default=None)
     name: str | None = Field(default=None)
     description: str | None = Field(default=None)
-    complexity: str | None = Field(default=None)
+    complexity: LearnerLevel | None = Field(default=None)
     category: str | None = Field(default=None)
     tags: list[str] | None = Field(default=None)
     code: str | None = Field(default=None)
@@ -226,7 +227,7 @@ class ExamplePattern(BaseModel):
     name: str = ""
     description: str = ""
     examples: list[ExampleMetadata] = Field(default_factory=list)
-    complexity: str = ""
+    complexity: LearnerLevel = LearnerLevel.BEGINNER
     category: str = ""
     tags: list[str] = Field(default_factory=list)
     estimated_time: str | None = None

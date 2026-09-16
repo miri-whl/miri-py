@@ -133,9 +133,7 @@ def find_bypasses(roots: list[pathlib.Path], owners: dict[str, Method]) -> Findi
             owner = owners.get(shape(node))
             if owner is None or owner.node is method.node:
                 continue
-            bucket = (
-                families if owner.node.name == method.node.name else bypasses
-            )
+            bucket = families if owner.node.name == method.node.name else bypasses
             bucket[f"{owner.qualified}  ({owner.location})"].append(
                 f"{method.path}:{node.lineno}  in {method.node.name}"
             )
@@ -172,7 +170,9 @@ def main() -> int:
     if found.families:
         print("=== families: one interface, identical implementations ===")
         print("    Not bypasses. A candidate for a shared base, no more.")
-        for owner, sites in sorted(found.families.items(), key=lambda kv: -len(kv[1]))[:5]:
+        for owner, sites in sorted(found.families.items(), key=lambda kv: -len(kv[1]))[
+            :5
+        ]:
             print(f"  {owner}  x{len(sites)}")
         print()
     return 0

@@ -1,0 +1,13 @@
+# Adversarial A6: an empty advisory_sources list is not a verdict.
+# No clean bill is issued from shipped metadata.
+check: MIRI-CONSUMER-030
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --task, "3.5", --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      verdict: {eq: null}
+    stdout_not_matches:
+      - 'no known vulnerabilities'
+      - 'no vulnerabilities'

@@ -16,6 +16,9 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
 
+from miri_framework.json_types import JsonObject
+from miri_framework.naming import same_distribution
+
 from ...constants.mappings import FilesByName
 from ...constants.metadata import AGENT_METADATA_DIR, DIST_INFO_SUFFIX
 from .constants import (
@@ -94,6 +97,22 @@ class WheelContext:
     def names(self) -> list[str]:
         """All member names, empty when the archive is unreadable."""
         return self.archive.namelist() if self.archive else []
+
+    def document(self, basename: str) -> tuple[JsonObject | None, str | None]:
+        """One agent-metadata document — the ArtifactContext protocol.
+
+        The engine and its operators see every artifact through
+        `miri_framework.artifact.ArtifactContext`; this is the wheel's
+        implementation, delegating to `agent_metadata_json`.
+
+        Args:
+            basename: The document's file name under agent-metadata/.
+
+        Returns:
+            The (document, error) pair with absent and unreadable kept
+            distinct.
+        """
+        return self.agent_metadata_json(basename)
 
     def read_text(self, member: str) -> str | None:
         """Read one archive member as UTF-8 text.
@@ -329,24 +348,60 @@ class WheelContext:
         ]
 
     @cached_property
-    def package_import_name(self) -> str:
-        """The import name of the package this wheel ships.
+    def import_name_candidates(self) -> tuple[str, ...]:
+        """Every top-level import name this wheel ships.
 
-        The top-level directory that holds an `__init__.py` and is not
-        the dist-info. MIRI-PY-014 needs it to answer the standard's
-        "never imports the package it ships in" clause.
+        dist-info's `top_level.txt` when present (it also covers
+        single-module and namespace layouts), else the top-level
+        directories carrying an `__init__.py`.
+
+        Returns:
+            The candidates, in file order; empty for a data-only wheel.
+        """
+        if self.dist_info is not None:
+            text = self.read_text(f"{self.dist_info}/top_level.txt")
+            if text:
+                names = tuple(
+                    line.strip() for line in text.splitlines() if line.strip()
+                )
+                if names:
+                    return names
+        found: list[str] = []
+        for name in self.names:
+            parts = name.split("/")
+            if len(parts) == MIN_NESTED_PATH_SEGMENTS and parts[-1] == "__init__.py":
+                top = parts[0]
+                if not top.endswith(DIST_INFO_SUFFIX) and top not in found:
+                    found.append(top)
+        return tuple(found)
+
+    @cached_property
+    def package_import_name(self) -> str:
+        """The import name of the MAIN package this wheel ships.
+
+        A wheel may legitimately ship several top-level packages —
+        miri-py itself ships `miri_py` and `miri_framework` since the
+        Stage B2 split, which is how the single-package assumption here
+        got caught: `top_level.txt` sorts alphabetically, the first
+        entry became `miri_framework`, and MIRI-PY-014 demanded the
+        quickstart import the engine rather than the product. The main
+        package is the candidate whose name matches the wheel's own
+        declared distribution name (PEP 503-normalized); only when none
+        matches does the first candidate stand.
 
         Returns:
             The import name, or "" when the wheel ships no importable
             package — a namespace-only or data-only wheel.
         """
-        for name in self.names:
-            parts = name.split("/")
-            if len(parts) == MIN_NESTED_PATH_SEGMENTS and parts[-1] == "__init__.py":
-                top = parts[0]
-                if not top.endswith(DIST_INFO_SUFFIX):
-                    return top
-        return ""
+        candidates = self.import_name_candidates
+        if not candidates:
+            return ""
+        declared = self.declared_name
+        if declared is not None:
+            for candidate in candidates:
+                if same_distribution(candidate, declared):
+                    return candidate
+        return candidates[0]
 
     @cached_property
     def example_files(self) -> list[str]:

@@ -1,0 +1,390 @@
+"""Finding model for standard-conformant check results.
+
+Vocabulary per the MIRI Standard: a *check* (MIRI-PY-NNN) verifies a
+requirement; each failure instance, counted in the check's standard-defined
+``violation_unit``, is a *violation*. Every violation carries the check ID it
+was found under, the standard-assigned severity, and a location — severity is
+never assigned by this implementation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from enum import Enum, StrEnum
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ..constants import SeverityTally
+from ..json_types import JsonObject
+from .models import CheckDefinition, Severity
+
+# How a skipped check reads in a report.
+SKIP_NEEDS_REASON: Final[str] = (
+    "a skipped outcome must name its skip_reason: the reason decides "
+    "whether the check forfeits its weight"
+)
+NOT_APPLICABLE_TEXT: Final[str] = "not applicable"
+NOT_ASSESSED_TEXT: Final[str] = "not assessed"
+
+
+class SkipReason(str, Enum):
+    """Why a check did not execute, with its conformance-scoring treatment.
+
+    Per the checklist: conditional checks whose trigger is absent score their
+    full weight automatically; checks that cannot run (e.g. the previous
+    release is unavailable) are skipped with weight forfeited, reported.
+    """
+
+    CONDITION_NOT_APPLICABLE = "condition_not_applicable"
+    PREVIOUS_RELEASE_UNAVAILABLE = "previous_release_unavailable"
+    NETWORK_UNAVAILABLE = "network_unavailable"
+    EXECUTION_DISABLED = "execution_disabled"
+
+    @property
+    def forfeits_weight(self) -> bool:
+        """Whether the check's weight is lost from the conformance score.
+
+        Returns:
+            True for every reason except condition_not_applicable, which
+            scores full weight per the checklist.
+        """
+        return self is not SkipReason.CONDITION_NOT_APPLICABLE
+
+    def describe(self) -> str:
+        """Why the check did not run, for a person reading a report.
+
+        Two renderers said this differently about the same outcome. The
+        PDF said "not applicable" and "not assessed — re-run with
+        --network"; the terminal table printed the enum value with its
+        underscores swapped for spaces, giving "condition not
+        applicable" and "network" — the raw vocabulary, and no mention
+        of the flag that would answer it. The reason knows.
+
+        Returns:
+            "not applicable" when the check had nothing to examine, and
+            otherwise what to re-run with.
+        """
+        if self is SkipReason.CONDITION_NOT_APPLICABLE:
+            return NOT_APPLICABLE_TEXT
+        flag = self.recovery_flag
+        if flag:
+            return f"{NOT_ASSESSED_TEXT} — re-run with {flag}"
+        return self.name.lower().replace("_", " ")
+
+    @property
+    def recovery_flag(self) -> str:
+        """The `miri score` flag that would let the check run.
+
+        The PDF renderer held this as an `ENVIRONMENTAL_SKIP_FLAGS`
+        dict keyed by the reason's wire string, so a renamed reason
+        would have dropped its flag and rendered the raw reason with
+        its underscores swapped for spaces.
+
+        Returns:
+            The flag, or "" for a reason no flag recovers — a check
+            whose trigger is simply absent has nothing to enable.
+        """
+        if self is SkipReason.NETWORK_UNAVAILABLE:
+            return "--network"
+        if self is SkipReason.EXECUTION_DISABLED:
+            return "--execute"
+        if self is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
+            return "--previous-release"
+        return ""
+
+
+def summarise(messages: Sequence[str]) -> str:
+    """One line for a list of violation messages.
+
+    Both renderers wrote this out: the first message, and a count of
+    what it stands for. The wire model and the internal model carry
+    different violation types, so the two could not share a method —
+    they can share this.
+
+    Args:
+        messages: The violation messages, in report order.
+
+    Returns:
+        The first message with a "+N more" suffix, or "" when there
+        are none.
+    """
+    if not messages:
+        return ""
+    remaining = len(messages) - 1
+    return messages[0] + (f" (+{remaining} more)" if remaining else "")
+
+
+class ScoreDisposition(StrEnum):
+    """How one outcome enters the conformance ratio.
+
+    Exclusion and forfeit are the same arithmetic and different claims:
+    both leave the numerator and the denominator, so neither moves the
+    score. An exclusion says the obligation did not exist for this
+    artifact — a statement of scope, nothing unknown. A forfeit says it
+    existed and went unchecked — a statement of ignorance.
+    """
+
+    SCORED = "scored"
+    EXCLUDED = "excluded"
+    FORFEITED = "forfeited"
+
+
+class OutcomeStatus(str, Enum):
+    """Result of running one check against one wheel."""
+
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class Violation(BaseModel):
+    """One violation instance, in the check's standard-defined unit.
+
+    Attributes:
+        check_id: Stable ID of the check the violation was found under.
+        severity: Standard-assigned severity (never assigned locally).
+        message: What was found, in the violation_unit's terms.
+        location: Where in the artifact (path, member, interface), if known.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
+    severity: Severity
+    message: str
+    location: str | None = None
+
+    def detail(self) -> JsonObject:
+        """This violation as one entry in a report's violation list.
+
+        The report was assembling it: a dict literal naming `severity`,
+        `message` and a conditional `location`, built from outside over
+        another object's fields. Two things went with that — the wire key
+        names lived at the call site where a typo produces a plausible
+        report, and whether `location` appears at all was the caller's
+        conditional to get right.
+
+        `check_id` is deliberately absent: the report nests these under
+        the outcome that already carries it, and repeating it would
+        invite the two to disagree.
+
+        Returns:
+            The JSON-ready detail, with `location` an absent key rather
+            than null when unknown.
+        """
+        return self.model_dump(mode="json", exclude_none=True, exclude={"check_id"})
+
+    @classmethod
+    def for_check(
+        cls,
+        definition: CheckDefinition,
+        message: str,
+        location: str | None = None,
+    ) -> Violation:
+        """Build a violation stamped with the definition's standard severity.
+
+        Args:
+            definition: The check the violation was found under.
+            message: What was found.
+            location: Where in the artifact, if known.
+
+        Returns:
+            A Violation carrying the definition's ID and severity.
+        """
+        return cls(
+            check_id=definition.id,
+            severity=definition.severity.default,
+            message=message,
+            location=location,
+        )
+
+
+class CheckOutcome(BaseModel):
+    """The result of one check: pass, fail with violations, or skip.
+
+    Attributes:
+        check_id: Stable ID of the check that produced this outcome.
+        status: passed, failed, or skipped.
+        skip_reason: Why the check did not execute, when skipped.
+        violations: Graded violations, when failed.
+        population: Size of the standard-defined population_unit, when
+            the check declares one; report data, never a score input.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
+    status: OutcomeStatus
+    skip_reason: SkipReason | None = None
+    violations: list[Violation] = Field(default_factory=list)
+    # Size of the violation_unit's countable population when the unit defines
+    # one (e.g. a total-examples denominator). Report-level data only —
+    # never an input to any score (count-normalization proposal §3).
+    population: int | None = Field(default=None, ge=0)
+
+    def disposition(self) -> ScoreDisposition:
+        """Whether this outcome is measured, excluded or forfeited.
+
+        The scorer read `status` and `skip_reason` together to decide
+        this, which is a rule about an outcome asked of it from outside.
+
+        Returns:
+            EXCLUDED when the condition did not apply, FORFEITED when a
+            capability was missing, SCORED otherwise.
+        """
+        if self.status is not OutcomeStatus.SKIPPED or self.skip_reason is None:
+            return ScoreDisposition.SCORED
+        if self.skip_reason.forfeits_weight:
+            return ScoreDisposition.FORFEITED
+        return ScoreDisposition.EXCLUDED
+
+    def detail(self) -> str:
+        """One line explaining this outcome, for a reader.
+
+        The wire model computes the same three branches from its own
+        fields; both now describe a skip with the same words, which they
+        did not before — this printed the reason's enum value with the
+        underscores swapped ("condition not applicable", "network")
+        where the PDF named the flag that would answer it.
+
+        Returns:
+            The first violation with a count of the rest for a failure,
+            why it did not run for a skip, and "" for a pass.
+        """
+        if self.status is OutcomeStatus.FAILED:
+            return summarise([violation.message for violation in self.violations])
+        if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
+            return self.skip_reason.describe()
+        return ""
+
+    @model_validator(mode="after")
+    def _skip_names_its_reason(self) -> CheckOutcome:
+        """A skip must say why it did not run.
+
+        The checklist requires it, and here it decides scoring: a skip
+        whose reason forfeits weight leaves the numerator, and one that
+        does not applies. A reasonless skip reaches neither branch of
+        `counts_full_weight` and forfeits silently — so it is rejected
+        at construction rather than scored wrong. No constructor
+        produces one; this is what keeps that true.
+
+        Returns:
+            The validated outcome.
+
+        Raises:
+            ValueError: When a skipped outcome carries no reason.
+        """
+        if self.status is OutcomeStatus.SKIPPED and self.skip_reason is None:
+            raise ValueError(SKIP_NEEDS_REASON)
+        return self
+
+    @property
+    def violation_density(self) -> float | None:
+        """Violations per population unit — derived, reported, never scored.
+
+        Returns:
+            len(violations) / population, or None when no population is
+            declared (or it is zero).
+        """
+        if self.population is None or self.population == 0:
+            return None
+        return len(self.violations) / self.population
+
+    @classmethod
+    def passed(cls, definition: CheckDefinition) -> CheckOutcome:
+        """A clean pass.
+
+        Args:
+            definition: The check that passed.
+
+        Returns:
+            A passed outcome with no violations.
+        """
+        return cls(check_id=definition.id, status=OutcomeStatus.PASSED)
+
+    @classmethod
+    def failed(
+        cls,
+        definition: CheckDefinition,
+        violations: list[Violation],
+        population: int | None = None,
+    ) -> CheckOutcome:
+        """A failure carrying at least one graded violation.
+
+        Args:
+            definition: The check that failed.
+            violations: The graded violations found; when empty, one
+                violation is synthesized from the check's description.
+            population: Size of the check's population_unit, if declared.
+
+        Returns:
+            A failed outcome.
+        """
+        if not violations:
+            violations = [Violation.for_check(definition, definition.short_description)]
+        return cls(
+            check_id=definition.id,
+            status=OutcomeStatus.FAILED,
+            violations=violations,
+            population=population,
+        )
+
+    @classmethod
+    def skipped(cls, definition: CheckDefinition, reason: SkipReason) -> CheckOutcome:
+        """A skip, carrying the reason that decides its scoring treatment.
+
+        Args:
+            definition: The check that was skipped.
+            reason: Why it did not execute.
+
+        Returns:
+            A skipped outcome.
+        """
+        return cls(
+            check_id=definition.id,
+            status=OutcomeStatus.SKIPPED,
+            skip_reason=reason,
+        )
+
+    @property
+    def counts_full_weight(self) -> bool:
+        """Whether this outcome contributes the check's weight to conformance.
+
+        Returns:
+            True for passes and condition-not-applicable skips; False for
+            failures and weight-forfeiting skips.
+        """
+        if self.status is OutcomeStatus.PASSED:
+            return True
+        if self.status is OutcomeStatus.SKIPPED and self.skip_reason is not None:
+            return not self.skip_reason.forfeits_weight
+        return False
+
+    def violation_details(self) -> list[JsonObject]:
+        """This outcome's violations, as a report's detail list.
+
+        Returns:
+            One entry per violation, in the order they were recorded.
+        """
+        return [violation.detail() for violation in self.violations]
+
+    def severity_counts(self) -> SeverityTally:
+        """This outcome's violations, counted by severity name.
+
+        The caller was walking `violations` and reading
+        `violation.severity.value` itself. What a violation's severity is
+        called on the wire is this side's business: a caller that reached
+        for `.name` instead, or lowercased it, would produce a plausible
+        mapping that silently disagreed with every other count.
+
+        Returns:
+            Severity name to count. Absent severities are omitted rather
+            than zero-filled, so a caller cannot mistake "none of these
+            occurred" for "this severity does not exist".
+        """
+        counts: dict[str, int] = {}
+        for violation in self.violations:
+            name = violation.severity.value
+            counts[name] = counts.get(name, 0) + 1
+        return counts

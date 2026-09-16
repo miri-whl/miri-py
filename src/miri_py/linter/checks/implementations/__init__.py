@@ -14,12 +14,9 @@ silently passed.
 from ._shared import CheckImpl
 from .agent_metadata import (
     check_agent_metadata_present,
-    check_api_graph,
     check_build_time_generation,
     check_json_hygiene,
     check_migration_guide,
-    check_sdk_manifest,
-    check_usage_patterns,
     check_version_coherence,
 )
 from .deprecation import (
@@ -49,7 +46,6 @@ from .history import check_grace_period, check_no_silent_removals
 from .identity import (
     check_advisory_sources,
     check_distribution_registry,
-    check_lifecycle_valid,
     check_private_source_rule,
     check_purl_coherence,
     check_sbom_presence,
@@ -72,7 +68,6 @@ __all__ = [
     "CheckImpl",
     "check_advisory_sources",
     "check_agent_metadata_present",
-    "check_api_graph",
     "check_build_time_generation",
     "check_core_metadata",
     "check_declarative_build",
@@ -86,7 +81,6 @@ __all__ = [
     "check_graceful_degradation",
     "check_inventory_derived",
     "check_json_hygiene",
-    "check_lifecycle_valid",
     "check_migration_guide",
     "check_no_silent_removals",
     "check_pep702_markers",
@@ -100,12 +94,10 @@ __all__ = [
     "check_runtime_warnings",
     "check_sbom_presence",
     "check_sbom_purls",
-    "check_sdk_manifest",
     "check_security_policy",
     "check_support_status",
     "check_templates_coherent",
     "check_update_check",
-    "check_usage_patterns",
     "check_vex_wellformed",
     "check_version_coherence",
     "check_version_scheme",

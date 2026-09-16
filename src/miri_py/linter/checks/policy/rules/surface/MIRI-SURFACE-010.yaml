@@ -1,0 +1,12 @@
+# Absence is a successful answer: a servable name the package does not
+# ship returns ok true / present false, never an error object.
+check: MIRI-SURFACE-010
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: migration-guide.json}
+  expect:
+    envelope_json:
+      ok: {eq: true}
+      present: {eq: false}
+      error: {exists: false}

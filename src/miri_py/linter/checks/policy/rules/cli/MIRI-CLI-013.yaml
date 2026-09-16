@@ -1,0 +1,13 @@
+# Structured errors: an induced failure answers on the machine channel
+# with ok false and a documented error.code, never Click prose.
+# Mirrors tests/unit/cli/test_score.py TestArgumentEnvelope.
+check: MIRI-CLI-013
+rule:
+  operator: cli.invoke
+  argv: [score, /nope.whl, --json]
+  expect:
+    exit_code: {ne: 0}
+    stdout_json:
+      ok: {eq: false}
+      error.code: {eq: INVALID_PACKAGE_PATH}
+      schema_version: {matches: "^[0-9]+$"}

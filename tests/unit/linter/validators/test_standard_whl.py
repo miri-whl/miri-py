@@ -74,7 +74,6 @@ class TestStandardWHLValidatorFixed:
         assert not hasattr(validator, "rule_registry")
         assert not hasattr(validator, "rule_executor")
 
-
     def test_validate_wheel_file_basic(
         self,
         validator: StandardWHLValidator,

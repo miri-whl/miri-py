@@ -6,11 +6,8 @@ from ..constants import (
     BUILD_WINDOW_TOLERANCE_SECONDS,
     FIELD_GENERATED_AT,
     FIELD_SDK_VERSION,
-    FILE_API_GRAPH,
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
-    FILE_SDK_MANIFEST,
-    FILE_USAGE_PATTERNS,
     SPECIFIED_METADATA_FILES,
 )
 from ..context import WheelContext
@@ -78,36 +75,6 @@ def check_agent_metadata_present(
         )
 
     return CheckOutcome.passed(definition)
-
-
-def check_sdk_manifest(
-    context: WheelContext, definition: CheckDefinition
-) -> CheckOutcome:
-    """MIRI-PY-007: sdk-manifest.json present and schema-valid.
-
-    Args:
-        context: The wheel under analysis.
-        definition: The standard definition of this check.
-
-    Returns:
-        The check outcome (pass, fail with violations, or skip).
-    """
-    return _schema_check(context, definition, FILE_SDK_MANIFEST, required=True)
-
-
-def check_usage_patterns(
-    context: WheelContext, definition: CheckDefinition
-) -> CheckOutcome:
-    """MIRI-PY-008: usage-patterns.json present and schema-valid.
-
-    Args:
-        context: The wheel under analysis.
-        definition: The standard definition of this check.
-
-    Returns:
-        The check outcome (pass, fail with violations, or skip).
-    """
-    return _schema_check(context, definition, FILE_USAGE_PATTERNS, required=True)
 
 
 def _offline_migration_outcome(
@@ -251,19 +218,6 @@ def check_migration_guide(
     if violations:
         return CheckOutcome.failed(definition, violations)
     return outcome
-
-
-def check_api_graph(context: WheelContext, definition: CheckDefinition) -> CheckOutcome:
-    """MIRI-PY-010: api-graph.json, if present, validates against its schema.
-
-    Args:
-        context: The wheel under analysis.
-        definition: The standard definition of this check.
-
-    Returns:
-        The check outcome (absent counts as a pass for this SHOULD check).
-    """
-    return _schema_check(context, definition, FILE_API_GRAPH, required=False)
 
 
 def check_version_coherence(

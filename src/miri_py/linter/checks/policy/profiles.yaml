@@ -1,0 +1,21 @@
+# Conformance profiles (linter-checklist "Conformance Profiles").
+# Core is a named subset of the one check corpus, not a separate
+# standard: the identity/security/lifecycle layer adoptable without a
+# metadata generation pipeline. Core-conforming = every MUST in this
+# set passes. Lived as CORE_PROFILE_CHECK_IDS in constants.py until
+# phase 0.6 Stage A.
+core:
+  - MIRI-PY-001
+  - MIRI-PY-002
+  - MIRI-PY-003
+  - MIRI-PY-004
+  - MIRI-PY-005
+  - MIRI-PY-013
+  - MIRI-PY-018
+  - MIRI-PY-019
+  - MIRI-PY-020
+  - MIRI-PY-021
+  - MIRI-PY-022
+  - MIRI-PY-023
+  - MIRI-PY-033
+  - MIRI-PY-040

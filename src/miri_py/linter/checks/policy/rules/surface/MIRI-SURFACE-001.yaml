@@ -1,0 +1,11 @@
+# Every envelope stamps schema_version at its top level, as a digit
+# string - measured live on the document ok-path.
+check: MIRI-SURFACE-001
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: sdk-manifest.json}
+  expect:
+    envelope_json:
+      schema_version: {matches: "^[0-9]+$"}
+      ok: {eq: true}

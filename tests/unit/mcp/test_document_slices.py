@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.mcp.provider.documents import (
+from miri_framework.mcp.documents import (
     _ApiGraphSlice,
     _GraphEdge,
     _ManifestSlice,

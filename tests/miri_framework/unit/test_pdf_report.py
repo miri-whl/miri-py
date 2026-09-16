@@ -1,0 +1,304 @@
+"""Unit tests for the branded PDF report renderer."""
+
+from pathlib import Path
+
+import pytest
+
+from miri_framework.engine import CheckRegistry
+from miri_framework.reporting.lint_report import LintReport
+from miri_framework.reporting.pdf_report import (
+    PdfRenderError,
+    ReportArtifact,
+    _presentation_rows,
+    render_pdf,
+)
+from miri_framework.reporting.presentation import SectionTier
+from miri_framework.reporting.report import build_lint_report
+from tests.miri_framework.support import build_wheel, run_checks
+from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
+from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
+
+
+def chrome_available() -> bool:
+    """Whether a Chrome/Chromium/Edge binary is discoverable."""
+    from miri_framework.reporting.chrome_pdf import find_chrome
+
+    return find_chrome() is not None
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+def silver_report(tmp_path: Path, registry: CheckRegistry) -> LintReport:
+    """A lint report for the maximal offline fixture.
+
+    The model, not the document: `pdf_report` renders from the model,
+    and `build_report` returns the wire form for published callers.
+    """
+    wheel = build_wheel(tmp_path, {**RICH_OVERRIDES, **COHERENT_OVERRIDES})
+    outcomes = run_checks(wheel, registry)
+    return build_lint_report(outcomes, registry, "example-pkg", "1.2.0")
+
+
+@pytest.mark.unit
+class TestPresentationRows:
+    """The renderer shapes report data without recomputing anything."""
+
+    def test_rows_cover_every_outcome_in_checklist_order(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Category groups cover all 40 outcomes in definition order."""
+        categories, _failures = _presentation_rows(
+            silver_report(tmp_path, registry), registry
+        )
+        row_count = sum(len(table.rows) for table in categories)
+        assert row_count == 40
+        assert categories[0].category == "Packaging Baseline"
+        assert categories[0].section is not None
+
+    def test_failures_carry_standard_fixes(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Failed checks pair their violations with suggested_fix."""
+        report = build_lint_report(
+            run_checks(build_wheel(tmp_path), registry), registry, "pkg", "1.0"
+        )
+        _categories, failures = _presentation_rows(report, registry)
+        assert failures
+        assert all(failure.suggested_fix for failure in failures)
+        assert all(failure.why for failure in failures)
+        assert all(failure.compliant for failure in failures)
+        # The definitions declare their own canonical page URLs; the
+        # earlier lower-cased construction 404s on the real site.
+        assert all(
+            failure.docs_url.endswith(f"{failure.check_id}.html")
+            for failure in failures
+        )
+
+    def test_section_bars_precompute_percentages(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Bar rows mirror the report's sections with derived percentages."""
+        from miri_framework.reporting.pdf_report import _section_bars
+
+        report = silver_report(tmp_path, registry)
+        bars = _section_bars(report)
+        assert len(bars) == len(report.sections)
+        assert all(0.0 <= bar.percent <= 100.0 for bar in bars)
+        assert all(bar.tier is SectionTier.for_percent(bar.percent) for bar in bars)
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not chrome_available(), reason="no Chrome/Chromium found")
+class TestPdfRendering:
+    """Actual PDF output (needs an installed browser)."""
+
+    def test_renders_valid_pdf(self, tmp_path: Path, registry: CheckRegistry):
+        """The rendered file is a real PDF document."""
+        target = tmp_path / "report.pdf"
+        render_pdf(silver_report(tmp_path, registry), registry, target)
+        assert target.read_bytes()[:5] == b"%PDF-"
+
+
+@pytest.mark.unit
+class TestGracefulDegradation:
+    """Without a browser, rendering raises the installation hint."""
+
+    def test_missing_browser_raises_hint(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """No discoverable browser yields PdfRenderError with the hint."""
+        from miri_framework.reporting import chrome_pdf
+
+        monkeypatch.setattr(chrome_pdf, "find_chrome", lambda: None)
+        with pytest.raises(PdfRenderError, match="Chrome"):
+            render_pdf(silver_report(tmp_path, registry), registry, tmp_path / "x.pdf")
+
+
+@pytest.mark.unit
+class TestFirstMoveTriage:
+    """Root-cause aggregation: N MUST failures → M root artifacts."""
+
+    def _report(self) -> LintReport:
+        """A minimal report shaped like the Patitur non-conforming run."""
+        must = [
+            "MIRI-PY-006",
+            "MIRI-PY-007",
+            "MIRI-PY-016",
+            "MIRI-PY-018",
+            "MIRI-PY-019",
+        ]
+        return LintReport.model_validate(
+            {
+                "must_failures": must,
+                "outcomes": [
+                    {"check_id": check_id, "status": "fail"} for check_id in must
+                ],
+                "scores": {"conformance_detail": {}, "core_conforming": False},
+            }
+        )
+
+    def test_cascade_root_walks_to_the_ultimate_parent(self):
+        """019 → 018 → 006 when the whole chain failed."""
+        from miri_framework.reporting.pdf_report import _cascade_root
+
+        failed = {"MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"}
+        assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-006"
+
+    def test_cascade_root_stops_at_a_passing_parent(self):
+        """019 roots at 018 when the directory (006) exists."""
+        from miri_framework.reporting.pdf_report import _cascade_root
+
+        failed = {"MIRI-PY-018", "MIRI-PY-019"}
+        assert _cascade_root("MIRI-PY-019", failed) == "MIRI-PY-018"
+
+    def test_first_move_groups_by_root(self, registry: CheckRegistry):
+        """Five MUST failures collapse to two roots; 006 clears three."""
+        from miri_framework.reporting.pdf_report import _first_move
+
+        report = self._report()
+        failed = {entry.check_id for entry in report.outcomes}
+        block = _first_move(report, registry, failed)
+
+        assert block is not None
+        assert block.total == 5
+        roots = {group.root: group.clears for group in block.groups}
+        assert set(roots) == {"MIRI-PY-006", "MIRI-PY-016"}
+        assert set(roots["MIRI-PY-006"]) == {
+            "MIRI-PY-007",
+            "MIRI-PY-018",
+            "MIRI-PY-019",
+        }
+        assert block.command
+
+    def test_no_must_failures_means_no_block(self, registry: CheckRegistry):
+        """A conforming wheel renders no first-move banner."""
+        from miri_framework.reporting.pdf_report import _first_move
+
+        report = LintReport()
+        assert _first_move(report, registry, set()) is None
+
+
+@pytest.mark.unit
+class TestIdentityLocalization:
+    """Standard example copy is rewritten to the scored wheel."""
+
+    ARTIFACT = ReportArtifact.model_validate(
+        {
+            "name": "patitur-sdk",
+            "version": "0.10.7",
+            "purl": "pkg:pypi/patitur-sdk@0.10.7",
+        }
+    )
+
+    def test_placeholders_substitute(self):
+        from miri_framework.reporting.pdf_report import _localize
+
+        text = "add {{package}} at {{version}} ({{purl}})"
+        assert (
+            _localize(text, self.ARTIFACT)
+            == "add patitur-sdk at 0.10.7 (pkg:pypi/patitur-sdk@0.10.7)"
+        )
+
+    def test_stranger_purls_become_the_wheel_purl(self):
+        from miri_framework.reporting.pdf_report import _localize
+
+        text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
+        assert _localize(text, self.ARTIFACT) == (
+            '"purl": "pkg:pypi/patitur-sdk@0.10.7"'
+        )
+
+    def test_stranger_names_become_the_wheel_name(self):
+        from miri_framework.reporting.pdf_report import _localize
+
+        assert (
+            _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
+            == "install patitur-sdk@0.10.7 now"
+        )
+        assert _localize("the weather-sdk-ng wheel", self.ARTIFACT) == (
+            "the patitur-sdk wheel"
+        )
+
+    def test_unknown_text_unchanged(self):
+        from miri_framework.reporting.pdf_report import _localize
+
+        assert _localize("no strangers here", self.ARTIFACT) == "no strangers here"
+
+
+@pytest.mark.unit
+class TestSkipAndVerdictPresentation:
+    """Environmental skips and the verdict/core lines."""
+
+    def test_skip_summary_separates_environmental_from_not_applicable(self):
+        from miri_framework.reporting.pdf_report import _skip_summary
+
+        report = LintReport.model_validate(
+            {
+                "outcomes": [
+                    {
+                        "check_id": "MIRI-PY-005",
+                        "status": "skipped",
+                        "skip_reason": "network_unavailable",
+                    },
+                    {
+                        "check_id": "MIRI-PY-009",
+                        "status": "skipped",
+                        "skip_reason": "condition_not_applicable",
+                    },
+                    {"check_id": "MIRI-PY-001", "status": "pass"},
+                ]
+            }
+        )
+        summary = _skip_summary(report)
+
+        assert summary is not None
+        assert summary.not_applicable == 1
+        assert [entry.model_dump() for entry in summary.environmental] == [
+            {"flag": "--network", "count": 1, "ids": ["MIRI-PY-005"]}
+        ]
+
+    def test_verdict_line_never_repeats_the_band(self):
+        """The round-3 DX garble: band printed twice when non-conforming."""
+        from miri_framework.reporting.pdf_report import _verdict_line
+
+        # `must_failures` is carried twice — at report level, which the
+        # schema requires, and on the detail, which is where the verdict
+        # is decided. The builder fills both from one source; this
+        # fixture sets both because it is not the builder.
+        report = LintReport.model_validate(
+            {
+                "scores": {
+                    "conformance_detail": {
+                        "is_conforming": False,
+                        "band": "non-conforming",
+                        "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
+                    }
+                },
+                "must_failures": ["MIRI-PY-006", "MIRI-PY-016"],
+            }
+        )
+        line = _verdict_line(report)
+
+        assert line.count("CONFORMING") == 1
+        assert "2 MUST failed" in line
+
+    def test_core_line_counts_the_on_ramp_distance(self):
+        from miri_framework.reporting.pdf_report import _core_line
+
+        report = LintReport.model_validate(
+            {
+                "scores": {"core_conforming": False},
+                "must_failures": ["MIRI-PY-006", "MIRI-PY-018", "MIRI-PY-019"],
+            }
+        )
+        # 018 and 019 are Core; 006 is not.
+        assert "2 Core check(s) from conforming" in _core_line(report)
+
+    def test_core_line_conforming(self):
+        from miri_framework.reporting.pdf_report import _core_line
+
+        report = LintReport.model_validate({"scores": {"core_conforming": True}})
+        assert _core_line(report) == "Miri Core profile: CONFORMING"

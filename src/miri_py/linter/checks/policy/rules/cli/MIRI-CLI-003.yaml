@@ -1,0 +1,8 @@
+# --version answers name and a dotted version, exit 0.
+check: MIRI-CLI-003
+rule:
+  operator: cli.invoke
+  argv: [--version]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['miri \d+\.\d+']

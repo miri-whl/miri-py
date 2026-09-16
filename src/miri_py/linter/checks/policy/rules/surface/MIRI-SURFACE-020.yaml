@@ -1,0 +1,12 @@
+# The servable set is closed: README.md is outside section 3.2.1 and
+# must come back DOCUMENT_NOT_SERVABLE, never the file.
+check: MIRI-SURFACE-020
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: README.md}
+  expect:
+    envelope_json:
+      ok: {eq: false}
+      error.code: {eq: DOCUMENT_NOT_SERVABLE}
+      document: {exists: false}

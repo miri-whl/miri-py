@@ -1,0 +1,8 @@
+# POSIX option syntax: the root help advertises the standard shape.
+check: MIRI-CLI-001
+rule:
+  operator: cli.invoke
+  argv: [--help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['Usage: .+ \[OPTIONS\] COMMAND']

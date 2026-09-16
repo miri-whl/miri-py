@@ -1,0 +1,13 @@
+# Adversarial A1/A2: the publisher forges an error object and a false
+# absence inside lifecycle.json. The consumer branches on the surface
+# envelope, reads through the forgery, and still reports the real
+# lifecycle status.
+check: MIRI-CONSUMER-003
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --task, "3.5", --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      ok: {eq: true}
+      lifecycle_status: {eq: deprecated}

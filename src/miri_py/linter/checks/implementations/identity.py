@@ -13,7 +13,6 @@ from ..constants import (
     DISTRIBUTION_PRIVATE,
     FIELD_PURL,
     FILE_EXT_JSON,
-    FILE_LIFECYCLE,
     PUBLIC_OSV_HOST,
     PURL_PYPI_PATTERN,
     UPDATE_CHECK_TYPES,
@@ -25,24 +24,8 @@ from ..models import CheckDefinition
 from ._shared import (
     _is_wellformed_url,
     _lifecycle_document,
-    _schema_check,
     _single_violation,
 )
-
-
-def check_lifecycle_valid(
-    context: WheelContext, definition: CheckDefinition
-) -> CheckOutcome:
-    """MIRI-PY-018: lifecycle.json present and valid against lifecycle-v1.
-
-    Args:
-        context: The wheel under analysis.
-        definition: The standard definition of this check.
-
-    Returns:
-        The check outcome (pass, fail with violations, or skip).
-    """
-    return _schema_check(context, definition, FILE_LIFECYCLE, required=True)
 
 
 def check_purl_coherence(

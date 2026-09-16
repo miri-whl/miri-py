@@ -1,0 +1,8 @@
+# Conforming --help: exits 0 and shows usage plus the command list.
+check: MIRI-CLI-002
+rule:
+  operator: cli.invoke
+  argv: [--help]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches: ['Usage:', 'Commands']

@@ -1,0 +1,16 @@
+# Declarative: was a one-line _schema_check() wrapper - data
+# wearing a function costume. The fixtures are materialised and
+# executed by tests/unit/linter/checks/test_rules.py.
+check: MIRI-PY-008
+rule:
+  operator: document.schema_valid
+  document: usage-patterns.json
+  schema: usage-patterns-v1.json
+  required: true
+proof:
+  fixtures:
+    passes:
+    - conforming-wheel
+    fails:
+    - usage-patterns-absent
+    - usage-patterns-invalid

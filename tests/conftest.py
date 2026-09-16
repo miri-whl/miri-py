@@ -103,7 +103,13 @@ def pytest_collection_modifyitems(
     import json as json_module
     from pathlib import Path as PathType
 
-    from miri_py.linter.checks.families import CheckTarget, checks_for
+    from miri_framework.config import configure_from_package
+    from miri_framework.engine.families import CheckTarget, checks_for
+
+    # Loading families needs the engine wired; this is the PRODUCT's
+    # test root, so it wires the product. tests/miri_framework has its
+    # own conftest for the Stage-F lift.
+    configure_from_package("miri_py")
 
     known: dict[str, str] = {}
     for target in CheckTarget:

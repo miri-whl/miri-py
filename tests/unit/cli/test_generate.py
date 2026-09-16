@@ -36,4 +36,3 @@ class TestGenerateCommand:
                 )
 
                 assert result in [0, 1]  # Allow for various outcomes
-

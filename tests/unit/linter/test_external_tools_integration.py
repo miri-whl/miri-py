@@ -223,6 +223,7 @@ class TestExternalToolsIntegration:
             assert error_report.external_tools_result.score == 0.0
             assert len(error_report.external_tools_result.errors) > 0
 
+
 class TestLayerWeights:
     """The weights are the scoring model; they get their own guard."""
 

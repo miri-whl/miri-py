@@ -1,0 +1,150 @@
+"""Run all active checks against a wheel, producing a full outcome set.
+
+Skip semantics are data-driven from the canonical definitions' `requirements`
+field (never hardcoded): a capability the linter lacks skips the check with
+the standard's fixed reason — network → network_unavailable, previous-release
+→ previous_release_unavailable, execution → execution_disabled — forfeited and
+reported. Checks with satisfied requirements but no implementation yet skip as
+execution_disabled; per the standard, skipping a static check is
+non-conforming behavior, which is exactly what the report should say during
+rollout.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from pydantic import BaseModel, ConfigDict
+
+from ..artifact import ArtifactContext
+from .findings import CheckOutcome, SkipReason
+from .models import Requirement
+from .policy import get_policy
+from .registry import CheckRegistry
+from .rules import get_rules
+
+REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
+    Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
+    Requirement.PREVIOUS_RELEASE: SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
+    Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
+}
+
+
+class LinterCapabilities(BaseModel):
+    """Which operating capabilities this run has beyond static analysis.
+
+    Defaults are the offline, no-execution posture — the safest mode and the
+    one the standard's requirements field is designed around.
+
+    Attributes:
+        network: Live external endpoints may be contacted.
+        previous_release: The prior release's artifact/metadata is available.
+        execution: Artifact code may be executed (child process with the
+            caller's privileges — not a security boundary).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    network: bool = False
+    previous_release: bool = False
+    execution: bool = False
+
+    def satisfies(self, requirement: Requirement) -> bool:
+        """Whether this run provides the given capability.
+
+        Args:
+            requirement: A standard-declared requirement.
+
+        Returns:
+            True when the corresponding capability is enabled.
+        """
+        return {
+            Requirement.NETWORK: self.network,
+            Requirement.PREVIOUS_RELEASE: self.previous_release,
+            Requirement.EXECUTION: self.execution,
+        }[requirement]
+
+
+def run_checks(
+    context: ArtifactContext,
+    registry: CheckRegistry,
+    capabilities: LinterCapabilities | None = None,
+) -> list[CheckOutcome]:
+    """Execute every active check against one artifact.
+
+    The engine loop, family-agnostic since Stage B2: the artifact
+    arrives as a built context (each family constructs its own — see
+    miri_py's `run_wheel_checks`), and everything else is data.
+
+    Args:
+        context: The artifact under analysis, behind the protocol.
+        registry: The vendored check definitions.
+        capabilities: This run's operating capabilities; defaults to
+            the offline, no-execution posture.
+
+    Returns:
+        One outcome per active check — passes, failures with graded
+        violations, and skips with standard reasons.
+    """
+    capabilities = capabilities or LinterCapabilities()
+    rule_set = get_rules()
+    # Checks with a normative offline fallback are handed to their
+    # implementation even when a capability is missing — the full
+    # precedence-rule rationale lives with the data, in the family's
+    # policy/capabilities.yaml.
+    offline_fallbacks = get_policy().offline_fallbacks
+    outcomes: list[CheckOutcome] = []
+    for definition in registry.active():
+        unsatisfied = [
+            requirement
+            for requirement in definition.requirements
+            if not capabilities.satisfies(requirement)
+        ]
+        implementation = rule_set.implementation_for(definition.id)
+        if unsatisfied and definition.id not in offline_fallbacks:
+            outcomes.append(
+                CheckOutcome.skipped(
+                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
+                )
+            )
+        elif implementation is None:
+            outcomes.append(
+                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+            )
+        else:
+            outcomes.append(implementation(context, definition))
+    return outcomes
+
+
+def run_family_checks(family: str) -> list[CheckOutcome]:
+    """Execute one non-primary family against its configured subject.
+
+    The cli family (and later surface/consumer) is behavioural: rules
+    invoke the configured subject rather than opening an artifact. A
+    check with no rule yet reports skipped with its weight forfeited —
+    coverage is visible, never silently passed.
+
+    Args:
+        family: The family name as configuration declares it.
+
+    Returns:
+        One outcome per check in the vendored family, in id order.
+    """
+    from ..artifact import NoArtifact
+    from .families import CheckTarget, checks_for
+    from .rules import get_family_rules
+
+    definitions = checks_for(CheckTarget(family)).checks
+    rule_set = get_family_rules(family)
+    context = NoArtifact()
+    outcomes: list[CheckOutcome] = []
+    for check_id in sorted(definitions):
+        definition = definitions[check_id]
+        implementation = rule_set.implementation_for(check_id)
+        if implementation is None:
+            outcomes.append(
+                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+            )
+        else:
+            outcomes.append(implementation(context, definition))
+    return outcomes

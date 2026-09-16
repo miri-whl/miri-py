@@ -1,0 +1,13 @@
+# not-in-source refutes nothing: the phantom resolve reports
+# unverified with its evidence, never a claim of non-existence.
+check: MIRI-CONSUMER-011
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --task, "3.2", --query, GreeterPro, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches:
+      - '"evidence": "not-in-source"'
+    stdout_not_matches:
+      - 'does not exist'
+      - '"status": "absent"'

@@ -14,7 +14,7 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..core.api_index import ComplexityLevel
+from ..constants.metadata import LearnerLevel
 from ..core.json_types import JsonObject
 from ..core.timestamps import utc_stamp
 
@@ -42,7 +42,7 @@ class ExtractedPattern(BaseModel):
 
     id: str = Field(default="")
     category: str = Field(default=DEFAULT_CATEGORY)
-    complexity: str = Field(default="")
+    complexity: LearnerLevel = Field(default=LearnerLevel.BEGINNER)
     estimated_time: str = Field(default="")
 
 
@@ -204,12 +204,12 @@ class PatternsBuilder:
         """
         by_complexity = {
             level: [p for p in patterns if p.complexity == level]
-            for level in ComplexityLevel
+            for level in LearnerLevel
         }
-        beginner = by_complexity[ComplexityLevel.BEGINNER]
+        beginner = by_complexity[LearnerLevel.BEGINNER]
         production = (
-            by_complexity[ComplexityLevel.INTERMEDIATE]
-            + by_complexity[ComplexityLevel.ADVANCED]
+            by_complexity[LearnerLevel.INTERMEDIATE]
+            + by_complexity[LearnerLevel.ADVANCED]
         )
         complete = beginner + production
 

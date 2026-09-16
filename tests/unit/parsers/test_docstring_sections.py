@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.constants.metadata import COMPLEXITY_MODERATE, COMPLEXITY_SIMPLE
+from miri_py.constants.metadata import LearnerLevel
 from miri_py.parsers.docstring_models import (
     SECTION_ALIASES,
     SECTION_HEADER_SUFFIX,
@@ -159,20 +159,23 @@ class TestExtractMetadata:
         )
 
         assert metadata.title == "Sum."
-        assert metadata.complexity == COMPLEXITY_SIMPLE
+        # Was `COMPLEXITY_SIMPLE`. `ExampleMetadata.complexity` is
+        # published as `usage-patterns-v1`'s `complexity`, whose enum
+        # holds no code level; the threshold means the same thing.
+        assert metadata.complexity is LearnerLevel.BEGINNER
         assert len(metadata.code_sections) == 1
 
     def test_untitled_when_there_is_no_summary(self, parser: DocstringParser) -> None:
         """An empty docstring still produces a titled record."""
         assert parser.extract_metadata("").title == "Untitled"
 
-    def test_many_parameters_are_not_simple(self, parser: DocstringParser) -> None:
+    def test_many_parameters_step_up_a_level(self, parser: DocstringParser) -> None:
         """Past the limit, complexity steps up."""
         args = "\n".join(f"        p{i} (int): one." for i in range(4))
         metadata = parser.extract_metadata(f"Sum.\n\n    Args:\n{args}\n")
 
         assert len(metadata.code_sections) == 0
-        assert metadata.complexity == COMPLEXITY_MODERATE
+        assert metadata.complexity is LearnerLevel.INTERMEDIATE
 
 
 class TestFormatDispatch:

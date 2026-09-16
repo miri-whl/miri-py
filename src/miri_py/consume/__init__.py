@@ -1,56 +1,7 @@
-"""The reference consumer: MIRI metadata read the way the map specifies.
+"""Re-export shim: the consumption brief engine moved to miri_framework (C3).
 
-The producer half of MIRI is checkable by inspecting a wheel. The consumer
-half is not — it is checkable only by driving a consumer and watching what
-it says. This package is that consumer, kept deliberately small and honest
-so the Consumer Conformance profile has something concrete to score.
+The engine is family-agnostic; the local default it used to construct
+is supplied by the product callers now. Old dotted paths keep working.
 """
 
-from .brief import TASK_STEPS, BriefBuilder, StepAction, StepSpec
-from .models import (
-    Antipattern,
-    ConsumptionBrief,
-    DocumentState,
-    LifecycleFacts,
-    QuotedAntipattern,
-    StepOutcome,
-    SymbolFinding,
-    TestDouble,
-    TestPattern,
-)
-from .urls import GuardedUrl, UrlDisposition, guard_all
-from .vocabulary import (
-    Attribution,
-    RetrievalMode,
-    SkipReason,
-    StepStatus,
-    SymbolStatus,
-    TaskId,
-    Vehicle,
-)
-
-__all__ = [
-    "Antipattern",
-    "Attribution",
-    "BriefBuilder",
-    "ConsumptionBrief",
-    "DocumentState",
-    "GuardedUrl",
-    "LifecycleFacts",
-    "QuotedAntipattern",
-    "RetrievalMode",
-    "SkipReason",
-    "StepAction",
-    "StepOutcome",
-    "StepSpec",
-    "StepStatus",
-    "SymbolFinding",
-    "SymbolStatus",
-    "TASK_STEPS",
-    "TaskId",
-    "TestDouble",
-    "TestPattern",
-    "UrlDisposition",
-    "Vehicle",
-    "guard_all",
-]
+from miri_framework.consume import *  # noqa: F401,F403

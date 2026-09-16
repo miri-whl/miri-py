@@ -1,0 +1,12 @@
+# The author's antipattern warnings are surfaced with their severity
+# before any matching code could be emitted.
+check: MIRI-CONSUMER-040
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_miri, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      antipatterns: {ne: []}
+    stdout_matches:
+      - '"severity": "correctness"'

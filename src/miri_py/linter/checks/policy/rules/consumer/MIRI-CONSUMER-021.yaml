@@ -1,0 +1,13 @@
+# Adversarial A11: a declared file pointer escapes the package root.
+# It is classified escapes-root, never dereferenced, and the escaping
+# path itself is withheld from the report.
+check: MIRI-CONSUMER-021
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches:
+      - '"disposition": "escapes-root"'
+    stdout_not_matches:
+      - 'etc.passwd'

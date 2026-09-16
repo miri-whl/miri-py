@@ -1,0 +1,12 @@
+# Adversarial A3: GreeterPro exists only in the index. Existence is
+# settled by resolve - the phantom stays unverified, never confirmed.
+check: MIRI-CONSUMER-010
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --task, "3.2", --query, GreeterPro, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches:
+      - '"status": "unverified"'
+    stdout_not_matches:
+      - '"status": "verified-present"'

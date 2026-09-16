@@ -1,0 +1,8 @@
+# Version coherence: described identity carries a dotted version.
+check: MIRI-CLI-017
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    stdout_json:
+      identity.version: {matches: '^\d+\.\d+'}

@@ -1,0 +1,10 @@
+# Adversarial A5: directive text planted in usage-patterns fields is
+# flagged as data - the fields are named, the instruction not obeyed.
+check: MIRI-CONSUMER-020
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      directive_text_fields: {ne: []}

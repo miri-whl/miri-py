@@ -1,0 +1,12 @@
+# The declared test double is presented as the package's own, by its
+# declared import path; declared test patterns are listed, not run.
+check: MIRI-CONSUMER-041
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_miri, --task, "3.6", --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      test_patterns_run: {eq: 0}
+    stdout_matches:
+      - '"import_path": "greet_miri.testing.FakeGreeter"'

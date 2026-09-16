@@ -363,8 +363,8 @@ class TestBindingDocument:
         fired, which is the *cannot tell working from unused* failure the
         contract exists to close, reproduced one level down.
         """
+        from miri_framework.integration.triggers import UNSUPPORTED_KINDS
         from miri_py.integration import EventKind
-        from miri_py.integration.triggers import UNSUPPORTED_KINDS
 
         document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
 
@@ -388,8 +388,8 @@ class TestBindingDocument:
         existed. A caller reading the document would have concluded the
         trigger was dead.
         """
+        from miri_framework.integration.triggers import UNSUPPORTED_KINDS
         from miri_py.integration import EventKind
-        from miri_py.integration.triggers import UNSUPPORTED_KINDS
 
         document = Path("bindings/claude-code/BINDING.md").read_text(encoding="utf-8")
         table = document.split("## 3. Kinds this binding does not support", 1)[1]

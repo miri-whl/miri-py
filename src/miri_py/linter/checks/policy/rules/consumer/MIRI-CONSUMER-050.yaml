@@ -1,0 +1,16 @@
+# A trigger with nothing to report answers the absent shape: ok true,
+# present false, no findings key, no confirming prose.
+check: MIRI-CONSUMER-050
+rule:
+  operator: cli.invoke
+  argv: [trigger]
+  stdin: '{"schema_version":"1","kind":"dependency.add","phase":"after","subject":{"package":"greet_bare"}}'
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      ok: {eq: true}
+      present: {eq: false}
+    stdout_not_matches:
+      - '"findings"'
+      - 'nothing found'
+      - 'checked'

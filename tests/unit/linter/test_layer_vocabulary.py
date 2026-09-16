@@ -28,9 +28,7 @@ class TestLayerVocabulary:
         assert len(list(ValidationLayer)) == 6
 
     @pytest.mark.parametrize("layer", list(ValidationLayer), ids=lambda x: x.key)
-    def test_the_result_attribute_exists_on_the_report(
-        self, layer: ValidationLayer
-    ):
+    def test_the_result_attribute_exists_on_the_report(self, layer: ValidationLayer):
         """A renamed field would otherwise fail at render, not here.
 
         The CLI reaches these by `getattr`, which returns nothing useful
@@ -41,9 +39,7 @@ class TestLayerVocabulary:
         assert layer.attribute in LinterReport.model_fields, layer
 
     @pytest.mark.parametrize("layer", list(ValidationLayer), ids=lambda x: x.key)
-    def test_a_layer_is_found_by_either_display_name(
-        self, layer: ValidationLayer
-    ):
+    def test_a_layer_is_found_by_either_display_name(self, layer: ValidationLayer):
         """The terse and descriptive spellings name one layer."""
         assert ValidationLayer.for_label(layer.label) is layer
         assert ValidationLayer.for_label(layer.heading) is layer

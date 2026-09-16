@@ -129,9 +129,7 @@ class _Reach(ast.NodeVisitor):
             and node.value.id not in {"self", "cls"}
             and not node.value.id.startswith("_")
         ):
-            self.privates.append(
-                (self._where(node), f"{node.value.id}.{node.attr}")
-            )
+            self.privates.append((self._where(node), f"{node.value.id}.{node.attr}"))
         self.generic_visit(node)
 
 

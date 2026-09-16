@@ -13,7 +13,6 @@ from importlib import resources
 from typing import Final
 from urllib.parse import urlparse
 
-import jsonschema
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -94,48 +93,37 @@ def _schema_check(
     definition: CheckDefinition,
     basename: str,
     required: bool,
+    schema_filename: str | None = None,
 ) -> CheckOutcome:
-    """Shared present-and-valid logic for the agent-metadata documents.
+    """Present-and-valid for one agent-metadata document.
+
+    Since Stage B2 this is a thin wrapper over the framework's
+    `document.schema_valid` operator — one implementation, engine-side,
+    reached here by the remaining native callers that compute their
+    schema from METADATA_SCHEMAS.
 
     Args:
         context: The wheel under analysis.
         definition: The check being evaluated.
         basename: The document basename to look up and validate.
         required: Whether absence is a failure (vs a pass).
+        schema_filename: The vendored schema to validate against;
+            METADATA_SCHEMAS names it when None.
 
     Returns:
         The outcome, with one violation per schema error when invalid.
     """
-    document, parse_error = context.agent_metadata_json(basename)
-    if parse_error is not None:
-        return CheckOutcome.failed(
-            definition,
-            [Violation.for_check(definition, parse_error, location=basename)],
-        )
-    if document is None:
-        if required:
-            return CheckOutcome.failed(
-                definition,
-                [
-                    Violation.for_check(
-                        definition, f"{basename} missing", location=basename
-                    )
-                ],
-            )
-        return CheckOutcome.passed(definition)
-    schema = _load_metadata_schema(METADATA_SCHEMAS[basename])
-    validator = jsonschema.Draft7Validator(schema)
-    violations = [
-        Violation.for_check(
-            definition,
-            error.message,
-            location=f"{basename}:{'/'.join(str(part) for part in error.absolute_path)}",
-        )
-        for error in validator.iter_errors(document)
-    ]
-    if violations:
-        return CheckOutcome.failed(definition, violations)
-    return CheckOutcome.passed(definition)
+    from miri_framework.config import current
+    from miri_framework.operators.document import schema_valid
+
+    schema_name = schema_filename or METADATA_SCHEMAS[basename]
+    return schema_valid(
+        context,
+        definition,
+        document_name=basename,
+        schema_path=current().schemas_dir / schema_name,
+        required=required,
+    )
 
 
 class UrlScheme(StrEnum):

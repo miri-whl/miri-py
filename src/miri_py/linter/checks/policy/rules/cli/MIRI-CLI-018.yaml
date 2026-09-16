@@ -1,0 +1,8 @@
+# Wire schema versioned: an integer-string schema_version on the wire.
+check: MIRI-CLI-018
+rule:
+  operator: cli.invoke
+  argv: [version, --json]
+  expect:
+    stdout_json:
+      schema_version: {matches: "^[0-9]+$"}

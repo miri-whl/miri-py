@@ -22,12 +22,30 @@ working, the same convention `linter/checks/implementations/` follows.
 
 from __future__ import annotations
 
-from ..envelope import (
+from miri_framework.mcp.documents import (
+    _ApiGraphSlice,
+    _GraphEdge,
+    _GraphNode,
+    _ManifestSlice,
+    _Neighbourhood,
+    _PatternFields,
+    _RawIndexEntry,
+    _UsagePatternsSlice,
+)
+from miri_framework.mcp.envelope import (
     MAX_GRAPH_NODES,
     MAX_INDEX_ENTRIES,
     MAX_LIST_ENTRIES,
     MAX_PATTERN_ENTRIES,
 )
+from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
+from miri_framework.mcp.source import (
+    DefinitionKind,
+    _Definition,
+    _scan_source,
+    _SourceScan,
+)
+
 from .constants import (
     AGENT_METADATA_DIR,
     DOC_API_GRAPH,
@@ -43,20 +61,13 @@ from .constants import (
     SERVABLE_DOCUMENTS,
     VERSION_UNKNOWN,
 )
-from .documents import (
-    _ApiGraphSlice,
-    _GraphEdge,
-    _GraphNode,
-    _ManifestSlice,
-    _Neighbourhood,
-    _PatternFields,
-    _RawIndexEntry,
-    _UsagePatternsSlice,
-)
-from .envelopes import _as_envelope, raise_stateless_cursor
 from .inventory import InstalledInventory, ResolvedPackage
-from .operations import MetadataProvider
-from .source import DefinitionKind, _Definition, _scan_source, _SourceScan
+from .operations import LocalMetadataProvider
+
+# The concrete walker of the local Python environment. The old name is
+# kept as an alias for existing dotted paths; the framework protocol in
+# miri_framework.mcp.provider is the type to annotate against.
+MetadataProvider = LocalMetadataProvider
 
 __all__ = [
     "AGENT_METADATA_DIR",
@@ -78,6 +89,7 @@ __all__ = [
     "VERSION_UNKNOWN",
     "DefinitionKind",
     "InstalledInventory",
+    "LocalMetadataProvider",
     "MetadataProvider",
     "ResolvedPackage",
     "raise_stateless_cursor",

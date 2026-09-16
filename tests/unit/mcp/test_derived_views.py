@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.mcp.envelope import (
+from miri_framework.mcp.envelope import (
     AbsentEnvelope,
     ErrorEnvelope,
     GraphEnvelope,
@@ -22,7 +22,10 @@ from miri_py.mcp.provider import MAX_PATTERN_ENTRIES, MetadataProvider
 # `api-graph.json`, so a fixture-based graph test skips and the walk goes
 # unexercised — which is how these operations shipped untested once already.
 GRAPH_PACKAGE = "miri_py"
-GRAPH_SYMBOL = "MetadataProvider"
+# The concrete provider class; renamed from MetadataProvider in C2
+# when that name became the framework protocol, which regenerated the
+# api-graph without the old node.
+GRAPH_SYMBOL = "LocalMetadataProvider"
 
 
 class TestPatterns:
@@ -349,22 +352,22 @@ class TestDispatchTable:
         dispatch branch, answered every call with an api-index for the
         package — a confident wrong answer rather than a failure.
         """
-        from miri_py.mcp.envelope import Operation
-        from miri_py.mcp.server import _HANDLERS
+        from miri_framework.mcp.envelope import Operation
+        from miri_framework.mcp.server import _HANDLERS
 
         assert frozenset(_HANDLERS) == frozenset(Operation)
 
     @pytest.mark.unit
     def test_every_advertised_tool_maps_to_a_handled_operation(self) -> None:
         """A tool whose operation has no handler would raise on call."""
-        from miri_py.mcp.server import _HANDLERS, TOOLS
+        from miri_framework.mcp.server import _HANDLERS, TOOLS
 
         assert all(tool.operation in _HANDLERS for tool in TOOLS)
 
     @pytest.mark.unit
     def test_the_import_guard_names_what_is_missing(self) -> None:
         """The guard has to be actionable, not just loud."""
-        from miri_py.mcp.server import _UNHANDLED_OPERATIONS
+        from miri_framework.mcp.server import _UNHANDLED_OPERATIONS
 
         assert frozenset() == _UNHANDLED_OPERATIONS
 
@@ -374,7 +377,7 @@ class TestArgumentSentinels:
 
     @pytest.mark.unit
     def test_an_empty_string_reaches_the_provider_as_none(self) -> None:
-        from miri_py.mcp.server import ToolArguments
+        from miri_framework.mcp.server import ToolArguments
 
         args = ToolArguments()
 
@@ -385,7 +388,7 @@ class TestArgumentSentinels:
 
     @pytest.mark.unit
     def test_a_supplied_value_passes_through_unchanged(self) -> None:
-        from miri_py.mcp.server import ToolArguments
+        from miri_framework.mcp.server import ToolArguments
 
         args = ToolArguments(query="greet", cursor="abc", category="setup")
 
@@ -400,7 +403,7 @@ class TestArgumentSentinels:
         Both take the contract default rather than one meaning "no hops"
         — which is why depth is an int sentinel and not `int | None`.
         """
-        from miri_py.mcp.server import ToolArguments
+        from miri_framework.mcp.server import ToolArguments
 
         assert ToolArguments().optional_depth() is None
         assert ToolArguments(depth=0).optional_depth() is None

@@ -16,7 +16,7 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Final
 
-from ..constants.metadata import COMPLEXITY_MODERATE, COMPLEXITY_SIMPLE
+from ..constants.metadata import LearnerLevel
 from ..core.types import ExampleMetadata
 from .docstring_models import (
     DEFAULT_CODE_LANGUAGE,
@@ -445,10 +445,17 @@ class DocstringParser(DocstringStyleParsing):
             code_sections=[
                 block.as_code_section() for block in parsed.runnable_examples()
             ],
+            # These were `COMPLEXITY_SIMPLE` and `COMPLEXITY_MODERATE`,
+            # which are *code* levels — `ExampleMetadata.complexity` is
+            # published as `usage-patterns-v1`'s `complexity`, whose
+            # enum is the three learner levels and holds neither. The
+            # field was a plain `str`, so nothing said so. The
+            # threshold's meaning is unchanged: few parameters is the
+            # easier read.
             complexity=(
-                COMPLEXITY_SIMPLE
+                LearnerLevel.BEGINNER
                 if len(parsed.parameters) <= SIMPLE_PARAMETER_LIMIT
-                else COMPLEXITY_MODERATE
+                else LearnerLevel.INTERMEDIATE
             ),
             tags=[],
             use_case=USE_CASE_DOCUMENTATION,
