@@ -120,6 +120,28 @@ class TestPolicy:
 
         assert find_package_directory(project) == project / "src" / "my_project"
 
+    def test_a_relative_dot_path_still_prefers_the_project_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`--project-path .` must behave like the absolute path.
+
+        `Path(".").name` is the empty string, so the preference never
+        matched and the pick fell to iteration order — the CI dogfood
+        failure: on a fresh two-package checkout (`miri_framework`
+        alphabetically first), `miri build --project-path .` generated
+        agent-metadata into the framework package and the wheel scored
+        without any.
+        """
+        project = tmp_path / "my-project"
+        # A name sorting BEFORE the project's own package, so an
+        # iteration-order pick is caught rather than lucky.
+        for name in ("aaa_helper", "my_project"):
+            (project / "src" / name).mkdir(parents=True)
+            (project / "src" / name / "__init__.py").write_text("")
+        monkeypatch.chdir(project)
+
+        assert find_package_directory(Path(".")) == Path(".") / "src" / "my_project"
+
 
 class TestLocatingByName:
     """The other question: where is the package called N?
