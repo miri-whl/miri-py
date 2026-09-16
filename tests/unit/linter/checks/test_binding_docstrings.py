@@ -1,9 +1,9 @@
-"""Each implementation's docstring names the check bindings.yaml binds it to.
+"""Each implementation's docstring names the check its rule binds it to.
 
 The relationship "this function implements MIRI-PY-0NN" is stated twice:
-authoritatively in `bindings.yaml`, whose loader verifies every id
-resolves, and descriptively in the function's first docstring line,
-which nothing verified. The two agree today; nothing made that true
+authoritatively in the native rule files under `policy/rules/`, whose
+loader verifies every id resolves, and descriptively in the function's
+first docstring line, which nothing verified. The two agree today; nothing made that true
 tomorrow — a function renamed and rebound keeps its old docstring id,
 and the docstring is what a reader believes.
 
@@ -19,9 +19,9 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 from miri_py.linter import checks as checks_package
+from miri_py.linter.checks.rules import get_rules
 
 pytestmark = pytest.mark.unit
 
@@ -30,12 +30,8 @@ CHECK_ID = re.compile(r"MIRI-(?:PY|CLI|SURFACE|CONSUMER)-\d{3}")
 
 
 def _bound() -> dict[str, str]:
-    """Function name -> check id, straight from bindings.yaml."""
-    document = yaml.safe_load((CHECKS_DIR / "bindings.yaml").read_text())
-    return {
-        target.split(":")[1]: check_id
-        for check_id, target in document["bindings"].items()
-    }
+    """Function name -> check id, straight from the native rules."""
+    return get_rules().native_bindings()
 
 
 def _first_docstring_id(function: ast.FunctionDef) -> str | None:
@@ -76,7 +72,7 @@ class TestDocstringsAgreeWithBindings:
         """
         functions = _implementations()
         assert function_name in functions, (
-            f"bindings.yaml binds {bound_id} to {function_name}, which "
+            f"the rule for {bound_id} binds {function_name}, which "
             "implementations/ does not define at module level"
         )
         claimed = _first_docstring_id(functions[function_name])
@@ -87,5 +83,10 @@ class TestDocstringsAgreeWithBindings:
         )
 
     def test_the_parametrisation_is_not_vacuous(self) -> None:
-        """Forty bindings means forty cases; zero would pass silently."""
-        assert len(_bound()) == 40
+        """Thirty-six native rules means thirty-six cases.
+
+        Four checks (007, 008, 010, 018) became declarative
+        `document.schema_valid` rules in Stage B — no function, so no
+        docstring to pin. This count falls as Stage C migrates more.
+        """
+        assert len(_bound()) == 36

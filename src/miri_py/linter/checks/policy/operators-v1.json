@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://miri-standard.org/schemas/operators-v1.json",
+  "title": "MIRI operator vocabulary, version 1",
+  "description": "Every operator a rule may name, with the exact argument shape each accepts. A rule naming an operator absent from this document is refused at load - never skipped - and so is an argument this document does not declare. This file is the interop contract: a second implementation implements these semantics and is then driven by the same rule files.",
+  "operators": {
+    "native": {
+      "description": "The escape hatch, as a first-class operator: delegate to a hand-written implementation with the standard (context, definition) -> CheckOutcome contract. Counted and ratcheted by declarative_audit.py - the count may only fall.",
+      "arguments": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operator", "binding"],
+        "properties": {
+          "operator": { "const": "native" },
+          "binding": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$",
+            "description": "module:function, importable, callable."
+          }
+        }
+      }
+    },
+    "document.schema_valid": {
+      "description": "The named agent-metadata document parses as JSON and validates against the named vendored schema. required: true fails an absent document; false passes it (the document is optional, but a present one must be valid). One violation per schema error, located at document:json-pointer.",
+      "arguments": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operator", "document", "schema", "required"],
+        "properties": {
+          "operator": { "const": "document.schema_valid" },
+          "document": { "type": "string", "pattern": "^[a-z0-9-]+\\.json$" },
+          "schema":   { "type": "string", "pattern": "^[a-z0-9-]+-v[0-9]+\\.json$" },
+          "required": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

@@ -94,6 +94,7 @@ def _schema_check(
     definition: CheckDefinition,
     basename: str,
     required: bool,
+    schema_filename: str | None = None,
 ) -> CheckOutcome:
     """Shared present-and-valid logic for the agent-metadata documents.
 
@@ -102,6 +103,10 @@ def _schema_check(
         definition: The check being evaluated.
         basename: The document basename to look up and validate.
         required: Whether absence is a failure (vs a pass).
+        schema_filename: The vendored schema to validate against. The
+            `document.schema_valid` rules pass it explicitly — a rule
+            declares both halves — while the remaining native callers
+            take the METADATA_SCHEMAS default.
 
     Returns:
         The outcome, with one violation per schema error when invalid.
@@ -123,7 +128,7 @@ def _schema_check(
                 ],
             )
         return CheckOutcome.passed(definition)
-    schema = _load_metadata_schema(METADATA_SCHEMAS[basename])
+    schema = _load_metadata_schema(schema_filename or METADATA_SCHEMAS[basename])
     validator = jsonschema.Draft7Validator(schema)
     violations = [
         Violation.for_check(

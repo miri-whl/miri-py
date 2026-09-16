@@ -134,9 +134,6 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
-# bindings.yaml document key.
-KEY_BINDINGS: Final[str] = "bindings"
-
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"

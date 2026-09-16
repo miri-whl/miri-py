@@ -17,12 +17,12 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
-from .bindings import get_bindings
 from .context import WheelContext
 from .findings import CheckOutcome, SkipReason
 from .models import Requirement
 from .policy import get_policy
 from .registry import CheckRegistry
+from .rules import get_rules
 
 REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
@@ -104,7 +104,7 @@ def run_checks(
         previous_wheel=previous_chain,
         network_allowed=capabilities.network,
     )
-    bindings = get_bindings(registry)
+    rule_set = get_rules()
     # Checks with a normative offline fallback are handed to their
     # implementation even when a capability is missing — the full
     # precedence-rule rationale lives with the data, in
@@ -117,7 +117,7 @@ def run_checks(
             for requirement in definition.requirements
             if not capabilities.satisfies(requirement)
         ]
-        implementation = bindings.get(definition.id)
+        implementation = rule_set.implementation_for(definition.id)
         if unsatisfied and definition.id not in offline_fallbacks:
             outcomes.append(
                 CheckOutcome.skipped(

@@ -1,0 +1,16 @@
+# Declarative: was a one-line _schema_check() wrapper - data
+# wearing a function costume. The fixtures are materialised and
+# executed by tests/unit/linter/checks/test_rules.py.
+check: MIRI-PY-018
+rule:
+  operator: document.schema_valid
+  document: lifecycle.json
+  schema: lifecycle-v1.json
+  required: true
+proof:
+  fixtures:
+    passes:
+    - lifecycle-valid
+    fails:
+    - lifecycle-absent
+    - lifecycle-invalid
