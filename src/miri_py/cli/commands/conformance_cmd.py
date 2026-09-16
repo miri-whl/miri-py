@@ -22,10 +22,11 @@ from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 FAMILY_CLI: Final[str] = "cli"
+FAMILY_SURFACE: Final[str] = "surface"
 
 #: The families this command can drive today. Surface and consumer join
 #: as their rule directories gain content.
-DRIVABLE_FAMILIES: Final[tuple[str, ...]] = (FAMILY_CLI,)
+DRIVABLE_FAMILIES: Final[tuple[str, ...]] = (FAMILY_CLI, FAMILY_SURFACE)
 
 
 class ConformanceOutcome(BaseModel):
@@ -127,7 +128,7 @@ def conformance(ctx: click.Context, family: str) -> None:
             f"(of {report.checks})"
         ]
         for row in report.outcomes:
-            if row.status == "fail":
+            if row.status == OutcomeStatus.FAILED.value:
                 lines.append(f"  ✗ {row.check_id}: {row.violations[0]}")
         console.print("\n".join(lines))
 

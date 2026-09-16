@@ -218,13 +218,15 @@ jobs:
       # check ids out of framework code into policy and configuration.
       # scripts/ holds at zero.
       # tests ceiling 423 -> 426 on 2026-09-16: three valid ids in the stderr
-      # plant test. 417 -> 423 on 2026-09-15: six valid MIRI-CLI ids in the
+      # plant test. 426 -> 429 on 2026-09-16: three valid MIRI-SURFACE ids in
+      # the new mcp.invoke operator tests (planted-expectation FAILs), all
+      # registry-resolved. 417 -> 423 on 2026-09-15: six valid MIRI-CLI ids in the
       # new cli.invoke operator tests (Stage D), all registry-resolved.
       # 415 -> 417 earlier the same day: two pragma-exempt
       # deliberate-unknown literals in the new rule-refusal tests
       # (test_rules.py plants a bad id and a misnamed file).
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 4 --ceiling-tests 426
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 4 --ceiling-tests 429
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data
@@ -232,7 +234,7 @@ jobs:
       # reading the same rule files, so the declarative count is a
       # FLOOR — the inverse of the ceilings above.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 28
+        run: poetry run python scripts/declarative_audit.py --floor 40
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

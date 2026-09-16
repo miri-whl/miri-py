@@ -1,0 +1,10 @@
+# initialize advertises the surface version at the normative path,
+# distinct from the transport protocol and serverInfo versions.
+check: MIRI-SURFACE-050
+rule:
+  operator: mcp.invoke
+  method: initialize
+  expect:
+    response_json:
+      result.capabilities.miri.surface_version: {matches: "^[0-9]"}
+      result.protocolVersion: {exists: true}

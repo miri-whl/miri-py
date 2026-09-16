@@ -150,6 +150,92 @@
           }
         }
       }
+    },
+    "mcp.invoke": {
+      "description": "One JSON-RPC exchange with the family's configured surface subject, judged over two layers: response_json applies the dotted-path grammar to the raw JSON-RPC response, envelope_json to the section-4 envelope parsed from the MCP text content. The subject argv comes from configuration; a rule says WHAT the surface must answer, wiring says WHICH surface is under test.",
+      "arguments": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operator",
+          "expect"
+        ],
+        "properties": {
+          "operator": {
+            "const": "mcp.invoke"
+          },
+          "method": {
+            "enum": [
+              "tools/call",
+              "tools/list",
+              "initialize"
+            ],
+            "default": "tools/call"
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "envelope_json": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "properties": {
+                    "eq": {},
+                    "ne": {},
+                    "in": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "matches": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "response_json": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "properties": {
+                    "eq": {},
+                    "ne": {},
+                    "in": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "matches": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

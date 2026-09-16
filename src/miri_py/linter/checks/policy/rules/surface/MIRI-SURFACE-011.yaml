@@ -1,0 +1,13 @@
+# A failure is coded: an uninstalled package answers ok false with a
+# section-4.3 code and a retryable verdict, no free text.
+check: MIRI-SURFACE-011
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: definitely_not_installed_zz, name: sdk-manifest.json}
+  expect:
+    envelope_json:
+      ok: {eq: false}
+      error.code: {in: [PACKAGE_NOT_INSTALLED, NOT_DISCOVERABLE]}
+      error.retryable: {eq: false}
+      reason: {exists: false}

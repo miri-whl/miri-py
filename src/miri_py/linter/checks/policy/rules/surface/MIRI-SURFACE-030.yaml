@@ -1,0 +1,12 @@
+# Caps are declared: a capped operation always carries cap and
+# truncated, so a consumer can tell a full answer from a cut one.
+check: MIRI-SURFACE-030
+rule:
+  operator: mcp.invoke
+  tool: miri_list_packages
+  arguments: {}
+  expect:
+    envelope_json:
+      ok: {eq: true}
+      cap: {exists: true}
+      truncated: {in: [true, false]}

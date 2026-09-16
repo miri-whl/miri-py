@@ -8,5 +8,6 @@ exact channel the CLI family's stderr checks read.
 
 from miri_py.cli.main import main
 
-if __name__ == "__main__":
-    main()
+# Run unconditionally: runpy only executes this module as the entry
+# point, and a bare call keeps the literal-index guard clean.
+main()

@@ -67,6 +67,9 @@ KEY_ARGUMENTS: Final[str] = "arguments"
 OPERATOR_NATIVE: Final[str] = "native"
 OPERATOR_DOCUMENT_SCHEMA_VALID: Final[str] = "document.schema_valid"
 OPERATOR_CLI_INVOKE: Final[str] = "cli.invoke"
+OPERATOR_MCP_INVOKE: Final[str] = "mcp.invoke"
+KEY_METHOD: Final[str] = "method"
+KEY_TOOL: Final[str] = "tool"
 KEY_ARGV: Final[str] = "argv"
 KEY_EXPECT: Final[str] = "expect"
 
@@ -248,6 +251,37 @@ def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
     return implementation
 
 
+def _compile_mcp_invoke(arguments: dict, source: str) -> CheckImplementation:
+    """Compile an mcp.invoke rule into an executable.
+
+    Args:
+        arguments: The rule's validated argument mapping.
+        source: The rule file, for errors.
+
+    Returns:
+        The executable.
+    """
+    from ..operators.mcp import METHOD_TOOLS_CALL, invoke
+
+    method: str = arguments.get(KEY_METHOD, METHOD_TOOLS_CALL)
+    tool: str | None = arguments.get(KEY_TOOL)
+    tool_arguments: dict = arguments.get(KEY_ARGUMENTS, {})
+    expect: dict = arguments[KEY_EXPECT]
+
+    def implementation(
+        context: ArtifactContext, definition: CheckDefinition
+    ) -> CheckOutcome:
+        return invoke(
+            definition,
+            method=method,
+            tool=tool,
+            arguments=tool_arguments,
+            expect=expect,
+        )
+
+    return implementation
+
+
 def load_rules(
     registry: CheckRegistry | None = None,
     rules_dir: Path | None = None,
@@ -332,6 +366,8 @@ def load_rules(
             implementation = _resolve_native(binding, source)
         elif operator == OPERATOR_CLI_INVOKE:
             implementation = _compile_cli_invoke(rule_block, source)
+        elif operator == OPERATOR_MCP_INVOKE:
+            implementation = _compile_mcp_invoke(rule_block, source)
         else:
             implementation = _compile_schema_valid(rule_block, source)
 

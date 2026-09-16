@@ -18,6 +18,7 @@ from ..config import current
 from ..engine.findings import CheckOutcome, Violation
 from ..engine.models import CheckDefinition
 from ..json_types import JsonValue
+from .expectations import OP_EQ, field_violations
 
 #: One CLI invocation must finish well inside this.
 INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
@@ -28,66 +29,6 @@ KEY_STDOUT_MATCHES: Final[str] = "stdout_matches"
 KEY_STDOUT_NOT_MATCHES: Final[str] = "stdout_not_matches"
 KEY_STDERR_MATCHES: Final[str] = "stderr_matches"
 KEY_STDERR_NOT_MATCHES: Final[str] = "stderr_not_matches"
-OP_EQ: Final[str] = "eq"
-OP_NE: Final[str] = "ne"
-OP_IN: Final[str] = "in"
-OP_EXISTS: Final[str] = "exists"
-OP_MATCHES: Final[str] = "matches"
-
-#: Marks a dotted path that resolved to nothing, distinct from None.
-_ABSENT: Final[object] = object()
-
-
-def _dig(document: JsonValue, dotted: str) -> object:
-    """The value at a dotted path, or the absent sentinel.
-
-    Args:
-        document: The parsed stdout envelope.
-        dotted: A path like ``error.code``.
-
-    Returns:
-        The value, or ``_ABSENT`` when any step is missing.
-    """
-    node: object = document
-    for part in dotted.split("."):
-        if not isinstance(node, dict) or part not in node:
-            return _ABSENT
-        node = node[part]
-    return node
-
-
-def _field_violations(
-    definition: CheckDefinition,
-    document: JsonValue,
-    expectations: dict,
-    location: str,
-) -> list[Violation]:
-    """One violation per stdout_json expectation that does not hold."""
-    violations = []
-    for dotted, expectation in expectations.items():
-        actual = _dig(document, dotted)
-        ((op, wanted),) = expectation.items()
-        holds = (
-            (op == OP_EQ and actual is not _ABSENT and actual == wanted)
-            or (op == OP_NE and actual != wanted)
-            or (op == OP_IN and actual in wanted)
-            or (op == OP_EXISTS and (actual is not _ABSENT) is wanted)
-            or (
-                op == OP_MATCHES
-                and isinstance(actual, str)
-                and re.search(wanted, actual) is not None
-            )
-        )
-        if not holds:
-            shown = "<absent>" if actual is _ABSENT else repr(actual)
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"{dotted}: expected {op} {wanted!r}, got {shown}",
-                    location=location,
-                )
-            )
-    return violations
 
 
 def invoke(
@@ -173,7 +114,7 @@ def invoke(
             )
         else:
             violations.extend(
-                _field_violations(
+                field_violations(
                     definition, document, expect[KEY_STDOUT_JSON], location
                 )
             )

@@ -1,0 +1,14 @@
+# A section-4.3 failure travels as a tool result, never as a JSON-RPC
+# error: the rpc layer stays clean while the envelope carries the code.
+check: MIRI-SURFACE-051
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: miri_py, name: README.md}
+  expect:
+    response_json:
+      error: {exists: false}
+      result.content: {exists: true}
+    envelope_json:
+      ok: {eq: false}
+      error.code: {exists: true}

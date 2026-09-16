@@ -1,0 +1,13 @@
+# Empty is not absent: a query matching nothing on an installed package
+# answers present true with empty entries, never present false.
+# (The no-manifest fixture clause needs a fixture subject - ledgered.)
+check: MIRI-SURFACE-032
+rule:
+  operator: mcp.invoke
+  tool: miri_api_index
+  arguments: {package: miri_py, query: zzz_matches_nothing_zzz}
+  expect:
+    envelope_json:
+      ok: {eq: true}
+      present: {eq: true}
+      entries: {exists: true}

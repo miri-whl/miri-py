@@ -70,7 +70,8 @@
               "operator": {
                 "enum": [
                   "native",
-                  "cli.invoke"
+                  "cli.invoke",
+                  "mcp.invoke"
                 ]
               }
             }

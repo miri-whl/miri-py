@@ -1,0 +1,14 @@
+# Import-free by construction: a dotted package name is rejected as
+# INVALID_INPUT before resolution, so the parent is never imported.
+# (Full no-import proof needs process observation - this executes the
+# section-3.0 grammar clause that closes the path.)
+check: MIRI-SURFACE-022
+rule:
+  operator: mcp.invoke
+  tool: miri_document
+  arguments: {package: os.path, name: sdk-manifest.json}
+  expect:
+    envelope_json:
+      ok: {eq: false}
+      error.code: {eq: INVALID_INPUT}
+      error.retryable: {eq: false}
