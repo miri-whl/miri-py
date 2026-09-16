@@ -7,12 +7,7 @@ and allows for custom method registration.
 
 from collections.abc import Callable
 
-from ...constants.mappings import Descriptions
-from ..constants.scoring import (
-    PRESET_DISPLAY_NAMES,
-    SCORING_METHOD_DISPLAY_NAMES,
-    SCORING_METHODS_IMPLEMENTED,
-)
+from ..constants import Descriptions
 from .base import (
     NoSettings,
     ScoringConfig,
@@ -25,6 +20,11 @@ from .methods import (
     RiskWeightedComposite,
     TieredPenaltySystem,
     WeightedLinearDeduction,
+)
+from .presets import (
+    PRESET_DISPLAY_NAMES,
+    SCORING_METHOD_DISPLAY_NAMES,
+    SCORING_METHODS_IMPLEMENTED,
 )
 from .settings import (
     ExponentialDecaySettings,

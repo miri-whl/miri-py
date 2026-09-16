@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.linter.scoring.base import (
+from miri_framework.scoring.base import (
     LEVELS_BY_FLOOR_DESCENDING,
     MEDIUM_VIOLATION_LIMIT,
     TOTAL_VIOLATION_LIMIT,

@@ -12,6 +12,9 @@ from typing import Final, TypeAlias
 #: Severity name -> violation count, as reports tally it.
 SeverityTally: TypeAlias = dict[str, int]
 
+#: Name -> human description, as factories advertise their options.
+Descriptions: TypeAlias = dict[str, str]
+
 CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 
 EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"

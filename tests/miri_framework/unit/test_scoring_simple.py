@@ -4,7 +4,7 @@ Simplified tests for scoring methods to maximize coverage.
 Focuses on testable components without complex Pydantic validation issues.
 """
 
-from miri_py.linter.scoring.base import ViolationCount, ViolationSeverity
+from miri_framework.scoring.base import ViolationCount, ViolationSeverity
 
 
 class TestViolationCount:
@@ -91,7 +91,7 @@ class TestScoringMethodsLogic:
 
     def test_scoring_methods_exist(self):
         """Test that scoring method classes can be imported."""
-        from miri_py.linter.scoring.methods import (
+        from miri_framework.scoring.methods import (
             ExponentialDecaySystem,
             RiskWeightedComposite,
             TieredPenaltySystem,
@@ -106,7 +106,7 @@ class TestScoringMethodsLogic:
 
     def test_scoring_method_structure(self):
         """Test that scoring methods have expected structure."""
-        from miri_py.linter.scoring.methods import WeightedLinearDeduction
+        from miri_framework.scoring.methods import WeightedLinearDeduction
 
         # Test that the class has expected methods
         assert hasattr(WeightedLinearDeduction, "validate_config")

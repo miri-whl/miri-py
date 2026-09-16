@@ -18,13 +18,13 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from miri_py.linter.scoring.base import (
+from miri_framework.scoring.base import (
     ScoringResult,
     ViolationCount,
     ViolationSeverity,
 )
-from miri_py.linter.scoring.factory import ScoringFactory
-from miri_py.linter.scoring.settings import (
+from miri_framework.scoring.factory import ScoringFactory
+from miri_framework.scoring.settings import (
     FREQUENCY_ONE_TIME,
     ExponentialDecaySettings,
     FrequencyWeights,

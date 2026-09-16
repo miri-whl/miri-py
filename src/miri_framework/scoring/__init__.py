@@ -23,7 +23,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
 
-from .constants import (
+from ..constants import (
     BRONZE_THRESHOLD,
     DEFAULT_HEALTH_PROFILE,
     GOLD_THRESHOLD,
@@ -38,9 +38,9 @@ from .constants import (
     NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
-from .engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
-from .engine.models import CheckDefinition, Severity
-from .engine.registry import CheckRegistry
+from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from ..engine.models import CheckDefinition, Severity
+from ..engine.registry import CheckRegistry
 
 __all__ = [
     "ConformanceScore",
@@ -60,7 +60,7 @@ __all__ = [
 # imports it from here, and a split is not a reason to break a dotted
 # path. `ruff` strips an unused import, so the names are listed in
 # `__all__` below rather than left to look accidental.
-from .sections import SectionScore, section_scores
+from ..sections import SectionScore, section_scores
 
 
 class GradeBand(str, Enum):

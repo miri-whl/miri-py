@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING, Final, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from miri_framework.scoring.base import ViolationCount, ViolationSeverity
+
 from ...constants.validation import CRITICAL_ERROR_PHRASES
 from ..layers import ValidationLayer
-from ..scoring.base import ViolationCount, ViolationSeverity
 
 if TYPE_CHECKING:
     # Typing only: `changelog_validator` imports this package, so a
@@ -306,8 +307,9 @@ class LinterReport(BaseModel):
         Returns:
             Calculated overall score (0-100)
         """
+        from miri_framework.scoring.base import ScoringPreset
+
         from ..scoring import ScoringFactory
-        from ..scoring.base import ScoringPreset
 
         # Use balanced package quality scoring by default
         if scoring_method is None:

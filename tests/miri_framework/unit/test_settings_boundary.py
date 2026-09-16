@@ -2,20 +2,20 @@
 
 import pytest
 
-from miri_py.linter.constants.scoring import (
-    SCORING_METHOD_DISPLAY_NAMES,
-    SCORING_METHODS_IMPLEMENTED,
-)
-from miri_py.linter.scoring.base import (
+from miri_framework.scoring.base import (
     NoSettings,
     ScoringConfig,
     ScoringMethodName,
     ScoringPreset,
     ViolationCount,
 )
-from miri_py.linter.scoring.factory import ScoringFactory
-from miri_py.linter.scoring.methods import TieredPenaltySystem
-from miri_py.linter.scoring.settings import TieredPenaltySettings
+from miri_framework.scoring.factory import ScoringFactory
+from miri_framework.scoring.methods import TieredPenaltySystem
+from miri_framework.scoring.presets import (
+    SCORING_METHOD_DISPLAY_NAMES,
+    SCORING_METHODS_IMPLEMENTED,
+)
+from miri_framework.scoring.settings import TieredPenaltySettings
 
 
 @pytest.mark.unit

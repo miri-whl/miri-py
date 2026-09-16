@@ -14,7 +14,7 @@ from typing import Final, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
 
-from ...core.json_types import JsonObject
+from ..json_types import JsonObject
 
 # How often a violation recurs, which weights its risk. Declared
 # here rather than in `settings` because both the published

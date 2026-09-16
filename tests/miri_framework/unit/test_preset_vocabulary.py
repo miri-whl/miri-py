@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.linter.constants.scoring import (
+from miri_framework.scoring.base import ScoringPreset
+from miri_framework.scoring.factory import ScoringFactory
+from miri_framework.scoring.presets import (
     PRESET_DISPLAY_NAMES,
     SCORING_METHOD_DISPLAY_NAMES,
     SCORING_METHODS_IMPLEMENTED,
 )
-from miri_py.linter.scoring.base import ScoringPreset
-from miri_py.linter.scoring.factory import ScoringFactory
 
 pytestmark = pytest.mark.unit
 

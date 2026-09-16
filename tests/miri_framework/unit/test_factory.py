@@ -7,8 +7,8 @@ with focus on basic functionality and method registration.
 
 import pytest
 
-from miri_py.linter.scoring.base import ScoringMethod, ScoringMethodInfo
-from miri_py.linter.scoring.factory import ScoringFactory
+from miri_framework.scoring.base import ScoringMethod, ScoringMethodInfo
+from miri_framework.scoring.factory import ScoringFactory
 
 
 def _method_info(name: str) -> ScoringMethodInfo:
@@ -117,7 +117,7 @@ class TestScoringFactory:
 
     def test_imports_available(self):
         """Test that all necessary imports are available."""
-        from miri_py.linter.scoring.factory import (
+        from miri_framework.scoring.factory import (
             ExponentialDecaySystem,
             RiskWeightedComposite,
             ScoringConfig,
@@ -223,7 +223,7 @@ class TestScoringFactoryHelpers:
 
     def test_module_structure(self):
         """Test that the module is properly structured."""
-        import miri_py.linter.scoring.factory as factory_module
+        import miri_framework.scoring.factory as factory_module
 
         # Should have ScoringFactory class
         assert hasattr(factory_module, "ScoringFactory")
