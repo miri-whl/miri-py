@@ -33,3 +33,22 @@ class ArtifactContext(Protocol):
             because absent-optional passes while unreadable never does.
         """
         ...
+
+
+class NoArtifact:
+    """The context for behavioural families, which examine no archive.
+
+    A cli rule invokes the configured subject; there is no wheel to
+    open. Every document is absent, honestly.
+    """
+
+    def document(self, basename: str) -> tuple[JsonObject | None, str | None]:
+        """No documents here.
+
+        Args:
+            basename: Ignored.
+
+        Returns:
+            The absent pair.
+        """
+        return (None, None)

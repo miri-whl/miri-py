@@ -1,0 +1,11 @@
+# Error taxonomy: a failing envelope carries retryability and concrete
+# suggestions, so an agent can branch without parsing prose.
+# Mirrors tests/unit/cli/test_machine_output.py.
+check: MIRI-CLI-014
+rule:
+  operator: cli.invoke
+  argv: [score, /nope.whl, --json]
+  expect:
+    stdout_json:
+      error.retryable: {eq: false}
+      error.suggestions: {exists: true}

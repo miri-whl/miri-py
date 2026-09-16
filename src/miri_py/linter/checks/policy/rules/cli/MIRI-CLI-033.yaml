@@ -1,0 +1,13 @@
+# Removed-surface honesty: a removed command answers SURFACE_REMOVED on
+# the machine channel, so an agent on an older --describe can tell
+# removed from mistyped. validate-rules was removed in 0.4.0.
+check: MIRI-CLI-033
+rule:
+  operator: cli.invoke
+  argv: [validate-rules, --json]
+  expect:
+    exit_code: {ne: 0}
+    stdout_json:
+      ok: {eq: false}
+      error.code: {eq: SURFACE_REMOVED}
+      error.message: {matches: removed}

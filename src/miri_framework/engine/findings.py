@@ -150,7 +150,7 @@ class Violation(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    check_id: str = Field(pattern=r"^MIRI-(PY|PYX)-\d{3}$")
+    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
     severity: Severity
     message: str
     location: str | None = None
@@ -214,7 +214,7 @@ class CheckOutcome(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    check_id: str = Field(pattern=r"^MIRI-(PY|PYX)-\d{3}$")
+    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
     status: OutcomeStatus
     skip_reason: SkipReason | None = None
     violations: list[Violation] = Field(default_factory=list)

@@ -219,6 +219,7 @@ def register_commands() -> None:
         analyze_cmd,
         changelog_cmd,
         check_cmd,
+        conformance_cmd,
         consume_cmd,
         doctor_cmd,
         generate_cmd,
@@ -264,6 +265,7 @@ def register_commands() -> None:
     miri.add_command(update_cmd.check_update)
     miri.add_command(changelog_cmd.changelog)
     miri.add_command(mcp_cmd.mcp)
+    miri.add_command(conformance_cmd.conformance)
 
 
 # Register commands when module is imported (for testing).

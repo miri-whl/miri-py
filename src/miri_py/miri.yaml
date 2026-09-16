@@ -16,3 +16,9 @@ families:
     schemas: schemas
     expected_active: 40
     expected_total_weight: 100
+  cli:
+    definitions: linter/checks/data/cli
+    rules: linter/checks/policy/rules/cli
+    # How to invoke the subject under test: this product's own CLI.
+    # {python} becomes the running interpreter.
+    subject: ["{python}", "-m", "miri_py.cli.main"]

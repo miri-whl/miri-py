@@ -1,0 +1,12 @@
+# Self-description: --describe emits the machine-readable surface an
+# agent plans against, with its schema_version stamped.
+check: MIRI-CLI-008
+rule:
+  operator: cli.invoke
+  argv: [--describe]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      schema_version: {matches: "^[0-9]+$"}
+      commands: {exists: true}
+      identity: {exists: true}

@@ -66,6 +66,9 @@ KEY_ARGUMENTS: Final[str] = "arguments"
 
 OPERATOR_NATIVE: Final[str] = "native"
 OPERATOR_DOCUMENT_SCHEMA_VALID: Final[str] = "document.schema_valid"
+OPERATOR_CLI_INVOKE: Final[str] = "cli.invoke"
+KEY_ARGV: Final[str] = "argv"
+KEY_EXPECT: Final[str] = "expect"
 
 
 class RuleError(Exception):
@@ -219,10 +222,37 @@ def _format_documents(directory: str) -> tuple[dict, dict]:
     return rule_schema, operators
 
 
+def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
+    """Compile a cli.invoke rule into an executable.
+
+    The compiled rule ignores the artifact context: the subject under
+    test is the configured CLI, resolved per family at run time.
+
+    Args:
+        arguments: The rule's validated argument mapping.
+        source: The rule file, for errors.
+
+    Returns:
+        The executable.
+    """
+    from ..operators.cli import invoke
+
+    argv: list[str] = list(arguments[KEY_ARGV])
+    expect: dict = arguments[KEY_EXPECT]
+
+    def implementation(
+        context: ArtifactContext, definition: CheckDefinition
+    ) -> CheckOutcome:
+        return invoke(definition, argv=argv, expect=expect)
+
+    return implementation
+
+
 def load_rules(
-    registry: CheckRegistry,
+    registry: CheckRegistry | None = None,
     rules_dir: Path | None = None,
     policy_dir: Path | None = None,
+    active_ids: frozenset[str] | None = None,
 ) -> RuleSet:
     """Load and validate every rule file for the python-wheel family.
 
@@ -251,7 +281,12 @@ def load_rules(
     operators: dict = operators_document[KEY_OPERATORS]
     rule_validator = jsonschema.Draft7Validator(rule_schema)
 
-    active = frozenset(definition.id for definition in registry.active())
+    if active_ids is not None:
+        active = active_ids
+    elif registry is not None:
+        active = frozenset(definition.id for definition in registry.active())
+    else:
+        raise RuleError("load_rules needs a registry or an explicit id set")
     rules: dict[str, Rule] = {}
 
     for path in sorted(rules_dir.glob("*.yaml")):
@@ -295,6 +330,8 @@ def load_rules(
         if operator == OPERATOR_NATIVE:
             binding = rule_block[KEY_BINDING]
             implementation = _resolve_native(binding, source)
+        elif operator == OPERATOR_CLI_INVOKE:
+            implementation = _compile_cli_invoke(rule_block, source)
         else:
             implementation = _compile_schema_valid(rule_block, source)
 
@@ -317,3 +354,27 @@ def get_rules() -> RuleSet:
         The rule set.
     """
     return load_rules(get_registry())
+
+
+@lru_cache(maxsize=8)
+def get_family_rules(family: str) -> RuleSet:
+    """The validated rule set for one non-primary family.
+
+    Definitions come from the vendored family mirror, rule files from
+    the family's configured rules directory. A family with no rules
+    yet loads as an empty set — every check then reports skipped with
+    its weight forfeited, exactly as unimplemented checks always have.
+
+    Args:
+        family: The family name as configuration declares it.
+
+    Returns:
+        The rule set.
+    """
+    from ..config import current
+    from .families import CheckTarget, checks_for
+
+    target = CheckTarget(family)
+    ids = frozenset(checks_for(target).ids())
+    rules_dir = current().family_config(family).rules_dir
+    return load_rules(rules_dir=rules_dir, active_ids=ids)

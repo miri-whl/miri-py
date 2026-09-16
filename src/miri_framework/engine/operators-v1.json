@@ -9,9 +9,14 @@
       "arguments": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["operator", "binding"],
+        "required": [
+          "operator",
+          "binding"
+        ],
         "properties": {
-          "operator": { "const": "native" },
+          "operator": {
+            "const": "native"
+          },
           "binding": {
             "type": "string",
             "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$",
@@ -25,12 +30,110 @@
       "arguments": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["operator", "document", "schema", "required"],
+        "required": [
+          "operator",
+          "document",
+          "schema",
+          "required"
+        ],
         "properties": {
-          "operator": { "const": "document.schema_valid" },
-          "document": { "type": "string", "pattern": "^[a-z0-9-]+\\.json$" },
-          "schema":   { "type": "string", "pattern": "^[a-z0-9-]+-v[0-9]+\\.json$" },
-          "required": { "type": "boolean" }
+          "operator": {
+            "const": "document.schema_valid"
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+\\.json$"
+          },
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+-v[0-9]+\\.json$"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "cli.invoke": {
+      "description": "Invoke the family's configured subject (its own CLI) with argv and assert the machine contract: exit code, fields of the JSON envelope on stdout addressed by dotted path, and regex constraints on raw output. One violation per failed expectation, each naming expected and actual. The subject argv comes from configuration (families.<family>.subject), never from the rule - a rule says WHAT must hold, wiring says WHO is under test.",
+      "arguments": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operator",
+          "argv",
+          "expect"
+        ],
+        "properties": {
+          "operator": {
+            "const": "cli.invoke"
+          },
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "exit_code": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "maxProperties": 1,
+                "properties": {
+                  "eq": {
+                    "type": "integer"
+                  },
+                  "ne": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "stdout_json": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "properties": {
+                    "eq": {},
+                    "ne": {},
+                    "in": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "matches": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "stdout_matches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "stdout_not_matches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              }
+            }
+          }
         }
       }
     }

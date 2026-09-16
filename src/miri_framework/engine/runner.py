@@ -114,3 +114,37 @@ def run_checks(
         else:
             outcomes.append(implementation(context, definition))
     return outcomes
+
+
+def run_family_checks(family: str) -> list[CheckOutcome]:
+    """Execute one non-primary family against its configured subject.
+
+    The cli family (and later surface/consumer) is behavioural: rules
+    invoke the configured subject rather than opening an artifact. A
+    check with no rule yet reports skipped with its weight forfeited —
+    coverage is visible, never silently passed.
+
+    Args:
+        family: The family name as configuration declares it.
+
+    Returns:
+        One outcome per check in the vendored family, in id order.
+    """
+    from ..artifact import NoArtifact
+    from .families import CheckTarget, checks_for
+    from .rules import get_family_rules
+
+    definitions = checks_for(CheckTarget(family)).checks
+    rule_set = get_family_rules(family)
+    context = NoArtifact()
+    outcomes: list[CheckOutcome] = []
+    for check_id in sorted(definitions):
+        definition = definitions[check_id]
+        implementation = rule_set.implementation_for(check_id)
+        if implementation is None:
+            outcomes.append(
+                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+            )
+        else:
+            outcomes.append(implementation(context, definition))
+    return outcomes

@@ -5,7 +5,10 @@
   "description": "How one committee-defined check is verified. A rule names an operator and gives it arguments; it may NEVER restate a definition-owned field (weight, level, severity, category) - additionalProperties: false makes that a schema error, not a quiet override. Worth comes from the vendored definition and nowhere else, so a re-pin of the standard re-weights every implementation without touching a rule.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["check", "rule"],
+  "required": [
+    "check",
+    "rule"
+  ],
   "properties": {
     "check": {
       "type": "string",
@@ -15,9 +18,14 @@
     "rule": {
       "type": "object",
       "description": "The operator and its arguments. Argument shapes are declared per operator in operators-v1.json and validated there; this schema only fixes that an operator is named.",
-      "required": ["operator"],
+      "required": [
+        "operator"
+      ],
       "properties": {
-        "operator": { "type": "string", "minLength": 1 }
+        "operator": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "proof": {
@@ -28,10 +36,25 @@
         "fixtures": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["passes", "fails"],
+          "required": [
+            "passes",
+            "fails"
+          ],
           "properties": {
-            "passes": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "fails":  { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+            "passes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "fails": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
           }
         }
       }
@@ -39,11 +62,26 @@
   },
   "allOf": [
     {
-      "description": "A declarative rule is a NEW execution path and ships its failing fixture from day one. A native rule wraps an implementation the existing suite already pins; its fixture debt is Stage C's, recorded in the phase plan, not silently waived.",
+      "description": "A declarative document rule is a new execution path and ships failing fixtures. A native rule wraps an implementation the suite already pins. A cli.invoke rule's proof is its own expect block, executed live against the subject on every selfcheck run; expect.minProperties keeps it non-vacuous.",
       "if": {
-        "properties": { "rule": { "properties": { "operator": { "const": "native" } } } }
+        "properties": {
+          "rule": {
+            "properties": {
+              "operator": {
+                "enum": [
+                  "native",
+                  "cli.invoke"
+                ]
+              }
+            }
+          }
+        }
       },
-      "else": { "required": ["proof"] }
+      "else": {
+        "required": [
+          "proof"
+        ]
+      }
     }
   ]
 }
