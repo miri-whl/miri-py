@@ -19,8 +19,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from miri_framework.mcp.envelope import DocumentEnvelope
+
 from ...core.json_types import JsonObject
-from ...mcp.envelope import DocumentEnvelope
 from ..directives import DirectiveScan, DirectiveScanner
 from ..models import (
     Antipattern,

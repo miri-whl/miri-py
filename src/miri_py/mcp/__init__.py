@@ -8,7 +8,23 @@ organic discovery) can measure whether the wheel or the harness is the
 working delivery vehicle.
 """
 
-from .provider import MetadataProvider
-from .server import serve
+from pathlib import Path
 
-__all__ = ["MetadataProvider", "serve"]
+from miri_framework.mcp.server import serve as _serve
+
+from .provider import LocalMetadataProvider, MetadataProvider
+
+
+def serve(log_path: Path | None = None) -> None:
+    """Run the MCP server over the local Python-environment provider.
+
+    The wire layer lives in miri_framework and takes any provider; this
+    is the product entry point that supplies the Python one.
+
+    Args:
+        log_path: Invocation-log destination; None disables logging.
+    """
+    _serve(LocalMetadataProvider(), log_path)
+
+
+__all__ = ["LocalMetadataProvider", "MetadataProvider", "serve"]

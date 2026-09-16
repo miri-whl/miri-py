@@ -21,8 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from ...core.json_types import JsonObject
-from ...mcp.envelope import (
+from miri_framework.mcp.envelope import (
     AbsentEnvelope,
     ApiIndexEnvelope,
     DocumentEnvelope,
@@ -32,7 +31,10 @@ from ...mcp.envelope import (
     PatternsEnvelope,
     ResolveEnvelope,
 )
-from ...mcp.provider import MetadataProvider
+from miri_framework.mcp.provider import MetadataProvider
+
+from ...core.json_types import JsonObject
+from ...mcp.provider import LocalMetadataProvider
 from ..models import (
     ConsumptionBrief,
     DocumentState,
@@ -79,7 +81,7 @@ class BriefBuilder:
             provider: The surface to consume through; a default local
                 one is used when none is given.
         """
-        self.provider = provider or MetadataProvider()
+        self.provider = provider or LocalMetadataProvider()
 
     def build(
         self,

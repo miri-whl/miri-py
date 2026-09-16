@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..envelope import Resolution, ResolutionEvidence
+from .envelope import Resolution, ResolutionEvidence
 
 
 class DefinitionKind(StrEnum):

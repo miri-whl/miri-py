@@ -23,9 +23,13 @@ from pathlib import Path
 import jsonschema
 from pydantic import JsonValue, ValidationError
 
-from ...constants.files import ProjectDirectory
-from ...core.generation.lifecycle import DocumentIdentity
-from ..envelope import (
+from miri_framework.mcp.documents import (
+    _ApiGraphSlice,
+    _ManifestSlice,
+    _PatternFields,
+    _UsagePatternsSlice,
+)
+from miri_framework.mcp.envelope import (
     DEFAULT_GRAPH_DEPTH,
     MAX_GRAPH_NODES,
     MAX_INDEX_ENTRIES,
@@ -45,6 +49,11 @@ from ..envelope import (
     PatternsEnvelope,
     ResolveEnvelope,
 )
+from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
+from miri_framework.mcp.source import _scan_source
+
+from ...constants.files import ProjectDirectory
+from ...core.generation.lifecycle import DocumentIdentity
 from .constants import (
     _PACKAGE_PATTERN,
     _SYMBOL_PATTERN,
@@ -60,18 +69,10 @@ from .constants import (
     SERVABLE_DOCUMENTS,
     _purl_coordinates,
 )
-from .documents import (
-    _ApiGraphSlice,
-    _ManifestSlice,
-    _PatternFields,
-    _UsagePatternsSlice,
-)
-from .envelopes import _as_envelope, raise_stateless_cursor
 from .inventory import InstalledInventory, ResolvedPackage
-from .source import _scan_source
 
 
-class MetadataProvider:
+class LocalMetadataProvider:
     """Read-only §3 operations over the installed environment."""
 
     def _inventory(self) -> InstalledInventory:

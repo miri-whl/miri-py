@@ -20,8 +20,8 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from ...core.json_types import JsonObject
-from ..envelope import MAX_GRAPH_NODES
+from ..json_types import JsonObject
+from .envelope import MAX_GRAPH_NODES
 
 
 class _RawIndexEntry(BaseModel):

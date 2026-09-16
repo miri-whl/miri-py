@@ -61,8 +61,9 @@ def mcp(ctx: click.Context, log_path: Path | None) -> None:
     Register with an MCP client, e.g. Claude Code:
         claude mcp add miri-context -- miri mcp
     """
+    from ...mcp import serve
     from ...mcp.envelope import ENVELOPE_SCHEMA_VERSION, SURFACE_VERSION
-    from ...mcp.server import TOOLS, serve
+    from ...mcp.server import TOOLS
 
     if MIRIContext.of(ctx).json_output:
         emit_success(

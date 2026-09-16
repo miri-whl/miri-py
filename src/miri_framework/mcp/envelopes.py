@@ -15,7 +15,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, Concatenate, ParamSpec
 
-from ..envelope import DiscoveryError, DiscoveryErrorCode, Envelope, ErrorEnvelope
+from .envelope import DiscoveryError, DiscoveryErrorCode, Envelope, ErrorEnvelope
 
 _P = ParamSpec("_P")
 _Operation = Callable[Concatenate[Any, _P], Envelope]
