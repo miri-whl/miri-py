@@ -73,7 +73,7 @@ class CheckFamily(BaseModel):
         """Look up one definition by id.
 
         Args:
-            check_id: A check id in this family (e.g. ``MIRI-SURFACE-021``).
+            check_id: A committee check id belonging to this family.
 
         Returns:
             The standard's definition.

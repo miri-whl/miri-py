@@ -117,7 +117,7 @@ class SupportStatus(StrEnum):
 
         Returns:
             True for the two statuses that end a package's life —
-            MIRI-PY-033 fails a document that reaches one without
+            the standard fails a document that reaches one without
             `support.replacement`.
         """
         return self in (SupportStatus.DEPRECATED, SupportStatus.EOL)

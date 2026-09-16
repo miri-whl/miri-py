@@ -147,6 +147,10 @@
                 "minItems": 1
               }
             }
+          },
+          "stdin": {
+            "type": "string",
+            "description": "Text written to the subject's stdin. Omitted, the stream is closed - a subject that reads gets end-of-file rather than a hang."
           }
         }
       }

@@ -26,3 +26,7 @@ families:
     definitions: linter/checks/data/surface
     rules: linter/checks/policy/rules/surface
     subject: ["{python}", "-m", "miri_py", "mcp"]
+  consumer:
+    definitions: linter/checks/data/consumer
+    rules: linter/checks/policy/rules/consumer
+    subject: ["{python}", "-m", "miri_py"]

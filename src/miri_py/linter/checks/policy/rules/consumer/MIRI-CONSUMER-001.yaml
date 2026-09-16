@@ -1,0 +1,15 @@
+# Driven against the bare fixture: every absent document is reported
+# as absent, in the fixed skip vocabulary, never as an error.
+check: MIRI-CONSUMER-001
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_bare, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      ok: {eq: true}
+    stdout_matches:
+      - '"attribution": "absent"'
+      - '"skip_reason": "absent"'
+    stdout_not_matches:
+      - '"error_code": "[A-Z]'

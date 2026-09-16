@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Report which standard checks our test suite pins, per family.
 
-miri-py implements a scorer for `python-wheel` only. For `cli`, `surface`,
-and `consumer` miri-py is the SUBJECT — the conformance claim rests on our
-own tests until those scorers exist. This report is what keeps that claim
-honest: it lists, per family, which check ids a test actually pins and
-which are unclaimed. The unclaimed list IS the remaining work.
+miri-py implements a scorer for `python-wheel`, and `miri conformance`
+now drives the `cli`, `surface` and `consumer` families through
+declarative rules — so the report shows two coverages side by side:
+which check ids a test pins, and which are executed by a rule file. A
+check with neither is unclaimed, and the unclaimed list IS the
+remaining work; a check with a rule but no pin is scored live yet not
+asserted by the suite.
 
 Claims come from `@pytest.mark.conformance("MIRI-CLI-032")`; pytest
 collection rejects any id no vendored family defines, so this report can
@@ -64,6 +66,33 @@ def collect_claims() -> dict[str, dict]:
         return json.loads(destination.read_text())["claims"]
 
 
+def collect_rules() -> dict[str, list[str]]:
+    """Check ids covered by a declarative rule file, per family.
+
+    Reads the same wiring the conformance driver boots from: each
+    family's `rules` directory in `src/miri_py/miri.yaml`, taking the
+    `check:` id of every rule file found there.
+
+    Returns:
+        Family name -> sorted covered check ids.
+    """
+    import yaml
+
+    configuration = yaml.safe_load(
+        (REPO_ROOT / "src" / "miri_py" / "miri.yaml").read_text()
+    )
+    covered: dict[str, list[str]] = {}
+    for family, block in configuration.get("families", {}).items():
+        rules_dir = REPO_ROOT / "src" / "miri_py" / block["rules"]
+        ids = []
+        if rules_dir.is_dir():
+            for rule_file in sorted(rules_dir.glob("*.yaml")):
+                document = yaml.safe_load(rule_file.read_text())
+                ids.append(document["check"])
+        covered[family] = ids
+    return covered
+
+
 def main() -> int:
     """Print the per-family conformance coverage report.
 
@@ -78,6 +107,7 @@ def main() -> int:
     from miri_py.linter.checks.families import CheckTarget, checks_for
 
     claims = collect_claims()
+    rules = collect_rules()
     if args.json:
         # Every check in every family, not only the pinned ones. The
         # unclaimed list IS the remaining work, and a JSON view that
@@ -91,14 +121,18 @@ def main() -> int:
                 complete[check_id] = {
                     "target": target.value,
                     "tests": claimed["tests"] if claimed else [],
+                    "rule": check_id in rules.get(target.value, []),
                 }
         print(json.dumps(dict(sorted(complete.items())), indent=2))
         return 0
 
-    print("Conformance coverage — check ids pinned by our own tests\n")
+    print(
+        "Conformance coverage — test pins and declarative rules, per family\n"
+    )
     for target in CheckTarget:
         family = checks_for(target)
         ids = family.ids()
+        ruled = set(rules.get(target.value, []))
         claimed = {check_id for check_id in ids if check_id in claims}
         unclaimed = [check_id for check_id in ids if check_id not in claims]
         must_unclaimed = [
@@ -107,7 +141,8 @@ def main() -> int:
         percent = 100.0 * len(claimed) / len(ids) if ids else 100.0
         print(
             f"  {target.value:<14} {len(claimed):>3}/{len(ids):<3} pinned "
-            f"({percent:5.1f}%)   unpinned MUSTs: {len(must_unclaimed)}"
+            f"({percent:5.1f}%)   rules: {len(ruled):>2}/{len(ids):<3} "
+            f"unpinned MUSTs: {len(must_unclaimed)}"
         )
         if unclaimed:
             preview = ", ".join(unclaimed[:UNCLAIMED_PREVIEW])
@@ -118,8 +153,10 @@ def main() -> int:
             )
             print(f"       unpinned: {preview}{more}")
     print(
-        "\n  python-wheel is scored by `miri score`, not by these pins; the "
-        "other three\n  families are ours to satisfy until their scorers exist."
+        "\n  python-wheel is scored by `miri score`; cli, surface and "
+        "consumer are driven\n  live by `miri conformance` through the "
+        "rule counts above, with the pins as\n  the suite's own assertion "
+        "of the same claims."
     )
     return 0
 

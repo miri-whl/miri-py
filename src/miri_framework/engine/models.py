@@ -167,7 +167,7 @@ class SeveritySpec(BaseModel):
     default: Severity
     violation_unit: str
     # Standard-defined countable population for per-instance checks (e.g.
-    # "all example files listed in AGENT_EXAMPLES.json" for MIRI-PY-015).
+    # "all example files listed in the examples manifest").
     # When present, a conforming report MUST carry `population` for the
     # check's outcome; when absent, it MUST be omitted — denominators are
     # never invented by the implementation.

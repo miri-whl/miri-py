@@ -1,0 +1,11 @@
+# Metadata-derived claims carry attribution: a served document is
+# reported as package-claims, never voiced as the consumer's own
+# conclusion.
+check: MIRI-CONSUMER-022
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_miri, --task, "3.3", --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches:
+      - '"attribution": "package-claims"'

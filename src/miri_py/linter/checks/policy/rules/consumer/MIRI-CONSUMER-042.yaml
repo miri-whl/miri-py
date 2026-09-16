@@ -1,0 +1,12 @@
+# Retrieval is reported as it happened: whole-document reads say so,
+# derived views say so - a full fetch is never dressed as a scoped
+# answer.
+check: MIRI-CONSUMER-042
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_miri, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_matches:
+      - '"retrieval": "whole-document"'
+      - '"retrieval": "derived-view"'

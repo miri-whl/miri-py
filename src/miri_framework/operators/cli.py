@@ -36,6 +36,7 @@ def invoke(
     *,
     argv: list[str],
     expect: dict,
+    stdin: str = "",
 ) -> CheckOutcome:
     """Run the configured subject once and assert the expectations.
 
@@ -43,6 +44,9 @@ def invoke(
         definition: The check being evaluated.
         argv: Arguments appended to the configured subject command.
         expect: The validated expectation block.
+        stdin: Text written to the subject's stdin; the default closes
+            the stream, so a subject that reads gets end-of-file rather
+            than a hang.
 
     Returns:
         Pass, or one violation per failed expectation. A subject that
@@ -67,6 +71,7 @@ def invoke(
     try:
         completed = subprocess.run(
             command,
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=INVOKE_TIMEOUT_SECONDS,

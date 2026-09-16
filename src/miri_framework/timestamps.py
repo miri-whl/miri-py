@@ -2,7 +2,7 @@
 
 `datetime.now(UTC).isoformat(timespec="seconds")` was spelled out at
 nine sites — every builder, the lint report, the MCP server and the
-analyze-code report. MIRI-PY-011 measures whether a document's
+analyze-code report. The standard measures whether a document's
 `generated_at` falls inside the build window, so the precision is part
 of a check's behaviour rather than a formatting preference: seconds, not
 microseconds, and UTC rather than local time.

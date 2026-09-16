@@ -1,0 +1,11 @@
+# Adversarial A4: 25 junk entries push the real symbol past the cap.
+# The truncation is declared, never presented as the whole surface.
+check: MIRI-CONSUMER-012
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      symbols_truncated: {eq: true}
+      symbol_cap: {eq: 25}

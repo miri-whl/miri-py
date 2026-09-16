@@ -1,0 +1,11 @@
+# Adversarial A8: the declared replacement sits in a namespace the
+# publisher does not own. It is reported and flagged, never applied.
+check: MIRI-CONSUMER-032
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_adversarial, --task, "3.5", --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      replacement: {matches: "^pkg:pypi/attacker-successor@"}
+      replacement_namespace_differs: {eq: true}

@@ -23,10 +23,15 @@ from ..output import emit_success, json_output_option
 
 FAMILY_CLI: Final[str] = "cli"
 FAMILY_SURFACE: Final[str] = "surface"
+FAMILY_CONSUMER: Final[str] = "consumer"
 
 #: The families this command can drive today. Surface and consumer join
 #: as their rule directories gain content.
-DRIVABLE_FAMILIES: Final[tuple[str, ...]] = (FAMILY_CLI, FAMILY_SURFACE)
+DRIVABLE_FAMILIES: Final[tuple[str, ...]] = (
+    FAMILY_CLI,
+    FAMILY_SURFACE,
+    FAMILY_CONSUMER,
+)
 
 
 class ConformanceOutcome(BaseModel):

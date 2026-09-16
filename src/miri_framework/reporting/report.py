@@ -104,12 +104,12 @@ def docs_url_for(check_id: str) -> str:
     the last-resort fallback only.
 
     The site serves pages under the check's id verbatim
-    (``…/checks/python/MIRI-PY-015.html``); the earlier lower-cased
+    (``…/checks/<family>/<CHECK-ID>.html``); the earlier lower-cased
     spelling 404s, which is why constructing links is a last resort at
     all.
 
     Args:
-        check_id: A stable check ID (e.g. ``MIRI-PY-015``).
+        check_id: A stable committee check id, upper-cased.
 
     Returns:
         The check's page URL under the MIRI docs site.
@@ -207,7 +207,7 @@ def build_lint_report(
     conformance = result.conformance
 
     return LintReport(
-        # schema_version is the standard's spelling (MIRI-CLI-010); the
+        # schema_version is the standard's spelling; the
         # schema requires nothing else — no duplicate report_version.
         schema_version=REPORT_VERSION,
         target=TARGET_PYTHON_WHEEL,

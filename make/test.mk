@@ -1,5 +1,9 @@
 # Testing targets for miri-py
 
+.PHONY: fixtures
+fixtures: ## Build and install the consumption fixture wheels (consumer-family rules need them)
+	poetry run python scripts/build_fixture_wheels.py --install
+
 .PHONY: test
 test: test-unit test-integration ## Run all tests
 

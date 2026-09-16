@@ -219,7 +219,7 @@ class CheckOutcome(BaseModel):
     skip_reason: SkipReason | None = None
     violations: list[Violation] = Field(default_factory=list)
     # Size of the violation_unit's countable population when the unit defines
-    # one (e.g. total examples for MIRI-PY-015). Report-level data only —
+    # one (e.g. a total-examples denominator). Report-level data only —
     # never an input to any score (count-normalization proposal §3).
     population: int | None = Field(default=None, ge=0)
 

@@ -71,6 +71,7 @@ OPERATOR_MCP_INVOKE: Final[str] = "mcp.invoke"
 KEY_METHOD: Final[str] = "method"
 KEY_TOOL: Final[str] = "tool"
 KEY_ARGV: Final[str] = "argv"
+KEY_STDIN: Final[str] = "stdin"
 KEY_EXPECT: Final[str] = "expect"
 
 
@@ -242,11 +243,12 @@ def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
 
     argv: list[str] = list(arguments[KEY_ARGV])
     expect: dict = arguments[KEY_EXPECT]
+    stdin: str = arguments.get(KEY_STDIN, "")
 
     def implementation(
         context: ArtifactContext, definition: CheckDefinition
     ) -> CheckOutcome:
-        return invoke(definition, argv=argv, expect=expect)
+        return invoke(definition, argv=argv, expect=expect, stdin=stdin)
 
     return implementation
 

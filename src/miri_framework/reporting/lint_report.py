@@ -387,7 +387,7 @@ class LintReport(ReportModel):
     """A lint-report-v1 document.
 
     Attributes:
-        schema_version: The standard's spelling (MIRI-CLI-010).
+        schema_version: The standard's spelling for the machine envelope.
         target: What kind of artifact was linted.
         must_failures: Top-level mirror; non-empty means non-conforming.
         artifact: What was linted.

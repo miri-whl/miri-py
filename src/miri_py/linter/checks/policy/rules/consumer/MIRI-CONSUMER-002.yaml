@@ -1,0 +1,15 @@
+# Driven against the bare fixture: nothing is synthesized - no
+# symbols, no antipatterns, no lifecycle claim, no advisory sources.
+check: MIRI-CONSUMER-002
+rule:
+  operator: cli.invoke
+  argv: [consume, greet_bare, --json]
+  expect:
+    exit_code: {eq: 0}
+    stdout_json:
+      symbols: {eq: []}
+      antipatterns: {eq: []}
+      lifecycle_status: {eq: ""}
+      advisory_sources: {eq: []}
+    stdout_not_matches:
+      - 'verified-present'
