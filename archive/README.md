@@ -7,6 +7,15 @@ by ruff or mypy, or counted by any metric script. It is excluded in
 `pyproject.toml` and in the CI workflow. Treat it as a git-tracked
 record, not as source.
 
+## legacy-wheel-discovery
+
+The legacy twin of `linter/wheel_discovery.py`: four modules (engine,
+models, strategies), 234 statements at 0% coverage with zero importers
+anywhere — the only references were the duplicate-class-names allowlist
+that existed because its `WheelDiscoveryEngine` shadowed the live one.
+Archived 2026-09-17. See
+[legacy-wheel-discovery/README.md](legacy-wheel-discovery/README.md).
+
 ## dead-linter-config
 
 `miri_py.linter.config` — a configuration model that configured nothing.

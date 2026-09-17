@@ -86,15 +86,6 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/core/generation/lifecycle.py",
         "miri_py/linter/checks/implementations/_shared.py",
     },
-    # The legacy discovery engine beside its replacement.
-    "WheelDiscoveryEngine": {
-        "miri_py/linter/wheel_discovery.py",
-        "miri_py/linter/discovery/engine.py",
-    },
-    "WheelDiscoveryResult": {
-        "miri_py/linter/wheel_discovery.py",
-        "miri_py/linter/discovery/models.py",
-    },
 }
 
 
