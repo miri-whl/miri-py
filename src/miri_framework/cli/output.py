@@ -1,0 +1,421 @@
+"""Shared machine-output envelope for the MIRI CLI.
+
+Every JSON payload the CLI emits leaves through this module so the
+`schema_version` stamp (MIRI-CLI-010), the `--json` flag spelling
+(MIRI-CLI-008/009), and the error-envelope shape (MIRI-CLI-013) cannot
+drift between commands.
+"""
+
+import json
+import sys
+from collections.abc import Callable
+from enum import StrEnum
+from typing import Final, NoReturn
+
+import click
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+
+from ..json_types import JsonObject
+
+# Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
+# Versioned independently of the release: bump only on breaking payload
+# changes, never in lockstep with the package version.
+#
+# An INTEGER string, not "1.0". The ecosystem pins this as `^[0-9]+$`:
+# a dotted spelling invites consumers to compare it as a semver-ish
+# range when the only conformant read is exact equality, and two
+# implementations had already diverged ("1.0" here vs "1" elsewhere)
+# while both satisfied a bare `type: string`.
+SCHEMA_VERSION: Final[str] = "1"
+
+ENVELOPE_FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
+ENVELOPE_FIELD_OK: Final[str] = "ok"
+ENVELOPE_FIELD_ERROR: Final[str] = "error"
+
+
+class OutputFormat(StrEnum):
+    """Output formats a CLI command can render.
+
+    The values double as the `--format` choice strings; the shared `--json`
+    flag (MIRI-CLI-009) is an alias for JSON.
+    """
+
+    RICH = "rich"
+    TEXT = "text"
+    JSON = "json"
+    CSV = "csv"
+    PDF = "pdf"
+
+    def is_machine(self) -> bool:
+        """Whether stdout must carry only the payload in this format.
+
+        Returns:
+            True for machine-parseable formats (JSON/CSV), where Rich
+            prose, banners, and spinners are forbidden on stdout.
+        """
+        return self in (OutputFormat.JSON, OutputFormat.CSV)
+
+
+class ErrorCode(StrEnum):
+    """Closed set of machine error codes (MIRI-CLI-013).
+
+    Codes are added, never repurposed or renamed; the human-facing
+    `message` may change freely, the `code` may not. Documented in the
+    README error-code table.
+    """
+
+    USAGE_ERROR = "USAGE_ERROR"
+    SURFACE_REMOVED = "SURFACE_REMOVED"
+    INVALID_PACKAGE_PATH = "INVALID_PACKAGE_PATH"
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    INIT_FAILED = "INIT_FAILED"
+    DIAGNOSTICS_FAILED = "DIAGNOSTICS_FAILED"
+    RENDER_FAILED = "RENDER_FAILED"
+    UPDATE_CHECK_UNAVAILABLE = "UPDATE_CHECK_UNAVAILABLE"
+    EXECUTE_NOT_CONFIRMED = "EXECUTE_NOT_CONFIRMED"
+    CONFLICT = "CONFLICT"
+    ANALYSIS_FAILED = "ANALYSIS_FAILED"
+    GENERATION_FAILED = "GENERATION_FAILED"
+    BUILD_FAILED = "BUILD_FAILED"
+    NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+    def is_retryable(self) -> bool:
+        """Whether the identical invocation may later succeed.
+
+        MIRI-CLI-014 exists so a transient failure (a network fetch that
+        did not answer) is machine-distinguishable from a permanent one
+        (a bad flag, a missing file). Only genuinely transient codes are
+        retryable; everything else needs the caller to change something.
+
+        Returns:
+            True for transient failures only.
+        """
+        return self is ErrorCode.UPDATE_CHECK_UNAVAILABLE
+
+    def suggestions_for(self, message: str, command: str = "") -> list[str]:
+        """Next actions derived from THIS failure, not boilerplate.
+
+        MIRI-CLI-014 fires on suggestions that are "static boilerplate not
+        derived from the failing context", so every branch here reads the
+        actual code, message, or command.
+
+        Args:
+            message: The failure's human-facing message.
+            command: The invoked command, when known.
+
+        Returns:
+            Ordered, concrete next actions; empty when nothing honest can
+            be suggested.
+        """
+        scope = f"miri {command}".strip() or "miri"
+        if self is ErrorCode.USAGE_ERROR:
+            return [f"run `{scope} --help` for the accepted options and arguments"]
+        if self is ErrorCode.SURFACE_REMOVED:
+            # Suggestions are supplied by the caller from the removal
+            # record; a generic line here would be the boilerplate
+            # MIRI-CLI-014 fires on.
+            return []
+        if self is ErrorCode.INVALID_PACKAGE_PATH:
+            return [
+                "pass the path to an existing .whl file",
+                "build one first with `miri build`, then score `dist/*.whl`",
+            ]
+        if self is ErrorCode.EXECUTE_NOT_CONFIRMED:
+            return [
+                "re-run with `--yes` to consent explicitly, or set MIRI_EXECUTE=1",
+                "run untrusted wheels in a disposable container",
+            ]
+        if self is ErrorCode.UPDATE_CHECK_UNAVAILABLE:
+            return [
+                "retry when the network is available — this failure is transient",
+                "the release manifest could not be reached; nothing is wrong "
+                "with the installed package",
+            ]
+        if self is ErrorCode.RENDER_FAILED:
+            return [
+                "install Chrome, Chromium, or Edge (or set MIRI_CHROME) for "
+                "PDF rendering",
+                "use `--format json` to get the same data without a browser",
+            ]
+        if self is ErrorCode.VALIDATION_ERROR:
+            return [f"address the reported problem: {message}"]
+        if self is ErrorCode.CONFLICT:
+            # The message already names both versions; repeating it here
+            # would be the padding MIRI-CLI-014 fires on. What a caller
+            # needs is the two ways forward.
+            return [
+                "re-read the current state and retry with the version it reports",
+                "or drop --expected-version to write unconditionally",
+            ]
+        if self is ErrorCode.ANALYSIS_FAILED:
+            return [
+                f"the analysis did not complete: {message}",
+                "run `miri doctor` to see which external tools are installed",
+            ]
+        if self is ErrorCode.GENERATION_FAILED:
+            return [
+                f"generation stopped before writing anything: {message}",
+                "re-run with `--dry-run` to see the plan without writing",
+            ]
+        if self is ErrorCode.BUILD_FAILED:
+            return [
+                f"the build did not produce an artifact: {message}",
+                "re-run with `--dry-run` to see what would be built",
+            ]
+        if self is ErrorCode.NOT_IMPLEMENTED:
+            return [f"`{scope}` is not implemented in this release"]
+        return []
+
+
+class MachineError(BaseModel):
+    """The `error` object of a failure envelope (MIRI-CLI-013)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    code: ErrorCode = Field(default=ErrorCode.INTERNAL_ERROR)
+    message: str = Field(default="")
+    retryable: bool = Field(default=False)
+    suggestions: list[str] = Field(default_factory=list)
+    # `None` rather than `{}` when there is nothing to add: the key is
+    # absent from the envelope unless an error actually carries detail,
+    # and `exclude_none` is what expresses that. An empty dict here
+    # would publish `"details": {}`, which says something different.
+    details: JsonObject | None = Field(default=None)
+
+    @field_validator("details", mode="before")
+    @classmethod
+    def _empty_details_are_no_details(cls, value: JsonValue) -> JsonValue:
+        """An empty detail map is the same as none.
+
+        The `if self.details:` this replaces tested truthiness, so `{}`
+        never reached the wire. `exclude_none` alone would publish
+        `"details": {}`, which tells a consumer an error carried detail
+        and then hands it nothing.
+
+        Args:
+            value: The raw details value.
+
+        Returns:
+            The value, with an empty mapping read as absent.
+        """
+        return None if value == {} else value
+
+    def to_wire(self) -> JsonObject:
+        """Serialize for the wire, omitting empty details.
+
+        Restated all four required keys as strings after the model had
+        already declared them, then poked the fifth back in — so which
+        keys the envelope carries was written twice, and a renamed field
+        would have gone on publishing under its old name.
+
+        Returns:
+            The JSON-ready error object: code, message, retryable, and
+            suggestions (MIRI-CLI-013/014), plus details when the error
+            carries any.
+        """
+        wire: JsonObject = self.model_dump(mode="json", exclude_none=True)
+        return wire
+
+
+def json_output_option(command: Callable) -> Callable:
+    """Attach the standard `--json` output flag to a command (MIRI-CLI-009).
+
+    The flag stores itself on the shared CLI context instead of adding a
+    parameter, so commands read `ctx.obj.json_output` and the spelling stays
+    identical everywhere — including `miri --json <command>` at the root.
+
+    Args:
+        command: The click command (or function) being decorated.
+
+    Returns:
+        The command with the `--json` option attached.
+    """
+
+    def _record(ctx: click.Context, param: click.Parameter, value: bool) -> bool:
+        """Record the flag on the shared CLI context.
+
+        Args:
+            ctx: The click context carrying the shared MIRIContext.
+            param: The option being processed (unused).
+            value: Whether `--json` was passed.
+
+        Returns:
+            The unchanged flag value.
+        """
+        if value and ctx.obj is not None:
+            ctx.obj.json_output = True
+        return value
+
+    return click.option(
+        "--json",
+        "json_output",
+        is_flag=True,
+        default=False,
+        expose_value=False,
+        is_eager=True,
+        callback=_record,
+        help="Emit machine-readable JSON on stdout.",
+    )(command)
+
+
+def resolve_output_format(requested: str, json_flag: bool) -> OutputFormat:
+    """Settle which format a command renders in.
+
+    Two flags can select machine output — the shared `--json` and, on the
+    commands that grew one first, `--format json`. `--json` is the
+    spelling MIRI-CLI-009 names and the one every command accepts;
+    `--format json` remains as a redundant alias on the three commands
+    that had it, which is why resolution happens in one place rather than
+    being re-derived per command.
+
+    Args:
+        requested: The `--format` value as given.
+        json_flag: Whether the shared `--json` flag was passed.
+
+    Returns:
+        The format to render in. `--json` wins when both are given: it is
+        the spelling the standard names, so it is the one a caller
+        passing both most likely means.
+    """
+    if json_flag:
+        return OutputFormat.JSON
+    return OutputFormat(requested)
+
+
+# Exit status for a lost optimistic lock. Distinct from 1 (the command
+# ran and the answer was "no") because a conflict means the command did
+# NOT run: the caller re-reads and retries, which is a different action
+# from fixing a failure (MIRI-CLI-042).
+EXIT_CONFLICT: Final[int] = 3
+
+
+def expected_version_option(command: Callable) -> Callable:
+    """Attach the shared optimistic-lock flag to a mutating command.
+
+    Args:
+        command: The click command being decorated.
+
+    Returns:
+        The command with `--expected-version` attached.
+    """
+    return click.option(
+        "--expected-version",
+        default="",
+        help=(
+            "Optimistic lock: proceed only if the metadata on disk was "
+            "generated for this version. Refuses with a CONFLICT error "
+            "otherwise, so a concurrent regeneration is not silently "
+            "overwritten."
+        ),
+    )(command)
+
+
+def guard_expected_version(
+    expected: str, actual: str, command: str, target: str
+) -> None:
+    """Refuse to write when someone else moved the state first.
+
+    The guard is deliberately opt-in and silent when unused: a caller who
+    passes nothing gets the unconditional behaviour they had before. A
+    caller who passes a version is asserting what they believe they are
+    updating from, and that assertion is checked rather than assumed.
+
+    A first run — nothing on disk to conflict with — is never a conflict.
+
+    Args:
+        expected: The version the caller asserted, empty when unused.
+        actual: The version the state on disk records.
+        command: The invoked command, for the error payload.
+        target: What is being written, for the message.
+
+    Raises:
+        SystemExit: With EXIT_CONFLICT when the assertion does not hold.
+    """
+    if not expected or not actual or expected == actual:
+        return
+    emit_error(
+        ErrorCode.CONFLICT,
+        (
+            f"{target} records version {actual}, not the {expected} you "
+            "expected — it changed since you last read it, and nothing "
+            "was written"
+        ),
+        command=command,
+        exit_code=EXIT_CONFLICT,
+    )
+
+
+def build_success_envelope(payload: BaseModel) -> JsonObject:
+    """Wrap a command payload in the stamped success envelope.
+
+    Args:
+        payload: The command-specific payload model.
+
+    Returns:
+        The JSON-ready document: schema_version + ok + payload fields.
+    """
+    document: JsonObject = {
+        ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
+        ENVELOPE_FIELD_OK: True,
+    }
+    document.update(payload.model_dump(mode="json"))
+    return document
+
+
+def emit_success(payload: BaseModel) -> None:
+    """Print a success payload on the machine channel (stdout).
+
+    Args:
+        payload: The command-specific payload model.
+    """
+    document = build_success_envelope(payload)
+    click.echo(json.dumps(document, indent=2, ensure_ascii=False))
+
+
+def emit_error(
+    code: ErrorCode,
+    message: str,
+    exit_code: int = 1,
+    details: JsonObject | None = None,
+    suggestions: list[str] | None = None,
+    command: str = "",
+) -> NoReturn:
+    """Print a failure envelope on the machine channel and exit.
+
+    Shape per MIRI-CLI-013/014: {"ok": false, "error": {"code", "message",
+    "retryable", "suggestions"}} with the top-level schema_version stamp.
+    Retryability comes from the code; suggestions are derived from this
+    failure unless the caller supplies better ones.
+
+    Args:
+        code: The stable machine error code.
+        message: Human-facing explanation; free to change between releases.
+        exit_code: Process exit code to terminate with.
+        details: Optional structured context for the error.
+        suggestions: Caller-supplied next actions; when omitted they are
+            derived from the code and message.
+        command: The invoked command, used to make derived suggestions
+            name the real surface.
+
+    Returns:
+        Never returns; the process exits.
+    """
+    error = MachineError(
+        code=code,
+        message=message,
+        retryable=code.is_retryable(),
+        suggestions=(
+            suggestions
+            if suggestions is not None
+            else code.suggestions_for(message, command)
+        ),
+        details=details or {},
+    )
+    document = {
+        ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
+        ENVELOPE_FIELD_OK: False,
+        ENVELOPE_FIELD_ERROR: error.to_wire(),
+    }
+    click.echo(json.dumps(document, indent=2, ensure_ascii=False, default=str))
+    sys.exit(exit_code)
