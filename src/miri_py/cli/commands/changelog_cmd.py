@@ -10,61 +10,12 @@ from __future__ import annotations
 
 import click
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
-from ..deprecations import DeprecatedSurface, deprecations_in
+from miri_framework.cli.distribution import ChangelogPayload, Release
+
+from ..deprecations import deprecations_in
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
-
-
-class Release(BaseModel):
-    """One release's machine-readable changes."""
-
-    model_config = ConfigDict(frozen=True)
-
-    version: str = Field(default="")
-    added: list[str] = Field(default_factory=list)
-    changed: list[str] = Field(default_factory=list)
-    deprecated: list[DeprecatedSurface] = Field(default_factory=list)
-    removed: list[str] = Field(default_factory=list)
-
-    def deprecations(self) -> tuple[DeprecatedSurface, ...]:
-        """What this release deprecated, as an immutable copy.
-
-        Returns:
-            The records. Each describes itself with `describe()`, so a
-            renderer never re-derives the wording.
-        """
-        return tuple(self.deprecated)
-
-    @field_serializer("deprecated")
-    def _serialize_deprecated(
-        self, entries: list[DeprecatedSurface]
-    ) -> list[dict[str, str]]:
-        """Publish the contract fields of each deprecation, and no more.
-
-        The record also carries `kind` and `carrier`, which steer where
-        `--describe` renders the lifecycle block. Those are ours: putting
-        them on the wire would invite a consumer to branch on an internal
-        that carries no promise.
-
-        Args:
-            entries: The deprecation records for this release.
-
-        Returns:
-            One wire object per record.
-        """
-        return [entry.to_wire() for entry in entries]
-
-
-class ChangelogPayload(BaseModel):
-    """Machine payload for `miri changelog`."""
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="changelog")
-    releases: list[Release] = Field(default_factory=list)
-
 
 # The authoritative release history, newest last. Surfaces named here are
 # CLI commands/flags; schema bumps and exit-code changes belong here too.

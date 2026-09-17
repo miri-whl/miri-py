@@ -4,10 +4,11 @@ from importlib import metadata as importlib_metadata
 from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+
+from miri_framework.cli.distribution import VersionPayload
 
 from ...core.version_manager import VersionManager
 from ..main import MIRIContext
@@ -27,16 +28,6 @@ REPORTED_DEPENDENCIES: Final[tuple[tuple[str, str], ...]] = (
 STATUS_AVAILABLE: Final[str] = "✅ Available"
 STATUS_ERROR: Final[str] = "❌ Error"
 VERSION_UNKNOWN: Final[str] = "Unknown"
-
-
-class VersionPayload(BaseModel):
-    """Machine payload for `miri version` / `miri --version`."""
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="version")
-    name: str = Field(default="miri")
-    version: str = Field(default="unknown")
 
 
 @click.command("version")
