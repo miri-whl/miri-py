@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://miri-standard.org/schemas/rule-v1.json",
+  "$id": "https://miri-whl.github.io/schemas/rule-v1.json",
   "title": "MIRI implementation rule",
   "description": "How one committee-defined check is verified. A rule names an operator and gives it arguments; it may NEVER restate a definition-owned field (weight, level, severity, category) - additionalProperties: false makes that a schema error, not a quiet override. Worth comes from the vendored definition and nowhere else, so a re-pin of the standard re-weights every implementation without touching a rule.",
   "type": "object",

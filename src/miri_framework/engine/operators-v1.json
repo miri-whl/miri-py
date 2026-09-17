@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://miri-standard.org/schemas/operators-v1.json",
+  "$id": "https://miri-whl.github.io/schemas/operators-v1.json",
   "title": "MIRI operator vocabulary, version 1",
   "description": "Every operator a rule may name, with the exact argument shape each accepts. A rule naming an operator absent from this document is refused at load - never skipped - and so is an argument this document does not declare. This file is the interop contract: a second implementation implements these semantics and is then driven by the same rule files.",
   "operators": {

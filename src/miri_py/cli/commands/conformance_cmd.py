@@ -57,7 +57,12 @@ def conformance(ctx: click.Context, family: str) -> None:
         lines = [
             f"{family}: {report.passed} pass / {report.failed} fail / "
             f"{report.checks - report.covered} not yet covered "
-            f"(of {report.checks})"
+            f"(of {report.checks}) — grade: {report.grade}"
+            + (
+                f" ({report.must_forfeited} MUSTs forfeited)"
+                if report.must_forfeited
+                else ""
+            )
         ]
         for row in report.outcomes:
             if row.status == OutcomeStatus.FAILED.value:

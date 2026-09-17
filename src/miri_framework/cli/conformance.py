@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..engine.families import CheckTarget, checks_for
 from ..engine.findings import CheckOutcome, OutcomeStatus
+from ..scoring import GradeBand
 
 
 class ConformanceOutcome(BaseModel):
@@ -49,12 +51,21 @@ class ConformanceReport(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    format: str = "conformance-preview-1"
+    format: str = "conformance-preview-2"
     family: str
     checks: int
     covered: int
     passed: int
     failed: int
+    #: MUST-level checks with no rule file. Their weight is FORFEITED —
+    #: they stay in the denominator and withdraw the verdict — never
+    #: excluded: exclusion says the obligation did not exist here, and
+    #: for a merely-unwritten rule it did.
+    must_forfeited: int = 0
+    #: The family verdict, in the scorer's own vocabulary. A forfeited
+    #: MUST does not discount the score, it withdraws the verdict
+    #: (lint-report-v1): any uncovered MUST grades `undetermined`.
+    grade: str = GradeBand.UNDETERMINED.value
     outcomes: list[ConformanceOutcome]
 
 
@@ -77,11 +88,26 @@ def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport
         for outcome in outcomes
     ]
     executed = [o for o in outcomes if o.status is not OutcomeStatus.SKIPPED]
+    failed = sum(1 for o in executed if o.status is OutcomeStatus.FAILED)
+    covered_ids = {o.check_id for o in executed}
+    must_forfeited = sum(
+        1
+        for check_id in checks_for(CheckTarget(family)).must_ids()
+        if check_id not in covered_ids
+    )
+    if must_forfeited:
+        grade = GradeBand.UNDETERMINED
+    elif failed:
+        grade = GradeBand.NON_CONFORMING
+    else:
+        grade = GradeBand.GOLD
     return ConformanceReport(
         family=family,
         checks=len(outcomes),
         covered=len(executed),
         passed=sum(1 for o in executed if o.status is OutcomeStatus.PASSED),
-        failed=sum(1 for o in executed if o.status is OutcomeStatus.FAILED),
+        failed=failed,
+        must_forfeited=must_forfeited,
+        grade=grade.value,
         outcomes=rows,
     )

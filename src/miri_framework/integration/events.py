@@ -13,10 +13,11 @@ schema rejects would be conformant to nothing.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..consume.vocabulary import TaskId
 from ..json_types import JsonObject
@@ -27,6 +28,9 @@ EVENT_SCHEMA_VERSION: Final[str] = "1"
 # §3.0 grammars, carried by `agent-event-v1.json`. An import package is a
 # single identifier; a symbol is a dotted qualified name.
 PACKAGE_PATTERN: Final[str] = r"^[A-Za-z_][A-Za-z0-9_]*$"
+#: PEP 503 distribution-name grammar, per agent-event-v1's conditional:
+#: a manifest edit yields `miri-py`, not an import name.
+DISTRIBUTION_PATTERN: Final[str] = r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$"
 SYMBOL_PATTERN: Final[str] = r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
 
 
@@ -136,6 +140,23 @@ class EventPhase(StrEnum):
     AFTER = "after"
 
 
+class PackageKind(StrEnum):
+    """Which kind of name `subject.package` carries (agent-event-v1).
+
+    A manifest edit yields a DISTRIBUTION name — `miri-py`,
+    `greet-adversarial` — and those are not valid import names; the
+    mapping lives in the installed distribution's own metadata, so for
+    a not-yet-installed package the two cannot be joined at all.
+    Requiring an import name made the REQUIRED `dependency.add` mapping
+    unsatisfiable for most real packages; the 0.5.0 schema fixed that,
+    and this model tracked it late — `miri trigger` was rejecting
+    schema-valid events until it did.
+    """
+
+    IMPORT = "import"
+    DISTRIBUTION = "distribution"
+
+
 class EventSubject(BaseModel):
     """What the event is about, and nothing else.
 
@@ -156,9 +177,63 @@ class EventSubject(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    package: str = Field(default="", pattern=PACKAGE_PATTERN)
+    package: str = Field(default="")
+    package_kind: PackageKind = Field(default=PackageKind.IMPORT)
     version: str | None = Field(default=None)
     symbol: str | None = Field(default=None, pattern=SYMBOL_PATTERN)
+
+    @model_validator(mode="after")
+    def _package_matches_its_kind(self) -> EventSubject:
+        """The name must satisfy the grammar its kind declares.
+
+        agent-event-v1 conditions the pattern on `package_kind`: an
+        import name follows Discovery Contract section 3.0 and may be
+        passed to an operation without re-validation; a distribution
+        name follows PEP 503 and may NOT — the consumer joins it where
+        it can.
+
+        Returns:
+            The validated subject.
+
+        Raises:
+            ValueError: When the name fails its kind's grammar.
+        """
+        if not self.package:
+            return self
+        pattern = (
+            DISTRIBUTION_PATTERN
+            if self.package_kind is PackageKind.DISTRIBUTION
+            else PACKAGE_PATTERN
+        )
+        if re.fullmatch(pattern, self.package) is None:
+            raise ValueError(
+                f"package {self.package!r} does not satisfy the "
+                f"{self.package_kind.value} grammar"
+            )
+        return self
+
+    def import_name(self) -> str:
+        """The import name this subject resolves to, or empty.
+
+        A distribution name is joined through the installed
+        distribution's own metadata — the only place the mapping
+        lives. A not-yet-installed distribution is honestly unjoinable
+        and reads as empty, which the trigger engine reports as the
+        absent shape rather than an error (honest degradation, the
+        posture the Consumption Map applies everywhere else).
+
+        Returns:
+            An import name, or "" when no join is possible.
+        """
+        if self.package_kind is PackageKind.IMPORT:
+            return self.package
+        from importlib import metadata
+
+        normalized = self.package.lower().replace("_", "-")
+        for import_name, distributions in metadata.packages_distributions().items():
+            if normalized in (d.lower().replace("_", "-") for d in distributions):
+                return import_name
+        return ""
 
     def to_wire(self) -> JsonObject:
         """Serialize, omitting the fields this event does not carry.

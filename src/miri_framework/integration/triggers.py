@@ -181,7 +181,7 @@ class TriggerEngine:
             The reading, or None when the package could not be read at
             all.
         """
-        package = event.subject.package
+        package = event.subject.import_name()
         if not package:
             return None
 
