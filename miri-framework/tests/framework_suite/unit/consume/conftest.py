@@ -32,10 +32,10 @@ from typing import Any, Final
 import pytest
 from click.testing import CliRunner
 from pydantic import BaseModel, ConfigDict, Field
-
-from miri_py.cli.main import miri
 from tests.support.consumption import golden, golden_patterns  # noqa: F401
 from tests.support.recorded_surface import RecordedSurface
+
+from miri_py.cli.main import miri
 
 # Wide enough that Rich does not wrap a sentence mid-phrase. The goldens
 # match with `[^\n]{0,40}` windows, so a wrap inserted by the renderer

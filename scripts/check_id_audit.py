@@ -55,7 +55,7 @@ import yaml
 CHECK_ID = re.compile(r"MIRI-(?:PY|CLI|SURFACE|CONSUMER)-\d{3}")
 PRAGMA = "id-audit: deliberate-unknown"
 DATA_DIR = pathlib.Path("src/miri_py/linter/checks/data")
-SCOPES = ("src/miri_py", "src/miri_framework", "tests", "scripts")
+SCOPES = ("src/miri_py", "miri-framework/src/miri_framework", "tests", "miri-framework/tests", "scripts")
 SKIPPED_PARTS = frozenset({".venv", "archive", "__pycache__"})
 
 KIND_CODE = "code"
@@ -235,11 +235,11 @@ def main() -> int:
                 file=sys.stderr,
             )
 
-    framework_count = report.code_count("src/miri_framework")
+    framework_count = report.code_count("miri-framework/src/miri_framework")
     if framework_count > 0:
         failed = True
         print(
-            f"\n  src/miri_framework carries {framework_count} code "
+            f"\n  miri-framework src carries {framework_count} code "
             "literal(s); the framework holds at ZERO — check ids are "
             "family data it reads, never vocabulary it speaks "
             "(phase 0.6 governing rule).",

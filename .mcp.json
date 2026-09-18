@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "miri-context": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "miri_py", "mcp"],
+      "env": {}
+    }
+  }
+}

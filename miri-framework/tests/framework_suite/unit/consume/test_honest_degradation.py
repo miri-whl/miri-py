@@ -11,9 +11,9 @@ from __future__ import annotations
 import re
 
 import pytest
+from tests.support.consumption import golden_patterns
 
 from miri_framework.consume.vocabulary import SkipReason
-from tests.support.consumption import golden_patterns
 
 # The map's closed reason set. A consumer reporting anything outside it
 # has left the vocabulary a caller can reason about.

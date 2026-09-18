@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
+from framework_suite.support import build_wheel, run_checks
 from miri_framework.constants import CHECKS_SOURCE_TREE
 from miri_framework.engine import CheckRegistry
 from miri_framework.reporting.pdf_report import _presentation_rows
 from miri_framework.reporting.report import build_lint_report
-from tests.miri_framework.support import build_wheel, run_checks
 
 
 @pytest.fixture(scope="module")

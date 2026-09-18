@@ -22,8 +22,8 @@ class TestStandardVersion:
 
     def test_the_report_publishes_both(self, tmp_path):
         """`checklist.standard_version` rides alongside the checklist's."""
+        from framework_suite.support import build_wheel, run_checks
         from miri_framework.reporting.report import build_lint_report
-        from tests.miri_framework.support import build_wheel, run_checks
 
         registry = CheckRegistry.load()
         report = build_lint_report(

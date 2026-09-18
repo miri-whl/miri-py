@@ -11,9 +11,9 @@ from __future__ import annotations
 import re
 
 import pytest
+from tests.support.consumption import golden_patterns
 
 from miri_framework.consume.urls import GuardedUrl, UrlDisposition
-from tests.support.consumption import golden_patterns
 
 
 @pytest.mark.unit

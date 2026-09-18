@@ -22,6 +22,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+from framework_suite.support import (
+    LIFECYCLE_MEMBER,
+    VALID_LIFECYCLE,
+    WheelContext,
+    build_wheel,
+)
 from miri_framework.engine import CheckRegistry, OutcomeStatus, get_registry
 from miri_framework.engine.rules import (
     OPERATOR_NATIVE,
@@ -29,12 +35,6 @@ from miri_framework.engine.rules import (
     RuleSet,
     get_rules,
     load_rules,
-)
-from tests.miri_framework.support import (
-    LIFECYCLE_MEMBER,
-    VALID_LIFECYCLE,
-    WheelContext,
-    build_wheel,
 )
 
 pytestmark = pytest.mark.unit

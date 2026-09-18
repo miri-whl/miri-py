@@ -35,7 +35,6 @@ import ast
 from pathlib import Path
 
 import pytest
-
 from tests.support.recorded_surface import RECORDINGS_ROOT, Recording
 
 # The variants the consumer suite drives. Each needs a recording, or a

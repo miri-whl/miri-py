@@ -190,6 +190,7 @@ cython_debug/
 
 # MIRI Generated Metadata (should not be tracked)
 src/miri_py/agent-metadata/
+miri-framework/src/miri_framework/agent-metadata/
 *.agent-metadata.json
 
 # Ruff stuff:

@@ -171,8 +171,9 @@ def test_a_truncated_patterns_view_falls_back_to_the_whole_document(
     Forcing truncation must therefore produce a whole-document read, and
     the warnings must still arrive.
     """
-    from miri_framework.mcp.envelope import PatternsEnvelope
     from tests.support.recorded_surface import RecordedSurface
+
+    from miri_framework.mcp.envelope import PatternsEnvelope
 
     real = RecordedSurface.patterns
 

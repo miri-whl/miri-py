@@ -19,7 +19,7 @@ import pathlib
 import sys
 from dataclasses import dataclass
 
-ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("miri-framework/src/miri_framework"))
 DEFAULT_CAP = 700
 
 

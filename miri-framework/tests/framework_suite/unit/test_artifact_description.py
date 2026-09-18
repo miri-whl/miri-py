@@ -3,12 +3,12 @@
 from pathlib import Path
 
 import pytest
+from tests.unit.linter.checks.test_implementations import DIST_INFO, build_wheel
 
+from framework_suite.support import WheelContext, run_checks
 from miri_framework.engine import CheckRegistry
 from miri_framework.reporting.lint_report import ReportArtifact
 from miri_framework.reporting.report import build_lint_report
-from tests.miri_framework.support import WheelContext, run_checks
-from tests.unit.linter.checks.test_implementations import DIST_INFO, build_wheel
 
 RICH_METADATA = (
     "Metadata-Version: 2.1\n"

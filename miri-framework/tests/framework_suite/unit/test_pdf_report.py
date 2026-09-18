@@ -3,7 +3,10 @@
 from pathlib import Path
 
 import pytest
+from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
+from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
 
+from framework_suite.support import build_wheel, run_checks
 from miri_framework.engine import CheckRegistry
 from miri_framework.reporting.lint_report import LintReport
 from miri_framework.reporting.pdf_report import (
@@ -14,9 +17,6 @@ from miri_framework.reporting.pdf_report import (
 )
 from miri_framework.reporting.presentation import SectionTier
 from miri_framework.reporting.report import build_lint_report
-from tests.miri_framework.support import build_wheel, run_checks
-from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
-from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
 
 
 def chrome_available() -> bool:

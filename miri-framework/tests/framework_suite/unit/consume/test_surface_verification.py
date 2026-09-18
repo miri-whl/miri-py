@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 
 import pytest
-
 from tests.support.consumption import golden_patterns
 
 

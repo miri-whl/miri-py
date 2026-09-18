@@ -53,7 +53,15 @@ def check_quickstart_exists(
             [f"no {EXAMPLES_DIR_NAME}/{FILE_QUICKSTART} in the package"],
         )
 
-    member = quickstarts[0]
+    # A dual-package wheel can carry several examples trees; the check
+    # judges the SUBJECT package's quickstart, so prefer the one that
+    # ships inside it (miri_framework/examples/ sorting ahead of
+    # miri_py/examples/ made [0] judge the framework's file against the
+    # product's name). Single-package wheels are unchanged: their only
+    # quickstart either carries the prefix or is the lone fallback.
+    package = context.package_import_name
+    preferred = [name for name in quickstarts if package and f"{package}/" in name]
+    member = (preferred or quickstarts)[0]
     source = context.read_text(member) or ""
     problems = _quickstart_problems(source, context)
     if problems:

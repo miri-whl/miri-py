@@ -57,9 +57,9 @@ def outcomes(wheel: Path) -> tuple[object, list[object]]:
     the same outcomes, so running the checks once per method would
     measure nothing extra and cost four wheel reads.
     """
+    from framework_suite.support import run_checks
     from miri_framework.engine import get_registry
     from miri_framework.engine.runner import LinterCapabilities
-    from tests.miri_framework.support import run_checks
 
     registry = get_registry()
     return registry, run_checks(

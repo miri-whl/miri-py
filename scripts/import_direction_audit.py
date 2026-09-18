@@ -19,7 +19,7 @@ import pathlib
 import sys
 from typing import Final
 
-FRAMEWORK: Final[pathlib.Path] = pathlib.Path("src/miri_framework")
+FRAMEWORK: Final[pathlib.Path] = pathlib.Path("miri-framework/src/miri_framework")
 FORBIDDEN: Final[frozenset[str]] = frozenset({"miri_py"})
 
 

@@ -16,6 +16,7 @@ read of the first reports silence about an artifact with two findings.
 from __future__ import annotations
 
 import pytest
+from tests.support.recorded_surface import RecordedSurface
 
 from miri_framework.consume import BriefBuilder
 from miri_framework.integration.events import (
@@ -26,7 +27,6 @@ from miri_framework.integration.events import (
 )
 from miri_framework.integration.findings import FindingLevel
 from miri_framework.integration.triggers import REREAD_NOT_VERIFICATION, TriggerEngine
-from tests.support.recorded_surface import RecordedSurface
 
 PACKAGE = "greet_miri"
 

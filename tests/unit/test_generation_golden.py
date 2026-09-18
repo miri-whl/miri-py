@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from scripts.record_generation_golden import (
     record_docstrings,
     record_generator,

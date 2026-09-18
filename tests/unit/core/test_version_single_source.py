@@ -77,7 +77,8 @@ class TestOnlyOnePlace:
         declared = pyproject_version()
         offenders = [
             name
-            for path in (PROJECT_ROOT / "src").rglob("*.py")
+            for root in (PROJECT_ROOT / "src", PROJECT_ROOT / "miri-framework" / "src")
+            for path in root.rglob("*.py")
             if (name := path.relative_to(PROJECT_ROOT).as_posix()) not in historical
             and f'"{declared}"' in path.read_text(encoding="utf-8")
         ]

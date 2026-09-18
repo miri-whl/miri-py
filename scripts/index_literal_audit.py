@@ -28,7 +28,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("miri-framework/src/miri_framework"))
 MIN_LEN = 2
 
 

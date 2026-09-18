@@ -20,6 +20,7 @@ single implementation on its agreement with itself.
 from __future__ import annotations
 
 import pytest
+from tests.support.recorded_surface import RecordedSurface
 
 from miri_framework.consume import BriefBuilder
 from miri_framework.integration import (
@@ -29,7 +30,6 @@ from miri_framework.integration import (
     EventSubject,
     TriggerEngine,
 )
-from tests.support.recorded_surface import RecordedSurface
 
 
 def engine_for(variant: str) -> TriggerEngine:
@@ -233,9 +233,10 @@ class TestAuthorTrigger:
         Returns:
             (engine, package name).
         """
+        from tests.support.recorded_surface import RecordedSurface
+
         from miri_framework.consume import BriefBuilder
         from miri_framework.integration.triggers import TriggerEngine
-        from tests.support.recorded_surface import RecordedSurface
 
         surface = RecordedSurface(variant)
         return TriggerEngine(builder=BriefBuilder(provider=surface)), (
