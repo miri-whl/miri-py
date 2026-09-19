@@ -133,7 +133,10 @@ jobs:
           poetry run python - <<'EOF'
           import re
 
-          CEILING = 26
+          # 26 -> 0 on 2026-09-19: the errors the old ceiling tolerated
+          # were cross-package resolution artifacts; with both source
+          # roots on mypy_path the tree checks clean.
+          CEILING = 0
 
           with open("mypy.txt", encoding="utf-8") as handle:
               output = handle.read()
