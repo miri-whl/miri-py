@@ -31,6 +31,9 @@ DEFAULT_SDK_VERSION: Final[str] = "unknown"
 # How much of the API surface the quick reference samples.
 PRIMARY_CLASS_COUNT: Final[int] = 3
 KEY_METHODS_PER_CLASS: Final[int] = 3
+#: typical_workflow stays a headline, not a listing.
+WORKFLOW_LINE_CAP: Final[int] = 8
+WORKFLOW_IMPORT_CAP: Final[int] = 3
 
 # Environment-variable names the sdk-manifest schema accepts.
 _ENV_NAME_PATTERN: Final[str] = r"^[A-Z_][A-Z0-9_]*$"
@@ -295,6 +298,8 @@ class ManifestBuilder:
         api_index: dict[str, ApiIndexEntry] | JsonObject,
         include_complexity: bool = True,
         evidence: SourceEvidence | None = None,
+        import_name: str = "",
+        quickstart_source: str = "",
     ) -> JsonObject:
         """Build the complete SDK manifest document.
 
@@ -307,6 +312,16 @@ class ManifestBuilder:
             evidence: AST-extracted source facts; without it the
                 configuration and error_handling sections are omitted
                 entirely rather than fabricated.
+            import_name: The package's IMPORT name, from the generator's
+                resolved package directory. Every common_imports line is
+                rooted here; without it none are emitted — an absent
+                import teaches nothing, but an invented one lies
+                (MIRI-PY-007 T1 exists because a generated
+                `from _version.py import X` shipped in our own wheel).
+            quickstart_source: The shipped quickstart's text, when the
+                package has one. typical_workflow is drawn from it
+                verbatim-by-AST, so the headline workflow is code that
+                demonstrably runs — or absent, never boilerplate.
 
         Returns:
             The manifest as a JSON-ready dict (boundary output).
@@ -324,7 +339,9 @@ class ManifestBuilder:
         manifest = SdkManifest(
             sdk_version=sdk_version,
             generated_at=utc_stamp(),
-            quick_reference=self._build_quick_reference(entries),
+            quick_reference=self._build_quick_reference(
+                entries, import_name, quickstart_source
+            ),
             api_index=entries,
             error_handling=self._build_error_handling(evidence),
             configuration=self._build_configuration(evidence),
@@ -332,12 +349,26 @@ class ManifestBuilder:
         return manifest.model_dump(by_alias=True, exclude_none=True, mode="json")
 
     def _build_quick_reference(
-        self, api_index: dict[str, ApiIndexEntry]
+        self,
+        api_index: dict[str, ApiIndexEntry],
+        import_name: str,
+        quickstart_source: str,
     ) -> QuickReference:
         """Build the quick reference from the analyzed API surface.
 
+        Every line here must be TRUE of the wheel (MIRI-PY-007 T1):
+        primary_classes and key_methods name api_index keys, each
+        common_imports line names the module the class was actually
+        analyzed in, and typical_workflow is lifted from the shipped
+        quickstart by AST — real statements or none. The boilerplate
+        this replaces put `client = WheelContext()` and an unparsable
+        import line on our own wheel's front page.
+
         Args:
             api_index: The typed API index entries.
+            import_name: The package's import name; empty suppresses
+                common_imports rather than inventing a root.
+            quickstart_source: The shipped quickstart's text, or empty.
 
         Returns:
             The quick_reference section.
@@ -349,41 +380,46 @@ class ManifestBuilder:
         primary = class_items[:PRIMARY_CLASS_COUNT]
         primary_classes = [name for name, _ in primary]
 
-        key_methods: list[str] = []
-        for _class_name, entry in primary:
-            public_methods = [
-                name
-                for name in entry.methods
-                if not name.startswith("_") or name == "__init__"
-            ]
-            key_methods.extend(public_methods[:KEY_METHODS_PER_CLASS])
+        # key_methods must each name an api_index KEY (007 T1). Method
+        # names are not keys in this index, so the honest list is the
+        # top public top-level callables: function entries, by name.
+        key_methods = sorted(
+            name
+            for name, entry in api_index.items()
+            if not entry.is_class and not name.startswith("_")
+        )[: PRIMARY_CLASS_COUNT * KEY_METHODS_PER_CLASS]
 
-        common_imports: list[str] = []
-        package_name = self._infer_package_name(api_index)
-        if package_name:
-            common_imports = [
-                f"from {package_name} import {class_name}"
-                for class_name in primary_classes
-            ]
-
-        typical_workflow: list[str] = []
-        if primary_classes:
-            main_class = primary_classes[0]
-            typical_workflow = [
-                f"# Initialize {main_class}",
-                f"client = {main_class}()",
-                "# Use the client",
-                "result = client.method()",
-                "# Process result",
-                "print(result)",
-            ]
+        common_imports = [
+            f"from {module} import {class_name}"
+            for class_name, entry in primary
+            if import_name and (module := self._module_of(import_name, entry.file))
+        ]
 
         return QuickReference(
             primary_classes=primary_classes,
             key_methods=key_methods,
             common_imports=common_imports,
-            typical_workflow=typical_workflow,
+            typical_workflow=_workflow_from_quickstart(quickstart_source),
         )
+
+    @staticmethod
+    def _module_of(import_name: str, file_label: str) -> str:
+        """The dotted module a package-relative file corresponds to.
+
+        Args:
+            import_name: The package's import name.
+            file_label: The analyzed file, relative to the package dir.
+
+        Returns:
+            The importable dotted path, or "" when the label is not a
+            package-relative Python file.
+        """
+        if not file_label.endswith(".py"):
+            return ""
+        stem = file_label[: -len(".py")].replace("/", ".")
+        if stem.endswith("__init__"):
+            stem = stem[: -len("__init__")].rstrip(".")
+        return f"{import_name}.{stem}" if stem else import_name
 
     def _build_error_handling(
         self, evidence: SourceEvidence | None
@@ -428,18 +464,48 @@ class ManifestBuilder:
             environment_variables=dict(sorted(evidence.environment_variables.items()))
         )
 
-    def _infer_package_name(self, api_index: dict[str, ApiIndexEntry]) -> str | None:
-        """Infer the package name from analyzed file paths.
 
-        Args:
-            api_index: The typed API index entries.
+def _workflow_from_quickstart(source: str) -> list[str]:
+    """The typical workflow, lifted verbatim-by-AST from the quickstart.
 
-        Returns:
-            The first path component of any analyzed file, or None.
-        """
-        for entry in api_index.values():
-            if entry.file:
-                parts = entry.file.split("/")
-                if parts and parts[0]:
-                    return parts[0]
-        return None
+    Imports first, then the executable statements of ``main`` (or of the
+    module body when there is no ``main``), unparsed back to canonical
+    source. Everything returned is code that ships and runs; an absent
+    or unparsable quickstart yields an empty workflow, because an absent
+    headline teaches nothing but an invented one lies.
+
+    Args:
+        source: The quickstart's text, or empty.
+
+    Returns:
+        Up to eight real lines, or none.
+    """
+    if not source:
+        return []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    imports = [
+        node for node in tree.body if isinstance(node, ast.Import | ast.ImportFrom)
+    ]
+    main = next(
+        (
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "main"
+        ),
+        None,
+    )
+    body = main.body if main is not None else tree.body
+    statements = [
+        node
+        for node in body
+        if isinstance(node, ast.Assign | ast.AugAssign | ast.Expr | ast.With)
+        and not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    # A workflow that is all imports teaches importing. Cap the
+    # imports so the statements that DO something make the cut.
+    lines = [ast.unparse(node) for node in imports[:WORKFLOW_IMPORT_CAP]]
+    lines += [ast.unparse(node) for node in statements]
+    return [line for line in lines if "\n" not in line][:WORKFLOW_LINE_CAP]
