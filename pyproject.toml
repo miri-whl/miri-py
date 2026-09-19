@@ -59,7 +59,7 @@ Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 [tool.poetry]
 packages = [
     {include = "miri_py", from = "src"},
-    {include = "miri_framework", from = "src"},
+    {include = "miri_framework", from = "miri-framework/src"},
 ]
 include = [
     "src/miri_py/schemas/*.json",
@@ -156,6 +156,13 @@ extend-exclude = '''
 # runtime and makes the remaining errors worth reading.
 plugins = ["pydantic.mypy"]
 
+# Two source roots since the framework moved to miri-framework/src: the
+# CI gate checks src/miri_py alone, and without both roots on the path
+# mypy cannot resolve miri_framework (the editable install's import
+# finder is invisible to it) - that was 118 phantom errors, 60 of them
+# missing-module.
+mypy_path = ["src", "miri-framework/src"]
+
 # The plugin and mypy's incremental cache disagree: a warm run crashes
 # inside the plugin with "All arguments must be fully typed" while a cold
 # run is clean, so `mypy` worked once and then failed on every rerun. Not
@@ -194,9 +201,11 @@ known_first_party = ["miri_py"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
+pythonpath = ["miri-framework/tests"]
 addopts = "-ra -q --strict-markers --strict-config"
 testpaths = [
     "tests",
+    "miri-framework/tests",
 ]
 # `archive/` holds code that no longer runs, with its tests beside it.
 # `testpaths` already keeps collection out of it; this keeps a bare
@@ -247,6 +256,9 @@ exclude_lines = [
 [tool.ruff]
 line-length = 88
 target-version = "py311"
+# Two source roots since the framework moved home; without both, isort
+# classifies miri_framework as third-party and re-orders every import.
+src = ["src", "miri-framework/src", "miri-framework/tests"]
 # Vendored upstream trees are mirrors, never ours to edit or restyle —
 # the same no-hand-edits rule the check mirror carries.
 extend-exclude = [
@@ -318,6 +330,16 @@ exclude = [
 # tree, so the classes that hide dead tests stay on. Burn down; do NOT
 # add new violations.
 "tests/**" = [
+    "ANN002",  # missing *args annotations
+    "ANN201",  # missing return type on test functions
+    "ANN202",  # missing return type on private helpers
+    "E402",    # imports after a sys.path shim in two CLI test modules
+    "S108",    # hardcoded /tmp paths in fixture data
+    "SIM105",  # contextlib.suppress over try/except/pass
+    "SIM115",  # open() without a context manager in fixture builders
+    "SIM117",  # nested with statements
+]
+"miri-framework/tests/**" = [
     "ANN002",  # missing *args annotations
     "ANN201",  # missing return type on test functions
     "ANN202",  # missing return type on private helpers

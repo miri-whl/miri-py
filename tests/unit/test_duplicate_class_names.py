@@ -20,7 +20,8 @@ import pathlib
 
 import pytest
 
-SRC = pathlib.Path(__file__).resolve().parents[2] / "src"
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SRC_ROOTS = (REPO / "src", REPO / "miri-framework" / "src")
 
 # name -> the modules defining it, relative to src/.
 KNOWN_DUPLICATES: dict[str, set[str]] = {
@@ -86,28 +87,20 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/core/generation/lifecycle.py",
         "miri_py/linter/checks/implementations/_shared.py",
     },
-    # The legacy discovery engine beside its replacement.
-    "WheelDiscoveryEngine": {
-        "miri_py/linter/wheel_discovery.py",
-        "miri_py/linter/discovery/engine.py",
-    },
-    "WheelDiscoveryResult": {
-        "miri_py/linter/wheel_discovery.py",
-        "miri_py/linter/discovery/models.py",
-    },
 }
 
 
 def defined_classes() -> dict[str, set[str]]:
-    """Every class name in the package, by the modules defining it."""
+    """Every class name in both source roots, by the modules defining it."""
     seen: dict[str, set[str]] = collections.defaultdict(set)
-    for path in SRC.rglob("*.py"):
-        if "__pycache__" in str(path):
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                seen[node.name].add(path.relative_to(SRC).as_posix())
+    for src_root in SRC_ROOTS:
+        for path in src_root.rglob("*.py"):
+            if "__pycache__" in str(path):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    seen[node.name].add(path.relative_to(src_root).as_posix())
     return {name: paths for name, paths in seen.items() if len(paths) > 1}
 
 

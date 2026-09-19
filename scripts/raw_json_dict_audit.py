@@ -20,7 +20,7 @@ import pathlib
 import sys
 from dataclasses import dataclass
 
-ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
+ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("miri-framework/src/miri_framework"))
 
 # Where the aliases themselves are declared. `core/json_types.py` is the
 # canonical one and should stay the only one; the probe is here because
@@ -36,7 +36,7 @@ ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("src/miri_framework"))
 # exactly what this audit exists to catch.
 ALIAS_HOMES = frozenset(
     {
-        pathlib.Path("src/miri_framework/json_types.py"),
+        pathlib.Path("miri-framework/src/miri_framework/json_types.py"),
         pathlib.Path("src/miri_py/linter/checks/probes/discovery_apis.py"),
     }
 )

@@ -49,6 +49,7 @@ def collect_claims() -> dict[str, dict]:
                 "-m",
                 "pytest",
                 "tests",
+                "miri-framework/tests",
                 "--collect-only",
                 "-q",
                 "-p",

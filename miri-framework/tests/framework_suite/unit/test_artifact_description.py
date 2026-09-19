@@ -1,0 +1,135 @@
+"""The report says what the wheel is, in the wheel's own words."""
+
+from pathlib import Path
+
+import pytest
+from tests.unit.linter.checks.test_implementations import DIST_INFO, build_wheel
+
+from framework_suite.support import WheelContext, run_checks
+from miri_framework.engine import CheckRegistry
+from miri_framework.reporting.lint_report import ReportArtifact
+from miri_framework.reporting.report import build_lint_report
+
+RICH_METADATA = (
+    "Metadata-Version: 2.1\n"
+    "Name: example-pkg\n"
+    "Version: 1.2.0\n"
+    "Summary: A library for doing the thing\n"
+    "Author: The Example Authors\n"
+    "License: MIT\n"
+    "Requires-Python: >=3.11\n"
+    "Home-page: https://example.invalid/pkg\n"
+)
+
+
+@pytest.fixture(scope="module")
+def registry() -> CheckRegistry:
+    """Load the vendored registry once per module."""
+    return CheckRegistry.load()
+
+
+@pytest.mark.unit
+class TestReadingTheDescription:
+    """METADATA quoted, not derived."""
+
+    def test_every_field_is_read(self, tmp_path: Path):
+        """The report named the artifact and said nothing about it."""
+        wheel = build_wheel(tmp_path, {f"{DIST_INFO}/METADATA": RICH_METADATA})
+        context = WheelContext(wheel)
+        assert context.declared_summary == "A library for doing the thing"
+        assert context.declared_author == "The Example Authors"
+        assert context.declared_license == "MIT"
+        assert context.declared_requires_python == ">=3.11"
+        assert context.declared_homepage == "https://example.invalid/pkg"
+
+    def test_license_expression_is_the_24_spelling(self, tmp_path: Path):
+        """Core metadata 2.4 renamed the header; both must be read."""
+        wheel = build_wheel(
+            tmp_path,
+            {
+                f"{DIST_INFO}/METADATA": (
+                    "Metadata-Version: 2.4\nName: example-pkg\nVersion: 1.2.0\n"
+                    "License-Expression: Apache-2.0\n"
+                )
+            },
+        )
+        assert WheelContext(wheel).declared_license == "Apache-2.0"
+
+    def test_project_url_supplies_the_home_page(self, tmp_path: Path):
+        """A modern wheel declares Project-URL instead of Home-page."""
+        wheel = build_wheel(
+            tmp_path,
+            {
+                f"{DIST_INFO}/METADATA": (
+                    "Metadata-Version: 2.1\nName: example-pkg\nVersion: 1.2.0\n"
+                    "Project-URL: Changelog, https://example.invalid/changes\n"
+                    "Project-URL: Homepage, https://example.invalid/home\n"
+                )
+            },
+        )
+        assert WheelContext(wheel).declared_homepage == "https://example.invalid/home"
+
+    def test_unknown_is_not_a_value(self, tmp_path: Path):
+        """Core metadata writes UNKNOWN where nothing was declared."""
+        wheel = build_wheel(
+            tmp_path,
+            {
+                f"{DIST_INFO}/METADATA": (
+                    "Metadata-Version: 2.1\nName: example-pkg\nVersion: 1.2.0\n"
+                    "Summary: UNKNOWN\nAuthor: UNKNOWN\n"
+                )
+            },
+        )
+        context = WheelContext(wheel)
+        assert context.declared_summary == ""
+        assert context.declared_author == ""
+
+    def test_a_bare_wheel_describes_nothing(self, tmp_path: Path):
+        """A wheel declaring none of it gets no block, not an empty one."""
+        wheel = build_wheel(tmp_path)
+        context = WheelContext(wheel)
+        assert context.declared_summary == ""
+        assert not ReportArtifact(
+            name=context.declared_name or "", version="1.2.0"
+        ).has_description()
+
+
+@pytest.mark.unit
+class TestPublishingTheDescription:
+    """It rides in the report, and identity stays authoritative."""
+
+    def test_the_description_reaches_the_report(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """`build_lint_report` accepts the described artifact."""
+        wheel = build_wheel(tmp_path, {f"{DIST_INFO}/METADATA": RICH_METADATA})
+        context = WheelContext(wheel)
+        described = ReportArtifact(
+            summary=context.declared_summary,
+            author=context.declared_author,
+            license=context.declared_license,
+        )
+        report = build_lint_report(
+            run_checks(wheel, registry),
+            registry,
+            "example-pkg",
+            "1.2.0",
+            artifact=described,
+        )
+        assert report.artifact.summary == "A library for doing the thing"
+        assert report.artifact.has_description()
+        assert report.as_document()["artifact"]["summary"]
+
+    def test_identity_arguments_win(self, tmp_path: Path, registry: CheckRegistry):
+        """`build_report` is published API and callers pass name/version."""
+        wheel = build_wheel(tmp_path)
+        report = build_lint_report(
+            run_checks(wheel, registry),
+            registry,
+            "authoritative",
+            "9.9.9",
+            artifact=ReportArtifact(name="ignored", version="0.0.1", summary="kept"),
+        )
+        assert report.artifact.name == "authoritative"
+        assert report.artifact.version == "9.9.9"
+        assert report.artifact.summary == "kept"

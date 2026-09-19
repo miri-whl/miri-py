@@ -152,7 +152,7 @@ class MIRILinter(PackageDetection):
             )
         )
 
-        # Either the discovery engine's result or, when the caller
+        # Either the wheel-discovery result or, when the caller
         # handed us a wheel directly, the record standing in for one.
         # Both carry `cleanup_needed`, which is what the cleanup below
         # reads.

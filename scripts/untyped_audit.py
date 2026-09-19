@@ -24,7 +24,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRCS = (ROOT / "src" / "miri_py", ROOT / "src" / "miri_framework")
+SRCS = (
+    ROOT / "src" / "miri_py",
+    ROOT / "miri-framework" / "src" / "miri_framework",
+)
 
 # The names that carry no information about a value.
 UNTYPED_NAMES = frozenset({"Any", "object"})

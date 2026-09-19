@@ -62,9 +62,14 @@ def _claimed_ids() -> set[str]:
         The claimed ids.
     """
     claimed: set[str] = set()
-    for path in (PROJECT_ROOT / "tests").rglob("*.py"):
-        for call in CONFORMANCE_MARKER.findall(path.read_text(encoding="utf-8")):
-            claimed.update(CHECK_ID.findall(call))
+    test_roots = (
+        PROJECT_ROOT / "tests",
+        PROJECT_ROOT / "miri-framework" / "tests",
+    )
+    for root in test_roots:
+        for path in root.rglob("*.py"):
+            for call in CONFORMANCE_MARKER.findall(path.read_text(encoding="utf-8")):
+                claimed.update(CHECK_ID.findall(call))
     return claimed
 
 

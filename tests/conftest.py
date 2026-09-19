@@ -107,7 +107,7 @@ def pytest_collection_modifyitems(
     from miri_framework.engine.families import CheckTarget, checks_for
 
     # Loading families needs the engine wired; this is the PRODUCT's
-    # test root, so it wires the product. tests/miri_framework has its
+    # test root, so it wires the product. miri-framework/tests has its
     # own conftest for the Stage-F lift.
     configure_from_package("miri_py")
 
