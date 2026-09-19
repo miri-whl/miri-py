@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.engine.models import Tier
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
 from tests.unit.linter.checks.test_implementations import (
     DIST_INFO,
@@ -56,12 +57,15 @@ class TestConformingExamples:
     """A wheel with examples, index, and docs passes the static C/F checks."""
 
     def test_static_c_and_f_checks_pass(self, tmp_path: Path, registry: CheckRegistry):
-        """011, 014, 016, 017, 037, 039 pass; 038 skips (no templates)."""
+        """011, 014, 017, 037, 039 pass; 038 skips (no templates).
+
+        016 left the list at 0.6.0: withdrawn, its both-ways join now
+        rides 014's T3 - which the same PASSED assertion covers.
+        """
         outcomes = outcome_map(build_wheel(tmp_path, RICH_OVERRIDES), registry)
         for check_id in [
             "MIRI-PY-011",
             "MIRI-PY-014",
-            "MIRI-PY-016",
             "MIRI-PY-017",
             "MIRI-PY-037",
             "MIRI-PY-039",
@@ -91,12 +95,14 @@ class TestExampleChecks:
         )
         overrides["example_pkg/examples/advanced.py"] = "print('x')\n"
         outcomes = outcome_map(build_wheel(tmp_path, overrides), registry)
-        outcome = outcomes["MIRI-PY-016"]
-        assert outcome.status is OutcomeStatus.FAILED
-        messages = " | ".join(v.message for v in outcome.violations)
-        assert "ghost.py" in messages
-        assert "advanced.py" in messages
-        assert len(outcome.violations) == 2
+        # 016 withdrawn at 0.6.0: the both-ways join is 014's T3, so
+        # the mismatch caps 014 at T1 - status stays PASSED (the
+        # conformance tier held), the ladder says how far it got, and
+        # the ghost/unindexed pair costs the T3 share of the weight.
+        outcome = outcomes["MIRI-PY-014"]
+        assert outcome.status is OutcomeStatus.PASSED
+        assert outcome.tier_earned is Tier.T1
+        assert outcome.earned_share < outcome.assessable_share
 
     def test_no_error_handling_fails_per_example(
         self, tmp_path: Path, registry: CheckRegistry

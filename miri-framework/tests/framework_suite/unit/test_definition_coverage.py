@@ -24,7 +24,7 @@ DATA_DIR = current().definitions_dir
 
 # Every family vendors its own copy of the schema so each mirror verifies
 # standalone; all four must stay covered.
-SCHEMAS = sorted(DATA_DIR.glob("**/check-v2.json"))
+SCHEMAS = sorted(DATA_DIR.glob("**/check-v3.json"))
 
 
 def read_by_the_model() -> set[str]:
@@ -54,7 +54,7 @@ class TestDefinitionCoverage:
 
     def test_schemas_were_found(self):
         """A glob that matches nothing would pass every test below."""
-        assert SCHEMAS, f"no check-v2.json under {DATA_DIR}"
+        assert SCHEMAS, f"no check-v3.json under {DATA_DIR}"
 
     @pytest.mark.parametrize(
         "schema_path", SCHEMAS, ids=lambda p: p.parent.name or "python-wheel"

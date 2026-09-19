@@ -37,3 +37,5 @@ offline_fallbacks:
   - MIRI-PY-030
   - MIRI-PY-034
   - MIRI-PY-035
+  # 0.6.0: uncovered-delta falls back offline like 030 does.
+  - MIRI-PY-043

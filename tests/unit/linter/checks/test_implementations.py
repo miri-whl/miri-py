@@ -134,7 +134,8 @@ class TestConformingWheel:
     ):
         """Every active check reports; unimplemented ones skip, never pass."""
         outcomes = outcome_map(build_wheel(tmp_path), registry)
-        assert len(outcomes) == 40
+        # 40 -> 43 active at 0.6.0.
+        assert len(outcomes) == 43
         assert outcomes["MIRI-PY-005"].skip_reason is SkipReason.NETWORK_UNAVAILABLE
         assert (
             outcomes["MIRI-PY-030"].skip_reason

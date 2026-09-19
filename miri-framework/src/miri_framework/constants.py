@@ -22,7 +22,7 @@ EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"
 
 DATA_DIR_NAME: Final[str] = "data"
 
-SCHEMA_FILENAME: Final[str] = "check-v2.json"
+SCHEMA_FILENAME: Final[str] = "check-v3.json"
 
 PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 

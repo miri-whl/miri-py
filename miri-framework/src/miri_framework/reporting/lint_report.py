@@ -26,6 +26,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializeAsAny,
+    field_serializer,
 )
 
 from ..engine.findings import OutcomeStatus, SkipReason
@@ -195,8 +196,20 @@ class ConformanceDetail(ReportModel):
     excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
     undetermined: list[str] = Field(default_factory=list)
-    earned: int = 0
-    effective_denominator: int = 0
+    earned: float = 0
+    effective_denominator: float = 0
+
+    @field_serializer("earned", "effective_denominator")
+    def _integral_as_int(self, value: float) -> float | int:
+        """48.0 prints as 48: tier fractions appear only when real.
+
+        Args:
+            value: The share-weighted sum.
+
+        Returns:
+            An int when integral, else the float.
+        """
+        return int(value) if float(value).is_integer() else value
 
     def verdict(self) -> Verdict:
         """What this report concludes about the artifact.
@@ -281,11 +294,24 @@ class ReportScores(ReportModel):
     # different claims. `excluded` and `forfeited` are the same
     # arithmetic and different claims, so the schema makes carrying both
     # counts a MUST rather than letting a reader see one total.
-    effective_denominator: int = 0
+    effective_denominator: float = 0
     excluded: int = 0
     forfeited: int = 0
     undetermined: int = 0
     health: float = 0.0
+
+    @field_serializer("effective_denominator")
+    def _integral_denominator(self, value: float) -> float | int:
+        """Mirror the detail block: integral denominators print bare.
+
+        Args:
+            value: The share-weighted denominator.
+
+        Returns:
+            An int when integral, else the float.
+        """
+        return int(value) if float(value).is_integer() else value
+
     grade: str = ""
     profile: str = ""
     is_conforming: bool = False
@@ -307,7 +333,7 @@ class ReportSection(ReportModel):
     """
 
     category: str = ""
-    earned: int = 0
+    earned: float = 0
     possible: int = 0
     passed: int = 0
     failed: int = 0
@@ -377,6 +403,9 @@ class ReportOutcome(ReportModel):
     check_id: str = ""
     status: WireStatus
     skip_reason: SkipReason | None = None
+    #: check-v3: how far up the tier ladder the artifact got; absent
+    #: for non-tiered checks.
+    tier_earned: str | None = None
     violations: int | None = None
     violation_detail: list[ReportViolation] | None = None
     population: int | None = None

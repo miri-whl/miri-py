@@ -158,6 +158,7 @@ def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
         check_id=outcome.check_id,
         status=WireStatus.of(outcome.status),
         skip_reason=outcome.skip_reason,
+        tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
         violations=violations,
         violation_detail=[
             ReportViolation.model_validate(detail)

@@ -87,7 +87,7 @@ jobs:
           poetry run python - <<'EOF'
           import json
           # (conformance, effective_denominator) per arm.
-          PINS = {"report-default.json": (100, 55), "report-execute.json": (100, 64)}
+          PINS = {"report-default.json": (100, 48), "report-execute.json": (100, 57)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
@@ -250,8 +250,11 @@ jobs:
       # becoming code again would un-share it with every implementation
       # reading the same rule files, so the declarative count is a
       # FLOOR — the inverse of the ceilings above.
+      # Floor 55 -> 54 on 2026-09-19: standard 0.6.0 makes MIRI-PY-007 a
+      # TIERED native (check-v3) - its truth rungs are code by design, so
+      # the schema_valid rule it had is superseded upstream, not eroded.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 55
+        run: poetry run python scripts/declarative_audit.py --floor 54
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

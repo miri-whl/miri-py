@@ -89,4 +89,6 @@ class TestDocstringsAgreeWithBindings:
         `document.schema_valid` rules in Stage B — no function, so no
         docstring to pin. This count falls as Stage C migrates more.
         """
-        assert len(_bound()) == 36
+        # 36 -> 40 at 0.6.0: the freshness four and the tier ladder
+        # rebind 007 as native (+5), while withdrawn 016's binding left.
+        assert len(_bound()) == 40

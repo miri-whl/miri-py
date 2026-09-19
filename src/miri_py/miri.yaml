@@ -14,7 +14,7 @@ families:
     policy: linter/checks/policy
     rules: linter/checks/policy/rules/python-wheel
     schemas: schemas
-    expected_active: 40
+    expected_active: 43
     expected_total_weight: 100
   cli:
     definitions: linter/checks/data/cli

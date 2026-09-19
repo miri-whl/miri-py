@@ -1,7 +1,7 @@
 # Native: a hand-written implementation behind the standard
 # (context, definition) -> CheckOutcome contract. Counted by
 # scripts/declarative_audit.py; the native count only falls.
-check: MIRI-PY-016
+check: MIRI-PY-042
 rule:
   operator: native
-  binding: miri_py.linter.checks.implementations:check_example_index_coherent
+  binding: miri_py.linter.checks.implementations:check_version_silence

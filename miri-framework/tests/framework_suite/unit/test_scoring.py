@@ -180,7 +180,9 @@ class TestConformanceScore:
         )  # MUST — a skip is not a failure, and no longer a deduction
         result = conformance_score(list(outcomes.values()), registry)
         assert result.score == 100
-        assert result.effective_denominator == 95
+        # 95 -> 96 at 0.6.0: MIRI-PY-030's weight went 5 -> 4 in the
+        # twelve-check redistribution, so forfeiting it leaves more.
+        assert result.effective_denominator == 96
         assert result.is_conforming is False
         assert result.band is GradeBand.UNDETERMINED
         assert result.forfeited == ["MIRI-PY-030"]
@@ -225,12 +227,12 @@ class TestWheelABWorkedExample:
     def test_wheel_a_one_broken_example(self, registry: CheckRegistry):
         """Wheel A: 1 of 40 examples broken → (74, 95.6).
 
-        93 → 92 at 0.5.0: MIRI-PY-015's weight went 3 → 4, one of the
-        six points freed by gating 001–003. The three failing checks now
-        cost 4 + 2 + 2 of an applicable 100.
+        93 → 92 at 0.5.0 (015 went 3 → 4); 92 → 91 at 0.6.0: 015 took
+        half of withdrawn 016's weight and stands at 5, so the three
+        failing checks cost 5 + 2 + 2 of an applicable 100.
         """
         result = score(self.build(registry, failing_examples=1), registry)
-        assert result.conformance.raw_score == 92
+        assert result.conformance.raw_score == 91
         assert result.conformance.score == 74
         assert result.conformance.is_conforming is False
         assert result.health.score == 95.6  # 100 − (1×2 + 3×0.8)
@@ -396,8 +398,10 @@ class TestSectionScores:
         # the applicable weight, so the two are only equal when nothing
         # left the ratio. Compare weight against weight.
         assert sum(section.earned for section in sections) == conformance.earned
-        assert sum(section.failed for section in sections) == 14
-        assert sum(section.skipped for section in sections) == 13
+        # 14/13 -> 15/14 at 0.6.0: 43 active checks tile the modulo-3
+        # pattern differently (ceil(43/3) failures, 14 skips).
+        assert sum(section.failed for section in sections) == 15
+        assert sum(section.skipped for section in sections) == 14
 
     def test_condition_not_applicable_counts_as_earned(self, registry: CheckRegistry):
         """A non-forfeiting skip earns its category the full weight."""

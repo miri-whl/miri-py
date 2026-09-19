@@ -29,5 +29,5 @@ prerequisites:
 metadata_artifact_checks:
   - MIRI-PY-006
   - MIRI-PY-011
-  - MIRI-PY-016
+  # MIRI-PY-016 withdrawn in 0.6.0; its join rides MIRI-PY-014 T3.
   - MIRI-PY-018

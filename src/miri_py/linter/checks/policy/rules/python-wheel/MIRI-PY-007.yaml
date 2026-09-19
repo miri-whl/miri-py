@@ -1,16 +1,7 @@
-# Declarative: was a one-line _schema_check() wrapper - data
-# wearing a function costume. The fixtures are materialised and
-# executed by tests/unit/linter/checks/test_rules.py.
+# Native: a hand-written implementation behind the standard
+# (context, definition) -> CheckOutcome contract. Counted by
+# scripts/declarative_audit.py; the native count only falls.
 check: MIRI-PY-007
 rule:
-  operator: document.schema_valid
-  document: sdk-manifest.json
-  schema: sdk-manifest-v1.json
-  required: true
-proof:
-  fixtures:
-    passes:
-    - conforming-wheel
-    fails:
-    - sdk-manifest-absent
-    - sdk-manifest-invalid
+  operator: native
+  binding: miri_py.linter.checks.implementations:check_manifest_tiered

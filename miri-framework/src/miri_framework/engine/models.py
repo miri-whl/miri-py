@@ -111,6 +111,25 @@ _SEVERITY_NUMERIC = {
 }
 
 
+class Tier(str, Enum):
+    """The 0.6.0 substance tiers (check-v3): weight is a ceiling
+    earned cumulatively — exists, true, covers, current."""
+
+    T0 = "T0"
+    T1 = "T1"
+    T2 = "T2"
+    T3 = "T3"
+
+    @property
+    def rank(self) -> int:
+        """This tier's position in the ladder.
+
+        Returns:
+            0 for T0 through 3 for T3.
+        """
+        return int(self.value[1])
+
+
 class Level(str, Enum):
     """Conformance level: MUST failures make the artifact non-conforming."""
 
@@ -281,6 +300,12 @@ class CheckDefinition(BaseModel):
     scoring: CheckScoring = Field(default=CheckScoring.SCORED)
     conditional: bool
     requirements: list[Requirement] = Field(default_factory=list)
+    #: check-v3 tier tables: tier name -> its clauses (prose, for the
+    #: report and the implementer; the clauses execute in native code).
+    tiers: dict[Tier, tuple[str, ...]] | None = None
+    #: The tier at which the obligation is satisfied; pass/fail derives
+    #: as tier_earned >= conformance_tier. Only meaningful with tiers.
+    conformance_tier: Tier = Tier.T1
     severity: SeveritySpec
     short_description: str
     long_description: str

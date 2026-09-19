@@ -55,7 +55,8 @@ class TestPresentationRows:
             silver_report(tmp_path, registry), registry
         )
         row_count = sum(len(table.rows) for table in categories)
-        assert row_count == 40
+        # 40 -> 43 active at 0.6.0 (016 withdrawn, 041-044 added).
+        assert row_count == 43
         assert categories[0].category == "Packaging Baseline"
         assert categories[0].section is not None
 

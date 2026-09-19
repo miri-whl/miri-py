@@ -4,4 +4,4 @@
 check: MIRI-PY-014
 rule:
   operator: native
-  binding: miri_py.linter.checks.implementations:check_quickstart_exists
+  binding: miri_py.linter.checks.implementations:check_quickstart_tiered

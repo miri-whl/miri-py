@@ -115,7 +115,14 @@ class CheckFamily(BaseModel):
         Returns:
             The total, which the standard fixes at 100 per family.
         """
-        return sum(definition.weight for definition in self.checks.values())
+        # `withdrawn` arrived with 0.6.0: an id stays forever, its
+        # weight leaves. Summing everything counted MIRI-PY-016 twice
+        # over — once as history, once as weight.
+        return sum(
+            definition.weight
+            for definition in self.checks.values()
+            if definition.is_active
+        )
 
 
 @cache

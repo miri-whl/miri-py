@@ -79,14 +79,18 @@ class TestScoringArithmetic:
         result = conformance_score(outcomes, registry)
 
         left_the_ratio = set(result.excluded) | set(result.forfeited)
+        # 0.6.0: a tiered check's denominator contribution is its weight
+        # times the share of the ladder that was assessable — an
+        # unassessable rung above the conformance tier caps what was on
+        # offer without forfeiting the check.
         expected = sum(
-            registry.get(o.check_id).weight
+            registry.get(o.check_id).weight * o.assessable_share
             for o in outcomes
             if registry.get(o.check_id).is_active
             and not registry.get(o.check_id).gates
             and o.check_id not in left_the_ratio
         )
-        assert result.effective_denominator == expected
+        assert result.effective_denominator == round(expected, 2)
 
     def test_earned_is_the_weight_of_what_passed(
         self, registry: CheckRegistry, wheel: Path, posture: str
@@ -96,13 +100,13 @@ class TestScoringArithmetic:
         result = conformance_score(outcomes, registry)
 
         expected = sum(
-            registry.get(o.check_id).weight
+            registry.get(o.check_id).weight * o.earned_share
             for o in outcomes
             if o.status is OutcomeStatus.PASSED
             and registry.get(o.check_id).is_active
             and not registry.get(o.check_id).gates
         )
-        assert result.earned == expected
+        assert result.earned == round(expected, 2)
         assert result.earned <= result.effective_denominator
 
     def test_undetermined_is_the_must_subset_of_forfeited(
