@@ -31,3 +31,26 @@ metadata_artifact_checks:
   - MIRI-PY-011
   # MIRI-PY-016 withdrawn in 0.6.0; its join rides MIRI-PY-014 T3.
   - MIRI-PY-018
+
+# Checks that legitimately pass when their subject artifact is absent —
+# they fire only on a shipped file that is wrong. The report annotates
+# such passes: the panel's first-time reader saw a bare "pass" beside an
+# absent api-graph.json and concluded the file was present and valid.
+# `artifact` names the substance-inventory row whose absence makes the
+# pass vacuous; `note` is the Detail column text.
+vacuous_pass_notes:
+  MIRI-PY-010:
+    artifact: api-graph.json
+    note: pass with the file absent - fires only on a shipped file that is wrong
+  MIRI-PY-039:
+    artifact: prompt-templates.md
+    note: pass with the file absent - structure is validated only when it ships
+  MIRI-PY-011:
+    artifact: sdk-manifest.json
+    note: nothing to examine - no agent-metadata shipped (see MIRI-PY-006)
+  MIRI-PY-012:
+    artifact: sdk-manifest.json
+    note: nothing to examine - no agent-metadata shipped (see MIRI-PY-006)
+  MIRI-PY-013:
+    artifact: sdk-manifest.json
+    note: nothing to examine - no agent-metadata JSON shipped (see MIRI-PY-006)

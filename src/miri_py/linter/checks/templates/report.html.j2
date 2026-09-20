@@ -190,7 +190,7 @@
          0.5.0, so the denominator travels with it: 100% of 55 and 100%
          of 64 are the same score over different amounts of evidence,
          and "/100" said neither. #}
-      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">% of {{ report.scores.conformance_detail.effective_denominator }}</span></div>
+      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">% of {{ report.scores.conformance_detail.effective_denominator }} assessed pts</span></div>
       <div class="scale-wrap">
         <div class="scale">
           <div class="seg-non" style="width: {{ bronze_threshold }}%"></div>
@@ -216,8 +216,10 @@
         <div class="scale"><div class="seg-silver" style="width: 100%"></div></div>
         <div class="scale-marker" style="left: {{ report.scores.health_detail.score }}%"></div>
       </div>
+      {% set assessed = report.outcomes | rejectattr("status.value", "equalto", "skipped") | list | length %}
       <div class="sub">{{ report.scores.health_detail.violation_count }} violation(s)
-        across {{ report.outcomes | length }} checks, weighted by severity</div>
+        across the {{ assessed }} checks assessed ({{ report.outcomes | length - assessed }}
+        skipped), weighted by severity — one failed check can carry several violations</div>
     </div>
   </div>
   <div class="gloss">Conformance is pass/fail: one failed MUST check makes the wheel
@@ -249,7 +251,10 @@
     with a re-run, zero wheel changes):
     {% for group in skip_summary.environmental -%}
       {{ group.count }} with <code>{{ group.flag }}</code>{{ " · " if not loop.last }}
-    {%- endfor %}{% if skip_summary.not_applicable %}.
+    {%- endfor %}{% if skip_summary.must_unassessed %}
+    — {{ skip_summary.must_unassessed }} of these are MUST checks{% if report.scores.grade == "undetermined" %}, and they are
+    what holds the grade at <em>undetermined</em>{% else %}; after the failures
+    above are fixed, these must also pass before the wheel can conform{% endif %}{% endif %}{% if skip_summary.not_applicable %}.
     Skipped as not applicable to this wheel: {{ skip_summary.not_applicable }}.{% endif %}
   </div>
   {% endif %}
@@ -319,6 +324,16 @@
       <dd>The points this check contributes. Weights are fixed by the
         standard, not by this tool.</dd>
 
+      <dt>TIERS</dt>
+      <dd>Some checks grade in tiers, cited as T0&ndash;T3 in fix cards
+        and substance rows: <em>T0</em> the artifact exists &middot;
+        <em>T1</em> its claims are true &middot; <em>T2</em>
+        corpus-calibrated quality floors (parked until enough wheels are
+        scored &mdash; "scoring-v1" is the standard's scoring document)
+        &middot; <em>T3</em> it is current against this release. A check
+        earns the highest tier whose test passes; "tier T1 earned" in a
+        Detail column means exactly that.</dd>
+
       <dt>RESULT</dt>
       <dd><span class="status-passed">pass</span> and
         <span class="status-failed">fail</span> mean the check examined
@@ -334,14 +349,16 @@
         weight that was actually assessed, so a skip neither adds nor
         subtracts points. A skipped MUST does gate the verdict &mdash;
         the grade stays <em>undetermined</em> until a run with the
-        named flag assesses it.</dd>
+        named flag assesses it. A failed MUST outranks that:
+        the wheel is simply non-conforming, however many other MUSTs
+        went unassessed.</dd>
     </dl>
   </div>
 
   {% for table in categories %}
   <h2>{{ table.category }}
     {%- if table.section %}
-    <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts</span>
+    <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts{% if table.section.skipped %} · {{ table.section.skipped }} skipped{% endif %}</span>
     {%- endif %}</h2>
   <table>
     <thead>
@@ -460,6 +477,8 @@
     </tbody>
   </table>
   <div class="skips"><strong>How these numbers are measured:</strong>
+    a row's Score is its measurement over its stated Target, capped at
+    100 &mdash; 15.6% measured against a 30% target scores 52 &middot;
     coverage = |api_index ∩ identifiers in the artifact| / |api_index| ·
     code blocks are fenced <code>```python</code> · example complexity via
     radon · docstrings counted on public definitions. External lenses

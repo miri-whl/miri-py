@@ -41,12 +41,30 @@ FILE_CAPABILITIES: Final[str] = "capabilities.yaml"
 
 KEY_PREREQUISITES: Final[str] = "prerequisites"
 KEY_METADATA_ARTIFACT_CHECKS: Final[str] = "metadata_artifact_checks"
+KEY_VACUOUS_PASS_NOTES: Final[str] = "vacuous_pass_notes"
+KEY_VACUOUS_ARTIFACT: Final[str] = "artifact"
+KEY_VACUOUS_NOTE: Final[str] = "note"
 KEY_CORE_PROFILE: Final[str] = "core"
 KEY_OFFLINE_FALLBACKS: Final[str] = "offline_fallbacks"
 
 
 class CheckPolicyError(Exception):
     """A policy file failed validation; the run must not continue."""
+
+
+class VacuousPassNote(BaseModel):
+    """Why a bare "pass" on this check can mislead, and over what.
+
+    Attributes:
+        artifact: The substance-inventory row whose ABSENCE makes the
+            pass vacuous.
+        note: The Detail text that says so.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    artifact: str = ""
+    note: str = ""
 
 
 class CheckPolicy(BaseModel):
@@ -65,6 +83,10 @@ class CheckPolicy(BaseModel):
             the runner hands them to their implementation even when a
             declared capability is missing, because the standard says
             what such a run must do.
+        vacuous_pass_notes: Checks that legitimately pass when their
+            subject artifact is absent (they fire only on a shipped
+            file that is wrong); the report annotates such passes so
+            "pass" is never read as "present and valid".
     """
 
     model_config = ConfigDict(frozen=True)
@@ -73,6 +95,7 @@ class CheckPolicy(BaseModel):
     metadata_artifact_checks: frozenset[str] = Field(default_factory=frozenset)
     core_profile: frozenset[str] = Field(default_factory=frozenset)
     offline_fallbacks: frozenset[str] = Field(default_factory=frozenset)
+    vacuous_pass_notes: dict[str, VacuousPassNote] = Field(default_factory=dict)
 
     def cascade_root(self, check_id: str, failed_ids: frozenset[str]) -> str:
         """The furthest failed prerequisite a failed check traces to.
@@ -167,7 +190,9 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
     relations = _read(
         directory,
         FILE_RELATIONS,
-        frozenset({KEY_PREREQUISITES, KEY_METADATA_ARTIFACT_CHECKS}),
+        frozenset(
+            {KEY_PREREQUISITES, KEY_METADATA_ARTIFACT_CHECKS, KEY_VACUOUS_PASS_NOTES}
+        ),
     )
     profiles = _read(directory, FILE_PROFILES, frozenset({KEY_CORE_PROFILE}))
     capabilities = _read(
@@ -182,6 +207,10 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         ),
         core_profile=frozenset(profiles.get(KEY_CORE_PROFILE) or []),
         offline_fallbacks=frozenset(capabilities.get(KEY_OFFLINE_FALLBACKS) or []),
+        vacuous_pass_notes={
+            check_id: VacuousPassNote.model_validate(entry)
+            for check_id, entry in (relations.get(KEY_VACUOUS_PASS_NOTES) or {}).items()
+        },
     )
 
     _require_active(
@@ -196,6 +225,11 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
     )
     _require_active(
         policy.core_profile, registry, f"{FILE_PROFILES}:{KEY_CORE_PROFILE}"
+    )
+    _require_active(
+        frozenset(policy.vacuous_pass_notes),
+        registry,
+        f"{FILE_RELATIONS}:{KEY_VACUOUS_PASS_NOTES}",
     )
     _require_active(
         policy.offline_fallbacks,

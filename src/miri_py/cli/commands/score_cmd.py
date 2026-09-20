@@ -79,6 +79,7 @@ def _artifact_of(wheel_path: Path) -> ReportArtifact:
     fallback_version = filename.version if filename else "unknown"
     return ReportArtifact(
         name=context.declared_name or fallback_name,
+        import_name=context.package_import_name,
         version=context.declared_version or fallback_version,
         summary=context.declared_summary,
         author=context.declared_author,
@@ -245,12 +246,12 @@ def _substance_bars(
     return [
         (
             "Examples exercise surface",
-            f"{substance.symbols_exercised}/{substance.api_symbols}",
+            f"{substance.symbols_exercised}/{substance.api_symbols} symbols",
             substance.example_coverage,
         ),
         (
             "Docs mention surface",
-            f"{substance.symbols_mentioned}/{substance.api_symbols}",
+            f"{substance.symbols_mentioned}/{substance.api_symbols} symbols",
             substance.docs_coverage,
         ),
         (
@@ -447,8 +448,7 @@ def _render_footer(console: Console, report: LintReport) -> None:
     type=click.Path(path_type=Path),
     multiple=True,
     help="Prior release wheel(s), newest first; one enables silent-removal "
-    "detection (MIRI-PY-030), two or more enable the grace-period check "
-    "(MIRI-PY-034).",
+    "detection, two or more enable the grace-period check.",
 )
 @click.option(
     "--network",

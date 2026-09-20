@@ -100,6 +100,9 @@ class ReportArtifact(ReportModel):
 
     Attributes:
         name: The distribution name.
+        import_name: The main import package the wheel ships — what
+            example code must spell, since distribution names carry
+            hyphens Python identifiers cannot.
         version: Its version.
         purl: Its package URL, omitted when not known.
         summary: The one-line `Summary` header.
@@ -110,6 +113,7 @@ class ReportArtifact(ReportModel):
     """
 
     name: str = ""
+    import_name: str = ""
     version: str = ""
     purl: str | None = None
     summary: str = ""

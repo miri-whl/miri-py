@@ -21,6 +21,31 @@ from miri_framework.reporting.lint_report import LayoutNode, WheelLayout
 from .constants import FILE_AGENT_EXAMPLES
 from .context import WheelContext
 
+FIX_MOVE_CHANGELOG: Final[str] = "move_changelog"
+FIX_MOVE_MIGRATION: Final[str] = "move_migration"
+FIX_MOVE_EXAMPLES_DIR: Final[str] = "move_examples_dir"
+FIX_MOVE_GUIDES_DIR: Final[str] = "move_guides_dir"
+FIX_MOVE_DOCS_DIR: Final[str] = "move_docs_dir"
+FIX_TARGET_EXAMPLES_NOTE: Final[str] = "target_examples_note"
+
+
+def fix_texts() -> dict[str, str]:
+    """The what-to-do texts, from policy data.
+
+    Returns:
+        Fix template per situation key.
+    """
+    from importlib import resources
+
+    import yaml
+
+    text = (
+        resources.files("miri_py") / "linter" / "checks" / "policy" / "substance.yaml"
+    ).read_text()
+    loaded = yaml.safe_load(text)
+    return {str(key): str(value) for key, value in loaded.items()}
+
+
 FENCED_PYTHON: Final[re.Pattern[str]] = re.compile(r"```python\b")
 CONTENT_HINT: Final[re.Pattern[str]] = re.compile(
     r"(examples?|samples?|demos?|tutorials?|guides?|docs?)/", re.IGNORECASE
@@ -224,9 +249,12 @@ def layout_narrative(
                 context, misplaced_python
             )
             details.append(
-                f"  examples: {len(misplaced_python)} .py · {compiling} "
-                f"compile · {with_handling} show try/except · max radon "
-                f"complexity {worst} — real, runnable material"
+                f"  examples: {len(misplaced_python)} .py under the tree "
+                f"({len(context.example_files)} match the examples pattern "
+                "- the examples row measures those) · "
+                f"{compiling} compile · {with_handling} show try/except · "
+                f"max radon complexity {worst} — compiles as Python; "
+                "imports are verified once discoverable"
             )
         if misplaced_markdown:
             blocks = sum(
@@ -268,12 +296,15 @@ class LayoutLens:
     details: tuple[str, ...]
 
 
-def _mapping_line(root: str, package: str) -> str:
+def _mapping_line(root: str, package: str, fixes: dict[str, str]) -> str:
     """One misplaced root's correction.
 
     Args:
         root: The misplaced root as the scan bucketed it.
         package: The main import package name.
+        fixes: The policy texts — the check ids these lines cite are
+            the committee's vocabulary, read from data, never spoken
+            by this module.
 
     Returns:
         The move, with the check ids that then verify the content.
@@ -281,17 +312,17 @@ def _mapping_line(root: str, package: str) -> str:
     tail = root.split(".data/", 1)[-1].rstrip("/")
     leaf = tail.rsplit("/", 1)[-1].lower()
     if "example" in leaf:
-        return (
-            f"{tail}/ → {package}/examples/ "
-            "(MIRI-PY-015 executes them once discoverable)"
-        )
+        return fixes[FIX_MOVE_EXAMPLES_DIR].format(tail=tail, package=package)
     if "guide" in leaf:
-        return f"{tail}/ → {package}/docs/guides/"
-    return f"{tail}/ → {package}/docs/"
+        return fixes[FIX_MOVE_GUIDES_DIR].format(tail=tail, package=package)
+    return fixes[FIX_MOVE_DOCS_DIR].format(tail=tail, package=package)
 
 
 def layout_lens(
-    context: WheelContext, package: str, discoverable_example_count: int
+    context: WheelContext,
+    package: str,
+    discoverable_example_count: int,
+    fixes: dict[str, str],
 ) -> LayoutLens:
     """Scan the wheel for teaching content outside canonical locations.
 
@@ -305,6 +336,7 @@ def layout_lens(
         package: The main import package name.
         discoverable_example_count: Examples already discoverable, from
             the examples lens — they count canonical here.
+        fixes: The policy texts the mapping lines cite check ids from.
 
     Returns:
         The lens, narrative details included.
@@ -354,7 +386,7 @@ def layout_lens(
     )
 
     mapping_lines = [
-        f"{_mapping_line(root, package)}  ({count} file(s))"
+        f"{_mapping_line(root, package, fixes)}  ({count} file(s))"
         for root, count in sorted(misplaced.items(), key=lambda item: -item[1])[
             :_MAPPING_ROOT_CAP
         ]
@@ -364,15 +396,9 @@ def layout_lens(
         if any(r in member for r in canonical_roots):
             continue
         if name == "CHANGELOG.md":
-            mapping_lines.append(
-                f"{name} → agent-metadata/changelog.json "
-                "(MIRI-PY-041-044 then verify it against the API delta)"
-            )
+            mapping_lines.append(fixes[FIX_MOVE_CHANGELOG].format(name=name))
         elif name.upper().startswith("MIGRATION"):
-            mapping_lines.append(
-                f"{name} → agent-metadata/migration-guide.json "
-                "(MIRI-PY-009/028-034 verify entries resolve)"
-            )
+            mapping_lines.append(fixes[FIX_MOVE_MIGRATION].format(name=name))
 
     details = layout_narrative(
         context, package, misplaced, mapping_lines, python, markdown
@@ -410,6 +436,7 @@ def wheel_layout(
     orphaned_example_count: int,
     metadata_present: tuple[str, ...],
     metadata_missing: tuple[str, ...],
+    fixes: dict[str, str],
 ) -> WheelLayout:
     """The drift graphic data: the shipped tree vs the canonical one.
 
@@ -425,6 +452,7 @@ def wheel_layout(
         orphaned_example_count: Examples anywhere else.
         metadata_present: agent-metadata documents the wheel ships.
         metadata_missing: The core documents it does not.
+        fixes: The policy texts for id-citing slot notes.
 
     Returns:
         The HAVE and TARGET trees with per-node status.
@@ -511,13 +539,13 @@ def wheel_layout(
             "  examples/*.py",
             discoverable_example_count,
             orphaned_example_count,
-            "runnable, MIRI-PY-015 executes them",
+            fixes[FIX_TARGET_EXAMPLES_NOTE],
         ),
         _content_slot(
             "  docs/*.md",
             canonical_docs,
             len(lens.markdown),
-            "teaching docs with fenced python",
+            "in the package, where agents read them",
         ),
         LayoutNode(
             label=f"  dist-info/{FILE_AGENT_EXAMPLES}",

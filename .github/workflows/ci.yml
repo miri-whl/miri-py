@@ -243,7 +243,7 @@ jobs:
       # deliberate-unknown literals in the new rule-refusal tests
       # (test_rules.py plants a bad id and a misnamed file).
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 4 --ceiling-tests 431
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 279
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

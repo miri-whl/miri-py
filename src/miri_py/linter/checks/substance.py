@@ -23,7 +23,7 @@ from miri_framework.reporting.lint_report import (
 
 from .constants import FILE_SDK_MANIFEST
 from .context import WheelContext
-from .substance_layout import LayoutLens, layout_lens, wheel_layout
+from .substance_layout import LayoutLens, fix_texts, layout_lens, wheel_layout
 from .substance_lenses import (
     DocsLens,
     DocstringAudit,
@@ -74,6 +74,8 @@ DOCS_MENTION_WEIGHT: Final[float] = 0.6
 DOCS_TEACHING_WEIGHT: Final[float] = 0.4
 #: Fewer declared patterns than this and the row prescribes a fix.
 PATTERNS_FLOOR: Final[int] = 3
+#: Silent teaching docs named in the fix before a count speaks alone.
+TEACHING_FILES_NAMED: Final[int] = 6
 #: Provisional targets each row is scored against (T2 calibration
 #: replaces them with committee numbers; until then they are printed
 #: on every row so the aim is explicit, not implied).
@@ -82,23 +84,6 @@ TARGET_DOCS_COVERAGE: Final[float] = 0.30
 TARGET_PATTERNS: Final[int] = 3
 TARGET_DOCSTRINGS: Final[float] = 0.90
 TARGET_PURPOSES: Final[float] = 1.0
-
-
-def _fix_texts() -> dict[str, str]:
-    """The what-to-do texts, from policy data.
-
-    Returns:
-        Fix template per situation key.
-    """
-    from importlib import resources
-
-    import yaml
-
-    text = (
-        resources.files("miri_py") / "linter" / "checks" / "policy" / "substance.yaml"
-    ).read_text()
-    loaded = yaml.safe_load(text)
-    return {str(key): str(value) for key, value in loaded.items()}
 
 
 def _manifest_row(surface: SurfaceLens, fixes: dict[str, str]) -> SubstanceDocument:
@@ -142,7 +127,7 @@ def _docstrings_row(audit: DocstringAudit, fixes: dict[str, str]) -> SubstanceDo
             else "no public definitions found"
         ),
         fix=fixes[FIX_DOCSTRINGS_THIN]
-        if audit.total and covered < DOCSTRING_FLOOR
+        if audit.total and covered < TARGET_DOCSTRINGS
         else "",
         details=list(audit.thinnest),
     )
@@ -174,7 +159,8 @@ def _examples_row(
         target=(
             f"exercise ≥{TARGET_EXAMPLE_COVERAGE:.0%} of the "
             f"{surface.label} surface "
-            f"({round(TARGET_EXAMPLE_COVERAGE * total)} of {total} symbols)"
+            f"({round(TARGET_EXAMPLE_COVERAGE * total)} of {total} symbols) "
+            "— teaching value only; placement is the layout row's score"
         ),
         tool="AST identifier join + radon complexity",
         measured=(
@@ -208,8 +194,16 @@ def _docs_row(
     total = len(surface.names)
     coverage = docs.mentioned / total if total else 0.0
     if docs.teaching_without_code:
+        distinct: list[str] = []
+        for name in docs.teaching_without_code:
+            if name not in distinct:
+                distinct.append(name)
+        named = ", ".join(distinct[:TEACHING_FILES_NAMED])
+        overflow = len(distinct) - TEACHING_FILES_NAMED
+        if overflow > 0:
+            named += f" (+{overflow} more)"
         fix = fixes[FIX_DOCS_NO_TEACHING_CODE].format(
-            files=", ".join(docs.teaching_without_code),
+            files=named,
             symbols=suggestions,
         )
     elif docs.code_blocks == 0:
@@ -224,7 +218,7 @@ def _docs_row(
         score=round(
             DOCS_MENTION_WEIGHT * min(coverage / TARGET_DOCS_COVERAGE, 1.0)
             + DOCS_TEACHING_WEIGHT
-            * (1.0 - (len(docs.teaching_without_code) / max(docs.files - 1, 1))),
+            * (1.0 - (len(docs.teaching_without_code) / max(docs.teaching_total, 1))),
             2,
         )
         if docs.files
@@ -233,11 +227,12 @@ def _docs_row(
             f"mention ≥{TARGET_DOCS_COVERAGE:.0%} of the "
             f"{surface.label} surface "
             f"({round(TARGET_DOCS_COVERAGE * total)} of {total}) AND "
-            "≥1 runnable block per teaching doc (60/40 split)"
+            "≥1 runnable block per teaching doc (60/40 split) — teaching "
+            "value only; placement is the layout row's score"
         ),
         tool="identifier join + fenced-block count",
         measured=(
-            f"{docs.files} file(s), {docs.total_bytes // 1024}KB · names "
+            f"{docs.files} .md in the wheel, {docs.total_bytes // 1024}KB · names "
             f"{docs.mentioned}/{total} {surface.label} symbols · "
             f"{docs.code_blocks} fenced python block(s)"
             if docs.files
@@ -327,15 +322,40 @@ def _patterns_row(patterns: PatternsLens, fixes: dict[str, str]) -> SubstanceDoc
 
 
 def _shipped_row(
-    context: WheelContext, basename: str, fix_key: str, fixes: dict[str, str]
+    context: WheelContext,
+    basename: str,
+    fix_key: str,
+    fixes: dict[str, str],
+    raw_hint: str = "",
 ) -> SubstanceDocument:
-    """A required document's presence row."""
+    """A required document's presence row.
+
+    Args:
+        context: The wheel under analysis.
+        basename: The agent-metadata document to look for.
+        fix_key: Policy key for the absence prescription.
+        fixes: The policy texts.
+        raw_hint: Filename prefix of a markdown source that would
+            convert into this document — an absent row that says only
+            "absent" while the layout row lists that very file reads as
+            a contradiction.
+    """
     document, _ = context.agent_metadata_json(basename)
     present = document is not None
+    raw_shipped = raw_hint and any(
+        member.rsplit("/", 1)[-1].upper().startswith(raw_hint)
+        for member in context.names
+    )
+    measured = "present" if present else "absent"
+    if not present and raw_shipped:
+        measured = (
+            f"absent — a {raw_hint.title()}* markdown ships elsewhere in "
+            "the wheel; convert it (see the layout row MOVES)"
+        )
     return SubstanceDocument(
         name=basename,
         present=present,
-        measured="present" if present else "absent",
+        measured=measured,
         fix="" if present else fixes[fix_key],
     )
 
@@ -373,9 +393,9 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
     docs = docs_lens(context, surface)
     patterns = patterns_lens(context, surface, FILE_USAGE_PATTERNS)
     package = context.package_import_name
-    layout = layout_lens(context, package, len(examples.discoverable))
+    fixes = fix_texts()
+    layout = layout_lens(context, package, len(examples.discoverable), fixes)
     suggestions = suggest_symbols(surface, examples.used)
-    fixes = _fix_texts()
 
     rows = [
         _manifest_row(surface, fixes),
@@ -385,8 +405,10 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         _examples_row(examples, surface, suggestions, fixes),
         _docs_row(docs, surface, suggestions, fixes),
         _patterns_row(patterns, fixes),
-        _shipped_row(context, FILE_MIGRATION_GUIDE, FIX_MIGRATION_ABSENT, fixes),
-        _shipped_row(context, FILE_CHANGELOG, FIX_CHANGELOG_ABSENT, fixes),
+        _shipped_row(
+            context, FILE_MIGRATION_GUIDE, FIX_MIGRATION_ABSENT, fixes, "MIGRATION"
+        ),
+        _shipped_row(context, FILE_CHANGELOG, FIX_CHANGELOG_ABSENT, fixes, "CHANGELOG"),
         _layout_row(layout, package, fixes),
         _optional_row(
             context,
@@ -453,5 +475,6 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
             len(examples.orphaned),
             metadata_present,
             metadata_missing,
+            fixes,
         ),
     )

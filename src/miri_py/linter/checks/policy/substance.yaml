@@ -16,7 +16,8 @@ patterns_thin: >-
   adding workflow examples grows this for free
 migration_absent: >-
   required once a release deprecates or removes interfaces
-  (MIRI-PY-009/028-034); an initial release owes nothing yet
+  (MIRI-PY-009/028-034); a release that has deprecated or removed
+  nothing owes nothing yet
 changelog_absent: >-
   required from the second release (MIRI-PY-041-044): releases
   newest-first, the newest equal to the wheel version, every named
@@ -44,10 +45,10 @@ test_patterns_absent: >-
   optional; declared test patterns let a consumer run the packages own
   smoke checks (surface tool test-patterns)
 docs_no_teaching_code: >-
-  the teaching docs carry no runnable code - add fenced python blocks
-  that import and use the package (MIRI-PY-037 T1 parses them; a
-  reference without runnable code teaches importing nothing). Files
-  needing code: {files}. Cover first: {symbols}
+  these teaching docs carry no runnable code: {files}. Add fenced
+  python blocks that import and use the package (MIRI-PY-037 T1 parses
+  them; a reference without runnable code teaches importing nothing).
+  Cover first: {symbols}
 docstrings_thin: >-
   document the public surface in-source - purpose text is what agents
   read before signatures (interrogate-class lens; MIRI-PY-036 verifies
@@ -68,3 +69,20 @@ content_misplaced: >-
   the PyPA-recommended package-data pattern, importlib.resources
   reachable under every install mode (miri init scaffolds it). Then
   re-score: nothing needs rewriting
+
+# Layout-row prose that cites check ids — policy data for the same
+# reason the row fixes are: check ids are the committee's vocabulary,
+# and the code that renders them should read them, not speak them.
+move_changelog: >-
+  {name} → agent-metadata/changelog.json (MIRI-PY-041-044 then verify
+  it against the API delta)
+move_migration: >-
+  {name} → agent-metadata/migration-guide.json (consolidate all
+  MIGRATION* into this one document; MIRI-PY-009/028-034 verify
+  entries resolve)
+move_examples_dir: >-
+  {tail}/ → {package}/examples/ (MIRI-PY-015 executes them under
+  --execute once discoverable)
+move_guides_dir: "{tail}/ → {package}/docs/guides/"
+move_docs_dir: "{tail}/ → {package}/docs/"
+target_examples_note: runnable — MIRI-PY-015 executes them under --execute

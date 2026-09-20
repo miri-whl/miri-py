@@ -386,8 +386,9 @@ def _report_build_result(
     is_flag=True,
     default=True,
     help="Regenerate MIRI metadata before building (always fresh: stale "
-    "generated_at stamps in a built wheel fail MIRI-PY-011). Use "
-    "--no-generate-metadata to build with existing metadata untouched.",
+    "generated_at stamps in a built wheel fail the build-time-generation "
+    "check). Use --no-generate-metadata to build with existing metadata "
+    "untouched.",
     show_default=True,
 )
 @click.option(

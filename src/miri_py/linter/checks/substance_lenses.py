@@ -51,6 +51,35 @@ class DocstringAudit:
     thinnest: tuple[str, ...]
 
 
+def _distinct_labels(members: list[str], segments: int = 3) -> list[str]:
+    """Short display labels, lengthened only where they would collide.
+
+    Args:
+        members: Member paths to label.
+        segments: Trailing path segments to start from.
+
+    Returns:
+        One label per member, in order. Two files that share their last
+        three segments (google ships several transports/base.py) get
+        longer labels instead of two identical evidence lines with
+        different numbers.
+    """
+    labels = ["/".join(member.split("/")[-segments:]) for member in members]
+    depth = segments
+    while len(set(labels)) < len(labels) and depth < max(
+        member.count("/") + 1 for member in members
+    ):
+        depth += 1
+        seen: dict[str, int] = {}
+        for label in labels:
+            seen[label] = seen.get(label, 0) + 1
+        labels = [
+            "/".join(member.split("/")[-depth:]) if seen[label] > 1 else label
+            for member, label in zip(members, labels, strict=False)
+        ]
+    return labels
+
+
 def docstring_coverage(context: WheelContext) -> DocstringAudit:
     """Public defs with docstrings across the wheel's own modules.
 
@@ -91,11 +120,13 @@ def docstring_coverage(context: WheelContext) -> DocstringAudit:
             )
         documented += file_documented
         total += file_total
+    worst = sorted(per_file)[:DOCSTRING_EVIDENCE_CAP]
+    labels = _distinct_labels([member for _, _, _, member in worst])
     thinnest = tuple(
-        f"{'/'.join(member.split('/')[-3:])}: {file_documented}/{file_total} documented"
-        for _, file_documented, file_total, member in sorted(per_file)[
-            :DOCSTRING_EVIDENCE_CAP
-        ]
+        f"{label}: {file_documented}/{file_total} documented"
+        for (_, file_documented, file_total, _), label in zip(
+            worst, labels, strict=False
+        )
         if file_documented < file_total
     )
     return DocstringAudit(
@@ -311,6 +342,8 @@ class DocsLens:
         total_bytes: Their combined size.
         mentioned: Surface symbols the docs name.
         code_blocks: Fenced python blocks across all of them.
+        teaching_total: docs/ files — the denominator the
+            teaching-without-code judgment is scored over.
         teaching_without_code: docs/ files with zero runnable blocks —
             the per-file judgment that stops one generated README from
             covering for silent teaching docs.
@@ -321,6 +354,7 @@ class DocsLens:
     total_bytes: int
     mentioned: int
     code_blocks: int
+    teaching_total: int
     teaching_without_code: tuple[str, ...]
     details: tuple[str, ...]
 
@@ -340,9 +374,14 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
     files = 0
     blocks_total = 0
     rows: list[tuple[int, str]] = []
+    teaching_total = 0
     teaching_without_code: list[str] = []
     for member in context.names:
         if not member.endswith(".md"):
+            continue
+        if member.endswith("agent-metadata/README.md"):
+            # Counted by its own inventory row; counting it here too let
+            # one generated README stand in for the teaching docs.
             continue
         files += 1
         text = context.read_text(member) or ""
@@ -354,7 +393,7 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         blocks_total += blocks
         mentions = len(surface.names & words)
         name = member.rsplit("/", 1)[-1]
-        label = "/".join(member.split("/")[-3:]) if "/" in member else name
+        label = _distinct_labels([member])[0] if "/" in member else name
         contribution = len((surface.names & words) - doc_words_before)
         rows.append(
             (
@@ -363,8 +402,10 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
                 f"mentions {mentions} symbols ({contribution} new to the union)",
             )
         )
-        if "/docs/" in member and blocks == 0:
-            teaching_without_code.append(name)
+        if "/docs/" in member:
+            teaching_total += 1
+            if blocks == 0:
+                teaching_without_code.append(name)
     details = [
         line for _, line in sorted(rows, key=lambda row: -row[0])[:DOC_DETAIL_CAP]
     ]
@@ -375,6 +416,7 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         total_bytes=total_bytes,
         mentioned=len(surface.names & doc_words),
         code_blocks=blocks_total,
+        teaching_total=teaching_total,
         teaching_without_code=tuple(teaching_without_code),
         details=tuple(details),
     )

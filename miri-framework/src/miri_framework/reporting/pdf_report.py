@@ -87,6 +87,35 @@ _EXAMPLE_PURL_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 # The bar graph shows one decimal place.
 BAR_PRECISION: Final[int] = 1
+#: `CheckLevel.initial` for a MUST check.
+LEVEL_MUST_INITIAL: Final[str] = "M"
+
+
+def _vacuous_pass_details(report: LintReport) -> dict[str, str]:
+    """Detail text for checks that passed over an absent artifact.
+
+    A pass over an absent artifact is correct (these checks fire only
+    on a shipped file that is wrong) but a bare "pass" reads as
+    "present and valid" — the panel's first-time reader concluded
+    exactly that. Which checks behave this way is family policy data
+    (relations.yaml), never ids this module speaks itself.
+
+    Args:
+        report: The lint-report-v1 document.
+
+    Returns:
+        check id → note, for the ids whose subject artifact the
+        substance inventory shows absent.
+    """
+    substance = report.scores.substance
+    if substance is None:
+        return {}
+    absent = {row.name for row in substance.documents if not row.present}
+    return {
+        check_id: entry.note
+        for check_id, entry in get_policy().vacuous_pass_notes.items()
+        if entry.artifact in absent
+    }
 
 
 class PdfRenderError(Exception):
@@ -157,6 +186,12 @@ def _localize(text: str, artifact: ReportArtifact) -> str:
     purl = (artifact.purl or "").strip()
     if not name:
         return text
+    # The importable spelling: what example code must use. Hyphenated
+    # distribution names are not Python identifiers, and substituting
+    # one into `except example_sdk.Error:` shipped a SyntaxError as our
+    # own prescribed fix.
+    import_name = artifact.import_name.strip() or re.sub(r"[-_.]+", "_", name).lower()
+    escaped = re.sub(r"[-_.]+", "_", name)
     localized = (
         text.replace("{{package}}", name)
         .replace("{{version}}", version)
@@ -166,9 +201,14 @@ def _localize(text: str, artifact: ReportArtifact) -> str:
         localized = _EXAMPLE_PURL_PATTERN.sub(purl, localized)
 
     def _identity(match: re.Match[str]) -> str:
-        had_version = any(ch.isdigit() for ch in match.group(0))
-        if had_version and version:
-            return f"{name}@{version}"
+        token = match.group(0)
+        if any(ch.isdigit() for ch in token) and version:
+            # A versioned token is a wheel-file reference; `name@version`
+            # is not a filename anything accepts.
+            return f"{escaped}-{version}-py3-none-any.whl"
+        if "_" in token:
+            # Underscore spelling marks code and wheel-path contexts.
+            return import_name
         return name
 
     return _EXAMPLE_NAME_PATTERN.sub(_identity, localized)
@@ -237,11 +277,11 @@ def _first_move(
         layout_note = (
             f"Before the command: {substance.layout_misplaced_files} teaching "
             f"file(s) ({substance.layout_misplaced_bytes // 1024}KB) ship in "
-            "the PEP 427 .data scheme and orphan at install. Mirror them into "
-            "the import package first — the MOVES list in the Substance "
-            "layout row names every move — so the build attaches and "
-            "verifies them instead of generating metadata beside stranded "
-            "content."
+            "the PEP 427 .data scheme, so pip installs them outside the "
+            "package where no importing reader finds them (orphaned). "
+            "Mirror them into the import package first — the MOVES list in "
+            "the Substance layout row names every move — then run the "
+            "command below so the build attaches and verifies them."
         )
     return FirstMove(
         total=len(must_failures),
@@ -254,7 +294,7 @@ def _first_move(
     )
 
 
-def _skip_summary(report: LintReport) -> SkipSummary | None:
+def _skip_summary(report: LintReport, registry: CheckRegistry) -> SkipSummary | None:
     """Group skipped checks into environmental vs not-applicable.
 
     Args:
@@ -279,7 +319,14 @@ def _skip_summary(report: LintReport) -> SkipSummary | None:
         environmental.setdefault(reason, []).append(entry.check_id)
     if not environmental and not not_applicable:
         return None
+    must_unassessed = sum(
+        1
+        for ids in environmental.values()
+        for check_id in ids
+        if registry.get(check_id).level.initial == LEVEL_MUST_INITIAL
+    )
     return SkipSummary(
+        must_unassessed=must_unassessed,
         environmental=[
             EnvironmentalSkip(flag=reason.recovery_flag, count=len(ids), ids=ids)
             for reason, ids in environmental.items()
@@ -308,12 +355,12 @@ def _substance_bars(report: LintReport) -> list[dict[str, str | int]]:
     rows = [
         (
             "Examples exercise surface",
-            f"{substance.symbols_exercised}/{substance.api_symbols}",
+            f"{substance.symbols_exercised}/{substance.api_symbols} symbols",
             substance.example_coverage,
         ),
         (
             "Docs mention surface",
-            f"{substance.symbols_mentioned}/{substance.api_symbols}",
+            f"{substance.symbols_mentioned}/{substance.api_symbols} symbols",
             substance.docs_coverage,
         ),
         (
@@ -372,28 +419,41 @@ def _verdict_line(report: LintReport) -> str:
     return detail.verdict().describe(detail.verdict_count())
 
 
-def _core_line(report: LintReport) -> str:
+def _core_line(report: LintReport, registry: CheckRegistry) -> str:
     """The Conformance card's Miri Core on-ramp line.
 
     Args:
         report: The lint-report-v1 document.
+        registry: Canonical definitions, for MUST levels.
 
     Returns:
-        Core conformance status, with the failing Core-check count as the
-        distance to the on-ramp when not yet Core-conforming.
+        Core conformance status. A skipped Core MUST forbids the word
+        CONFORMING — the panel caught the header declaring Core
+        conformance while MIRI-PY-040 sat unassessed in the table.
     """
+    core = get_policy().core_profile
+    unassessed_core_must = sorted(
+        entry.check_id
+        for entry in report.outcomes
+        if entry.status is WireStatus.SKIPPED
+        and entry.check_id in core
+        and registry.get(entry.check_id).level.initial == LEVEL_MUST_INITIAL
+    )
     if report.scores.core_conforming:
+        if unassessed_core_must:
+            return (
+                f"Miri Core profile: no Core failures — "
+                f"{len(unassessed_core_must)} Core MUST not assessed"
+            )
         return "Miri Core profile: CONFORMING"
     core_failing = sorted(
-        check_id
-        for check_id in report.must_failures
-        if check_id in get_policy().core_profile
+        check_id for check_id in report.must_failures if check_id in core
     )
     if not core_failing:
         return "Miri Core profile: not yet conforming"
     return (
-        f"Miri Core profile: {len(core_failing)} Core check(s) from "
-        "conforming — the on-ramp milestone"
+        f"Miri Core profile: {len(core_failing)} Core check(s) still "
+        "failing — pass every Core check to reach the on-ramp"
     )
 
 
@@ -414,6 +474,7 @@ def _section_bar(section: ReportSection) -> SectionBar:
         possible=section.possible,
         percent=round(percent, BAR_PRECISION),
         tier=SectionTier.for_percent(percent),
+        skipped=section.skipped,
     )
 
 
@@ -464,6 +525,7 @@ def _presentation_rows(
     failed_ids = _failed_ids(report)
     bars = {bar.category: bar for bar in _section_bars(report)}
     artifact = report.artifact
+    vacuous = _vacuous_pass_details(report)
     categories: list[CategoryTable] = []
     failures: list[FailureCard] = []
 
@@ -479,7 +541,7 @@ def _presentation_rows(
             entry = by_id.get(definition.id)
             if entry is None:
                 continue
-            rows.append(_check_row(definition, entry))
+            rows.append(_check_row(definition, entry, vacuous.get(definition.id, "")))
             if entry.status is not WireStatus.FAIL:
                 continue
             parent = get_policy().prerequisites.get(definition.id, "")
@@ -490,9 +552,14 @@ def _presentation_rows(
             )
         if not rows:
             continue
-        categories.append(
-            CategoryTable(category=category, rows=rows, section=bars.get(category))
-        )
+        bar = bars.get(category)
+        if bar is not None:
+            # The freshness checks fold into earlier categories now, so
+            # the header must count the skips its own table shows, not
+            # the wire section's original grouping.
+            table_skips = sum(1 for row in rows if row.status is WireStatus.SKIPPED)
+            bar = bar.model_copy(update={"skipped": table_skips})
+        categories.append(CategoryTable(category=category, rows=rows, section=bar))
 
     return categories, failures
 
@@ -510,12 +577,15 @@ def _category_of(definition: CheckDefinition) -> str:
     return definition.category
 
 
-def _check_row(definition: CheckDefinition, entry: ReportOutcome) -> CheckRow:
+def _check_row(
+    definition: CheckDefinition, entry: ReportOutcome, vacuous_note: str = ""
+) -> CheckRow:
     """One check's line in its category table.
 
     Args:
         definition: The check's canonical definition.
         entry: Its outcome in this report.
+        vacuous_note: Detail for a pass over an absent artifact.
 
     Returns:
         The row.
@@ -526,7 +596,7 @@ def _check_row(definition: CheckDefinition, entry: ReportOutcome) -> CheckRow:
         level=definition.level.initial,
         weight=definition.weight,
         status=entry.status,
-        detail=_outcome_detail(entry),
+        detail=_outcome_detail(entry) or vacuous_note,
         core=definition.id in get_policy().core_profile,
         docs_url=docs_url_of(definition),
     )
@@ -589,10 +659,10 @@ def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -
         failures=failures,
         sections=_section_bars(report),
         first_move=_first_move(report, registry, _failed_ids(report)),
-        skip_summary=_skip_summary(report),
+        skip_summary=_skip_summary(report, registry),
         substance_bars=_substance_bars(report),
         verdict_line=_verdict_line(report),
-        core_line=_core_line(report),
+        core_line=_core_line(report, registry),
         bronze_threshold=BRONZE_THRESHOLD,
         silver_threshold=SILVER_THRESHOLD,
         gold_threshold=GOLD_THRESHOLD,
