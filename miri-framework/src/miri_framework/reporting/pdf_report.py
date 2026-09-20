@@ -151,11 +151,13 @@ def _logo_base64() -> str:
     return base64.b64encode(logo_bytes).decode("ascii")
 
 
-def _outcome_detail(entry: ReportOutcome) -> str:
+def _outcome_detail(entry: ReportOutcome, artifact: ReportArtifact) -> str:
     """One-line detail for a report outcome entry.
 
     Args:
         entry: An outcome object from the report's outcomes array.
+        artifact: The scored wheel, so a flag that needs an argument can
+            say which one.
 
     Returns:
         The first violation message (with a +N suffix); for skips, either
@@ -166,7 +168,15 @@ def _outcome_detail(entry: ReportOutcome) -> str:
         return summarise([v.message for v in entry.violation_detail or []])
     if entry.status is not WireStatus.SKIPPED or entry.skip_reason is None:
         return ""
-    return entry.skip_reason.describe()
+    described = entry.skip_reason.describe()
+    if entry.skip_reason is not SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
+        return described
+    # "re-run with --previous-release" leaves the reader guessing what
+    # to pass. The report knows the identity; say which wheel it wants.
+    name = artifact.name or "this package"
+    version = artifact.version
+    wanted = f"the wheel you shipped before {version}" if version else "the prior wheel"
+    return f"{described} — pass {wanted} for {name}"
 
 
 def _localize(text: str, artifact: ReportArtifact) -> str:
@@ -541,7 +551,9 @@ def _presentation_rows(
             entry = by_id.get(definition.id)
             if entry is None:
                 continue
-            rows.append(_check_row(definition, entry, vacuous.get(definition.id, "")))
+            rows.append(
+                _check_row(definition, entry, artifact, vacuous.get(definition.id, ""))
+            )
             if entry.status is not WireStatus.FAIL:
                 continue
             parent = get_policy().prerequisites.get(definition.id, "")
@@ -578,13 +590,17 @@ def _category_of(definition: CheckDefinition) -> str:
 
 
 def _check_row(
-    definition: CheckDefinition, entry: ReportOutcome, vacuous_note: str = ""
+    definition: CheckDefinition,
+    entry: ReportOutcome,
+    artifact: ReportArtifact,
+    vacuous_note: str = "",
 ) -> CheckRow:
     """One check's line in its category table.
 
     Args:
         definition: The check's canonical definition.
         entry: Its outcome in this report.
+        artifact: The scored wheel, for flags that need an argument.
         vacuous_note: Detail for a pass over an absent artifact.
 
     Returns:
@@ -596,7 +612,7 @@ def _check_row(
         level=definition.level.initial,
         weight=definition.weight,
         status=entry.status,
-        detail=_outcome_detail(entry) or vacuous_note,
+        detail=_outcome_detail(entry, artifact) or vacuous_note,
         core=definition.id in get_policy().core_profile,
         docs_url=docs_url_of(definition),
     )

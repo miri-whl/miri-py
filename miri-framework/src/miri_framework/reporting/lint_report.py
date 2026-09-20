@@ -180,6 +180,13 @@ class SubstanceDocument(ReportModel):
         present: Whether the wheel carries it at all.
         measured: The honest numbers, one line.
         fix: The concrete next action — empty when nothing is owed.
+        effort: How many things a reader must touch to clear this row,
+            0 when nothing is owed. Fourteen rows with no ordering is a
+            pile, not a work order; this is what sorts them so the
+            cheapest real win is visible without arithmetic.
+        effort_unit: What is being counted — files to edit, examples to
+            write, documents to generate. Two rows are only comparable
+            when the reader can see the unit.
     """
 
     name: str = ""
@@ -194,6 +201,8 @@ class SubstanceDocument(ReportModel):
     tool: str = ""
     measured: str = ""
     fix: str = ""
+    effort: int = 0
+    effort_unit: str = ""
     #: Per-file breakdown lines - the evidence behind `measured`,
     #: each carrying its CONTRIBUTION to the row aggregate.
     details: list[str] = Field(default_factory=list)

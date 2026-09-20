@@ -10,7 +10,7 @@ Python implementation tools for the [MIRI Standard](https://github.com/miri-whl/
 
 The MIRI Standard defines machine-readable metadata that Python packages can ship for autonomous agents. `miri-py` provides:
 
-- **`miri score`** — the reference conformance linter: runs the standard's 40 committee-defined checks (MIRI-PY-001…040) against a wheel and reports the two scores (Conformance and Health) with full provenance.
+- **`miri score`** — the reference conformance linter: runs the standard's 43 active committee-defined checks (MIRI-PY-001…044) against a wheel and reports the two scores (Conformance and Health) with full provenance.
 - **`miri generate`** — metadata generators that derive `agent-metadata/` documents (SDK manifest, usage patterns, lifecycle, API graph) from your package's source code. Generated values are evidenced from the source, never invented.
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
 - **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.

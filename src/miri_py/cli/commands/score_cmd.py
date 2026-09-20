@@ -226,7 +226,8 @@ def score(
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
 
-    Runs all 40 standard-defined checks (MIRI-PY-001…040) and reports the
+    Runs all 43 active standard-defined checks (MIRI-PY-001…044, 016
+    withdrawn) and reports the
     two scores: Conformance (additive checklist weights, MUST-gated,
     Gold/Silver/Bronze) and Health (severity-graded violations under a
     versioned profile). Checks needing capabilities this run lacks are
@@ -234,11 +235,19 @@ def score(
     silently passed.
 
     \b
+    Beside the scores the report carries the Substance section: a
+    cheapest-first work order, a layout card showing what this wheel
+    ships against the canonical one, and a per-artifact inventory whose
+    What-to-do column states the target, the unit of work and the
+    execution contract. Substance is report data, never a score input.
+
     Examples:
         miri score dist/pkg-1.0.0-py3-none-any.whl
         miri score pkg.whl --format json -o report.json
         miri score pkg.whl --format pdf -o report.pdf
         miri score pkg.whl --profile strict@1
+        miri score pkg.whl --compare-to last-report.json   # what moved
+        miri score pkg.whl --execute --yes                 # run examples
     """
     miri_ctx = MIRIContext.of(ctx)
     console: Console = miri_ctx.console

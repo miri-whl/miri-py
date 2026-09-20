@@ -139,6 +139,25 @@ def _docstrings_row(audit: DocstringAudit, fixes: dict[str, str]) -> SubstanceDo
     )
 
 
+def _examples_owed(examples: ExamplesLens, surface: SurfaceLens) -> int:
+    """How many more examples this package's own density implies.
+
+    Args:
+        examples: The measured examples.
+        surface: The surface they are joined against.
+
+    Returns:
+        Example files still owed, 0 when the target is met and 1 when
+        nothing ships yet (something must be written before a median
+        exists to divide by).
+    """
+    owed = round(TARGET_EXAMPLE_COVERAGE * len(surface.names)) - examples.exercised
+    if owed <= 0:
+        return 0
+    density = examples.median_new()
+    return -(-owed // density) if density else 1
+
+
 def _examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
     """The arithmetic between what is covered and what is asked.
 
@@ -248,6 +267,12 @@ def _examples_row(
             else f"{examples.count} file(s){orphan_note} · exercises "
             f"{examples.exercised}/{total} {surface.label} symbols"
         ),
+        effort=(
+            0
+            if not total or coverage >= TARGET_EXAMPLE_COVERAGE
+            else _examples_owed(examples, surface)
+        ),
+        effort_unit="example file(s) to write",
         fix=(
             ""
             if not total or coverage >= TARGET_EXAMPLE_COVERAGE
@@ -337,6 +362,8 @@ def _docs_row(
             if docs.files
             else "absent"
         ),
+        effort=len(set(docs.teaching_without_code)) if fix else 0,
+        effort_unit="doc file(s) to edit",
         fix=fix,
         details=list(docs.details),
     )
@@ -412,6 +439,8 @@ def _patterns_row(patterns: PatternsLens, fixes: dict[str, str]) -> SubstanceDoc
     """The usage-patterns row: declared count and how many are real."""
     return SubstanceDocument(
         name=FILE_USAGE_PATTERNS,
+        effort=0 if patterns.total >= PATTERNS_FLOOR else 1,
+        effort_unit="document to regenerate",
         present=patterns.total > 0,
         measured=(
             f"{patterns.total} pattern(s), {patterns.naming_real} naming real symbols"
@@ -455,6 +484,8 @@ def _shipped_row(
         name=basename,
         present=present,
         measured=measured,
+        effort=0 if present else 1,
+        effort_unit="document to generate",
         fix="" if present else fixes[fix_key],
     )
 

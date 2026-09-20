@@ -40,6 +40,10 @@
   .must-banner ul { margin: 5px 0 0; padding-left: 18px; }
   .must-banner li { margin: 2px 0; break-inside: avoid; }
   .fm-layout { margin-top: 6px; font-size: 9pt; font-weight: 600; }
+  .work-order { margin: 8px 0; padding: 8px 11px; border: 1px solid #dde4e0;
+    border-left: 3px solid #ffbd2d; border-radius: 4px; background: #fffdf7;
+    font-size: 9pt; }
+  .work-order ol { margin: 4px 0 0; padding-left: 20px; }
   .moved { margin: 8px 0; padding: 8px 11px; border: 1px solid #cfe0d6;
     border-left: 3px solid #01c761; border-radius: 4px; background: #f7fbf9;
     font-size: 9pt; }
@@ -466,6 +470,17 @@
     </div>
     {% endfor %}
   </div>
+  {% set owed = report.scores.substance.documents | selectattr("fix") | selectattr("effort") | sort(attribute="effort") | list %}
+  {% if owed %}
+  <div class="work-order">
+    <strong>Work order — cheapest first</strong>
+    <ol>
+      {% for row in owed %}
+      <li><code>{{ row.name }}</code> — {{ row.effort }} {{ row.effort_unit }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
   {% set drift = report.scores.substance.layout %}
   {% if drift.have %}
   <div class="drift-card">

@@ -306,6 +306,26 @@ def _render_layout_drift(console: Console, substance: SubstanceMetrics) -> None:
     console.print(drift)
 
 
+def render_work_order(console: Console, substance: SubstanceMetrics) -> None:
+    """The owed rows, cheapest real win first.
+
+    Fourteen rows with no ordering is a pile. Each row prices itself in
+    its own unit — files to edit, examples to write, documents to
+    generate — and this sorts them so the next move is the first line
+    rather than a judgement the reader has to make.
+
+    Args:
+        console: The Rich console to print to.
+        substance: The measured lenses.
+    """
+    owed = [row for row in substance.documents if row.fix and row.effort]
+    if not owed:
+        return
+    console.print("\n[bold]Work order — cheapest first[/bold]")
+    for position, row in enumerate(sorted(owed, key=lambda item: item.effort), 1):
+        console.print(f"  {position}. {row.name} — {row.effort} {row.effort_unit}")
+
+
 def render_substance(console: Console, report: LintReport) -> None:
     """Render the substance inventory: what ships, and what to fix.
 
@@ -321,6 +341,7 @@ def render_substance(console: Console, report: LintReport) -> None:
     if substance is None:
         return
     shipped = sum(1 for row in substance.documents if row.present)
+    render_work_order(console, substance)
     _render_layout_drift(console, substance)
     bars = Table(
         title=(
