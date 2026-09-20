@@ -42,6 +42,7 @@ FILE_CAPABILITIES: Final[str] = "capabilities.yaml"
 KEY_PREREQUISITES: Final[str] = "prerequisites"
 KEY_METADATA_ARTIFACT_CHECKS: Final[str] = "metadata_artifact_checks"
 KEY_VACUOUS_PASS_NOTES: Final[str] = "vacuous_pass_notes"
+KEY_CONDITIONAL_DOCUMENTS: Final[str] = "conditional_documents"
 KEY_VACUOUS_ARTIFACT: Final[str] = "artifact"
 KEY_VACUOUS_NOTE: Final[str] = "note"
 KEY_CORE_PROFILE: Final[str] = "core"
@@ -87,6 +88,10 @@ class CheckPolicy(BaseModel):
             subject artifact is absent (they fire only on a shipped
             file that is wrong); the report annotates such passes so
             "pass" is never read as "present and valid".
+        conditional_documents: Check id to the artifact whose
+            obligation it governs. When such a check reports its
+            condition unmet, the substance row must not demand the
+            document anyway.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -96,6 +101,7 @@ class CheckPolicy(BaseModel):
     core_profile: frozenset[str] = Field(default_factory=frozenset)
     offline_fallbacks: frozenset[str] = Field(default_factory=frozenset)
     vacuous_pass_notes: dict[str, VacuousPassNote] = Field(default_factory=dict)
+    conditional_documents: dict[str, str] = Field(default_factory=dict)
 
     def cascade_root(self, check_id: str, failed_ids: frozenset[str]) -> str:
         """The furthest failed prerequisite a failed check traces to.
@@ -191,7 +197,12 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         directory,
         FILE_RELATIONS,
         frozenset(
-            {KEY_PREREQUISITES, KEY_METADATA_ARTIFACT_CHECKS, KEY_VACUOUS_PASS_NOTES}
+            {
+                KEY_PREREQUISITES,
+                KEY_METADATA_ARTIFACT_CHECKS,
+                KEY_VACUOUS_PASS_NOTES,
+                KEY_CONDITIONAL_DOCUMENTS,
+            }
         ),
     )
     profiles = _read(directory, FILE_PROFILES, frozenset({KEY_CORE_PROFILE}))
@@ -207,6 +218,12 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         ),
         core_profile=frozenset(profiles.get(KEY_CORE_PROFILE) or []),
         offline_fallbacks=frozenset(capabilities.get(KEY_OFFLINE_FALLBACKS) or []),
+        conditional_documents={
+            check_id: str((entry or {}).get(KEY_VACUOUS_ARTIFACT, ""))
+            for check_id, entry in (
+                relations.get(KEY_CONDITIONAL_DOCUMENTS) or {}
+            ).items()
+        },
         vacuous_pass_notes={
             check_id: VacuousPassNote.model_validate(entry)
             for check_id, entry in (relations.get(KEY_VACUOUS_PASS_NOTES) or {}).items()
@@ -225,6 +242,11 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
     )
     _require_active(
         policy.core_profile, registry, f"{FILE_PROFILES}:{KEY_CORE_PROFILE}"
+    )
+    _require_active(
+        frozenset(policy.conditional_documents),
+        registry,
+        f"{FILE_RELATIONS}:{KEY_CONDITIONAL_DOCUMENTS}",
     )
     _require_active(
         frozenset(policy.vacuous_pass_notes),

@@ -11,8 +11,15 @@ from typing import Final
 import click
 from rich.console import Console
 
+from miri_framework.engine.policy import get_policy
+
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ...linter.checks import CheckRegistry, get_registry
+from ...linter.checks import (
+    CheckRegistry,
+    OutcomeStatus,
+    SkipReason,
+    get_registry,
+)
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -27,7 +34,11 @@ from ...linter.checks.lint_report import (
 )
 from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
-from ...linter.checks.substance import measure_substance
+from ...linter.checks.substance import (
+    CONDITION_NOT_APPLICABLE,
+    CONDITION_UNDETERMINED,
+    measure_substance,
+)
 from ...linter.wheel_filename import WheelFilename
 from ..main import MIRIContext
 from ..output import (
@@ -76,6 +87,37 @@ def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
             f"({error}); scoring without a delta[/yellow]"
         )
         return None
+
+
+def _document_conditions(outcomes: list) -> dict[str, str]:
+    """What each conditional document's governing check decided.
+
+    A document whose check reports its condition absent is not owed,
+    and a work order that demands it anyway contradicts the check table
+    printed a page later. Which check governs which document is family
+    policy (relations.yaml), not something this module decides.
+
+    Args:
+        outcomes: This run's check outcomes.
+
+    Returns:
+        Artifact name to verdict — "not_applicable" when the standard
+        says it is not owed, "undetermined" when this run could not
+        tell. Documents whose check reached a verdict are absent from
+        the mapping and stay plainly owed.
+    """
+    governed = get_policy().conditional_documents
+    verdicts: dict[str, str] = {}
+    for outcome in outcomes:
+        artifact = governed.get(outcome.check_id)
+        if artifact is None or outcome.status is not OutcomeStatus.SKIPPED:
+            continue
+        verdicts[artifact] = (
+            CONDITION_NOT_APPLICABLE
+            if outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+            else CONDITION_UNDETERMINED
+        )
+    return verdicts
 
 
 def _artifact_of(wheel_path: Path) -> ReportArtifact:
@@ -286,7 +328,11 @@ def score(
     artifact = _artifact_of(wheel_path)
     # The coverage lenses ride the report beside the score, so 99%
     # can never be read alone (report data, never a score input).
-    substance = measure_substance(WheelContext(wheel_path), executed=execute)
+    substance = measure_substance(
+        WheelContext(wheel_path),
+        executed=execute,
+        conditions=_document_conditions(outcomes),
+    )
     earlier = _earlier_report(compare_to, console)
     report = build_lint_report(
         outcomes,

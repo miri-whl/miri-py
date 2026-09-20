@@ -54,3 +54,16 @@ vacuous_pass_notes:
   MIRI-PY-013:
     artifact: sdk-manifest.json
     note: nothing to examine - no agent-metadata JSON shipped (see MIRI-PY-006)
+
+# Documents whose obligation is conditional, and the check that owns
+# the condition. The substance work order demanded changelog.json and
+# migration-guide.json from a wheel whose own check table said
+# condition_not_applicable - two sections of one report giving opposite
+# instructions, with the false demand sitting at the top of the
+# cheapest-first queue. The check is the authority on its own
+# condition; the row reads the verdict rather than re-deciding it.
+conditional_documents:
+  MIRI-PY-009:
+    artifact: migration-guide.json
+  MIRI-PY-041:
+    artifact: changelog.json
