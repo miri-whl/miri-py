@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from .context import WheelContext
+from .doc_blocks import unbound_local_names
 from .substance_layout import FENCED_PYTHON
 
 IDENTIFIER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -24,6 +25,7 @@ FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 FIELD_PRIMARY_CLASSES: Final[str] = "primary_classes"
 FIELD_KEY_METHODS: Final[str] = "key_methods"
 FIELD_PURPOSE: Final[str] = "purpose"
+FIELD_FILE: Final[str] = "file"
 SUGGESTED_SYMBOLS: Final[int] = 5
 # Per-row evidence caps: the top contributors carry the story; a
 # 155-file wheel must not print 155 sub-lines.
@@ -152,6 +154,11 @@ class SurfaceLens:
         purpose_fraction: with_purpose over index_entries.
         headline_symbols: quick_reference's primary classes and key
             methods — the first symbols a thin wheel should teach.
+        by_module: Declared symbols grouped by the subsystem that
+            defines them, from each api_index entry's own `file`. A
+            flat "cover 28 more symbols" is not a task; "the reporting
+            subsystem has 35 declared symbols and no example touches
+            one" names the file to write.
     """
 
     names: frozenset[str]
@@ -161,6 +168,7 @@ class SurfaceLens:
     with_purpose: int
     purpose_fraction: float
     headline_symbols: tuple[str, ...]
+    by_module: dict[str, frozenset[str]]
 
 
 def surface_lens(
@@ -203,8 +211,17 @@ def surface_lens(
             + list(reference.get(FIELD_KEY_METHODS) or [])
         )
     ]
+    grouped: dict[str, set[str]] = {}
+    for key, entry in (index or {}).items():
+        symbol = str(key).split(".")[0]
+        if symbol.startswith("_"):
+            continue
+        source = entry.get(FIELD_FILE, "") if isinstance(entry, dict) else ""
+        module = str(source).rsplit("/", 1)[0] if "/" in str(source) else "(root)"
+        grouped.setdefault(module or "(root)", set()).add(symbol)
     return SurfaceLens(
         names=frozenset(names),
+        by_module={name: frozenset(items) for name, items in grouped.items()},
         label="declared" if index else "public (AST-derived)",
         declared=bool(index),
         index_entries=len(index or {}),
@@ -228,6 +245,9 @@ class ExamplesLens:
         exercised: Surface symbols the union covers.
         details: Capped per-file evidence lines, best contributors
             first.
+        per_file_new: New-to-the-union symbol counts, one per example,
+            highest first. The median is what one more example is
+            worth, which is the only honest way to price the gap.
     """
 
     discoverable: tuple[str, ...]
@@ -235,6 +255,18 @@ class ExamplesLens:
     used: frozenset[str]
     exercised: int
     details: tuple[str, ...]
+    per_file_new: tuple[int, ...]
+
+    def median_new(self) -> int:
+        """Symbols a typical example of this package adds.
+
+        Returns:
+            The median new-to-the-union count, 0 when no example ships.
+        """
+        if not self.per_file_new:
+            return 0
+        ordered = sorted(self.per_file_new)
+        return ordered[len(ordered) // 2]
 
     @property
     def count(self) -> int:
@@ -330,6 +362,7 @@ def examples_lens(context: WheelContext, surface: SurfaceLens) -> ExamplesLens:
         used=frozenset(used),
         exercised=len(surface.names & used),
         details=tuple(details),
+        per_file_new=tuple(count for count, _ in rows),
     )
 
 
@@ -344,6 +377,12 @@ class DocsLens:
         code_blocks: Fenced python blocks across all of them.
         teaching_total: docs/ files — the denominator the
             teaching-without-code judgment is scored over.
+        self_contained_blocks: Blocks whose every name is bound by the
+            document itself — a reader can copy them and they run.
+        unbound_blocks: Blocks that assume a name the document never
+            establishes (`client`, an id variable). Not a false claim,
+            so not a check violation; a direct measure of how much a
+            reader must reconstruct before anything runs.
         teaching_without_code: docs/ files with zero runnable blocks —
             the per-file judgment that stops one generated README from
             covering for silent teaching docs.
@@ -356,6 +395,8 @@ class DocsLens:
     code_blocks: int
     teaching_total: int
     teaching_without_code: tuple[str, ...]
+    self_contained_blocks: int
+    unbound_blocks: int
     details: tuple[str, ...]
 
 
@@ -375,6 +416,8 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
     blocks_total = 0
     rows: list[tuple[int, str]] = []
     teaching_total = 0
+    unbound_ordinals = 0
+    total_blocks = 0
     teaching_without_code: list[str] = []
     for member in context.names:
         if not member.endswith(".md"):
@@ -391,6 +434,8 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         doc_words.update(words)
         blocks = len(FENCED_PYTHON.findall(text))
         blocks_total += blocks
+        total_blocks += blocks
+        unbound_ordinals += len({ordinal for ordinal, _ in unbound_local_names(text)})
         mentions = len(surface.names & words)
         name = member.rsplit("/", 1)[-1]
         label = _distinct_labels([member])[0] if "/" in member else name
@@ -418,6 +463,8 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         code_blocks=blocks_total,
         teaching_total=teaching_total,
         teaching_without_code=tuple(teaching_without_code),
+        self_contained_blocks=total_blocks - unbound_ordinals,
+        unbound_blocks=unbound_ordinals,
         details=tuple(details),
     )
 

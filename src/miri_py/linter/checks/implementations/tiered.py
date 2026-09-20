@@ -30,6 +30,7 @@ from miri_py.constants.files import ProjectDirectory
 
 from ..constants import FILE_SDK_MANIFEST
 from ..context import WheelContext
+from ..doc_blocks import unresolved_surface_names
 from ._ladder import Rung, climb
 from .discovery import check_embedded_docs
 from .examples import check_error_handling_shown, check_quickstart_exists
@@ -459,6 +460,13 @@ def check_docs_tiered(
         The graded outcome.
     """
     package = context.package_import_name
+    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    declared = (
+        manifest.get(FIELD_API_INDEX) if isinstance(manifest, dict) else None
+    ) or {}
+    surface = frozenset(
+        str(key).split(".")[0] for key in declared if not str(key).startswith("_")
+    )
     rooted = re.compile(rf"`({re.escape(package)}(?:\.[A-Za-z_][A-Za-z0-9_]*)+)`")
     doc_members = [
         name
@@ -484,6 +492,18 @@ def check_docs_tiered(
                         f"{member}: fenced python block does not parse "
                         f"({error.msg})"
                     )
+            # Parsing is not running. A block naming a DECLARED symbol
+            # that no block imports is the "teaches importing nothing"
+            # failure this check's own remediation warns about, and the
+            # manifest proves it: the symbol is real, the block is not
+            # runnable. Undeclared locals (`client`, an id variable) are
+            # a self-containment measure the substance report carries,
+            # not a false claim about the API.
+            problems.extend(
+                f"{member}: fenced python block {ordinal} uses {name!r}, "
+                "a declared api_index symbol no block imports"
+                for ordinal, name in unresolved_surface_names(text, surface)
+            )
             for reference in sorted(set(rooted.findall(text))):
                 problems.extend(_reference_problems(context, member, reference))
         return Rung(problems=tuple(problems)) if problems else Rung.held()

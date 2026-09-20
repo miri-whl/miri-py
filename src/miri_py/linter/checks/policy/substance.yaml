@@ -4,9 +4,14 @@
 # {symbols} in the examples fix is filled with the wheel's own top
 # uncovered symbols, so the advice names the actual next actions.
 examples_thin: >-
-  add a runnable example per real workflow; each must import the
-  package and call declared api_index symbols (MIRI-PY-014/015 execute
-  them at score time). Start with: {symbols}
+  {gap}{modules}
+  Write each example against one real workflow: import the package and
+  call declared api_index symbols. Execution contract (MIRI-PY-015):
+  the checker runs every example with runpy.run_path from the extracted
+  wheel root - no argv, no network, and nothing importable but
+  {package} and the standard library. It must exit zero, so anything
+  that needs arguments or a configured product belongs in the docs
+  instead. Start with: {symbols}
 docs_no_code: >-
   add teaching code: fenced python blocks that import and use the
   package (MIRI-PY-037 parses them at score time; prose that names no
@@ -45,10 +50,11 @@ test_patterns_absent: >-
   optional; declared test patterns let a consumer run the packages own
   smoke checks (surface tool test-patterns)
 docs_no_teaching_code: >-
-  these teaching docs carry no runnable code: {files}. Add fenced
-  python blocks that import and use the package (MIRI-PY-037 T1 parses
-  them; a reference without runnable code teaches importing nothing).
-  Cover first: {symbols}
+  {files} carry no runnable code - {cost}. Add fenced python blocks
+  that import and use the package: MIRI-PY-037 T1 parses every block
+  AND refuses one that uses a declared symbol no block imports, so a
+  block must bring in what it calls. {containment}Cover first:
+  {symbols}
 docstrings_thin: >-
   document the public surface in-source - purpose text is what agents
   read before signatures (interrogate-class lens; MIRI-PY-036 verifies

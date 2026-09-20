@@ -76,6 +76,12 @@ DOCS_TEACHING_WEIGHT: Final[float] = 0.4
 PATTERNS_FLOOR: Final[int] = 3
 #: Silent teaching docs named in the fix before a count speaks alone.
 TEACHING_FILES_NAMED: Final[int] = 6
+#: Untouched subsystems named in the examples work order.
+MODULES_NAMED: Final[int] = 4
+#: Above this many examples owed, the target is reported as a long haul
+#: rather than a next step — the floors are provisional until T2
+#: calibration, and a number nobody can reach reads as noise.
+LONG_HAUL_EXAMPLES: Final[int] = 6
 #: Provisional targets each row is scored against (T2 calibration
 #: replaces them with committee numbers; until then they are printed
 #: on every row so the aim is explicit, not implied).
@@ -133,11 +139,80 @@ def _docstrings_row(audit: DocstringAudit, fixes: dict[str, str]) -> SubstanceDo
     )
 
 
+def _examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
+    """The arithmetic between what is covered and what is asked.
+
+    Prices the gap in the unit the maintainer actually spends — whole
+    examples — using this package's own median example rather than an
+    assumed one.
+
+    Args:
+        examples: The measured examples.
+        surface: The surface they are joined against.
+
+    Returns:
+        One sentence stating the gap, the density, and the cost.
+    """
+    total = len(surface.names)
+    owed = round(TARGET_EXAMPLE_COVERAGE * total) - examples.exercised
+    if owed <= 0:
+        return ""
+    density = examples.median_new()
+    if not density:
+        return (
+            f"{examples.exercised} of {total} declared symbols covered; "
+            f"the {TARGET_EXAMPLE_COVERAGE:.0%} target is {owed} more. "
+        )
+    needed = -(-owed // density)
+    if needed > LONG_HAUL_EXAMPLES:
+        return (
+            f"{examples.exercised} of {total} declared symbols covered. "
+            f"Your median example adds {density}, so the "
+            f"{TARGET_EXAMPLE_COVERAGE:.0%} target is roughly {needed} more "
+            "examples - a long haul, and these floors stay provisional "
+            "until T2 calibration. Cover untouched subsystems first; the "
+            "percentage follows. "
+        )
+    return (
+        f"{examples.exercised} of {total} declared symbols covered; "
+        f"{owed} short of the {TARGET_EXAMPLE_COVERAGE:.0%} target. Your "
+        f"median example adds {density}, so about {needed} more would "
+        "close it. "
+    )
+
+
+def _untouched_modules(examples: ExamplesLens, surface: SurfaceLens) -> str:
+    """Subsystems the examples never reach, largest first.
+
+    A flat symbol count is not a task. "The reporting subsystem
+    declares 35 symbols and no example touches one" names the file to
+    write next.
+
+    Args:
+        examples: The measured examples.
+        surface: The surface with its per-module grouping.
+
+    Returns:
+        One sentence naming the untouched subsystems, or "".
+    """
+    untouched = [
+        (module, len(symbols))
+        for module, symbols in surface.by_module.items()
+        if not (symbols & examples.used)
+    ]
+    if not untouched:
+        return ""
+    ranked = sorted(untouched, key=lambda item: -item[1])[:MODULES_NAMED]
+    named = ", ".join(f"{module} ({count})" for module, count in ranked)
+    return f"No example touches these subsystems, symbol counts in brackets: {named}. "
+
+
 def _examples_row(
     examples: ExamplesLens,
     surface: SurfaceLens,
     suggestions: str,
     fixes: dict[str, str],
+    package: str,
 ) -> SubstanceDocument:
     """The examples row: union coverage, orphaning noted, not hidden."""
     total = len(surface.names)
@@ -172,7 +247,12 @@ def _examples_row(
         fix=(
             ""
             if not total or coverage >= TARGET_EXAMPLE_COVERAGE
-            else fixes[FIX_EXAMPLES_THIN].format(symbols=suggestions)
+            else fixes[FIX_EXAMPLES_THIN].format(
+                symbols=suggestions,
+                gap=_examples_gap(examples, surface),
+                modules=_untouched_modules(examples, surface),
+                package=package or "the import package",
+            )
         ),
         details=list(examples.details),
     )
@@ -202,9 +282,23 @@ def _docs_row(
         overflow = len(distinct) - TEACHING_FILES_NAMED
         if overflow > 0:
             named += f" (+{overflow} more)"
+        # The cost, in the unit the maintainer spends: files to edit,
+        # not symbols to chase. This is what makes the row comparable
+        # with the examples row, where the unit is files to write.
+        cost = f"{len(distinct)} file(s) to edit"
+        blocks = docs.self_contained_blocks + docs.unbound_blocks
+        containment = ""
+        if docs.unbound_blocks:
+            containment = (
+                f"{docs.unbound_blocks} of {blocks} existing block(s) "
+                "already assume a name the document never establishes, so "
+                "a reader cannot copy them as they stand. "
+            )
         fix = fixes[FIX_DOCS_NO_TEACHING_CODE].format(
             files=named,
             symbols=suggestions,
+            cost=cost,
+            containment=containment,
         )
     elif docs.code_blocks == 0:
         fix = fixes[FIX_DOCS_NO_CODE]
@@ -234,7 +328,8 @@ def _docs_row(
         measured=(
             f"{docs.files} .md in the wheel, {docs.total_bytes // 1024}KB · names "
             f"{docs.mentioned}/{total} {surface.label} symbols · "
-            f"{docs.code_blocks} fenced python block(s)"
+            f"{docs.code_blocks} fenced python block(s), "
+            f"{docs.self_contained_blocks} of which a reader can copy and run"
             if docs.files
             else "absent"
         ),
@@ -402,7 +497,7 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         _docstrings_row(audit, fixes),
         _lifecycle_row(context, fixes),
         _readme_row(context, fixes),
-        _examples_row(examples, surface, suggestions, fixes),
+        _examples_row(examples, surface, suggestions, fixes, package),
         _docs_row(docs, surface, suggestions, fixes),
         _patterns_row(patterns, fixes),
         _shipped_row(
