@@ -279,6 +279,10 @@ class LayoutLens:
         python: Misplaced `.py` member paths.
         markdown: Misplaced `.md` member paths.
         canonical_count: Teaching files already importlib-reachable.
+        discoverable_examples: How many of those are examples.
+        canonical_docs: How many are documents. Reported separately
+            because "8 file(s), all canonical" in a wheel of 82 files
+            leaves a reader guessing which 8.
         misplaced_total: Files everywhere else.
         score: canonical over everything found; None when the wheel
             carries no teaching content at all.
@@ -291,6 +295,8 @@ class LayoutLens:
     python: tuple[str, ...]
     markdown: tuple[str, ...]
     canonical_count: int
+    discoverable_examples: int
+    canonical_docs: int
     misplaced_total: int
     score: float | None
     details: tuple[str, ...]
@@ -373,11 +379,12 @@ def layout_lens(
         if archive is not None:
             misplaced_bytes += archive.getinfo(member).file_size
 
-    canonical_count = discoverable_example_count + sum(
+    canonical_docs = sum(
         1
         for member in context.names
         if member.endswith(".md") and any(r in member for r in canonical_roots)
     )
+    canonical_count = discoverable_example_count + canonical_docs
     misplaced_total = sum(misplaced.values())
     score = (
         round(canonical_count / (canonical_count + misplaced_total), 2)
@@ -409,6 +416,8 @@ def layout_lens(
         python=tuple(python),
         markdown=tuple(markdown),
         canonical_count=canonical_count,
+        discoverable_examples=discoverable_example_count,
+        canonical_docs=canonical_docs,
         misplaced_total=misplaced_total,
         score=score,
         details=tuple(details),
@@ -575,16 +584,26 @@ def _target_slot(
     Returns:
         The node: present, partial (with the owed names), or missing.
     """
+    total = present + len(missing)
     if not missing:
         return LayoutNode(
-            label=label, count=present, status=LAYOUT_PRESENT, note=note_when_full
+            label=label,
+            count=present,
+            unit=f"of {total} core document(s)",
+            status=LAYOUT_PRESENT,
+            note=note_when_full,
         )
     status = LAYOUT_PARTIAL if present else LAYOUT_MISSING
     return LayoutNode(
         label=label,
         count=present,
+        unit=f"of {total} core document(s)",
         status=status,
-        note=f"missing: {', '.join(missing)}",
+        # Not the word "missing": the legend gives that a status of its
+        # own ("nothing ships"), and a reader scanning a PARTIAL slot
+        # read agent-metadata as absent when five files were right
+        # there on the other side of the card.
+        note=f"still owed: {', '.join(missing)}",
     )
 
 

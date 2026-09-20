@@ -488,7 +488,7 @@
       <div class="drift-h">This wheel ships</div>
       {% for node in drift.have %}
       <div class="drift-node d-{{ node.status }}"><code>{{ node.label }}</code>
-        {%- if node.count %} <span class="drift-n">{{ node.count }} file(s)</span>{% endif %}
+        {%- if node.count %} <span class="drift-n">{{ node.count }} {{ node.unit }}</span>{% endif %}
         {%- if node.note %}<div class="drift-note">{{ node.note }}</div>{% endif %}</div>
       {% endfor %}
     </div>
@@ -496,7 +496,7 @@
       <div class="drift-h">Canonical MIRI layout</div>
       {% for node in drift.target %}
       <div class="drift-node d-{{ node.status }}"><code>{{ node.label }}</code>
-        {%- if node.count %} <span class="drift-n">{{ node.count }} file(s)</span>{% endif %}
+        {%- if node.count %} <span class="drift-n">{{ node.count }} {{ node.unit }}</span>{% endif %}
         {%- if node.note %}<div class="drift-note">{{ node.note }}</div>{% endif %}</div>
       {% endfor %}
     </div>

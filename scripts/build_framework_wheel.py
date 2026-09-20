@@ -107,6 +107,7 @@ def main() -> int:
             "miri_py",
             "build",
             "--api-graph",
+            "--attest",
             "--project-path",
             str(staged),
             "--output-dir",

@@ -213,15 +213,20 @@ class LayoutNode(ReportModel):
 
     Attributes:
         label: The path as displayed, indentation included.
-        count: Files under it (0 = not counted).
+        count: How many of `unit` the slot holds (0 = not counted).
+        unit: What `count` counts. The HAVE side counts files on disk;
+            a TARGET slot may count core documents instead, and
+            rendering both as "file(s)" put "3 file(s)" opposite a real
+            5 with no way to reconcile them.
         status: attached/orphaned/detached on the HAVE side;
             present/partial/incoming/missing on the TARGET side.
-        note: Install destination, missing names, or the move that
+        note: Install destination, what is still owed, or the move that
             fills the slot.
     """
 
     label: str = ""
     count: int = 0
+    unit: str = "file(s)"
     status: str = ""
     note: str = ""
 

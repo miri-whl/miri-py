@@ -295,7 +295,7 @@ def _render_layout_drift(console: Console, substance: SubstanceMetrics) -> None:
                 continue
             node = side[position]
             style = _DRIFT_STYLES.get(node.status, "")
-            count = f" [{node.count}]" if node.count else ""
+            count = f" [{node.count} {node.unit}]" if node.count else ""
             note = f"\n[dim]{node.note}[/dim]" if node.note else ""
             cells.append(
                 f"[{style}]{node.label}{count}[/{style}]{note}"

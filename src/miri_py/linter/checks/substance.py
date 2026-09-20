@@ -389,7 +389,12 @@ def _layout_row(
             f"{layout.misplaced_total} file(s), "
             f"{layout.misplaced_bytes // 1024}KB in the PEP 427 .data scheme"
             if layout.misplaced
-            else f"{layout.canonical_count} file(s), all canonical"
+            else (
+                f"{layout.canonical_count} teaching file(s) "
+                f"({layout.discoverable_examples} example(s), "
+                f"{layout.canonical_docs} doc(s)) — all importlib-reachable "
+                "in the package; code and metadata are not counted here"
+            )
         ),
         fix=fixes[FIX_CONTENT_MISPLACED] if layout.misplaced else "",
         details=list(layout.details),

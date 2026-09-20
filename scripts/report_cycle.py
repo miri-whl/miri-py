@@ -70,16 +70,57 @@ def _stem(wheel: Path) -> str:
     return name
 
 
-def snapshot(generation: str, pdf: bool) -> int:
+def rebuild_own_wheels() -> int:
+    """Rebuild the wheels this repository produces, before scoring them.
+
+    Our own wheels carry our own source, so every edit makes the
+    artifact on disk a ghost of the tree. Scoring a stale wheel is
+    worse than not scoring it: the generation looks current, the diff
+    reports no movement, and the work that did land is invisible. This
+    has happened twice, so the cycle rebuilds rather than trusting
+    whatever is lying in the output directory.
+
+    Returns:
+        Process exit code: non-zero when a build failed.
+    """
+    builds = (
+        [sys.executable, "scripts/build_framework_wheel.py"],
+        [
+            sys.executable,
+            "-m",
+            "miri_py",
+            "build",
+            "--api-graph",
+            "--attest",
+            "--output-dir",
+            str(CORPUS_DIR),
+        ],
+    )
+    for command in builds:
+        result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True)
+        if result.returncode == 0:
+            continue
+        print(f"  BUILD FAILED: {' '.join(command[-3:])}")
+        print(f"    {result.stderr.strip()[:300]}")
+        return 1
+    print("  rebuilt: miri_framework, miri_py")
+    return 0
+
+
+def snapshot(generation: str, pdf: bool, rebuild: bool) -> int:
     """Score the whole corpus into one numbered generation.
 
     Args:
         generation: The generation number or name.
         pdf: Whether to render PDFs as well as JSON.
+        rebuild: Rebuild our own wheels first, so the generation
+            describes the current tree rather than an older build.
 
     Returns:
         Process exit code: non-zero when a wheel could not be scored.
     """
+    if rebuild and rebuild_own_wheels():
+        return 1
     target = GENERATIONS / f"reports-{generation}"
     target.mkdir(parents=True, exist_ok=True)
     failures = 0
@@ -281,13 +322,22 @@ def main() -> int:
     take = sub.add_parser("snapshot", help="score the corpus into a generation")
     take.add_argument("generation")
     take.add_argument("--no-pdf", action="store_true", help="JSON only (fast)")
+    take.add_argument(
+        "--no-rebuild",
+        action="store_true",
+        help="score the wheels already on disk, ghosts and all",
+    )
     compare = sub.add_parser("diff", help="report what moved between two")
     compare.add_argument("before")
     compare.add_argument("after")
     arguments = parser.parse_args()
 
     if arguments.command == "snapshot":
-        return snapshot(arguments.generation, pdf=not arguments.no_pdf)
+        return snapshot(
+            arguments.generation,
+            pdf=not arguments.no_pdf,
+            rebuild=not arguments.no_rebuild,
+        )
     return diff(arguments.before, arguments.after)
 
 
