@@ -136,7 +136,11 @@ def _run_validation(project_path: Path, progress: Progress, console: Console) ->
 
 
 def _generate_metadata(
-    project_path: Path, progress: Progress, console: Console, verbose: bool
+    project_path: Path,
+    progress: Progress,
+    console: Console,
+    verbose: bool,
+    include_api_graph: bool = False,
 ) -> None:
     """Regenerate the agent metadata the wheel will carry.
 
@@ -148,6 +152,10 @@ def _generate_metadata(
         progress: The progress display.
         console: Where to print a failure.
         verbose: Whether to show the traceback.
+        include_api_graph: Also build the relationship graph over the
+            declared surface. The generator has always been able to;
+            until now no build flag reached it, so a project could only
+            ship one by generating it separately.
 
     Raises:
         SystemExit: When generation fails — a wheel carrying stale
@@ -155,7 +163,9 @@ def _generate_metadata(
     """
     task = progress.add_task("📋 Generating MIRI metadata...", total=None)
     try:
-        MetadataGenerator(project_path).generate_all_metadata()
+        MetadataGenerator(project_path).generate_all_metadata(
+            include_api_graph=include_api_graph
+        )
     except Exception as error:
         progress.stop()
         console.print(f"[red]❌ Metadata generation failed: {error}[/red]")
@@ -382,6 +392,17 @@ def _report_build_result(
     help="Validate MIRI compliance before building",
 )
 @click.option(
+    "--api-graph",
+    "api_graph",
+    is_flag=True,
+    default=False,
+    help="Also generate agent-metadata/api-graph.json, the relationship "
+    "graph over the declared surface (inheritance and annotated return "
+    "types). Optional in the standard; shipping it lets a consumer ask "
+    "what relates to what instead of reading every entry.",
+    show_default=True,
+)
+@click.option(
     "--generate-metadata",
     is_flag=True,
     default=True,
@@ -412,6 +433,7 @@ def build(
     project_path: Path,
     output_dir: Path | None,
     validate_first: bool,
+    api_graph: bool,
     generate_metadata: bool,
     wheel_only: bool,
     dry_run: bool,
@@ -433,6 +455,7 @@ def build(
         `miri build`                    Build current project with MIRI metadata
         `miri build --validate-first`   Validate compliance before building
         `miri build --output-dir ./pkg` Custom output directory
+        `miri build --api-graph`        Also ship the relationship graph
     """
     try:
         settings = MIRIContext.of(ctx)
@@ -485,7 +508,7 @@ def build(
                 _run_validation(project_path, progress, console)
 
             if plan.generate_metadata:
-                _generate_metadata(project_path, progress, console, verbose)
+                _generate_metadata(project_path, progress, console, verbose, api_graph)
 
             started_at = time.time()
             _run_build_command(

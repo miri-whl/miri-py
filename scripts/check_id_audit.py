@@ -27,6 +27,15 @@ Two rules, enforced separately:
    ceiling is a ratchet toward hard zero, driven down by Stage A.
    ``scripts/`` holds at zero today and must stay there.
 
+   One carve-out, reported separately rather than waived: a shipped
+   ``examples/`` package is documentation that happens to execute, and
+   the objects it demonstrates (``CheckOutcome``, ``CheckDefinition``)
+   carry an id by construction — the API cannot be shown without one.
+   Rule 1 still binds them, so an example naming a check that does not
+   exist still fails. What they may not do is *wire*: look an id up,
+   branch on it, or map it to behaviour. That is what the zero protects,
+   and it stays zero outside the examples package.
+
 The ids are deliberately NOT validated against a local enum: check
 identity is committee-owned and vendored at a pinned SHA
 (``linter/checks/data/``), so the YAML mirror on disk is the single
@@ -55,12 +64,21 @@ import yaml
 CHECK_ID = re.compile(r"MIRI-(?:PY|CLI|SURFACE|CONSUMER)-\d{3}")
 PRAGMA = "id-audit: deliberate-unknown"
 DATA_DIR = pathlib.Path("src/miri_py/linter/checks/data")
-SCOPES = ("src/miri_py", "miri-framework/src/miri_framework", "tests", "miri-framework/tests", "scripts")
+SCOPES = (
+    "src/miri_py",
+    "miri-framework/src/miri_framework",
+    "tests",
+    "miri-framework/tests",
+    "scripts",
+)
 SKIPPED_PARTS = frozenset({".venv", "archive", "__pycache__"})
 
 KIND_CODE = "code"
 KIND_DOCSTRING = "docstring"
 KIND_COMMENT = "comment"
+KIND_EXAMPLE = "example"
+#: Path segment marking a shipped examples package — see rule 2.
+EXAMPLES_SEGMENT = "/examples/"
 
 
 @dataclass(frozen=True)
@@ -81,8 +99,12 @@ class Report:
     sites: dict[str, list[Site]] = field(default_factory=dict)
 
     def code_count(self, scope: str) -> int:
-        """How many code literals a scope carries."""
+        """How many wiring-level code literals a scope carries."""
         return sum(1 for s in self.sites.get(scope, []) if s.kind == KIND_CODE)
+
+    def example_count(self, scope: str) -> int:
+        """How many literals sit in a shipped examples package."""
+        return sum(1 for s in self.sites.get(scope, []) if s.kind == KIND_EXAMPLE)
 
     def unresolved(self, known: frozenset[str]) -> list[Site]:
         """Every occurrence naming an id the registry does not define."""
@@ -152,8 +174,9 @@ def _scan_file(path: pathlib.Path) -> list[Site]:
     sites = []
     for line_number, line in enumerate(text.splitlines(), 1):
         for match in CHECK_ID.finditer(line):
+            in_examples = EXAMPLES_SEGMENT in str(path).replace("\\", "/")
             if line_number in string_lines and line_number not in docstring_lines:
-                kind = KIND_CODE
+                kind = KIND_EXAMPLE if in_examples else KIND_CODE
             elif line_number in docstring_lines:
                 kind = KIND_DOCSTRING
             elif line_number in comment_lines:
@@ -162,7 +185,7 @@ def _scan_file(path: pathlib.Path) -> list[Site]:
                 # Not in any string and not a comment: the id appears in
                 # source syntax itself, which only a pathological name
                 # could produce — count it as code so it is never quiet.
-                kind = KIND_CODE
+                kind = KIND_EXAMPLE if in_examples else KIND_CODE
             sites.append(
                 Site(
                     path=str(path),
