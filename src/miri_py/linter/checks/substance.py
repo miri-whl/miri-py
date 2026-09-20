@@ -419,6 +419,45 @@ def _lifecycle_row(context: WheelContext, fixes: dict[str, str]) -> SubstanceDoc
     )
 
 
+def _receipt_row(context: WheelContext) -> SubstanceDocument:
+    """Whether this wheel carries a conformance receipt that binds.
+
+    Report data, never a score input: a self-issued receipt cannot
+    raise anybody's grade. What it tells a reader is whether the
+    publisher ran the linter over exactly these bytes, and whether the
+    claim still describes this build.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        The row.
+    """
+    from ...core.conformance_receipt import RECEIPT_FILENAME, verify_receipt
+
+    record = context.dist_info and context.read_text(f"{context.dist_info}/RECORD")
+    verdict = verify_receipt(record or "", context.dist_info_text(RECEIPT_FILENAME))
+    return SubstanceDocument(
+        name=RECEIPT_FILENAME,
+        present=verdict.present,
+        score=1.0 if verdict.binds else (0.0 if verdict.present else None),
+        target="present and binding to this build's contents",
+        tool="sha256 over RECORD, minus the receipt and RECORD themselves",
+        measured=verdict.describe(),
+        effort=0 if verdict.binds else 1,
+        effort_unit="rebuild with miri build --attest",
+        fix=(
+            ""
+            if verdict.binds
+            else "build with miri build --attest so consumers can tell this "
+            "wheel was linted, against which checklist commit, and under "
+            "what capabilities - without paying for a full lint pass "
+            "themselves. The receipt is self-issued and binds to the "
+            "wheel's contents, so a stale or copied claim is detectable."
+        ),
+    )
+
+
 def _readme_row(context: WheelContext, fixes: dict[str, str]) -> SubstanceDocument:
     """The agent-metadata README row."""
     present = any(
@@ -568,6 +607,7 @@ def measure_substance(
             fixes,
         ),
         _shipped_row(context, FILE_API_GRAPH, FIX_API_GRAPH_ABSENT, fixes),
+        _receipt_row(context),
     ]
     core_documents = (
         FILE_SDK_MANIFEST,

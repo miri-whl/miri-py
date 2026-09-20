@@ -24,6 +24,7 @@ from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
 from ..linter.wheel_path import names_a_wheel
+from .build_steps import attest_wheels, enhance_dist_info
 from .main import MIRIContext
 from .output import (
     ErrorCode,
@@ -256,34 +257,6 @@ def _wheels_this_run_built(
     ]
 
 
-def _enhance_dist_info(
-    wheels: list[Path], progress: Progress, console: Console, verbose: bool
-) -> None:
-    """Inject AGENT_EXAMPLES.json into each wheel's dist-info.
-
-    A failure here downgrades rather than aborts: the wheel is valid
-    without the injection, and losing a built artifact over an optional
-    enhancement is the worse trade.
-
-    Args:
-        wheels: The wheels to enhance.
-        progress: The progress display.
-        console: Where to warn.
-        verbose: Whether to give the reason.
-    """
-    task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
-    try:
-        from ..core.wheel_enhancer import enhance_wheel
-
-        for wheel in wheels:
-            enhance_wheel(wheel)
-        progress.update(task, description="✅ Dist-info enhanced")
-    except Exception as error:
-        progress.update(task, description="⚠️ Dist-info enhancement skipped")
-        if verbose:
-            console.print(f"[yellow]Enhancement warning: {error}[/yellow]")
-
-
 def _report_build_configuration(
     console: Console,
     project_path: Path,
@@ -392,6 +365,19 @@ def _report_build_result(
     help="Validate MIRI compliance before building",
 )
 @click.option(
+    "--attest",
+    "attest",
+    is_flag=True,
+    default=False,
+    help="Score the built wheel and write a self-issued conformance "
+    "receipt into its dist-info (MIRI-CONFORMANCE.json). The receipt "
+    "binds to the wheel's contents, names the checklist commit it was "
+    "scored against, and records what the run could see - so a consumer "
+    "can tell a stale or copied claim from a current one. It is evidence "
+    "the linter ran, never proof the result is favourable.",
+    show_default=True,
+)
+@click.option(
     "--api-graph",
     "api_graph",
     is_flag=True,
@@ -433,6 +419,7 @@ def build(
     project_path: Path,
     output_dir: Path | None,
     validate_first: bool,
+    attest: bool,
     api_graph: bool,
     generate_metadata: bool,
     wheel_only: bool,
@@ -516,7 +503,9 @@ def build(
             )
 
             built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
-            _enhance_dist_info(built_wheels, progress, console, verbose)
+            enhance_dist_info(built_wheels, progress, console, verbose)
+            if attest:
+                attest_wheels(built_wheels, progress, console, verbose)
 
             progress.stop()
 
