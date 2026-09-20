@@ -1,66 +1,37 @@
-site_name: MIRI-py Developer Documentation
-site_description: Internal developer documentation for the MIRI Standard Python implementation
+site_name: miri-py
+site_description: The reference implementation of the MIRI Standard — guides for using it, and internals for working on it
 site_url: https://miri-py.readthedocs.io/
 
 nav:
   - Home: index.md
-  - Project Overview:
+  - Using miri-py:
+    - Overview: guides/index.md
+    - Make a wheel agent-ready: guides/make-a-wheel-agent-ready.md
+    - Gate your release: guides/gate-your-release.md
+    - Evaluate a dependency: guides/evaluate-a-dependency.md
+    - Read the report: guides/read-the-report.md
+    - Where miri-py fits: guides/where-miri-fits.md
+  - Working on miri-py:
+    - Getting started: development/getting-started.md
+    - Adding validation rules: development/adding-validation-rules.md
+    - Metadata location: development/miri-metadata-location.md
+  - Internals:
     - Architecture: project/architecture.md
-    - Directory Structure: project/directory-structure.md
-    - Development Phases: project/development-phases.md
-    - Memory Bank System: project/memory-bank.md
-  - Development:
-    - Getting Started: development/getting-started.md
-    - Code Standards: development/code-standards.md
-    - Testing Strategy: development/testing-strategy.md
-    - Build System: development/build-system.md
-    - Quality Assurance: development/quality-assurance.md
-  - Core Components:
-    - CLI System: components/cli-system.md
-    - Core Engine: components/core-engine.md
-    - Parsers: components/parsers.md
-    - Builders: components/builders.md
-    - Validators: components/validators.md
-    - Constants System: components/constants-system.md
-  - Validation Frameworks:
-    - Overview: validation/overview.md
-    - Real-World Validation: validation/real-world-validation.md
-    - Agent Quality Testing: validation/agent-quality-testing.md
-    - Independent Framework Design: validation/independent-framework-design.md
-  - MIRI Standard:
-    - Specification: miri/specification.md
-    - Schema Documentation: miri/schemas.md
-    - Compliance Guidelines: miri/compliance.md
-    - Self-Validation: miri/self-validation.md
-  - API Reference:
-    - CLI Commands: api/cli-commands.md
-    - Core Classes: api/core-classes.md
-    - Parser Classes: api/parser-classes.md
-    - Builder Classes: api/builder-classes.md
-  - Guides:
-    - Contributing: guides/contributing.md
-    - Release Process: guides/release-process.md
-    - Troubleshooting: guides/troubleshooting.md
-    - Performance Optimization: guides/performance.md
+    - Directory structure: project/directory-structure.md
+    - Linter design: project/miri-linter-design.md
+    - Development phases: project/development-phases.md
+    - Validation preregistration: validation/kill-or-validate-preregistration.md
 
 theme:
   name: material
+  font:
+    text: Space Grotesk
+    code: Azeret Mono
   palette:
-    - scheme: default
-      primary: green
-      accent: green
-      toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
-    - scheme: slate
-      primary: green
-      accent: green
-      toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
+    scheme: default
+    primary: custom
+    accent: custom
   features:
-    - navigation.tabs
-    - navigation.tabs.sticky
     - navigation.sections
     - navigation.indexes
     - navigation.top
@@ -76,7 +47,6 @@ theme:
     - content.code.select
     - content.tabs.link
     - toc.follow
-    - toc.integrate
 
 plugins:
   - search
@@ -97,7 +67,11 @@ plugins:
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.highlight:
@@ -114,6 +88,9 @@ markdown_extensions:
   - toc:
       permalink: true
       toc_depth: 3
+
+extra_css:
+  - stylesheets/miri.css
 
 extra:
   social:

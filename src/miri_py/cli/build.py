@@ -365,6 +365,28 @@ def _report_build_result(
     help="Validate MIRI compliance before building",
 )
 @click.option(
+    "--verify",
+    "verify",
+    is_flag=True,
+    default=False,
+    help="Score the built wheel and END THE BUILD when a MUST check "
+    "fails. With a previous release to compare against (given by "
+    "--previous-release, or the newest older wheel found beside the "
+    "output) this is what refuses a release that changed the API and "
+    "never said so in the changelog or the migration guide.",
+    show_default=True,
+)
+@click.option(
+    "--previous-release",
+    "previous_releases",
+    type=click.Path(path_type=Path, exists=True),
+    multiple=True,
+    help="Prior release wheel(s), newest first. Wakes the freshness "
+    "checks - silent removals, changelog validity, uncovered delta, "
+    "dangling claim - which skip without one. Defaults to the newest "
+    "older wheel of the same distribution in the output directory.",
+)
+@click.option(
     "--attest",
     "attest",
     is_flag=True,
@@ -419,6 +441,8 @@ def build(
     project_path: Path,
     output_dir: Path | None,
     validate_first: bool,
+    verify: bool,
+    previous_releases: tuple[Path, ...],
     attest: bool,
     api_graph: bool,
     generate_metadata: bool,
@@ -443,6 +467,7 @@ def build(
         `miri build --validate-first`   Validate compliance before building
         `miri build --output-dir ./pkg` Custom output directory
         `miri build --api-graph`        Also ship the relationship graph
+        `miri build --verify`           Fail the build on a MUST failure
     """
     try:
         settings = MIRIContext.of(ctx)
@@ -504,8 +529,16 @@ def build(
 
             built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
             enhance_dist_info(built_wheels, progress, console, verbose)
-            if attest:
-                attest_wheels(built_wheels, progress, console, verbose)
+            must_failures: list[str] = []
+            if attest or verify:
+                must_failures = attest_wheels(
+                    built_wheels,
+                    progress,
+                    console,
+                    verbose,
+                    previous_releases,
+                    attest=attest,
+                )
 
             progress.stop()
 
@@ -522,6 +555,24 @@ def build(
 
         if not quiet:
             _report_build_result(console, plan, built_wheels, output_dir)
+
+        # The wheel is kept even when verification fails: an artifact you
+        # can open is how you find out WHY it failed, and deleting it
+        # would leave the maintainer with an exit code and nothing to
+        # inspect. CI reads the exit code and does not publish.
+        if verify and must_failures:
+            console.print(
+                "\n[red]❌ Verification failed — these MUST checks did not "
+                "pass:[/red]"
+            )
+            for failure in must_failures:
+                console.print(f"   [red]{failure}[/red]")
+            console.print(
+                "[yellow]The wheel was still written so you can inspect it. "
+                "Run `miri score` on it for the full report and the fix for "
+                "each failure.[/yellow]"
+            )
+            sys.exit(1)
 
         # Return success
         sys.exit(0)

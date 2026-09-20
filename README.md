@@ -139,6 +139,18 @@ miri build                # build a wheel with metadata embedded
 
 Generated documents include `sdk-manifest.json` (API index derived from the AST), `usage-patterns.json` (patterns extracted from your examples), `lifecycle.json`, and optionally `api-graph.json` (`--include-api-graph`). The `configuration` and `error_handling` manifest sections are emitted only when the source evidences them (environment variables the code actually reads, exceptions it actually raises).
 
+## Guides
+
+Task walkthroughs with real output, for when the reference is not the question:
+
+- [Make a wheel agent-ready](docs/guides/make-a-wheel-agent-ready.md) — from an
+  unadopted package to one that carries its own metadata
+- [Gate your release](docs/guides/gate-your-release.md) — CI that refuses a
+  release which changed the API and never said so
+- [Evaluate a dependency](docs/guides/evaluate-a-dependency.md) — score a wheel
+  you do not control, and decide
+- [Read the report](docs/guides/read-the-report.md) — what each section is for
+
 ## Command reference
 
 | Command | Purpose |

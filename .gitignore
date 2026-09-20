@@ -249,3 +249,5 @@ scripts/generate_openapi_specs.py
 # src/miri_py/schemas/; proposals live upstream as feedback).
 standards-contribution/
 .panel/
+.playwright-mcp/
+site/
