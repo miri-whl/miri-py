@@ -40,6 +40,12 @@
   .must-banner ul { margin: 5px 0 0; padding-left: 18px; }
   .must-banner li { margin: 2px 0; break-inside: avoid; }
   .fm-layout { margin-top: 6px; font-size: 9pt; font-weight: 600; }
+  .moved { margin: 8px 0; padding: 8px 11px; border: 1px solid #cfe0d6;
+    border-left: 3px solid #01c761; border-radius: 4px; background: #f7fbf9;
+    font-size: 9pt; }
+  .moved ul { margin: 4px 0 0; padding-left: 18px; }
+  .moved li.up { color: #01863f; }
+  .moved li.down { color: #b4343a; }
   .drift-card { display: flex; gap: 12px; margin: 8px 0;
     border: 1px solid #dde4e0; border-radius: 6px; padding: 10px 12px;
     background: #fbfcfb; }
@@ -243,6 +249,36 @@
     <div class="fm-cmd">One command creates these artifacts at build time:
       <code>{{ first_move.command }}</code></div>
     {% endif %}
+  </div>
+  {% endif %}
+
+  {% if report.comparison %}
+  <div class="moved">
+    <strong>Since {{ report.comparison.against }}</strong>
+    ({{ report.comparison.against_run.describe() }}
+    {%- if not report.comparison.comparable %} — <em>not directly comparable: the
+    runs had different capabilities, so the numbers measure different
+    things</em>{% endif %})
+    <ul>
+      {% if report.comparison.conformance_before != report.scores.conformance %}
+      <li>conformance {{ report.comparison.conformance_before }}% of
+        {{ report.comparison.denominator_before }} →
+        {{ report.scores.conformance }}% of
+        {{ report.scores.effective_denominator }}</li>
+      {% endif %}
+      {% for row in report.comparison.rows %}
+      <li class="{{ 'up' if row.after > row.before else 'down' }}">
+        {{ '▲' if row.after > row.before else '▼' }} {{ row.name }}:
+        {{ "n/a" if row.before < 0 else (row.before * 100) | round | int }} →
+        {{ "n/a" if row.after < 0 else (row.after * 100) | round | int }}</li>
+      {% endfor %}
+      {% if report.comparison.cleared %}
+      <li class="up">no longer owed: {{ report.comparison.cleared | join(", ") }}</li>
+      {% endif %}
+      {% if report.comparison.newly_owed %}
+      <li class="down">newly owed: {{ report.comparison.newly_owed | join(", ") }}</li>
+      {% endif %}
+    </ul>
   </div>
   {% endif %}
 

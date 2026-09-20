@@ -37,11 +37,14 @@ from .lint_report import (
     LintReport,
     ReportArtifact,
     ReportChecklist,
+    ReportComparison,
     ReportLinter,
     ReportOutcome,
     ReportScores,
     ReportSection,
     ReportViolation,
+    RowDelta,
+    RunRecord,
     SubstanceMetrics,
     WireStatus,
 )
@@ -174,6 +177,68 @@ def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
     )
 
 
+def _comparison(
+    earlier: LintReport | None,
+    conformance: object,
+    substance: SubstanceMetrics | None,
+    record: RunRecord,
+) -> ReportComparison | None:
+    """What moved since an earlier report of the same package.
+
+    Args:
+        earlier: The prior report, when the caller supplied one.
+        conformance: This run's conformance result.
+        substance: This run's coverage lenses.
+        record: This run's capabilities.
+
+    Returns:
+        The movement, or None when nothing was given to compare
+        against. Rows are reported by score change; a row carrying no
+        score on either side is not movement and is left out.
+    """
+    if earlier is None:
+        return None
+    now = {row.name: row for row in (substance.documents if substance else [])}
+    before = {
+        row.name: row
+        for row in (
+            earlier.scores.substance.documents if earlier.scores.substance else []
+        )
+    }
+    rows: list[RowDelta] = []
+    for name, row in now.items():
+        prior = before.get(name)
+        if prior is None or prior.score == row.score:
+            continue
+        if prior.score is None and row.score is None:
+            continue
+        rows.append(
+            RowDelta(
+                name=name,
+                before=-1.0 if prior.score is None else prior.score,
+                after=-1.0 if row.score is None else row.score,
+            )
+        )
+    owed_now = {name for name, row in now.items() if row.fix}
+    owed_before = {name for name, row in before.items() if row.fix}
+    return ReportComparison(
+        against=earlier.generated_at,
+        against_run=earlier.run,
+        # Capability drift makes the numbers incomparable: a run with
+        # execution assesses checks the other forfeited. Say so rather
+        # than presenting a delta that reads as progress.
+        comparable=(
+            earlier.run.execution == record.execution
+            and earlier.run.network == record.network
+        ),
+        conformance_before=earlier.scores.conformance,
+        denominator_before=earlier.scores.effective_denominator,
+        rows=sorted(rows, key=lambda item: item.before - item.after),
+        cleared=sorted(owed_before - owed_now),
+        newly_owed=sorted(owed_now - owed_before),
+    )
+
+
 def build_lint_report(
     outcomes: list[CheckOutcome],
     registry: CheckRegistry,
@@ -184,6 +249,8 @@ def build_lint_report(
     method: str | None = None,
     artifact: ReportArtifact | None = None,
     substance: SubstanceMetrics | None = None,
+    run: RunRecord | None = None,
+    compare_to: LintReport | None = None,
 ) -> LintReport:
     """Build the lint-report-v1 document as a model.
 
@@ -202,12 +269,21 @@ def build_lint_report(
         artifact: The wheel's own description, when the caller read it.
             Its name, version and purl are overwritten by the arguments
             above, which stay authoritative.
+        substance: The coverage lenses, when measured.
+        run: What this run could see — the capabilities two reports
+            must share before their numbers may be compared.
+        compare_to: An earlier report of the same package. The movement
+            between them rides the result so an iterating maintainer
+            can read whether the change helped without diffing PDFs.
 
     Returns:
         The report.
     """
     result = score(outcomes, registry, profile, method or HEALTH_METHOD_WEIGHTED_LINEAR)
     conformance = result.conformance
+    record = (run or RunRecord()).model_copy(
+        update={"profile": profile, "method": method or HEALTH_METHOD_WEIGHTED_LINEAR}
+    )
 
     return LintReport(
         # schema_version is the standard's spelling; the
@@ -236,6 +312,8 @@ def build_lint_report(
         ),
         linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
         generated_at=utc_stamp(),
+        run=record,
+        comparison=_comparison(compare_to, conformance, substance, record),
         scores=ReportScores(
             substance=substance,
             conformance=conformance.score,

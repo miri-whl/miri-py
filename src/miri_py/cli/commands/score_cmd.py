@@ -10,11 +10,9 @@ from typing import Final
 
 import click
 from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
 
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
+from ...linter.checks import CheckRegistry, get_registry
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -22,9 +20,11 @@ from ...linter.checks.constants import (
     HEALTH_PROFILES,
 )
 from ...linter.checks.context import WheelContext
-from ...linter.checks.findings import CheckOutcome
-from ...linter.checks.lint_report import LintReport, ReportArtifact, SubstanceMetrics
-from ...linter.checks.presentation import SectionTier
+from ...linter.checks.lint_report import (
+    LintReport,
+    ReportArtifact,
+    RunRecord,
+)
 from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
 from ...linter.checks.substance import measure_substance
@@ -37,22 +37,45 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
+from .score_render import (
+    render_checks_table,
+    render_movement,
+    render_sections,
+    render_substance,
+    render_summary,
+)
 
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
 
-_STATUS_GLYPHS: Final[dict] = {
-    OutcomeStatus.PASSED: "[green]✓ pass[/green]",
-    OutcomeStatus.FAILED: "[red]✗ fail[/red]",
-    OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
-}
 
-_BAND_STYLES: Final[dict] = {
-    "gold": "bold yellow",
-    "silver": "bold white",
-    "bronze": "bold dark_orange",
-    "non-conforming": "bold red",
-}
+def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
+    """Read a prior report to measure movement against.
+
+    A missing or malformed prior is a warning, never a failure: the
+    run that matters is this one, and refusing to score because an old
+    file moved would be the tail wagging the dog.
+
+    Args:
+        path: The report JSON named by --compare-to.
+        console: Where to warn.
+
+    Returns:
+        The parsed report, or None.
+    """
+    if path is None:
+        return None
+    if not path.is_file():
+        console.print(f"[yellow]no report at {path}; scoring without a delta[/yellow]")
+        return None
+    try:
+        return LintReport.model_validate_json(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as error:
+        console.print(
+            f"[yellow]{path} is not a readable lint-report-v1 "
+            f"({error}); scoring without a delta[/yellow]"
+        )
+        return None
 
 
 def _artifact_of(wheel_path: Path) -> ReportArtifact:
@@ -89,312 +112,7 @@ def _artifact_of(wheel_path: Path) -> ReportArtifact:
     )
 
 
-def _render_summary(
-    console: Console, report: LintReport, registry: CheckRegistry
-) -> None:
-    """Render the two-score summary panel.
-
-    Args:
-        console: The Rich console to print to.
-        report: The lint-report-v1 document.
-        registry: The vendored definitions (names for the MUST failures).
-    """
-    conformance = report.scores.conformance_detail
-    health = report.scores.health_detail
-    band = conformance.band
-    band_style = _BAND_STYLES.get(band, "bold")
-    # Three states, not two. A forfeited MUST leaves the artifact
-    # neither known to conform nor known to fail, and printing
-    # NON-CONFORMING for it would assert a failure nobody established.
-    # Spelled out here and again in the shipped example until the
-    # report learned to answer it: one decision, one vocabulary.
-    verdict = conformance.verdict().describe(conformance.verdict_count())
-    lines = [
-        # `/100` until 0.5.0: the denominator is now the weight that was
-        # assessed, and 100% of 55 and 100% of 64 are different claims.
-        # The band is not repeated beside the verdict — it *is* the
-        # verdict, and printing both said the same word twice.
-        f"Conformance: [bold]{conformance.score}%[/bold] of "
-        f"{conformance.effective_denominator} "
-        f"([{band_style}]{verdict}[/{band_style}])",
-        f"Health:      [bold]{health.score}[/bold]/100 "
-        f"via {health.method}/{health.profile} "
-        f"({health.violation_count} violation(s))",
-    ]
-    if conformance.must_failures:
-        lines.append("[red]MUST failures — non-conforming regardless of score:[/red]")
-        lines.extend(
-            f"  [red]•[/red] {check_id} — {registry.get(check_id).name}"
-            for check_id in conformance.must_failures
-        )
-    if conformance.forfeited:
-        lines.append(
-            f"[yellow]Forfeited (skipped):[/yellow] "
-            f"{len(conformance.forfeited)} check(s)"
-        )
-    console.print(
-        Panel(
-            "\n".join(lines),
-            title=f"MIRI Score — {report.artifact.name} " f"{report.artifact.version}",
-            border_style=band_style.split()[-1],
-        )
-    )
-
-
-_SECTION_BAR_WIDTH: Final[int] = 24
-_FULL_BAR: Final[float] = 100.0
-
-
-def _render_sections(console: Console, report: LintReport) -> None:
-    """Render the per-section score bars.
-
-    Args:
-        console: The Rich console to print to.
-        report: The lint-report-v1 document (its ``sections`` array).
-    """
-    sections = report.sections
-    if not sections:
-        return
-    table = Table(
-        title="Section Scores",
-        show_header=True,
-        header_style="bold cyan",
-        expand=False,
-    )
-    table.add_column("Section")
-    table.add_column("Score", justify="right")
-    table.add_column("")
-    for section in sections:
-        percent = section.percent
-        style = SectionTier.for_percent(percent).color
-        filled = round(_SECTION_BAR_WIDTH * percent / _FULL_BAR)
-        bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
-        table.add_row(
-            section.category,
-            f"{section.earned} / {section.possible}",
-            f"[{style}]{bar}[/{style}]",
-        )
-    console.print(table)
-
-
-def _render_checks_table(
-    console: Console, registry: CheckRegistry, outcomes: list
-) -> None:
-    """Render the per-check results grouped by checklist category.
-
-    Args:
-        console: The Rich console to print to.
-        registry: The vendored definitions (names, categories, weights).
-        outcomes: One outcome per active check.
-    """
-    by_id = {outcome.check_id: outcome for outcome in outcomes}
-    table = Table(show_header=True, header_style="bold cyan", expand=False)
-    table.add_column("Check", style="dim")
-    table.add_column("Name")
-    table.add_column("Lvl", justify="center")
-    table.add_column("Wt", justify="right")
-    table.add_column("Result", justify="left")
-    table.add_column("Detail", overflow="fold", max_width=48)
-
-    previous_category: str | None = None
-    for definition in registry.active():
-        outcome: CheckOutcome = by_id[definition.id]
-        if definition.category != previous_category:
-            table.add_section()
-            table.add_row(f"[bold]{definition.category}[/bold]", "", "", "", "", "")
-            previous_category = definition.category
-        # The same three branches the PDF renderer computes, and they
-        # disagreed about the words: this printed the skip reason's
-        # enum value with underscores swapped — "condition not
-        # applicable", "network" — where the PDF said "not applicable"
-        # and named the flag that would answer it. The reason describes
-        # itself now, and both renderers say the same thing.
-        detail = outcome.detail()
-        table.add_row(
-            definition.id,
-            definition.name,
-            definition.level.initial,
-            str(definition.weight),
-            _STATUS_GLYPHS[outcome.status],
-            detail,
-        )
-    console.print(table)
-
-
-def _substance_bars(
-    substance: SubstanceMetrics,
-) -> list[tuple[str, str, float]]:
-    """The lens rows the substance bar table draws.
-
-    Args:
-        substance: The measured lenses.
-
-    Returns:
-        (label, printed value, 0..1 fraction) per bar.
-    """
-    docstring_fraction = (
-        substance.docstrings_documented / substance.docstrings_total
-        if substance.docstrings_total
-        else 0.0
-    )
-    docstring_value = (
-        f"{substance.docstrings_documented}/{substance.docstrings_total}"
-        if substance.docstrings_total
-        else "-"
-    )
-    purpose_fraction = substance.purposes_fraction
-    return [
-        (
-            "Examples exercise surface",
-            f"{substance.symbols_exercised}/{substance.api_symbols} symbols",
-            substance.example_coverage,
-        ),
-        (
-            "Docs mention surface",
-            f"{substance.symbols_mentioned}/{substance.api_symbols} symbols",
-            substance.docs_coverage,
-        ),
-        (
-            "Manifest purposes filled",
-            f"{purpose_fraction:.1%}",
-            purpose_fraction,
-        ),
-        (
-            "Source docstrings",
-            docstring_value,
-            docstring_fraction,
-        ),
-        (
-            "Usage patterns (vs 3)",
-            str(substance.patterns_naming_real),
-            min(substance.patterns_naming_real / 3, 1.0),
-        ),
-    ]
-
-
-#: Rich style per layout-node status (see substance_layout statuses).
-_DRIFT_STYLES: Final[dict[str, str]] = {
-    "attached": "green",
-    "present": "green",
-    "orphaned": "bold red",
-    "detached": "yellow",
-    "partial": "yellow",
-    "incoming": "yellow",
-    "missing": "dim",
-}
-
-
-def _render_layout_drift(console: Console, substance: SubstanceMetrics) -> None:
-    """The drift graphic: the shipped tree beside the canonical one.
-
-    Args:
-        console: The Rich console to print to.
-        substance: The measured lenses carrying the layout nodes.
-    """
-    layout = substance.layout
-    if not layout.have:
-        return
-    drift = Table(
-        title="Layout — this wheel vs canonical",
-        show_header=True,
-        header_style="bold cyan",
-        expand=False,
-    )
-    drift.add_column("This wheel ships")
-    drift.add_column("Canonical MIRI layout")
-    rows = max(len(layout.have), len(layout.target))
-    for position in range(rows):
-        cells = []
-        for side in (layout.have, layout.target):
-            if position >= len(side):
-                cells.append("")
-                continue
-            node = side[position]
-            style = _DRIFT_STYLES.get(node.status, "")
-            count = f" [{node.count}]" if node.count else ""
-            note = f"\n[dim]{node.note}[/dim]" if node.note else ""
-            cells.append(
-                f"[{style}]{node.label}{count}[/{style}]{note}"
-                if style
-                else f"{node.label}{count}{note}"
-            )
-        drift.add_row(*cells)
-    console.print(drift)
-
-
-def _render_substance(console: Console, report: LintReport) -> None:
-    """Render the substance inventory: what ships, and what to fix.
-
-    Report data, never a score input — the per-artifact answer to
-    "how would a reader know what to improve". Rendered after the
-    check table so the score's context arrives with its remedy.
-
-    Args:
-        console: The Rich console to print to.
-        report: The lint-report-v1 document.
-    """
-    substance = report.scores.substance
-    if substance is None:
-        return
-    shipped = sum(1 for row in substance.documents if row.present)
-    _render_layout_drift(console, substance)
-    bars = Table(
-        title=(
-            f"Substance Scores — {shipped}/{len(substance.documents)} "
-            "artifacts shipped (report data, not score)"
-        ),
-        show_header=True,
-        header_style="bold cyan",
-        expand=False,
-    )
-    bars.add_column("Lens")
-    bars.add_column("Value", justify="right")
-    bars.add_column("")
-    for label, value, fraction in _substance_bars(substance):
-        style = SectionTier.for_percent(fraction * _FULL_BAR).color
-        filled = round(_SECTION_BAR_WIDTH * fraction)
-        bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
-        bars.add_row(label, value, f"[{style}]{bar}[/{style}]")
-    console.print(bars)
-    table = Table(
-        title="Substance — what the wheel teaches (report data, not score)",
-        show_header=True,
-        header_style="bold magenta",
-    )
-    table.add_column("Artifact", style="cyan", no_wrap=True)
-    table.add_column("Score", justify="right")
-    table.add_column("Measured (tool)")
-    table.add_column("Target", max_width=26, overflow="fold")
-    table.add_column("What to do", overflow="fold", max_width=44)
-    for row in substance.documents:
-        evidence = f"{row.measured}  [dim]({row.tool})[/dim]"
-        if row.details:
-            evidence += "".join(f"\n[dim]{line}[/dim]" for line in row.details)
-        if row.score is None:
-            printed = "n/a"
-        else:
-            style = SectionTier.for_percent(row.score * _FULL_BAR).color
-            printed = f"[{style}]{row.score * 100:.0f}[/{style}]"
-        table.add_row(
-            row.name,
-            printed,
-            evidence,
-            row.target,
-            row.fix or "[green]nothing owed[/green]",
-        )
-    console.print(table)
-    console.print(
-        "[dim]How measured: coverage = |api_index ∩ identifiers in the "
-        "artifact| / |api_index|; code blocks are fenced ```python; "
-        "complexity via radon; docstrings counted on public defs. "
-        "External lenses installed: radon ✓ interrogate ✓ — pydoclint, "
-        "proselint, textstat, sybil not installed (pip install to add "
-        "signature-coherence, prose and doctest lenses). Floors "
-        "activate with T2 at 25 wheels / 10 publishers.[/dim]"
-    )
-
-
-def _render_footer(console: Console, report: LintReport) -> None:
+def render_footer(console: Console, report: LintReport) -> None:
     """Render the provenance footer.
 
     Args:
@@ -451,6 +169,17 @@ def _render_footer(console: Console, report: LintReport) -> None:
     "detection, two or more enable the grace-period check.",
 )
 @click.option(
+    "--compare-to",
+    "compare_to",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="An earlier lint-report-v1 JSON for this package. The report "
+    "then carries what moved since it - which substance rows rose or "
+    "fell, what is newly owed, what is cleared - so an iterating "
+    "maintainer reads the answer instead of diffing two PDFs. Runs with "
+    "different capabilities are flagged as not comparable.",
+)
+@click.option(
     "--network",
     is_flag=True,
     default=False,
@@ -489,6 +218,7 @@ def score(
     method: str,
     output_format: str,
     previous_releases: tuple,
+    compare_to: Path | None,
     network: bool,
     execute: bool,
     assume_yes: bool,
@@ -548,11 +278,18 @@ def score(
     # The coverage lenses ride the report beside the score, so 99%
     # can never be read alone (report data, never a score input).
     substance = measure_substance(WheelContext(wheel_path), executed=execute)
+    earlier = _earlier_report(compare_to, console)
     report = build_lint_report(
         outcomes,
         registry,
         artifact.name,
         artifact.version,
+        run=RunRecord(
+            execution=execute,
+            network=network,
+            previous_releases=len(previous_releases),
+        ),
+        compare_to=earlier,
         profile=profile,
         method=method,
         substance=substance,
@@ -573,11 +310,12 @@ def score(
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
-        _render_summary(console, report, registry)
-        _render_sections(console, report)
-        _render_checks_table(console, registry, outcomes)
-        _render_substance(console, report)
-        _render_footer(console, report)
+        render_summary(console, report, registry)
+        render_movement(console, report)
+        render_sections(console, report)
+        render_checks_table(console, registry, outcomes)
+        render_substance(console, report)
+        render_footer(console, report)
 
     # Exit 1 means the artifact was found wanting, so it is reserved for
     # a MUST that actually FAILED. `undetermined` is not

@@ -538,6 +538,92 @@ class ReportOutcome(ReportModel):
     violation_density: float | None = None
 
 
+class RunRecord(ReportModel):
+    """What this particular run was able to see.
+
+    Two reports of the same wheel can differ enormously and look
+    identical in provenance: one run with execution enabled assesses
+    checks the other forfeits, and the scores are not comparable. A
+    delta between reports is only honest when both sides declare their
+    capabilities, so this rides every report and every comparison.
+
+    Attributes:
+        execution: Examples and probes were actually run.
+        network: Checks needing the network were assessed.
+        previous_releases: How many prior wheels the freshness checks
+            had to compare against.
+        profile: The health-scoring profile.
+        method: The health-scoring method.
+    """
+
+    execution: bool = False
+    network: bool = False
+    previous_releases: int = 0
+    profile: str = ""
+    method: str = ""
+
+    def describe(self) -> str:
+        """The capability line a reader needs to compare two reports.
+
+        Returns:
+            A one-line summary naming what was enabled.
+        """
+        enabled = [
+            name
+            for name, on in (
+                ("--execute", self.execution),
+                ("--network", self.network),
+            )
+            if on
+        ]
+        if self.previous_releases:
+            enabled.append(f"--previous-release x{self.previous_releases}")
+        return ", ".join(enabled) if enabled else "offline defaults, nothing executed"
+
+
+class RowDelta(ReportModel):
+    """One substance row's movement between two runs.
+
+    Attributes:
+        name: The row.
+        before: Its score then, -1 when the row carried none.
+        after: Its score now, -1 when it carries none.
+    """
+
+    name: str = ""
+    before: float = -1.0
+    after: float = -1.0
+
+
+class ReportComparison(ReportModel):
+    """What moved since a previous report of the same package.
+
+    A report with no memory cannot answer the only question an
+    iterating maintainer has: did the change help? This carries the
+    answer, and the capability lines of both runs so the reader can see
+    whether the two are comparable at all.
+
+    Attributes:
+        against: When the earlier report was generated.
+        against_run: What that run could see.
+        comparable: Whether both runs had the same capabilities.
+        conformance_before: Earlier conformance percentage.
+        denominator_before: Earlier assessed weight.
+        rows: Substance rows whose score moved.
+        cleared: Rows that no longer owe a fix.
+        newly_owed: Rows that did not owe one before.
+    """
+
+    against: str = ""
+    against_run: RunRecord = Field(default_factory=RunRecord)
+    comparable: bool = True
+    conformance_before: int = 0
+    denominator_before: float = 0.0
+    rows: list[RowDelta] = Field(default_factory=list)
+    cleared: list[str] = Field(default_factory=list)
+    newly_owed: list[str] = Field(default_factory=list)
+
+
 class LintReport(ReportModel):
     """A lint-report-v1 document.
 
@@ -552,6 +638,8 @@ class LintReport(ReportModel):
         scores: Both scores.
         sections: Per-category contributions.
         outcomes: One entry per active check.
+        run: What this run was able to see.
+        comparison: Movement since an earlier report, when one was given.
     """
 
     schema_version: str = ""
@@ -564,3 +652,5 @@ class LintReport(ReportModel):
     scores: ReportScores = Field(default_factory=ReportScores)
     sections: list[ReportSection] = Field(default_factory=list)
     outcomes: list[ReportOutcome] = Field(default_factory=list)
+    run: RunRecord = Field(default_factory=RunRecord)
+    comparison: ReportComparison | None = None
