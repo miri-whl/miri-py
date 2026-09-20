@@ -226,6 +226,49 @@
   </div>
   {% endif %}
 
+  {% if report.scores.substance %}
+  <h2>Substance — what the wheel teaches
+    <span class="sec-score">report data, not score</span></h2>
+  <div class="card" style="margin-bottom:8px">
+    {% for bar in substance_bars %}
+    <div class="section-row">
+      <div class="sec-name">{{ bar.label }}</div>
+      <div class="sec-nums">{{ bar.value }}</div>
+      <div class="sec-track">
+        <div class="sec-bar {{ bar.tier }}" style="width: {{ bar.percent }}%"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <table>
+    <thead>
+    <tr><th style="width:15%">Artifact</th><th style="width:6%">Score</th>
+        <th style="width:30%">Measured (tool)</th>
+        <th style="width:20%">Target</th><th>What to do</th></tr>
+    </thead>
+    <tbody>
+    {% for row in report.scores.substance.documents %}
+    <tr>
+      <td><code>{{ row.name }}</code></td>
+      <td>{{ "n/a" if row.score is none else (row.score * 100) | round | int }}</td>
+      <td>{{ row.measured }} <span style="color:#999">({{ row.tool }})</span>{% for line in row.details %}<br/><span style="color:#777;font-size:8.5pt">{{ line }}</span>{% endfor %}</td>
+      <td>{{ row.target }}</td>
+      <td>{{ row.fix if row.fix else "nothing owed" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="skips"><strong>How these numbers are measured:</strong>
+    coverage = |api_index ∩ identifiers in the artifact| / |api_index| ·
+    code blocks are fenced <code>```python</code> · example complexity via
+    radon · docstrings counted on public definitions. External lenses
+    installed: radon ✓, interrogate ✓ — pydoclint, proselint, textstat,
+    sybil not installed (add them for signature-coherence, prose and
+    doctest checks). Coverage floors activate with T2 at 25 wheels / 10
+    publishers (scoring-v1); until then these lenses direct the reader,
+    not the score.</div>
+  {% endif %}
+
   {% if sections %}
   <h2>Section Scores</h2>
   <div class="sections">

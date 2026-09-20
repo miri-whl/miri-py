@@ -42,6 +42,7 @@ from .lint_report import (
     ReportScores,
     ReportSection,
     ReportViolation,
+    SubstanceMetrics,
     WireStatus,
 )
 
@@ -182,6 +183,7 @@ def build_lint_report(
     profile: str = DEFAULT_HEALTH_PROFILE,
     method: str | None = None,
     artifact: ReportArtifact | None = None,
+    substance: SubstanceMetrics | None = None,
 ) -> LintReport:
     """Build the lint-report-v1 document as a model.
 
@@ -235,6 +237,7 @@ def build_lint_report(
         linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
         generated_at=utc_stamp(),
         scores=ReportScores(
+            substance=substance,
             conformance=conformance.score,
             effective_denominator=conformance.effective_denominator,
             excluded=len(conformance.excluded),

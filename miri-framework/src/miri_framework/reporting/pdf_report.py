@@ -276,6 +276,73 @@ def _skip_summary(report: LintReport) -> SkipSummary | None:
     )
 
 
+def _substance_bars(report: LintReport) -> list[dict[str, str | int]]:
+    """The substance lens bars, shaped for the template.
+
+    Args:
+        report: The lint-report-v1 document.
+
+    Returns:
+        label/value/percent/tier rows; empty when unmeasured.
+    """
+    substance = report.scores.substance
+    if substance is None:
+        return []
+    docstring_fraction = (
+        substance.docstrings_documented / substance.docstrings_total
+        if substance.docstrings_total
+        else 0.0
+    )
+    rows = [
+        (
+            "Examples exercise surface",
+            f"{substance.symbols_exercised}/{substance.api_symbols}",
+            substance.example_coverage,
+        ),
+        (
+            "Docs mention surface",
+            f"{substance.symbols_mentioned}/{substance.api_symbols}",
+            substance.docs_coverage,
+        ),
+        (
+            "Manifest purposes filled",
+            f"{substance.purposes_fraction:.1%}",
+            substance.purposes_fraction,
+        ),
+        (
+            "Source docstrings",
+            f"{substance.docstrings_documented}/{substance.docstrings_total}"
+            if substance.docstrings_total
+            else "-",
+            docstring_fraction,
+        ),
+        (
+            "Usage patterns (vs 3)",
+            str(substance.patterns_naming_real),
+            min(substance.patterns_naming_real / 3, 1.0),
+        ),
+    ]
+
+    def tier(fraction: float) -> str:
+        if fraction >= 0.9:
+            return "gold"
+        if fraction >= 0.5:
+            return "silver"
+        if fraction >= 0.25:
+            return "bronze"
+        return "critical"
+
+    return [
+        {
+            "label": label,
+            "value": value,
+            "percent": round(fraction * 100),
+            "tier": tier(fraction),
+        }
+        for label, value, fraction in rows
+    ]
+
+
 def _verdict_line(report: LintReport) -> str:
     """The Conformance card's one-line verdict.
 
@@ -505,6 +572,7 @@ def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -
         sections=_section_bars(report),
         first_move=_first_move(report, registry, _failed_ids(report)),
         skip_summary=_skip_summary(report),
+        substance_bars=_substance_bars(report),
         verdict_line=_verdict_line(report),
         core_line=_core_line(report),
         bronze_threshold=BRONZE_THRESHOLD,

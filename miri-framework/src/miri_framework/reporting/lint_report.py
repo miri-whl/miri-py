@@ -168,6 +168,89 @@ class ReportLinter(ReportModel):
     version: str = ""
 
 
+class SubstanceDocument(ReportModel):
+    """One teaching artifact: what ships, what it measures, what to do.
+
+    Attributes:
+        name: The artifact, as a reader knows it.
+        present: Whether the wheel carries it at all.
+        measured: The honest numbers, one line.
+        fix: The concrete next action — empty when nothing is owed.
+    """
+
+    name: str = ""
+    present: bool = False
+    #: 0..1 against the row's stated target; None for optional rows
+    #: that are absent (nothing owed, nothing scored).
+    score: float | None = None
+    #: The measurable level to reach, numbers included - the row is
+    #: fixed when score hits 1.0 against exactly this.
+    target: str = ""
+    #: The deterministic lens that produced the numbers.
+    tool: str = ""
+    measured: str = ""
+    fix: str = ""
+    #: Per-file breakdown lines - the evidence behind `measured`,
+    #: each carrying its CONTRIBUTION to the row aggregate.
+    details: list[str] = Field(default_factory=list)
+
+
+class SubstanceMetrics(ReportModel):
+    """Coverage lenses: how much of the declared surface is taught.
+
+    Report-level data, never a score input (the population/density
+    precedent). The score answers absent/false/stale; these answer how
+    much — riding the header so the score is never read alone. When T2
+    activates (scoring-v1) these are the countables its floors price.
+
+    Attributes:
+        api_symbols: Top-level declared surface size.
+        example_files: Shipped example modules.
+        symbols_exercised: Surface symbols some example actually uses.
+        example_coverage: Fraction of the surface examples exercise.
+        doc_files: Shipped markdown documents.
+        docs_bytes: Shipped markdown volume.
+        symbols_mentioned: Surface symbols the docs name.
+        docs_coverage: Fraction of the surface the docs mention.
+        patterns_total: Usage patterns shipped.
+        patterns_naming_real: Patterns whose text names a real symbol.
+        docstrings_documented: Public definitions with docstrings.
+        docstrings_total: All public definitions.
+        purposes_fraction: api_index entries carrying purpose text.
+    """
+
+    api_symbols: int = 0
+    example_files: int = 0
+    symbols_exercised: int = 0
+    example_coverage: float = 0.0
+    doc_files: int = 0
+    docs_bytes: int = 0
+    symbols_mentioned: int = 0
+    docs_coverage: float = 0.0
+    patterns_total: int = 0
+    patterns_naming_real: int = 0
+    docs_code_blocks: int = 0
+    docstrings_documented: int = 0
+    docstrings_total: int = 0
+    purposes_fraction: float = 0.0
+    #: The per-artifact breakdown the substance section renders.
+    documents: list[SubstanceDocument] = Field(default_factory=list)
+
+    def headline(self) -> str:
+        """The one line the header carries beside the score.
+
+        Returns:
+            The substance summary; floors deliberately absent until T2
+            calibration makes them committee numbers.
+        """
+        return (
+            f"examples {self.example_coverage:.1%} · "
+            f"docs {self.docs_coverage:.1%} · "
+            f"patterns {self.patterns_naming_real} "
+            f"[T2 pending corpus calibration]"
+        )
+
+
 class ConformanceDetail(ReportModel):
     """The conformance score, in full.
 
@@ -299,6 +382,8 @@ class ReportScores(ReportModel):
     forfeited: int = 0
     undetermined: int = 0
     health: float = 0.0
+    #: Coverage lenses beside the score - absent when unmeasured.
+    substance: SubstanceMetrics | None = None
 
     @field_serializer("effective_denominator")
     def _integral_denominator(self, value: float) -> float | int:

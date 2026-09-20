@@ -23,10 +23,11 @@ from ...linter.checks.constants import (
 )
 from ...linter.checks.context import WheelContext
 from ...linter.checks.findings import CheckOutcome
-from ...linter.checks.lint_report import LintReport, ReportArtifact
+from ...linter.checks.lint_report import LintReport, ReportArtifact, SubstanceMetrics
 from ...linter.checks.presentation import SectionTier
 from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
+from ...linter.checks.substance import measure_substance
 from ...linter.wheel_filename import WheelFilename
 from ..main import MIRIContext
 from ..output import (
@@ -219,6 +220,124 @@ def _render_checks_table(
     console.print(table)
 
 
+def _substance_bars(
+    substance: SubstanceMetrics,
+) -> list[tuple[str, str, float]]:
+    """The lens rows the substance bar table draws.
+
+    Args:
+        substance: The measured lenses.
+
+    Returns:
+        (label, printed value, 0..1 fraction) per bar.
+    """
+    docstring_fraction = (
+        substance.docstrings_documented / substance.docstrings_total
+        if substance.docstrings_total
+        else 0.0
+    )
+    docstring_value = (
+        f"{substance.docstrings_documented}/{substance.docstrings_total}"
+        if substance.docstrings_total
+        else "-"
+    )
+    purpose_fraction = substance.purposes_fraction
+    return [
+        (
+            "Examples exercise surface",
+            f"{substance.symbols_exercised}/{substance.api_symbols}",
+            substance.example_coverage,
+        ),
+        (
+            "Docs mention surface",
+            f"{substance.symbols_mentioned}/{substance.api_symbols}",
+            substance.docs_coverage,
+        ),
+        (
+            "Manifest purposes filled",
+            f"{purpose_fraction:.1%}",
+            purpose_fraction,
+        ),
+        (
+            "Source docstrings",
+            docstring_value,
+            docstring_fraction,
+        ),
+        (
+            "Usage patterns (vs 3)",
+            str(substance.patterns_naming_real),
+            min(substance.patterns_naming_real / 3, 1.0),
+        ),
+    ]
+
+
+def _render_substance(console: Console, report: LintReport) -> None:
+    """Render the substance inventory: what ships, and what to fix.
+
+    Report data, never a score input — the per-artifact answer to
+    "how would a reader know what to improve". Rendered after the
+    check table so the score's context arrives with its remedy.
+
+    Args:
+        console: The Rich console to print to.
+        report: The lint-report-v1 document.
+    """
+    substance = report.scores.substance
+    if substance is None:
+        return
+    bars = Table(
+        title="Substance Scores (report data, not score)",
+        show_header=True,
+        header_style="bold cyan",
+        expand=False,
+    )
+    bars.add_column("Lens")
+    bars.add_column("Value", justify="right")
+    bars.add_column("")
+    for label, value, fraction in _substance_bars(substance):
+        style = SectionTier.for_percent(fraction * _FULL_BAR).color
+        filled = round(_SECTION_BAR_WIDTH * fraction)
+        bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
+        bars.add_row(label, value, f"[{style}]{bar}[/{style}]")
+    console.print(bars)
+    table = Table(
+        title="Substance — what the wheel teaches (report data, not score)",
+        show_header=True,
+        header_style="bold magenta",
+    )
+    table.add_column("Artifact", style="cyan", no_wrap=True)
+    table.add_column("Score", justify="right")
+    table.add_column("Measured (tool)")
+    table.add_column("Target", max_width=26, overflow="fold")
+    table.add_column("What to do", overflow="fold", max_width=44)
+    for row in substance.documents:
+        evidence = f"{row.measured}  [dim]({row.tool})[/dim]"
+        if row.details:
+            evidence += "".join(f"\n[dim]{line}[/dim]" for line in row.details)
+        if row.score is None:
+            printed = "n/a"
+        else:
+            style = SectionTier.for_percent(row.score * _FULL_BAR).color
+            printed = f"[{style}]{row.score * 100:.0f}[/{style}]"
+        table.add_row(
+            row.name,
+            printed,
+            evidence,
+            row.target,
+            row.fix or "[green]nothing owed[/green]",
+        )
+    console.print(table)
+    console.print(
+        "[dim]How measured: coverage = |api_index ∩ identifiers in the "
+        "artifact| / |api_index|; code blocks are fenced ```python; "
+        "complexity via radon; docstrings counted on public defs. "
+        "External lenses installed: radon ✓ interrogate ✓ — pydoclint, "
+        "proselint, textstat, sybil not installed (pip install to add "
+        "signature-coherence, prose and doctest lenses). Floors "
+        "activate with T2 at 25 wheels / 10 publishers.[/dim]"
+    )
+
+
 def _render_footer(console: Console, report: LintReport) -> None:
     """Render the provenance footer.
 
@@ -371,6 +490,9 @@ def score(
         previous_wheel_paths=list(previous_releases),
     )
     artifact = _artifact_of(wheel_path)
+    # The coverage lenses ride the report beside the score, so 99%
+    # can never be read alone (report data, never a score input).
+    substance = measure_substance(WheelContext(wheel_path))
     report = build_lint_report(
         outcomes,
         registry,
@@ -378,6 +500,7 @@ def score(
         artifact.version,
         profile=profile,
         method=method,
+        substance=substance,
         artifact=artifact,
     )
 
@@ -398,6 +521,7 @@ def score(
         _render_summary(console, report, registry)
         _render_sections(console, report)
         _render_checks_table(console, registry, outcomes)
+        _render_substance(console, report)
         _render_footer(console, report)
 
     # Exit 1 means the artifact was found wanting, so it is reserved for

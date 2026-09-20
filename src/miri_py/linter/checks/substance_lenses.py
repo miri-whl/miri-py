@@ -1,0 +1,438 @@
+"""The substance scanners: one lens, one frozen result, no side effects.
+
+Each lens walks the wheel once and returns everything its report row
+needs — counts, joins, and capped per-file evidence lines. The row
+construction in `substance.py` only formats; it never re-scans. Every
+number is a pure function of the wheel bytes.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from dataclasses import dataclass
+from typing import Final
+
+from .context import WheelContext
+from .substance_layout import FENCED_PYTHON
+
+IDENTIFIER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_PATTERNS: Final[str] = "patterns"
+FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
+FIELD_PRIMARY_CLASSES: Final[str] = "primary_classes"
+FIELD_KEY_METHODS: Final[str] = "key_methods"
+FIELD_PURPOSE: Final[str] = "purpose"
+SUGGESTED_SYMBOLS: Final[int] = 5
+# Per-row evidence caps: the top contributors carry the story; a
+# 155-file wheel must not print 155 sub-lines.
+EXAMPLE_DETAIL_CAP: Final[int] = 10
+DOC_DETAIL_CAP: Final[int] = 12
+DOCSTRING_EVIDENCE_CAP: Final[int] = 5
+
+
+@dataclass(frozen=True)
+class DocstringAudit:
+    """What the wheel's own modules document, with evidence.
+
+    Attributes:
+        documented: Public definitions opening with a docstring.
+        total: All public definitions.
+        public_names: The public definition names — the AST-derived
+            surface joined against when no sdk-manifest declares one.
+        thinnest: Evidence lines for the least-documented modules, so
+            the percentage is auditable rather than asserted.
+    """
+
+    documented: int
+    total: int
+    public_names: frozenset[str]
+    thinnest: tuple[str, ...]
+
+
+def docstring_coverage(context: WheelContext) -> DocstringAudit:
+    """Public defs with docstrings across the wheel's own modules.
+
+    The interrogate-class lens, computed in-house so it is a pure
+    function of wheel bytes: module, class and function definitions
+    not underscore-prefixed, counted documented when their body opens
+    with a string.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        The audit, evidence naming the thinnest modules.
+    """
+    documented = 0
+    total = 0
+    names: set[str] = set()
+    per_file: list[tuple[float, int, int, str]] = []
+    for member in context.names:
+        if not member.endswith(".py") or "/examples/" in member:
+            continue
+        try:
+            tree = ast.parse(context.read_text(member) or "")
+        except SyntaxError:
+            continue
+        file_documented = 0
+        file_total = 0
+        for node in ast.walk(tree):
+            if isinstance(
+                node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+            ) and not node.name.startswith("_"):
+                file_total += 1
+                file_documented += ast.get_docstring(node) is not None
+                names.add(node.name)
+        if file_total:
+            per_file.append(
+                (file_documented / file_total, file_documented, file_total, member)
+            )
+        documented += file_documented
+        total += file_total
+    thinnest = tuple(
+        f"{'/'.join(member.split('/')[-3:])}: {file_documented}/{file_total} documented"
+        for _, file_documented, file_total, member in sorted(per_file)[
+            :DOCSTRING_EVIDENCE_CAP
+        ]
+        if file_documented < file_total
+    )
+    return DocstringAudit(
+        documented=documented,
+        total=total,
+        public_names=frozenset(names),
+        thinnest=thinnest,
+    )
+
+
+@dataclass(frozen=True)
+class SurfaceLens:
+    """The symbol surface every other lens joins against.
+
+    Attributes:
+        names: The surface symbols.
+        label: Provenance for report prose — "declared" when the
+            sdk-manifest ships an api_index, "public (AST-derived)"
+            when the package's own definitions stand in for one.
+        declared: Whether an api_index declared the surface.
+        index_entries: api_index entry count (0 when absent).
+        with_purpose: Entries carrying non-blank purpose text.
+        purpose_fraction: with_purpose over index_entries.
+        headline_symbols: quick_reference's primary classes and key
+            methods — the first symbols a thin wheel should teach.
+    """
+
+    names: frozenset[str]
+    label: str
+    declared: bool
+    index_entries: int
+    with_purpose: int
+    purpose_fraction: float
+    headline_symbols: tuple[str, ...]
+
+
+def surface_lens(
+    context: WheelContext, audit: DocstringAudit, manifest_basename: str
+) -> SurfaceLens:
+    """The wheel's symbol surface, declared or derived.
+
+    The manifest declares the surface; without one, the package's own
+    public definitions ARE the surface (the docstring walk already
+    collects them). A wheel that never adopted MIRI still gets an
+    honest coverage number instead of "nothing to join against".
+
+    Args:
+        context: The wheel under analysis.
+        audit: The docstring audit carrying the AST-derived fallback.
+        manifest_basename: The sdk-manifest member basename.
+
+    Returns:
+        The surface with its provenance.
+    """
+    document, _error = context.agent_metadata_json(manifest_basename)
+    index = document.get(FIELD_API_INDEX) if isinstance(document, dict) else None
+    names = {
+        str(key).split(".")[0] for key in (index or {}) if not str(key).startswith("_")
+    }
+    if not names:
+        names = set(audit.public_names)
+    with_purpose = sum(
+        1
+        for entry in (index or {}).values()
+        if isinstance(entry, dict) and str(entry.get(FIELD_PURPOSE, "")).strip()
+    )
+    reference = (
+        document.get(FIELD_QUICK_REFERENCE) if isinstance(document, dict) else None
+    ) or {}
+    headline = [
+        str(name)
+        for name in (
+            list(reference.get(FIELD_PRIMARY_CLASSES) or [])
+            + list(reference.get(FIELD_KEY_METHODS) or [])
+        )
+    ]
+    return SurfaceLens(
+        names=frozenset(names),
+        label="declared" if index else "public (AST-derived)",
+        declared=bool(index),
+        index_entries=len(index or {}),
+        with_purpose=with_purpose,
+        purpose_fraction=with_purpose / len(index) if index else 0.0,
+        headline_symbols=tuple(headline),
+    )
+
+
+@dataclass(frozen=True)
+class ExamplesLens:
+    """Every example in the wheel, judged wherever it lies.
+
+    Attributes:
+        discoverable: Members under a shipped import package —
+            attached at install, importlib-reachable.
+        orphaned: Members anywhere else (a `.data` tree, a stray
+            root) — pip installs them detached from the package.
+        used: Identifiers the examples exercise (names, attributes,
+            imports).
+        exercised: Surface symbols the union covers.
+        details: Capped per-file evidence lines, best contributors
+            first.
+    """
+
+    discoverable: tuple[str, ...]
+    orphaned: tuple[str, ...]
+    used: frozenset[str]
+    exercised: int
+    details: tuple[str, ...]
+
+    @property
+    def count(self) -> int:
+        """All example files, wherever they lie."""
+        return len(self.discoverable) + len(self.orphaned)
+
+
+def _example_detail(source: str, member: str, surface: frozenset[str]) -> str:
+    """One example's quality line: size, complexity, error handling.
+
+    Args:
+        source: The example's text.
+        member: Its member path.
+        surface: The surface symbols.
+
+    Returns:
+        The per-file evidence line (radon complexity when available).
+    """
+    lines = source.count("\n") + 1
+    used = len(surface & set(IDENTIFIER.findall(source)))
+    handles = "try/except shown" if "except" in source else "no error handling"
+    complexity = ""
+    try:
+        from radon.complexity import cc_visit  # type: ignore[import-untyped]
+
+        blocks = cc_visit(source)
+        worst = max((block.complexity for block in blocks), default=1)
+        complexity = f" · max complexity {worst} (radon)"
+    except (ImportError, SyntaxError):
+        pass
+    name = member.rsplit("/", 1)[-1]
+    return f"{name}: {lines} lines · uses {used} symbols · {handles}{complexity}"
+
+
+def examples_lens(context: WheelContext, surface: SurfaceLens) -> ExamplesLens:
+    """Measure every example, discoverable or not.
+
+    `context.example_files` matches any examples/ tree in the wheel.
+    The lens measures ALL of them — teaching value does not vanish
+    because the address is wrong; placement is the layout row's score.
+
+    Args:
+        context: The wheel under analysis.
+        surface: The surface to join against.
+
+    Returns:
+        The lens, evidence capped to the top contributors.
+    """
+    import_roots = set(context.import_name_candidates)
+    discoverable = [
+        member
+        for member in context.example_files
+        if member.split("/", 1)[0] in import_roots
+    ]
+    orphaned = [
+        member
+        for member in context.example_files
+        if member.split("/", 1)[0] not in import_roots
+    ]
+    used: set[str] = set()
+    rows: list[tuple[int, str]] = []
+    for member in [*discoverable, *orphaned]:
+        source = context.read_text(member) or ""
+        words = set(IDENTIFIER.findall(source))
+        contribution = len((surface.names & words) - used)
+        rows.append(
+            (
+                contribution,
+                _example_detail(source, member, surface.names)
+                + f" ({contribution} new to the union)",
+            )
+        )
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name):
+                used.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                used.add(node.attr)
+            elif isinstance(node, ast.Import | ast.ImportFrom):
+                for alias in node.names:
+                    used.add((alias.asname or alias.name).split(".")[-1])
+    details = [
+        line for _, line in sorted(rows, key=lambda row: -row[0])[:EXAMPLE_DETAIL_CAP]
+    ]
+    if len(rows) > EXAMPLE_DETAIL_CAP:
+        details.append(f"+ {len(rows) - EXAMPLE_DETAIL_CAP} more example file(s)")
+    return ExamplesLens(
+        discoverable=tuple(discoverable),
+        orphaned=tuple(orphaned),
+        used=frozenset(used),
+        exercised=len(surface.names & used),
+        details=tuple(details),
+    )
+
+
+@dataclass(frozen=True)
+class DocsLens:
+    """Every markdown file in the wheel, wherever it lies.
+
+    Attributes:
+        files: Markdown file count.
+        total_bytes: Their combined size.
+        mentioned: Surface symbols the docs name.
+        code_blocks: Fenced python blocks across all of them.
+        teaching_without_code: docs/ files with zero runnable blocks —
+            the per-file judgment that stops one generated README from
+            covering for silent teaching docs.
+        details: Capped per-file evidence lines, most mentions first.
+    """
+
+    files: int
+    total_bytes: int
+    mentioned: int
+    code_blocks: int
+    teaching_without_code: tuple[str, ...]
+    details: tuple[str, ...]
+
+
+def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
+    """Measure every markdown file against the surface.
+
+    Args:
+        context: The wheel under analysis.
+        surface: The surface to join against.
+
+    Returns:
+        The lens, evidence capped to the top mentioners.
+    """
+    doc_words: set[str] = set()
+    total_bytes = 0
+    files = 0
+    blocks_total = 0
+    rows: list[tuple[int, str]] = []
+    teaching_without_code: list[str] = []
+    for member in context.names:
+        if not member.endswith(".md"):
+            continue
+        files += 1
+        text = context.read_text(member) or ""
+        total_bytes += len(text)
+        words = set(IDENTIFIER.findall(text))
+        doc_words_before = set(doc_words)
+        doc_words.update(words)
+        blocks = len(FENCED_PYTHON.findall(text))
+        blocks_total += blocks
+        mentions = len(surface.names & words)
+        name = member.rsplit("/", 1)[-1]
+        label = "/".join(member.split("/")[-3:]) if "/" in member else name
+        contribution = len((surface.names & words) - doc_words_before)
+        rows.append(
+            (
+                mentions,
+                f"{label}: {len(text) // 1024}KB · {blocks} code block(s) · "
+                f"mentions {mentions} symbols ({contribution} new to the union)",
+            )
+        )
+        if "/docs/" in member and blocks == 0:
+            teaching_without_code.append(name)
+    details = [
+        line for _, line in sorted(rows, key=lambda row: -row[0])[:DOC_DETAIL_CAP]
+    ]
+    if len(rows) > DOC_DETAIL_CAP:
+        details.append(f"+ {len(rows) - DOC_DETAIL_CAP} more file(s)")
+    return DocsLens(
+        files=files,
+        total_bytes=total_bytes,
+        mentioned=len(surface.names & doc_words),
+        code_blocks=blocks_total,
+        teaching_without_code=tuple(teaching_without_code),
+        details=tuple(details),
+    )
+
+
+@dataclass(frozen=True)
+class PatternsLens:
+    """The usage-patterns document, joined against the surface.
+
+    Attributes:
+        total: Declared patterns.
+        naming_real: Patterns whose text names at least one surface
+            symbol — the difference between guidance and filler.
+    """
+
+    total: int
+    naming_real: int
+
+
+def patterns_lens(
+    context: WheelContext, surface: SurfaceLens, basename: str
+) -> PatternsLens:
+    """Measure the usage-patterns document.
+
+    Args:
+        context: The wheel under analysis.
+        surface: The surface to join against.
+        basename: The usage-patterns member basename.
+
+    Returns:
+        The lens.
+    """
+    document, _error = context.agent_metadata_json(basename)
+    patterns = (
+        document.get(FIELD_PATTERNS) if isinstance(document, dict) else None
+    ) or []
+    naming_real = sum(
+        1
+        for pattern in patterns
+        if surface.names & set(IDENTIFIER.findall(json.dumps(pattern)))
+    )
+    return PatternsLens(total=len(patterns), naming_real=naming_real)
+
+
+def suggest_symbols(surface: SurfaceLens, used: frozenset[str]) -> str:
+    """The symbols a thin wheel should teach first.
+
+    quick_reference's headline symbols not yet exercised; when those
+    are covered (or absent), the uncovered surface alphabetically.
+
+    Args:
+        surface: The surface with its headline symbols.
+        used: Identifiers the examples exercise.
+
+    Returns:
+        A comma-joined shortlist, or "(surface covered)".
+    """
+    uncovered = [name for name in surface.headline_symbols if name not in used]
+    if not uncovered:
+        uncovered = sorted(surface.names - used)
+    return ", ".join(uncovered[:SUGGESTED_SYMBOLS]) or "(surface covered)"

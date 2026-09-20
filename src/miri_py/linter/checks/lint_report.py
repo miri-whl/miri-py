@@ -28,4 +28,7 @@ from miri_framework.reporting.lint_report import (
 from miri_framework.reporting.lint_report import (
     ReportViolation as ReportViolation,
 )
+from miri_framework.reporting.lint_report import (
+    SubstanceMetrics as SubstanceMetrics,
+)
 from miri_framework.reporting.lint_report import WireStatus as WireStatus
