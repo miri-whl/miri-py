@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
+from miri_framework.reporting.lint_report import LayoutNode, WheelLayout
+
 from .constants import FILE_AGENT_EXAMPLES
 from .context import WheelContext
 
@@ -385,3 +387,208 @@ def layout_lens(
         score=score,
         details=tuple(details),
     )
+
+
+#: HAVE-side statuses (the wheel as shipped).
+LAYOUT_ATTACHED: Final[str] = "attached"
+LAYOUT_ORPHANED: Final[str] = "orphaned"
+LAYOUT_DETACHED: Final[str] = "detached"
+#: TARGET-side statuses (the canonical slot's state).
+LAYOUT_PRESENT: Final[str] = "present"
+LAYOUT_PARTIAL: Final[str] = "partial"
+LAYOUT_INCOMING: Final[str] = "incoming"
+LAYOUT_MISSING: Final[str] = "missing"
+#: The special package subdirectories the canonical layout names.
+_CANONICAL_DIRS: Final[tuple[str, ...]] = ("agent-metadata", "examples", "docs")
+
+
+def wheel_layout(
+    context: WheelContext,
+    package: str,
+    lens: LayoutLens,
+    discoverable_example_count: int,
+    orphaned_example_count: int,
+    metadata_present: tuple[str, ...],
+    metadata_missing: tuple[str, ...],
+) -> WheelLayout:
+    """The drift graphic data: the shipped tree vs the canonical one.
+
+    Every node is a pure function of the wheel bytes; the renderers
+    only color what this says.
+
+    Args:
+        context: The open wheel.
+        package: The main import package name.
+        lens: The layout scan (misplaced roots and their sizes).
+        discoverable_example_count: Examples under a shipped import
+            package.
+        orphaned_example_count: Examples anywhere else.
+        metadata_present: agent-metadata documents the wheel ships.
+        metadata_missing: The core documents it does not.
+
+    Returns:
+        The HAVE and TARGET trees with per-node status.
+    """
+    have: list[LayoutNode] = []
+    for root in context.import_name_candidates:
+        files = [name for name in context.names if name.startswith(f"{root}/")]
+        special = {
+            directory: sum(
+                1 for name in files if name.startswith(f"{root}/{directory}/")
+            )
+            for directory in _CANONICAL_DIRS
+        }
+        code = len(files) - sum(special.values())
+        have.append(
+            LayoutNode(
+                label=f"{root}/",
+                count=code,
+                status=LAYOUT_ATTACHED,
+                note="importable code — installs attached",
+            )
+        )
+        have.extend(
+            LayoutNode(label=f"  {directory}/", count=count, status=LAYOUT_ATTACHED)
+            for directory, count in special.items()
+            if count
+        )
+    dist_info = context.dist_info
+    if dist_info is not None:
+        indexed = context.dist_info_text(FILE_AGENT_EXAMPLES) is not None
+        have.append(
+            LayoutNode(
+                label=f"{dist_info}/",
+                status=LAYOUT_ATTACHED if indexed else LAYOUT_PARTIAL,
+                note=(
+                    f"{FILE_AGENT_EXAMPLES} ✓"
+                    if indexed
+                    else f"no {FILE_AGENT_EXAMPLES}"
+                ),
+            )
+        )
+    for root, count in sorted(lens.misplaced.items(), key=lambda item: -item[1]):
+        if ".data/" in root:
+            tail = root.split(".data/", 1)[-1].rstrip("/")
+            leaf = tail.rsplit("/", 1)[-1]
+            have.append(
+                LayoutNode(
+                    label=f".data/{tail}/",
+                    count=count,
+                    status=LAYOUT_ORPHANED,
+                    note=f"→ installs to <venv>/{leaf}/ — ORPHANED",
+                )
+            )
+            continue
+        tail = root.rstrip("/")
+        have.append(
+            LayoutNode(
+                label=f"{tail}/",
+                count=count,
+                status=LAYOUT_DETACHED,
+                note=f"→ site-packages/{tail}/ — importable by nothing",
+            )
+        )
+
+    canonical_docs = sum(
+        1
+        for name in context.names
+        if name.endswith(".md")
+        and (name.startswith(f"{package}/") or "agent-metadata/" in name)
+    )
+    target = [
+        LayoutNode(
+            label=f"{package}/",
+            status=LAYOUT_PRESENT if package else LAYOUT_MISSING,
+            note="the import package — everything below survives install",
+        ),
+        _target_slot(
+            "  agent-metadata/",
+            len(metadata_present),
+            missing=list(metadata_missing),
+            note_when_full="core documents shipped",
+        ),
+        _content_slot(
+            "  examples/*.py",
+            discoverable_example_count,
+            orphaned_example_count,
+            "runnable, MIRI-PY-015 executes them",
+        ),
+        _content_slot(
+            "  docs/*.md",
+            canonical_docs,
+            len(lens.markdown),
+            "teaching docs with fenced python",
+        ),
+        LayoutNode(
+            label=f"  dist-info/{FILE_AGENT_EXAMPLES}",
+            status=(
+                LAYOUT_PRESENT
+                if context.dist_info is not None
+                and context.dist_info_text(FILE_AGENT_EXAMPLES) is not None
+                else LAYOUT_INCOMING
+            ),
+            note="generated by miri build once examples are in-package",
+        ),
+    ]
+    return WheelLayout(have=have, target=target)
+
+
+def _target_slot(
+    label: str, present: int, missing: list[str], note_when_full: str
+) -> LayoutNode:
+    """One TARGET slot judged by which core documents fill it.
+
+    Args:
+        label: The slot's display path.
+        present: Documents shipped.
+        missing: Documents owed, by name.
+        note_when_full: The note when nothing is owed.
+
+    Returns:
+        The node: present, partial (with the owed names), or missing.
+    """
+    if not missing:
+        return LayoutNode(
+            label=label, count=present, status=LAYOUT_PRESENT, note=note_when_full
+        )
+    status = LAYOUT_PARTIAL if present else LAYOUT_MISSING
+    return LayoutNode(
+        label=label,
+        count=present,
+        status=status,
+        note=f"missing: {', '.join(missing)}",
+    )
+
+
+def _content_slot(
+    label: str, in_place: int, elsewhere: int, note_when_full: str
+) -> LayoutNode:
+    """One TARGET content slot: filled, fillable by a move, or empty.
+
+    Args:
+        label: The slot's display path.
+        in_place: Files already canonical.
+        elsewhere: The same content class found misplaced.
+        note_when_full: The note when the slot is filled.
+
+    Returns:
+        The node: present, incoming (a move fills it), or missing.
+    """
+    if in_place and elsewhere:
+        return LayoutNode(
+            label=label,
+            count=in_place,
+            status=LAYOUT_PARTIAL,
+            note=f"← {elsewhere} more misplaced file(s) to move here",
+        )
+    if in_place:
+        return LayoutNode(
+            label=label, count=in_place, status=LAYOUT_PRESENT, note=note_when_full
+        )
+    if elsewhere:
+        return LayoutNode(
+            label=label,
+            status=LAYOUT_INCOMING,
+            note=f"← move the {elsewhere} misplaced file(s) here",
+        )
+    return LayoutNode(label=label, status=LAYOUT_MISSING, note="nothing shipped")

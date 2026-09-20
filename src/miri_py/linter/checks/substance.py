@@ -23,7 +23,7 @@ from miri_framework.reporting.lint_report import (
 
 from .constants import FILE_SDK_MANIFEST
 from .context import WheelContext
-from .substance_layout import LayoutLens, layout_lens
+from .substance_layout import LayoutLens, layout_lens, wheel_layout
 from .substance_lenses import (
     DocsLens,
     DocstringAudit,
@@ -411,6 +411,21 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         ),
         _shipped_row(context, FILE_API_GRAPH, FIX_API_GRAPH_ABSENT, fixes),
     ]
+    core_documents = (
+        FILE_SDK_MANIFEST,
+        FILE_USAGE_PATTERNS,
+        FILE_CHANGELOG,
+        FILE_MIGRATION_GUIDE,
+        FILE_LIFECYCLE,
+    )
+    metadata_present = tuple(
+        basename
+        for basename in core_documents
+        if context.agent_metadata_json(basename)[0] is not None
+    )
+    metadata_missing = tuple(
+        basename for basename in core_documents if basename not in metadata_present
+    )
     total = len(surface.names)
     return SubstanceMetrics(
         documents=rows,
@@ -430,4 +445,13 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         purposes_fraction=surface.purpose_fraction,
         layout_misplaced_files=layout.misplaced_total,
         layout_misplaced_bytes=layout.misplaced_bytes,
+        layout=wheel_layout(
+            context,
+            package,
+            layout,
+            len(examples.discoverable),
+            len(examples.orphaned),
+            metadata_present,
+            metadata_missing,
+        ),
     )

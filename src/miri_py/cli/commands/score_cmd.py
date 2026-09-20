@@ -271,6 +271,56 @@ def _substance_bars(
     ]
 
 
+#: Rich style per layout-node status (see substance_layout statuses).
+_DRIFT_STYLES: Final[dict[str, str]] = {
+    "attached": "green",
+    "present": "green",
+    "orphaned": "bold red",
+    "detached": "yellow",
+    "partial": "yellow",
+    "incoming": "yellow",
+    "missing": "dim",
+}
+
+
+def _render_layout_drift(console: Console, substance: SubstanceMetrics) -> None:
+    """The drift graphic: the shipped tree beside the canonical one.
+
+    Args:
+        console: The Rich console to print to.
+        substance: The measured lenses carrying the layout nodes.
+    """
+    layout = substance.layout
+    if not layout.have:
+        return
+    drift = Table(
+        title="Layout — this wheel vs canonical",
+        show_header=True,
+        header_style="bold cyan",
+        expand=False,
+    )
+    drift.add_column("This wheel ships")
+    drift.add_column("Canonical MIRI layout")
+    rows = max(len(layout.have), len(layout.target))
+    for position in range(rows):
+        cells = []
+        for side in (layout.have, layout.target):
+            if position >= len(side):
+                cells.append("")
+                continue
+            node = side[position]
+            style = _DRIFT_STYLES.get(node.status, "")
+            count = f" [{node.count}]" if node.count else ""
+            note = f"\n[dim]{node.note}[/dim]" if node.note else ""
+            cells.append(
+                f"[{style}]{node.label}{count}[/{style}]{note}"
+                if style
+                else f"{node.label}{count}{note}"
+            )
+        drift.add_row(*cells)
+    console.print(drift)
+
+
 def _render_substance(console: Console, report: LintReport) -> None:
     """Render the substance inventory: what ships, and what to fix.
 
@@ -285,8 +335,13 @@ def _render_substance(console: Console, report: LintReport) -> None:
     substance = report.scores.substance
     if substance is None:
         return
+    shipped = sum(1 for row in substance.documents if row.present)
+    _render_layout_drift(console, substance)
     bars = Table(
-        title="Substance Scores (report data, not score)",
+        title=(
+            f"Substance Scores — {shipped}/{len(substance.documents)} "
+            "artifacts shipped (report data, not score)"
+        ),
         show_header=True,
         header_style="bold cyan",
         expand=False,

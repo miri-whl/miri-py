@@ -18,7 +18,6 @@ import json
 import re
 from datetime import datetime
 from importlib import resources
-from itertools import groupby
 from pathlib import Path
 from typing import Final
 
@@ -468,7 +467,13 @@ def _presentation_rows(
     categories: list[CategoryTable] = []
     failures: list[FailureCard] = []
 
-    for category, definitions in groupby(registry.active(), _category_of):
+    # Bucket rather than groupby: the freshness checks (041-044) sit at
+    # the end of the registry but belong to earlier categories, and
+    # contiguous grouping rendered those categories twice.
+    buckets: dict[str, list[CheckDefinition]] = {}
+    for definition in registry.active():
+        buckets.setdefault(_category_of(definition), []).append(definition)
+    for category, definitions in buckets.items():
         rows: list[CheckRow] = []
         for definition in definitions:
             entry = by_id.get(definition.id)
@@ -499,8 +504,8 @@ def _category_of(definition: CheckDefinition) -> str:
         definition: The check's canonical definition.
 
     Returns:
-        Its category, which is contiguous in checklist order and is
-        therefore what the tables group by.
+        Its category — the bucket its table groups by, whatever its
+        position in checklist order.
     """
     return definition.category
 

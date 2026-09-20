@@ -195,6 +195,36 @@ class SubstanceDocument(ReportModel):
     details: list[str] = Field(default_factory=list)
 
 
+class LayoutNode(ReportModel):
+    """One entry in a layout tree, HAVE or TARGET side.
+
+    Attributes:
+        label: The path as displayed, indentation included.
+        count: Files under it (0 = not counted).
+        status: attached/orphaned/detached on the HAVE side;
+            present/partial/incoming/missing on the TARGET side.
+        note: Install destination, missing names, or the move that
+            fills the slot.
+    """
+
+    label: str = ""
+    count: int = 0
+    status: str = ""
+    note: str = ""
+
+
+class WheelLayout(ReportModel):
+    """The layout drift graphic: what ships vs the canonical tree.
+
+    Attributes:
+        have: The wheel's actual top-level layout.
+        target: The canonical MIRI layout with per-slot status.
+    """
+
+    have: list[LayoutNode] = Field(default_factory=list)
+    target: list[LayoutNode] = Field(default_factory=list)
+
+
 class SubstanceMetrics(ReportModel):
     """Coverage lenses: how much of the declared surface is taught.
 
@@ -220,6 +250,7 @@ class SubstanceMetrics(ReportModel):
         layout_misplaced_files: Teaching files outside importlib-reachable
             locations (a .data tree, a stray root).
         layout_misplaced_bytes: Their combined size.
+        layout: The drift graphic data — actual vs canonical tree.
     """
 
     api_symbols: int = 0
@@ -238,6 +269,7 @@ class SubstanceMetrics(ReportModel):
     purposes_fraction: float = 0.0
     layout_misplaced_files: int = 0
     layout_misplaced_bytes: int = 0
+    layout: WheelLayout = Field(default_factory=WheelLayout)
     #: The per-artifact breakdown the substance section renders.
     documents: list[SubstanceDocument] = Field(default_factory=list)
 
