@@ -232,11 +232,15 @@ class FirstMove(PresentationModel):
         groups: The root causes, most-clearing first.
         command: The one command that regenerates the missing metadata
             artifacts, or empty when no root is one of them.
+        layout_note: The step BEFORE the command when teaching content
+            ships somewhere pip installs detached — generating metadata
+            only helps once the content is where agents can read it.
     """
 
     total: int = 0
     groups: list[FirstMoveGroup] = Field(default_factory=list)
     command: str = ""
+    layout_note: str = ""
 
 
 class EnvironmentalSkip(PresentationModel):

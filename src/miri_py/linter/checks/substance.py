@@ -428,4 +428,6 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         docstrings_documented=audit.documented,
         docstrings_total=audit.total,
         purposes_fraction=surface.purpose_fraction,
+        layout_misplaced_files=layout.misplaced_total,
+        layout_misplaced_bytes=layout.misplaced_bytes,
     )

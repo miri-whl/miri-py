@@ -40,8 +40,9 @@ and data; the framework supplies the machinery.
 - `miri_framework.cli.output` — the machine envelope: stamped
   `schema_version`, closed `ErrorCode` vocabulary with derived
   suggestions, `emit_success` / `emit_error`.
-- `miri_framework.cli.context.MIRIContext` — the shared command
-  context; `MIRIContext.of(ctx)` is the one way to read it.
+- `miri_framework.cli.context` — the shared command context
+  (`MIRIContext`; `MIRIContext.of(ctx)` is the one way to read it).
+  CLI surface is shell-consumed and so excluded from api_index (§5.4).
 - `miri_framework.cli.describe` / `.deprecations` — the `--describe`
   document generated from live click objects, and the canonical
   retiring-surface record (`DeprecationRecord`).

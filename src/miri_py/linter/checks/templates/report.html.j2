@@ -39,6 +39,7 @@
   .must-banner strong { color: #b3423a; }
   .must-banner ul { margin: 5px 0 0; padding-left: 18px; }
   .must-banner li { margin: 2px 0; break-inside: avoid; }
+  .fm-layout { margin-top: 6px; font-size: 9pt; font-weight: 600; }
   .fm-cmd { margin-top: 6px; font-size: 9pt; }
   .fm-cmd code { background: #fff; border: 1px solid #e4b7b3; border-radius: 3px;
                  padding: 1px 6px; font-size: 8.5pt; }
@@ -209,6 +210,9 @@
         {%- if group.clears %} — fixing it also clears {{ group.clears | join(", ") }}{% endif %}</li>
       {% endfor %}
     </ul>
+    {% if first_move.layout_note %}
+    <div class="fm-layout">{{ first_move.layout_note }}</div>
+    {% endif %}
     {% if first_move.command %}
     <div class="fm-cmd">One command creates these artifacts at build time:
       <code>{{ first_move.command }}</code></div>

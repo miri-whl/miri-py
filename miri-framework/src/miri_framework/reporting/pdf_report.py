@@ -232,6 +232,18 @@ def _first_move(
     ordered = sorted(groups.items(), key=lambda item: -len(item[1]))
     artifact_checks = get_policy().metadata_artifact_checks
     show_command = any(root in artifact_checks for root, _ in ordered)
+    substance = report.scores.substance
+    layout_note = ""
+    if substance is not None and substance.layout_misplaced_files:
+        layout_note = (
+            f"Before the command: {substance.layout_misplaced_files} teaching "
+            f"file(s) ({substance.layout_misplaced_bytes // 1024}KB) ship in "
+            "the PEP 427 .data scheme and orphan at install. Mirror them into "
+            "the import package first — the MOVES list in the Substance "
+            "layout row names every move — so the build attaches and "
+            "verifies them instead of generating metadata beside stranded "
+            "content."
+        )
     return FirstMove(
         total=len(must_failures),
         groups=[
@@ -239,6 +251,7 @@ def _first_move(
             for root, clears in ordered
         ],
         command=GENERATE_COMMAND if show_command else "",
+        layout_note=layout_note,
     )
 
 

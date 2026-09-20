@@ -217,6 +217,9 @@ class SubstanceMetrics(ReportModel):
         docstrings_documented: Public definitions with docstrings.
         docstrings_total: All public definitions.
         purposes_fraction: api_index entries carrying purpose text.
+        layout_misplaced_files: Teaching files outside importlib-reachable
+            locations (a .data tree, a stray root).
+        layout_misplaced_bytes: Their combined size.
     """
 
     api_symbols: int = 0
@@ -233,6 +236,8 @@ class SubstanceMetrics(ReportModel):
     docstrings_documented: int = 0
     docstrings_total: int = 0
     purposes_fraction: float = 0.0
+    layout_misplaced_files: int = 0
+    layout_misplaced_bytes: int = 0
     #: The per-artifact breakdown the substance section renders.
     documents: list[SubstanceDocument] = Field(default_factory=list)
 
