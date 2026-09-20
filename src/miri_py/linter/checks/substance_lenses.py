@@ -32,6 +32,8 @@ SUGGESTED_SYMBOLS: Final[int] = 5
 EXAMPLE_DETAIL_CAP: Final[int] = 10
 DOC_DETAIL_CAP: Final[int] = 12
 DOCSTRING_EVIDENCE_CAP: Final[int] = 5
+#: `<package>/README.md` is two segments; anything deeper is internal.
+_ROOT_README_DEPTH: Final[int] = 2
 
 
 @dataclass(frozen=True)
@@ -366,6 +368,24 @@ def examples_lens(context: WheelContext, surface: SurfaceLens) -> ExamplesLens:
     )
 
 
+def _is_teaching_doc(member: str) -> bool:
+    """Is this markdown addressed to a consumer, or an internal note?
+
+    Args:
+        member: The wheel member path.
+
+    Returns:
+        True for anything under a `docs/` directory (wherever the
+        producer put it) and for a package-root README; False for a
+        README buried in a source subpackage, which is written for
+        whoever maintains that subpackage.
+    """
+    parts = member.split("/")
+    if "docs" in parts[:-1]:
+        return True
+    return parts[-1] == "README.md" and len(parts) <= _ROOT_README_DEPTH
+
+
 @dataclass(frozen=True)
 class DocsLens:
     """Every markdown file in the wheel, wherever it lies.
@@ -425,6 +445,12 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         if member.endswith("agent-metadata/README.md"):
             # Counted by its own inventory row; counting it here too let
             # one generated README stand in for the teaching docs.
+            continue
+        if not _is_teaching_doc(member):
+            # An internal note is not a teaching document. miri-py ships
+            # `linter/integrations/README.md`, a maintainer's aside whose
+            # snippets elide their typing imports, and judging the docs
+            # row on it graded a file no consumer was ever meant to read.
             continue
         files += 1
         text = context.read_text(member) or ""

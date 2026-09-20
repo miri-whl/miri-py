@@ -213,6 +213,7 @@ def _examples_row(
     suggestions: str,
     fixes: dict[str, str],
     package: str,
+    executed: bool = False,
 ) -> SubstanceDocument:
     """The examples row: union coverage, orphaning noted, not hidden."""
     total = len(surface.names)
@@ -237,7 +238,10 @@ def _examples_row(
             f"({round(TARGET_EXAMPLE_COVERAGE * total)} of {total} symbols) "
             "— teaching value only; placement is the layout row's score"
         ),
-        tool="AST identifier join + radon complexity",
+        tool=(
+            "AST identifier join + radon complexity"
+            + ("; executed this run" if executed else "; READ, NOT RUN this run")
+        ),
         measured=(
             "absent"
             if not examples.count
@@ -472,11 +476,17 @@ def _optional_row(
     )
 
 
-def measure_substance(context: WheelContext) -> SubstanceMetrics:
+def measure_substance(
+    context: WheelContext, executed: bool = False
+) -> SubstanceMetrics:
     """Measure the coverage lenses over one wheel.
 
     Args:
         context: The wheel under analysis.
+        executed: Whether this run had execution enabled. The examples
+            row reports complexity and error handling, which reads as
+            though the files ran; by default nothing ran them, and a
+            report must not imply evidence it does not have.
 
     Returns:
         The metrics; a wheel with no surface at all measures zero
@@ -497,7 +507,7 @@ def measure_substance(context: WheelContext) -> SubstanceMetrics:
         _docstrings_row(audit, fixes),
         _lifecycle_row(context, fixes),
         _readme_row(context, fixes),
-        _examples_row(examples, surface, suggestions, fixes, package),
+        _examples_row(examples, surface, suggestions, fixes, package, executed),
         _docs_row(docs, surface, suggestions, fixes),
         _patterns_row(patterns, fixes),
         _shipped_row(

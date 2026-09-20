@@ -547,7 +547,7 @@ def score(
     artifact = _artifact_of(wheel_path)
     # The coverage lenses ride the report beside the score, so 99%
     # can never be read alone (report data, never a score input).
-    substance = measure_substance(WheelContext(wheel_path))
+    substance = measure_substance(WheelContext(wheel_path), executed=execute)
     report = build_lint_report(
         outcomes,
         registry,
