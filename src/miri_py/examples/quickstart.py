@@ -1,13 +1,26 @@
 """Example: Score a wheel against the MIRI Standard checklist.
 
-Runs the 43 active standard-defined checks in the default offline posture (no
-network, no execution) and prints the two scores with their provenance.
+Runs the 43 active standard-defined checks in the default offline posture
+(no network, no execution) and prints the two scores with their provenance.
+
+Given no argument it builds a bare wheel in a temporary directory and
+scores that, so the example runs anywhere with nothing installed but this
+package. A bare wheel scores badly on purpose — it is what the checklist
+looks like before any of the work, and it is the most useful thing to
+see first.
+
+It reports rather than gates: the exit code says whether the EXAMPLE
+ran, never whether the wheel conformed. `miri score` is the command that
+answers that, and `miri build --verify` is the one that acts on it.
 
 Usage:
+    python -m miri_py.examples.quickstart
     python -m miri_py.examples.quickstart path/to/package.whl
 """
 
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Final
 
@@ -15,7 +28,6 @@ from miri_py.linter.checks import get_registry
 from miri_py.linter.checks.lint_report import LintReport
 from miri_py.linter.checks.report import build_lint_report
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
-from miri_py.linter.checks.scoring import Verdict
 from miri_py.linter.wheel_filename import WheelFilename
 
 # What a wheel whose filename does not parse is reported as.
@@ -28,8 +40,11 @@ SHA_DISPLAY_LENGTH: Final[int] = 12
 # What the process returns. A failure is a MUST that FAILED; an
 # unassessed MUST is not one.
 SUCCESS_EXIT: Final[int] = 0
-FAILURE_EXIT: Final[int] = 1
 USAGE_EXIT: Final[int] = 2
+
+# The demo subject, built in a temp directory when no wheel is named.
+DEMO_DISTRIBUTION: Final[str] = "demo_sdk"
+DEMO_VERSION: Final[str] = "1.0.0"
 
 
 def score_wheel(wheel_path: Path) -> LintReport:
@@ -60,21 +75,61 @@ def score_wheel(wheel_path: Path) -> LintReport:
     return build_lint_report(outcomes, registry, name, version)
 
 
-def main() -> int:
-    """Run the example against the wheel named on the command line.
+def demo_wheel(directory: Path) -> Path:
+    """Write the smallest wheel the checklist can score.
+
+    Nothing but a package and the two metadata files PEP 427 requires —
+    no agent-metadata, no examples, no docs. Built here rather than
+    shipped so the example depends on nothing it did not make.
+
+    Args:
+        directory: Where to write it.
 
     Returns:
-        Process exit code: 0 when conforming, 1 otherwise, 2 on usage error.
+        The wheel path.
     """
-    if len(sys.argv) != 2:
+    wheel = directory / f"{DEMO_DISTRIBUTION}-{DEMO_VERSION}-py3-none-any.whl"
+    dist_info = f"{DEMO_DISTRIBUTION}-{DEMO_VERSION}.dist-info"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(f"{DEMO_DISTRIBUTION}/__init__.py", '"""A tiny package."""\n')
+        archive.writestr(
+            f"{dist_info}/METADATA",
+            f"Metadata-Version: 2.1\nName: {DEMO_DISTRIBUTION}\n"
+            f"Version: {DEMO_VERSION}\n",
+        )
+        archive.writestr(
+            f"{dist_info}/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: hatchling 1.0\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr(f"{dist_info}/RECORD", "")
+    return wheel
+
+
+def main() -> int:
+    """Score the wheel named on the command line, or a built-in demo.
+
+    Returns:
+        Process exit code: 0 when the example ran, 2 on usage error. The
+        wheel's own verdict is printed, not returned — an example that
+        exited non-zero for a non-conforming subject would be reporting
+        the subject's grade through a channel that means "this program
+        failed".
+    """
+    if len(sys.argv) > 2:
         print(__doc__)
         return USAGE_EXIT
-    try:
-        report = score_wheel(Path(sys.argv[1]))
-    except (OSError, ValueError) as error:
-        # Unreadable path or a file that is not a wheel archive.
-        print(f"could not score {sys.argv[1]}: {error}", file=sys.stderr)
-        return USAGE_EXIT
+
+    with tempfile.TemporaryDirectory() as workspace:
+        target = (
+            Path(sys.argv[1]) if len(sys.argv) == 2 else demo_wheel(Path(workspace))
+        )
+        try:
+            report = score_wheel(target)
+        except (OSError, ValueError) as error:
+            # Unreadable path or a file that is not a wheel archive.
+            print(f"could not score {target}: {error}", file=sys.stderr)
+            return USAGE_EXIT
     conformance = report.scores.conformance_detail
     checklist = report.checklist
 
@@ -94,14 +149,12 @@ def main() -> int:
         f"Checklist {checklist.checklist_version} @ "
         f"{checklist.checks_commit_sha[:SHA_DISPLAY_LENGTH]}"
     )
-    # Exit 1 means the artifact was found wanting, so it is reserved for
-    # a MUST that actually failed. Not knowing is not failing — the same
-    # rule `miri score` itself applies.
-    return (
-        FAILURE_EXIT
-        if conformance.verdict() is Verdict.NON_CONFORMING
-        else SUCCESS_EXIT
-    )
+    # The verdict is printed above, not returned. This used to exit 1 on
+    # a non-conforming subject, which reads as "the example failed" and
+    # made the example unrunnable under the checker that runs it: the
+    # examples-runnable check requires exit zero, and the demo subject
+    # is non-conforming by design. Gating is `miri score`'s job.
+    return SUCCESS_EXIT
 
 
 if __name__ == "__main__":
