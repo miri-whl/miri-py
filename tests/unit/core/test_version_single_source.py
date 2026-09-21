@@ -18,6 +18,19 @@ def pyproject_version() -> str:
         return tomllib.load(handle)["project"]["version"]
 
 
+def declared_standard_version() -> str:
+    """The MIRI Standard version `[tool.miri]` says this project targets.
+
+    A different number from the one above, despite looking identical
+    today: `[project].version` is this package's, `[tool.miri].version`
+    is the standard's. They coincide because the tool's version tracks
+    the standard it implements, and that is exactly why a guard is
+    needed — coincidence is not agreement.
+    """
+    with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+        return tomllib.load(handle)["tool"]["miri"]["version"]
+
+
 @pytest.mark.unit
 class TestOneDeclaration:
     """Every reporter resolves to the same number."""
@@ -64,15 +77,23 @@ class TestOnlyOnePlace:
         Historical records are exempt and deliberately so: a changelog
         entry and a deprecation record state what was true of a past
         release, and bumping to 0.5.0 must not rewrite "deprecated since
-        0.2.0". `upgrade_cmd` carries a stale `--target-version` default
-        on a command that answers NOT_IMPLEMENTED; it is recorded rather
-        than tracked, because the flag names the standard's version, not
-        this package's.
+        0.2.0". `upgrade_cmd` used to carry a stale `--target-version`
+        default naming the standard's version; it now resolves from the
+        vendored provenance instead, so it holds no literal and needs no
+        exemption.
         """
         historical = {
             "src/miri_py/cli/deprecations.py",
             "src/miri_py/cli/commands/changelog_cmd.py",
-            "src/miri_py/cli/commands/upgrade_cmd.py",
+            # These cite the STANDARD's version, not this package's, in
+            # check definitions they build inline. The two numbers are
+            # the same from 0.6.0 onward — the tool now tracks the
+            # standard it implements — so a literal can no longer be
+            # told apart by its value, only by what it names. That
+            # ambiguity is the cost of aligning the two version lines
+            # and is recorded here rather than discovered later.
+            "miri-framework/src/miri_framework/examples/score_conformance.py",
+            "miri-framework/src/miri_framework/examples/assert_on_a_document.py",
         }
         declared = pyproject_version()
         offenders = [
@@ -83,6 +104,24 @@ class TestOnlyOnePlace:
             and f'"{declared}"' in path.read_text(encoding="utf-8")
         ]
         assert offenders == [], f"version literal in: {offenders}"
+
+    def test_the_declared_standard_version_matches_the_vendored_checks(self):
+        """`[tool.miri].version` names the standard this project targets,
+        and the vendored checks are that standard — so a disagreement
+        means one of them is lying about which release is being scored.
+
+        It sat at 0.2.0 while the vendored checks were 0.6.0, which no
+        test could see because the two numbers live in different files
+        and nothing related them.
+        """
+        from miri_py.linter.checks import get_registry
+
+        vendored = get_registry().provenance.standard_version
+        assert declared_standard_version() == vendored, (
+            f"[tool.miri].version says {declared_standard_version()} but the "
+            f"vendored checks are {vendored}; re-pin with `make sync-checks` "
+            "or correct the declaration"
+        )
 
     def test_only_one_module_looks_the_version_up(self):
         """Three modules each ran their own `importlib.metadata` lookup

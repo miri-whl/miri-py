@@ -4,7 +4,7 @@
 
 [project]
 name = "miri-py"
-version = "0.2.0"
+version = "0.6.0"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
 authors = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
 maintainers = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
@@ -373,7 +373,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.2.0"
+version = "0.6.0"
 
 [tool.miri.agent-metadata]
 generate = true

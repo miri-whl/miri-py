@@ -20,10 +20,17 @@ from miri_framework.cli.deprecations import (  # noqa: F401
 )
 
 DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
+    # Promised for 0.3.0, which never shipped — the version line went
+    # 0.2.0 -> 0.6.0 when the tool's version began tracking the
+    # standard's. A promise whose release never happened cannot be kept
+    # by pretending it was, so it is re-dated to the next real release
+    # rather than quietly dropped. The surface stays advertised and the
+    # replacement stays named, which is what separates this from the
+    # silent removal MIRI-CLI-030 exists to catch.
     DeprecatedSurface(
         surface="lint",
         deprecated_since="0.2.0",
-        removed_in="0.3.0",
+        removed_in="0.7.0",
         replacement="score",
     ),
 )

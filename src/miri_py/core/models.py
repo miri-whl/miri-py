@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Final
 
+from packaging.version import InvalidVersion, Version
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -99,8 +100,7 @@ class PackageInfo(BaseModel):
     )
     version: str = Field(
         ...,
-        description="Package version (semantic versioning)",
-        pattern=r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9._-]+)*$",
+        description="Package version (PEP 440)",
     )
     description: str | None = Field(
         None, max_length=500, description="Package description"
@@ -133,6 +133,41 @@ class PackageInfo(BaseModel):
         default_factory=list, max_length=20, description="Package keywords"
     )
     python_requires: str | None = Field(None, description="Required Python version")
+
+    @field_validator("version")
+    @classmethod
+    def _version_is_pep_440(cls, value: str) -> str:
+        """Reject a version Python packaging itself would not accept.
+
+        This field carried a SemVer regex described as "semantic
+        versioning", but the scheme the standard requires is PEP 440,
+        and the two disagree about most of the real world: `2.1`,
+        CalVer `2024.6`, `1.0.0.post1`, `1.0a1`, epochs and every
+        `.devN` are valid PEP 440 and were all refused. Seven of ten
+        valid versions tested were rejected, which made `miri generate`
+        fail on packages the linter would have passed — MIRI-PY-003
+        parses with this same function, so the generator disagreed with
+        the checker about the same string.
+
+        Parsed rather than pattern-matched: `packaging` is the reference
+        implementation of PEP 440, so there is no regex here to drift
+        away from the specification it is meant to encode.
+
+        Args:
+            value: The declared version.
+
+        Returns:
+            The value unchanged.
+
+        Raises:
+            ValueError: When it is not a valid PEP 440 version.
+        """
+        try:
+            Version(value)
+        except InvalidVersion as error:
+            raise ValueError(f"{value!r} is not a valid PEP 440 version") from error
+        return value
+
     created_at: datetime = Field(
         default_factory=datetime.now, description="Package creation timestamp"
     )

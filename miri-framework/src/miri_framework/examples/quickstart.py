@@ -1,82 +1,138 @@
-"""Example: boot the kernel and run one conformance family.
+"""Example: wire the kernel to a product, and read the wiring back.
 
-The framework never hardcodes a product: it boots from a product
-package's own ``miri.yaml`` (definitions, rules, and the subject argv
-per family), loads that family's declarative rules, executes them, and
-grades the run — a forfeited MUST withdraws the verdict, so an
-uncovered family honestly reports ``undetermined``.
+The framework hardcodes no product. Before it can score anything it has
+to be told where one product's definitions, policy, rules and schemas
+live, and that wiring is the first thing a new adopter gets wrong. This
+builds it in memory, installs it, and reads it back, so the shape is
+visible without a product on disk.
+
+What it deliberately stops short of is running a family. That needs the
+committee's definitions on disk, verified against a recorded content
+hash and a weight sum of 100 — a real product, not a sketch. The
+registry refuses anything less, which is the point of it. See
+``docs/booting_a_product.md`` for the rest of the path.
 
 Usage:
-    python -m miri_framework.examples.quickstart miri_py cli
+    python -m miri_framework.examples.quickstart
 """
 
 from __future__ import annotations
 
-import sys
+from pathlib import Path
 from typing import Final
 
-from miri_framework.cli.conformance import ConformanceReport, build_report
-from miri_framework.config import FrameworkConfigError, configure_from_package
-from miri_framework.engine.rules import RuleError
-from miri_framework.engine.runner import run_family_checks
+from miri_framework.config import (
+    FamilyConfig,
+    FrameworkConfig,
+    FrameworkConfigError,
+    configure,
+    current,
+)
+from miri_framework.engine.families import CheckTarget
 
-EXIT_USAGE: Final[int] = 2
+#: Where a real product's data would sit, relative to its package root.
+PRODUCT_ROOT: Final[Path] = Path("site-packages") / "demo_product"
 
 
-def run_family(package: str, family: str) -> ConformanceReport:
-    """Run one behavioural family for a configured product.
+def sketch_wiring() -> FrameworkConfig:
+    """The wiring a product declares, as ``miri.yaml`` would carry it.
+
+    Every path here would resolve against the product package's own
+    installed directory, so the wiring travels inside the wheel rather
+    than being supplied by whoever happens to run the tool.
+
+    Returns:
+        The configuration, unvalidated — installing it is a separate
+        step, and running a family against it would be a third.
+    """
+    wheel_family = FamilyConfig(
+        name=CheckTarget.PYTHON_WHEEL.value,
+        definitions_dir=PRODUCT_ROOT / "checks" / "data",
+        rules_dir=PRODUCT_ROOT / "policy" / "rules" / "python-wheel",
+    )
+    # A behavioural family also declares how to invoke the subject under
+    # test; an artifact family opens a file instead and leaves it empty.
+    cli_family = FamilyConfig(
+        name=CheckTarget.CLI.value,
+        definitions_dir=PRODUCT_ROOT / "checks" / "data" / "cli",
+        rules_dir=PRODUCT_ROOT / "policy" / "rules" / "cli",
+        subject=("{python}", "-m", "demo_product"),
+    )
+    return FrameworkConfig(
+        family=CheckTarget.PYTHON_WHEEL.value,
+        definitions_dir=PRODUCT_ROOT / "checks" / "data",
+        policy_dir=PRODUCT_ROOT / "policy",
+        rules_dir=PRODUCT_ROOT / "policy" / "rules" / "python-wheel",
+        schemas_dir=PRODUCT_ROOT / "schemas",
+        expected_active_checks=43,
+        expected_total_weight=100,
+        assets_package="demo_product",
+        logo_filename="logo.png",
+        product_distribution="demo-product",
+        families={wheel_family.name: wheel_family, cli_family.name: cli_family},
+    )
+
+
+def install(config: FrameworkConfig) -> FrameworkConfig:
+    """Install wiring for this process and read back what took effect.
 
     Args:
-        package: The product package shipping ``miri.yaml``.
-        family: The check family to run (e.g. ``cli``).
+        config: The wiring to install.
 
     Returns:
-        The graded report: counts, forfeited MUSTs, and the verdict.
+        The configuration the engine will now use.
 
     Raises:
-        FrameworkConfigError: When the package ships no valid wiring.
-        RuleError: When a rule file is invalid or names an
-            unimportable binding — the run must not continue past it.
+        FrameworkConfigError: When nothing is configured — the engine
+            refuses to guess where a family's data lives.
     """
-    configure_from_package(package)
-    outcomes = run_family_checks(family)
-    return build_report(family, outcomes)
+    configure(config)
+    return current()
 
 
-def main() -> int:
-    """Run the example from the command line.
+def main() -> None:
+    """Install a sketch of product wiring and describe what it declares."""
+    print("the four families the standard scores:")
+    for target in CheckTarget:
+        print(f"  {target.value:14s} definitions under data/{target.subdir or '.'}")
 
-    Returns:
-        Process exit code: 0 on a clean run, 1 when any rule failed,
-        2 on a usage or wiring error.
-    """
-    if len(sys.argv) != 3:
-        print(
-            "usage: python -m miri_framework.examples.quickstart "
-            "<product-package> <family>",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
-    package, family = sys.argv[1], sys.argv[2]
-
-    # Wiring and rule defects are refusals, not crashes: the kernel
-    # raises typed errors and the caller decides how loudly to stop.
+    # Reading the wiring back is the check that matters: an engine that
+    # was never configured raises rather than falling back to a default,
+    # because a guessed location produces a confident wrong answer.
     try:
-        report = run_family(package, family)
+        installed = install(sketch_wiring())
     except FrameworkConfigError as error:
-        print(f"wiring error: {error}", file=sys.stderr)
-        return EXIT_USAGE
-    except RuleError as error:
-        print(f"rule error: {error}", file=sys.stderr)
-        return EXIT_USAGE
+        print(f"not configured: {error}")
+        return
+
+    print(f"\nconfigured for family {installed.family!r}:")
+    print(f"  definitions      {installed.definitions_dir}")
+    print(f"  policy           {installed.policy_dir}")
+    print(f"  rules            {installed.rules_dir}")
+    print(f"  schemas          {installed.schemas_dir}")
+    print(
+        f"  registry expects {installed.expected_active_checks} active checks "
+        f"summing to {installed.expected_total_weight}"
+    )
+
+    print("\ndeclared families:")
+    for name in sorted(installed.families):
+        family = installed.family_config(name)
+        how = " ".join(family.subject) if family.subject else "reads an artifact"
+        print(f"  {name:14s} {how}")
+
+    # Asking for a family nobody declared is an error, not an empty run:
+    # absent wiring is not default wiring.
+    try:
+        installed.family_config("surface")
+    except FrameworkConfigError as error:
+        print(f"\nundeclared family refused: {error}")
 
     print(
-        f"{report.family}: {report.passed} pass / {report.failed} fail "
-        f"/ {report.checks - report.covered} not yet covered "
-        f"(of {report.checks}) — grade: {report.grade}"
+        "\nwiring is in place; scoring a real family needs the committee's "
+        "definitions on disk — see docs/booting_a_product.md"
     )
-    return 1 if report.failed else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

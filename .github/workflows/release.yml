@@ -1,0 +1,75 @@
+name: Release
+
+# A tag is the trigger, so cutting a release is one push and the tag is
+# what the artifact is named for. Nothing publishes from a branch.
+on:
+  push:
+    tags: ["v*"]
+
+# Creating a release and attaching assets needs write; nothing else does.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, gate, and attach the wheel
+    runs-on: ubuntu-latest
+    steps:
+      # Third-party actions are pinned to commit SHAs (tag comments track
+      # the human-readable version) so a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install dependencies
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --with dev
+
+      # The tag and the packaged version must agree, or the release is
+      # named for something it does not contain. Checked before anything
+      # is built, because afterwards the wrong artifact already exists.
+      - name: Tag matches the packaged version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          packaged="$(poetry version --short)"
+          if [ "$tag" != "$packaged" ]; then
+            echo "tag $GITHUB_REF_NAME does not match pyproject version $packaged"
+            exit 1
+          fi
+          echo "releasing $packaged"
+
+      # miri-py's own release is gated by miri-py. --verify ends the build
+      # on a MUST failure, so a wheel that would fail the standard cannot
+      # reach the release page; --attest binds MIRI-CONFORMANCE.json to
+      # the contents, so whoever installs it can recompute the claim.
+      - name: Build the wheel through its own gate
+        run: |
+          poetry run miri build \
+            --attest \
+            --verify \
+            --api-graph \
+            --output-dir dist
+
+      # The report ships beside the wheel: the receipt says what was
+      # claimed, and this says what was measured to claim it.
+      - name: Score the built wheel
+        run: |
+          poetry run miri score dist/*.whl \
+            --format json \
+            -o dist/miri-score.json
+          poetry run miri score dist/*.whl
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@aec2ec56f94eb8180ceec724245f64ef008b89f5 # v2.4.0
+        with:
+          files: |
+            dist/*.whl
+            dist/miri-score.json
+          generate_release_notes: true
+          fail_on_unmatched_files: true

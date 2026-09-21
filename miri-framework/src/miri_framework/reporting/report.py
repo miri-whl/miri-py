@@ -253,8 +253,12 @@ def build_lint_report(
     """Build the lint-report-v1 document as a model.
 
     `build_report` returns the same thing as a dict, because that is the
-    published API and `examples/quickstart.py` calls it. Everything
-    inside this package that reads a report should take the model.
+    published API. Everything inside this package that reads a report
+    should take the model. Neither is reachable from `examples/`: both
+    resolve the policy, which loads the registry from a configured
+    product's definitions on disk, so reporting is documented in
+    `docs/booting_a_product.md` rather than demonstrated by an example
+    the execution contract could not run.
 
     Args:
         outcomes: One outcome per active check.

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from miri_py import __version__
 from miri_py.cli.main import miri
 
 
@@ -38,7 +39,10 @@ class TestCLIIntegration:
         """Test CLI version command."""
         result = self.runner.invoke(miri, ["--version"])
         assert result.exit_code == 0
-        assert "0.2.0" in result.output
+        # Asserted against the single source rather than a literal: a
+        # copy of the number here is exactly what the version guard
+        # exists to prevent everywhere else.
+        assert __version__ in result.output
 
     def test_init_help(self):
         """Test init command help."""

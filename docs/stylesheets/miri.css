@@ -21,12 +21,20 @@
   /* Warm neutrals — sampled from the grey mascot colorway */
   --ink-900: #232322; --ink-800: #2f2e2d; --ink-700: #424141;
   --ink-600: #464445; --ink-500: #6b6a68; --ink-400: #808180;
+  /* ink-400 is a border and decoration tint: as small text on paper it
+     lands at 3.6:1, under the 4.5:1 floor. Labels use --ink-label. */
+  --ink-label: #6b6a68;
   --ink-300: #a7a49b; --ink-200: #d1cbbb; --ink-100: #e7e2d6;
   --ink-50: #f3f0e7;
   --paper: #faf7ee; --paper-white: #ffffff;
 
   /* Semantic hues — mascot colorways */
   --green-500: #61792f; --red-500: #9e2e24; --amber-500: #bb8a24;
+
+  /* The same hues lifted for use on the dark code ground. The paper ramp
+     above is unreadable there: ink-800 text on ink-900 is the bug this
+     set exists to prevent. Every value below clears 7:1 on --ink-900. */
+  --on-dark-green: #a9c26a; --on-dark-red: #e0857c; --on-dark-amber: #e3b658;
 }
 
 /* ---- Material's own variables, repointed at the ramp above ---- */
@@ -93,7 +101,35 @@
 .md-typeset pre > code {
   background: var(--ink-900);
   color: var(--ink-100);
+
+  /* Material's --md-code-hl-* defaults assume its own light code ground.
+     Repointing the background without repointing these paints dark tokens
+     on near-black. Custom properties inherit, so declaring them here
+     covers every highlight span inside and leaves inline code alone. */
+  --md-code-fg-color: var(--ink-100);
+  --md-code-hl-color: rgba(240, 208, 96, 0.18);
+  --md-code-hl-comment-color: var(--ink-300);
+  --md-code-hl-keyword-color: var(--gold-300);
+  --md-code-hl-operator-color: var(--gold-200);
+  --md-code-hl-punctuation-color: var(--ink-200);
+  --md-code-hl-string-color: var(--on-dark-green);
+  --md-code-hl-number-color: var(--on-dark-amber);
+  --md-code-hl-constant-color: var(--on-dark-amber);
+  --md-code-hl-special-color: var(--on-dark-red);
+  --md-code-hl-function-color: var(--gold-300);
+  --md-code-hl-name-color: var(--ink-100);
+  --md-code-hl-variable-color: var(--ink-100);
+  --md-code-hl-generic-color: var(--ink-300);
 }
+
+/* The copy and select buttons sit on that dark ground too. */
+.md-typeset .md-clipboard { color: var(--ink-300); }
+.md-typeset .md-clipboard:hover,
+.md-typeset .md-clipboard:focus { color: var(--gold-300); }
+
+/* Line numbers and the anchor links beside them. */
+.md-typeset pre > code .linenos,
+.md-typeset pre > code .linenodiv pre { color: var(--ink-500); }
 
 /* ---- The header: the logotype, set like the standard's ---- */
 
@@ -121,7 +157,7 @@
   box-shadow: none;
 }
 
-.md-search__input::placeholder { color: var(--ink-400); }
+.md-search__input::placeholder { color: var(--ink-label); }
 
 /* ---- The sidebar: sunken surface, mono section labels, gold rail ---- */
 
@@ -142,7 +178,7 @@
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--ink-400);
+  color: var(--ink-label);
   font-weight: 600;
 }
 
@@ -210,12 +246,166 @@
 
 /* ---- Diagrams sit on the page, framed like the standard's figures ---- */
 
-.md-typeset .mermaid {
+.md-typeset .miri-figure {
+  margin: 1.6em 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* The frame scrolls rather than shrinking the diagram past readable: a
+   flowchart wider than the column keeps its label size and overflows. */
+.md-typeset .miri-figure__frame {
   background: var(--paper-white);
   border: 1px solid var(--ink-200);
   border-radius: 4px;
-  padding: 1rem;
-  margin: 1.2em 0;
+  padding: 1.2rem;
+  overflow-x: auto;
+  cursor: zoom-in;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.md-typeset .miri-figure__frame:hover {
+  border-color: var(--gold-400);
+  box-shadow: 0 1px 10px rgba(35, 35, 34, 0.09);
+}
+
+/* When it does overflow, say so on the edge the reader scrolls toward. */
+.md-typeset .miri-figure__frame--scrolls {
+  border-left: 2px solid var(--gold-400);
+}
+
+.md-typeset .miri-figure__frame svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.md-typeset .miri-figure__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.md-typeset .miri-figure__note {
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-label);
+}
+
+.md-typeset .miri-figure__zoom {
+  margin-left: auto;
+  background: var(--ink-50);
+  color: var(--ink-700);
+  border: 1px solid var(--ink-200);
+  border-radius: 3px;
+  padding: 0.2rem 0.6rem;
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.md-typeset .miri-figure__zoom:hover,
+.md-typeset .miri-figure__zoom:focus-visible {
+  border-color: var(--gold-400);
+  color: var(--ink-900);
+}
+
+/* Until the renderer runs, the fence is still the source text: show it as
+   code rather than as a flash of unstyled mermaid syntax. */
+.md-typeset pre.miri-diagram {
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.7rem;
+  color: var(--ink-label);
+}
+
+.md-typeset pre.miri-diagram[data-miri-error]::after {
+  content: "diagram failed to render";
+  display: block;
+  color: var(--red-500);
+  font-size: 0.7rem;
+}
+
+/* ---- The full-screen diagram viewer ---- */
+
+.miri-figure__viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(35, 35, 34, 0.9);
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem;
+  gap: 0.6rem;
+}
+
+.miri-figure__viewer[hidden] { display: none; }
+
+.miri-figure__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.miri-figure__bar button {
+  background: var(--paper-white);
+  color: var(--ink-800);
+  border: 1px solid var(--ink-300);
+  border-radius: 3px;
+  padding: 0.3rem 0.7rem;
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.miri-figure__bar button:hover,
+.miri-figure__bar button:focus-visible { border-color: var(--gold-400); }
+
+.miri-figure__level {
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.68rem;
+  color: var(--ink-100);
+  min-width: 3.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The stage scrolls on both axes: at 100% a wide diagram is meant to run
+   past the viewport rather than be shrunk back into it. */
+.miri-figure__stage {
+  background: var(--paper-white);
+  border-radius: 6px;
+  padding: 1.5rem;
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* auto margins centre the diagram on both axes while leaving it able to
+   overflow — justify/align-content would clip the leading edge of a
+   diagram larger than the stage and make it unreachable by scrolling. */
+.miri-figure__stage svg { display: block; margin: auto; }
+
+body.miri-figure--open { overflow: hidden; }
+
+/* The search meta line sits on --md-default-fg-color--lightest, a far
+   lighter ground than paper, so it needs a darker ink than the label
+   tint to clear the same floor. */
+.md-search-result__meta { color: var(--ink-700); }
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .miri-figure__frame { transition: none; }
 }
 
 /* ---- Footer: quiet, not a banner ---- */
@@ -235,7 +425,7 @@
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--ink-400);
+  color: var(--ink-label);
   font-weight: 600;
   box-shadow: none;
   background: transparent;
@@ -293,3 +483,89 @@
     display: none;
   }
 }
+
+/* ---- The navigation rail ----
+ *
+ * Ours, not Material's. Material turns its primary sidebar into an
+ * off-screen drawer below 76.25em, and on a spec site the navigation is
+ * how a reader moves — it should not vanish on a laptop. Restyling the
+ * drawer does not work; it is a stack of sliding panels with their own
+ * headers, and CSS reaches ~80% and then stalls on sections that measure
+ * as painted and never appear. So `overrides/main.html` renders a flat
+ * list instead and this styles it: one rail, every section open, no
+ * panels, no state, at every width that has room for it.
+ */
+
+.miri-rail {
+  flex: 0 0 13rem;
+  width: 13rem;
+  position: sticky;
+  top: 2.4rem;
+  align-self: flex-start;
+  height: calc(100vh - 2.4rem);
+  overflow-y: auto;
+  background: var(--ink-50);
+  border-right: 1px solid var(--ink-200);
+  padding: 1rem 0.5rem 2rem;
+  box-sizing: border-box;
+}
+
+.miri-nav {
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+/* Section headings read as labels, not links — uppercase mono, faint,
+   the way the standard groups Project / Python / CLI. */
+.miri-nav__label {
+  margin: 1.2rem 0 0.35rem;
+  padding-left: 0.6rem;
+  font-family: var(--md-code-font-family, monospace);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-label);
+  font-weight: 600;
+}
+
+.miri-nav__label:first-child { margin-top: 0; }
+
+.miri-nav__link {
+  display: block;
+  padding: 0.3rem 0.5rem 0.3rem 0.6rem;
+  margin-bottom: 1px;
+  color: var(--ink-700);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 3px 3px 0;
+}
+
+.miri-nav__link:hover {
+  background: var(--gold-50);
+  color: var(--ink-900);
+}
+
+.miri-nav__link--active {
+  background: var(--gold-50);
+  border-left-color: var(--gold-500);
+  color: var(--gold-800);
+  font-weight: 500;
+}
+
+/* No drawer means no button to open one — and the mascot takes its
+   place. Material hides the logo at the widths where it would show the
+   drawer button instead, which left the header with no mark at all. */
+.md-header__button[for="__drawer"] { display: none; }
+.md-header__button.md-logo { display: inline-flex; }
+.md-header__button.md-logo img { width: 1.6rem; height: 1.6rem; }
+
+/* Below the standard's own cutoff the rail folds away and the content
+   takes the full width, rather than squeezing both. */
+@media screen and (max-width: 53.75em) {
+  .miri-rail { display: none; }
+}
+
+/* Diagram palette lives in docs/javascripts/diagrams.js: mermaid writes
+   its own <style> into each diagram, so the colours have to be handed to
+   its initialise config rather than declared here. That module reads them
+   back out of the tokens above, so the two cannot drift. */

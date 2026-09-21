@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{#
+  The navigation rail, rendered instead of Material's.
+
+  Material's primary sidebar becomes an off-screen drawer below 76.25em,
+  and on a spec site the navigation is how a reader moves — it should not
+  disappear on a laptop. Restyling the drawer does not work: it is a stack
+  of sliding panels with their own headers and transitions, and CSS gets
+  most of the way there and then stalls with sections that measure as
+  painted but never appear.
+
+  So the primary sidebar is ours: a flat list of links, every section open,
+  no panels and no state. Material still supplies the table of contents
+  below, and everything else on the page.
+#}
+
+{% block site_nav %}
+  {% if nav %}
+    <div class="miri-rail" data-md-component="navigation">
+      <nav class="miri-nav" aria-label="Site navigation">
+        {% for item in nav %}
+          {% if item.children %}
+            <p class="miri-nav__label">{{ item.title }}</p>
+            {% for child in item.children %}
+              <a class="miri-nav__link{{ ' miri-nav__link--active' if child.active }}"
+                 href="{{ child.url | url }}">{{ child.title }}</a>
+            {% endfor %}
+          {% else %}
+            <a class="miri-nav__link{{ ' miri-nav__link--active' if item.active }}"
+               href="{{ item.url | url }}">{{ item.title }}</a>
+          {% endif %}
+        {% endfor %}
+      </nav>
+    </div>
+  {% endif %}
+
+  {% if "toc.integrate" not in features %}
+    {% if page.meta and page.meta.hide %}
+      {% set hidden = "hidden" if "toc" in page.meta.hide %}
+    {% endif %}
+    <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar"
+         data-md-type="toc" {{ hidden }}>
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner">
+          {% include "partials/toc.html" %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

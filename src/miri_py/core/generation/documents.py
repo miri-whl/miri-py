@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from ...builders.api_graph_builder import ApiGraphBuilder
 from ...builders.manifest_builder import collect_source_evidence
 from ...constants.files import ProjectDirectory
-from ...constants.metadata import MIRI_MANIFEST_FILE
+from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
 from ..json_types import JsonObject
@@ -373,6 +373,26 @@ class DocumentGeneration:
             ],
             include_complexity=include_complexity,
         )
+
+        # A generator must not manufacture the artifact its own linter
+        # rejects. MIRI-PY-008 fires on `patterns: []` — the vacuous
+        # shape this project proposed to the committee and which the
+        # standard adopted — so writing one here produced a document
+        # that looked generated and failed on the next `miri score`.
+        # Refusing is the honest answer: an empty extraction means there
+        # was nothing to extract FROM, and only a human can fix that.
+        # Reported by the standards team, who could not use the
+        # generator at all and authored the document by hand.
+        if not usage_patterns.get(FIELD_PATTERNS):
+            raise ValueError(
+                "no usage patterns could be extracted from "
+                f"{self.package_dir}: writing an empty `patterns` array "
+                "would produce a document the usage-patterns check fails. "
+                "Add runnable "
+                f"files under {ProjectDirectory.EXAMPLES}/, or author "
+                f"{patterns_path.name} by hand — a pattern needs id, name, "
+                "description, complexity, category and code."
+            )
 
         # Write patterns
         atomic_write_json(patterns_path, usage_patterns)
