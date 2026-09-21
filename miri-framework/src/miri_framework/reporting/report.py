@@ -179,7 +179,6 @@ def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
 
 def _comparison(
     earlier: LintReport | None,
-    conformance: object,
     substance: SubstanceMetrics | None,
     record: RunRecord,
 ) -> ReportComparison | None:
@@ -187,7 +186,6 @@ def _comparison(
 
     Args:
         earlier: The prior report, when the caller supplied one.
-        conformance: This run's conformance result.
         substance: This run's coverage lenses.
         record: This run's capabilities.
 
@@ -313,7 +311,7 @@ def build_lint_report(
         linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
         generated_at=utc_stamp(),
         run=record,
-        comparison=_comparison(compare_to, conformance, substance, record),
+        comparison=_comparison(compare_to, substance, record),
         scores=ReportScores(
             substance=substance,
             conformance=conformance.score,

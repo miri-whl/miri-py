@@ -32,6 +32,8 @@ SUGGESTED_SYMBOLS: Final[int] = 5
 EXAMPLE_DETAIL_CAP: Final[int] = 10
 DOC_DETAIL_CAP: Final[int] = 12
 DOCSTRING_EVIDENCE_CAP: Final[int] = 5
+#: The package-root document a reader is expected to find.
+FILE_README: Final[str] = "README.md"
 #: `<package>/README.md` is two segments; anything deeper is internal.
 _ROOT_README_DEPTH: Final[int] = 2
 
@@ -383,7 +385,7 @@ def _is_teaching_doc(member: str) -> bool:
     parts = member.split("/")
     if "docs" in parts[:-1]:
         return True
-    return parts[-1] == "README.md" and len(parts) <= _ROOT_README_DEPTH
+    return parts[-1] == FILE_README and len(parts) <= _ROOT_README_DEPTH
 
 
 @dataclass(frozen=True)

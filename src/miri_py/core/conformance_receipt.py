@@ -56,6 +56,25 @@ RECEIPT_SCHEMA_VERSION: Final[str] = "1"
 ISSUER_SELF: Final[str] = "self"
 #: How `binds_to` is computed.
 DIGEST_ALGORITHM: Final[str] = "sha256"
+#: The receipt's own field names. `build_receipt` writes them and
+#: `verify_receipt` reads them back; spelled as literals in both places,
+#: a rename would silently stop verifying — the reader would look up a
+#: key nobody writes, find nothing, and report an unbound receipt.
+FIELD_ISSUER: Final[str] = "issuer"
+FIELD_TOOL: Final[str] = "tool"
+FIELD_CHECKLIST: Final[str] = "checklist"
+FIELD_RUN: Final[str] = "run"
+FIELD_RESULT: Final[str] = "result"
+FIELD_BINDS_TO: Final[str] = "binds_to"
+FIELD_ALGORITHM: Final[str] = "algorithm"
+FIELD_VALUE: Final[str] = "value"
+FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+FIELD_CHECKS_COMMIT_SHA: Final[str] = "checks_commit_sha"
+FIELD_CAPABILITIES: Final[str] = "capabilities"
+FIELD_CONFORMANCE: Final[str] = "conformance"
+FIELD_DENOMINATOR: Final[str] = "effective_denominator"
+FIELD_GRADE: Final[str] = "grade"
 #: RECORD columns: path, digest, size.
 _RECORD_PATH_COLUMN: Final[int] = 0
 _RECORD_DIGEST_COLUMN: Final[int] = 1
@@ -104,26 +123,26 @@ def build_receipt(report: LintReport, binds_to: str) -> JsonObject:
     """
     scores = report.scores
     return {
-        "schema_version": RECEIPT_SCHEMA_VERSION,
+        FIELD_SCHEMA_VERSION: RECEIPT_SCHEMA_VERSION,
         # Stated first and never omitted: a reader must not have to
         # infer that nobody independent checked this.
-        "issuer": ISSUER_SELF,
-        "tool": {"name": report.linter.name, "version": report.linter.version},
-        "checklist": {
+        FIELD_ISSUER: ISSUER_SELF,
+        FIELD_TOOL: {"name": report.linter.name, "version": report.linter.version},
+        FIELD_CHECKLIST: {
             "standard_version": report.checklist.standard_version,
             "checklist_version": report.checklist.checklist_version,
-            "checks_commit_sha": report.checklist.checks_commit_sha,
+            FIELD_CHECKS_COMMIT_SHA: report.checklist.checks_commit_sha,
         },
-        "run": {
+        FIELD_RUN: {
             "execution": report.run.execution,
             "network": report.run.network,
             "previous_releases": report.run.previous_releases,
-            "capabilities": report.run.describe(),
+            FIELD_CAPABILITIES: report.run.describe(),
         },
-        "result": {
-            "conformance": scores.conformance,
-            "effective_denominator": scores.effective_denominator,
-            "grade": scores.grade,
+        FIELD_RESULT: {
+            FIELD_CONFORMANCE: scores.conformance,
+            FIELD_DENOMINATOR: scores.effective_denominator,
+            FIELD_GRADE: scores.grade,
             "health": scores.health,
             "is_conforming": scores.is_conforming,
             "core_conforming": scores.core_conforming,
@@ -132,8 +151,8 @@ def build_receipt(report: LintReport, binds_to: str) -> JsonObject:
             "must_failures": list(report.must_failures),
             "unassessed_musts": scores.undetermined,
         },
-        "binds_to": {"algorithm": DIGEST_ALGORITHM, "value": binds_to},
-        "generated_at": report.generated_at,
+        FIELD_BINDS_TO: {FIELD_ALGORITHM: DIGEST_ALGORITHM, FIELD_VALUE: binds_to},
+        FIELD_GENERATED_AT: report.generated_at,
     }
 
 
@@ -211,13 +230,13 @@ def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
     if not isinstance(document, dict):
         return ReceiptVerdict(present=True, reason="not a JSON object")
 
-    binding = document.get("binds_to")
-    claimed = binding.get("value", "") if isinstance(binding, dict) else ""
-    result = document.get("result")
+    binding = document.get(FIELD_BINDS_TO)
+    claimed = binding.get(FIELD_VALUE, "") if isinstance(binding, dict) else ""
+    result = document.get(FIELD_RESULT)
     result = result if isinstance(result, dict) else {}
-    checklist = document.get("checklist")
+    checklist = document.get(FIELD_CHECKLIST)
     checklist = checklist if isinstance(checklist, dict) else {}
-    run = document.get("run")
+    run = document.get(FIELD_RUN)
     run = run if isinstance(run, dict) else {}
 
     # The receipt cannot hash itself, and RECORD cannot hash itself.
@@ -233,11 +252,11 @@ def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
         present=True,
         parsed=True,
         binds=bool(claimed) and claimed == actual,
-        checklist_sha=str(checklist.get("checks_commit_sha", "")),
-        capabilities=str(run.get("capabilities", "")),
-        conformance=int(result.get("conformance", 0) or 0),
-        denominator=float(result.get("effective_denominator", 0) or 0),
-        grade=str(result.get("grade", "")),
+        checklist_sha=str(checklist.get(FIELD_CHECKS_COMMIT_SHA, "")),
+        capabilities=str(run.get(FIELD_CAPABILITIES, "")),
+        conformance=int(result.get(FIELD_CONFORMANCE, 0) or 0),
+        denominator=float(result.get(FIELD_DENOMINATOR, 0) or 0),
+        grade=str(result.get(FIELD_GRADE, "")),
         reason="" if claimed == actual else "content digest differs",
     )
     return verdict

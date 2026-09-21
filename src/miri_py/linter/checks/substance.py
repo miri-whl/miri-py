@@ -45,6 +45,9 @@ FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 FILE_TEMPLATES: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 FILE_TEST_PATTERNS: Final[str] = "test-patterns.json"
+#: lifecycle.json's support block, and the field the row reports.
+FIELD_SUPPORT: Final[str] = "support"
+FIELD_STATUS: Final[str] = "status"
 FIX_PATTERNS_THIN: Final[str] = "patterns_thin"
 FIX_MIGRATION_ABSENT: Final[str] = "migration_absent"
 FIX_CHANGELOG_ABSENT: Final[str] = "changelog_absent"
@@ -152,7 +155,7 @@ def _lifecycle_row(context: WheelContext, fixes: dict[str, str]) -> SubstanceDoc
     """The lifecycle row: presence plus its support.status claim."""
     document, _ = context.agent_metadata_json(FILE_LIFECYCLE)
     support = (
-        str((document or {}).get("support", {}).get("status", ""))
+        str((document or {}).get(FIELD_SUPPORT, {}).get(FIELD_STATUS, ""))
         if isinstance(document, dict)
         else ""
     )

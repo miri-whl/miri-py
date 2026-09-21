@@ -92,3 +92,24 @@ setup-test-env: ## Set up test environment
 	touch $(INTEGRATION_TEST_DIR)/__init__.py
 
 # Note: clean-test target is defined in make/clean.mk
+
+# The audits CI gates on, with CI's ceilings — verbatim.
+#
+# These were being run locally as bare invocations without their ceiling
+# arguments, which is not the same check: `untyped_audit.py` prints a
+# count and exits 0, while `--ceiling 7` is what fails the build. Two
+# audits were being run that CI does not gate on, and `untyped_audit`
+# was not being run at all, so "guards clean" locally meant something
+# weaker than green CI. If this list and the workflow ever disagree,
+# the workflow is right and this is the bug.
+.PHONY: audits
+audits: ## Run the CI audit gates with CI's ceilings
+	poetry run python scripts/untyped_audit.py --ceiling 7
+	poetry run python scripts/raw_json_dict_audit.py --ceiling 0
+	poetry run python scripts/index_literal_audit.py --ceiling 36
+	poetry run python scripts/dead_constant_audit.py --ceiling
+	poetry run python scripts/declarative_audit.py --floor 54
+	poetry run python scripts/file_size_audit.py --cap 700
+	poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 279
+	poetry run python scripts/import_direction_audit.py
+	@echo "audits: all CI gates pass"

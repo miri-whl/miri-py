@@ -56,6 +56,22 @@ def _walk(path: pathlib.Path) -> list[Site]:
     def is_str(node: ast.expr) -> bool:
         return isinstance(node, ast.Constant) and isinstance(node.value, str)
 
+    def is_entry_point_guard(node: ast.Compare, comparator: ast.expr) -> bool:
+        """`__name__ == "__main__"` — a language idiom, not a data key.
+
+        This audit exists because a wrong key fails SILENTLY: the lookup
+        misses, the comparison is false, and nothing says so. The
+        entry-point guard cannot fail that way — it is the only spelling
+        Python accepts, and a wrong one means the script visibly does
+        nothing. Counting it taxes every runnable example the standard
+        asks a package to ship.
+        """
+        return (
+            getattr(comparator, "value", None) == "__main__"
+            and isinstance(node.left, ast.Name)
+            and node.left.id == "__name__"
+        )
+
     for node in ast.walk(tree):
         # d["literal"]
         if isinstance(node, ast.Subscript) and is_str(node.slice):
@@ -83,6 +99,8 @@ def _walk(path: pathlib.Path) -> list[Site]:
         elif isinstance(node, ast.Compare):
             for op, comparator in zip(node.ops, node.comparators, strict=True):
                 if isinstance(op, ast.Eq | ast.NotEq) and is_str(comparator):
+                    if is_entry_point_guard(node, comparator):
+                        continue
                     add(node, "eq", comparator.value)  # type: ignore[attr-defined]
                 elif isinstance(op, ast.In | ast.NotIn) and isinstance(
                     comparator, ast.Set | ast.Tuple | ast.List

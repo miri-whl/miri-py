@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
+from miri_framework.json_types import JsonValue
 from miri_framework.reporting.lint_report import LayoutNode, WheelLayout
 
 from .constants import FILE_AGENT_EXAMPLES
@@ -155,7 +156,7 @@ def pointer_lines(context: WheelContext, package: str) -> list[str]:
         document = json.loads(raw)
     except json.JSONDecodeError:
         return [f"{FILE_AGENT_EXAMPLES} present but is not valid JSON"]
-    entries = document.get("examples") if isinstance(document, dict) else None
+    entries = document.get(FIELD_EXAMPLES) if isinstance(document, dict) else None
     if not isinstance(entries, list):
         return [f"{FILE_AGENT_EXAMPLES} present but declares no examples list"]
     members = set(context.names)
@@ -183,11 +184,11 @@ def pointer_lines(context: WheelContext, package: str) -> list[str]:
     return lines
 
 
-def _entry_pointer(entry: object) -> str:
+def _entry_pointer(entry: JsonValue) -> str:
     """The file locator an index entry carries, raw.
 
     Args:
-        entry: One `examples` entry, of whatever shape.
+        entry: One `examples` entry, of whatever JSON shape.
 
     Returns:
         The locator string, or "" when the entry names no file.
@@ -402,7 +403,7 @@ def layout_lens(
         name = member.rsplit("/", 1)[-1]
         if any(r in member for r in canonical_roots):
             continue
-        if name == "CHANGELOG.md":
+        if name == FILE_CHANGELOG_MD:
             mapping_lines.append(fixes[FIX_MOVE_CHANGELOG].format(name=name))
         elif name.upper().startswith("MIGRATION"):
             mapping_lines.append(fixes[FIX_MOVE_MIGRATION].format(name=name))
@@ -433,6 +434,10 @@ LAYOUT_PRESENT: Final[str] = "present"
 LAYOUT_PARTIAL: Final[str] = "partial"
 LAYOUT_INCOMING: Final[str] = "incoming"
 LAYOUT_MISSING: Final[str] = "missing"
+#: The key AGENT_EXAMPLES.json lists its entries under.
+FIELD_EXAMPLES: Final[str] = "examples"
+#: Markdown sources that convert into an agent-metadata document.
+FILE_CHANGELOG_MD: Final[str] = "CHANGELOG.md"
 #: The special package subdirectories the canonical layout names.
 _CANONICAL_DIRS: Final[tuple[str, ...]] = ("agent-metadata", "examples", "docs")
 
