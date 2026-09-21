@@ -54,6 +54,38 @@ RELEASES: tuple[Release, ...] = (
             "quality-report (was an advertised stub)",
         ],
     ),
+    # From here the tool's version tracks the standard it implements:
+    # this is 0.6.0 because it implements MIRI Standard 0.6.0. The jump
+    # from 0.2.0 skips no releases — 0.3/0.4/0.5 were never published —
+    # and the earlier numbers stay as they shipped.
+    Release(
+        version="0.6.0",
+        added=[
+            "conformance (run a standard check family against this CLI)",
+            "consume (read an installed package as an agent would)",
+            "trigger (answer one Agent Integration Contract event)",
+            "mcp (serve metadata over MCP, stdio)",
+            "build --attest (MIRI-CONFORMANCE.json bound to wheel contents)",
+            "build --verify (end the build on a MUST failure)",
+            "build --api-graph",
+            "score --previous-release, --compare-to, --network",
+            "score --format pdf",
+        ],
+        changed=[
+            "the tool's version now tracks the standard's: 0.6.0 "
+            "implements MIRI Standard 0.6.0",
+            "checks are the committee's vendored definitions at a pinned "
+            "commit, loaded through a rule engine rather than hardcoded",
+            "three verdicts: conforming / non-conforming / undetermined, "
+            "with the assessed denominator reported beside the percentage",
+            # Named by behaviour, not by check id: an id in an expression
+            # couples this module's spelling to the committee's vocabulary,
+            # which the check-id audit holds at zero for src.
+            "the examples-runnable check executes examples as __main__ "
+            "with a clean argv; it previously passed on a clean import",
+        ],
+        deprecated=list(deprecations_in("0.6.0")),
+    ),
 )
 
 

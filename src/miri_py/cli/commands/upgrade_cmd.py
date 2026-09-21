@@ -4,6 +4,7 @@ from pathlib import Path
 
 import click
 
+from ...linter.checks import get_registry
 from ..output import (
     ErrorCode,
     emit_error,
@@ -14,7 +15,14 @@ from ..output import (
 
 @click.command("upgrade-metadata")
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
-@click.option("--target-version", default="0.2.0", help="Target MIRI version")
+# No literal default: the standard's version lives in the vendored
+# provenance, and a copy here goes stale the moment the checks are
+# re-pinned. Resolved in the body so import stays cheap.
+@click.option(
+    "--target-version",
+    default="",
+    help="Target MIRI Standard version (default: the vendored checks' own)",
+)
 @click.option("--backup", is_flag=True, help="Create backup before upgrade")
 @click.option(
     "--dry-run",
@@ -53,11 +61,12 @@ def upgrade_metadata(
         miri upgrade-metadata ./my-package
         miri upgrade-metadata ./pkg --target-version 0.3.0 --backup
     """
+    target = target_version or get_registry().provenance.standard_version
     emit_error(
         ErrorCode.NOT_IMPLEMENTED,
         (
             f"upgrade-metadata cannot migrate {package_path} to "
-            f"{target_version}: no migration is implemented in this release"
+            f"{target}: no migration is implemented in this release"
         ),
         command="upgrade-metadata",
         suggestions=[

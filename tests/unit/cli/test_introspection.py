@@ -72,7 +72,9 @@ class TestChangelog:
         payload = json.loads(result.stdout)
         assert payload["ok"] is True
         versions = [release["version"] for release in payload["releases"]]
-        assert versions == ["0.2.0"]
+        assert versions, "a --since before the newest release returns some"
+        assert "0.1.0" not in versions, "--since is exclusive of its argument"
+        assert versions == sorted(versions), "releases come newest last"
 
     @pytest.mark.conformance("MIRI-CLI-032", "MIRI-CLI-036")
     def test_deprecations_are_structured(self, runner):
@@ -84,18 +86,28 @@ class TestChangelog:
         """
         result = runner.invoke(miri, ["changelog", "--json"])
         payload = json.loads(result.stdout)
-        latest = payload["releases"][-1]
-        assert {
-            "surface": "lint",
-            "deprecated_since": "0.2.0",
-            "removed_in": "0.3.0",
-            "replacement": "score",
-        } in latest["deprecated"]
-        assert latest["version"] == "0.2.0"
+        announced_in = next(
+            release
+            for release in payload["releases"]
+            if release["version"] == "0.2.0"
+        )
+        entry = next(
+            item for item in announced_in["deprecated"] if item["surface"] == "lint"
+        )
+        assert entry["deprecated_since"] == "0.2.0"
+        assert entry["replacement"] == "score"
+        # The removal date is not pinned: 0.3.0 never shipped, so the
+        # promise was re-dated when the version line jumped to 0.6.0.
+        # What MIRI-CLI-032 requires is that a removal IS promised and
+        # still lies ahead, not that it names any particular release.
+        assert entry["removed_in"] > announced_in["version"]
 
     def test_since_beyond_latest_is_empty(self, runner):
         """A --since at or past the newest release yields no entries."""
-        result = runner.invoke(miri, ["changelog", "--since", "0.2.0", "--json"])
+        newest = json.loads(
+            runner.invoke(miri, ["changelog", "--json"]).stdout
+        )["releases"][-1]["version"]
+        result = runner.invoke(miri, ["changelog", "--since", newest, "--json"])
         payload = json.loads(result.stdout)
         assert payload["releases"] == []
 
