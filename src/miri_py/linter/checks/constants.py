@@ -210,6 +210,15 @@ ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
 UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
 DISTRIBUTION_PRIVATE: Final[str] = "private"
+
+#: The verdict a conditional document's governing check reached, as the
+#: substance rows and the layout card both read it. Declared here rather
+#: than beside either reader: two sections of one report gave opposite
+#: instructions for the same document when only one of them knew.
+#: A governing check found the document plainly not owed.
+CONDITION_NOT_APPLICABLE: Final[str] = "not_applicable"
+#: This run could not tell whether it is owed.
+CONDITION_UNDETERMINED: Final[str] = "undetermined"
 DISTRIBUTION_OPEN_SOURCE: Final[str] = "open-source"
 #: The closed set MIRI-PY-020 clause 1 admits.
 DISTRIBUTION_VALUES: Final[frozenset[str]] = frozenset(

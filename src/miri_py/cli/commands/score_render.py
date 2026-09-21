@@ -264,6 +264,7 @@ _DRIFT_STYLES: Final[dict[str, str]] = {
     "detached": "yellow",
     "partial": "yellow",
     "incoming": "yellow",
+    "misplaced": "bold red",
     "missing": "dim",
 }
 

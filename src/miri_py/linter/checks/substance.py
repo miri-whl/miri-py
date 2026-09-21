@@ -21,7 +21,11 @@ from miri_framework.reporting.lint_report import (
     SubstanceMetrics,
 )
 
-from .constants import FILE_SDK_MANIFEST
+from .constants import (
+    CONDITION_NOT_APPLICABLE,
+    CONDITION_UNDETERMINED,
+    FILE_SDK_MANIFEST,
+)
 from .context import WheelContext
 from .substance_layout import LayoutLens, fix_texts, layout_lens, wheel_layout
 from .substance_lenses import (
@@ -146,7 +150,20 @@ def _layout_row(
                 "in the package; code and metadata are not counted here"
             )
         ),
-        fix=fixes[FIX_CONTENT_MISPLACED] if layout.misplaced else "",
+        # The row set `fix` and never `effort`, and the work order
+        # requires both - so layout drift could not reach the one
+        # section a producer reads for what to do next, however badly
+        # the tree had drifted. Reported by the standards team, who
+        # shipped AGENT_EXAMPLES.json to the package root, were told so
+        # in a card that fires nothing, and read past it. A move is the
+        # cheapest fix there is, so priced honestly it sorts to the top.
+        fix=(
+            fixes[FIX_CONTENT_MISPLACED]
+            if (layout.misplaced or layout.index_misplaced)
+            else ""
+        ),
+        effort=layout.misplaced_total + (1 if layout.index_misplaced else 0),
+        effort_unit="file(s) to move",
         details=list(layout.details),
     )
 
@@ -241,12 +258,6 @@ def _patterns_row(patterns: PatternsLens, fixes: dict[str, str]) -> SubstanceDoc
         ),
         fix=fixes[FIX_PATTERNS_THIN] if patterns.total < PATTERNS_FLOOR else "",
     )
-
-
-#: A governing check found the document plainly not owed.
-CONDITION_NOT_APPLICABLE: Final[str] = "not_applicable"
-#: This run could not tell whether it is owed.
-CONDITION_UNDETERMINED: Final[str] = "undetermined"
 
 
 def _shipped_row(
@@ -457,5 +468,6 @@ def measure_substance(
             metadata_present,
             metadata_missing,
             fixes,
+            conditions,
         ),
     )
