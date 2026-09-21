@@ -13,6 +13,12 @@ ISORT := isort
 # Directories
 SRC_DIR := src
 TEST_DIR := tests
+# The framework ships its own suite, and CI runs `pytest tests
+# miri-framework/tests`. `make test` covered only `tests/`, so a change
+# that broke the framework suite passed locally and failed in CI — which
+# is exactly what happened to the pdf_report signature changes. A local
+# gate that is narrower than the remote one is not a gate.
+FRAMEWORK_TEST_DIR := miri-framework/tests
 DOCS_DIR := docs
 BUILD_DIR := .tmp/build
 DIST_DIR := .tmp/dist
