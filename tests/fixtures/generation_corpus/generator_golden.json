@@ -143,22 +143,16 @@
     "miri_version": "1.0",
     "quick_reference": {
       "common_imports": [
-        "from core.py import Widget"
+        "from sampkg.core import Widget"
       ],
       "key_methods": [
-        "doubled"
+        "build",
+        "configure"
       ],
       "primary_classes": [
         "Widget"
       ],
-      "typical_workflow": [
-        "# Initialize Widget",
-        "client = Widget()",
-        "# Use the client",
-        "result = client.method()",
-        "# Process result",
-        "print(result)"
-      ]
+      "typical_workflow": []
     },
     "sdk_version": "1.2.3"
   },

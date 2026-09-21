@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..constants import SeverityTally
 from ..json_types import JsonObject
-from .models import CheckDefinition, Severity
+from .models import CheckDefinition, Severity, Tier
 
 # How a skipped check reads in a report.
 SKIP_NEEDS_REASON: Final[str] = (
@@ -222,6 +222,15 @@ class CheckOutcome(BaseModel):
     # one (e.g. a total-examples denominator). Report-level data only —
     # never an input to any score (count-normalization proposal §3).
     population: int | None = Field(default=None, ge=0)
+    # 0.6.0 tiers (check-v3). For a tiered check the implementation
+    # reports how far up the ladder the artifact got and what fraction
+    # of the check's weight that earns / could have earned - the
+    # T2-parked-in-T1 rule and capability gaps live in the
+    # implementation, so the scorer stays a multiplier. Non-tiered
+    # checks keep the defaults and nothing changes for them.
+    tier_earned: Tier | None = Field(default=None)
+    earned_share: float = Field(default=1.0, ge=0.0, le=1.0)
+    assessable_share: float = Field(default=1.0, ge=0.0, le=1.0)
 
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
@@ -252,11 +261,18 @@ class CheckOutcome(BaseModel):
             The first violation with a count of the rest for a failure,
             why it did not run for a skip, and "" for a pass.
         """
+        tier = ""
+        if self.tier_earned is not None:
+            capped = (
+                "" if self.earned_share >= self.assessable_share else " (weight capped)"
+            )
+            tier = f"tier {self.tier_earned.value} earned{capped}"
         if self.status is OutcomeStatus.FAILED:
-            return summarise([violation.message for violation in self.violations])
+            summary = summarise([violation.message for violation in self.violations])
+            return f"{tier}; {summary}" if tier else summary
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
             return self.skip_reason.describe()
-        return ""
+        return tier
 
     @model_validator(mode="after")
     def _skip_names_its_reason(self) -> CheckOutcome:

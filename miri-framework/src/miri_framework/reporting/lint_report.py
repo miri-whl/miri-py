@@ -26,6 +26,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializeAsAny,
+    field_serializer,
 )
 
 from ..engine.findings import OutcomeStatus, SkipReason
@@ -99,6 +100,9 @@ class ReportArtifact(ReportModel):
 
     Attributes:
         name: The distribution name.
+        import_name: The main import package the wheel ships — what
+            example code must spell, since distribution names carry
+            hyphens Python identifiers cannot.
         version: Its version.
         purl: Its package URL, omitted when not known.
         summary: The one-line `Summary` header.
@@ -109,6 +113,7 @@ class ReportArtifact(ReportModel):
     """
 
     name: str = ""
+    import_name: str = ""
     version: str = ""
     purl: str | None = None
     summary: str = ""
@@ -167,6 +172,140 @@ class ReportLinter(ReportModel):
     version: str = ""
 
 
+class SubstanceDocument(ReportModel):
+    """One teaching artifact: what ships, what it measures, what to do.
+
+    Attributes:
+        name: The artifact, as a reader knows it.
+        present: Whether the wheel carries it at all.
+        measured: The honest numbers, one line.
+        fix: The concrete next action — empty when nothing is owed.
+        effort: How many things a reader must touch to clear this row,
+            0 when nothing is owed. Fourteen rows with no ordering is a
+            pile, not a work order; this is what sorts them so the
+            cheapest real win is visible without arithmetic.
+        effort_unit: What is being counted — files to edit, examples to
+            write, documents to generate. Two rows are only comparable
+            when the reader can see the unit.
+    """
+
+    name: str = ""
+    present: bool = False
+    #: 0..1 against the row's stated target; None for optional rows
+    #: that are absent (nothing owed, nothing scored).
+    score: float | None = None
+    #: The measurable level to reach, numbers included - the row is
+    #: fixed when score hits 1.0 against exactly this.
+    target: str = ""
+    #: The deterministic lens that produced the numbers.
+    tool: str = ""
+    measured: str = ""
+    fix: str = ""
+    effort: int = 0
+    effort_unit: str = ""
+    #: Per-file breakdown lines - the evidence behind `measured`,
+    #: each carrying its CONTRIBUTION to the row aggregate.
+    details: list[str] = Field(default_factory=list)
+
+
+class LayoutNode(ReportModel):
+    """One entry in a layout tree, HAVE or TARGET side.
+
+    Attributes:
+        label: The path as displayed, indentation included.
+        count: How many of `unit` the slot holds (0 = not counted).
+        unit: What `count` counts. The HAVE side counts files on disk;
+            a TARGET slot may count core documents instead, and
+            rendering both as "file(s)" put "3 file(s)" opposite a real
+            5 with no way to reconcile them.
+        status: attached/orphaned/detached on the HAVE side;
+            present/partial/incoming/missing on the TARGET side.
+        note: Install destination, what is still owed, or the move that
+            fills the slot.
+    """
+
+    label: str = ""
+    count: int = 0
+    unit: str = "file(s)"
+    status: str = ""
+    note: str = ""
+
+
+class WheelLayout(ReportModel):
+    """The layout drift graphic: what ships vs the canonical tree.
+
+    Attributes:
+        have: The wheel's actual top-level layout.
+        target: The canonical MIRI layout with per-slot status.
+    """
+
+    have: list[LayoutNode] = Field(default_factory=list)
+    target: list[LayoutNode] = Field(default_factory=list)
+
+
+class SubstanceMetrics(ReportModel):
+    """Coverage lenses: how much of the declared surface is taught.
+
+    Report-level data, never a score input (the population/density
+    precedent). The score answers absent/false/stale; these answer how
+    much — riding the header so the score is never read alone. When T2
+    activates (scoring-v1) these are the countables its floors price.
+
+    Attributes:
+        api_symbols: Top-level declared surface size.
+        example_files: Shipped example modules.
+        symbols_exercised: Surface symbols some example actually uses.
+        example_coverage: Fraction of the surface examples exercise.
+        doc_files: Shipped markdown documents.
+        docs_bytes: Shipped markdown volume.
+        symbols_mentioned: Surface symbols the docs name.
+        docs_coverage: Fraction of the surface the docs mention.
+        patterns_total: Usage patterns shipped.
+        patterns_naming_real: Patterns whose text names a real symbol.
+        docstrings_documented: Public definitions with docstrings.
+        docstrings_total: All public definitions.
+        purposes_fraction: api_index entries carrying purpose text.
+        layout_misplaced_files: Teaching files outside importlib-reachable
+            locations (a .data tree, a stray root).
+        layout_misplaced_bytes: Their combined size.
+        layout: The drift graphic data — actual vs canonical tree.
+    """
+
+    api_symbols: int = 0
+    example_files: int = 0
+    symbols_exercised: int = 0
+    example_coverage: float = 0.0
+    doc_files: int = 0
+    docs_bytes: int = 0
+    symbols_mentioned: int = 0
+    docs_coverage: float = 0.0
+    patterns_total: int = 0
+    patterns_naming_real: int = 0
+    docs_code_blocks: int = 0
+    docstrings_documented: int = 0
+    docstrings_total: int = 0
+    purposes_fraction: float = 0.0
+    layout_misplaced_files: int = 0
+    layout_misplaced_bytes: int = 0
+    layout: WheelLayout = Field(default_factory=WheelLayout)
+    #: The per-artifact breakdown the substance section renders.
+    documents: list[SubstanceDocument] = Field(default_factory=list)
+
+    def headline(self) -> str:
+        """The one line the header carries beside the score.
+
+        Returns:
+            The substance summary; floors deliberately absent until T2
+            calibration makes them committee numbers.
+        """
+        return (
+            f"examples {self.example_coverage:.1%} · "
+            f"docs {self.docs_coverage:.1%} · "
+            f"patterns {self.patterns_naming_real} "
+            f"[T2 pending corpus calibration]"
+        )
+
+
 class ConformanceDetail(ReportModel):
     """The conformance score, in full.
 
@@ -195,8 +334,20 @@ class ConformanceDetail(ReportModel):
     excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
     undetermined: list[str] = Field(default_factory=list)
-    earned: int = 0
-    effective_denominator: int = 0
+    earned: float = 0
+    effective_denominator: float = 0
+
+    @field_serializer("earned", "effective_denominator")
+    def _integral_as_int(self, value: float) -> float | int:
+        """48.0 prints as 48: tier fractions appear only when real.
+
+        Args:
+            value: The share-weighted sum.
+
+        Returns:
+            An int when integral, else the float.
+        """
+        return int(value) if float(value).is_integer() else value
 
     def verdict(self) -> Verdict:
         """What this report concludes about the artifact.
@@ -281,11 +432,26 @@ class ReportScores(ReportModel):
     # different claims. `excluded` and `forfeited` are the same
     # arithmetic and different claims, so the schema makes carrying both
     # counts a MUST rather than letting a reader see one total.
-    effective_denominator: int = 0
+    effective_denominator: float = 0
     excluded: int = 0
     forfeited: int = 0
     undetermined: int = 0
     health: float = 0.0
+    #: Coverage lenses beside the score - absent when unmeasured.
+    substance: SubstanceMetrics | None = None
+
+    @field_serializer("effective_denominator")
+    def _integral_denominator(self, value: float) -> float | int:
+        """Mirror the detail block: integral denominators print bare.
+
+        Args:
+            value: The share-weighted denominator.
+
+        Returns:
+            An int when integral, else the float.
+        """
+        return int(value) if float(value).is_integer() else value
+
     grade: str = ""
     profile: str = ""
     is_conforming: bool = False
@@ -307,7 +473,7 @@ class ReportSection(ReportModel):
     """
 
     category: str = ""
-    earned: int = 0
+    earned: float = 0
     possible: int = 0
     passed: int = 0
     failed: int = 0
@@ -377,10 +543,99 @@ class ReportOutcome(ReportModel):
     check_id: str = ""
     status: WireStatus
     skip_reason: SkipReason | None = None
+    #: check-v3: how far up the tier ladder the artifact got; absent
+    #: for non-tiered checks.
+    tier_earned: str | None = None
     violations: int | None = None
     violation_detail: list[ReportViolation] | None = None
     population: int | None = None
     violation_density: float | None = None
+
+
+class RunRecord(ReportModel):
+    """What this particular run was able to see.
+
+    Two reports of the same wheel can differ enormously and look
+    identical in provenance: one run with execution enabled assesses
+    checks the other forfeits, and the scores are not comparable. A
+    delta between reports is only honest when both sides declare their
+    capabilities, so this rides every report and every comparison.
+
+    Attributes:
+        execution: Examples and probes were actually run.
+        network: Checks needing the network were assessed.
+        previous_releases: How many prior wheels the freshness checks
+            had to compare against.
+        profile: The health-scoring profile.
+        method: The health-scoring method.
+    """
+
+    execution: bool = False
+    network: bool = False
+    previous_releases: int = 0
+    profile: str = ""
+    method: str = ""
+
+    def describe(self) -> str:
+        """The capability line a reader needs to compare two reports.
+
+        Returns:
+            A one-line summary naming what was enabled.
+        """
+        enabled = [
+            name
+            for name, on in (
+                ("--execute", self.execution),
+                ("--network", self.network),
+            )
+            if on
+        ]
+        if self.previous_releases:
+            enabled.append(f"--previous-release x{self.previous_releases}")
+        return ", ".join(enabled) if enabled else "offline defaults, nothing executed"
+
+
+class RowDelta(ReportModel):
+    """One substance row's movement between two runs.
+
+    Attributes:
+        name: The row.
+        before: Its score then, -1 when the row carried none.
+        after: Its score now, -1 when it carries none.
+    """
+
+    name: str = ""
+    before: float = -1.0
+    after: float = -1.0
+
+
+class ReportComparison(ReportModel):
+    """What moved since a previous report of the same package.
+
+    A report with no memory cannot answer the only question an
+    iterating maintainer has: did the change help? This carries the
+    answer, and the capability lines of both runs so the reader can see
+    whether the two are comparable at all.
+
+    Attributes:
+        against: When the earlier report was generated.
+        against_run: What that run could see.
+        comparable: Whether both runs had the same capabilities.
+        conformance_before: Earlier conformance percentage.
+        denominator_before: Earlier assessed weight.
+        rows: Substance rows whose score moved.
+        cleared: Rows that no longer owe a fix.
+        newly_owed: Rows that did not owe one before.
+    """
+
+    against: str = ""
+    against_run: RunRecord = Field(default_factory=RunRecord)
+    comparable: bool = True
+    conformance_before: int = 0
+    denominator_before: float = 0.0
+    rows: list[RowDelta] = Field(default_factory=list)
+    cleared: list[str] = Field(default_factory=list)
+    newly_owed: list[str] = Field(default_factory=list)
 
 
 class LintReport(ReportModel):
@@ -397,6 +652,8 @@ class LintReport(ReportModel):
         scores: Both scores.
         sections: Per-category contributions.
         outcomes: One entry per active check.
+        run: What this run was able to see.
+        comparison: Movement since an earlier report, when one was given.
     """
 
     schema_version: str = ""
@@ -409,3 +666,5 @@ class LintReport(ReportModel):
     scores: ReportScores = Field(default_factory=ReportScores)
     sections: list[ReportSection] = Field(default_factory=list)
     outcomes: list[ReportOutcome] = Field(default_factory=list)
+    run: RunRecord = Field(default_factory=RunRecord)
+    comparison: ReportComparison | None = None

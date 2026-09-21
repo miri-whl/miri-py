@@ -251,11 +251,16 @@ class DocumentGeneration:
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.
+        quickstart = self.package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
         manifest = self.manifest_builder.build_manifest(
             package_info=package_info.model_dump(),
             api_index=api_index,
             include_complexity=include_complexity,
             evidence=collect_source_evidence(source_files, root=self.package_dir),
+            import_name=self.package_dir.name,
+            quickstart_source=(
+                quickstart.read_text(encoding="utf-8") if quickstart.is_file() else ""
+            ),
         )
 
         atomic_write_json(manifest_path, manifest)

@@ -24,8 +24,13 @@ class TestCheckRegistryLoad:
     """Loading the vendored mirror and its invariants."""
 
     def test_loads_expected_number_of_checks(self, registry: CheckRegistry):
-        """The mirror carries exactly the checklist's 40 active checks."""
-        assert len(registry) == current().expected_active_checks
+        """43 active at 0.6.0, plus withdrawn history kept by id.
+
+        0.6.0 withdrew MIRI-PY-016 into 014's T3: the file and id stay
+        forever, the weight moved — so the mirror holds one more
+        definition than the active count.
+        """
+        assert len(registry) == current().expected_active_checks + 1
         assert len(registry.active()) == current().expected_active_checks
 
     def test_active_weights_sum_to_total(self, registry: CheckRegistry):
@@ -56,10 +61,9 @@ class TestCheckLookup:
         check = registry.get("MIRI-PY-015")
         assert check.name == "Examples runnable"
         assert check.level is Level.MUST
-        # 3 -> 4 at 0.5.0: one of the six points freed by gating
-        # MIRI-PY-001..003 landed here, with the other five on 007 (+2),
-        # 008 (+2) and 014 (+1).
-        assert check.weight == 4
+        # 3 -> 4 at 0.5.0; 4 -> 5 at 0.6.0, absorbing half of withdrawn
+        # 016's weight (the other half landed on 014).
+        assert check.weight == 5
         assert check.status is CheckStatus.ACTIVE
 
     def test_standard_severity_is_authoritative(self, registry: CheckRegistry):
@@ -98,7 +102,8 @@ class TestProvenance:
         provenance = registry.provenance
         assert provenance.upstream_repo == "miri-whl/miri-standard"
         assert len(provenance.commit_sha) == 40
-        assert provenance.check_count == current().expected_active_checks
+        # check_count records synced FILES; withdrawn ids ride along.
+        assert provenance.check_count == current().expected_active_checks + 1
         assert provenance.checklist_version
         assert len(provenance.content_sha256) == 64
 
@@ -128,13 +133,14 @@ class TestPopulationUnits:
         assert registry.get("MIRI-PY-023").severity.population_unit is None
 
     def test_population_units_are_a_minority(self, registry: CheckRegistry):
-        """Only per-instance checks define populations (15 per the response)."""
+        """Only per-instance checks define populations (16 at 0.6.0:
+        the 0.5.0 fifteen plus 043's delta population)."""
         with_population = [
             check.id
             for check in registry.active()
             if check.severity.population_unit is not None
         ]
-        assert len(with_population) == 15
+        assert len(with_population) == 16
 
 
 @pytest.mark.unit

@@ -39,10 +39,10 @@ UPSTREAM_CHECKS_PATH: Final[str] = "standards/python/checks"
 # every definition declares its `$schema` and v2 requires it. That
 # is the tripwire for a semantics change, and it fired on the first
 # re-pin attempt — 57 definitions rejected, nothing written.
-UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v2.json"
+UPSTREAM_SCHEMA_PATH: Final[str] = "schemas/check-v3.json"
 
 # What each family mirror calls its copy.
-VENDORED_SCHEMA_NAME: Final[str] = "check-v2.json"
+VENDORED_SCHEMA_NAME: Final[str] = "check-v3.json"
 # Shared wire-format schemas vendored verbatim into miri_py.schemas so the
 # generator, linter, and CLI validate against exactly what the standard
 # publishes. Same no-local-edits rule as the check mirror.
@@ -69,7 +69,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "6f4493c38fc36557845c13a41d78567d5ee80d1f"
+PINNED_SHA: Final[str] = "a769e50d096007024d4fb7f479a279358b8fbf63"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.
@@ -126,7 +126,7 @@ FAMILIES: Final[tuple[CheckFamily, ...]] = (
         target="python-wheel",
         checks_path="standards/python/checks",
         id_prefix="MIRI-PY-",
-        expected_count=40,
+        expected_count=43,
         version_doc="standards/python/linter-checklist.md",
         subdir="",
     ),

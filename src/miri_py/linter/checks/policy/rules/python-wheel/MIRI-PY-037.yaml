@@ -4,4 +4,4 @@
 check: MIRI-PY-037
 rule:
   operator: native
-  binding: miri_py.linter.checks.implementations:check_embedded_docs
+  binding: miri_py.linter.checks.implementations:check_docs_tiered

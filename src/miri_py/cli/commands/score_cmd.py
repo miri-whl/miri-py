@@ -10,11 +10,16 @@ from typing import Final
 
 import click
 from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
+
+from miri_framework.engine.policy import get_policy
 
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ...linter.checks import CheckRegistry, OutcomeStatus, get_registry
+from ...linter.checks import (
+    CheckRegistry,
+    OutcomeStatus,
+    SkipReason,
+    get_registry,
+)
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -22,11 +27,18 @@ from ...linter.checks.constants import (
     HEALTH_PROFILES,
 )
 from ...linter.checks.context import WheelContext
-from ...linter.checks.findings import CheckOutcome
-from ...linter.checks.lint_report import LintReport, ReportArtifact
-from ...linter.checks.presentation import SectionTier
+from ...linter.checks.lint_report import (
+    LintReport,
+    ReportArtifact,
+    RunRecord,
+)
 from ...linter.checks.report import build_lint_report
 from ...linter.checks.runner import LinterCapabilities, run_checks
+from ...linter.checks.substance import (
+    CONDITION_NOT_APPLICABLE,
+    CONDITION_UNDETERMINED,
+    measure_substance,
+)
 from ...linter.wheel_filename import WheelFilename
 from ..main import MIRIContext
 from ..output import (
@@ -36,22 +48,76 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
+from .score_render import (
+    render_checks_table,
+    render_movement,
+    render_sections,
+    render_substance,
+    render_summary,
+)
 
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
 
-_STATUS_GLYPHS: Final[dict] = {
-    OutcomeStatus.PASSED: "[green]✓ pass[/green]",
-    OutcomeStatus.FAILED: "[red]✗ fail[/red]",
-    OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
-}
 
-_BAND_STYLES: Final[dict] = {
-    "gold": "bold yellow",
-    "silver": "bold white",
-    "bronze": "bold dark_orange",
-    "non-conforming": "bold red",
-}
+def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
+    """Read a prior report to measure movement against.
+
+    A missing or malformed prior is a warning, never a failure: the
+    run that matters is this one, and refusing to score because an old
+    file moved would be the tail wagging the dog.
+
+    Args:
+        path: The report JSON named by --compare-to.
+        console: Where to warn.
+
+    Returns:
+        The parsed report, or None.
+    """
+    if path is None:
+        return None
+    if not path.is_file():
+        console.print(f"[yellow]no report at {path}; scoring without a delta[/yellow]")
+        return None
+    try:
+        return LintReport.model_validate_json(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as error:
+        console.print(
+            f"[yellow]{path} is not a readable lint-report-v1 "
+            f"({error}); scoring without a delta[/yellow]"
+        )
+        return None
+
+
+def _document_conditions(outcomes: list) -> dict[str, str]:
+    """What each conditional document's governing check decided.
+
+    A document whose check reports its condition absent is not owed,
+    and a work order that demands it anyway contradicts the check table
+    printed a page later. Which check governs which document is family
+    policy (relations.yaml), not something this module decides.
+
+    Args:
+        outcomes: This run's check outcomes.
+
+    Returns:
+        Artifact name to verdict — "not_applicable" when the standard
+        says it is not owed, "undetermined" when this run could not
+        tell. Documents whose check reached a verdict are absent from
+        the mapping and stay plainly owed.
+    """
+    governed = get_policy().conditional_documents
+    verdicts: dict[str, str] = {}
+    for outcome in outcomes:
+        artifact = governed.get(outcome.check_id)
+        if artifact is None or outcome.status is not OutcomeStatus.SKIPPED:
+            continue
+        verdicts[artifact] = (
+            CONDITION_NOT_APPLICABLE
+            if outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+            else CONDITION_UNDETERMINED
+        )
+    return verdicts
 
 
 def _artifact_of(wheel_path: Path) -> ReportArtifact:
@@ -78,6 +144,7 @@ def _artifact_of(wheel_path: Path) -> ReportArtifact:
     fallback_version = filename.version if filename else "unknown"
     return ReportArtifact(
         name=context.declared_name or fallback_name,
+        import_name=context.package_import_name,
         version=context.declared_version or fallback_version,
         summary=context.declared_summary,
         author=context.declared_author,
@@ -87,139 +154,7 @@ def _artifact_of(wheel_path: Path) -> ReportArtifact:
     )
 
 
-def _render_summary(
-    console: Console, report: LintReport, registry: CheckRegistry
-) -> None:
-    """Render the two-score summary panel.
-
-    Args:
-        console: The Rich console to print to.
-        report: The lint-report-v1 document.
-        registry: The vendored definitions (names for the MUST failures).
-    """
-    conformance = report.scores.conformance_detail
-    health = report.scores.health_detail
-    band = conformance.band
-    band_style = _BAND_STYLES.get(band, "bold")
-    # Three states, not two. A forfeited MUST leaves the artifact
-    # neither known to conform nor known to fail, and printing
-    # NON-CONFORMING for it would assert a failure nobody established.
-    # Spelled out here and again in the shipped example until the
-    # report learned to answer it: one decision, one vocabulary.
-    verdict = conformance.verdict().describe(conformance.verdict_count())
-    lines = [
-        # `/100` until 0.5.0: the denominator is now the weight that was
-        # assessed, and 100% of 55 and 100% of 64 are different claims.
-        # The band is not repeated beside the verdict — it *is* the
-        # verdict, and printing both said the same word twice.
-        f"Conformance: [bold]{conformance.score}%[/bold] of "
-        f"{conformance.effective_denominator} "
-        f"([{band_style}]{verdict}[/{band_style}])",
-        f"Health:      [bold]{health.score}[/bold]/100 "
-        f"via {health.method}/{health.profile} "
-        f"({health.violation_count} violation(s))",
-    ]
-    if conformance.must_failures:
-        lines.append("[red]MUST failures — non-conforming regardless of score:[/red]")
-        lines.extend(
-            f"  [red]•[/red] {check_id} — {registry.get(check_id).name}"
-            for check_id in conformance.must_failures
-        )
-    if conformance.forfeited:
-        lines.append(
-            f"[yellow]Forfeited (skipped):[/yellow] "
-            f"{len(conformance.forfeited)} check(s)"
-        )
-    console.print(
-        Panel(
-            "\n".join(lines),
-            title=f"MIRI Score — {report.artifact.name} " f"{report.artifact.version}",
-            border_style=band_style.split()[-1],
-        )
-    )
-
-
-_SECTION_BAR_WIDTH: Final[int] = 24
-_FULL_BAR: Final[float] = 100.0
-
-
-def _render_sections(console: Console, report: LintReport) -> None:
-    """Render the per-section score bars.
-
-    Args:
-        console: The Rich console to print to.
-        report: The lint-report-v1 document (its ``sections`` array).
-    """
-    sections = report.sections
-    if not sections:
-        return
-    table = Table(
-        title="Section Scores",
-        show_header=True,
-        header_style="bold cyan",
-        expand=False,
-    )
-    table.add_column("Section")
-    table.add_column("Score", justify="right")
-    table.add_column("")
-    for section in sections:
-        percent = section.percent
-        style = SectionTier.for_percent(percent).color
-        filled = round(_SECTION_BAR_WIDTH * percent / _FULL_BAR)
-        bar = "█" * filled + "░" * (_SECTION_BAR_WIDTH - filled)
-        table.add_row(
-            section.category,
-            f"{section.earned} / {section.possible}",
-            f"[{style}]{bar}[/{style}]",
-        )
-    console.print(table)
-
-
-def _render_checks_table(
-    console: Console, registry: CheckRegistry, outcomes: list
-) -> None:
-    """Render the per-check results grouped by checklist category.
-
-    Args:
-        console: The Rich console to print to.
-        registry: The vendored definitions (names, categories, weights).
-        outcomes: One outcome per active check.
-    """
-    by_id = {outcome.check_id: outcome for outcome in outcomes}
-    table = Table(show_header=True, header_style="bold cyan", expand=False)
-    table.add_column("Check", style="dim")
-    table.add_column("Name")
-    table.add_column("Lvl", justify="center")
-    table.add_column("Wt", justify="right")
-    table.add_column("Result", justify="left")
-    table.add_column("Detail", overflow="fold", max_width=48)
-
-    previous_category: str | None = None
-    for definition in registry.active():
-        outcome: CheckOutcome = by_id[definition.id]
-        if definition.category != previous_category:
-            table.add_section()
-            table.add_row(f"[bold]{definition.category}[/bold]", "", "", "", "", "")
-            previous_category = definition.category
-        # The same three branches the PDF renderer computes, and they
-        # disagreed about the words: this printed the skip reason's
-        # enum value with underscores swapped — "condition not
-        # applicable", "network" — where the PDF said "not applicable"
-        # and named the flag that would answer it. The reason describes
-        # itself now, and both renderers say the same thing.
-        detail = outcome.detail()
-        table.add_row(
-            definition.id,
-            definition.name,
-            definition.level.initial,
-            str(definition.weight),
-            _STATUS_GLYPHS[outcome.status],
-            detail,
-        )
-    console.print(table)
-
-
-def _render_footer(console: Console, report: LintReport) -> None:
+def render_footer(console: Console, report: LintReport) -> None:
     """Render the provenance footer.
 
     Args:
@@ -273,8 +208,18 @@ def _render_footer(console: Console, report: LintReport) -> None:
     type=click.Path(path_type=Path),
     multiple=True,
     help="Prior release wheel(s), newest first; one enables silent-removal "
-    "detection (MIRI-PY-030), two or more enable the grace-period check "
-    "(MIRI-PY-034).",
+    "detection, two or more enable the grace-period check.",
+)
+@click.option(
+    "--compare-to",
+    "compare_to",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="An earlier lint-report-v1 JSON for this package. The report "
+    "then carries what moved since it - which substance rows rose or "
+    "fell, what is newly owed, what is cleared - so an iterating "
+    "maintainer reads the answer instead of diffing two PDFs. Runs with "
+    "different capabilities are flagged as not comparable.",
 )
 @click.option(
     "--network",
@@ -315,6 +260,7 @@ def score(
     method: str,
     output_format: str,
     previous_releases: tuple,
+    compare_to: Path | None,
     network: bool,
     execute: bool,
     assume_yes: bool,
@@ -322,7 +268,8 @@ def score(
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
 
-    Runs all 40 standard-defined checks (MIRI-PY-001…040) and reports the
+    Runs all 43 active standard-defined checks (MIRI-PY-001…044, 016
+    withdrawn) and reports the
     two scores: Conformance (additive checklist weights, MUST-gated,
     Gold/Silver/Bronze) and Health (severity-graded violations under a
     versioned profile). Checks needing capabilities this run lacks are
@@ -330,11 +277,19 @@ def score(
     silently passed.
 
     \b
+    Beside the scores the report carries the Substance section: a
+    cheapest-first work order, a layout card showing what this wheel
+    ships against the canonical one, and a per-artifact inventory whose
+    What-to-do column states the target, the unit of work and the
+    execution contract. Substance is report data, never a score input.
+
     Examples:
         miri score dist/pkg-1.0.0-py3-none-any.whl
         miri score pkg.whl --format json -o report.json
         miri score pkg.whl --format pdf -o report.pdf
         miri score pkg.whl --profile strict@1
+        miri score pkg.whl --compare-to last-report.json   # what moved
+        miri score pkg.whl --execute --yes                 # run examples
     """
     miri_ctx = MIRIContext.of(ctx)
     console: Console = miri_ctx.console
@@ -371,13 +326,28 @@ def score(
         previous_wheel_paths=list(previous_releases),
     )
     artifact = _artifact_of(wheel_path)
+    # The coverage lenses ride the report beside the score, so 99%
+    # can never be read alone (report data, never a score input).
+    substance = measure_substance(
+        WheelContext(wheel_path),
+        executed=execute,
+        conditions=_document_conditions(outcomes),
+    )
+    earlier = _earlier_report(compare_to, console)
     report = build_lint_report(
         outcomes,
         registry,
         artifact.name,
         artifact.version,
+        run=RunRecord(
+            execution=execute,
+            network=network,
+            previous_releases=len(previous_releases),
+        ),
+        compare_to=earlier,
         profile=profile,
         method=method,
+        substance=substance,
         artifact=artifact,
     )
 
@@ -395,10 +365,12 @@ def score(
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
-        _render_summary(console, report, registry)
-        _render_sections(console, report)
-        _render_checks_table(console, registry, outcomes)
-        _render_footer(console, report)
+        render_summary(console, report, registry)
+        render_movement(console, report)
+        render_sections(console, report)
+        render_checks_table(console, registry, outcomes)
+        render_substance(console, report)
+        render_footer(console, report)
 
     # Exit 1 means the artifact was found wanting, so it is reserved for
     # a MUST that actually FAILED. `undetermined` is not

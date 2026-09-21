@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
+from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, field_serializer
 
 from ..constants import (
     BRONZE_THRESHOLD,
@@ -186,8 +186,20 @@ class ConformanceScore(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     score: int = Field(ge=0, le=MAX_CONFORMANCE)
-    earned: int
-    effective_denominator: int
+    earned: float
+    effective_denominator: float
+
+    @field_serializer("earned", "effective_denominator")
+    def _integral_as_int(self, value: float) -> float | int:
+        """48.0 prints as 48 — tier fractions appear only when real.
+
+        Args:
+            value: The share-weighted sum.
+
+        Returns:
+            int when integral, else the float."""
+        return int(value) if float(value).is_integer() else value
+
     is_conforming: bool
     band: GradeBand
     must_failures: list[str]
@@ -429,8 +441,8 @@ class _ConformanceTally:
         undetermined: The MUST subset of `forfeited`.
     """
 
-    earned: int = 0
-    applicable: int = 0
+    earned: float = 0.0
+    applicable: float = 0.0
     must_failures: list[str] = field(default_factory=list)
     excluded: list[str] = field(default_factory=list)
     forfeited: list[str] = field(default_factory=list)
@@ -463,9 +475,12 @@ class _ConformanceTally:
                 self.undetermined.append(outcome.check_id)
             return
 
-        self.applicable += definition.weight
+        # Tiered checks (check-v3): the implementation reports what
+        # fraction of the weight ceiling was assessable and earned;
+        # non-tiered outcomes carry 1.0 for both and nothing changes.
+        self.applicable += definition.weight * outcome.assessable_share
         if outcome.status is OutcomeStatus.PASSED:
-            self.earned += definition.weight
+            self.earned += definition.weight * outcome.earned_share
 
 
 def conformance_score(
@@ -508,8 +523,8 @@ def conformance_score(
     )
     return ConformanceScore(
         score=reported,
-        earned=earned,
-        effective_denominator=applicable,
+        earned=round(earned, 2),
+        effective_denominator=round(applicable, 2),
         is_conforming=is_conforming,
         band=_band_for(
             reported,

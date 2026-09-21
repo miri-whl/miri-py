@@ -1,6 +1,6 @@
 """Example: Score a wheel against the MIRI Standard checklist.
 
-Runs the 40 standard-defined checks in the default offline posture (no
+Runs the 43 active standard-defined checks in the default offline posture (no
 network, no execution) and prints the two scores with their provenance.
 
 Usage:

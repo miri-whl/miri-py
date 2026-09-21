@@ -248,3 +248,6 @@ scripts/generate_openapi_specs.py
 # Superseded standards drafts (schemas now vendored from upstream into
 # src/miri_py/schemas/; proposals live upstream as feedback).
 standards-contribution/
+.panel/
+.playwright-mcp/
+site/

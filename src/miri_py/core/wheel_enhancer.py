@@ -22,6 +22,8 @@ from typing import IO, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from miri_framework.reporting.lint_report import LintReport
+
 from ..constants.files import DistInfoFile, ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
 from .json_types import JsonObject
@@ -361,6 +363,64 @@ def enhance_wheel(wheel_path: Path) -> Path:
                 target.writestr(
                     _stamped_info(record_member, record_info),
                     _record_with(record_text, new_entry),
+                )
+            shutil.move(str(staged), wheel_path)
+
+    return wheel_path
+
+
+def attest_wheel(wheel_path: Path, report: LintReport) -> Path:
+    """Inject the conformance receipt (and its RECORD entry) into a wheel.
+
+    Runs after `enhance_wheel`, because the receipt binds to everything
+    the wheel ships and AGENT_EXAMPLES.json is part of that. Injecting
+    in the other order would produce a receipt that stops matching the
+    moment the index lands — which the verifier would correctly reject.
+
+    Args:
+        wheel_path: The wheel to attest in place.
+        report: The lint-report-v1 result for this wheel.
+
+    Returns:
+        The same path, now carrying a receipt.
+
+    Raises:
+        WheelEnhanceError: When the wheel cannot be rewritten (see
+            `enhance_wheel` for the conditions).
+    """
+    from .conformance_receipt import (
+        RECEIPT_FILENAME,
+        build_receipt,
+        content_digest,
+    )
+
+    with zipfile.ZipFile(wheel_path) as archive:
+        members = archive.namelist()
+        dist_info = _dist_info_of(members)
+        _refuse_unenhanceable(archive, members, dist_info)
+
+        record_member = f"{dist_info}/{RECORD_FILENAME}"
+        receipt_member = f"{dist_info}/{RECEIPT_FILENAME}"
+        record_text = archive.read(record_member).decode("utf-8")
+        # Exclude both files that cannot contain their own hash: the
+        # receipt being written, and RECORD itself.
+        digest = content_digest(
+            record_text, excluding=frozenset({receipt_member, record_member})
+        )
+        payload = (json.dumps(build_receipt(report, digest), indent=2) + "\n").encode(
+            "utf-8"
+        )
+        record_info = archive.getinfo(record_member)
+        entry = f"{receipt_member},{_record_digest(payload)},{len(payload)}"
+
+        with tempfile.TemporaryDirectory(prefix="miri-attest-") as staging:
+            staged = Path(staging) / wheel_path.name
+            with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as target:
+                _copy_within_budget(archive, target, members, skip=record_member)
+                target.writestr(_stamped_info(receipt_member, record_info), payload)
+                target.writestr(
+                    _stamped_info(record_member, record_info),
+                    _record_with(record_text, entry),
                 )
             shutil.move(str(staged), wheel_path)
 

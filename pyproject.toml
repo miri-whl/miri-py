@@ -201,7 +201,7 @@ known_first_party = ["miri_py"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-pythonpath = ["miri-framework/tests"]
+pythonpath = [".", "miri-framework/tests"]
 addopts = "-ra -q --strict-markers --strict-config"
 testpaths = [
     "tests",

@@ -157,7 +157,9 @@ class TestDeclarativeFixturesExecute:
         for check_id, _, expected_pass in cases:
             if not expected_pass:
                 failing_by_check[check_id] = failing_by_check.get(check_id, 0) + 1
-        assert len(failing_by_check) == 4
+        # 4 -> 3 at 0.6.0: MIRI-PY-007 became a tiered NATIVE (its truth
+        # rungs are code), leaving three document.schema_valid rules.
+        assert len(failing_by_check) == 3
         assert all(count >= 1 for count in failing_by_check.values())
 
 

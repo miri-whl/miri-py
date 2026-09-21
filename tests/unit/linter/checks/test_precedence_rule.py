@@ -41,6 +41,9 @@ DUAL_FLAGGED = (
     "MIRI-PY-030",
     "MIRI-PY-034",
     "MIRI-PY-035",
+    # 0.6.0: uncovered-delta joins - conditional on a real delta AND
+    # needing the previous release.
+    "MIRI-PY-043",
 )
 
 
@@ -63,7 +66,7 @@ def wheel() -> Path:
 class TestDualFlaggedChecks:
     """The five the standard names, and which the runner defers to."""
 
-    def test_the_standard_still_names_five(self, registry: CheckRegistry):
+    def test_the_standard_still_names_six(self, registry: CheckRegistry):
         """A sixth would need its own decision, not this list's default."""
         dual = sorted(
             check.id

@@ -16,6 +16,9 @@ from miri_framework.reporting.lint_report import (
 from miri_framework.reporting.lint_report import (
     ReportChecklist as ReportChecklist,
 )
+from miri_framework.reporting.lint_report import (
+    ReportComparison as ReportComparison,
+)
 from miri_framework.reporting.lint_report import ReportLinter as ReportLinter
 from miri_framework.reporting.lint_report import ReportModel as ReportModel
 from miri_framework.reporting.lint_report import (
@@ -27,5 +30,9 @@ from miri_framework.reporting.lint_report import (
 )
 from miri_framework.reporting.lint_report import (
     ReportViolation as ReportViolation,
+)
+from miri_framework.reporting.lint_report import RunRecord as RunRecord
+from miri_framework.reporting.lint_report import (
+    SubstanceMetrics as SubstanceMetrics,
 )
 from miri_framework.reporting.lint_report import WireStatus as WireStatus

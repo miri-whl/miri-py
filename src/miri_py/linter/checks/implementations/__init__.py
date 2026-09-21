@@ -42,6 +42,12 @@ from .execution import (
     check_graceful_degradation,
     check_runtime_warnings,
 )
+from .freshness import (
+    check_changelog_valid,
+    check_dangling_claim,
+    check_uncovered_delta,
+    check_version_silence,
+)
 from .history import check_grace_period, check_no_silent_removals
 from .identity import (
     check_advisory_sources,
@@ -62,6 +68,13 @@ from .packaging import (
     check_declarative_build,
     check_version_scheme,
     check_wheel_structure,
+)
+from .tiered import (
+    check_docs_tiered,
+    check_error_handling_tiered,
+    check_examples_tiered,
+    check_manifest_tiered,
+    check_quickstart_tiered,
 )
 
 __all__ = [

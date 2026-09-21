@@ -87,7 +87,7 @@ jobs:
           poetry run python - <<'EOF'
           import json
           # (conformance, effective_denominator) per arm.
-          PINS = {"report-default.json": (100, 55), "report-execute.json": (100, 64)}
+          PINS = {"report-default.json": (100, 48), "report-execute.json": (100, 57)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
@@ -243,15 +243,18 @@ jobs:
       # deliberate-unknown literals in the new rule-refusal tests
       # (test_rules.py plants a bad id and a misnamed file).
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 4 --ceiling-tests 431
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 279
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data
       # becoming code again would un-share it with every implementation
       # reading the same rule files, so the declarative count is a
       # FLOOR — the inverse of the ceilings above.
+      # Floor 55 -> 54 on 2026-09-19: standard 0.6.0 makes MIRI-PY-007 a
+      # TIERED native (check-v3) - its truth rungs are code by design, so
+      # the schema_valid rule it had is superseded upstream, not eroded.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 55
+        run: poetry run python scripts/declarative_audit.py --floor 54
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

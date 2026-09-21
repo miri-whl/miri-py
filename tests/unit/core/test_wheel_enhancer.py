@@ -40,7 +40,8 @@ class TestEnhanceWheel:
     def test_injects_index_and_record_entry(self, tmp_path: Path):
         """AGENT_EXAMPLES.json lands in dist-info with a RECORD line."""
         wheel = build_wheel(
-            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+            tmp_path,
+            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
         )
         enhance_wheel(wheel)
         with zipfile.ZipFile(wheel) as archive:
@@ -56,18 +57,21 @@ class TestEnhanceWheel:
         from tests.unit.linter.checks.test_implementations import outcome_map
 
         wheel = build_wheel(
-            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+            tmp_path,
+            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
         )
         enhance_wheel(wheel)
         registry = CheckRegistry.load()
         outcomes = outcome_map(wheel, registry)
         assert outcomes["MIRI-PY-001"].status is OutcomeStatus.PASSED
-        assert outcomes["MIRI-PY-016"].status is OutcomeStatus.PASSED
+        # 016 withdrawn at 0.6.0; its both-ways join rides 014's T3.
+        assert outcomes["MIRI-PY-014"].status is OutcomeStatus.PASSED
 
     def test_idempotent(self, tmp_path: Path):
         """Enhancing twice changes nothing."""
         wheel = build_wheel(
-            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+            tmp_path,
+            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
         )
         enhance_wheel(wheel)
         first = wheel.read_bytes()
@@ -90,7 +94,8 @@ class TestEnhancementSafety:
     def test_signed_wheel_is_refused(self, tmp_path: Path):
         """Rewriting would invalidate RECORD.jws — enhancement must refuse."""
         wheel = build_wheel(
-            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+            tmp_path,
+            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
         )
         with zipfile.ZipFile(wheel, "a") as archive:
             archive.writestr(f"{DIST_INFO}/RECORD.jws", '{"payload": "sig"}')
@@ -116,7 +121,8 @@ class TestEnhancementSafety:
         window would otherwise flag the wheel the enhancer itself made).
         """
         wheel = build_wheel(
-            tmp_path, {"example_pkg/examples/quickstart.py": "print('hi')\n"}
+            tmp_path,
+            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
         )
         fixed_stamp = (2026, 1, 1, 0, 0, 0)
         with zipfile.ZipFile(wheel) as source:

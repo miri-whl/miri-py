@@ -79,9 +79,9 @@ class TestGlossary:
                 first_move=module._first_move(
                     report, registry, module._failed_ids(report)
                 ),
-                skip_summary=module._skip_summary(report),
+                skip_summary=module._skip_summary(report, registry),
                 verdict_line=module._verdict_line(report),
-                core_line=module._core_line(report),
+                core_line=module._core_line(report, registry),
                 bronze_threshold=50,
                 silver_threshold=75,
                 gold_threshold=90,
@@ -154,9 +154,9 @@ class TestTemplateFieldsResolve:
             failures=failures,
             sections=module._section_bars(report),
             first_move=module._first_move(report, registry, module._failed_ids(report)),
-            skip_summary=module._skip_summary(report),
+            skip_summary=module._skip_summary(report, registry),
             verdict_line=module._verdict_line(report),
-            core_line=module._core_line(report),
+            core_line=module._core_line(report, registry),
             bronze_threshold=50,
             silver_threshold=75,
             gold_threshold=90,

@@ -24,6 +24,7 @@ from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
 from ..linter.wheel_path import names_a_wheel
+from .build_steps import attest_wheels, enhance_dist_info
 from .main import MIRIContext
 from .output import (
     ErrorCode,
@@ -136,7 +137,11 @@ def _run_validation(project_path: Path, progress: Progress, console: Console) ->
 
 
 def _generate_metadata(
-    project_path: Path, progress: Progress, console: Console, verbose: bool
+    project_path: Path,
+    progress: Progress,
+    console: Console,
+    verbose: bool,
+    include_api_graph: bool = False,
 ) -> None:
     """Regenerate the agent metadata the wheel will carry.
 
@@ -148,6 +153,10 @@ def _generate_metadata(
         progress: The progress display.
         console: Where to print a failure.
         verbose: Whether to show the traceback.
+        include_api_graph: Also build the relationship graph over the
+            declared surface. The generator has always been able to;
+            until now no build flag reached it, so a project could only
+            ship one by generating it separately.
 
     Raises:
         SystemExit: When generation fails — a wheel carrying stale
@@ -155,7 +164,9 @@ def _generate_metadata(
     """
     task = progress.add_task("📋 Generating MIRI metadata...", total=None)
     try:
-        MetadataGenerator(project_path).generate_all_metadata()
+        MetadataGenerator(project_path).generate_all_metadata(
+            include_api_graph=include_api_graph
+        )
     except Exception as error:
         progress.stop()
         console.print(f"[red]❌ Metadata generation failed: {error}[/red]")
@@ -244,34 +255,6 @@ def _wheels_this_run_built(
         if str(wheel) not in already_there
         or wheel.stat().st_mtime >= started_at - MTIME_GRANULARITY_SECONDS
     ]
-
-
-def _enhance_dist_info(
-    wheels: list[Path], progress: Progress, console: Console, verbose: bool
-) -> None:
-    """Inject AGENT_EXAMPLES.json into each wheel's dist-info.
-
-    A failure here downgrades rather than aborts: the wheel is valid
-    without the injection, and losing a built artifact over an optional
-    enhancement is the worse trade.
-
-    Args:
-        wheels: The wheels to enhance.
-        progress: The progress display.
-        console: Where to warn.
-        verbose: Whether to give the reason.
-    """
-    task = progress.add_task("🧬 Enhancing wheel dist-info...", total=None)
-    try:
-        from ..core.wheel_enhancer import enhance_wheel
-
-        for wheel in wheels:
-            enhance_wheel(wheel)
-        progress.update(task, description="✅ Dist-info enhanced")
-    except Exception as error:
-        progress.update(task, description="⚠️ Dist-info enhancement skipped")
-        if verbose:
-            console.print(f"[yellow]Enhancement warning: {error}[/yellow]")
 
 
 def _report_build_configuration(
@@ -382,12 +365,59 @@ def _report_build_result(
     help="Validate MIRI compliance before building",
 )
 @click.option(
+    "--verify",
+    "verify",
+    is_flag=True,
+    default=False,
+    help="Score the built wheel and END THE BUILD when a MUST check "
+    "fails. With a previous release to compare against (given by "
+    "--previous-release, or the newest older wheel found beside the "
+    "output) this is what refuses a release that changed the API and "
+    "never said so in the changelog or the migration guide.",
+    show_default=True,
+)
+@click.option(
+    "--previous-release",
+    "previous_releases",
+    type=click.Path(path_type=Path, exists=True),
+    multiple=True,
+    help="Prior release wheel(s), newest first. Wakes the freshness "
+    "checks - silent removals, changelog validity, uncovered delta, "
+    "dangling claim - which skip without one. Defaults to the newest "
+    "older wheel of the same distribution in the output directory.",
+)
+@click.option(
+    "--attest",
+    "attest",
+    is_flag=True,
+    default=False,
+    help="Score the built wheel and write a self-issued conformance "
+    "receipt into its dist-info (MIRI-CONFORMANCE.json). The receipt "
+    "binds to the wheel's contents, names the checklist commit it was "
+    "scored against, and records what the run could see - so a consumer "
+    "can tell a stale or copied claim from a current one. It is evidence "
+    "the linter ran, never proof the result is favourable.",
+    show_default=True,
+)
+@click.option(
+    "--api-graph",
+    "api_graph",
+    is_flag=True,
+    default=False,
+    help="Also generate agent-metadata/api-graph.json, the relationship "
+    "graph over the declared surface (inheritance and annotated return "
+    "types). Optional in the standard; shipping it lets a consumer ask "
+    "what relates to what instead of reading every entry.",
+    show_default=True,
+)
+@click.option(
     "--generate-metadata",
     is_flag=True,
     default=True,
     help="Regenerate MIRI metadata before building (always fresh: stale "
-    "generated_at stamps in a built wheel fail MIRI-PY-011). Use "
-    "--no-generate-metadata to build with existing metadata untouched.",
+    "generated_at stamps in a built wheel fail the build-time-generation "
+    "check). Use --no-generate-metadata to build with existing metadata "
+    "untouched.",
     show_default=True,
 )
 @click.option(
@@ -411,6 +441,10 @@ def build(
     project_path: Path,
     output_dir: Path | None,
     validate_first: bool,
+    verify: bool,
+    previous_releases: tuple[Path, ...],
+    attest: bool,
+    api_graph: bool,
     generate_metadata: bool,
     wheel_only: bool,
     dry_run: bool,
@@ -432,6 +466,8 @@ def build(
         `miri build`                    Build current project with MIRI metadata
         `miri build --validate-first`   Validate compliance before building
         `miri build --output-dir ./pkg` Custom output directory
+        `miri build --api-graph`        Also ship the relationship graph
+        `miri build --verify`           Fail the build on a MUST failure
     """
     try:
         settings = MIRIContext.of(ctx)
@@ -484,7 +520,7 @@ def build(
                 _run_validation(project_path, progress, console)
 
             if plan.generate_metadata:
-                _generate_metadata(project_path, progress, console, verbose)
+                _generate_metadata(project_path, progress, console, verbose, api_graph)
 
             started_at = time.time()
             _run_build_command(
@@ -492,7 +528,17 @@ def build(
             )
 
             built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
-            _enhance_dist_info(built_wheels, progress, console, verbose)
+            enhance_dist_info(built_wheels, progress, console, verbose)
+            must_failures: list[str] = []
+            if attest or verify:
+                must_failures = attest_wheels(
+                    built_wheels,
+                    progress,
+                    console,
+                    verbose,
+                    previous_releases,
+                    attest=attest,
+                )
 
             progress.stop()
 
@@ -509,6 +555,24 @@ def build(
 
         if not quiet:
             _report_build_result(console, plan, built_wheels, output_dir)
+
+        # The wheel is kept even when verification fails: an artifact you
+        # can open is how you find out WHY it failed, and deleting it
+        # would leave the maintainer with an exit code and nothing to
+        # inspect. CI reads the exit code and does not publish.
+        if verify and must_failures:
+            console.print(
+                "\n[red]❌ Verification failed — these MUST checks did not "
+                "pass:[/red]"
+            )
+            for failure in must_failures:
+                console.print(f"   [red]{failure}[/red]")
+            console.print(
+                "[yellow]The wheel was still written so you can inspect it. "
+                "Run `miri score` on it for the full report and the fix for "
+                "each failure.[/yellow]"
+            )
+            sys.exit(1)
 
         # Return success
         sys.exit(0)

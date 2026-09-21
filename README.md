@@ -10,7 +10,7 @@ Python implementation tools for the [MIRI Standard](https://github.com/miri-whl/
 
 The MIRI Standard defines machine-readable metadata that Python packages can ship for autonomous agents. `miri-py` provides:
 
-- **`miri score`** — the reference conformance linter: runs the standard's 40 committee-defined checks (MIRI-PY-001…040) against a wheel and reports the two scores (Conformance and Health) with full provenance.
+- **`miri score`** — the reference conformance linter: runs the standard's 43 active committee-defined checks (MIRI-PY-001…044) against a wheel and reports the two scores (Conformance and Health) with full provenance.
 - **`miri generate`** — metadata generators that derive `agent-metadata/` documents (SDK manifest, usage patterns, lifecycle, API graph) from your package's source code. Generated values are evidenced from the source, never invented.
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
 - **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
@@ -24,7 +24,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 40 | the **scorer** | **100% of 55** by default, grade **undetermined** (health 100, zero MUST failures, zero failing checks) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **100% of 48** by default, grade **undetermined** (health 100, zero MUST failures; 0.6.0 tiers: substance weight is earned, T2 parked pending corpus calibration) | `miri score` run against our own wheel — see the caveat below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -54,12 +54,12 @@ Two further honesties:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 100% of 55 | undetermined | 9 | 8 |
+  | `miri score` (default, offline) | 100% of 48 | undetermined | 9 | 8 |
   | `--network` | 95% of 59 | undetermined | 11 | 3 |
   | `--execute` | 100% of 64 | undetermined | 9 | 5 |
   | `--execute --network` | **96% of 68** | **gold** | 11 | 0 |
 
-  Read the denominator with the percentage: 100% of 55 and 100% of 64 are the
+  Read the denominator with the percentage: 100% of 48 and 100% of 64 are the
   same score over different amounts of evidence, and the number alone does not
   say that. **`--network` lowers the score**, which is the model working: more
   evidence means more that can be found wanting. It reveals two SHOULD
@@ -138,6 +138,18 @@ miri build                # build a wheel with metadata embedded
 ```
 
 Generated documents include `sdk-manifest.json` (API index derived from the AST), `usage-patterns.json` (patterns extracted from your examples), `lifecycle.json`, and optionally `api-graph.json` (`--include-api-graph`). The `configuration` and `error_handling` manifest sections are emitted only when the source evidences them (environment variables the code actually reads, exceptions it actually raises).
+
+## Guides
+
+Task walkthroughs with real output, for when the reference is not the question:
+
+- [Make a wheel agent-ready](docs/guides/make-a-wheel-agent-ready.md) — from an
+  unadopted package to one that carries its own metadata
+- [Gate your release](docs/guides/gate-your-release.md) — CI that refuses a
+  release which changed the API and never said so
+- [Evaluate a dependency](docs/guides/evaluate-a-dependency.md) — score a wheel
+  you do not control, and decide
+- [Read the report](docs/guides/read-the-report.md) — what each section is for
 
 ## Command reference
 

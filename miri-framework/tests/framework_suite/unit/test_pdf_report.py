@@ -55,7 +55,8 @@ class TestPresentationRows:
             silver_report(tmp_path, registry), registry
         )
         row_count = sum(len(table.rows) for table in categories)
-        assert row_count == 40
+        # 40 -> 43 active at 0.6.0 (016 withdrawn, 041-044 added).
+        assert row_count == 43
         assert categories[0].category == "Packaging Baseline"
         assert categories[0].section is not None
 
@@ -214,9 +215,13 @@ class TestIdentityLocalization:
     def test_stranger_names_become_the_wheel_name(self):
         from miri_framework.reporting.pdf_report import _localize
 
+        # A versioned token names a wheel FILE, so it localizes to a
+        # filename that exists. It used to render `name@version`, which
+        # no tool accepts — the fix cards were telling readers to run
+        # `unzip -l dist/patitur-sdk@0.10.7`.
         assert (
             _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
-            == "install patitur-sdk@0.10.7 now"
+            == "install patitur_sdk-0.10.7-py3-none-any.whl now"
         )
         assert _localize("the weather-sdk-ng wheel", self.ARTIFACT) == (
             "the patitur-sdk wheel"
@@ -232,7 +237,7 @@ class TestIdentityLocalization:
 class TestSkipAndVerdictPresentation:
     """Environmental skips and the verdict/core lines."""
 
-    def test_skip_summary_separates_environmental_from_not_applicable(self):
+    def test_skip_summary_separates_environmental_from_not_applicable(self, registry: CheckRegistry):
         from miri_framework.reporting.pdf_report import _skip_summary
 
         report = LintReport.model_validate(
@@ -252,7 +257,7 @@ class TestSkipAndVerdictPresentation:
                 ]
             }
         )
-        summary = _skip_summary(report)
+        summary = _skip_summary(report, registry)
 
         assert summary is not None
         assert summary.not_applicable == 1
@@ -285,7 +290,7 @@ class TestSkipAndVerdictPresentation:
         assert line.count("CONFORMING") == 1
         assert "2 MUST failed" in line
 
-    def test_core_line_counts_the_on_ramp_distance(self):
+    def test_core_line_counts_the_on_ramp_distance(self, registry: CheckRegistry):
         from miri_framework.reporting.pdf_report import _core_line
 
         report = LintReport.model_validate(
@@ -295,10 +300,10 @@ class TestSkipAndVerdictPresentation:
             }
         )
         # 018 and 019 are Core; 006 is not.
-        assert "2 Core check(s) from conforming" in _core_line(report)
+        assert "2 Core check(s) still failing" in _core_line(report, registry)
 
-    def test_core_line_conforming(self):
+    def test_core_line_conforming(self, registry: CheckRegistry):
         from miri_framework.reporting.pdf_report import _core_line
 
         report = LintReport.model_validate({"scores": {"core_conforming": True}})
-        assert _core_line(report) == "Miri Core profile: CONFORMING"
+        assert _core_line(report, registry) == "Miri Core profile: CONFORMING"

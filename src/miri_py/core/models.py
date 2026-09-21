@@ -123,8 +123,9 @@ class PackageInfo(BaseModel):
         description=(
             "URL of the project's security policy, from a [project.urls] "
             "entry naming one. Feeds support.security_policy in "
-            "lifecycle.json (MIRI-PY-027), which is how an agent finds "
-            "where to report a vulnerability without guessing."
+            "lifecycle.json — the security-policy check verifies it, and "
+            "it is how an agent finds where to report a vulnerability "
+            "without guessing."
         ),
         pattern=r"^https?://.*",
     )

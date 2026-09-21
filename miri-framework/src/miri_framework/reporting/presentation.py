@@ -182,6 +182,8 @@ class SectionBar(PresentationModel):
         possible: Points available.
         percent: The earned share, rounded for display.
         tier: Which tier that share falls in.
+        skipped: Checks in the section this run did not assess — a
+            full-marks headline must not hide unassessed MUSTs.
     """
 
     category: str = ""
@@ -189,6 +191,7 @@ class SectionBar(PresentationModel):
     possible: int = 0
     percent: float = 0.0
     tier: SectionTier = SectionTier.CRITICAL
+    skipped: int = 0
 
 
 class CategoryTable(PresentationModel):
@@ -232,11 +235,15 @@ class FirstMove(PresentationModel):
         groups: The root causes, most-clearing first.
         command: The one command that regenerates the missing metadata
             artifacts, or empty when no root is one of them.
+        layout_note: The step BEFORE the command when teaching content
+            ships somewhere pip installs detached — generating metadata
+            only helps once the content is where agents can read it.
     """
 
     total: int = 0
     groups: list[FirstMoveGroup] = Field(default_factory=list)
     command: str = ""
+    layout_note: str = ""
 
 
 class EnvironmentalSkip(PresentationModel):
@@ -259,7 +266,12 @@ class SkipSummary(PresentationModel):
     Attributes:
         environmental: Skipped for a capability the run lacked.
         not_applicable: Skipped because their trigger was absent.
+        must_unassessed: How many environmental skips are MUST checks —
+            the ones holding the grade at undetermined; the banner said
+            "10 skipped" while the verdict said "6 MUST not assessed"
+            and never bridged the two.
     """
 
     environmental: list[EnvironmentalSkip] = Field(default_factory=list)
     not_applicable: int = 0
+    must_unassessed: int = 0

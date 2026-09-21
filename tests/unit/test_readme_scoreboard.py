@@ -158,3 +158,48 @@ class TestScoreboardScore:
         )
         assert f"grade **{scores['grade']}**" in row
         assert f"health {scores['health']:.0f}" in row
+
+
+@pytest.mark.unit
+class TestStatedCheckCounts:
+    """Every prose claim of "N checks" must be the number we run.
+
+    The scoreboard table was guarded; the sentences around it were not.
+    So the 0.6.0 re-pin took the checklist from 40 to 43 and left five
+    places saying 40 — `miri score --help`, the README's own lead
+    paragraph, the shipped `examples/quickstart.py`, the api reference,
+    and `usage-patterns.json`, which is generated FROM that example and
+    so carried the false claim into the wheel. A count in prose goes
+    stale exactly as silently as a count in a table.
+    """
+
+    # Any "<number> ... check(s)" claim, however the sentence is built:
+    # "all 43 active standard-defined checks", "the 43 checks", "43
+    # committee-defined checks".
+    COUNT_CLAIM = re.compile(r"\b(\d{2})\b[^.\n]{0,40}?\bchecks?\b")
+    # Files whose prose states the count for a reader.
+    SOURCES = (
+        "README.md",
+        "src/miri_py/cli/commands/score_cmd.py",
+        "src/miri_py/examples/quickstart.py",
+        "src/miri_py/docs/api_reference.md",
+    )
+
+    def test_no_file_states_a_count_we_do_not_run(self):
+        """A stale count is a lie the tool tells about itself."""
+        active = len(list(CheckRegistry.load().active()))
+        wrong: list[tuple[str, str]] = []
+        for relative in self.SOURCES:
+            text = (PROJECT_ROOT / relative).read_text(encoding="utf-8")
+            for line in text.splitlines():
+                for claim in self.COUNT_CLAIM.findall(line):
+                    # Two-digit numbers near the word "checks" that are
+                    # not the active count: a weight, a port, a year
+                    # would all be false positives, so only flag values
+                    # in the plausible checklist range.
+                    if int(claim) == active or not 30 <= int(claim) <= 99:
+                        continue
+                    wrong.append((relative, line.strip()))
+        assert not wrong, (
+            f"these state a check count that is not {active}: {wrong}"
+        )

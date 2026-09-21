@@ -39,6 +39,41 @@
   .must-banner strong { color: #b3423a; }
   .must-banner ul { margin: 5px 0 0; padding-left: 18px; }
   .must-banner li { margin: 2px 0; break-inside: avoid; }
+  .fm-layout { margin-top: 6px; font-size: 9pt; font-weight: 600; }
+  .work-order { margin: 8px 0; padding: 8px 11px; border: 1px solid #dde4e0;
+    border-left: 3px solid #ffbd2d; border-radius: 4px; background: #fffdf7;
+    font-size: 9pt; }
+  .work-order ol { margin: 4px 0 0; padding-left: 20px; }
+  .moved { margin: 8px 0; padding: 8px 11px; border: 1px solid #cfe0d6;
+    border-left: 3px solid #01c761; border-radius: 4px; background: #f7fbf9;
+    font-size: 9pt; }
+  .moved ul { margin: 4px 0 0; padding-left: 18px; }
+  .moved li.up { color: #01863f; }
+  .moved li.down { color: #b4343a; }
+  .drift-card { display: flex; gap: 12px; margin: 8px 0;
+    border: 1px solid #dde4e0; border-radius: 6px; padding: 10px 12px;
+    background: #fbfcfb; }
+  .drift-col { flex: 1 1 0; min-width: 0; }
+  .drift-h { font-size: 8pt; text-transform: uppercase; letter-spacing: .06em;
+    color: #667; margin-bottom: 6px; font-weight: 700; }
+  .drift-node { padding: 3px 6px 3px 8px; margin-bottom: 3px; font-size: 9pt;
+    border-left: 3px solid #cfd6d2; background: #fff; border-radius: 0 3px 3px 0; }
+  .drift-node code { background: none; padding: 0; white-space: pre; }
+  .drift-n { color: #889; font-size: 8pt; }
+  .drift-note { color: #667; font-size: 8pt; margin-top: 1px; }
+  .drift-node.d-attached, .drift-node.d-present { border-left-color: #01c761; }
+  .drift-node.d-orphaned { border-left-color: #e5484d; background: #fdf3f3; }
+  .drift-node.d-orphaned .drift-note { color: #a33; font-weight: 600; }
+  .drift-node.d-detached, .drift-node.d-partial,
+  .drift-node.d-incoming { border-left-color: #ffbd2d; background: #fffaf0; }
+  .drift-node.d-missing { border-left-color: #cfd6d2; background: #f6f7f6;
+    color: #99a; }
+  .drift-legend { font-size: 8pt; color: #778; margin: 2px 0 10px; }
+  .drift-legend span { font-weight: 700; }
+  .drift-legend .d-attached { color: #01a355; }
+  .drift-legend .d-orphaned { color: #e5484d; }
+  .drift-legend .d-detached, .drift-legend .d-incoming { color: #d99a00; }
+  .drift-legend .d-missing { color: #99a; }
   .fm-cmd { margin-top: 6px; font-size: 9pt; }
   .fm-cmd code { background: #fff; border: 1px solid #e4b7b3; border-radius: 3px;
                  padding: 1px 6px; font-size: 8.5pt; }
@@ -165,7 +200,7 @@
          0.5.0, so the denominator travels with it: 100% of 55 and 100%
          of 64 are the same score over different amounts of evidence,
          and "/100" said neither. #}
-      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">% of {{ report.scores.conformance_detail.effective_denominator }}</span></div>
+      <div class="value band-{{ report.scores.conformance_detail.band }}">{{ report.scores.conformance_detail.score }}<span style="font-size:11pt">% of {{ report.scores.conformance_detail.effective_denominator }} assessed pts</span></div>
       <div class="scale-wrap">
         <div class="scale">
           <div class="seg-non" style="width: {{ bronze_threshold }}%"></div>
@@ -191,8 +226,10 @@
         <div class="scale"><div class="seg-silver" style="width: 100%"></div></div>
         <div class="scale-marker" style="left: {{ report.scores.health_detail.score }}%"></div>
       </div>
+      {% set assessed = report.outcomes | rejectattr("status.value", "equalto", "skipped") | list | length %}
       <div class="sub">{{ report.scores.health_detail.violation_count }} violation(s)
-        across {{ report.outcomes | length }} checks, weighted by severity</div>
+        across the {{ assessed }} checks assessed ({{ report.outcomes | length - assessed }}
+        skipped), weighted by severity — one failed check can carry several violations</div>
     </div>
   </div>
   <div class="gloss">Conformance is pass/fail: one failed MUST check makes the wheel
@@ -209,10 +246,43 @@
         {%- if group.clears %} — fixing it also clears {{ group.clears | join(", ") }}{% endif %}</li>
       {% endfor %}
     </ul>
+    {% if first_move.layout_note %}
+    <div class="fm-layout">{{ first_move.layout_note }}</div>
+    {% endif %}
     {% if first_move.command %}
     <div class="fm-cmd">One command creates these artifacts at build time:
       <code>{{ first_move.command }}</code></div>
     {% endif %}
+  </div>
+  {% endif %}
+
+  {% if report.comparison %}
+  <div class="moved">
+    <strong>Since {{ report.comparison.against }}</strong>
+    ({{ report.comparison.against_run.describe() }}
+    {%- if not report.comparison.comparable %} — <em>not directly comparable: the
+    runs had different capabilities, so the numbers measure different
+    things</em>{% endif %})
+    <ul>
+      {% if report.comparison.conformance_before != report.scores.conformance %}
+      <li>conformance {{ report.comparison.conformance_before }}% of
+        {{ report.comparison.denominator_before }} →
+        {{ report.scores.conformance }}% of
+        {{ report.scores.effective_denominator }}</li>
+      {% endif %}
+      {% for row in report.comparison.rows %}
+      <li class="{{ 'up' if row.after > row.before else 'down' }}">
+        {{ '▲' if row.after > row.before else '▼' }} {{ row.name }}:
+        {{ "n/a" if row.before < 0 else (row.before * 100) | round | int }} →
+        {{ "n/a" if row.after < 0 else (row.after * 100) | round | int }}</li>
+      {% endfor %}
+      {% if report.comparison.cleared %}
+      <li class="up">no longer owed: {{ report.comparison.cleared | join(", ") }}</li>
+      {% endif %}
+      {% if report.comparison.newly_owed %}
+      <li class="down">newly owed: {{ report.comparison.newly_owed | join(", ") }}</li>
+      {% endif %}
+    </ul>
   </div>
   {% endif %}
 
@@ -221,10 +291,14 @@
     with a re-run, zero wheel changes):
     {% for group in skip_summary.environmental -%}
       {{ group.count }} with <code>{{ group.flag }}</code>{{ " · " if not loop.last }}
-    {%- endfor %}{% if skip_summary.not_applicable %}.
+    {%- endfor %}{% if skip_summary.must_unassessed %}
+    — {{ skip_summary.must_unassessed }} of these are MUST checks{% if report.scores.grade == "undetermined" %}, and they are
+    what holds the grade at <em>undetermined</em>{% else %}; after the failures
+    above are fixed, these must also pass before the wheel can conform{% endif %}{% endif %}{% if skip_summary.not_applicable %}.
     Skipped as not applicable to this wheel: {{ skip_summary.not_applicable }}.{% endif %}
   </div>
   {% endif %}
+
 
   {% if sections %}
   <h2>Section Scores</h2>
@@ -290,6 +364,16 @@
       <dd>The points this check contributes. Weights are fixed by the
         standard, not by this tool.</dd>
 
+      <dt>TIERS</dt>
+      <dd>Some checks grade in tiers, cited as T0&ndash;T3 in fix cards
+        and substance rows: <em>T0</em> the artifact exists &middot;
+        <em>T1</em> its claims are true &middot; <em>T2</em>
+        corpus-calibrated quality floors (parked until enough wheels are
+        scored &mdash; "scoring-v1" is the standard's scoring document)
+        &middot; <em>T3</em> it is current against this release. A check
+        earns the highest tier whose test passes; "tier T1 earned" in a
+        Detail column means exactly that.</dd>
+
       <dt>RESULT</dt>
       <dd><span class="status-passed">pass</span> and
         <span class="status-failed">fail</span> mean the check examined
@@ -301,15 +385,20 @@
         deprecations has no deprecation markers to inventory); or
         <em>not assessed</em> &mdash; the check needs a capability this
         run did not have, and names the flag that enables it. Both are
-        credited at full weight, so a skipped check never counts against
-        the wheel. Neither tells you anything about the wheel.</dd>
+        left out of the denominator: the score is a percentage of the
+        weight that was actually assessed, so a skip neither adds nor
+        subtracts points. A skipped MUST does gate the verdict &mdash;
+        the grade stays <em>undetermined</em> until a run with the
+        named flag assesses it. A failed MUST outranks that:
+        the wheel is simply non-conforming, however many other MUSTs
+        went unassessed.</dd>
     </dl>
   </div>
 
   {% for table in categories %}
   <h2>{{ table.category }}
     {%- if table.section %}
-    <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts</span>
+    <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts{% if table.section.skipped %} · {{ table.section.skipped }} skipped{% endif %}</span>
     {%- endif %}</h2>
   <table>
     <thead>
@@ -363,6 +452,92 @@
   </div>
   {% endif %}
   {% endfor %}
+  {% endif %}
+
+  {% if report.scores.substance %}
+  {% set shipped = report.scores.substance.documents | selectattr("present") | list | length %}
+  <h2>Substance — what the wheel teaches
+    <span class="sec-score">{{ shipped }}/{{ report.scores.substance.documents | length }}
+      artifacts shipped · report data, not score</span></h2>
+  <div class="card" style="margin-bottom:8px">
+    {% for bar in substance_bars %}
+    <div class="section-row">
+      <div class="sec-name">{{ bar.label }}</div>
+      <div class="sec-nums">{{ bar.value }}</div>
+      <div class="sec-track">
+        <div class="sec-bar {{ bar.tier }}" style="width: {{ bar.percent }}%"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% set owed = report.scores.substance.documents | selectattr("fix") | selectattr("effort") | sort(attribute="effort") | list %}
+  {% if owed %}
+  <div class="work-order">
+    <strong>Work order — cheapest first</strong>
+    <ol>
+      {% for row in owed %}
+      <li><code>{{ row.name }}</code> — {{ row.effort }} {{ row.effort_unit }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
+  {% set drift = report.scores.substance.layout %}
+  {% if drift.have %}
+  <div class="drift-card">
+    <div class="drift-col">
+      <div class="drift-h">This wheel ships</div>
+      {% for node in drift.have %}
+      <div class="drift-node d-{{ node.status }}"><code>{{ node.label }}</code>
+        {%- if node.count %} <span class="drift-n">{{ node.count }} {{ node.unit }}</span>{% endif %}
+        {%- if node.note %}<div class="drift-note">{{ node.note }}</div>{% endif %}</div>
+      {% endfor %}
+    </div>
+    <div class="drift-col">
+      <div class="drift-h">Canonical MIRI layout</div>
+      {% for node in drift.target %}
+      <div class="drift-node d-{{ node.status }}"><code>{{ node.label }}</code>
+        {%- if node.count %} <span class="drift-n">{{ node.count }} {{ node.unit }}</span>{% endif %}
+        {%- if node.note %}<div class="drift-note">{{ node.note }}</div>{% endif %}</div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="drift-legend">
+    <span class="d-attached">attached</span> installs with the package ·
+    <span class="d-orphaned">orphaned</span> PEP 427 .data, lands at the venv root ·
+    <span class="d-detached">detached</span> stray root ·
+    <span class="d-incoming">incoming</span> a listed move fills this slot ·
+    <span class="d-missing">missing</span> nothing ships
+  </div>
+  {% endif %}
+  <table>
+    <thead>
+    <tr><th style="width:15%">Artifact</th><th style="width:6%">Score</th>
+        <th style="width:30%">Measured (tool)</th>
+        <th style="width:20%">Target</th><th>What to do</th></tr>
+    </thead>
+    <tbody>
+    {% for row in report.scores.substance.documents %}
+    <tr>
+      <td><code>{{ row.name }}</code></td>
+      <td>{{ "n/a" if row.score is none else (row.score * 100) | round | int }}</td>
+      <td>{{ row.measured }}{% if row.tool %} <span style="color:#999">({{ row.tool }})</span>{% endif %}{% for line in row.details %}<br/><span style="color:#777;font-size:8.5pt">{{ line }}</span>{% endfor %}</td>
+      <td>{{ row.target }}</td>
+      <td>{{ row.fix if row.fix else "nothing owed" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="skips"><strong>How these numbers are measured:</strong>
+    a row's Score is its measurement over its stated Target, capped at
+    100 &mdash; 15.6% measured against a 30% target scores 52 &middot;
+    coverage = |api_index ∩ identifiers in the artifact| / |api_index| ·
+    code blocks are fenced <code>```python</code> · example complexity via
+    radon · docstrings counted on public definitions. External lenses
+    installed: radon ✓, interrogate ✓ — pydoclint, proselint, textstat,
+    sybil not installed (add them for signature-coherence, prose and
+    doctest checks). Coverage floors activate with T2 at 25 wheels / 10
+    publishers (scoring-v1); until then these lenses direct the reader,
+    not the score.</div>
   {% endif %}
 
   <!-- Every field is labelled. The footer used to read
