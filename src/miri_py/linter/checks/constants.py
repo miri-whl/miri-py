@@ -210,6 +210,47 @@ ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
 UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
 DISTRIBUTION_PRIVATE: Final[str] = "private"
+DISTRIBUTION_OPEN_SOURCE: Final[str] = "open-source"
+#: The closed set MIRI-PY-020 clause 1 admits.
+DISTRIBUTION_VALUES: Final[frozenset[str]] = frozenset(
+    {DISTRIBUTION_OPEN_SOURCE, DISTRIBUTION_PRIVATE}
+)
+
+# MIRI-PY-020 clause 2: a registry that was never filled in. Compared
+# case-insensitively against the whole value, so a real URL containing
+# one of these words as a path segment is untouched.
+REGISTRY_PLACEHOLDERS: Final[frozenset[str]] = frozenset(
+    {"tbd", "todo", "none", "n/a", "changeme", "fixme", "example", "unknown"}
+)
+
+# MIRI-PY-020 clause 4: path segments that mark a page built for a person
+# to read rather than an index pip could be pointed at. `/simple/` is the
+# PEP 503 index shape and is the counter-example these are judged against.
+PROJECT_PAGE_SEGMENTS: Final[tuple[str, ...]] = (
+    "/project/",
+    "/releases",
+    "/tags",
+    "/tree/",
+    "/blob/",
+    "/pull/",
+    "/issues",
+    "/wiki",
+)
+
+# MIRI-PY-020 clause 3: hosts that can only be an index for the public,
+# and host shapes that can only be an index for an internal network. A
+# declaration that pairs one with the opposite distribution contradicts
+# itself, which is the clause.
+PUBLIC_INDEX_HOSTS: Final[frozenset[str]] = frozenset(
+    {"pypi.org", "www.pypi.org", "files.pythonhosted.org", "test.pypi.org"}
+)
+INTERNAL_HOST_MARKERS: Final[tuple[str, ...]] = (
+    ".internal",
+    ".local",
+    ".corp",
+    ".lan",
+    "localhost",
+)
 
 # SBOM detection (PEP 770; category D conditional checks).
 SBOMS_DIR_NAME: Final[str] = "sboms"

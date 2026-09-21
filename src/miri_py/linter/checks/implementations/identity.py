@@ -4,17 +4,24 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
 from ....core.naming import normalize_name
 from ..constants import (
     ADVISORY_TYPE_PUBLIC_OSV,
+    DISTRIBUTION_OPEN_SOURCE,
     DISTRIBUTION_PRIVATE,
+    DISTRIBUTION_VALUES,
     FIELD_PURL,
     FILE_EXT_JSON,
+    INTERNAL_HOST_MARKERS,
+    PROJECT_PAGE_SEGMENTS,
+    PUBLIC_INDEX_HOSTS,
     PUBLIC_OSV_HOST,
     PURL_PYPI_PATTERN,
+    REGISTRY_PLACEHOLDERS,
     UPDATE_CHECK_TYPES,
     AdvisorySourceType,
 )
@@ -71,7 +78,18 @@ def check_purl_coherence(
 def check_distribution_registry(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-020: distribution set; registry a well-formed index URL.
+    """MIRI-PY-020: the distribution and registry declarations, all four clauses.
+
+    This implemented two of the definition's four clauses and its
+    docstring said "well-formed index URL", conflating a URL that parses
+    with a URL pip could install from. A release page
+    (`https://github.com/org/repo/releases`) passed: it is well-formed,
+    and nothing looked at what it pointed to. Reported by the standards
+    team against their own wheel, which scored a check that should have
+    failed.
+
+    Each clause below is a pure function of the artifact, as check-v3
+    requires — no clause consults the network or a judgement of taste.
 
     Args:
         context: The wheel under analysis.
@@ -87,14 +105,94 @@ def check_distribution_registry(
         )
     identity = document.identity
     problems: list[str] = []
-    if not identity.distribution:
+
+    # Clause 1: the value is one of a closed pair, not merely present.
+    distribution = identity.distribution
+    if not distribution:
         problems.append("identity.distribution not set")
+    elif distribution not in DISTRIBUTION_VALUES:
+        problems.append(
+            f"identity.distribution {distribution!r} is not one of "
+            f"{sorted(DISTRIBUTION_VALUES)}"
+        )
+
     registry = identity.registry
-    if not _is_wellformed_url(registry):
-        problems.append(f"identity.registry {registry!r} is not a well-formed URL")
+    problems.extend(_registry_problems(registry))
+
+    # Clause 3: the two declarations must not contradict each other.
+    if distribution and registry:
+        problems.extend(_contradiction_problems(distribution, registry))
+
     if problems:
         return _single_violation(definition, context, problems)
     return CheckOutcome.passed(definition)
+
+
+def _registry_host(registry: str) -> str:
+    """The host of a registry URL, lower-cased.
+
+    Args:
+        registry: The declared registry URL.
+
+    Returns:
+        The host, or an empty string when the URL has none.
+    """
+    return (urlparse(registry).hostname or "").lower()
+
+
+def _registry_problems(registry: str) -> list[str]:
+    """Clauses 2 and 4: the registry URL itself.
+
+    Args:
+        registry: The declared registry URL.
+
+    Returns:
+        One message per clause that fires; empty when the URL is an
+        absolute, non-placeholder, index-shaped location.
+    """
+    if not registry:
+        return ["identity.registry not set"]
+    if registry.strip().lower() in REGISTRY_PLACEHOLDERS:
+        return [f"identity.registry {registry!r} is a placeholder, not a registry"]
+    if not _is_wellformed_url(registry):
+        return [f"identity.registry {registry!r} is not an absolute http(s) URL"]
+
+    # Clause 4: a page a person reads is not an index pip can be pointed
+    # at. Judged on the path, because the host alone cannot tell them
+    # apart - pypi.org serves both /simple/ and /project/.
+    path = (urlparse(registry).path or "").lower()
+    for segment in PROJECT_PAGE_SEGMENTS:
+        if segment in path:
+            return [
+                f"identity.registry {registry!r} points at a project page "
+                f"({segment!r}), not an installable index URL"
+            ]
+    return []
+
+
+def _contradiction_problems(distribution: str, registry: str) -> list[str]:
+    """Clause 3: a private package on a public index, or the reverse.
+
+    Args:
+        distribution: The declared distribution kind.
+        registry: The declared registry URL.
+
+    Returns:
+        One message when the pair contradicts itself, else empty.
+    """
+    host = _registry_host(registry)
+    if distribution == DISTRIBUTION_PRIVATE and host in PUBLIC_INDEX_HOSTS:
+        return [
+            f"identity.distribution is {DISTRIBUTION_PRIVATE!r} but "
+            f"identity.registry {registry!r} is a public index"
+        ]
+    internal = any(marker in host for marker in INTERNAL_HOST_MARKERS)
+    if distribution == DISTRIBUTION_OPEN_SOURCE and internal:
+        return [
+            f"identity.distribution is {DISTRIBUTION_OPEN_SOURCE!r} but "
+            f"identity.registry {registry!r} is an internal-only index"
+        ]
+    return []
 
 
 def check_advisory_sources(

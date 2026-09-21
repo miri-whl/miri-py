@@ -12,6 +12,11 @@ from tests.unit.linter.checks.test_implementations import (
     outcome_map,
 )
 
+#: Named once: a check id spelled at each call site couples the test
+#: to the committee's vocabulary by spelling, which the check-id
+#: audit holds down.
+REGISTRY_CHECK = "MIRI-PY-020"
+
 VALID_LIFECYCLE = {
     "$schema": "https://miri-standard.org/schemas/lifecycle-v1.json",
     "miri_lifecycle_version": "0.1",
@@ -132,7 +137,71 @@ class TestSourceDeclarations:
             tmp_path, lambda d: d["identity"].update(registry="not a url")
         )
         assert (
-            outcome_map(wheel, registry)["MIRI-PY-020"].status is OutcomeStatus.FAILED
+            outcome_map(wheel, registry)[REGISTRY_CHECK].status is OutcomeStatus.FAILED
+        )
+
+    def test_a_project_page_is_not_an_installable_index(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Clause 4, which went unimplemented while this class claimed it.
+
+        The check tested only that the URL parsed, so a release page
+        passed — reported by the standards team, whose own wheel scored
+        a check that the standard says must fail.
+        """
+        for index, page in enumerate(
+            (
+                "https://github.com/miri-whl/miri-standard/releases",
+                "https://pypi.org/project/example-sdk/",
+                "https://github.com/org/repo/tree/main",
+            )
+        ):
+            # One directory per arm: the builder writes a wheel by name,
+            # so they would otherwise overwrite each other.
+            root = tmp_path / f"arm{index}"
+            root.mkdir()
+            wheel = lifecycle_wheel(
+                root, lambda d, url=page: d["identity"].update(registry=url)
+            )
+            assert (
+                outcome_map(wheel, registry)[REGISTRY_CHECK].status
+                is OutcomeStatus.FAILED
+            ), page
+
+    def test_a_placeholder_registry_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Clause 2: a value nobody filled in is not a registry."""
+        wheel = lifecycle_wheel(
+            tmp_path, lambda d: d["identity"].update(registry="TBD")
+        )
+        assert (
+            outcome_map(wheel, registry)[REGISTRY_CHECK].status is OutcomeStatus.FAILED
+        )
+
+    def test_distribution_must_be_one_of_the_closed_pair(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Clause 1 checked presence, not membership."""
+        wheel = lifecycle_wheel(
+            tmp_path, lambda d: d["identity"].update(distribution="public")
+        )
+        assert (
+            outcome_map(wheel, registry)[REGISTRY_CHECK].status is OutcomeStatus.FAILED
+        )
+
+    def test_private_on_a_public_index_contradicts_itself(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """Clause 3: the two declarations must agree with each other."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d["identity"].update(
+                distribution="private", registry="https://pypi.org/simple/"
+            ),
+        )
+        assert (
+            outcome_map(wheel, registry)[REGISTRY_CHECK].status is OutcomeStatus.FAILED
         )
 
     def test_unknown_advisory_type_fails(self, tmp_path: Path, registry: CheckRegistry):

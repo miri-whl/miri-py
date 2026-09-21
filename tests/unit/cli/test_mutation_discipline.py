@@ -51,6 +51,11 @@ def sample_project(tmp_path: Path) -> Path:
     (project / "mypkg" / "__init__.py").write_text(
         'def hello(name: str) -> str:\n    """Greet."""\n    return f"hi {name}"\n'
     )
+    examples = project / "mypkg" / "examples"
+    examples.mkdir()
+    (examples / "quickstart.py").write_text(
+        '"""Quickstart: call the package once and print what came back."""\n\n\ndef main() -> None:\n    """Run the example."""\n    print("ok")\n\n\nif __name__ == "__main__":\n    main()\n'
+    )
     return project
 
 

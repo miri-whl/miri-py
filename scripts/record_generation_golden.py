@@ -212,6 +212,14 @@ def _sample_project(root: Path) -> None:
         'description = "a sample"\nrequires-python = ">=3.11"\n'
     )
     (root / "README.md").write_text("# sampkg\n\nA sample.\n")
+    # "Small but realistic" has to include examples: a MIRI package
+    # ships them, and a sample without them exercised only the path
+    # where the generator has nothing to extract.
+    examples = pkg / "examples"
+    examples.mkdir()
+    (examples / "quickstart.py").write_text(
+        '"""Quickstart: call the package once and print what came back."""\n\n\ndef main() -> None:\n    """Run the example."""\n    print("ok")\n\n\nif __name__ == "__main__":\n    main()\n'
+    )
     (pkg / "__init__.py").write_text('"""Sample package."""\n\n__version__ = "1.2.3"\n')
     (pkg / "core.py").write_text(
         '"""Core operations."""\n\n'

@@ -11,9 +11,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from packaging.version import Version
+from pydantic import ValidationError
 
 from miri_py.core.generation import read_package_info
 from miri_py.core.generator import MetadataGenerator
+from miri_py.core.models import PackageInfo
 
 
 class TestMetadataGeneratorMethods:
@@ -32,6 +35,13 @@ class TestMetadataGeneratorMethods:
 
         # Create some Python files
         (self.package_dir / "__init__.py").write_text('"""Test package."""')
+        # A MIRI package ships examples; a fixture without them made the
+        # generator's empty-patterns path look like the normal one.
+        examples = self.package_dir / "examples"
+        examples.mkdir()
+        (examples / "quickstart.py").write_text(
+            '"""Quickstart: call the package once and print what came back."""\n\n\ndef main() -> None:\n    """Run the example."""\n    print("ok")\n\n\nif __name__ == "__main__":\n    main()\n'
+        )
         (self.package_dir / "module.py").write_text(
             '''
 """Test module."""
@@ -435,3 +445,77 @@ class TestPackageInfoAcrossPyprojectDialects:
         generator = MetadataGenerator(project_path=project)
         info = read_package_info(generator.package_dir, generator.project_path)
         assert info.version == "3.0.0"
+
+
+@pytest.mark.unit
+class TestPackageInfoVersionIsPep440:
+    """The generator must accept every version the checker accepts.
+
+    `PackageInfo.version` carried a SemVer regex described as "semantic
+    versioning" while MIRI-PY-003 parses PEP 440, so `miri generate`
+    refused versions the linter would have passed — seven of ten valid
+    versions tested, including CalVer and every pre/post/dev release.
+    Reported by the standards team, who could not run the generator on
+    their own package at all.
+    """
+
+    @pytest.mark.parametrize(
+        "version",
+        [
+            "2.1",
+            "2024.6",
+            "1.0.0.post1",
+            "1.0a1",
+            "1.0.0.dev1",
+            "1!2.0.0",
+            "1.0.0rc1",
+            "1.0.0",
+            "1.2.3+local",
+        ],
+    )
+    def test_valid_pep_440_versions_are_accepted(self, version: str) -> None:
+        """Each of these parses under `packaging`, so each must be taken."""
+        assert PackageInfo(name="demo", version=version).version == version
+
+    def test_the_model_and_the_check_agree(self) -> None:
+        """Both sides parse with the same function, so neither can drift."""
+        for version in ("2024.6", "1.0a1", "1!2.0.0"):
+            Version(version)
+            PackageInfo(name="demo", version=version)
+
+    def test_a_version_packaging_refuses_is_still_refused(self) -> None:
+        """Widening to PEP 440 must not widen to anything at all."""
+        with pytest.raises(ValidationError):
+            PackageInfo(name="demo", version="not-a-version")
+
+
+@pytest.mark.unit
+class TestTheGeneratorRefusesVacuousPatterns:
+    """A generator must not manufacture the artifact its linter rejects.
+
+    `miri generate` wrote `patterns: []` when it could extract nothing,
+    which is the exact shape MIRI-PY-008 clause 4 fires on — the vacuous
+    document this project proposed to the committee and the standard
+    adopted. The file looked generated and failed the next `miri score`.
+    Reported by the standards team.
+    """
+
+    def test_a_package_with_no_examples_is_refused_not_emptied(
+        self, tmp_path: Path
+    ) -> None:
+        """The refusal names what to do; an empty array named nothing."""
+        project = tmp_path / "proj"
+        package = project / "nothing_here"
+        package.mkdir(parents=True)
+        (project / "pyproject.toml").write_text(
+            '[project]\nname = "nothing-here"\nversion = "1.0.0"\n'
+        )
+        (package / "__init__.py").write_text('"""No examples here."""\n')
+
+        generator = MetadataGenerator(project_path=project, output_dir=tmp_path / "out")
+        with pytest.raises(ValueError, match="no usage patterns could be extracted"):
+            generator.generate_usage_patterns()
+
+        assert not (
+            tmp_path / "out" / "usage-patterns.json"
+        ).exists(), "a refused document must not be left on disk"

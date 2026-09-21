@@ -53,6 +53,11 @@ def project(tmp_path: Path) -> Path:
     (root / "pyproject.toml").write_text(
         '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n'
     )
+    examples = package / "examples"
+    examples.mkdir()
+    (examples / "quickstart.py").write_text(
+        '"""Quickstart: call the package once and print what came back."""\n\n\ndef main() -> None:\n    """Run the example."""\n    print("ok")\n\n\nif __name__ == "__main__":\n    main()\n'
+    )
     return root
 
 
