@@ -105,8 +105,19 @@ def check_examples_runnable(
                 continue
             if _CREDENTIAL_PATTERN.search(source):
                 continue  # external-credentials exemption: compile-only
+            # Two details decide whether this check means anything.
+            # run_name: without it runpy sets __name__ to '<run_path>',
+            # every `if __name__ == "__main__"` guard stays shut, and the
+            # check passes on nothing but a clean import.
+            # sys.argv: the bootstrap is invoked as `python -c <src> <root>
+            # <payload>`, so an example reading argv would find the
+            # linter's own internals sitting where its arguments go. The
+            # contract promises no argv, so argv is what a bare
+            # `python example.py` would give: the script path alone.
+            script = str(wheel_root / member)
             result = run_untrusted_code(
-                f"import runpy; runpy.run_path({str(wheel_root / member)!r})",
+                f"import runpy, sys; sys.argv = [{script!r}]; "
+                f"runpy.run_path({script!r}, run_name='__main__')",
                 wheel_root,
             )
             if not result.ok:
