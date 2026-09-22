@@ -1,0 +1,11 @@
+{
+  "name": "miri",
+  "description": "Reads MIRI metadata out of installed wheels and warns on dependency changes.",
+  "author": {
+    "name": "miri-whl",
+    "url": "https://github.com/miri-whl/miri-py"
+  },
+  "version": "0.7.1",
+  "homepage": "https://github.com/miri-whl/miri-py",
+  "license": "MIT"
+}

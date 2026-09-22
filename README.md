@@ -92,6 +92,22 @@ cd miri-py
 make setup   # Poetry environment, dependencies, git hooks
 ```
 
+### Claude Code plugin
+
+The metadata is only worth generating if something reads it. This repo
+is also a Claude Code marketplace, so the reader installs in two lines:
+
+```bash
+claude plugin marketplace add miri-whl/miri-py
+claude plugin install miri@miri
+```
+
+That adds an MCP server exposing installed packages' metadata, a skill
+telling an agent when to reach for it, and four event bindings that
+speak up when a dependency change is one the package's author flagged.
+It stays silent in projects without miri, so it is safe to leave on
+everywhere. See [plugins/miri/README.md](plugins/miri/README.md).
+
 ## 🚀 Quick Start
 
 ```bash
@@ -318,6 +334,20 @@ your_package/
     ├── usage-patterns.json # Code patterns
     ├── lifecycle.json      # Support/advisory metadata
     └── migration-guide.json # Version changes (non-initial releases)
+```
+
+This repo additionally ships the Claude Code integration, which is not
+part of a MIRI-compliant package — it is the consumer side:
+
+```
+miri-py/
+├── .claude-plugin/marketplace.json   # this repo as a marketplace
+└── plugins/miri/
+    ├── .claude-plugin/plugin.json
+    ├── .mcp.json                     # the miri-context MCP server
+    ├── bin/miri_mcp.py               # resolves the project's miri
+    ├── hooks/                        # the four event bindings
+    └── skills/miri-wheels/SKILL.md
 ```
 
 ## Development
