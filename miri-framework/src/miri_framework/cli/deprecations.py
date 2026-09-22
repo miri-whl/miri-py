@@ -132,6 +132,14 @@ class RemovedSurface(BaseModel):
         replacement: The surface to use instead; empty when the
             capability was withdrawn rather than moved.
         note: Why it went, for the human-facing message.
+        deprecated_since: The release that ANNOUNCED the removal, empty
+            when there was no cycle (an advertised stub withdrawn
+            outright). Carried here because removing a surface must not
+            erase the announcement: MIRI-CLI-036 requires the
+            deprecation to appear in the changelog of the release that
+            made it, and that release is in the past forever. Keeping
+            the fact only on the deprecation list meant the record
+            vanished on the day the promise was kept.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -140,6 +148,7 @@ class RemovedSurface(BaseModel):
     removed_in: str = Field(default="")
     replacement: str = Field(default="")
     note: str = Field(default="")
+    deprecated_since: str = Field(default="")
 
     def detail(self) -> str:
         """What to tell someone who reached for this surface.
@@ -233,9 +242,23 @@ class DeprecationRecord(BaseModel):
             The surfaces that release deprecated — what
             ``changelog --since`` must report for it (MIRI-CLI-036).
         """
-        return tuple(
+        announced = tuple(
             entry for entry in self.deprecations if entry.deprecated_since == release
         )
+        # A surface removed since then still announced its removal in
+        # this release, and the changelog of a past release does not
+        # change when a later one keeps the promise.
+        kept = tuple(
+            DeprecatedSurface(
+                surface=entry.surface,
+                deprecated_since=entry.deprecated_since,
+                removed_in=entry.removed_in,
+                replacement=entry.replacement,
+            )
+            for entry in self.removals
+            if entry.deprecated_since == release
+        )
+        return announced + kept
 
     def command_deprecations(self) -> tuple[DeprecatedSurface, ...]:
         """Deprecations that name a whole command.

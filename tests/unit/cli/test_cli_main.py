@@ -225,7 +225,7 @@ class TestCLIHelperFunctions:
         runner = CliRunner()
 
         # Test commands that should work
-        working_commands = ["init", "validate", "generate", "build", "lint"]
+        working_commands = ["init", "validate", "generate", "build", "score"]
         # Test commands that may not be fully implemented
         placeholder_commands = ["check"]
 

@@ -37,22 +37,6 @@ class ComplianceLevel(StrEnum):
 REQUIRED_DIRECTORIES: Final[list[str]] = ["src", "tests", "docs"]
 
 
-class LintProfile(StrEnum):
-    """A validation profile the linter can run under.
-
-    The CLI offered four of these as `--profile` choices while a config
-    validator listed three, so the two had already drifted: `miri-full`
-    was selectable but absent from the list that checked it. That
-    validator was dead — its decorator was commented out — so nothing
-    caught the disagreement.
-    """
-
-    BASIC = "basic"
-    STANDARD = "standard"
-    STRICT = "strict"
-    MIRI_FULL = "miri-full"
-
-
 # The extensions a README may carry, including none at all.
 README_EXTENSIONS: Final[tuple[str, ...]] = (".md", ".rst", ".txt", "")
 

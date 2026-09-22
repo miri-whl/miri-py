@@ -240,6 +240,14 @@ setup-lint: ## Set up linting tools and configuration
 	$(PIP) install black isort mypy flake8 bandit radon pre-commit
 	pre-commit install
 
+# The released checks package this mirror is vendored from. The digest is
+# the one published in that release's SHA256SUMS; the sync refuses a wheel
+# that does not match it, so bumping the standard means changing both.
+CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.7.0/miri_standard_checks-0.7.0-py3-none-any.whl
+CHECKS_WHEEL_SHA256 ?= c364fd82774d0e52b02b8fcf88726e4860174bb4452b35fc8dd04ed7ff1dc0f0
+
 .PHONY: sync-checks
-sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (pinned upstream SHA)
-	poetry run python scripts/sync_checks.py
+sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (from the released wheel)
+	@echo "Syncing from the released checks wheel. Override with WHEEL=<path|url> SHA256=<digest>."
+	poetry run python scripts/sync_checks.py \
+		--wheel $(CHECKS_WHEEL_URL) --sha256 $(CHECKS_WHEEL_SHA256)

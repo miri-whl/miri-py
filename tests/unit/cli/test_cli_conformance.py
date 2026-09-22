@@ -129,26 +129,30 @@ class TestDeprecationChannel:
     """MIRI-CLI-034: a grace-period warning is never stdout's business."""
 
     @pytest.mark.conformance("MIRI-CLI-034")
-    def test_deprecation_warning_stays_off_stdout(self, tmp_path):
-        """Invoking the deprecated surface warns on stderr only.
+    def test_the_condition_does_not_currently_apply(self):
+        """MIRI-CLI-034 is conditional and has no subject right now.
 
-        On stdout the warning would corrupt a machine consumer's parse of
-        the very output it came to read. Note the distinction the check
-        draws: help TEXT may describe a surface as deprecated (031/038
-        want it discoverable) — it is the runtime WARNING that must not
-        touch stdout.
+        Every clause begins "invoking a surface whose lifecycle.status
+        is deprecated". `lint` was that surface and 0.7.0 removed it, as
+        promised, leaving nothing deprecated — so the condition cannot
+        fire rather than firing and passing.
+
+        This asserts the absence rather than asserting the behaviour
+        against no subject. A test that quantified over an empty
+        DEPRECATIONS would report coverage it does not have, which is
+        the vacuous-pass shape this project has twice asked the
+        committee to close. It fails the day a surface is deprecated
+        again, which is when the behavioural assertions below must come
+        back: the warning belongs on stderr only, and help text may
+        still describe the deprecation.
         """
-        target = tmp_path / "pkg"
-        target.mkdir()
-        completed = _run("--json", "lint", str(target))
-        assert "use `miri score`" not in completed.stdout
-        assert "use `miri score`" in completed.stderr
+        from miri_py.cli.deprecations import DEPRECATIONS
 
-    @pytest.mark.conformance("MIRI-CLI-034")
-    def test_help_text_may_still_describe_the_deprecation(self, runner):
-        """Documentation is not a warning; the surface stays discoverable."""
-        result = runner.invoke(miri, ["lint", "--help"])
-        assert "DEPRECATED" in result.stdout
+        assert DEPRECATIONS == (), (
+            "a surface is deprecated again — restore the stderr-channel "
+            "and help-text assertions this test replaced (see git history "
+            "for 0.6.0, which exercised them against `lint`)"
+        )
 
 
 class TestIdentityAndIntrospection:

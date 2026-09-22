@@ -45,15 +45,19 @@ class TestDescribe:
         """The described surface covers the real command group."""
         described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
         names = {command["name"] for command in described["commands"]}
-        for expected in ("score", "lint", "generate", "check-update", "changelog"):
+        for expected in ("score", "generate", "check-update", "changelog"):
             assert expected in names
 
-    def test_lint_carries_deprecated_lifecycle(self, runner):
-        """The deprecated surface is machine-readable, not just prose."""
+    def test_a_removed_surface_is_no_longer_described(self, runner):
+        """0.7.0 removed `lint`, so --describe must stop advertising it.
+
+        This asserted the opposite until the promise was kept: that
+        `lint` carried a deprecated lifecycle. A surface that is gone
+        must not still appear, or an agent reading --describe will
+        invoke something that no longer exists.
+        """
         described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
-        lint = next(c for c in described["commands"] if c["name"] == "lint")
-        assert lint["lifecycle"]["status"] == "deprecated"
-        assert lint["lifecycle"]["replacement"] == "score"
+        assert "lint" not in {c["name"] for c in described["commands"]}
 
     def test_root_json_flag_is_recorded(self, runner):
         """MIRI-CLI-009: commands record the shared --json spelling."""
@@ -344,9 +348,29 @@ class TestDeprecationCoherence:
             for entry in release["deprecated"]
         }
 
-        expected = {entry.surface for entry in DEPRECATIONS}
-        assert deprecated_in_describe == expected
-        assert announced == expected
+        # The changelog keeps history: a release that announced a
+        # deprecation still announces it after a later release keeps the
+        # promise, so a surface now REMOVED is still expected here.
+        # MIRI-CLI-036 is about the release that announced it, and that
+        # release is in the past forever.
+        from miri_py.cli.deprecations import REMOVALS
+
+        # The two surfaces answer different questions and stopped
+        # agreeing the moment a promise was kept. --describe says what
+        # is deprecated NOW, so a removed surface must be absent from it
+        # or an agent would invoke something that is gone. The changelog
+        # says what each release ANNOUNCED, and a past release does not
+        # stop having announced it — MIRI-CLI-036 is about the release
+        # that made the announcement, and that release is fixed.
+        current = {entry.surface for entry in DEPRECATIONS}
+        announced_ever = current | {
+            entry.surface for entry in REMOVALS if entry.deprecated_since
+        }
+        assert deprecated_in_describe == current
+        assert announced == announced_ever
+        # The drift this class exists to catch: anything still advertised
+        # as deprecated must also be in the changelog.
+        assert deprecated_in_describe <= announced
 
 
 def _lifecycle_of(document: dict, entry) -> dict | None:

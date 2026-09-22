@@ -86,11 +86,11 @@ class TestJsonFlag:
 class TestErrorEnvelope:
     """Failures emit ok:false with a stable machine error.code."""
 
-    def test_lint_invalid_path_error_envelope(self, runner, tmp_path):
-        not_a_pkg = tmp_path / "notes.txt"
-        not_a_pkg.write_text("not a package")
-        result = runner.invoke(miri, ["lint", str(not_a_pkg), "--json"])
-        assert result.exit_code == 1
+    def test_invalid_path_error_envelope(self, runner, tmp_path):
+        """`lint` was the vehicle until 0.7.0 removed it; `score`
+        rejects an unreadable path through the same envelope."""
+        result = runner.invoke(miri, ["score", "/nope.whl", "--json"])
+        assert result.exit_code == 2
         payload = parse_payload(result.stdout)
         assert payload["schema_version"] == SCHEMA_VERSION
         assert payload["ok"] is False
@@ -98,13 +98,17 @@ class TestErrorEnvelope:
         assert payload["error"]["message"]
 
     def test_error_prose_not_on_stdout(self, runner, tmp_path):
-        not_a_pkg = tmp_path / "notes.txt"
-        not_a_pkg.write_text("not a package")
-        result = runner.invoke(miri, ["lint", str(not_a_pkg), "--json"])
+        result = runner.invoke(miri, ["score", "/nope.whl", "--json"])
         # stdout must be exactly one parseable JSON document — the Rich
-        # "Invalid package path" guidance must not precede or follow it.
+        # guidance must not precede or follow it. Asserted on the shape
+        # rather than on a phrase: the human message is also the
+        # envelope's `error.message`, so looking for its words finds
+        # them legitimately inside the document.
         parse_payload(result.stdout)
-        assert "Invalid package path" not in result.stdout
+        stripped = result.stdout.strip()
+        assert stripped.startswith("{") and stripped.endswith("}"), (
+            "prose surrounds the JSON document on stdout"
+        )
 
 
 class TestParseErrorEnvelope:
@@ -268,7 +272,7 @@ class TestEveryCommandSpeaksJson:
                     has_shared
                 ), f"{name} offers machine output only through --format json"
                 aliased.append(name)
-        assert aliased == ["analyze-code", "lint", "score"], (
+        assert aliased == ["analyze-code", "score"], (
             "the set of commands carrying the legacy --format json alias "
             f"changed: {aliased}. A new one is a divergence, not an alias."
         )

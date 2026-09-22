@@ -183,7 +183,6 @@ def register_commands() -> None:
         doctor_cmd,
         generate_cmd,
         init_cmd,
-        lint_cmd,
         mcp_cmd,
         score_cmd,
         update_cmd,
@@ -193,7 +192,6 @@ def register_commands() -> None:
     )
 
     # Validation commands
-    miri.add_command(lint_cmd.lint)
     miri.add_command(validate_cmd.validate)
 
     miri.add_command(check_cmd.check)

@@ -1176,6 +1176,21 @@ files = [
 ]
 
 [[package]]
+name = "miri-standard-checks"
+version = "0.7.0"
+description = "The Miri Standard check definitions and schemas, as a data-only package"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "miri_standard_checks-0.7.0-py3-none-any.whl", hash = "sha256:c364fd82774d0e52b02b8fcf88726e4860174bb4452b35fc8dd04ed7ff1dc0f0"},
+]
+
+[package.source]
+type = "url"
+url = "https://github.com/miri-whl/miri-standard/releases/download/0.7.0/miri_standard_checks-0.7.0-py3-none-any.whl"
+
+[[package]]
 name = "mkdocs"
 version = "1.6.1"
 description = "Project documentation with Markdown."
@@ -2634,4 +2649,4 @@ anyio = ">=3.0.0"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "46faedc51369c34e00b67970bf10509ba84eaa7acc187cbad355216f55af324c"
+content-hash = "835d4cfe0b220f52e89103f4ecbfa6af6bd9b5794ef828e4cdfde3a4f8152c59"

@@ -19,27 +19,32 @@ from miri_framework.cli.deprecations import (  # noqa: F401
     SurfaceKind,
 )
 
-DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
-    # Promised for 0.3.0, which never shipped — the version line went
-    # 0.2.0 -> 0.6.0 when the tool's version began tracking the
-    # standard's. A promise whose release never happened cannot be kept
-    # by pretending it was, so it is re-dated to the next real release
-    # rather than quietly dropped. The surface stays advertised and the
-    # replacement stays named, which is what separates this from the
-    # silent removal MIRI-CLI-030 exists to catch.
-    DeprecatedSurface(
-        surface="lint",
-        deprecated_since="0.2.0",
-        removed_in="0.7.0",
-        replacement="score",
-    ),
-)
+# Nothing is currently deprecated: `lint` was the last entry and 0.7.0
+# is the release that removed it, as promised. A surface belongs here
+# only while it still works and its removal is still ahead.
+DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = ()
 
 # Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all
 # three were advertised stubs that never did the thing they named, which
 # is why they went without a deprecation cycle. The grace period applies
 # to working surfaces from 0.2.0 onward (see DEPRECATIONS).
 REMOVALS: Final[tuple[RemovedSurface, ...]] = (
+    # Deprecated in 0.2.0 and removed in 0.7.0, the release it was
+    # promised for. It was first promised for 0.3.0, which never
+    # shipped, and re-dated once when the version line jumped to the
+    # standard's — re-dating a second time would have made the date
+    # meaningless, which is the failure MIRI-CLI-030 exists to catch.
+    # The `MIRILinter` library it drove is NOT removed: the deprecation
+    # named a CLI command, and the class stays exported from
+    # `miri_py.linter` for callers using it directly.
+    RemovedSurface(
+        surface="lint",
+        removed_in="0.7.0",
+        replacement="score",
+        deprecated_since="0.2.0",
+        note="superseded by `score`, which runs the standard's checklist; "
+        "`lint` ran the legacy layered validators and said so on every run",
+    ),
     RemovedSurface(
         surface="serve",
         removed_in="0.2.0",

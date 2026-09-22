@@ -6,13 +6,21 @@ the canonical check definitions (standards/python/checks/*.yaml) and their
 schema (schemas/check-v2.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
 
-Requires the `gh` CLI (authenticated) for repository access, or a local
-clone of the upstream repository via --local-repo (files are read with
-`git show <sha>:<path>`, so the working tree state is irrelevant).
+Prefer --wheel: the standard publishes `miri_standard_checks-<v>.whl` as a
+data-only package carrying every definition and schema, with a manifest
+naming the standard version, the commit it was built from, and a content
+hash — and a SHA256SUMS beside it on the release. That file is immutable
+and checkable; a commit is neither, since a branch can be force-pushed
+out from under a pin. Reading the repository at a SHA reconstructs what
+the wheel already is.
+
+The --sha and --local-repo routes remain for syncing a commit that has
+no release yet.
 
 Usage:
-    poetry run python scripts/sync_checks.py            # sync at PINNED_SHA
-    poetry run python scripts/sync_checks.py --sha ...  # sync at another commit
+    poetry run python scripts/sync_checks.py --wheel dist/miri_standard_checks-0.7.0-py3-none-any.whl
+    poetry run python scripts/sync_checks.py --wheel <url> --sha256 <digest>
+    poetry run python scripts/sync_checks.py            # sync at PINNED_SHA via GitHub
     poetry run python scripts/sync_checks.py --local-repo ../miri-standard
 """
 
@@ -23,11 +31,16 @@ import base64
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, NamedTuple
+from urllib.parse import urlparse
+from urllib.request import urlopen
 
 import jsonschema
 import yaml
@@ -54,7 +67,16 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     "api-graph-v1.json",
     "cli-describe-v1.json",
     "lint-report-v1.json",
+    # v1 is frozen and SUPERSEDED at 0.7.0; it is kept because a
+    # consumer pinned to it is internally consistent rather than wrong,
+    # and because the two files are the record of a rule change that
+    # moves every tiered check's contribution.
     "scoring-v1.json",
+    # The live scoring configuration since 0.7.0. It withdraws v1's
+    # parked-in-T1 tier rule and replaces it with renormalization over
+    # the tiers a check declares — the arithmetic this implementation
+    # was already using, which v1 did not specify.
+    "scoring-v2.json",
     # The Discovery Contract §4 envelope, schema-governed since 0.3.1 —
     # our MCP surface validates its own responses against it.
     "discovery-envelope-v1.json",
@@ -69,7 +91,12 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
 # the diff, and re-run this script — never edit the vendored files by hand.
-PINNED_SHA: Final[str] = "a769e50d096007024d4fb7f479a279358b8fbf63"
+# 0.7.0, the commit the published `miri_standard_checks-0.7.0` wheel
+# declares in its own manifest. Verified against that wheel with
+# --verify-wheel: the mirror this writes is byte-identical to the
+# artifact the standard ships, so the pin is not a claim about a commit
+# but a checkable statement about a released file.
+PINNED_SHA: Final[str] = "41aa2682a95cee4df8ab7c3e7cbd6bc87019209b"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.
@@ -187,6 +214,105 @@ def gh_api(endpoint: str) -> Any:
     return json.loads(result.stdout)
 
 
+#: Set by --wheel: the released checks package, opened once.
+WHEEL: zipfile.ZipFile | None = None
+#: Where the wheel keeps what the repository keeps under other names.
+WHEEL_ROOT: Final[str] = "miri_standard_checks"
+WHEEL_MANIFEST: Final[str] = f"{WHEEL_ROOT}/manifest.json"
+#: Repository checks directory -> the wheel's family directory.
+WHEEL_FAMILY_DIRS: Final[dict[str, str]] = {
+    "standards/python/checks": "python",
+    "standards/cli/checks": "cli",
+    "standards/consumption/checks": "consumption",
+}
+
+
+def resolve_wheel(location: str, expected_sha256: str | None) -> Path:
+    """The wheel to sync from, downloaded if remote and checked if asked.
+
+    A released wheel is only better than a commit pin if its identity is
+    actually verified, so the digest published in the release's
+    SHA256SUMS is checked here rather than trusted. Without --sha256 the
+    file is used as given and the omission is said out loud: an
+    unverified download is a worse pin than the commit it replaces.
+
+    Args:
+        location: A local path, or an https URL to fetch.
+        expected_sha256: The digest from SHA256SUMS, when supplied.
+
+    Returns:
+        Path to the wheel on disk.
+
+    Raises:
+        SystemExit: When the file is missing, or its digest disagrees.
+    """
+    parsed = urlparse(location)
+    if parsed.scheme:
+        # https only, checked rather than assumed: urlopen honours file:
+        # and ftp: too, and this function's whole claim is that what it
+        # returns came from the release it names.
+        if parsed.scheme != "https":
+            raise SystemExit(
+                f"refusing to fetch a wheel over {parsed.scheme!r}: https only"
+            )
+        target = Path(tempfile.gettempdir()) / Path(parsed.path).name
+        print(f"Downloading {location} ...")
+        with urlopen(location) as response, target.open("wb") as handle:  # noqa: S310
+            shutil.copyfileobj(response, handle)
+    else:
+        target = Path(location)
+    if not target.is_file():
+        raise SystemExit(f"wheel not found: {target}")
+
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    if expected_sha256 is None:
+        print(f"  sha256 {digest} (unverified — pass --sha256 from SHA256SUMS)")
+    elif digest != expected_sha256:
+        raise SystemExit(
+            f"wheel digest mismatch:\n  expected {expected_sha256}\n  got      {digest}"
+        )
+    else:
+        print(f"  sha256 {digest} verified against SHA256SUMS")
+    return target
+
+
+def wheel_manifest() -> dict[str, Any]:
+    """The released wheel's own account of what it carries.
+
+    Returns:
+        The manifest: standard version, the commit it was built from,
+        and the content hash covering every other file in it.
+
+    Raises:
+        SystemExit: When --wheel was not given.
+    """
+    if WHEEL is None:
+        raise SystemExit("wheel_manifest() called without --wheel")
+    return json.loads(WHEEL.read(WHEEL_MANIFEST))
+
+
+def wheel_path_for(path: str) -> str:
+    """The wheel member holding what `path` names in the repository.
+
+    Args:
+        path: A repository-relative path, as the family table spells it.
+
+    Returns:
+        The member name inside the wheel.
+
+    Raises:
+        KeyError: When the wheel does not carry that kind of file. The
+            checklist documents are the known case — the wheel ships
+            definitions and schemas, not the prose around them.
+    """
+    if path.startswith("schemas/"):
+        return f"{WHEEL_ROOT}/{path}"
+    family = WHEEL_FAMILY_DIRS.get(path.rstrip("/"))
+    if family is None:
+        raise KeyError(path)
+    return f"{WHEEL_ROOT}/checks/{family}"
+
+
 def fetch_file(path: str, sha: str) -> str:
     """Fetch one file's content from the upstream repo at the given commit.
 
@@ -197,6 +323,8 @@ def fetch_file(path: str, sha: str) -> str:
     Returns:
         The file content.
     """
+    if WHEEL is not None:
+        return WHEEL.read(wheel_path_for(path)).decode("utf-8")
     if LOCAL_REPO is not None:
         result = subprocess.run(
             ["git", "-C", str(LOCAL_REPO), "show", f"{sha}:{path}"],
@@ -219,6 +347,13 @@ def fetch_check_files(checks_path: str, sha: str) -> dict[str, str]:
     Returns:
         Mapping of definition filename to file content.
     """
+    if WHEEL is not None:
+        prefix = f"{wheel_path_for(checks_path)}/"
+        return {
+            name[len(prefix) :]: WHEEL.read(name).decode("utf-8")
+            for name in sorted(WHEEL.namelist())
+            if name.startswith(prefix) and name.endswith(".yaml")
+        }
     if LOCAL_REPO is not None:
         listing_output = subprocess.run(
             [
@@ -367,12 +502,39 @@ def checklist_version(files: dict[str, str], checklist_doc: str) -> str:
     return max(versions)
 
 
+def vendored_checklist_version(family: CheckFamily) -> str:
+    """The checklist version the existing mirror already records.
+
+    The released wheel ships definitions and schemas, not the checklist
+    prose, so its stamp cannot be read from it. Falling back to the
+    newest `added_in` would answer a different question — those are
+    frozen history, so the fallback reports 0.6.0-draft where the
+    checklist says 0.3-draft — and inventing a value is worse than
+    carrying the last verified one forward.
+
+    Args:
+        family: The family whose mirror to read.
+
+    Returns:
+        The recorded checklist version, or the unknown marker when
+        there is no mirror yet.
+    """
+    record = family.data_dir / "PROVENANCE.json"
+    if not record.exists():
+        return STANDARD_VERSION_UNKNOWN
+    return str(
+        json.loads(record.read_text()).get(
+            "checklist_version", STANDARD_VERSION_UNKNOWN
+        )
+    )
+
+
 def write_mirror(
     family: CheckFamily,
     files: dict[str, str],
     schema_text: str,
     sha: str,
-    version_doc: str,
+    checklist: str,
     standard: str,
 ) -> None:
     """Write one family's vendored mirror and its provenance record.
@@ -383,7 +545,11 @@ def write_mirror(
         schema_text: The check-v2 schema text (vendored per family so each
             mirror verifies standalone).
         sha: The upstream commit synced at.
-        version_doc: Content of the family's specification document.
+        checklist: The family's checklist version, already resolved —
+            from its specification document when syncing a repository,
+            and carried forward from the existing mirror when syncing a
+            wheel, which ships definitions and schemas but not the prose
+            around them.
         standard: The MIRI Standard release the pin belongs to.
     """
     data_dir = family.data_dir
@@ -399,7 +565,7 @@ def write_mirror(
         "target": family.target,
         "commit_sha": sha,
         "standard_version": standard,
-        "checklist_version": checklist_version(files, version_doc),
+        "checklist_version": checklist,
         "synced_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "content_sha256": content_hash(files, schema_text),
         "check_count": len(files),
@@ -422,14 +588,46 @@ def main() -> int:
         help="path to a local clone of the upstream repo; files are read "
         "with `git show` at --sha instead of the GitHub API",
     )
+    parser.add_argument(
+        "--wheel",
+        default=None,
+        help="the released miri_standard_checks wheel to sync FROM — a "
+        "local path or an https URL. Preferred: it is immutable and its "
+        "manifest names the standard version, the commit, and a content "
+        "hash, where a commit pin trusts a branch not to move.",
+    )
+    parser.add_argument(
+        "--sha256",
+        default=None,
+        help="expected sha256 of --wheel, as published in the release's "
+        "SHA256SUMS. Refuses to sync from a wheel that does not match.",
+    )
     args = parser.parse_args()
 
-    global LOCAL_REPO
+    global LOCAL_REPO, WHEEL
     LOCAL_REPO = args.local_repo
 
-    source = f"local clone {args.local_repo}" if args.local_repo else "GitHub API"
-    print(f"Syncing {UPSTREAM_REPO}@{args.sha[:12]} via {source} ...")
-    schema_text = fetch_file(UPSTREAM_SCHEMA_PATH, args.sha)
+    sha = args.sha
+    if args.wheel:
+        archive_path = resolve_wheel(args.wheel, args.sha256)
+        WHEEL = zipfile.ZipFile(archive_path)
+        manifest = wheel_manifest()
+        # The wheel says which commit it was built from, so the pin is
+        # read off the artifact rather than asserted alongside it.
+        sha = str(manifest["checks_commit_sha"])
+        print(
+            f"Syncing from {archive_path.name}: standard "
+            f"{manifest['standard_version']}, built at {sha[:12]}"
+        )
+        if sha != args.sha:
+            print(
+                f"  note: PINNED_SHA is {args.sha[:12]}; the wheel's own "
+                f"commit {sha[:12]} wins"
+            )
+    else:
+        source = f"local clone {args.local_repo}" if args.local_repo else "GitHub API"
+        print(f"Syncing {UPSTREAM_REPO}@{sha[:12]} via {source} ...")
+    schema_text = fetch_file(UPSTREAM_SCHEMA_PATH, sha)
     schema = json.loads(schema_text)
 
     # Fetch each upstream directory once; families sharing a directory
@@ -437,9 +635,7 @@ def main() -> int:
     directories: dict[str, dict[str, str]] = {}
     for family in FAMILIES:
         if family.checks_path not in directories:
-            directories[family.checks_path] = fetch_check_files(
-                family.checks_path, args.sha
-            )
+            directories[family.checks_path] = fetch_check_files(family.checks_path, sha)
 
     per_family: dict[str, dict[str, str]] = {}
     errors: list[str] = []
@@ -458,11 +654,18 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
 
-    standard = standard_version(fetch_file(SITE_CONFIG_PATH, args.sha))
+    if WHEEL is not None:
+        standard = str(wheel_manifest()["standard_version"])
+    else:
+        standard = standard_version(fetch_file(SITE_CONFIG_PATH, sha))
+
     for family in FAMILIES:
         files = per_family[family.target]
-        version_doc = fetch_file(family.version_doc, args.sha)
-        write_mirror(family, files, schema_text, args.sha, version_doc, standard)
+        if WHEEL is not None:
+            checklist = vendored_checklist_version(family)
+        else:
+            checklist = checklist_version(files, fetch_file(family.version_doc, sha))
+        write_mirror(family, files, schema_text, sha, checklist, standard)
         location = family.data_dir.relative_to(REPO_ROOT)
         print(f"  {family.target:<14} {len(files):>3} definitions -> {location}")
 
