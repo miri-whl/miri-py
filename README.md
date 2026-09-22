@@ -95,12 +95,16 @@ make setup   # Poetry environment, dependencies, git hooks
 ### Claude Code plugin
 
 The metadata is only worth generating if something reads it. This repo
-is also a Claude Code marketplace, so the reader installs in two lines:
+is also a Claude Code marketplace, so the reader installs in two lines
+from your clone:
 
 ```bash
-claude plugin marketplace add miri-whl/miri-py
+claude plugin marketplace add /path/to/miri-py
 claude plugin install miri@miri
 ```
+
+Once the plugin reaches the default branch the same two lines work
+straight from GitHub, with `miri-whl/miri-py` in place of the path.
 
 That adds an MCP server exposing installed packages' metadata, a skill
 telling an agent when to reach for it, and four event bindings that

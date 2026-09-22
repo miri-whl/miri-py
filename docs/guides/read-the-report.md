@@ -57,7 +57,7 @@ On a wheel with failures, this appears near the top:
 First move — 11 MUST failure(s) trace to 2 root artifact(s):
   MIRI-PY-006 — agent-metadata/ present — fixing it also clears MIRI-PY-007,
   MIRI-PY-008, MIRI-PY-018, MIRI-PY-019, MIRI-PY-020, MIRI-PY-021, …
-One command creates these artifacts at build time: pip install miri-py && miri build
+One command creates these artifacts at build time: miri build
 ```
 
 Most failures cascade. Eleven failures usually are not eleven problems — they are

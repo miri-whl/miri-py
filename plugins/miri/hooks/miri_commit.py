@@ -42,14 +42,17 @@ def main() -> int:
     except OSError:
         return 0
 
+    key = _binding.manifest_key(root, manifest)
+    if key is None:
+        # A manifest outside the project is not this project's state.
+        return 0
     now = _binding.declared_dependencies(text)
     if not now:
         return 0
-    snapshot = root / _binding.SNAPSHOT_FILE
-    before = _binding.read_json(snapshot)
-    _binding.write_json(snapshot, now)
-    if not isinstance(before, dict):
-        # First run in this project seeds the snapshot and says nothing:
+    before = _binding.snapshot_for(root, key)
+    _binding.record_snapshot(root, key, now)
+    if before is None:
+        # First sighting of this manifest seeds it and says nothing:
         # every dependency would otherwise read as newly added.
         return 0
 

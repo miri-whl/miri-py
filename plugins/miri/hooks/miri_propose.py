@@ -25,6 +25,15 @@ from typing import Final
 
 import _binding
 
+#: The host tools this binding observes.
+_TOOL_WRITE: Final[str] = "Write"
+_TOOL_EDIT: Final[str] = "Edit"
+_TOOL_MULTI_EDIT: Final[str] = "MultiEdit"
+
+#: What `str.replace` is asked for: every occurrence, or the first.
+_ALL: Final[int] = -1
+_ONCE: Final[int] = 1
+
 #: Test files, by the two conventions pytest collects.
 _TEST_PATTERNS: Final[tuple[str, ...]] = ("test_*.py", "*_test.py")
 _TEST_DIRECTORIES: Final[frozenset[str]] = frozenset({"tests", "test"})
@@ -61,6 +70,47 @@ _UNINTERESTING: Final[frozenset[str]] = frozenset(
 )
 
 
+def _apply(text: str, edit: dict[str, object]) -> str:
+    """One replacement, as the host describes it.
+
+    Edit and MultiEdit describe a replacement the same way, so both go
+    through here rather than each spelling it out.
+
+    Args:
+        text: The content before this edit.
+        edit: The block holding old_string, new_string and replace_all.
+
+    Returns:
+        The content after it, unchanged when the block does not describe
+        a replacement.
+    """
+    old = edit.get("old_string", "")
+    new = edit.get("new_string", "")
+    if not isinstance(old, str) or not isinstance(new, str) or not old:
+        return text
+    return text.replace(old, new, _ALL if edit.get("replace_all") else _ONCE)
+
+
+def _edits(tool: str, tool_input: dict[str, object]) -> list[dict[str, object]]:
+    """The replacements a call proposes, as a flat list.
+
+    Args:
+        tool: The tool name from the payload.
+        tool_input: Its input block.
+
+    Returns:
+        Zero or more edit blocks, in the order they apply.
+    """
+    if tool == _TOOL_EDIT:
+        return [tool_input]
+    if tool != _TOOL_MULTI_EDIT:
+        return []
+    edits = tool_input.get("edits")
+    if not isinstance(edits, list):
+        return []
+    return [edit for edit in edits if isinstance(edit, dict)]
+
+
 def _proposed_content(tool: str, tool_input: dict[str, object], path: Path) -> str:
     """What the file will contain if this call goes through.
 
@@ -72,34 +122,15 @@ def _proposed_content(tool: str, tool_input: dict[str, object], path: Path) -> s
     Returns:
         The proposed text, empty when it cannot be reconstructed.
     """
-    if tool == "Write":
+    if tool == _TOOL_WRITE:
         content = tool_input.get("content", "")
         return content if isinstance(content, str) else ""
     try:
         current = path.read_text(encoding="utf-8")
     except OSError:
-        current = ""
-    if tool == "Edit":
-        old = tool_input.get("old_string", "")
-        new = tool_input.get("new_string", "")
-        if not isinstance(old, str) or not isinstance(new, str) or not old:
-            return current
-        count = -1 if tool_input.get("replace_all") else 1
-        return current.replace(old, new, count)
-    if tool == "MultiEdit":
-        edits = tool_input.get("edits", [])
-        if not isinstance(edits, list):
-            return current
-        for edit in edits:
-            if not isinstance(edit, dict):
-                continue
-            old = edit.get("old_string", "")
-            new = edit.get("new_string", "")
-            if not isinstance(old, str) or not isinstance(new, str) or not old:
-                continue
-            count = -1 if edit.get("replace_all") else 1
-            current = current.replace(old, new, count)
-        return current
+        return ""
+    for edit in _edits(tool, tool_input):
+        current = _apply(current, edit)
     return current
 
 
@@ -135,6 +166,48 @@ def _imported_packages(content: str) -> list[str]:
     return seen
 
 
+def _report_version_changes(
+    command: list[str], root: Path, path: Path, content: str
+) -> None:
+    """Report dependencies whose constraint this edit would move.
+
+    Args:
+        command: The resolved trigger argv prefix.
+        root: The project directory.
+        path: The manifest being edited.
+        content: The manifest as it would stand.
+    """
+    key = _binding.manifest_key(root, path)
+    if key is None:
+        return
+    before = _binding.snapshot_for(root, key)
+    if before is None:
+        return
+    for name, spec in sorted(_binding.declared_dependencies(content).items()):
+        if name not in before or before[name] == spec:
+            continue
+        _binding.emit(command, root, "dependency.version_change", name, detail=spec)
+
+
+def _report_test_subjects(command: list[str], root: Path, content: str) -> None:
+    """Report what the packages under test say about testing them.
+
+    Args:
+        command: The resolved trigger argv prefix.
+        root: The project directory.
+        content: The test file as it would stand.
+    """
+    for name in _imported_packages(content):
+        _binding.emit(
+            command,
+            root,
+            "test.author",
+            name,
+            detail=name,
+            package_kind=_binding.KIND_IMPORT,
+        )
+
+
 def main() -> int:
     """Answer a proposed edit with the events it implies.
 
@@ -153,41 +226,23 @@ def main() -> int:
     path = Path(edited)
     if not path.is_absolute():
         path = root / path
-    tool = document.get("tool_name", "")
-    tool = tool if isinstance(tool, str) else ""
 
     is_manifest = path.name == _binding.MANIFEST
-    is_test = _is_test_file(path)
-    if not is_manifest and not is_test:
+    if not is_manifest and not _is_test_file(path):
         return 0
     command = _binding.trigger_command(root)
     if command is None:
         return 0
 
-    content = _proposed_content(tool, tool_input, path)
+    tool = document.get("tool_name", "")
+    content = _proposed_content(tool if isinstance(tool, str) else "", tool_input, path)
     if not content:
         return 0
 
     if is_manifest:
-        proposed = _binding.declared_dependencies(content)
-        before = _binding.read_json(root / _binding.SNAPSHOT_FILE)
-        if isinstance(before, dict):
-            for name, spec in sorted(proposed.items()):
-                if name in before and before[name] != spec:
-                    _binding.emit(
-                        command, root, "dependency.version_change", name, detail=spec
-                    )
+        _report_version_changes(command, root, path, content)
         return 0
-
-    for name in _imported_packages(content):
-        _binding.emit(
-            command,
-            root,
-            "test.author",
-            name,
-            detail=name,
-            package_kind=_binding.KIND_IMPORT,
-        )
+    _report_test_subjects(command, root, content)
     return 0
 
 

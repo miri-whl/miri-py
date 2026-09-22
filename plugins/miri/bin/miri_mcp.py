@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from itertools import product
 from pathlib import Path
 from typing import Final
 
@@ -42,12 +43,11 @@ def _server_command() -> list[str] | None:
     """
     declared = os.environ.get(_PROJECT_ENV, "")
     root = Path(declared).resolve() if declared else Path.cwd()
-    for venv in _VENV_DIRECTORIES:
-        for bindir in _BIN_DIRECTORIES:
-            for name in _CONSOLE_SCRIPT_NAMES:
-                candidate = root / venv / bindir / name
-                if candidate.exists():
-                    return [str(candidate), _SERVE]
+    layouts = product(_VENV_DIRECTORIES, _BIN_DIRECTORIES, _CONSOLE_SCRIPT_NAMES)
+    for venv, bindir, name in layouts:
+        candidate = root / venv / bindir / name
+        if candidate.exists():
+            return [str(candidate), _SERVE]
     console = shutil.which(_CONSOLE_SCRIPT)
     return [console, _SERVE] if console is not None else None
 

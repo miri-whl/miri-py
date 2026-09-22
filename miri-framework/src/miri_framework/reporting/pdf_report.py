@@ -72,8 +72,10 @@ PDF_UNAVAILABLE_HINT: Final[str] = (
 
 
 # The one command that (re)generates every metadata artifact the MUST
-# checks look for — shown up top when those checks fail.
-GENERATE_COMMAND: Final[str] = "pip install miri-py && miri build"
+# checks look for — shown up top when those checks fail. It names no
+# installer: miri-py is not on PyPI, and a report whose headline advice
+# is a command that 404s teaches the reader to distrust the rest of it.
+GENERATE_COMMAND: Final[str] = "miri build"
 
 # Example-identity tokens that appear in standard check examples. Cards
 # substitute the scored wheel's real identity so a developer never has to

@@ -6,11 +6,13 @@ fronts both halves: generating the metadata a package ships, and scoring any
 wheel against the committee's checklist.
 
 ```bash
-pip install miri-py
-
 miri score dist/pkg-1.0.0-py3-none-any.whl   # measure any wheel
 miri init && miri generate && miri build     # make your own agent-ready
 ```
+
+miri-py is not published to PyPI yet — it installs from source, and the
+Claude Code plugin installs alongside it. See [Install](install.md) for
+all three artifacts and how to verify what you got.
 
 ## Using miri-py
 

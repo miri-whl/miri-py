@@ -4,6 +4,7 @@ site_url: https://miri-py.readthedocs.io/
 
 nav:
   - Home: index.md
+  - Install: install.md
   - Using miri-py:
     - Overview: guides/index.md
     - Make a wheel agent-ready: guides/make-a-wheel-agent-ready.md

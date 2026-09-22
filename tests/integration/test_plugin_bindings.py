@@ -148,3 +148,122 @@ class TestBindingSilence:
             min_level=binding.LEVEL_SHOULD,
         )
         assert capsys.readouterr().out == ""
+
+_PEP621: Final[str] = """
+[project]
+name = "sample"
+dependencies = [
+    "click>=8.0.0,<9",
+    "pydantic>=2.5.0,<3",
+    "miri-standard-checks (==0.7.1)",
+]
+
+[project.optional-dependencies]
+docs = ["mkdocs>=1.6"]
+dev = ["pytest>=8.0"]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+miri-standard-checks = {source = "miri-whl"}
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.5.0"
+"""
+
+
+@pytest.mark.integration
+class TestManifestReading:
+    """What the binding sees when it reads a pyproject.
+
+    The first reader matched `name = "spec"` lines inside tables, which
+    is Poetry's shape and not PEP 621's. On this repo's own manifest it
+    therefore found the docs and server extras and *none* of the eleven
+    runtime dependencies — so adding `requests` fired nothing at all.
+    """
+
+    def test_pep621_array_dependencies_are_seen(self) -> None:
+        """The `[project] dependencies` array is read."""
+        found = binding.declared_dependencies(_PEP621)
+        assert "click" in found
+        assert "pydantic" in found
+
+    def test_poetry_table_dependencies_are_seen(self) -> None:
+        """Poetry's table shape still works alongside it."""
+        found = binding.declared_dependencies(_PEP621)
+        assert "miri-standard-checks" in found
+
+    def test_python_is_not_a_dependency(self) -> None:
+        """The interpreter constraint is not a package."""
+        assert "python" not in binding.declared_dependencies(_PEP621)
+
+    def test_dev_groups_are_skipped(self) -> None:
+        """A dev-only tool moving is not worth interrupting for."""
+        found = binding.declared_dependencies(_PEP621)
+        assert "pytest" not in found
+        assert "ruff" not in found
+
+    def test_non_dev_extras_are_kept(self) -> None:
+        """Other optional groups are real dependencies."""
+        assert "mkdocs" in binding.declared_dependencies(_PEP621)
+
+    def test_two_declarations_both_count(self) -> None:
+        """A dependency declared twice keeps both constraints.
+
+        The Poetry table used to overwrite the PEP 621 entry, so a bump
+        to the pinned version left the recorded text unchanged and the
+        version-change event never fired.
+        """
+        base = binding.declared_dependencies(_PEP621)
+        bumped = binding.declared_dependencies(
+            _PEP621.replace("(==0.7.1)", "(==0.8.0)")
+        )
+        assert base["miri-standard-checks"] != bumped["miri-standard-checks"]
+
+    def test_fallback_reader_matches_the_toml_reader(self) -> None:
+        """Hosts without tomllib degrade, rather than going blind."""
+        full = binding.declared_dependencies(_PEP621)
+        fallback = binding._fallback_dependencies(_PEP621)
+        assert set(full) - set(fallback) == set()
+
+
+@pytest.mark.integration
+class TestSnapshotKeying:
+    """One snapshot, many manifests.
+
+    A repository holds more than one pyproject — this one holds nine.
+    They all wrote to a single snapshot, so editing a second manifest
+    overwrote the first, and the next edit of the first reported every
+    one of its dependencies as newly added.
+    """
+
+    def test_manifests_do_not_clobber_each_other(self, tmp_path: Path) -> None:
+        """Each manifest keeps its own recorded state."""
+        binding.record_snapshot(tmp_path, "pyproject.toml", {"click": ">=8"})
+        binding.record_snapshot(tmp_path, "sub/pyproject.toml", {"jinja2": ">=3"})
+        assert binding.snapshot_for(tmp_path, "pyproject.toml") == {"click": ">=8"}
+        assert binding.snapshot_for(tmp_path, "sub/pyproject.toml") == {"jinja2": ">=3"}
+
+    def test_unseen_manifest_reads_as_unrecorded(self, tmp_path: Path) -> None:
+        """An unknown manifest is None, not an empty set of deps.
+
+        The difference decides whether the first edit seeds silently or
+        announces every dependency as new.
+        """
+        binding.record_snapshot(tmp_path, "pyproject.toml", {"click": ">=8"})
+        assert binding.snapshot_for(tmp_path, "other/pyproject.toml") is None
+
+    def test_manifest_outside_the_project_has_no_key(self, tmp_path: Path) -> None:
+        """A manifest elsewhere is not this project's state."""
+        outside = tmp_path.parent / "elsewhere" / "pyproject.toml"
+        assert binding.manifest_key(tmp_path, outside) is None
+
+    def test_legacy_flat_snapshot_is_dropped(self, tmp_path: Path) -> None:
+        """The old single-manifest format re-seeds instead of migrating.
+
+        Which manifest it described was never recorded, so adopting it
+        for one would resurrect the bug it replaces.
+        """
+        binding.write_json(tmp_path / binding.SNAPSHOT_FILE, {"click": ">=8"})
+        assert binding.snapshot_for(tmp_path, "pyproject.toml") is None
+        binding.record_snapshot(tmp_path, "pyproject.toml", {"rich": ">=13"})
+        assert binding.snapshot_for(tmp_path, "pyproject.toml") == {"rich": ">=13"}

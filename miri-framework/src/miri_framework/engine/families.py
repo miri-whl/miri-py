@@ -205,9 +205,11 @@ def _installed_standard() -> ModuleType:
     except ImportError as error:  # pragma: no cover - install-time defect
         raise CheckRegistryError(
             "the MIRI check definitions are not installed: "
-            "`pip install miri-standard-checks`. The rules are the "
-            "standard's and are read from its published package, not "
-            "carried in this repository."
+            "`pip install --index-url https://miri-whl.github.io/simple/ "
+            "miri-standard-checks`. It is served from the standard's own "
+            "index rather than PyPI, so the index must be named. The rules "
+            "are the standard's and are read from its published package, "
+            "not carried in this repository."
         ) from error
     # cast, not Any: the module has no py.typed marker (reported
     # upstream), so the import is untyped and the declared return type

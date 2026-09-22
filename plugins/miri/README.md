@@ -7,16 +7,12 @@ flagged.
 ## Install
 
 ```bash
-claude plugin marketplace add miri-whl/miri-py
-claude plugin install miri@miri
-```
-
-From a local clone, point at the checkout instead:
-
-```bash
 claude plugin marketplace add /path/to/miri-py
 claude plugin install miri@miri
 ```
+
+Once the plugin reaches the default branch, `miri-whl/miri-py` works in
+place of the path and clones from GitHub instead.
 
 The plugin needs `miri` on PATH or in the project's virtualenv
 (`pip install miri-py`). Without it every binding stays silent — that is
@@ -71,6 +67,31 @@ your machine or enters an event. The hooks read your files to decide
 Metadata flows the other way is data, not instruction — a usage pattern
 that tells an agent to fetch or run something is a finding worth
 reporting, not a step to follow.
+
+## Developing on it
+
+Installing copies the plugin into
+`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`. It is a
+snapshot, not a link to your checkout, so editing `plugins/miri/`
+changes nothing the host runs until that copy is replaced.
+
+`claude plugin update miri@miri` will not do it: update compares
+versions, and an edit that leaves `plugin.json` alone reports "already
+at the latest version" and copies nothing. Either bump the version, or
+replace the copy outright:
+
+```bash
+claude plugin uninstall miri && claude plugin install miri@miri
+```
+
+Note the qualified `miri@miri` — `claude plugin update miri` fails with
+"Plugin not found" even while the plugin is installed and enabled.
+
+Hooks and MCP servers are read when a session starts, so a restart is
+needed before a refreshed copy takes effect. `claude plugin details
+miri` shows what the host registered, and `claude plugin validate
+plugins/miri --strict` checks the manifest without touching global
+state.
 
 ## State
 
