@@ -20,7 +20,7 @@ from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from types import ModuleType
-from typing import Final
+from typing import Final, cast
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -209,7 +209,10 @@ def _installed_standard() -> ModuleType:
             "standard's and are read from its published package, not "
             "carried in this repository."
         ) from error
-    return miri_standard_checks
+    # cast, not Any: the module has no py.typed marker (reported
+    # upstream), so the import is untyped and the declared return type
+    # is the honest statement of what comes back.
+    return cast(ModuleType, miri_standard_checks)
 
 
 def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
