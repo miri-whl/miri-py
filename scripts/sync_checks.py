@@ -96,7 +96,12 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 # --verify-wheel: the mirror this writes is byte-identical to the
 # artifact the standard ships, so the pin is not a claim about a commit
 # but a checkable statement about a released file.
-PINNED_SHA: Final[str] = "41aa2682a95cee4df8ab7c3e7cbd6bc87019209b"
+# 0.7.1. The wheel's manifest names this too and wins when --wheel is
+# given; this is the fallback for the repository routes, and for
+# sync_fixtures.py, which imports it. Full sha, not abbreviated: the
+# fixtures mirror records whatever it is handed, and a short one there
+# against a full one in the checks mirror fails the pins-agree guard.
+PINNED_SHA: Final[str] = "9724ad1c5aa4360e5b3681645741e22530d3146e"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.
@@ -502,15 +507,41 @@ def checklist_version(files: dict[str, str], checklist_doc: str) -> str:
     return max(versions)
 
 
+def wheel_checklist_version(family: CheckFamily) -> str | None:
+    """The checklist version the wheel declares for one family.
+
+    Absent before 0.7.1: the manifest carried no per-family block, so a
+    wheel-sourced sync had to carry the previous mirror's value forward
+    and a wheel-only consumer could not report the field at all. We
+    raised that; 0.7.1 added `families`, keyed by id prefix without its
+    trailing dash, with a different revision for each of the four —
+    which is why one top-level field would have been wrong for three.
+
+    Args:
+        family: The family to look up.
+
+    Returns:
+        The declared version, or None on a wheel that predates the
+        block, leaving the caller to carry forward.
+    """
+    families = wheel_manifest().get("families")
+    if not isinstance(families, dict):
+        return None
+    block = families.get(family.id_prefix.rstrip("-"))
+    if not isinstance(block, dict):
+        return None
+    declared = block.get("checklist_version")
+    return str(declared) if declared else None
+
+
 def vendored_checklist_version(family: CheckFamily) -> str:
     """The checklist version the existing mirror already records.
 
-    The released wheel ships definitions and schemas, not the checklist
-    prose, so its stamp cannot be read from it. Falling back to the
-    newest `added_in` would answer a different question — those are
-    frozen history, so the fallback reports 0.6.0-draft where the
-    checklist says 0.3-draft — and inventing a value is worse than
-    carrying the last verified one forward.
+    The fallback for a wheel that predates the manifest's `families`
+    block. Falling back to the newest `added_in` would answer a
+    different question — those are frozen history, so it reports
+    0.6.0-draft where the checklist says 0.3-draft — and inventing a
+    value is worse than carrying the last verified one forward.
 
     Args:
         family: The family whose mirror to read.
@@ -659,18 +690,18 @@ def main() -> int:
     else:
         standard = standard_version(fetch_file(SITE_CONFIG_PATH, sha))
 
+    # Definitions are NOT written here any more. They are the standard's
+    # and are read from its installed package at run time, so vendoring
+    # a second copy would create the drift this script existed to
+    # prevent. What is validated above still matters: it proves the
+    # artifact this repository pins is internally coherent before its
+    # schemas are taken from it. The old mirror is under archive/.
     for family in FAMILIES:
-        files = per_family[family.target]
-        if WHEEL is not None:
-            checklist = vendored_checklist_version(family)
-        else:
-            checklist = checklist_version(files, fetch_file(family.version_doc, sha))
-        write_mirror(family, files, schema_text, sha, checklist, standard)
-        location = family.data_dir.relative_to(REPO_ROOT)
-        print(f"  {family.target:<14} {len(files):>3} definitions -> {location}")
+        print(f"  {family.target:<14} {len(per_family[family.target]):>3} validated")
+    print(f"  standard {standard} at {sha[:12]} — definitions read from the package")
 
     for schema_name in UPSTREAM_SHARED_SCHEMAS:
-        shared_schema = fetch_file(f"schemas/{schema_name}", args.sha)
+        shared_schema = fetch_file(f"schemas/{schema_name}", sha)
         json.loads(shared_schema)  # must parse before we write it
         (SCHEMAS_DIR / schema_name).write_text(shared_schema)
     print(

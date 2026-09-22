@@ -38,7 +38,7 @@ Two rules, enforced separately:
 
 The ids are deliberately NOT validated against a local enum: check
 identity is committee-owned and vendored at a pinned SHA
-(``linter/checks/data/``), so the YAML mirror on disk is the single
+(the installed ``miri-standard-checks`` package), so its YAML is the single
 source of truth and this audit reads it directly.
 
 Run:
@@ -63,7 +63,21 @@ import yaml
 
 CHECK_ID = re.compile(r"MIRI-(?:PY|CLI|SURFACE|CONSUMER)-\d{3}")
 PRAGMA = "id-audit: deliberate-unknown"
-DATA_DIR = pathlib.Path("src/miri_py/linter/checks/data")
+def _definition_paths() -> list[pathlib.Path]:
+    """Every check definition the standard publishes.
+
+    Read from the installed `miri-standard-checks` package. This globbed
+    a vendored mirror under `src/`, and when the definitions moved to
+    the package the audit resolved nothing and reported all 866 ids as
+    unknown — which is the mirror-shaped assumption showing itself, and
+    exactly what archiving the mirror was meant to surface.
+
+    Returns:
+        Paths to every family's YAML.
+    """
+    import miri_standard_checks
+
+    return sorted(miri_standard_checks.checks())
 SCOPES = (
     "src/miri_py",
     "miri-framework/src/miri_framework",
@@ -123,7 +137,7 @@ def registry_ids() -> frozenset[str]:
         The ids across all four families.
     """
     ids = set()
-    for path in list(DATA_DIR.glob("*.yaml")) + list(DATA_DIR.glob("*/*.yaml")):
+    for path in _definition_paths():
         document = yaml.safe_load(path.read_text())
         if isinstance(document, dict) and "id" in document:
             ids.add(document["id"])

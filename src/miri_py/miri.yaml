@@ -1,3 +1,7 @@
+# No `definitions:` anywhere below: the check definitions are the
+# standard's, read from the installed miri-standard-checks package.
+# A product names them only if it ships definitions of its own.
+#
 # The engine's wiring for this product — the one file miri_framework
 # reads unprompted (phase 0.6, the governing rule). Relative paths
 # resolve against this package's installed directory, so the wiring
@@ -10,23 +14,19 @@ engine:
   product_distribution: miri-py
 families:
   python-wheel:
-    definitions: linter/checks/data
     policy: linter/checks/policy
     rules: linter/checks/policy/rules/python-wheel
     schemas: schemas
     expected_active: 43
     expected_total_weight: 100
   cli:
-    definitions: linter/checks/data/cli
     rules: linter/checks/policy/rules/cli
     # How to invoke the subject under test: this product's own CLI.
     # {python} becomes the running interpreter.
     subject: ["{python}", "-m", "miri_py"]
   surface:
-    definitions: linter/checks/data/surface
     rules: linter/checks/policy/rules/surface
     subject: ["{python}", "-m", "miri_py", "mcp"]
   consumer:
-    definitions: linter/checks/data/consumer
     rules: linter/checks/policy/rules/consumer
     subject: ["{python}", "-m", "miri_py"]

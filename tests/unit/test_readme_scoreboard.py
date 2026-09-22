@@ -18,6 +18,31 @@ from miri_py.linter.checks import CheckRegistry
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 README = PROJECT_ROOT / "README.md"
 
+def _definition_paths(subdir: str) -> list[Path]:
+    """One family's definition files, from the standard's package.
+
+    Filtered by family rather than globbed from a directory: surface
+    and consumer share `checks/consumption`, so a directory listing
+    returns 36 for each of two families that carry 18 apiece and score
+    on separate 100-point scales.
+
+    Args:
+        subdir: The family's historical mirror subdirectory.
+
+    Returns:
+        That family's YAML paths.
+    """
+    import miri_standard_checks
+
+    family = {
+        "": "MIRI-PY",
+        "cli": "MIRI-CLI",
+        "surface": "MIRI-SURFACE",
+        "consumer": "MIRI-CONSUMER",
+    }[subdir]
+    return list(miri_standard_checks.checks(family=family))
+
+
 # (family, subdirectory under checks/data)
 FAMILIES = (("cli", "cli"), ("surface", "surface"), ("consumer", "consumer"))
 
@@ -47,8 +72,7 @@ def _vendored_ids(subdir: str) -> set[str]:
     Returns:
         The ids, from the definition filenames.
     """
-    data = PROJECT_ROOT / "src/miri_py/linter/checks/data" / subdir
-    return {path.stem for path in data.glob("MIRI-*.yaml")}
+    return {path.stem for path in _definition_paths(subdir)}
 
 
 def _claimed_ids() -> set[str]:
@@ -80,13 +104,7 @@ class TestScoreboardCounts:
     @pytest.mark.parametrize(("family", "subdir"), FAMILIES)
     def test_the_row_states_the_vendored_count(self, family: str, subdir: str):
         """A re-pin that adds checks must move the README with it."""
-        vendored = len(
-            list(
-                (PROJECT_ROOT / "src/miri_py/linter/checks/data" / subdir).glob(
-                    "MIRI-*.yaml"
-                )
-            )
-        )
+        vendored = len(_definition_paths(subdir))
         row = scoreboard_row(f"MIRI-{family.upper()}-*")
         assert f"| {vendored} |" in row, (family, vendored, row)
 

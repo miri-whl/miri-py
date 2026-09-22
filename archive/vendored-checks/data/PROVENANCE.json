@@ -2,10 +2,10 @@
   "upstream_repo": "miri-whl/miri-standard",
   "upstream_path": "standards/python/checks",
   "target": "python-wheel",
-  "commit_sha": "41aa2682a95cee4df8ab7c3e7cbd6bc87019209b",
-  "standard_version": "0.7.0",
+  "commit_sha": "9724ad1c5aa4360e5b3681645741e22530d3146e",
+  "standard_version": "0.7.1",
   "checklist_version": "0.3-draft",
-  "synced_at": "2026-09-22T00:05:07+00:00",
+  "synced_at": "2026-09-22T02:00:03+00:00",
   "content_sha256": "d7f646fe37cf9c02eef9b967565ad23900873b749344479c464eedb9d490c7dc",
   "check_count": 44
 }

@@ -18,15 +18,31 @@ from __future__ import annotations
 import json
 from enum import StrEnum
 from functools import cache
+from pathlib import Path
+from types import ModuleType
 from typing import Final
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..config import current
+from ..config import DEFINITIONS_FROM_STANDARD, current
 from ..constants import PROVENANCE_FILENAME
 from .models import CheckDefinition, CheckProvenance
-from .registry import CheckRegistryError, _mirror_content_hash
+from .registry import CheckRegistryError
+
+#: Where the definitions come from, recorded in every provenance block.
+UPSTREAM_REPO: Final[str] = "miri-whl/miri-standard"
+
+#: Keys of the standard package's manifest, named once. A literal in
+#: index position fails silently when the shape moves: the key is absent
+#: and the read is a KeyError at best, a wrong default at worst.
+FIELD_COMMIT_SHA: Final[str] = "checks_commit_sha"
+FIELD_STANDARD_VERSION: Final[str] = "standard_version"
+FIELD_CONTENT_SHA256: Final[str] = "content_sha256"
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+#: Keys of one row of its `families` block.
+FIELD_DIRECTORY: Final[str] = "directory"
+FIELD_CHECKLIST_VERSION: Final[str] = "checklist_version"
 
 REQUIREMENT_LEVEL_MUST: Final[str] = "MUST"
 FAMILY_TOTAL_WEIGHT: Final[int] = 100
@@ -53,6 +69,48 @@ class CheckTarget(StrEnum):
             target name.
         """
         return "" if self is CheckTarget.PYTHON_WHEEL else self.value
+
+    @property
+    def package_dir(self) -> str:
+        """The directory holding this family in the standard's package.
+
+        The standard ships `checks/python`, `checks/cli` and
+        `checks/consumption`; surface and consumer share the last and
+        are told apart by id prefix, not by directory. A vendored mirror
+        could give each family a directory of its own because the mirror
+        was ours to arrange; the installed package is not.
+
+        Returns:
+            The directory name under ``checks/``.
+        """
+        if self is CheckTarget.PYTHON_WHEEL:
+            return "python"
+        if self is CheckTarget.CLI:
+            return "cli"
+        return "consumption"
+
+    @property
+    def id_prefix(self) -> str:
+        """What every check id in this family starts with.
+
+        Returns:
+            The prefix, e.g. ``MIRI-SURFACE-``.
+        """
+        return {
+            CheckTarget.PYTHON_WHEEL: "MIRI-PY-",
+            CheckTarget.CLI: "MIRI-CLI-",
+            CheckTarget.SURFACE: "MIRI-SURFACE-",
+            CheckTarget.CONSUMER: "MIRI-CONSUMER-",
+        }[self]
+
+    @property
+    def manifest_key(self) -> str:
+        """How the standard's manifest names this family.
+
+        Returns:
+            The id prefix without its trailing dash, e.g. ``MIRI-PY``.
+        """
+        return self.id_prefix.rstrip("-")
 
 
 class CheckFamily(BaseModel):
@@ -126,6 +184,88 @@ class CheckFamily(BaseModel):
 
 
 @cache
+def _installed_standard() -> ModuleType:
+    """The standard's check package, imported lazily.
+
+    Imported here rather than at module scope so the failure names the
+    cause: a framework installed without the definitions package should
+    say the rules are missing, not fail to import.
+
+    Returns:
+        The `miri_standard_checks` module.
+
+    Raises:
+        CheckRegistryError: When it is not installed.
+    """
+    try:
+        # No py.typed marker on the package, so mypy cannot analyse
+        # it; the ignore is scoped to this one import rather than
+        # widened in configuration. Reported upstream.
+        import miri_standard_checks  # type: ignore[import-untyped]
+    except ImportError as error:  # pragma: no cover - install-time defect
+        raise CheckRegistryError(
+            "the MIRI check definitions are not installed: "
+            "`pip install miri-standard-checks`. The rules are the "
+            "standard's and are read from its published package, not "
+            "carried in this repository."
+        ) from error
+    return miri_standard_checks
+
+
+def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
+    """Where one family's definitions live, and what vouches for them.
+
+    The definitions come from the standard's installed package. It
+    verifies its own contents — `verify_content()` recomputes the digest
+    its manifest declares — which replaces the hash this module used to
+    compute over a vendored mirror. The mirror's hash guarded against
+    hand-edits of files in this repository; the package is guarded
+    earlier and better, by the resolver checking the wheel digest the
+    release published.
+
+    A product may still override `definitions_dir` to a directory of its
+    own; the override wins when it exists, so a family the standard does
+    not publish stays possible.
+
+    Args:
+        target: The family to locate.
+
+    Returns:
+        Its directory, and the provenance to record for it.
+
+    Raises:
+        CheckRegistryError: When the package is absent, or its contents
+            do not match the digest it declares.
+    """
+    declared = current().definitions_dir
+    override = declared / target.subdir if target.subdir else declared
+    if declared != DEFINITIONS_FROM_STANDARD and override.is_dir():
+        record = json.loads((override / PROVENANCE_FILENAME).read_text())
+        return override, CheckProvenance.model_validate(record)
+
+    standard = _installed_standard()
+    if not standard.verify_content():
+        raise CheckRegistryError(
+            "the installed miri-standard-checks package does not match "
+            "the content digest its own manifest declares; reinstall it "
+            "rather than trusting the rules it carries"
+        )
+    manifest = standard.manifest()
+    family = standard.families()[target.manifest_key]
+    directory = standard.root() / family[FIELD_DIRECTORY]
+    definitions = list(directory.glob(f"{target.id_prefix}*.yaml"))
+    return directory, CheckProvenance(
+        upstream_repo=UPSTREAM_REPO,
+        upstream_path=family[FIELD_DIRECTORY],
+        commit_sha=str(manifest[FIELD_COMMIT_SHA]),
+        standard_version=str(manifest[FIELD_STANDARD_VERSION]),
+        checklist_version=str(family[FIELD_CHECKLIST_VERSION]),
+        synced_at=str(manifest[FIELD_GENERATED_AT]),
+        content_sha256=str(manifest[FIELD_CONTENT_SHA256]),
+        check_count=len(definitions),
+    )
+
+
 def load_family(target: CheckTarget) -> CheckFamily:
     """Load one vendored check family, verifying its integrity.
 
@@ -139,29 +279,18 @@ def load_family(target: CheckTarget) -> CheckFamily:
         CheckRegistryError: When the mirror does not match its recorded
             content hash, or its weights do not sum to 100.
     """
-    data_dir = current().definitions_dir
-    if target.subdir:
-        data_dir = data_dir / target.subdir
+    data_dir, provenance = family_source(target)
 
     checks: dict[str, CheckDefinition] = {}
     for entry in sorted(data_dir.iterdir(), key=lambda item: item.name):
         if not entry.name.endswith(".yaml"):
             continue
         definition = CheckDefinition.model_validate(yaml.safe_load(entry.read_text()))
+        # Surface and consumer share one directory in the standard's
+        # package, so the family is the prefix, not the folder.
+        if not definition.id.startswith(target.id_prefix):
+            continue
         checks[definition.id] = definition
-
-    provenance = CheckProvenance.model_validate(
-        json.loads((data_dir / PROVENANCE_FILENAME).read_text())
-    )
-    actual_hash = _mirror_content_hash(data_dir)
-    if actual_hash != provenance.content_sha256:
-        raise CheckRegistryError(
-            f"vendored {target.value} mirror does not match its provenance "
-            f"record (content sha256 {actual_hash[:12]}… != recorded "
-            f"{provenance.content_sha256[:12]}…); the mirror is written only "
-            "by scripts/sync_checks.py — re-run the sync instead of editing "
-            "data/ by hand"
-        )
 
     family = CheckFamily(target=target, provenance=provenance, checks=checks)
     if family.total_weight() != FAMILY_TOTAL_WEIGHT:

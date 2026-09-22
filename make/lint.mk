@@ -243,8 +243,8 @@ setup-lint: ## Set up linting tools and configuration
 # The released checks package this mirror is vendored from. The digest is
 # the one published in that release's SHA256SUMS; the sync refuses a wheel
 # that does not match it, so bumping the standard means changing both.
-CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.7.0/miri_standard_checks-0.7.0-py3-none-any.whl
-CHECKS_WHEEL_SHA256 ?= c364fd82774d0e52b02b8fcf88726e4860174bb4452b35fc8dd04ed7ff1dc0f0
+CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.7.1/miri_standard_checks-0.7.1-py3-none-any.whl
+CHECKS_WHEEL_SHA256 ?= 597300c099134bd17a85939f07c512586d4d01e3446c5427e314dd33ce5376bb
 
 .PHONY: sync-checks
 sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (from the released wheel)

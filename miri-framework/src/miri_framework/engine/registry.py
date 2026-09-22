@@ -9,7 +9,6 @@ invariants at load time so a corrupted or hand-edited mirror fails loudly.
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Iterator
 from importlib.resources.abc import Traversable
 
@@ -17,7 +16,6 @@ import yaml
 
 from ..config import current
 from ..constants import (
-    PROVENANCE_FILENAME,
     SCHEMA_FILENAME,
 )
 from .models import CheckDefinition, CheckProvenance
@@ -70,10 +68,19 @@ class CheckRegistry:
             CheckRegistryError: When a file is invalid, IDs collide or
                 mismatch filenames, or the checklist invariants fail.
         """
-        data_dir = current().definitions_dir
+        from .families import CheckTarget, family_source
+
+        # The primary family, from wherever it lives: the standard's
+        # installed package by default, or a directory a product
+        # declared. This read its own copy of that decision and so kept
+        # reading a vendored mirror after the rest of the engine had
+        # moved on.
+        data_dir, provenance = family_source(CheckTarget.PYTHON_WHEEL)
         checks: dict[str, CheckDefinition] = {}
         for entry in sorted(data_dir.iterdir(), key=lambda item: item.name):
             if not entry.name.endswith(".yaml"):
+                continue
+            if not entry.name.startswith(CheckTarget.PYTHON_WHEEL.id_prefix):
                 continue
             definition = CheckDefinition.model_validate(
                 yaml.safe_load(entry.read_text())
@@ -85,23 +92,6 @@ class CheckRegistry:
                     f"filename {entry.name} does not match id {definition.id}"
                 )
             checks[definition.id] = definition
-
-        provenance_text = (data_dir / PROVENANCE_FILENAME).read_text()
-        provenance = CheckProvenance.model_validate(json.loads(provenance_text))
-
-        # The mirror is written only by scripts/sync_checks.py; any local
-        # edit breaks the recorded content hash and must fail loudly here
-        # rather than silently linting against definitions the standard
-        # never published.
-        actual_hash = _mirror_content_hash(data_dir)
-        if actual_hash != provenance.content_sha256:
-            raise CheckRegistryError(
-                "vendored check mirror does not match its provenance record "
-                f"(content sha256 {actual_hash[:12]}… != recorded "
-                f"{provenance.content_sha256[:12]}…); the mirror is written "
-                "only by scripts/sync_checks.py — re-run the sync instead of "
-                "editing data/ by hand"
-            )
 
         registry = cls(checks, provenance)
         errors = registry.verify_invariants()
