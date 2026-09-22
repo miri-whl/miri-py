@@ -1,4 +1,4 @@
-"""Example: the three answers the discovery surface can give.
+"""Read wire envelopes
 
 Every operation returns an envelope, and there are exactly three
 shapes. Served carries the thing. Absent is a *successful* answer that
@@ -14,6 +14,22 @@ around any of them.
 
 Usage:
     python -m miri_framework.examples.read_wire_envelopes
+
+Steps:
+- Ask for a document.
+- Branch on the envelope kind.
+- Handle all three.
+
+Category: discovery
+Complexity: beginner
+Tags: discovery, envelopes, three-answers
+Estimated time: 5 minutes
+Prerequisites: none
+Related patterns: serve_metadata
+Key points:
+- The surface gives three answers: present, absent, and error — not two.
+- Absent is a successful answer about a package that ships nothing.
+- An error envelope carries a code a caller can branch on.
 """
 
 from __future__ import annotations

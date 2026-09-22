@@ -122,9 +122,25 @@ _NUMBERED_STEP: Final[re.Pattern[str]] = re.compile(
     r"#\s*(?P<number>\d+)\.?\s*(?P<text>.+)"
 )
 
-# The docstring heading that opens a bulleted step list, and the bullet.
+# The docstring headings that open a bulleted list, and the bullet.
+#
+# Key points are sentences, and a sentence contains commas. Carrying
+# them as a comma-separated label split "a real answer, not an error"
+# into two points, so they take the shape Steps already had.
 STEPS_HEADING: Final[str] = "steps:"
+KEY_POINTS_HEADING: Final[str] = "key points:"
 BULLET: Final[str] = "-"
+
+#: Headings that end the description, the way a label does. Without
+#: this the description ran on through `Usage:` and the whole `Steps:`
+#: list, so every published pattern repeated its own steps as prose
+#: before listing them properly.
+USAGE_HEADING: Final[str] = "usage:"
+DESCRIPTION_ENDINGS: Final[tuple[str, ...]] = (
+    USAGE_HEADING,
+    STEPS_HEADING,
+    KEY_POINTS_HEADING,
+)
 
 # What each kind of node contributes to an example's complexity score.
 BRANCH_WEIGHT: Final[int] = 1
@@ -155,31 +171,33 @@ def numbered_steps(content: str) -> list[str]:
     return steps
 
 
-def bulleted_steps(docstring: str) -> list[str]:
-    """Steps written as a bulleted list under a `Steps:` heading.
+def bulleted_under(docstring: str, heading: str) -> list[str]:
+    """The bulleted list under one docstring heading.
 
     Args:
         docstring: The module docstring.
+        heading: The lowercased heading that opens the list.
 
     Returns:
         Each bullet, in order, ending at the first line that is neither
-        a bullet nor blank.
+        a bullet nor blank — so one heading's list cannot run into the
+        next heading's.
     """
-    steps: list[str] = []
-    in_steps = False
+    items: list[str] = []
+    started = False
 
     for raw_line in docstring.split("\n"):
         line = raw_line.strip()
 
-        if line.lower().startswith(STEPS_HEADING):
-            in_steps = True
+        if line.lower().startswith(heading):
+            started = True
             continue
 
-        if not in_steps:
+        if not started:
             continue
 
         if line.startswith(BULLET):
-            steps.append(line.removeprefix(BULLET).strip())
+            items.append(line.removeprefix(BULLET).strip())
             continue
 
         # The chain here also tested `not line.startswith(" ")`, which
@@ -187,7 +205,31 @@ def bulleted_steps(docstring: str) -> list[str]:
         if line:
             break
 
-    return steps
+    return items
+
+
+def bulleted_steps(docstring: str) -> list[str]:
+    """Steps written as a bulleted list under a `Steps:` heading.
+
+    Args:
+        docstring: The module docstring.
+
+    Returns:
+        Each step, in order.
+    """
+    return bulleted_under(docstring, STEPS_HEADING)
+
+
+def key_points_in(docstring: str) -> list[str]:
+    """What a reader should take away, under a `Key points:` heading.
+
+    Args:
+        docstring: The module docstring.
+
+    Returns:
+        Each point, in order.
+    """
+    return bulleted_under(docstring, KEY_POINTS_HEADING)
 
 
 def complexity_weight(node: ast.AST) -> int:
@@ -400,8 +442,12 @@ def metadata_in(docstring: str | None) -> ExampleAnnotations:
         label = label_for(line)
 
         if label is None:
-            # Prose before the first label is the description; anything
-            # after it belongs to no field.
+            # Prose before the first label or heading is the
+            # description; anything after it belongs to a field or to a
+            # bulleted block, never to the prose.
+            if line.lower().startswith(DESCRIPTION_ENDINGS):
+                metadata_started = True
+                continue
             if line and not metadata_started:
                 description_lines.append(line)
             continue

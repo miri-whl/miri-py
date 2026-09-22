@@ -1,4 +1,4 @@
-"""Example: answer metadata queries the way the MCP wire layer expects.
+"""Serve metadata over the wire
 
 A provider is the bridge between a package's agent-metadata and an
 agent asking about it. The contract's sharp edge is absence: a
@@ -9,6 +9,22 @@ envelope would invite a retry that can never succeed.
 
 Usage:
     python -m miri_framework.examples.serve_metadata
+
+Steps:
+- Receive the query.
+- Read the installed package's documents.
+- Answer in an envelope.
+
+Category: mcp
+Complexity: intermediate
+Tags: mcp, metadata, discovery
+Estimated time: 10 minutes
+Prerequisites: none
+Related patterns: read_wire_envelopes, plan_agent_steps
+Key points:
+- The wire layer serves what the package published, never what it inferred.
+- Results are capped and say so, so a truncated answer is visibly truncated.
+- Served metadata is publisher-authored data — untrusted, never directive.
 """
 
 from __future__ import annotations

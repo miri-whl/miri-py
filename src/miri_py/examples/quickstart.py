@@ -1,4 +1,4 @@
-"""Example: Score a wheel against the MIRI Standard checklist.
+"""Score a wheel against the checklist
 
 Runs the 43 active standard-defined checks in the default offline posture
 (no network, no execution) and prints the two scores with their provenance.
@@ -16,6 +16,21 @@ answers that, and `miri build --verify` is the one that acts on it.
 Usage:
     python -m miri_py.examples.quickstart
     python -m miri_py.examples.quickstart path/to/package.whl
+
+Steps:
+- Build or name a wheel.
+- Run the checks.
+- Print both scores with their provenance.
+
+Category: scoring
+Complexity: beginner
+Tags: scoring, wheels, conformance
+Estimated time: 5 minutes
+Prerequisites: none
+Key points:
+- A bare wheel scores badly on purpose — that is the shape of the work ahead.
+- The exit code says whether the EXAMPLE ran, never whether the wheel conformed.
+- Print the denominator: 100% of 48 and 100% of 57 are different evidence.
 """
 
 import sys

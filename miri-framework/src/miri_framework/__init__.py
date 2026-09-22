@@ -20,3 +20,14 @@ starts — Stage F of the plan.
 """
 
 from __future__ import annotations
+
+# MIRI discovery APIs (generated)
+from ._miri import (  # noqa: F401,E402
+    get_agent_metadata,
+    get_docs_dir,
+    get_examples_dir,
+    get_templates_dir,
+    get_usage_guide,
+    list_examples,
+    show_quickstart,
+)

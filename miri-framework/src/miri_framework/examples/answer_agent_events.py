@@ -1,4 +1,4 @@
-"""Example: the Agent Integration Contract, with no host attached.
+"""Answer agent events
 
 An event is a request and a response is an envelope, so a binding can
 be exercised — and judged — without the editor, agent or CI system it
@@ -15,6 +15,22 @@ to say returns the absent shape, never an empty findings list.
 
 Usage:
     python -m miri_framework.examples.answer_agent_events
+
+Steps:
+- Read the event.
+- Look up what the package's author declared.
+- Answer with findings, or the absent shape.
+
+Category: agent-integration
+Complexity: intermediate
+Tags: agent-events, bindings, absent-shape
+Estimated time: 10 minutes
+Prerequisites: none
+Related patterns: plan_agent_steps
+Key points:
+- Each event kind is fixed to one phase; the wrong phase is rejected as malformed.
+- No finding means the absent shape — never an empty result or a confirmation.
+- The subject carries a package name and nothing else: no paths, no source.
 """
 
 from __future__ import annotations

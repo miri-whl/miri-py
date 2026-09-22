@@ -1,4 +1,4 @@
-"""Example: the conformance gate, and why its number is not a grade.
+"""Score conformance
 
 Conformance is pass/fail. One failed MUST makes the artifact
 non-conforming no matter how high the percentage climbs, because the
@@ -14,6 +14,22 @@ level, weight and severity, so no caller can invent them.
 
 Usage:
     python -m miri_framework.examples.score_conformance
+
+Steps:
+- Gather outcomes.
+- Compute the gate.
+- Report score, denominator and verdict together.
+
+Category: scoring
+Complexity: intermediate
+Tags: conformance, must-gate, denominator
+Estimated time: 10 minutes
+Prerequisites: none
+Related patterns: grade_a_run
+Key points:
+- The percentage is a share of the weight ASSESSED, so print the denominator.
+- One failed MUST makes the artifact non-conforming whatever the number says.
+- Raise capabilities to settle an undetermined run; do not lower the bar.
 """
 
 from __future__ import annotations

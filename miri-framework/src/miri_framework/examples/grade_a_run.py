@@ -1,4 +1,4 @@
-"""Example: grade a set of check outcomes with the two-score model.
+"""Grade a run
 
 Conformance and health answer different questions and must never be
 collapsed. Conformance is a gate: one failed MUST makes the artifact
@@ -12,6 +12,22 @@ verdict — the honest answer when a MUST was never assessed.
 
 Usage:
     python -m miri_framework.examples.grade_a_run
+
+Steps:
+- Collect the run's outcomes.
+- Score conformance and health separately.
+- Read the verdict, not the percentage.
+
+Category: scoring
+Complexity: intermediate
+Tags: conformance, health, skipped-checks
+Estimated time: 10 minutes
+Prerequisites: none
+Related patterns: score_conformance, compare_scoring_methods
+Key points:
+- Conformance gates; health grades. Collapsing them hides a failed MUST.
+- A skipped check costs nothing — it leaves the denominator instead.
+- Full marks with an unassessed MUST is UNDETERMINED, not a pass.
 """
 
 from __future__ import annotations
