@@ -189,9 +189,9 @@ class TestIdentityLocalization:
 
     ARTIFACT = ReportArtifact.model_validate(
         {
-            "name": "patitur-sdk",
+            "name": "acme-sdk",
             "version": "0.10.7",
-            "purl": "pkg:pypi/patitur-sdk@0.10.7",
+            "purl": "pkg:pypi/acme-sdk@0.10.7",
         }
     )
 
@@ -201,7 +201,7 @@ class TestIdentityLocalization:
         text = "add {{package}} at {{version}} ({{purl}})"
         assert (
             _localize(text, self.ARTIFACT)
-            == "add patitur-sdk at 0.10.7 (pkg:pypi/patitur-sdk@0.10.7)"
+            == "add acme-sdk at 0.10.7 (pkg:pypi/acme-sdk@0.10.7)"
         )
 
     def test_stranger_purls_become_the_wheel_purl(self):
@@ -209,7 +209,7 @@ class TestIdentityLocalization:
 
         text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
         assert _localize(text, self.ARTIFACT) == (
-            '"purl": "pkg:pypi/patitur-sdk@0.10.7"'
+            '"purl": "pkg:pypi/acme-sdk@0.10.7"'
         )
 
     def test_stranger_names_become_the_wheel_name(self):
@@ -218,13 +218,13 @@ class TestIdentityLocalization:
         # A versioned token names a wheel FILE, so it localizes to a
         # filename that exists. It used to render `name@version`, which
         # no tool accepts — the fix cards were telling readers to run
-        # `unzip -l dist/patitur-sdk@0.10.7`.
+        # `unzip -l dist/acme-sdk@0.10.7`.
         assert (
             _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
-            == "install patitur_sdk-0.10.7-py3-none-any.whl now"
+            == "install acme_sdk-0.10.7-py3-none-any.whl now"
         )
         assert _localize("the weather-sdk-ng wheel", self.ARTIFACT) == (
-            "the patitur-sdk wheel"
+            "the acme-sdk wheel"
         )
 
     def test_unknown_text_unchanged(self):

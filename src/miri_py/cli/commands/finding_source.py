@@ -145,14 +145,14 @@ LAYERS: Final[dict[ValidationLayer, LayerSource]] = {
         "WHL Standard", "peps.python.org/pep-0427"
     ),
     ValidationLayer.CHANGELOG: LayerSource(
-        "MIRI Changelog", "miri-standard.org/changelog"
+        "MIRI Changelog", "miri-whl.github.io/changelog.html"
     ),
 }
 # Where a finding points when it names a rule, a PEP, or nothing.
-MIRI_RULES_REFERENCE: Final[str] = "miri-standard.org/rules"
+MIRI_RULES_REFERENCE: Final[str] = "miri-whl.github.io/checks/python/"
 PEP_INDEX_REFERENCE: Final[str] = "peps.python.org"
 PEP_REFERENCE_PREFIX: Final[str] = "peps.python.org/pep-"
-DEFAULT_REFERENCE: Final[str] = "miri-standard.org"
+DEFAULT_REFERENCE: Final[str] = "miri-whl.github.io"
 # PEP numbers are written to four digits: PEP 427 is pep-0427.
 PEP_NUMBER_WIDTH: Final[int] = 4
 # The markers that mean a finding names a MIRI rule.

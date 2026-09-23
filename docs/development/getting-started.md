@@ -20,7 +20,7 @@ This guide will help you set up your development environment and start contribut
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/miri-py/miri-py.git
+git clone https://github.com/miri-whl/miri-py.git
 cd miri-py
 ```
 

@@ -69,7 +69,7 @@ Two trees side by side: what the wheel ships, and where it belongs.
 
 ```text
 THIS WHEEL SHIPS                        CANONICAL MIRI LAYOUT
-  patitur_sdk_api_client/ 1366 files      patitur_sdk_api_client/
+  acme_sdk_client/ 1366 files             acme_sdk_client/
   .data/data/docs/ 155 files                agent-metadata/ 0 of 5 core document(s)
   → installs to <venv>/docs/ — ORPHANED     examples/*.py ← move the 59 files here
 ```

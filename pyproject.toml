@@ -50,9 +50,9 @@ dependencies = [
 miri = "miri_py.cli.main:main"
 
 [project.urls]
-Homepage = "https://miri-standard.org"
+Homepage = "https://miri-whl.github.io"
 Repository = "https://github.com/miri-whl/miri-py"
-Documentation = "https://miri-py.readthedocs.io"
+Documentation = "https://miri-whl.github.io/miri-py/"
 "Bug Tracker" = "https://github.com/miri-whl/miri-py/issues"
 Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 "MIRI Standard" = "https://github.com/miri-whl/miri-standard"

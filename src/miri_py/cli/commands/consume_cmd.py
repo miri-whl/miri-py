@@ -439,7 +439,7 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
 
     Examples:
         miri consume requests
-        miri consume patitur_sdk_api_client --query client
+        miri consume miri_py --query score
         miri consume miri_py --task 3.5
         miri consume miri_py --json
     """

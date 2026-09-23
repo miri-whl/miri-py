@@ -18,7 +18,7 @@ from tests.unit.linter.checks.test_implementations import (
 REGISTRY_CHECK = "MIRI-PY-020"
 
 VALID_LIFECYCLE = {
-    "$schema": "https://miri-standard.org/schemas/lifecycle-v1.json",
+    "$schema": "https://miri-whl.github.io/schemas/lifecycle-v1.json",
     "miri_lifecycle_version": "0.1",
     "generated_at": "2026-08-18T12:00:00+00:00",
     "identity": {
