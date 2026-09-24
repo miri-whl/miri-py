@@ -4,7 +4,7 @@
 
 [project]
 name = "miri-py"
-version = "0.7.1"
+version = "0.7.2"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
 authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
@@ -43,7 +43,7 @@ dependencies = [
     # Runtime YAML parsing for the vendored MIRI Standard check definitions
     "pyyaml>=6.0.2,<7",
     "packaging>=23.0",
-    "miri-standard-checks (==0.7.1)",
+    "miri-standard-checks (==0.7.2)",
 ]
 
 [project.scripts]
@@ -383,7 +383,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.7.1"
+version = "0.7.2"
 
 [tool.miri.agent-metadata]
 generate = true

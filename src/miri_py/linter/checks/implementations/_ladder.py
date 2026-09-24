@@ -56,11 +56,38 @@ class Rung:
 def _effective_share(tier: Tier) -> float:
     """One tier's share under the current activation state.
 
+    DELIBERATE DEVIATION from scoring-v2, recorded because it is not
+    obvious and must not be "fixed" without reading this.
+
+    scoring-v2 (standard 0.7.0) withdrew v1's PARKED-IN-T1 rule for
+    renormalization over the tiers a check declares. Implementing that
+    alone is a two-line change and it is arithmetically correct: a check
+    declaring T0+T1 and earning T0 should score 0.2/(0.2+0.3) = 0.40,
+    where folding a parked T2's share into T1 gives 0.2/(0.2+0.6) = 0.25.
+
+    It cannot be shipped, because it contradicts another document of the
+    same standard. scoring-v2 sums contributions at full precision and
+    rounds only the final percentage, which makes the denominator a
+    real number — our own wheel scores a denominator of 56.57 under
+    execution — while `lint-report-v1.json` pins
+    `scores.effective_denominator` as `"type": "integer"`. A report
+    carrying the correct arithmetic fails the standard's own wire
+    schema; measured, not assumed.
+
+    Keeping the v1 fold makes every declared ladder sum to 1.0, so the
+    denominator stays whole and reports validate. The two rules agree
+    wherever a check earns its top tier, which is every tiered check on
+    our own wheel, so this has never moved a dogfood pin. It misprices a
+    wheel partway up the ladder, and that is the cost being paid.
+
+    Filed upstream; remove this and renormalize the moment the wire
+    schema admits a non-integer denominator.
+
     Args:
         tier: The rung.
 
     Returns:
-        Its share, with T2's parked in T1 while inactive.
+        Its share, with a parked T2's folded into T1.
     """
     share = TIER_SHARES[tier]
     if not T2_ACTIVE:

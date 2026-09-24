@@ -40,7 +40,7 @@ including the pinned `miri-standard-checks` — and installs the git hooks.
 Check it landed:
 
 ```bash
-poetry run miri version    # miri 0.7.1
+poetry run miri version    # miri 0.7.2
 poetry run miri doctor     # 34 checks; System Status: HEALTHY
 ```
 
@@ -82,7 +82,7 @@ release](https://github.com/miri-whl/miri-standard/releases), with
 
 ### Why the version is pinned
 
-miri-py pins an exact version — `miri-standard-checks (==0.7.1)` — not a
+miri-py pins an exact version — `miri-standard-checks (==0.7.2)` — not a
 range. A definitions package is a supply-chain root: reweight one MUST to
 zero and every wheel passes. A range would let that arrive silently.
 
