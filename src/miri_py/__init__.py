@@ -13,7 +13,7 @@ from ._version import package_version
 # The version is declared once, in `pyproject.toml`. See `_version`.
 __version__ = package_version()
 __author__ = "MIRI Standard Team"
-__email__ = "team@miri-standard.org"
+__email__ = "miri@patitur.com"
 
 from .core.analyzer import CodeAnalyzer
 from .core.generator import MetadataGenerator

@@ -6,8 +6,8 @@
 name = "miri-py"
 version = "0.7.1"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
-authors = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
-maintainers = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
+authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
+maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 license = "MIT"
 readme = "README.md"
 # StrEnum and tomllib set the real floor; classifiers below match it.
