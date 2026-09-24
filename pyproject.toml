@@ -4,10 +4,10 @@
 
 [project]
 name = "miri-py"
-version = "0.6.0"
+version = "0.7.1"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
-authors = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
-maintainers = [{ name = "MIRI Standard Team", email = "team@miri-standard.org" }]
+authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
+maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 license = "MIT"
 readme = "README.md"
 # StrEnum and tomllib set the real floor; classifiers below match it.
@@ -43,15 +43,16 @@ dependencies = [
     # Runtime YAML parsing for the vendored MIRI Standard check definitions
     "pyyaml>=6.0.2,<7",
     "packaging>=23.0",
+    "miri-standard-checks (==0.7.1)",
 ]
 
 [project.scripts]
 miri = "miri_py.cli.main:main"
 
 [project.urls]
-Homepage = "https://miri-standard.org"
+Homepage = "https://miri-whl.github.io"
 Repository = "https://github.com/miri-whl/miri-py"
-Documentation = "https://miri-py.readthedocs.io"
+Documentation = "https://miri-whl.github.io/miri-py/"
 "Bug Tracker" = "https://github.com/miri-whl/miri-py/issues"
 Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
 "MIRI Standard" = "https://github.com/miri-whl/miri-standard"
@@ -124,6 +125,15 @@ watchfiles = "^0.18.0"
 # Scripts and URLs live in [project.scripts] / [project.urls] above.
 
 # Build system (Poetry uses this automatically)
+
+[[tool.poetry.source]]
+name = "miri-whl"
+url = "https://miri-whl.github.io/simple/"
+priority = "explicit"
+
+
+[tool.poetry.dependencies]
+miri-standard-checks = {source = "miri-whl"}
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
@@ -373,7 +383,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.6.0"
+version = "0.7.1"
 
 [tool.miri.agent-metadata]
 generate = true

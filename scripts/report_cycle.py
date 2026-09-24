@@ -96,6 +96,15 @@ def rebuild_own_wheels() -> int:
             str(CORPUS_DIR),
         ],
     )
+    # Our own wheels are named for the current version, so a bump leaves
+    # the previous build sitting in the corpus and every later snapshot
+    # scores a ghost. Scoring a stale wheel is the failure this function
+    # exists to prevent; leaving an old one beside the fresh one is the
+    # same failure wearing a different version number.
+    for stale in CORPUS_DIR.glob("miri_py-*.whl"):
+        stale.unlink()
+        print(f"  removed stale {stale.name}")
+
     for command in builds:
         result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True)
         if result.returncode == 0:

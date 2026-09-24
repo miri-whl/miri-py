@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "miri",
+  "description": "Agent-ready Python wheels: the MIRI Standard reference tooling.",
+  "owner": {
+    "name": "miri-whl",
+    "url": "https://github.com/miri-whl/miri-py"
+  },
+  "plugins": [
+    {
+      "name": "miri",
+      "source": "./plugins/miri",
+      "description": "Reads MIRI metadata out of installed wheels and warns on dependency changes.",
+      "category": "development",
+      "homepage": "https://github.com/miri-whl/miri-py",
+      "author": {
+        "name": "miri-whl",
+        "url": "https://github.com/miri-whl/miri-py"
+      },
+      "version": "0.7.1"
+    }
+  ]
+}

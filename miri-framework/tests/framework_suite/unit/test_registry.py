@@ -144,26 +144,51 @@ class TestPopulationUnits:
 
 
 @pytest.mark.unit
-class TestMirrorIntegrity:
-    """The provenance content hash gates every load (CI inherits this)."""
+class TestDefinitionsIntegrity:
+    """The definitions must verify before anything is scored against them.
 
-    def test_vendored_mirror_matches_provenance_hash(self):
-        """Recomputing the mirror hash reproduces the recorded value."""
-        from miri_framework.engine.registry import _mirror_content_hash
+    This tested a hash we computed over a mirror we vendored. The
+    definitions now come from the standard's installed package, which
+    verifies itself: `verify_content()` recomputes the digest its own
+    manifest declares. The guarantee moved earlier and got stronger —
+    the resolver checks the wheel digest the release published, before
+    a byte reaches site-packages.
+    """
 
-        data_dir = current().definitions_dir
-        registry = CheckRegistry.load()
-        assert _mirror_content_hash(data_dir) == registry.provenance.content_sha256
+    def test_the_installed_package_verifies_itself(self):
+        """The shipped files match the digest the manifest declares."""
+        import miri_standard_checks
 
-    def test_tampered_mirror_fails_load(self, monkeypatch):
-        """A mirror whose content diverges from provenance must not load."""
-        from miri_framework.engine import registry as registry_module
-
-        monkeypatch.setattr(
-            registry_module, "_mirror_content_hash", lambda data_dir: "0" * 64
+        assert miri_standard_checks.verify_content()
+        assert (
+            miri_standard_checks.content_digest()
+            == miri_standard_checks.manifest()["content_sha256"]
         )
-        with pytest.raises(registry_module.CheckRegistryError, match="provenance"):
-            CheckRegistry.load()
+
+    def test_the_registry_records_what_the_package_declares(self):
+        """Provenance is the package's account of itself, not ours."""
+        import miri_standard_checks
+
+        manifest = miri_standard_checks.manifest()
+        provenance = CheckRegistry.load().provenance
+        assert provenance.commit_sha == manifest["checks_commit_sha"]
+        assert provenance.standard_version == manifest["standard_version"]
+        assert provenance.content_sha256 == manifest["content_sha256"]
+        assert provenance.checklist_version == (
+            miri_standard_checks.families()["MIRI-PY"]["checklist_version"]
+        )
+
+    def test_a_package_that_fails_its_own_digest_does_not_load(self, monkeypatch):
+        """Definitions that do not verify must not be scored against."""
+        import miri_standard_checks
+
+        from miri_framework.engine import families as families_module
+
+        monkeypatch.setattr(miri_standard_checks, "verify_content", lambda: False)
+        with pytest.raises(
+            families_module.CheckRegistryError, match="content digest"
+        ):
+            families_module.family_source(families_module.CheckTarget.PYTHON_WHEEL)
 
 
 @pytest.mark.unit

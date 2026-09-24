@@ -1,4 +1,4 @@
-"""Example: read the consumption protocol, and guard what it retrieves.
+"""Plan agent steps
 
 The standard does not leave "how should an agent approach a package"
 to taste. Each task has an ordered step list, and each step names both
@@ -13,6 +13,22 @@ rejected as data rather than followed as an instruction.
 
 Usage:
     python -m miri_framework.examples.plan_agent_steps
+
+Steps:
+- Read the consumption map.
+- Plan the read steps.
+- Report what each step established.
+
+Category: consumption
+Complexity: intermediate
+Tags: consumption-map, planning, read-steps
+Estimated time: 10 minutes
+Prerequisites: none
+Related patterns: answer_agent_events, serve_metadata
+Key points:
+- Every read step is named and skippable, and a skip carries its reason.
+- The plan reports; it never resolves a URL or opens a declared pointer.
+- A thin answer must look thin — silence about skipped steps is a lie.
 """
 
 from __future__ import annotations

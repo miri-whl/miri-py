@@ -178,13 +178,15 @@ def test_the_two_upstream_pins_agree() -> None:
     import json
     from pathlib import Path
 
-    checks = json.loads(
-        Path("src/miri_py/linter/checks/data/PROVENANCE.json").read_text()
-    )["commit_sha"]
+    # The checks pin is the installed package's, not a file in this
+    # repository: the definitions are read from miri-standard-checks.
+    import miri_standard_checks
+
+    checks = miri_standard_checks.manifest()["checks_commit_sha"]
     fixtures = json.loads(
         Path("tests/fixtures/consumption/PROVENANCE.json").read_text()
     )["commit_sha"]
     assert checks == fixtures, (
         f"checks vendored at {checks[:12]}, fixtures at {fixtures[:12]} — "
-        "re-run scripts/sync_fixtures.py at the checks pin"
+        "re-run scripts/sync_fixtures.py at the installed package's commit"
     )

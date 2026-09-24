@@ -41,7 +41,9 @@ class TestEnhanceWheel:
         """AGENT_EXAMPLES.json lands in dist-info with a RECORD line."""
         wheel = build_wheel(
             tmp_path,
-            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"
+            },
         )
         enhance_wheel(wheel)
         with zipfile.ZipFile(wheel) as archive:
@@ -58,7 +60,9 @@ class TestEnhanceWheel:
 
         wheel = build_wheel(
             tmp_path,
-            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"
+            },
         )
         enhance_wheel(wheel)
         registry = CheckRegistry.load()
@@ -71,7 +75,9 @@ class TestEnhanceWheel:
         """Enhancing twice changes nothing."""
         wheel = build_wheel(
             tmp_path,
-            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"
+            },
         )
         enhance_wheel(wheel)
         first = wheel.read_bytes()
@@ -95,7 +101,9 @@ class TestEnhancementSafety:
         """Rewriting would invalidate RECORD.jws — enhancement must refuse."""
         wheel = build_wheel(
             tmp_path,
-            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"
+            },
         )
         with zipfile.ZipFile(wheel, "a") as archive:
             archive.writestr(f"{DIST_INFO}/RECORD.jws", '{"payload": "sig"}')
@@ -122,7 +130,9 @@ class TestEnhancementSafety:
         """
         wheel = build_wheel(
             tmp_path,
-            {"example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"},
+            {
+                "example_pkg/examples/quickstart.py": "import example_pkg\nprint(example_pkg)\n"
+            },
         )
         fixed_stamp = (2026, 1, 1, 0, 0, 0)
         with zipfile.ZipFile(wheel) as source:

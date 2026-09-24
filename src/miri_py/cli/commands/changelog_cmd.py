@@ -86,6 +86,23 @@ RELEASES: tuple[Release, ...] = (
         ],
         deprecated=list(deprecations_in("0.6.0")),
     ),
+    Release(
+        version="0.7.0",
+        changed=[
+            "checks are vendored from the standard's released wheel, "
+            "verified against its published sha256, rather than from a "
+            "commit; the pin is read off the wheel's own manifest",
+            "standard 0.7.0: migration-guide.json must report a measured "
+            "delta rather than an all-zeros document",
+            "scoring-v2 supersedes scoring-v1 — tier weight is "
+            "renormalised over the tiers a check declares",
+        ],
+        deprecated=list(deprecations_in("0.7.0")),
+        removed=[
+            "lint (deprecated in 0.2.0, superseded by `score`) — the "
+            "MIRILinter library it drove remains importable",
+        ],
+    ),
 )
 
 

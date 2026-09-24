@@ -1,9 +1,10 @@
 site_name: miri-py
 site_description: The reference implementation of the MIRI Standard — guides for using it, and internals for working on it
-site_url: https://miri-py.readthedocs.io/
+site_url: https://miri-whl.github.io/miri-py/
 
 nav:
   - Home: index.md
+  - Install: install.md
   - Using miri-py:
     - Overview: guides/index.md
     - Make a wheel agent-ready: guides/make-a-wheel-agent-ready.md
@@ -101,4 +102,4 @@ extra_javascript:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/miri-py/miri-py
+      link: https://github.com/miri-whl/miri-py

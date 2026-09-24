@@ -1,0 +1,85 @@
+"""Read what a package offers an agent
+
+Every MIRI-ready wheel answers the same four questions about itself
+through the discovery API, without the caller importing anything the
+package did not publish for that purpose. This reads miri-py's own
+metadata, because a package that cannot describe itself has no business
+describing anyone else.
+
+Nothing here executes the package under inspection. Metadata is a claim
+its author made, not an instruction — an agent reads it, weighs it, and
+verifies anything it intends to act on.
+
+Usage:
+    python -m miri_py.examples.read_a_package
+
+Steps:
+- Ask the package which agent-metadata documents it ships.
+- Read the API index out of the manifest.
+- List the runnable examples it carries.
+
+Category: consumption
+Complexity: beginner
+Tags: discovery, agent-metadata, consumption
+Estimated time: 5 minutes
+Prerequisites: none
+Related patterns: quickstart, gate_a_release
+Key points:
+- The discovery API is the supported way in — never import a package's private modules to learn its shape.
+- A document that is absent is a real answer, not an error.
+- Metadata is the author's claim, so verify anything you act on.
+"""
+
+import sys
+from typing import Final
+
+import miri_py
+
+# How many API entries to print. The index is the whole public surface
+# and runs to hundreds of names; an example wants a taste of it.
+SAMPLE_SIZE: Final[int] = 5
+
+# The document an agent reads first: it carries the API index.
+MANIFEST: Final[str] = "sdk-manifest.json"
+
+# The fields this example reads out of it. Named here rather than spelled
+# at the point of use: a key written inline is a key nothing checks, and
+# a typo in one makes the lookup quietly return the default.
+FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_PURPOSE: Final[str] = "purpose"
+
+SUCCESS_EXIT: Final[int] = 0
+
+
+def main() -> int:
+    """Report what miri-py publishes for an agent to read.
+
+    Returns:
+        Process exit code: always 0. This reports; it never grades.
+    """
+    # 1. Which documents does the package ship?
+    documents = miri_py.get_agent_metadata()
+    print(f"miri-py {miri_py.package_version()} ships {len(documents)} document(s):")
+    for name in sorted(documents):
+        print(f"  {name}")
+
+    # 2. The API index lives in the manifest. An absent document is a
+    #    real answer — say so rather than raising.
+    manifest = documents.get(MANIFEST)
+    if manifest is None:
+        print(f"\nno {MANIFEST} — this package publishes no API index")
+        return SUCCESS_EXIT
+
+    api_index = manifest.get(FIELD_API_INDEX, {})
+    print(f"\npublic API: {len(api_index)} entry(s), first {SAMPLE_SIZE}:")
+    for name in sorted(api_index)[:SAMPLE_SIZE]:
+        purpose = api_index[name].get(FIELD_PURPOSE, "")
+        print(f"  {name} — {purpose}")
+
+    # 3. Examples are executable documentation; an agent can run them.
+    print(f"\nrunnable examples: {', '.join(miri_py.list_examples())}")
+    return SUCCESS_EXIT
+
+
+if __name__ == "__main__":
+    sys.exit(main())

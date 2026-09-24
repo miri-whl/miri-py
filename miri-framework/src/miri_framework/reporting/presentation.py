@@ -144,6 +144,18 @@ class CheckRow(PresentationModel):
         return self.status is WireStatus.FAIL
 
 
+class Authority(PresentationModel):
+    """One external document a check derives from.
+
+    Attributes:
+        title: How the definition names it, e.g. "PEP 770".
+        url: Where to read it.
+    """
+
+    title: str = ""
+    url: str = ""
+
+
 class FailureCard(PresentationModel):
     """One failed check's fix card.
 
@@ -159,6 +171,12 @@ class FailureCard(PresentationModel):
         docs_url: Where the full write-up lives.
         blocked_by: The failed prerequisite that is the real fix, or
             empty when this check is its own root cause.
+        authorities: The external documents the check derives from —
+            the PEP or spec that makes it a rule rather than an opinion.
+            Definitions have always carried these and the report dropped
+            them, so a card could assert "PEP 770" with no way to reach
+            it. Miri's own pages are excluded: the docs_url above
+            already goes there.
     """
 
     check_id: str = ""
@@ -171,6 +189,7 @@ class FailureCard(PresentationModel):
     compliant: str = ""
     docs_url: str = ""
     blocked_by: str = ""
+    authorities: list[Authority] = Field(default_factory=list)
 
 
 class SectionBar(PresentationModel):

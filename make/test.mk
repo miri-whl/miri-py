@@ -110,6 +110,6 @@ audits: ## Run the CI audit gates with CI's ceilings
 	poetry run python scripts/dead_constant_audit.py --ceiling
 	poetry run python scripts/declarative_audit.py --floor 54
 	poetry run python scripts/file_size_audit.py --cap 700
-	poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 279
+	poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 278
 	poetry run python scripts/import_direction_audit.py
 	@echo "audits: all CI gates pass"

@@ -285,7 +285,9 @@ miri = "miri_py.cli.main:cli"
 # Example: GitHub Actions
 - name: Validate MIRI Compliance
   run: |
-    pip install miri-py
+    # miri-py is not on PyPI yet, and the repo is private during
+    # incubation — this needs a token with access to miri-whl
+    pip install git+https://${GH_TOKEN}@github.com/miri-whl/miri-py.git
     miri validate --strict
     miri generate --output ./miri-metadata/
 ```
@@ -322,7 +324,8 @@ graph TD
 **Key Features**:
 - **Self-Contained**: Each framework is a complete project
 - **Independent Git Repos**: Can be extracted as separate repositories
-- **Official Distribution**: Use `pip install miri-py` (not local source)
+- **Distribution**: installed as a package, not wired to a local checkout
+  (from source while miri-py is unpublished; see [Install](../install.md))
 - **Reproducible**: Docker environments for consistent testing
 
 ## Future Architecture Considerations

@@ -1,4 +1,4 @@
-"""Example: wire the kernel to a product, and read the wiring back.
+"""Wire the kernel to a product
 
 The framework hardcodes no product. Before it can score anything it has
 to be told where one product's definitions, policy, rules and schemas
@@ -14,6 +14,22 @@ registry refuses anything less, which is the point of it. See
 
 Usage:
     python -m miri_framework.examples.quickstart
+
+Steps:
+- Declare the product and its check family.
+- Load the registry.
+- Read the wiring back.
+
+Category: general
+Complexity: beginner
+Tags: quickstart, wiring, kernel
+Estimated time: 5 minutes
+Prerequisites: none
+Related patterns: grade_a_run, score_conformance
+Key points:
+- Name the product, then the family — wiring is declared, not discovered.
+- A family's weights must total 100 or the registry refuses to load it.
+- Check identity comes from the standard's package; never invent an ID.
 """
 
 from __future__ import annotations

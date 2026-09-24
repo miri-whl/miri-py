@@ -38,21 +38,35 @@ from .lint_report import (
     LintReport,
     ReportArtifact,
     ReportOutcome,
-    ReportSection,
     WireStatus,
 )
+from .pdf_summary import (  # noqa: F401 - re-exported dotted paths
+    BAR_PRECISION,
+    LEVEL_MUST_INITIAL,
+    _against,
+    _core_line,
+    _section_bar,
+    _section_bars,
+    _substance_bars,
+    _verdict_line,
+)
 from .presentation import (
+    Authority,
     CategoryTable,
     CheckRow,
     EnvironmentalSkip,
     FailureCard,
     FirstMove,
     FirstMoveGroup,
-    SectionBar,
-    SectionTier,
     SkipSummary,
 )
 from .report import docs_url_of
+
+#: The reference type that points outside the standard — a PEP, an RFC,
+#: a spec. The "spec" type names a Miri document the check_id link
+#: already reaches, so surfacing it again would be a second route to
+#: the same page.
+REFERENCE_EXTERNAL: Final[str] = "external"
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
 TEMPLATE_DIR: Final[str] = "templates"
@@ -65,8 +79,10 @@ PDF_UNAVAILABLE_HINT: Final[str] = (
 
 
 # The one command that (re)generates every metadata artifact the MUST
-# checks look for — shown up top when those checks fail.
-GENERATE_COMMAND: Final[str] = "pip install miri-py && miri build"
+# checks look for — shown up top when those checks fail. It names no
+# installer: miri-py is not on PyPI, and a report whose headline advice
+# is a command that 404s teaches the reader to distrust the rest of it.
+GENERATE_COMMAND: Final[str] = "miri build"
 
 # Example-identity tokens that appear in standard check examples. Cards
 # substitute the scored wheel's real identity so a developer never has to
@@ -86,9 +102,6 @@ _EXAMPLE_PURL_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 
 # The bar graph shows one decimal place.
-BAR_PRECISION: Final[int] = 1
-#: `CheckLevel.initial` for a MUST check.
-LEVEL_MUST_INITIAL: Final[str] = "M"
 
 
 def _vacuous_pass_details(report: LintReport) -> dict[str, str]:
@@ -345,149 +358,6 @@ def _skip_summary(report: LintReport, registry: CheckRegistry) -> SkipSummary | 
     )
 
 
-def _substance_bars(report: LintReport) -> list[dict[str, str | int]]:
-    """The substance lens bars, shaped for the template.
-
-    Args:
-        report: The lint-report-v1 document.
-
-    Returns:
-        label/value/percent/tier rows; empty when unmeasured.
-    """
-    substance = report.scores.substance
-    if substance is None:
-        return []
-    docstring_fraction = (
-        substance.docstrings_documented / substance.docstrings_total
-        if substance.docstrings_total
-        else 0.0
-    )
-    rows = [
-        (
-            "Examples exercise surface",
-            f"{substance.symbols_exercised}/{substance.api_symbols} symbols",
-            substance.example_coverage,
-        ),
-        (
-            "Docs mention surface",
-            f"{substance.symbols_mentioned}/{substance.api_symbols} symbols",
-            substance.docs_coverage,
-        ),
-        (
-            "Manifest purposes filled",
-            f"{substance.purposes_fraction:.1%}",
-            substance.purposes_fraction,
-        ),
-        (
-            "Source docstrings",
-            f"{substance.docstrings_documented}/{substance.docstrings_total}"
-            if substance.docstrings_total
-            else "-",
-            docstring_fraction,
-        ),
-        (
-            "Usage patterns (vs 3)",
-            str(substance.patterns_naming_real),
-            min(substance.patterns_naming_real / 3, 1.0),
-        ),
-    ]
-
-    def tier(fraction: float) -> str:
-        if fraction >= 0.9:
-            return "gold"
-        if fraction >= 0.5:
-            return "silver"
-        if fraction >= 0.25:
-            return "bronze"
-        return "critical"
-
-    return [
-        {
-            "label": label,
-            "value": value,
-            "percent": round(fraction * 100),
-            "tier": tier(fraction),
-        }
-        for label, value, fraction in rows
-    ]
-
-
-def _verdict_line(report: LintReport) -> str:
-    """The Conformance card's one-line verdict.
-
-    Built its own three-way branch, which made this the third place the
-    same three answers were spelled out — after the CLI panel and the
-    shipped example. The report decides; this renders.
-
-    Args:
-        report: The lint-report-v1 document.
-
-    Returns:
-        The verdict, with the count of checks behind it.
-    """
-    detail = report.scores.conformance_detail
-    return detail.verdict().describe(detail.verdict_count())
-
-
-def _core_line(report: LintReport, registry: CheckRegistry) -> str:
-    """The Conformance card's Miri Core on-ramp line.
-
-    Args:
-        report: The lint-report-v1 document.
-        registry: Canonical definitions, for MUST levels.
-
-    Returns:
-        Core conformance status. A skipped Core MUST forbids the word
-        CONFORMING — the panel caught the header declaring Core
-        conformance while MIRI-PY-040 sat unassessed in the table.
-    """
-    core = get_policy().core_profile
-    unassessed_core_must = sorted(
-        entry.check_id
-        for entry in report.outcomes
-        if entry.status is WireStatus.SKIPPED
-        and entry.check_id in core
-        and registry.get(entry.check_id).level.initial == LEVEL_MUST_INITIAL
-    )
-    if report.scores.core_conforming:
-        if unassessed_core_must:
-            return (
-                f"Miri Core profile: no Core failures — "
-                f"{len(unassessed_core_must)} Core MUST not assessed"
-            )
-        return "Miri Core profile: CONFORMING"
-    core_failing = sorted(
-        check_id for check_id in report.must_failures if check_id in core
-    )
-    if not core_failing:
-        return "Miri Core profile: not yet conforming"
-    return (
-        f"Miri Core profile: {len(core_failing)} Core check(s) still "
-        "failing — pass every Core check to reach the on-ramp"
-    )
-
-
-def _section_bar(section: ReportSection) -> SectionBar:
-    """One section's bar row.
-
-    Args:
-        section: The report's section entry.
-
-    Returns:
-        The row, with the percentage rounded for display and its tier
-        picked from the unrounded value.
-    """
-    percent = section.percent
-    return SectionBar(
-        category=section.category,
-        earned=section.earned,
-        possible=section.possible,
-        percent=round(percent, BAR_PRECISION),
-        tier=SectionTier.for_percent(percent),
-        skipped=section.skipped,
-    )
-
-
 def _failure_card(
     definition: CheckDefinition, entry: ReportOutcome, artifact: ReportArtifact
 ) -> FailureCard:
@@ -512,6 +382,11 @@ def _failure_card(
         suggested_fix=_localize(definition.suggested_fix, artifact),
         compliant=_format_target(_localize(definition.examples.compliant, artifact)),
         docs_url=docs_url_of(definition),
+        authorities=[
+            Authority(title=reference.title, url=reference.url)
+            for reference in definition.references
+            if reference.type == REFERENCE_EXTERNAL
+        ],
     )
 
 
@@ -616,18 +491,6 @@ def _check_row(
         core=definition.id in get_policy().core_profile,
         docs_url=docs_url_of(definition),
     )
-
-
-def _section_bars(report: LintReport) -> list[SectionBar]:
-    """The report's sections as bar-graph rows.
-
-    Args:
-        report: The lint report.
-
-    Returns:
-        One row per section, in report order.
-    """
-    return [_section_bar(section) for section in report.sections]
 
 
 def _failed_ids(report: LintReport) -> set[str]:

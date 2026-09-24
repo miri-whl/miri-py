@@ -177,4 +177,4 @@ class TestReferences:
 
     def test_unknown_layer_gets_the_default(self) -> None:
         """Anything unrecognised points at the standard itself."""
-        assert _get_reference("plain", "Best Practices") == "miri-standard.org"
+        assert _get_reference("plain", "Best Practices") == "miri-whl.github.io"

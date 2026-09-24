@@ -27,7 +27,7 @@ from ..core.types import (
     ExamplePattern,
     UsagePatternRecord,
 )
-from .example_annotations import ExampleAnnotations
+from .example_annotations import ExampleAnnotations, key_points_in
 
 # What the extractor hands on: `UsagePatternRecord` flattened, plus
 # the `complexity_analysis` the schema permits without naming.
@@ -158,10 +158,12 @@ class PatternExtraction(ABC):
 
             # Eight `.get(key, default)` reads stood here, against a
             # mapping whose keys are the annotation model's own field
-            # names. `key_points` was among them and is not one of them:
-            # no docstring label produces it, so that read returned its
-            # default every time and the published `key_points` has
-            # always been empty.
+            # names. `key_points` was among them and was not one of
+            # them: no docstring label produced it, so that read
+            # returned its default every time and every example ever
+            # built shipped an empty list. `Key points:` is now a label
+            # like the rest, so a file that declares them publishes
+            # them.
             record = UsagePatternRecord(
                 id=pattern_id,
                 name=metadata.name or file_path.stem.replace("_", " ").title(),
@@ -172,7 +174,7 @@ class PatternExtraction(ABC):
                 code=content,
                 explanation={
                     "steps": self._extract_steps(content, docstring),
-                    "key_points": [],
+                    "key_points": key_points_in(docstring or ""),
                 },
                 variations=[],
                 related_patterns=metadata.related_patterns,

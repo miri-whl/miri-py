@@ -189,9 +189,9 @@ class TestIdentityLocalization:
 
     ARTIFACT = ReportArtifact.model_validate(
         {
-            "name": "patitur-sdk",
+            "name": "acme-sdk",
             "version": "0.10.7",
-            "purl": "pkg:pypi/patitur-sdk@0.10.7",
+            "purl": "pkg:pypi/acme-sdk@0.10.7",
         }
     )
 
@@ -201,7 +201,7 @@ class TestIdentityLocalization:
         text = "add {{package}} at {{version}} ({{purl}})"
         assert (
             _localize(text, self.ARTIFACT)
-            == "add patitur-sdk at 0.10.7 (pkg:pypi/patitur-sdk@0.10.7)"
+            == "add acme-sdk at 0.10.7 (pkg:pypi/acme-sdk@0.10.7)"
         )
 
     def test_stranger_purls_become_the_wheel_purl(self):
@@ -209,7 +209,7 @@ class TestIdentityLocalization:
 
         text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
         assert _localize(text, self.ARTIFACT) == (
-            '"purl": "pkg:pypi/patitur-sdk@0.10.7"'
+            '"purl": "pkg:pypi/acme-sdk@0.10.7"'
         )
 
     def test_stranger_names_become_the_wheel_name(self):
@@ -218,13 +218,13 @@ class TestIdentityLocalization:
         # A versioned token names a wheel FILE, so it localizes to a
         # filename that exists. It used to render `name@version`, which
         # no tool accepts — the fix cards were telling readers to run
-        # `unzip -l dist/patitur-sdk@0.10.7`.
+        # `unzip -l dist/acme-sdk@0.10.7`.
         assert (
             _localize("install example_sdk-2.1.0 now", self.ARTIFACT)
-            == "install patitur_sdk-0.10.7-py3-none-any.whl now"
+            == "install acme_sdk-0.10.7-py3-none-any.whl now"
         )
         assert _localize("the weather-sdk-ng wheel", self.ARTIFACT) == (
-            "the patitur-sdk wheel"
+            "the acme-sdk wheel"
         )
 
     def test_unknown_text_unchanged(self):
@@ -307,3 +307,63 @@ class TestSkipAndVerdictPresentation:
 
         report = LintReport.model_validate({"scores": {"core_conforming": True}})
         assert _core_line(report, registry) == "Miri Core profile: CONFORMING"
+
+
+class TestFixCardsCiteTheirAuthority:
+    """A card that says "PEP 770" must let the reader reach PEP 770.
+
+    Definitions have always carried a standards trail — 15 of the
+    MIRI-PY checks name 21 external documents between them — and the
+    report parsed it into the model and dropped it. The result was a
+    report that embedded 46 links, none of them to a PEP it cited by
+    number, so the authority behind a MUST was unreachable text.
+    """
+
+    def _definition(self, registry: CheckRegistry, check_id: str) -> object:
+        return registry.get(check_id)
+
+    def test_external_references_reach_the_card(
+        self, registry: CheckRegistry
+    ) -> None:
+        """The PEP a check derives from is carried, with its url."""
+        from miri_framework.reporting.pdf_report import REFERENCE_EXTERNAL
+
+        definition = self._definition(registry, "MIRI-PY-024")
+        external = [r for r in definition.references if r.type == REFERENCE_EXTERNAL]
+        assert [r.title for r in external] == ["PEP 770"]
+        assert external[0].url == "https://peps.python.org/pep-0770/"
+
+    def test_miri_documents_are_left_to_the_docs_link(
+        self, registry: CheckRegistry
+    ) -> None:
+        """`spec` references are not repeated as authorities.
+
+        The check id already links to the standard's page for this
+        check; surfacing its own document again is a second route to
+        one place, and the relative url would not resolve anyway.
+        """
+        from miri_framework.reporting.pdf_report import REFERENCE_EXTERNAL
+
+        definition = self._definition(registry, "MIRI-PY-024")
+        spec = [r for r in definition.references if r.type != REFERENCE_EXTERNAL]
+        assert spec, "this check is expected to carry a spec reference too"
+        assert all(not r.url.startswith("http") for r in spec)
+
+    def test_a_card_carries_every_external_reference(self) -> None:
+        """Several authorities all survive onto one card."""
+        from miri_framework.reporting.presentation import Authority, FailureCard
+
+        card = FailureCard(
+            check_id="MIRI-PY-002",
+            authorities=[
+                Authority(title="PEP 639", url="https://peps.python.org/pep-0639/"),
+                Authority(title="PEP 503", url="https://peps.python.org/pep-0503/"),
+            ],
+        )
+        assert [a.title for a in card.authorities] == ["PEP 639", "PEP 503"]
+
+    def test_a_card_without_authorities_renders_nothing(self) -> None:
+        """A spec-only check shows no empty "Defined by" line."""
+        from miri_framework.reporting.presentation import FailureCard
+
+        assert FailureCard(check_id="MIRI-PY-006").authorities == []

@@ -1,4 +1,4 @@
-"""Example: the same violations, graded by four different methods.
+"""Compare scoring methods
 
 Health is a dashboard, not a gate, and a dashboard is only readable if
 you know what it measures. The four methods below disagree on purpose:
@@ -13,6 +13,22 @@ until you know which of these said it.
 
 Usage:
     python -m miri_framework.examples.compare_scoring_methods
+
+Steps:
+- Build one set of violations.
+- Grade it under each method.
+- Compare the spread.
+
+Category: scoring
+Complexity: advanced
+Tags: scoring-methods, profiles, severity
+Estimated time: 15 minutes
+Prerequisites: none
+Related patterns: grade_a_run
+Key points:
+- The same violations grade differently under different methods — say which you used.
+- A naked score is unreadable; publish the method and profile beside it.
+- Profiles change severity weighting, not what counts as a failure.
 """
 
 from __future__ import annotations

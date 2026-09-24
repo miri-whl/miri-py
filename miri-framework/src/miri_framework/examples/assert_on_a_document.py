@@ -1,4 +1,4 @@
-"""Example: the expectation grammar rules are written in.
+"""Assert on a document
 
 Rules do not contain code. They declare what a document or a process
 stream must look like, in one closed language shared by every
@@ -14,6 +14,21 @@ program nobody audits.
 
 Usage:
     python -m miri_framework.examples.assert_on_a_document
+
+Steps:
+- Load the document.
+- State the expectation.
+- Report what did not hold.
+
+Category: testing
+Complexity: intermediate
+Tags: expectations, documents, assertions
+Estimated time: 10 minutes
+Prerequisites: none
+Key points:
+- Assert on the shape a document promises, not on incidental key order.
+- An absent optional field is a valid document, not a failure.
+- Expectations are the grammar tests are written in — keep them declarative.
 """
 
 from __future__ import annotations

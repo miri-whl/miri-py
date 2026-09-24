@@ -95,3 +95,63 @@ class TestAMisplacedIndexReadsAsAMove:
         assert node.status == "misplaced"
         assert "demo/AGENT_EXAMPLES.json" in node.note
         assert "miri build generates it" not in node.note
+
+
+class TestTheSbomSlotAppearsOnlyWhenOwed:
+    """PEP 770 applies to a wheel that bundles binaries, and no other.
+
+    The card is the shape a producer reads before the table, and for a
+    wheel with vendored native code it drew an incomplete one: a MUST
+    worth 4 points was failing for a missing `.dist-info/sboms/`, and
+    the tree meant to show what the wheel owes never named it.
+    """
+
+    def _context(self, tmp_path: Path, overrides: dict) -> object:
+        from miri_py.linter.checks.context import WheelContext
+        from tests.unit.linter.checks.test_implementations import build_wheel
+
+        return WheelContext(build_wheel(tmp_path, overrides))
+
+    def test_a_pure_python_wheel_is_not_shown_the_slot(self, tmp_path: Path) -> None:
+        """Nothing is bundled, so nothing is owed and the slot is absent."""
+        from miri_py.linter.checks.substance_layout import _sbom_slot
+
+        context = self._context(tmp_path, {})
+        assert not context.has_binary_components
+        assert _sbom_slot(context) is None
+
+    def test_a_bundling_wheel_without_sboms_is_shown_the_gap(
+        self, tmp_path: Path
+    ) -> None:
+        """A native component with no SBOM reads as missing, not absent."""
+        from miri_py.linter.checks.substance_layout import LAYOUT_MISSING, _sbom_slot
+
+        context = self._context(
+            tmp_path,
+            {"example_pkg/_speedup.cpython-312-x86_64-linux-gnu.so": "\x7fELF"},
+        )
+        assert context.has_binary_components
+        node = _sbom_slot(context)
+        assert node is not None
+        assert node.status == LAYOUT_MISSING
+        # The note has to name the tool that writes it, because the
+        # producer's next move is to run that tool, not to hand-author
+        # a document they have no way to get right.
+        assert "auditwheel" in node.note
+
+    def test_a_bundling_wheel_with_sboms_is_shown_as_present(
+        self, tmp_path: Path
+    ) -> None:
+        """Declared components satisfy the slot."""
+        from miri_py.linter.checks.substance_layout import LAYOUT_PRESENT, _sbom_slot
+
+        context = self._context(
+            tmp_path,
+            {
+                "example_pkg/_speedup.cpython-312-x86_64-linux-gnu.so": "\x7fELF",
+                "example_pkg-1.2.0.dist-info/sboms/auditwheel.cdx.json": "{}",
+            },
+        )
+        node = _sbom_slot(context)
+        assert node is not None
+        assert node.status == LAYOUT_PRESENT

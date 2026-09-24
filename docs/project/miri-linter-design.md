@@ -332,7 +332,7 @@ OVERALL SCORE: 78/100 ⭐⭐⭐⭐
 └───────────────────────────────────────────────────────────┘
 
 📊 Detailed Report: validation-report.json
-🔗 Documentation: https://miri-py.readthedocs.io/linting/
+🔗 Documentation: https://miri-whl.github.io/miri-py/
 ```
 
 ## Integration with Phase 2.5

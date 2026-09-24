@@ -82,12 +82,6 @@ class TestUnifiedCLICommands:
         # Command should at least be recognized
         assert "No such command" not in result.output
 
-    def test_lint_command_help(self):
-        """Test lint command help."""
-        result = self.runner.invoke(miri, ["lint", "--help"])
-        assert result.exit_code == 0  # This should work as lint is fully implemented
-        assert "Validate package MIRI compliance" in result.output
-
     def test_validate_command_help(self):
         """Test validate command help."""
         result = self.runner.invoke(miri, ["validate", "--help"])

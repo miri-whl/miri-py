@@ -24,6 +24,13 @@ KEY_FAMILY: Final[str] = "family"
 KEY_FAMILIES: Final[str] = "families"
 KEY_ENGINE: Final[str] = "engine"
 KEY_DEFINITIONS: Final[str] = "definitions"
+#: What `definitions_dir` holds when the wiring declares none: the
+#: definitions are the standard's and come from its installed package.
+#: A sentinel rather than None, and not the empty join `root / ""` —
+#: that resolves to the product's own root, which IS a directory, so
+#: the engine happily read the package root as a definitions mirror and
+#: tried to parse miri.yaml as a check.
+DEFINITIONS_FROM_STANDARD: Final[Path] = Path()
 KEY_POLICY: Final[str] = "policy"
 KEY_RULES: Final[str] = "rules"
 KEY_SCHEMAS: Final[str] = "schemas"
@@ -183,13 +190,21 @@ def configure_from_package(package: str) -> FrameworkConfig:
             )
             families[name] = FamilyConfig(
                 name=name,
-                definitions_dir=root / declared[KEY_DEFINITIONS],
+                definitions_dir=(
+                    root / declared[KEY_DEFINITIONS]
+                    if declared.get(KEY_DEFINITIONS)
+                    else DEFINITIONS_FROM_STANDARD
+                ),
                 rules_dir=root / declared[KEY_RULES],
                 subject=subject,
             )
         config = FrameworkConfig(
             family=family,
-            definitions_dir=root / block[KEY_DEFINITIONS],
+            definitions_dir=(
+                root / block[KEY_DEFINITIONS]
+                if block.get(KEY_DEFINITIONS)
+                else DEFINITIONS_FROM_STANDARD
+            ),
             policy_dir=root / block[KEY_POLICY],
             rules_dir=root / block[KEY_RULES],
             schemas_dir=root / block[KEY_SCHEMAS],
@@ -202,12 +217,19 @@ def configure_from_package(package: str) -> FrameworkConfig:
         )
     except KeyError as error:
         raise FrameworkConfigError(f"{path}: missing key {error}")
-    for label, directory in (
-        (KEY_DEFINITIONS, config.definitions_dir),
+    # `definitions` is optional and omitting it is the normal case: the
+    # check definitions belong to the standard and are read from its
+    # published package, which a product depends on rather than copies.
+    # A product that ships definitions of its own still names them, and
+    # then the path must exist like any other.
+    required = [
         (KEY_POLICY, config.policy_dir),
         (KEY_RULES, config.rules_dir),
         (KEY_SCHEMAS, config.schemas_dir),
-    ):
+    ]
+    if block.get(KEY_DEFINITIONS):
+        required.append((KEY_DEFINITIONS, config.definitions_dir))
+    for label, directory in required:
         if not directory.is_dir():
             raise FrameworkConfigError(
                 f"{path}: {label} points at {directory}, which is not a "

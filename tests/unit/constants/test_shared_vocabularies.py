@@ -14,7 +14,6 @@ from miri_py.constants.validation import (
     PIP_CACHE_DIR_COMMAND,
     README_EXTENSIONS,
     ComplianceLevel,
-    LintProfile,
     ValidationLevel,
 )
 
@@ -24,7 +23,7 @@ class TestStrEnumShim:
 
     @pytest.mark.parametrize(
         "member",
-        [ComplianceLevel.NONE, ValidationLevel.BASIC, LintProfile.MIRI_FULL],
+        [ComplianceLevel.NONE, ValidationLevel.BASIC],
     )
     def test_members_format_as_their_values(self, member: Enum) -> None:
         """A `class StrEnum(str, Enum)` shim stood in this module,
@@ -42,42 +41,7 @@ class TestStrEnumShim:
         """Not a locally-defined subclass."""
         import enum
 
-        assert issubclass(LintProfile, enum.StrEnum)
-
-
-class TestLintProfiles:
-    """One list of profiles, not two."""
-
-    def test_every_cli_choice_is_a_member(self) -> None:
-        """The CLI offered four while a config validator listed three.
-
-        `miri-full` was selectable and absent from the list meant to
-        check it — and that validator was dead, its decorator commented
-        out, so nothing caught the disagreement.
-        """
-        from miri_py.cli.commands import lint_cmd
-
-        choices = next(
-            param.type.choices
-            for param in lint_cmd.lint.params
-            if param.name == "profile"
-        )
-
-        assert set(choices) == {profile.value for profile in LintProfile}
-
-    def test_miri_full_is_declared(self) -> None:
-        """The member the shorter list was missing."""
-        assert LintProfile.MIRI_FULL.value == "miri-full"
-
-    def test_the_default_is_a_member(self) -> None:
-        """The CLI default must be selectable."""
-        from miri_py.cli.commands import lint_cmd
-
-        default = next(
-            param.default for param in lint_cmd.lint.params if param.name == "profile"
-        )
-
-        assert default in {profile.value for profile in LintProfile}
+        assert issubclass(ComplianceLevel, enum.StrEnum)
 
 
 class TestSharedFileVocabularies:
