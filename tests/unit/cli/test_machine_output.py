@@ -106,9 +106,9 @@ class TestErrorEnvelope:
         # them legitimately inside the document.
         parse_payload(result.stdout)
         stripped = result.stdout.strip()
-        assert stripped.startswith("{") and stripped.endswith("}"), (
-            "prose surrounds the JSON document on stdout"
-        )
+        assert stripped.startswith("{") and stripped.endswith(
+            "}"
+        ), "prose surrounds the JSON document on stdout"
 
 
 class TestParseErrorEnvelope:

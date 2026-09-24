@@ -51,6 +51,7 @@ from .pdf_summary import (  # noqa: F401 - re-exported dotted paths
     _verdict_line,
 )
 from .presentation import (
+    Authority,
     CategoryTable,
     CheckRow,
     EnvironmentalSkip,
@@ -60,6 +61,12 @@ from .presentation import (
     SkipSummary,
 )
 from .report import docs_url_of
+
+#: The reference type that points outside the standard — a PEP, an RFC,
+#: a spec. The "spec" type names a Miri document the check_id link
+#: already reaches, so surfacing it again would be a second route to
+#: the same page.
+REFERENCE_EXTERNAL: Final[str] = "external"
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
 TEMPLATE_DIR: Final[str] = "templates"
@@ -375,6 +382,11 @@ def _failure_card(
         suggested_fix=_localize(definition.suggested_fix, artifact),
         compliant=_format_target(_localize(definition.examples.compliant, artifact)),
         docs_url=docs_url_of(definition),
+        authorities=[
+            Authority(title=reference.title, url=reference.url)
+            for reference in definition.references
+            if reference.type == REFERENCE_EXTERNAL
+        ],
     )
 
 

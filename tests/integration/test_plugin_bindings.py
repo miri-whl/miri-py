@@ -149,6 +149,7 @@ class TestBindingSilence:
         )
         assert capsys.readouterr().out == ""
 
+
 _PEP621: Final[str] = """
 [project]
 name = "sample"

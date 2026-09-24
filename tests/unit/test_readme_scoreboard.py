@@ -18,6 +18,7 @@ from miri_py.linter.checks import CheckRegistry
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 README = PROJECT_ROOT / "README.md"
 
+
 def _definition_paths(subdir: str) -> list[Path]:
     """One family's definition files, from the standard's package.
 
@@ -218,6 +219,4 @@ class TestStatedCheckCounts:
                     if int(claim) == active or not 30 <= int(claim) <= 99:
                         continue
                     wrong.append((relative, line.strip()))
-        assert not wrong, (
-            f"these state a check count that is not {active}: {wrong}"
-        )
+        assert not wrong, f"these state a check count that is not {active}: {wrong}"

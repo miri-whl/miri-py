@@ -176,6 +176,31 @@
   .violation, .must-banner, .section-row, .scores, .card, .skips { break-inside: avoid; page-break-inside: avoid; }
   tr { break-inside: avoid; page-break-inside: avoid; }
   h2 { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+
+  /* The work order and the layout card are single thoughts: a reader
+     who gets half of either has to turn the page to learn what the
+     first half meant. Both are well under a page. */
+  .work-order, .drift-card { break-inside: avoid; page-break-inside: avoid; }
+
+  /* A row in the per-artifact inventory can run half a page on its own.
+     Refusing to split one pushed it whole to the next page and left the
+     bottom 40% of this one blank, so these rows may break; the check
+     tables keep the blanket rule above, their rows being one line. */
+  table.inventory tr { break-inside: auto; page-break-inside: auto; }
+  table.inventory td { orphans: 2; widows: 2; }
+
+  /* A band naming the section, inside `thead` so it repeats on every
+     page the table reaches — an <h2> does not, so a continuation used
+     to open on a bare column header with nothing to say which section
+     these rows belong to. It cannot say "continued": thead repeats on
+     the first appearance too, where that would be a lie. Naming the
+     section reads correctly in both places. */
+  tr.carry th {
+    background: none; color: #8a9a90; font-size: 7pt; text-align: left;
+    letter-spacing: 0.6px; border-bottom: 0; padding: 0 6px 1px;
+    text-transform: uppercase; font-weight: normal;
+  }
+  p, li { orphans: 2; widows: 2; }
   thead { display: table-header-group; }
 </style>
 </head>
@@ -400,8 +425,9 @@
     {%- if table.section %}
     <span class="sec-score">{{ table.section.earned }} / {{ table.section.possible }} pts{% if table.section.skipped %} · {{ table.section.skipped }} skipped{% endif %}</span>
     {%- endif %}</h2>
-  <table>
+  <table class="checks">
     <thead>
+    <tr class="carry"><th colspan="6">{{ table.category }}</th></tr>
     <tr><th style="width:16%">Check</th><th style="width:34%">Name</th>
         <th style="width:5%">Lvl</th><th style="width:5%">Wt</th>
         <th style="width:10%">Result</th><th>Detail</th></tr>
@@ -449,6 +475,14 @@
     <div class="target-label">Target state (for this wheel):</div>
     <pre class="code">{{ failure.compliant }}</pre>
     <div class="docs">Full write-up: <a href="{{ failure.docs_url }}">{{ failure.docs_url }}</a></div>
+    {% if failure.authorities %}
+    <div class="docs">Defined by:
+      {%- for authority in failure.authorities %}
+      <a href="{{ authority.url }}">{{ authority.title }}</a>
+      {%- if not loop.last %} · {% endif %}
+      {%- endfor %}
+    </div>
+    {% endif %}
   </div>
   {% endif %}
   {% endfor %}
@@ -509,8 +543,9 @@
     <span class="d-missing">missing</span> nothing ships
   </div>
   {% endif %}
-  <table>
+  <table class="inventory">
     <thead>
+    <tr class="carry"><th colspan="5">Per-artifact inventory</th></tr>
     <tr><th style="width:15%">Artifact</th><th style="width:6%">Score</th>
         <th style="width:30%">Measured (tool)</th>
         <th style="width:20%">Target</th><th>What to do</th></tr>

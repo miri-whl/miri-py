@@ -15,6 +15,7 @@ from .constants import (
     CONDITION_NOT_APPLICABLE,
     CONDITION_UNDETERMINED,
     FILE_AGENT_EXAMPLES,
+    SBOMS_DIR_NAME,
 )
 from .context import WheelContext
 from .substance_scan import (
@@ -186,7 +187,47 @@ def wheel_layout(
         ),
         _index_slot(context),
     ]
+    sboms = _sbom_slot(context)
+    if sboms is not None:
+        target.append(sboms)
     return WheelLayout(have=have, target=target)
+
+
+def _sbom_slot(context: WheelContext) -> LayoutNode | None:
+    """The PEP 770 slot, shown only for a wheel that bundles binaries.
+
+    The card is the shape a producer reads before the table, and for a
+    wheel with vendored native code it was drawing an incomplete one:
+    MIRI-PY-024 is a MUST worth 4 points for a missing
+    `.dist-info/sboms/`, and the tree that is supposed to show what the
+    wheel owes never mentioned it. A pure-Python wheel owes nothing
+    here, so the slot is absent rather than satisfied — the same
+    condition the check itself uses.
+
+    Args:
+        context: The open wheel.
+
+    Returns:
+        The node, or None when PEP 770 does not apply to this wheel.
+    """
+    if not context.has_binary_components:
+        return None
+    shipped = len(context.sbom_files)
+    if shipped:
+        return LayoutNode(
+            label=f"  dist-info/{SBOMS_DIR_NAME}/",
+            count=shipped,
+            status=LAYOUT_PRESENT,
+            note="bundled components are declared, so scanners can see them",
+        )
+    return LayoutNode(
+        label=f"  dist-info/{SBOMS_DIR_NAME}/",
+        status=LAYOUT_MISSING,
+        note=(
+            "binary components ship here undeclared - `auditwheel repair` "
+            "writes this, and without it no scanner sees them"
+        ),
+    )
 
 
 def _index_slot(context: WheelContext) -> LayoutNode:

@@ -91,9 +91,7 @@ class TestChangelog:
         result = runner.invoke(miri, ["changelog", "--json"])
         payload = json.loads(result.stdout)
         announced_in = next(
-            release
-            for release in payload["releases"]
-            if release["version"] == "0.2.0"
+            release for release in payload["releases"] if release["version"] == "0.2.0"
         )
         entry = next(
             item for item in announced_in["deprecated"] if item["surface"] == "lint"
@@ -108,9 +106,9 @@ class TestChangelog:
 
     def test_since_beyond_latest_is_empty(self, runner):
         """A --since at or past the newest release yields no entries."""
-        newest = json.loads(
-            runner.invoke(miri, ["changelog", "--json"]).stdout
-        )["releases"][-1]["version"]
+        newest = json.loads(runner.invoke(miri, ["changelog", "--json"]).stdout)[
+            "releases"
+        ][-1]["version"]
         result = runner.invoke(miri, ["changelog", "--since", newest, "--json"])
         payload = json.loads(result.stdout)
         assert payload["releases"] == []

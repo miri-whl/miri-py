@@ -65,11 +65,22 @@ jobs:
             -o dist/miri-score.json
           poetry run miri score dist/*.whl
 
+      # A consumer who cannot verify the bytes is trusting the host.
+      # The standard's own releases carry this file, and a PEP 503 index
+      # entry needs the digest anyway: the `#sha256=` fragment is what
+      # makes pip check what it downloaded.
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum *.whl miri-score.json > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Attach to the release
         uses: softprops/action-gh-release@aec2ec56f94eb8180ceec724245f64ef008b89f5 # v2.4.0
         with:
           files: |
             dist/*.whl
             dist/miri-score.json
+            dist/SHA256SUMS
           generate_release_notes: true
           fail_on_unmatched_files: true
