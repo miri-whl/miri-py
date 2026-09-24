@@ -42,6 +42,12 @@ SAMPLE_SIZE: Final[int] = 5
 # The document an agent reads first: it carries the API index.
 MANIFEST: Final[str] = "sdk-manifest.json"
 
+# The fields this example reads out of it. Named here rather than spelled
+# at the point of use: a key written inline is a key nothing checks, and
+# a typo in one makes the lookup quietly return the default.
+FIELD_API_INDEX: Final[str] = "api_index"
+FIELD_PURPOSE: Final[str] = "purpose"
+
 SUCCESS_EXIT: Final[int] = 0
 
 
@@ -64,10 +70,10 @@ def main() -> int:
         print(f"\nno {MANIFEST} — this package publishes no API index")
         return SUCCESS_EXIT
 
-    api_index = manifest.get("api_index", {})
+    api_index = manifest.get(FIELD_API_INDEX, {})
     print(f"\npublic API: {len(api_index)} entry(s), first {SAMPLE_SIZE}:")
     for name in sorted(api_index)[:SAMPLE_SIZE]:
-        purpose = api_index[name].get("purpose", "")
+        purpose = api_index[name].get(FIELD_PURPOSE, "")
         print(f"  {name} — {purpose}")
 
     # 3. Examples are executable documentation; an agent can run them.
