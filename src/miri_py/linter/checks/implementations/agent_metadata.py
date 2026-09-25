@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from miri_framework.json_types import JsonObject
+
 from ..constants import (
     BUILD_WINDOW_TOLERANCE_SECONDS,
+    FIELD_API_INDEX,
+    FIELD_BREAKING_CHANGES,
+    FIELD_DEPRECATIONS,
     FIELD_GENERATED_AT,
     FIELD_SDK_VERSION,
+    FIELD_SUMMARY,
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
+    FILE_SDK_MANIFEST,
     SPECIFIED_METADATA_FILES,
 )
 from ..context import WheelContext
@@ -77,6 +84,106 @@ def check_agent_metadata_present(
     return CheckOutcome.passed(definition)
 
 
+def _reports_nothing(document: JsonObject) -> bool:
+    """Whether a migration guide describes no migration at all.
+
+    An all-zeros guide validates against migration-guide-v1.json, so
+    presence and schema validity are satisfied by a document that says
+    nothing. That is the same defect MIRI-PY-008 was given an
+    anti-vacuity clause for, in the other version-dependent document.
+
+    Args:
+        document: The parsed guide.
+
+    Returns:
+        True when both lists are empty and every summary count is zero.
+    """
+    for field in (FIELD_DEPRECATIONS, FIELD_BREAKING_CHANGES):
+        entries = document.get(field)
+        if isinstance(entries, list) and entries:
+            return False
+    summary = document.get(FIELD_SUMMARY)
+    if isinstance(summary, dict):
+        if any(
+            value
+            for value in summary.values()
+            if isinstance(value, int | float) and not isinstance(value, bool)
+        ):
+            return False
+    return True
+
+
+def _surface_moved(context: WheelContext) -> bool:
+    """Whether this release's api_index differs from the prior one's.
+
+    The vacuity clause fires on a MEASURED delta rather than on
+    emptiness alone, because the honest all-zeros case is a release that
+    genuinely changed nothing. Without a prior release to compare
+    against there is no measurement, so nothing is claimed.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        True only when both surfaces are readable and they differ.
+    """
+    previous = context.previous_wheel
+    if previous is None:
+        return False
+    current_surface = _api_component_names(context)
+    prior_surface = _api_component_names(previous)
+    if current_surface is None or prior_surface is None:
+        return False
+    return current_surface != prior_surface
+
+
+def _api_component_names(context: WheelContext) -> set[str] | None:
+    """The top-level api_index names a wheel declares.
+
+    Args:
+        context: The wheel whose manifest to read.
+
+    Returns:
+        The names, or None when the manifest is absent or unusable.
+    """
+    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    if not isinstance(document, dict):
+        return None
+    api_index = document.get(FIELD_API_INDEX)
+    if not isinstance(api_index, dict):
+        return None
+    return set(api_index.keys())
+
+
+def _vacuity_violation(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome | None:
+    """The all-zeros-guide violation, when this release earns one.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
+    Returns:
+        The failing outcome, or None when the clause does not fire.
+    """
+    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
+    if not isinstance(document, dict):
+        return None
+    if not _reports_nothing(document) or not _surface_moved(context):
+        return None
+    return _single_violation(
+        definition,
+        context,
+        [
+            "migration-guide.json reports no deprecations, no breaking "
+            "changes and every summary count zero, while api_index "
+            "differs from the previous release — it validates and "
+            "describes no migration"
+        ],
+    )
+
+
 def _offline_migration_outcome(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -94,7 +201,10 @@ def _offline_migration_outcome(
     """
     if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    return _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+    outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
+    if outcome.status is not OutcomeStatus.PASSED:
+        return outcome
+    return _vacuity_violation(context, definition) or outcome
 
 
 def _missing_guide_outcome(
@@ -217,7 +327,7 @@ def check_migration_guide(
     )
     if violations:
         return CheckOutcome.failed(definition, violations)
-    return outcome
+    return _vacuity_violation(context, definition) or outcome
 
 
 def check_version_coherence(

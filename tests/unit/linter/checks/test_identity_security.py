@@ -292,11 +292,20 @@ class TestSbomChecks:
     def test_binary_wheel_with_sbom_passes_and_purls_checked(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """SBOM presence satisfies 024; malformed component purls fail 025."""
+        """An SBOM covering the bundled library satisfies 024; a
+        malformed component purl still fails 025.
+
+        This declared `openssl` while the wheel bundled `_native.so`,
+        and asserted 024 PASSED — the presence-only reading of clause 1,
+        which the standard's own `native-mismatch` arm exists to
+        falsify. The document now names the library the wheel actually
+        carries, which is what clause 2 requires, and the unparseable
+        purl beside it keeps 025 under test.
+        """
         sbom = {
             "components": [
-                {"purl": "pkg:generic/openssl@3.0.13"},
-                {"purl": "not-a-purl"},
+                {"name": "_native", "purl": "pkg:generic/_native@1.0.0"},
+                {"name": "openssl", "purl": "not-a-purl"},
             ]
         }
         wheel = build_wheel(

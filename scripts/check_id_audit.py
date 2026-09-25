@@ -63,6 +63,8 @@ import yaml
 
 CHECK_ID = re.compile(r"MIRI-(?:PY|CLI|SURFACE|CONSUMER)-\d{3}")
 PRAGMA = "id-audit: deliberate-unknown"
+
+
 def _definition_paths() -> list[pathlib.Path]:
     """Every check definition the standard publishes.
 
@@ -78,6 +80,8 @@ def _definition_paths() -> list[pathlib.Path]:
     import miri_standard_checks
 
     return sorted(miri_standard_checks.checks())
+
+
 SCOPES = (
     "src/miri_py",
     "miri-framework/src/miri_framework",

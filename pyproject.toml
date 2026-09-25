@@ -273,6 +273,7 @@ src = ["src", "miri-framework/src", "miri-framework/tests"]
 # the same no-hand-edits rule the check mirror carries.
 extend-exclude = [
     "tests/fixtures/consumption",
+    "tests/fixtures/python",
     "src/miri_py/linter/checks/data",
     # Not source. See archive/README.md.
     "archive",

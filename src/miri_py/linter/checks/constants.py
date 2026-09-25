@@ -263,6 +263,8 @@ INTERNAL_HOST_MARKERS: Final[tuple[str, ...]] = (
 
 # SBOM detection (PEP 770; category D conditional checks).
 SBOMS_DIR_NAME: Final[str] = "sboms"
+#: The CycloneDX array a document lists its bundled libraries in.
+FIELD_COMPONENTS: Final[str] = "components"
 BINARY_COMPONENT_SUFFIXES: Final[tuple] = (".so", ".pyd", ".dylib", ".dll")
 FIELD_PURL: Final[str] = "purl"
 
@@ -289,6 +291,10 @@ BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 24 * 3600
 
 # Deprecation coherence (category E static checks).
 FIELD_DEPRECATIONS: Final[str] = "deprecations"
+#: The other two blocks a migration guide reports through, used
+#: by MIRI-PY-009's anti-vacuity clause.
+FIELD_BREAKING_CHANGES: Final[str] = "breaking_changes"
+FIELD_SUMMARY: Final[str] = "summary"
 FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"

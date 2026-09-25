@@ -127,9 +127,7 @@ def main() -> int:
         print(json.dumps(dict(sorted(complete.items())), indent=2))
         return 0
 
-    print(
-        "Conformance coverage — test pins and declarative rules, per family\n"
-    )
+    print("Conformance coverage — test pins and declarative rules, per family\n")
     for target in CheckTarget:
         family = checks_for(target)
         ids = family.ids()
