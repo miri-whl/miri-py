@@ -2,12 +2,19 @@
 
 Weight is a ceiling earned cumulatively (T0 exists, T1 true, T2 covers,
 T3 current — scoring-v1). The shares are the committee's provisional
-numbers; while T2 is inactive its share is PARKED IN T1 and the T2 rung
-is skipped, exactly as scoring-v1 states. Pass/fail derives from
-``tier_earned >= conformance_tier``; a rung at or below the conformance
-tier that cannot be assessed forfeits the whole check (the Q5 rule: an
-unassessed obligation withdraws the verdict), while an unassessable
-rung above it merely caps the weight that was ever available.
+numbers. Pass/fail derives from ``tier_earned >= conformance_tier``.
+
+Liveness is per run (0.7.3). A tier leaves the ladder when it is parked
+awaiting corpus calibration, or when this run cannot judge it at all and
+it sits above the conformance tier; the shares then renormalize over
+what is left. A rung at or below the conformance tier that cannot be
+assessed is different in kind and forfeits the whole check — the Q5
+rule, that an unassessed obligation withdraws the verdict.
+
+The consequence worth stating plainly: earning the top tier that was
+LIVE takes full weight, so our own missing capability never becomes the
+publisher's discount, while stopping short of a tier this run could have
+measured takes part of the weight, which is what a schedule is for.
 """
 
 from __future__ import annotations
@@ -27,8 +34,17 @@ TIER_SHARES: Final[dict[Tier, float]] = {
     Tier.T3: 0.2,
 }
 #: T2 activates at 25 wheels / 10 publishers (scoring-v1); until then
-#: its share rides with T1 and the rung is skipped.
+#: it leaves the ladder and the rung is skipped.
 T2_ACTIVE: Final[bool] = False
+
+#: A tiered check that applied contributes its whole integer weight to
+#: the score denominator; tiers move only the numerator (0.7.3).
+_FULL_WEIGHT: Final[float] = 1.0
+
+#: Decimals kept on an earned share. Six, because the share is later
+#: multiplied by an integer weight and four lost the last digit of the
+#: committee's own worked example (5 x 5/7 read 3.5715, not 3.5714).
+_SHARE_PRECISION: Final[int] = 6
 
 
 @dataclass(frozen=True)
@@ -53,49 +69,57 @@ class Rung:
         return cls()
 
 
-def _effective_share(tier: Tier) -> float:
-    """One tier's share under the current activation state.
+def _parked(tier: Tier) -> bool:
+    """Whether a tier is inactive for every run, not just this one.
 
-    DELIBERATE DEVIATION from scoring-v2, recorded because it is not
-    obvious and must not be "fixed" without reading this.
-
-    scoring-v2 (standard 0.7.0) withdrew v1's PARKED-IN-T1 rule for
-    renormalization over the tiers a check declares. Implementing that
-    alone is a two-line change and it is arithmetically correct: a check
-    declaring T0+T1 and earning T0 should score 0.2/(0.2+0.3) = 0.40,
-    where folding a parked T2's share into T1 gives 0.2/(0.2+0.6) = 0.25.
-
-    It cannot be shipped, because it contradicts another document of the
-    same standard. scoring-v2 sums contributions at full precision and
-    rounds only the final percentage, which makes the denominator a
-    real number — our own wheel scores a denominator of 56.57 under
-    execution — while `lint-report-v1.json` pins
-    `scores.effective_denominator` as `"type": "integer"`. A report
-    carrying the correct arithmetic fails the standard's own wire
-    schema; measured, not assumed.
-
-    Keeping the v1 fold makes every declared ladder sum to 1.0, so the
-    denominator stays whole and reports validate. The two rules agree
-    wherever a check earns its top tier, which is every tiered check on
-    our own wheel, so this has never moved a dogfood pin. It misprices a
-    wheel partway up the ladder, and that is the cost being paid.
-
-    Filed upstream; remove this and renormalize the moment the wire
-    schema admits a non-integer denominator.
+    A parked tier is not live: it leaves the ladder entirely, and
+    `climb`'s renormalization over what remains does the rest. This once
+    folded a parked T2's share into T1 — scoring-v1's PARKED-IN-T1 rule,
+    withdrawn by scoring-v2 at standard 0.7.0.
 
     Args:
         tier: The rung.
 
     Returns:
-        Its share, with a parked T2's folded into T1.
+        True while the tier awaits corpus calibration.
     """
-    share = TIER_SHARES[tier]
-    if not T2_ACTIVE:
-        if tier is Tier.T1:
-            return share + TIER_SHARES[Tier.T2]
-        if tier is Tier.T2:
-            return 0.0
-    return share
+    return tier is Tier.T2 and not T2_ACTIVE
+
+
+def _require_full_ladder(
+    definition: CheckDefinition,
+    rungs: Sequence[tuple[Tier, Callable[[], Rung]]],
+) -> None:
+    """Fail loudly when an implementation omits a live declared tier.
+
+    Every tiered implementation here supplies T0, T1 and T3 and none
+    supplies T2, which is correct only for as long as T2 is parked:
+    `climb` renormalizes over the rungs it is HANDED, so the day T2
+    activates, a check declaring it without a rung for it would be
+    graded as though coverage were not part of its ladder — silently,
+    and in its favour. That is the failure mode the tier schedule exists
+    to prevent, so it should be a crash and not a discount.
+
+    Args:
+        definition: The check, carrying its declared tiers.
+        rungs: What the implementation supplied.
+
+    Raises:
+        ValueError: A declared, live tier has no rung, or a rung names a
+            tier the definition does not declare.
+    """
+    if not definition.tiers:
+        return
+    declared = tuple(tier for tier in definition.tiers if not _parked(tier))
+    supplied = tuple(tier for tier, _ in rungs if not _parked(tier))
+    if declared == supplied:
+        return
+    raise ValueError(
+        f"{definition.id} declares live tiers "
+        f"{[tier.value for tier in declared]} but its implementation supplies "
+        f"{[tier.value for tier in supplied]} — a live tier without a rung "
+        f"would leave its share out of the ladder and inflate the score"
+    )
 
 
 def climb(
@@ -114,21 +138,28 @@ def climb(
     Returns:
         The outcome: tier_earned, the earned and assessable weight
         shares, and pass/fail derived against the conformance tier.
+
+    Raises:
+        ValueError: The rungs do not cover the tiers the definition
+            declares. This is a defect in the check implementation, not
+            a fact about the artifact, so it raises rather than grading.
     """
+    _require_full_ladder(definition, rungs)
     conformance = definition.conformance_tier
-    earned_share = 0.0
-    # Shares renormalize over the DECLARED ladder: a check declaring
-    # only T0/T1 carries its whole weight on those rungs. This is what
-    # keeps lint-report-v1's `effective_denominator: integer` true —
-    # the wire schema pinned the semantics.
-    declared_total = sum(_effective_share(tier) for tier, _ in rungs)
-    scale = 1.0 / declared_total if declared_total else 1.0
-    assessable_share = declared_total * scale
+    # The ladder starts as every tier the check declares that is not
+    # parked, and shrinks as this run finds tiers it cannot judge. What
+    # remains is the per-check SHARE denominator — the only denominator
+    # tier arithmetic touches. The SCORE denominator is the sum of
+    # integer weights, computed elsewhere, and a check that applied
+    # contributes its whole weight to it whatever tier it earns.
+    live_total = sum(TIER_SHARES[tier] for tier, _ in rungs if not _parked(tier))
+    earned_raw = 0.0
+    unassessable: list[Tier] = []
     tier_earned: Tier | None = None
     failing: list[Violation] = []
 
     for tier, evaluate in rungs:
-        if tier is Tier.T2 and not T2_ACTIVE:
+        if _parked(tier):
             continue
         rung = evaluate()
         if rung.unassessable:
@@ -137,8 +168,18 @@ def climb(
                 return CheckOutcome.skipped(
                     definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
                 )
-            # Above the obligation: that weight was never on offer.
-            assessable_share -= _effective_share(tier) * scale
+            # Above the obligation, an unmeasurable tier drops out of
+            # this run's ladder exactly as a parked one does, and the
+            # rest renormalizes over what is left. So a check reaching
+            # the top tier that WAS live takes its full weight, while
+            # one that stops short of a tier this run could have
+            # measured takes part of it — which is the whole point of a
+            # schedule. The alternative we proposed, crediting full
+            # weight whenever the check applied, cannot tell those two
+            # apart, and docking the publisher for OUR missing
+            # capability would turn a forfeit into a discount.
+            live_total -= TIER_SHARES[tier]
+            unassessable.append(tier)
             continue
         if rung.problems:
             failing = [
@@ -146,17 +187,23 @@ def climb(
                 for problem in rung.problems
             ]
             break
-        earned_share += _effective_share(tier) * scale
+        earned_raw += TIER_SHARES[tier]
         tier_earned = tier
 
-    passed = tier_earned is not None and tier_earned.rank >= conformance.rank
-    if passed:
+    # Rungs above a failure are never evaluated, so they stay live: we
+    # cannot report a tier unassessable without having tried it, and
+    # claiming one would hand back weight the run never measured.
+    earned = round(earned_raw / live_total, _SHARE_PRECISION) if live_total else 0.0
+    dropped = tuple(unassessable)
+
+    if tier_earned is not None and tier_earned.rank >= conformance.rank:
         return CheckOutcome(
             check_id=definition.id,
             status=CheckOutcome.passed(definition).status,
             tier_earned=tier_earned,
-            earned_share=round(earned_share, 4),
-            assessable_share=round(assessable_share, 4),
+            earned_share=earned,
+            assessable_share=_FULL_WEIGHT,
+            tiers_unassessable=dropped,
         )
     outcome = CheckOutcome.failed(
         definition,
@@ -172,7 +219,8 @@ def climb(
     return outcome.model_copy(
         update={
             "tier_earned": tier_earned,
-            "earned_share": round(earned_share, 4),
-            "assessable_share": round(assessable_share, 4),
+            "earned_share": earned,
+            "assessable_share": _FULL_WEIGHT,
+            "tiers_unassessable": dropped,
         }
     )

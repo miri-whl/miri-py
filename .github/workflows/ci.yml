@@ -60,8 +60,8 @@ jobs:
       # miri score — must reproduce the cited numbers from a cold rebuild.
       #
       # Under 0.5.0 a score is a percentage of the weight that was
-      # ASSESSED, so the denominator is pinned beside it: 100 of 55 by
-      # default and 100 of 64 with --execute are the same 100% over
+      # ASSESSED, so the denominator is pinned beside it: 100 of 48 by
+      # default and 100 of 58 with --execute are the same wheel over
       # different amounts of evidence, and the number alone does not say
       # that. Both report grade `undetermined`, which is the correct
       # answer rather than a defect: MIRI-PY-015, 036 and 040 are
@@ -86,8 +86,12 @@ jobs:
           poetry run miri score dist/*.whl --execute --yes --json > report-execute.json
           poetry run python - <<'EOF'
           import json
+
+          from miri_py.linter.checks import get_registry
+
+          registry = get_registry()
           # (conformance, effective_denominator) per arm.
-          PINS = {"report-default.json": (100, 48), "report-execute.json": (100, 57)}
+          PINS = {"report-default.json": (100, 48), "report-execute.json": (100, 58)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
@@ -108,7 +112,44 @@ jobs:
               # nothing in the schema relates them, so a serializer that
               # was updated without the scorer validates clean.
               assert scores["forfeited"] >= scores["undetermined"], path
-          print("dogfood pins hold: 100/55 default, 100/64 with --execute, undetermined")
+              # 0.7.3 per-run liveness: a tier this run could not judge
+              # leaves the ladder, so the check keeps its full weight.
+              # That is only honest if the drop is NAMED — without it,
+              # `tier_earned: T1` at full weight reads exactly like T1 on
+              # a ladder that ended at T1. The --execute arm scores 100
+              # rather than 98 precisely because MIRI-PY-015 drops T3,
+              # so assert the field rather than trusting the total.
+              dropped = {
+                  o["id"]: o["tiers_unassessable"]
+                  for o in report["outcomes"]
+                  if o.get("tiers_unassessable")
+              }
+              if path == "report-execute.json":
+                  assert dropped == {"MIRI-PY-015": ["T3"]}, (path, dropped)
+              else:
+                  assert dropped == {}, (path, dropped)
+              # A dropped tier must never be the one being graded
+              # against: at or below the conformance tier an unassessed
+              # obligation forfeits the whole check, and must not come
+              # back as a discount. Read the tier off the registry rather
+              # than comparing names, so this says what it means.
+              for check_id, tiers in dropped.items():
+                  graded_at = registry.get(check_id).conformance_tier
+                  for name in tiers:
+                      assert int(name[1]) > graded_at.rank, (
+                          check_id, name, graded_at.value
+                      )
+          # Derived, not retyped: this line stated 100/55 and 100/64 for
+          # several commits after the pins moved, because a print cannot
+          # fail.
+          print(
+              "dogfood pins hold: "
+              + ", ".join(
+                  f"{c}/{d} {p.removeprefix('report-').removesuffix('.json')}"
+                  for p, (c, d) in PINS.items()
+              )
+              + ", undetermined"
+          )
           EOF
 
       # Conformance map (S6-1). The dogfood step above measures the one

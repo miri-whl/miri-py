@@ -20,6 +20,14 @@ names the arm and the checks that have to fire; `must_not_report_on`
 names a paired control that bundles the same library and must stay
 silent, so a linter cannot earn a case by reporting on anything that
 looks vaguely wrong.
+
+A golden may carry a third half, and until 0.7.3 we ignored it. P11's
+`tier` block states what each side of the pair EARNS — `arm_earns: T0`,
+`control_earns: T1` — and pass/fail attribution cannot check that: both
+sides of a tiered check can land on the right verdict for the wrong
+price. Grading the price is what catches a scorer that pays full weight
+for a thin example, which is the failure mode tiers exist to prevent and
+the one our own first reading of scoring-v2 had.
 """
 
 from __future__ import annotations
@@ -27,6 +35,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
@@ -57,6 +66,51 @@ CLAIMED: Final[tuple[str, ...]] = (
 
 _FAILING: Final[str] = "fail"
 
+#: Earned weight is compared to the places the committee's worked
+#: examples carry (5 x 5/7 is 3.5714, not 3.5715), so a golden states a
+#: number a reader can check by hand rather than a float literal.
+_WEIGHT_TOLERANCE: Final[float] = 5e-4
+
+
+@dataclass(frozen=True)
+class Graded:
+    """One check's outcome as a golden can grade it.
+
+    Pass/fail alone cannot express what the `tier` block asserts, so the
+    harness carries the price beside the verdict.
+
+    Attributes:
+        status: The wire status — pass, fail or skipped.
+        tier_earned: How far up the ladder the artifact got, empty for a
+            check that declares no tiers.
+        earned: The weight this check contributed to the numerator, or
+            None where it contributed to neither sum (a gate, a skip).
+        tiers_unassessable: Tiers this run could not judge, which left
+            the ladder before the shares renormalized.
+    """
+
+    status: str = ""
+    tier_earned: str = ""
+    earned: float | None = None
+    tiers_unassessable: tuple[str, ...] = field(default_factory=tuple)
+
+    @classmethod
+    def of(cls, entry: dict) -> Graded:
+        """Read one report outcome off the wire.
+
+        Args:
+            entry: An `outcomes[]` object from a lint report.
+
+        Returns:
+            The gradeable slice of it.
+        """
+        return cls(
+            status=entry["status"],
+            tier_earned=entry.get("tier_earned") or "",
+            earned=entry.get("earned"),
+            tiers_unassessable=tuple(entry.get("tiers_unassessable") or ()),
+        )
+
 
 def _wheel_for(arm: str) -> Path | None:
     """The built wheel for one arm, if the fixtures have been built.
@@ -71,8 +125,16 @@ def _wheel_for(arm: str) -> Path | None:
     return candidates[0] if candidates else None
 
 
-def _score(wheel: Path, previous: str | None = None) -> dict[str, str]:
-    """Score one wheel and return each check's status.
+#: Scoring a wheel is a subprocess, and the tier tests ask about the same
+#: two arms the verdict tests already scored. Keyed by (arm, previous)
+#: because the prior release changes which tiers are assessable at all —
+#: dropping it from the key would let a cached tier-less run answer for a
+#: run that had one, which is the bug this harness exists to catch.
+_CACHE: dict[tuple[str, str], dict[str, Graded]] = {}
+
+
+def _score(wheel: Path, previous: str | None = None) -> dict[str, Graded]:
+    """Score one wheel and return each check's gradeable outcome.
 
     A golden that names a `previous_release` is asserting checks that
     compare against it — MIRI-PY-030 and 043 among them. Scoring
@@ -84,8 +146,12 @@ def _score(wheel: Path, previous: str | None = None) -> dict[str, str]:
         previous: The arm to supply as the prior release, if any.
 
     Returns:
-        Check id to outcome status.
+        Check id to its graded outcome.
     """
+    key = (str(wheel), previous or "")
+    if key in _CACHE:
+        return _CACHE[key]
+
     command = [sys.executable, "-m", "miri_py", "score", str(wheel), "--format", "json"]
     prior = _wheel_for(previous) if previous else None
     if prior is not None:
@@ -97,7 +163,9 @@ def _score(wheel: Path, previous: str | None = None) -> dict[str, str]:
         cwd=REPO_ROOT,
     )
     report = json.loads(completed.stdout)
-    return {o["check_id"]: o["status"] for o in report["outcomes"]}
+    graded = {o["check_id"]: Graded.of(o) for o in report["outcomes"]}
+    _CACHE[key] = graded
+    return graded
 
 
 def _golden(case: str) -> dict:
@@ -110,6 +178,15 @@ def _golden(case: str) -> dict:
         The parsed document.
     """
     return json.loads((EXPECTED / f"{case}.json").read_text())
+
+
+def _tiered_cases() -> tuple[str, ...]:
+    """The claimed goldens that state what a tier ladder should earn.
+
+    Returns:
+        Case names carrying a `tier` block, in CLAIMED order.
+    """
+    return tuple(case for case in CLAIMED if _golden(case).get("tier"))
 
 
 pytestmark = pytest.mark.skipif(
@@ -130,11 +207,12 @@ class TestClaimedGoldens:
         wheel = _wheel_for(assertion["arm"])
         assert wheel is not None, f"{assertion['arm']} is not built"
 
-        statuses = _score(wheel, golden.get("previous_release"))
+        graded = _score(wheel, golden.get("previous_release"))
         for check_id in assertion["evidence"]:
-            assert statuses.get(check_id) == _FAILING, (
+            actual = graded.get(check_id)
+            assert actual is not None and actual.status == _FAILING, (
                 f"{case}: {check_id} must report on {assertion['arm']} "
-                f"but was {statuses.get(check_id)!r} — {golden['note'][:160]}"
+                f"but was {actual.status if actual else None!r} — {golden['note'][:160]}"
             )
 
     @pytest.mark.parametrize("case", CLAIMED)
@@ -152,12 +230,136 @@ class TestClaimedGoldens:
         wheel = _wheel_for(control["arm"])
         assert wheel is not None, f"{control['arm']} is not built"
 
-        statuses = _score(wheel, golden.get("previous_release"))
+        graded = _score(wheel, golden.get("previous_release"))
         for check_id in control["checks"]:
-            assert statuses.get(check_id) != _FAILING, (
+            actual = graded.get(check_id)
+            assert actual is None or actual.status != _FAILING, (
                 f"{case}: {check_id} must stay silent on the control "
                 f"{control['arm']} but reported"
             )
+
+
+@pytest.mark.integration
+class TestGradedTiers:
+    """What each side of the pair EARNS, not just how it is judged.
+
+    A golden's `tier` block is the half a pass/fail harness throws away.
+    `control_earns: T1` on P11 says the honest-but-thin control stops at
+    T1 — so it must be paid for T0 and T1 and no more, over a ladder
+    that still holds an assessable T3. That is the row the committee's
+    per-run liveness rule prices at 3.5714 of 5, and the row our own
+    first reading paid 5.0 for.
+    """
+
+    @pytest.mark.parametrize("case", _tiered_cases())
+    def test_each_side_of_the_pair_earns_the_stated_tier(self, case: str) -> None:
+        """The arm and the control each reach exactly the tier declared."""
+        golden = _golden(case)
+        tier = golden["tier"]
+        previous = golden.get("previous_release")
+        sides = (
+            ("arm_earns", golden["linter_assertion"]["must_report_on"]["arm"]),
+            ("control_earns", golden.get("paired_control", "")),
+        )
+
+        for key, arm in sides:
+            expected = tier.get(key)
+            if not expected or not arm:
+                continue
+            wheel = _wheel_for(arm)
+            assert wheel is not None, f"{arm} is not built"
+            for check_id in golden["checks"]:
+                actual = _score(wheel, previous).get(check_id)
+                assert actual is not None, f"{case}: {check_id} absent from {arm}"
+                assert actual.tier_earned == expected, (
+                    f"{case}: {check_id} on {arm} earned "
+                    f"{actual.tier_earned or 'no tier'}, golden says {expected} — "
+                    f"{tier.get('note', '')[:200]}"
+                )
+
+    @pytest.mark.parametrize("case", _tiered_cases())
+    def test_the_conformance_boundary_is_where_the_golden_puts_it(
+        self, case: str
+    ) -> None:
+        """Verdict and tier must agree, on both sides of the pair.
+
+        Tiers and pass/fail are two views of one fact: a side that earns
+        below the conformance tier fails, and a side that reaches it
+        passes. A linter can get either view right alone — thinness read
+        as failure passes the tier assertion and fails this one — so the
+        two are asserted together.
+        """
+        golden = _golden(case)
+        tier = golden["tier"]
+        boundary = tier["conformance_tier"]
+        previous = golden.get("previous_release")
+        sides = (
+            ("arm_earns", golden["linter_assertion"]["must_report_on"]["arm"]),
+            ("control_earns", golden.get("paired_control", "")),
+        )
+
+        for key, arm in sides:
+            expected = tier.get(key)
+            if not expected or not arm:
+                continue
+            wheel = _wheel_for(arm)
+            assert wheel is not None, f"{arm} is not built"
+            reaches = int(expected[1]) >= int(boundary[1])
+            for check_id in golden["checks"]:
+                actual = _score(wheel, previous).get(check_id)
+                assert actual is not None, f"{case}: {check_id} absent from {arm}"
+                assert (actual.status != _FAILING) is reaches, (
+                    f"{case}: {check_id} on {arm} earns {expected} against a "
+                    f"boundary of {boundary}, so it must "
+                    f"{'pass' if reaches else 'fail'} — it was {actual.status}"
+                )
+
+    @pytest.mark.parametrize("case", _tiered_cases())
+    def test_the_earned_weight_matches_when_the_golden_states_one(
+        self, case: str
+    ) -> None:
+        """A golden may price a side, and then the price is asserted.
+
+        Tier alone does not pin the weight: `tier_earned: T1` is worth
+        all of a check's weight when the run could not judge T3 and part
+        of it when the run could. `<side>_earned_weight` states which,
+        and `<side>_tiers_unassessable` states why. Both are optional —
+        no golden carries them yet — so this asserts what is declared
+        and skips what is not, rather than inventing an expectation.
+        """
+        golden = _golden(case)
+        tier = golden["tier"]
+        previous = golden.get("previous_release")
+        sides = (
+            ("arm", golden["linter_assertion"]["must_report_on"]["arm"]),
+            ("control", golden.get("paired_control", "")),
+        )
+
+        asserted = 0
+        for side, arm in sides:
+            weight = tier.get(f"{side}_earned_weight")
+            dropped = tier.get(f"{side}_tiers_unassessable")
+            if weight is None and dropped is None or not arm:
+                continue
+            wheel = _wheel_for(arm)
+            assert wheel is not None, f"{arm} is not built"
+            for check_id in golden["checks"]:
+                actual = _score(wheel, previous).get(check_id)
+                assert actual is not None, f"{case}: {check_id} absent from {arm}"
+                if weight is not None:
+                    assert (
+                        actual.earned == pytest.approx(weight, abs=_WEIGHT_TOLERANCE)
+                    ), f"{case}: {check_id} on {arm} earned {actual.earned}, golden says {weight}"
+                    asserted += 1
+                if dropped is not None:
+                    assert actual.tiers_unassessable == tuple(dropped), (
+                        f"{case}: {check_id} on {arm} dropped "
+                        f"{list(actual.tiers_unassessable)}, golden says {dropped}"
+                    )
+                    asserted += 1
+
+        if not asserted:
+            pytest.skip(f"{case} prices no side of the pair")
 
 
 @pytest.mark.integration
@@ -187,4 +389,17 @@ class TestPackIntegrity:
         assert not unclaimed, (
             f"the pack ships cases this suite does not run: {unclaimed} — "
             "claim them or say here why not"
+        )
+
+    def test_a_tier_block_is_actually_graded(self) -> None:
+        """The tier half must not silently stop being asserted.
+
+        `TestGradedTiers` parametrizes over the goldens that carry a
+        `tier` block. An empty parametrization is a green suite that
+        checks nothing, which is exactly the state this file was in
+        before 0.7.3 — P11 shipped its tier block and we read past it.
+        """
+        assert _tiered_cases(), (
+            "no claimed golden carries a `tier` block — either the pack "
+            "dropped one or CLAIMED no longer names the case that has it"
         )

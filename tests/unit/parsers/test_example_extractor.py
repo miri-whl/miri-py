@@ -293,12 +293,20 @@ def function2():
 """
 
         tree = ast.parse(code)
-        complexity = self.extractor._analyze_code_complexity(tree)
+        complexity = self.extractor._analyze_code_complexity(tree, code)
 
         assert complexity.class_count >= 1
         assert complexity.function_count >= 2
         # One plus the branch points: the `if` and the `for`.
         assert complexity.cyclomatic_complexity == 3
+        # Counted from the source, which the tree cannot supply. This
+        # published 0 for every example until the count was wired in.
+        assert complexity.lines_of_code == sum(
+            1
+            for line in code.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        )
+        assert complexity.lines_of_code > 0
 
     def test_extract_from_file_with_complexity(self):
         """Test extracting from file with complexity analysis."""

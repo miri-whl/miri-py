@@ -231,6 +231,12 @@ class CheckOutcome(BaseModel):
     tier_earned: Tier | None = Field(default=None)
     earned_share: float = Field(default=1.0, ge=0.0, le=1.0)
     assessable_share: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Tiers this run could not judge, and so dropped from the ladder
+    # before renormalizing (0.7.3 per-run liveness). Reporting them is
+    # what keeps the discount honest: a check earning the top tier that
+    # was live looks identical on `earned_share` to one earning the top
+    # tier of a full ladder, and only this field distinguishes them.
+    tiers_unassessable: tuple[Tier, ...] = Field(default=())
 
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
@@ -263,10 +269,16 @@ class CheckOutcome(BaseModel):
         """
         tier = ""
         if self.tier_earned is not None:
-            capped = (
-                "" if self.earned_share >= self.assessable_share else " (weight capped)"
-            )
-            tier = f"tier {self.tier_earned.value} earned{capped}"
+            tier = f"tier {self.tier_earned.value} earned"
+            if self.earned_share < self.assessable_share:
+                # A tier that was live and measurable went unreached, so
+                # the check takes part of its weight. Not a cap: an
+                # unassessable tier leaves the ladder instead, and says
+                # so on the next line.
+                tier += " (partial weight)"
+            if self.tiers_unassessable:
+                dropped = ", ".join(tier_.value for tier_ in self.tiers_unassessable)
+                tier += f"; {dropped} not assessable in this run"
         if self.status is OutcomeStatus.FAILED:
             summary = summarise([violation.message for violation in self.violations])
             return f"{tier}; {summary}" if tier else summary

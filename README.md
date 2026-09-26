@@ -24,7 +24,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **100% of 48** by default, grade **undetermined** (health 100, zero MUST failures; 0.6.0 tiers: substance weight is earned, T2 parked pending corpus calibration) | `miri score` run against our own wheel — see the caveat below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **100% of 48** by default, grade **undetermined** (health 100, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -40,7 +40,32 @@ check names its id in a test (`@pytest.mark.conformance("MIRI-CLI-032")`), and
 pinned and which are unclaimed. The unclaimed list is the remaining work, and
 it is currently empty for all three families.
 
-Two further honesties:
+Three further honesties:
+
+- **Our tier arithmetic now implements `scoring-v2`.** It did not until
+  0.7.3. Implementing v2's renormalization produced a non-integer
+  `effective_denominator`, which `lint-report-v1` forbids, so we kept v1's
+  parked-in-T1 fold and recorded the deviation. The committee's answer was that
+  the fraction belonged in a different field: `scoring-v2` uses "denominator"
+  for two quantities, and tier arithmetic touches only the per-check *share*
+  denominator. A tiered check contributes its full integer weight to the score
+  denominator and its earned fraction to the numerator — which `scores.earned`
+  now carries, so a reader can recompute the percentage.
+
+  Liveness is then decided per run. A tier the run cannot judge at all leaves
+  the ladder — as a tier parked awaiting calibration does — and the shares
+  renormalize over what is left, so a check earning the highest tier that was
+  *live* takes its full weight and is not docked for a ceiling our own run
+  could not reach. Stopping short of a tier the run *could* have measured is
+  the opposite case and takes part of the weight, which is what a schedule is
+  for. Our first reading credited full weight to any check that merely
+  applied; that cannot tell those two apart, and the committee declined it.
+  Where a tier drops, `outcomes[].tiers_unassessable` names it, because
+  otherwise `tier_earned: T1` at full weight is indistinguishable from T1 on a
+  ladder that genuinely ended there. Our own wheel is the worked example:
+  `--execute` reads `100% of 58` rather than `98% of 58` because
+  `MIRI-PY-015` earns T1 with T3 unassessable, and the missing capability is
+  ours rather than the publisher's.
 
 - **There is no band, and that is the correct answer.** Standard 0.5.0 scores
   a percentage of the weight that was *assessed*, and withholds a grade where
@@ -50,16 +75,19 @@ Two further honesties:
   says so explicitly: *"run with `execution` available, or accept that a
   static-only run reports a score and no verdict."*
 
-  The full ladder, measured against checklist 0.2-draft @ `6f4493c`:
+  The full ladder, measured against checklist 0.3-draft @ `7353a7e`. The
+  numbers moved when the checklist did — this table read `0.2-draft @
+  6f4493c` for several releases after we re-pinned, which is why the caption
+  names the checklist rather than assuming the reader knows which one:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 100% of 48 | undetermined | 9 | 8 |
-  | `--network` | 95% of 59 | undetermined | 11 | 3 |
-  | `--execute` | 100% of 64 | undetermined | 9 | 5 |
-  | `--execute --network` | **96% of 68** | **gold** | 11 | 0 |
+  | `miri score` (default, offline) | 100% of 48 | undetermined | 11 | 10 |
+  | `--network` | 94% of 52 | undetermined | 15 | 3 |
+  | `--execute` | 100% of 58 | undetermined | 11 | 7 |
+  | `--execute --network` | **95% of 62** | **gold** | 15 | 0 |
 
-  Read the denominator with the percentage: 100% of 48 and 100% of 64 are the
+  Read the denominator with the percentage: 100% of 48 and 100% of 58 are the
   same score over different amounts of evidence, and the number alone does not
   say that. **`--network` lowers the score**, which is the model working: more
   evidence means more that can be found wanting. It reveals two SHOULD
