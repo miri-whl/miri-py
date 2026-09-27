@@ -24,7 +24,7 @@ from ..constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from ..engine.findings import CheckOutcome
+from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
 from ..engine.models import CheckDefinition
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
@@ -51,6 +51,12 @@ from .lint_report import (
 
 # Violation density is published to four decimal places.
 DENSITY_PRECISION: Final[int] = 4
+
+# Per-check earned weight, to the places the committee's own worked
+# examples carry. The column therefore sums to `scores.earned` within
+# rounding rather than exactly: the score is summed before rounding,
+# and a fixture comparing the two wants a tolerance, not equality.
+EARNED_PRECISION: Final[int] = 4
 
 
 def _core_conforming(must_failures: list[str]) -> bool:
@@ -142,7 +148,9 @@ def docs_url_of(definition: CheckDefinition) -> str:
     return docs_url_for(definition.id)
 
 
-def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
+def _report_outcome(
+    outcome: CheckOutcome, definition: CheckDefinition
+) -> ReportOutcome:
     """One outcome as the report carries it.
 
     Optional fields stay None so `exclude_none` omits them, which is
@@ -150,12 +158,25 @@ def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
 
     Args:
         outcome: The check outcome.
+        definition: The check, supplying the integer weight that turns a
+            tier share into the weight it actually contributes.
 
     Returns:
         The report entry.
     """
     violations = len(outcome.violations) if outcome.violations else None
     density = outcome.violation_density if outcome.population is not None else None
+    # What this check actually contributes to the conformance numerator,
+    # which is not the same as its earned tier share: the scorer credits
+    # a tiered check only when it PASSES, and a gate or a skip is in
+    # neither sum. Publishing the contribution rather than the share is
+    # what lets a reader add the column up and get `scores.earned`.
+    scored = (
+        outcome.disposition() is ScoreDisposition.SCORED
+        and outcome.status is OutcomeStatus.PASSED
+        and not definition.gates
+    )
+    earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)
 
     return ReportOutcome(
         id=outcome.check_id,
@@ -163,6 +184,8 @@ def _report_outcome(outcome: CheckOutcome) -> ReportOutcome:
         status=WireStatus.of(outcome.status),
         skip_reason=outcome.skip_reason,
         tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
+        tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable] or None,
+        earned=earned if scored else None,
         violations=violations,
         violation_detail=[
             ReportViolation.model_validate(detail)
@@ -319,6 +342,7 @@ def build_lint_report(
         scores=ReportScores(
             substance=substance,
             conformance=conformance.score,
+            earned=conformance.earned,
             effective_denominator=conformance.effective_denominator,
             excluded=len(conformance.excluded),
             forfeited=len(conformance.forfeited),
@@ -359,7 +383,10 @@ def build_lint_report(
             )
             for section in section_scores(outcomes, registry)
         ],
-        outcomes=[_report_outcome(outcome) for outcome in outcomes],
+        outcomes=[
+            _report_outcome(outcome, registry.get(outcome.check_id))
+            for outcome in outcomes
+        ],
     )
 
 

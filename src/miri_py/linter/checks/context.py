@@ -11,9 +11,10 @@ import datetime
 import email
 import email.message
 import json
+import re
 import zipfile
 from functools import cached_property
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from miri_framework.json_types import JsonObject
@@ -329,6 +330,36 @@ class WheelContext:
             trigger for the PEP 770 SBOM requirement (MIRI-PY-024).
         """
         return any(name.endswith(BINARY_COMPONENT_SUFFIXES) for name in self.names)
+
+    @cached_property
+    def bundled_component_names(self) -> frozenset[str]:
+        """The library names the wheel actually carries, lowercased.
+
+        MIRI-PY-024 clause 2 asks whether an SBOM covers the components
+        that are *here*, so the check needs the inventory as names, not
+        as paths. A shared object is conventionally
+        `lib<name>-<version>.so` or `<name>.<abi>.so`, so the stem up to
+        the first version-ish separator is the name a component
+        identifier would carry.
+
+        Returns:
+            Lowercased candidate names for every binary member.
+        """
+        names: set[str] = set()
+        for member in self.names:
+            if not member.endswith(BINARY_COMPONENT_SUFFIXES):
+                continue
+            stem = PurePosixPath(member).name
+            for suffix in BINARY_COMPONENT_SUFFIXES:
+                if stem.endswith(suffix):
+                    stem = stem[: -len(suffix)]
+                    break
+            # `libgreet-2.1` -> `libgreet`, `_speedups.abi3` -> `_speedups`
+            base = re.split(r"[-.]", stem)[0].lower()
+            if base:
+                names.add(base)
+                names.add(base.removeprefix("lib"))
+        return frozenset(name for name in names if name)
 
     @cached_property
     def sbom_files(self) -> list[str]:

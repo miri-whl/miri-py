@@ -205,7 +205,7 @@
           "cognitive_complexity": 1,
           "cyclomatic_complexity": 2,
           "function_count": 1,
-          "lines_of_code": 0
+          "lines_of_code": 6
         },
         "description": "",
         "estimated_time": "unknown",

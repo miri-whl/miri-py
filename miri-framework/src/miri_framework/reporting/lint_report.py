@@ -22,16 +22,25 @@ from enum import StrEnum
 from typing import Final
 
 from pydantic import (
-    BaseModel,
-    ConfigDict,
     Field,
     SerializeAsAny,
     field_serializer,
 )
 
 from ..engine.findings import OutcomeStatus, SkipReason
-from ..json_types import JsonObject
 from ..scoring import AnnexParameters, Verdict
+
+# Re-exported, not merely imported. This module crossed the ~700-line
+# cap, so its base and its coverage-lens models moved out — but every
+# consumer spells them `reporting.lint_report.<Name>`, and one of those
+# consumers is the compatibility shim at
+# `miri_py.linter.checks.lint_report`. Re-exporting keeps both paths
+# resolving, which is the whole point of splitting this way.
+from .report_model import ReportModel as ReportModel
+from .substance_models import LayoutNode as LayoutNode
+from .substance_models import SubstanceDocument as SubstanceDocument
+from .substance_models import SubstanceMetrics as SubstanceMetrics
+from .substance_models import WheelLayout as WheelLayout
 
 # A section that has no points available is drawn full rather than
 # empty: nothing was asked of it, so nothing is missing.
@@ -69,24 +78,6 @@ class WireStatus(StrEnum):
         if status is OutcomeStatus.FAILED:
             return cls.FAIL
         return cls.SKIPPED
-
-
-class ReportModel(BaseModel):
-    """Base for every part of the report.
-
-    `exclude_none` at dump time is what keeps an unset optional key out
-    of the document rather than publishing it as null.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    def as_document(self) -> JsonObject:
-        """This part as the report publishes it.
-
-        Returns:
-            The JSON-ready object, without its unset optional keys.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
 
 class ReportArtifact(ReportModel):
@@ -170,140 +161,6 @@ class ReportLinter(ReportModel):
 
     name: str = ""
     version: str = ""
-
-
-class SubstanceDocument(ReportModel):
-    """One teaching artifact: what ships, what it measures, what to do.
-
-    Attributes:
-        name: The artifact, as a reader knows it.
-        present: Whether the wheel carries it at all.
-        measured: The honest numbers, one line.
-        fix: The concrete next action — empty when nothing is owed.
-        effort: How many things a reader must touch to clear this row,
-            0 when nothing is owed. Fourteen rows with no ordering is a
-            pile, not a work order; this is what sorts them so the
-            cheapest real win is visible without arithmetic.
-        effort_unit: What is being counted — files to edit, examples to
-            write, documents to generate. Two rows are only comparable
-            when the reader can see the unit.
-    """
-
-    name: str = ""
-    present: bool = False
-    #: 0..1 against the row's stated target; None for optional rows
-    #: that are absent (nothing owed, nothing scored).
-    score: float | None = None
-    #: The measurable level to reach, numbers included - the row is
-    #: fixed when score hits 1.0 against exactly this.
-    target: str = ""
-    #: The deterministic lens that produced the numbers.
-    tool: str = ""
-    measured: str = ""
-    fix: str = ""
-    effort: int = 0
-    effort_unit: str = ""
-    #: Per-file breakdown lines - the evidence behind `measured`,
-    #: each carrying its CONTRIBUTION to the row aggregate.
-    details: list[str] = Field(default_factory=list)
-
-
-class LayoutNode(ReportModel):
-    """One entry in a layout tree, HAVE or TARGET side.
-
-    Attributes:
-        label: The path as displayed, indentation included.
-        count: How many of `unit` the slot holds (0 = not counted).
-        unit: What `count` counts. The HAVE side counts files on disk;
-            a TARGET slot may count core documents instead, and
-            rendering both as "file(s)" put "3 file(s)" opposite a real
-            5 with no way to reconcile them.
-        status: attached/orphaned/detached on the HAVE side;
-            present/partial/incoming/missing on the TARGET side.
-        note: Install destination, what is still owed, or the move that
-            fills the slot.
-    """
-
-    label: str = ""
-    count: int = 0
-    unit: str = "file(s)"
-    status: str = ""
-    note: str = ""
-
-
-class WheelLayout(ReportModel):
-    """The layout drift graphic: what ships vs the canonical tree.
-
-    Attributes:
-        have: The wheel's actual top-level layout.
-        target: The canonical MIRI layout with per-slot status.
-    """
-
-    have: list[LayoutNode] = Field(default_factory=list)
-    target: list[LayoutNode] = Field(default_factory=list)
-
-
-class SubstanceMetrics(ReportModel):
-    """Coverage lenses: how much of the declared surface is taught.
-
-    Report-level data, never a score input (the population/density
-    precedent). The score answers absent/false/stale; these answer how
-    much — riding the header so the score is never read alone. When T2
-    activates (scoring-v1) these are the countables its floors price.
-
-    Attributes:
-        api_symbols: Top-level declared surface size.
-        example_files: Shipped example modules.
-        symbols_exercised: Surface symbols some example actually uses.
-        example_coverage: Fraction of the surface examples exercise.
-        doc_files: Shipped markdown documents.
-        docs_bytes: Shipped markdown volume.
-        symbols_mentioned: Surface symbols the docs name.
-        docs_coverage: Fraction of the surface the docs mention.
-        patterns_total: Usage patterns shipped.
-        patterns_naming_real: Patterns whose text names a real symbol.
-        docstrings_documented: Public definitions with docstrings.
-        docstrings_total: All public definitions.
-        purposes_fraction: api_index entries carrying purpose text.
-        layout_misplaced_files: Teaching files outside importlib-reachable
-            locations (a .data tree, a stray root).
-        layout_misplaced_bytes: Their combined size.
-        layout: The drift graphic data — actual vs canonical tree.
-    """
-
-    api_symbols: int = 0
-    example_files: int = 0
-    symbols_exercised: int = 0
-    example_coverage: float = 0.0
-    doc_files: int = 0
-    docs_bytes: int = 0
-    symbols_mentioned: int = 0
-    docs_coverage: float = 0.0
-    patterns_total: int = 0
-    patterns_naming_real: int = 0
-    docs_code_blocks: int = 0
-    docstrings_documented: int = 0
-    docstrings_total: int = 0
-    purposes_fraction: float = 0.0
-    layout_misplaced_files: int = 0
-    layout_misplaced_bytes: int = 0
-    layout: WheelLayout = Field(default_factory=WheelLayout)
-    #: The per-artifact breakdown the substance section renders.
-    documents: list[SubstanceDocument] = Field(default_factory=list)
-
-    def headline(self) -> str:
-        """The one line the header carries beside the score.
-
-        Returns:
-            The substance summary; floors deliberately absent until T2
-            calibration makes them committee numbers.
-        """
-        return (
-            f"examples {self.example_coverage:.1%} · "
-            f"docs {self.docs_coverage:.1%} · "
-            f"patterns {self.patterns_naming_real} "
-            f"[T2 pending corpus calibration]"
-        )
 
 
 class ConformanceDetail(ReportModel):
@@ -413,6 +270,8 @@ class ReportScores(ReportModel):
 
     Attributes:
         conformance: The conformance score, an `int` like the detail.
+        earned: The numerator — summed earned weight, fractional when a
+            tiered check contributed part of its weight.
         effective_denominator: The weight the score was computed over.
         excluded: How many checks left the ratio as not applicable.
         forfeited: How many left it unassessed.
@@ -433,6 +292,12 @@ class ReportScores(ReportModel):
     # arithmetic and different claims, so the schema makes carrying both
     # counts a MUST rather than letting a reader see one total.
     effective_denominator: float = 0
+    #: The numerator, added at standard 0.7.3. Without it a reader
+    #: cannot recompute the percentage: the score is rounded once and
+    #: the denominator is integral, so a tiered check's fractional
+    #: contribution is invisible. Carrying the rounded score and an
+    #: integer denominator and calling that reproducible was the gap.
+    earned: float = 0
     excluded: int = 0
     forfeited: int = 0
     undetermined: int = 0
@@ -440,7 +305,7 @@ class ReportScores(ReportModel):
     #: Coverage lenses beside the score - absent when unmeasured.
     substance: SubstanceMetrics | None = None
 
-    @field_serializer("effective_denominator")
+    @field_serializer("earned", "effective_denominator")
     def _integral_denominator(self, value: float) -> float | int:
         """Mirror the detail block: integral denominators print bare.
 
@@ -546,6 +411,37 @@ class ReportOutcome(ReportModel):
     #: check-v3: how far up the tier ladder the artifact got; absent
     #: for non-tiered checks.
     tier_earned: str | None = None
+    #: 0.7.3: tiers this run could not judge, and so dropped from the
+    #: ladder before renormalizing. Present whenever one dropped, and
+    #: required then: without it `tier_earned` T1 at full weight is
+    #: indistinguishable from T1 on a ladder that stopped at T1.
+    tiers_unassessable: list[str] | None = None
+    #: 0.7.3: the weight this check contributes to `scores.earned`, in
+    #: weight units rather than as a share — so the column sums to the
+    #: numerator. Absent where the check is in neither sum (a gate, a
+    #: skip) or earned nothing, which is also how a fixture tells a
+    #: partial-weight tier from a full one without knowing our shares.
+    earned: float | None = None
+
+    @field_serializer("earned")
+    def _integral_earned(self, value: float | None) -> float | int | None:
+        """Print a whole earned weight bare, as `scores.earned` does.
+
+        A tiered check that earned all of its weight should read `5`
+        beside a run total of `58`, not `5.0` beside `58` — the column is
+        meant to be added up by eye.
+
+        Args:
+            value: The earned weight, absent where the check is in
+                neither sum.
+
+        Returns:
+            An int when integral, else the float, else None.
+        """
+        if value is None:
+            return None
+        return int(value) if float(value).is_integer() else value
+
     violations: int | None = None
     violation_detail: list[ReportViolation] | None = None
     population: int | None = None

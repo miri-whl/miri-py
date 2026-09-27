@@ -239,6 +239,91 @@ def _example_import_problems(context: WheelContext) -> list[str]:
     return problems
 
 
+def _package_aliases(tree: ast.AST, package: str) -> set[str]:
+    """Every local name bound to the wheel's own package in one module.
+
+    Args:
+        tree: The parsed example.
+        package: The wheel's import package name.
+
+    Returns:
+        The names an attribute access on the package could be spelled
+        through — the package itself and any alias it was imported as.
+    """
+    aliases: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Import):
+            continue
+        for alias in node.names:
+            root = alias.name.split(".")[0]
+            if root == package:
+                aliases.add(alias.asname or root)
+    return aliases
+
+
+def _example_attribute_problems(context: WheelContext) -> list[str]:
+    """Attributes taken on the package that no api_index key names.
+
+    The T1 clause is two halves — imports resolve, AND "every attribute
+    path it takes on the package names a key in sdk-manifest.json
+    api_index". Only the first half was implemented, so an example
+    calling a symbol the package does not publish compiled, imported
+    and passed: the standard's `example-lies` arm calls
+    `greetlib.shout()`, which appears in no api_index of any release.
+
+    That arm is the one the tier model was introduced for. The MUST
+    boundary sits at the lie rather than at thinness, and until this
+    existed the boundary was a sentence in a schema.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        Problems; empty when every attribute on the package resolves.
+    """
+    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    if not isinstance(document, dict):
+        return []
+    api_index = document.get(FIELD_API_INDEX)
+    if not isinstance(api_index, dict) or not api_index:
+        # Nothing to resolve against. An empty or absent index is
+        # MIRI-PY-007's finding, not this one's.
+        return []
+
+    package = context.package_import_name or ""
+    if not package:
+        return []
+
+    problems: list[str] = []
+    for member in context.example_files:
+        source = context.read_text(member) or ""
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue  # T0 already reported this
+        aliases = _package_aliases(tree, package)
+        if not aliases:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Attribute):
+                continue
+            value = node.value
+            if not isinstance(value, ast.Name) or value.id not in aliases:
+                continue
+            # `__version__`, `__all__` and any `_private` are module
+            # attributes no api_index documents: the index describes a
+            # published surface, and flagging a dunder as an absent
+            # symbol reports a lie where none was told. The arm this
+            # clause exists for calls a plain public name.
+            if node.attr.startswith("_"):
+                continue
+            if node.attr not in api_index:
+                problems.append(
+                    f"{member}: {value.id}.{node.attr} names no api_index entry"
+                )
+    return problems
+
+
 def check_quickstart_tiered(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -264,6 +349,7 @@ def check_quickstart_tiered(
 
     def true() -> Rung:
         problems = _example_import_problems(context)
+        problems += _example_attribute_problems(context)
         return Rung(problems=tuple(problems)) if problems else Rung.held()
 
     def current() -> Rung:

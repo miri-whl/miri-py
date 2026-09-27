@@ -57,22 +57,52 @@ MAX_REPORTED_ISSUES: int = 20
 BASE_COMPLEXITY: Final[int] = 1
 
 
+#: A comment-only or blank line costs a reader nothing to run, so
+#: neither counts toward what the example weighs.
+_COMMENT_PREFIX: Final[str] = "#"
+
+
+def _counted_lines(source: str) -> int:
+    """Non-blank, non-comment lines in one example.
+
+    Args:
+        source: The example's text.
+
+    Returns:
+        How many lines carry code.
+    """
+    return sum(
+        1
+        for line in source.splitlines()
+        if line.strip() and not line.lstrip().startswith(_COMMENT_PREFIX)
+    )
+
+
 @dataclass(frozen=True)
 class CodeComplexity:
     """What an example's code costs a reader.
 
     Was a five-key dict literal accumulated through an if/elif chain.
 
-    `lines_of_code` is declared and never moves: the loop that built
-    this dict incremented the other four and never touched it, so every
-    example has always published zero. Kept at zero rather than
-    computed, because the published document's shape is fixed and
-    starting to report a real number is a change to what consumers read.
+    `lines_of_code` published zero for every example ever built: the
+    loop that built the dict incremented the other four and never
+    touched it, and `_analyze_code_complexity` was handed only the
+    parsed tree, which cannot count lines. It was then held at zero
+    deliberately, on the grounds that changing a published value is a
+    change to what consumers read.
+
+    That reasoning is withdrawn. The field is named `lines_of_code` and
+    reported 0 for an 85-line example — a false statement in published
+    metadata, which is the defect this project exists to find in other
+    people's wheels. A value that has only ever been 0 has no consumer
+    that can be depending on it, `complexity_analysis` is not a field
+    `usage-patterns-v1.json` names or constrains, and the document's
+    shape does not move: only the number becomes true.
 
     Attributes:
         cyclomatic_complexity: One plus the number of branch points.
         cognitive_complexity: The number of branch points.
-        lines_of_code: Always zero. See above.
+        lines_of_code: Non-blank, non-comment lines in the example.
         function_count: Functions defined in the example.
         class_count: Classes defined in the example.
     """
@@ -189,7 +219,7 @@ class PatternExtraction(ABC):
             pattern = record.model_dump(exclude_none=True)
             if include_complexity:
                 pattern[_FIELD_COMPLEXITY_ANALYSIS] = asdict(
-                    self._analyze_code_complexity(tree)
+                    self._analyze_code_complexity(tree, content)
                 )
 
             return [pattern]
@@ -232,11 +262,14 @@ class PatternExtraction(ABC):
         name = re.sub(r"(_example|_test)$", "", name)
         return name
 
-    def _analyze_code_complexity(self, tree: ast.AST) -> CodeComplexity:
+    def _analyze_code_complexity(self, tree: ast.AST, source: str) -> CodeComplexity:
         """What an example's code costs a reader.
 
         Args:
             tree: The parsed example.
+            source: Its text, which the tree cannot supply — counting
+                lines was impossible from the tree alone, which is why
+                the count was zero.
 
         Returns:
             Its complexity.
@@ -249,6 +282,7 @@ class PatternExtraction(ABC):
         )
 
         return CodeComplexity(
+            lines_of_code=_counted_lines(source),
             cyclomatic_complexity=BASE_COMPLEXITY + branches,
             cognitive_complexity=branches,
             function_count=sum(

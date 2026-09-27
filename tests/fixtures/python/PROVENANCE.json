@@ -1,0 +1,33 @@
+{
+  "source": "miri-whl/miri-standard examples/fixtures/python",
+  "commit_sha": "7353a7e0f117007b299dc219712286cdfe500801",
+  "arms": [
+    "conforming-1.0.0",
+    "conforming-1.1.0",
+    "empty-migration-1.1.0",
+    "example-lies-1.1.0",
+    "identity-1.1.0",
+    "native-badpurl-1.1.0",
+    "native-mismatch-1.1.0",
+    "native-nosbom-1.1.0",
+    "native-sbom-1.1.0",
+    "silent-removal-1.1.0",
+    "skew-1.1.0",
+    "stale-1.1.0",
+    "stripped-1.1.0",
+    "vacuous-1.1.0"
+  ],
+  "expected": [
+    "P1-version-skew.json",
+    "P10-sbom-purl-unparseable.json",
+    "P11-example-names-absent-symbol.json",
+    "P2-vacuous-documents.json",
+    "P3-silent-removal.json",
+    "P4-stale-stamps.json",
+    "P5-identity-claims.json",
+    "P6-empty-migration-guide.json",
+    "P7-no-agent-metadata.json",
+    "P8-sbom-absent.json",
+    "P9-sbom-covers-nothing.json"
+  ]
+}

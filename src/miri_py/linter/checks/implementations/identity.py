@@ -14,6 +14,8 @@ from ..constants import (
     DISTRIBUTION_OPEN_SOURCE,
     DISTRIBUTION_PRIVATE,
     DISTRIBUTION_VALUES,
+    FIELD_COMPONENTS,
+    FIELD_NAME,
     FIELD_PURL,
     FILE_EXT_JSON,
     INTERNAL_HOST_MARKERS,
@@ -330,13 +332,92 @@ def check_sbom_presence(
     """
     if not context.has_binary_components:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    if context.sbom_files:
-        return CheckOutcome.passed(definition)
-    return _single_violation(
-        definition,
-        context,
-        ["binary components present but no .dist-info/sboms/ data (PEP 770)"],
-    )
+    if not context.sbom_files:
+        return _single_violation(
+            definition,
+            context,
+            ["binary components present but no .dist-info/sboms/ data (PEP 770)"],
+        )
+    # Clause 2. Presence was all this checked, which is the vacuous
+    # reading: a document covering a library the wheel does not carry
+    # satisfies a directory test and leaves the bundled component as
+    # invisible to a scanner as shipping no SBOM at all. The standard's
+    # own fixture pack has an arm for exactly this (native-mismatch:
+    # bundles libgreet, declares libssl) and it passed here until the
+    # coverage test below existed.
+    if not _sbom_covers_a_bundled_component(context):
+        return _single_violation(
+            definition,
+            context,
+            [
+                ".dist-info/sboms/ data covers no bundled component "
+                "(PEP 770); the components it declares are not in this wheel"
+            ],
+        )
+    return CheckOutcome.passed(definition)
+
+
+def _sbom_covers_a_bundled_component(context: WheelContext) -> bool:
+    """Whether any SBOM component names a library the wheel carries.
+
+    Matching is by name rather than by purl, because a purl carries a
+    type and a version the file inventory does not: the wheel has
+    `libs/libgreet-2.1.so` and the document says
+    `pkg:generic/libgreet@2.1.0`. The name is the part both can agree on.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        True when at least one declared component is present here.
+    """
+    bundled = context.bundled_component_names
+    if not bundled:
+        return False
+    for member in context.sbom_files:
+        text = context.read_text(member)
+        if text is None:
+            continue
+        try:
+            document = json.loads(text)
+        except ValueError:
+            continue  # malformed SBOM JSON is MIRI-PY-013 territory
+        for name in _collect_component_names(document):
+            candidate = name.lower()
+            if candidate in bundled or candidate.removeprefix("lib") in bundled:
+                return True
+    return False
+
+
+def _collect_component_names(node: JsonValue) -> list[str]:
+    """Every component name a parsed SBOM declares.
+
+    Reads `name` only under a `components` list, so the document's own
+    metadata.component — which names the wheel, not a bundled library —
+    cannot satisfy coverage of itself.
+
+    Args:
+        node: Any parsed JSON node.
+
+    Returns:
+        The declared component names, in document order.
+    """
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == FIELD_COMPONENTS and isinstance(value, list):
+                for item in value:
+                    if not isinstance(item, dict):
+                        continue
+                    name = item.get(FIELD_NAME)
+                    if isinstance(name, str):
+                        found.append(name)
+            else:
+                found.extend(_collect_component_names(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_collect_component_names(item))
+    return found
 
 
 def _collect_purls(node: JsonValue) -> list[str]:

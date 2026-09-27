@@ -325,13 +325,24 @@ class TestFixCardsCiteTheirAuthority:
     def test_external_references_reach_the_card(
         self, registry: CheckRegistry
     ) -> None:
-        """The PEP a check derives from is carried, with its url."""
+        """The PEP a check derives from is carried, with its url.
+
+        This asserted the exact list `["PEP 770"]`, which is a claim
+        about how many documents the committee cites rather than about
+        this code. Standard 0.7.2 added CycloneDX and SPDX to the same
+        check and the test failed, though nothing here was wrong —
+        enriching the trail is the outcome we asked upstream for. It now
+        asserts the one thing this code owes: that a named authority
+        arrives with a url a reader can follow.
+        """
         from miri_framework.reporting.pdf_report import REFERENCE_EXTERNAL
 
         definition = self._definition(registry, "MIRI-PY-024")
         external = [r for r in definition.references if r.type == REFERENCE_EXTERNAL]
-        assert [r.title for r in external] == ["PEP 770"]
-        assert external[0].url == "https://peps.python.org/pep-0770/"
+        by_title = {r.title: r.url for r in external}
+        assert "PEP 770" in by_title
+        assert by_title["PEP 770"] == "https://peps.python.org/pep-0770/"
+        assert all(url.startswith("https://") for url in by_title.values())
 
     def test_miri_documents_are_left_to_the_docs_link(
         self, registry: CheckRegistry

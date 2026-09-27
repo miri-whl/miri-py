@@ -67,6 +67,11 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     "api-graph-v1.json",
     "cli-describe-v1.json",
     "lint-report-v1.json",
+    # Read by the freshness checks whenever a previous release is
+    # supplied. It was referenced in code and absent from this list, so
+    # `miri score --previous-release` crashed on a missing file — the
+    # flag had no test, so nothing exercised the path.
+    "changelog-v1.json",
     # v1 is frozen and SUPERSEDED at 0.7.0; it is kept because a
     # consumer pinned to it is internally consistent rather than wrong,
     # and because the two files are the record of a rule change that

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "miri-framework"
-version = "0.7.1"
+version = "0.7.2"
 description = "The shared MIRI kernel: rule engine, operator vocabulary, conformance driver, CLI kit, MCP wire layer, consume and integration engines."
 requires-python = ">=3.11"
 # Measured by AST sweep of every framework module (scripts/build_framework_wheel.py).
