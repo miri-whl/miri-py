@@ -41,10 +41,9 @@ T2_ACTIVE: Final[bool] = False
 #: the score denominator; tiers move only the numerator (0.7.3).
 _FULL_WEIGHT: Final[float] = 1.0
 
-#: Decimals kept on an earned share. Six, because the share is later
-#: multiplied by an integer weight and four lost the last digit of the
-#: committee's own worked example (5 x 5/7 read 3.5715, not 3.5714).
-_SHARE_PRECISION: Final[int] = 6
+#: No share is ever exactly zero, so an empty live ladder is the only
+#: way to divide by nothing.
+_NOTHING_LIVE: Final[float] = 0.0
 
 
 @dataclass(frozen=True)
@@ -193,7 +192,20 @@ def climb(
     # Rungs above a failure are never evaluated, so they stay live: we
     # cannot report a tier unassessable without having tried it, and
     # claiming one would hand back weight the run never measured.
-    earned = round(earned_raw / live_total, _SHARE_PRECISION) if live_total else 0.0
+    # Carried at FULL precision. scoring-v2 is explicit that contributions
+    # are summed unrounded and the final percentage is rounded half-up
+    # once, "because rounding per check and then summing is a different
+    # number" — and the scorer sums exactly what this hands it. We rounded
+    # to four decimals, then to six; six is wrong for the same reason four
+    # was. Rounding belongs at the wire, where it is display.
+    # `min` guards the Pydantic bound, not the arithmetic: 0.2 + 0.3 + 0.2
+    # is 0.7000000000000001 in binary, so a full ladder can divide out a
+    # hair above 1.0 and trip `le=1.0` on a check that earned everything.
+    earned = (
+        min(_FULL_WEIGHT, earned_raw / live_total)
+        if live_total > _NOTHING_LIVE
+        else _NOTHING_LIVE
+    )
     dropped = tuple(unassessable)
 
     if tier_earned is not None and tier_earned.rank >= conformance.rank:
