@@ -18,6 +18,7 @@ from packaging.version import InvalidVersion, Version
 
 from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
+from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 
 from ..constants import FILE_SDK_MANIFEST
@@ -31,6 +32,17 @@ FIELD_VERSION: Final[str] = "version"
 FIELD_SYMBOLS: Final[str] = "symbols"
 FIELD_SYMBOL: Final[str] = "symbol"
 FIELD_API_INDEX: Final[str] = "api_index"
+#: What makes two api_index entries the same INTERFACE rather than the
+#: same name. `signature` is the field the standard's clause has in mind
+#: and it is optional — absent from its own sample SDK and from what we
+#: generate — so it is listed first and the rest carry the clause until
+#: it becomes required (the standard puts that in 0.8.0).
+SHAPE_FIELDS: Final[tuple[str, ...]] = (
+    "signature",
+    "type",
+    "parameters",
+    "returns",
+)
 #: Entry lists whose `symbols` must resolve in the CURRENT release.
 CURRENT_SIDE: Final[tuple[str, ...]] = ("added", "changed", "fixed")
 #: Entry lists whose `symbols` must resolve in the PREVIOUS release.
@@ -50,20 +62,60 @@ def _changelog(context: WheelContext) -> dict | None:
     return document if isinstance(document, dict) else None
 
 
-def _surface(context: WheelContext) -> set[str] | None:
-    """A wheel's api_index key set.
+def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
+    """A wheel's api_index, name to the entry that describes it.
+
+    This returned the key SET, which is why `check_delta_covered` could
+    only ever see a name appear or disappear. The check's own MUST says
+    "added to, removed from, **or changed in**", and a symbol that keeps
+    its name and changes shape is the third case — the one the standard
+    reports as 128 of 270 real API updates, and the one that produces
+    generated code mixing old and new API because the name still
+    resolves and the call is wrong.
 
     Args:
         context: The wheel to read.
 
     Returns:
-        The keys, or None when the manifest is unreadable.
+        Each entry by name, or None when the manifest is unreadable. An
+        entry that is not an object becomes an empty one, so a malformed
+        index compares equal to itself rather than raising.
     """
     document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
     if not isinstance(document, dict):
         return None
     index = document.get(FIELD_API_INDEX)
-    return set(index) if isinstance(index, dict) else None
+    if not isinstance(index, dict):
+        return None
+    return {
+        str(name): entry if isinstance(entry, dict) else {}
+        for name, entry in index.items()
+    }
+
+
+def _shape(entry: JsonObject) -> JsonObject:
+    """The parts of an api_index entry that describe an interface's shape.
+
+    The standard's clause names `type` and "signature-bearing fields".
+    `signature` is the field it has in mind and it is optional — the
+    standard's own sample SDK omits it on every entry, and so does our
+    generator, so a comparison keyed on it alone never fires. These are
+    the signature-bearing fields we do populate, so the clause is
+    enforceable now rather than after `signature` becomes required.
+
+    Deliberately excluded: `purpose`, `complexity` and `file`. Prose
+    being reworded is not an API change, and moving a symbol between
+    modules without changing how it is called is not one either — both
+    would make the check fire on edits a consumer does not care about,
+    which is how a MUST earns a reputation for noise.
+
+    Args:
+        entry: One api_index entry.
+
+    Returns:
+        Only the shape-bearing keys the entry actually carries.
+    """
+    return {field: entry[field] for field in SHAPE_FIELDS if field in entry}
 
 
 def check_changelog_valid(
@@ -213,27 +265,54 @@ def check_uncovered_delta(
     previous_surface = _surface(previous)
     if current_surface is None or previous_surface is None:
         return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
-    delta = sorted(current_surface ^ previous_surface)
+    delta = _measured_delta(current_surface, previous_surface)
     if not delta:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     document = _changelog(context) or {}
     recorded = _recorded_symbols(document)
-    uncovered = [name for name in delta if name not in recorded]
+    uncovered = [(name, how) for name, how in delta if name not in recorded]
     if uncovered:
         return CheckOutcome.failed(
             definition,
             [
                 Violation.for_check(
                     definition,
-                    f"api_index {'gained' if name in current_surface else 'lost'} "
-                    f"{name!r} and no changelog entry names it",
+                    f"api_index {how} {name!r} and no changelog entry names it",
                     location=FILE_CHANGELOG,
                 )
-                for name in uncovered
+                for name, how in uncovered
             ],
             population=len(delta),
         )
     return CheckOutcome.passed(definition)
+
+
+def _measured_delta(
+    current: dict[str, JsonObject], previous: dict[str, JsonObject]
+) -> list[tuple[str, str]]:
+    """Every interface added, removed or changed between two api_indexes.
+
+    The third case is the point. A set difference on names reports the
+    first two and is blind to a symbol that keeps its name while its
+    type, parameters or return change — so a release could rewrite every
+    signature it ships, say nothing in its changelog, and pass a MUST.
+
+    Args:
+        current: This release's api_index, by name.
+        previous: The prior release's api_index, by name.
+
+    Returns:
+        (name, what happened) pairs, ordered by name so a report reads
+        the same twice. The verb is the violation's own wording.
+    """
+    changed = [
+        (name, "changed the shape of")
+        for name in current.keys() & previous.keys()
+        if _shape(current[name]) != _shape(previous[name])
+    ]
+    gained = [(name, "gained") for name in current.keys() - previous.keys()]
+    lost = [(name, "lost") for name in previous.keys() - current.keys()]
+    return sorted(gained + lost + changed)
 
 
 def _recorded_symbols(document: dict) -> set[str]:
@@ -274,7 +353,9 @@ def check_dangling_claim(
     document = _changelog(context)
     if document is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    current_surface = _surface(context) or set()
+    # Membership only: `_surface` carries each entry now, and `name not
+    # in` reads its keys exactly as it read the old key set.
+    current_surface: dict[str, JsonObject] = _surface(context) or {}
     previous = context.previous_wheel
     previous_surface = _surface(previous) if previous is not None else None
     violations: list[Violation] = []
