@@ -286,15 +286,16 @@ jobs:
       # 279 -> 278: the vendored check mirror moved to archive/ when
       # the definitions began coming from the standard's installed
       # package, taking one test's check-id reference with it.
-      # 278 -> 279 on 2026-09-27: one valid id in test_delta_shape.py,
-      # which covers MIRI-PY-043's "or changed in" clause. Selecting that
-      # check by shape rather than by id was considered and rejected: the
-      # tier-ladder tests select on shape because their arithmetic is
-      # indifferent to which check carries it, whereas this file is about
-      # one named check's clause, and naming it by a property of its prose
+      # 278 -> 280 on 2026-09-27: two valid ids, both MIRI-PY-043, in
+      # test_delta_shape.py (the "or changed in" clause) and
+      # test_signature_delta_golden.py (the arm pair that demonstrates it
+      # end to end). Selecting the check by shape as the tier-ladder tests
+      # do was considered and rejected: that arithmetic is indifferent to
+      # which check carries it, whereas both these files are about one
+      # named check's clause, and naming it by a property of its prose
       # would be worse coupling than the literal.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 279
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 280
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://miri-whl.github.io/schemas/sdk-manifest-v1.json",
+  "sdk_version": "1.0.0",
+  "miri_version": "1.0",
+  "generated_at": "2026-09-27T00:00:00Z",
+  "quick_reference": {
+    "installation": "pip install greetlib"
+  },
+  "api_index": {
+    "greet": {
+      "type": "function",
+      "purpose": "Greet someone by name.",
+      "signature": "greet(name: str) -> str",
+      "parameters": [
+        {
+          "name": "name",
+          "type_annotation": "str",
+          "kind": "positional",
+          "position": 0
+        }
+      ],
+      "returns": "str"
+    }
+  }
+}
