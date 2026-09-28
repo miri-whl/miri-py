@@ -175,6 +175,25 @@ def wheel_layout(
                 ),
             )
         )
+    # Package data the scheme detached, drawn before the teaching
+    # content. It is listed first deliberately: a misplaced doc is
+    # unread, and a misplaced data file is a FileNotFoundError the first
+    # time a user calls the function that opens it.
+    for root, count in sorted(lens.orphaned_payload.items(), key=lambda item: -item[1]):
+        tail = root.split(".data/", 1)[-1].rstrip("/") if ".data/" in root else root
+        leaf = tail.rsplit("/", 1)[-1]
+        have.append(
+            LayoutNode(
+                label=f".data/{tail}/",
+                count=count,
+                status=LAYOUT_ORPHANED,
+                note=(
+                    f"→ <venv>/{leaf}/ — ORPHANED: package data, not teaching "
+                    "content. Code that opens it raises FileNotFoundError "
+                    "after a clean install"
+                ),
+            )
+        )
     for root, count in sorted(lens.misplaced.items(), key=lambda item: -item[1]):
         if ".data/" in root:
             tail = root.split(".data/", 1)[-1].rstrip("/")
