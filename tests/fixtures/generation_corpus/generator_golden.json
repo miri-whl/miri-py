@@ -71,6 +71,7 @@
         },
         "parameters": [],
         "purpose": "A widget.",
+        "signature": "Widget()",
         "type": "class"
       },
       "build": {
@@ -92,6 +93,7 @@
         ],
         "purpose": "Make a widget.",
         "returns": "Widget",
+        "signature": "build(size: int = 1) -> Widget",
         "type": "function"
       },
       "configure": {
@@ -137,6 +139,7 @@
         ],
         "purpose": "Configure a widget.",
         "returns": "Any",
+        "signature": "configure(source, /, label, *extra, strict, retries=3, **options)",
         "type": "function"
       },
       "main": {
@@ -146,6 +149,7 @@
         "parameters": [],
         "purpose": "Run the example.",
         "returns": "None",
+        "signature": "main() -> None",
         "type": "function"
       }
     },
