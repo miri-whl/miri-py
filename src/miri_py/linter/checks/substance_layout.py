@@ -7,10 +7,12 @@ in `substance_scan`; this imports from it and never the other way.
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Mapping
 from typing import Final
 
 from miri_framework.reporting.lint_report import LayoutNode, WheelLayout
 
+from ...constants.files import DIR_DOCS
 from .constants import (
     CONDITION_NOT_APPLICABLE,
     CONDITION_UNDETERMINED,
@@ -55,6 +57,23 @@ LAYOUT_MISPLACED: Final[str] = "misplaced"
 #: The special package subdirectories the canonical layout names.
 _CANONICAL_DIRS: Final[tuple[str, ...]] = ("agent-metadata", "examples", "docs")
 
+#: What a teaching document is, for the slot that counts them.
+MARKDOWN_SUFFIX: Final[str] = ".md"
+
+#: What the TARGET side counts in each canonical directory, so the
+#: HAVE side can say what its own larger number includes.
+_COUNTED_NOUNS: Final[Mapping[str, str]] = {
+    "agent-metadata": "core",
+    "examples": "runnable",
+    "docs": MARKDOWN_SUFFIX,
+}
+
+#: Named where the extras are always the same files; omitted where
+#: they vary by wheel and naming them would be a guess.
+_COUNTED_EXTRAS: Final[Mapping[str, str]] = {
+    "agent-metadata": "api-graph, README",
+}
+
 
 def wheel_layout(
     context: WheelContext,
@@ -89,6 +108,31 @@ def wheel_layout(
     Returns:
         The HAVE and TARGET trees with per-node status.
     """
+    # Only what the slot's own label claims: `.md` inside the package's
+    # `docs/`. This counted every `.md` under the package plus anything
+    # in an `agent-metadata/` directory, so a wheel carrying
+    # `agent-metadata/README.md` beside three teaching docs drew
+    # "docs/*.md  4 file(s)" while the substance row said "3 .md in the
+    # wheel" — both true of different sets, and irreconcilable to a
+    # reader given only the labels. The broader count is still the right
+    # one for the layout SCORE, where a canonically placed agent README
+    # is canonical content; it is the wrong one for a slot that says
+    # where teaching documents go.
+    docs_root = f"{package}/{DIR_DOCS}/"
+    canonical_docs = sum(
+        1
+        for name in context.names
+        if name.endswith(MARKDOWN_SUFFIX) and name.startswith(docs_root)
+    )
+    #: What the TARGET side asks for in each canonical directory. The
+    #: HAVE side counts files, so it needs these to say what the
+    #: difference is instead of leaving two numbers side by side.
+    counted = {
+        "agent-metadata": len(metadata_present),
+        "examples": discoverable_example_count,
+        "docs": canonical_docs,
+    }
+
     have: list[LayoutNode] = []
     for root in context.import_name_candidates:
         files = [name for name in context.names if name.startswith(f"{root}/")]
@@ -112,7 +156,7 @@ def wheel_layout(
                 label=f"  {directory}/",
                 count=count,
                 status=LAYOUT_ATTACHED,
-                note=_have_note(directory, count, len(metadata_present)),
+                note=_have_note(directory, count, counted[directory]),
             )
             for directory, count in special.items()
             if count
@@ -154,12 +198,6 @@ def wheel_layout(
             )
         )
 
-    canonical_docs = sum(
-        1
-        for name in context.names
-        if name.endswith(".md")
-        and (name.startswith(f"{package}/") or "agent-metadata/" in name)
-    )
     target = [
         LayoutNode(
             label=f"{package}/",
@@ -275,29 +313,40 @@ def _index_slot(context: WheelContext) -> LayoutNode:
     )
 
 
-def _have_note(directory: str, shipped: int, core_present: int) -> str:
+def _have_note(directory: str, shipped: int, counted: int) -> str:
     """What to say beside a shipped directory's file count.
 
-    Only agent-metadata/ needs one, and it needs it badly: the TARGET
-    side counts core documents while this side counts files, so a wheel
-    shipping five files opposite "3 of 4 core document(s)" reads as two
-    documents having gone missing. They have not — the extra files are
-    api-graph.json and the generated README, which are not core. Two
-    numbers over different sets, with nothing relating them, is the same
-    shape as a card that contradicts its own check table.
+    Every one of these needs it, for the same reason: this side counts
+    FILES and the TARGET side counts the subset it asks for, so the two
+    numbers differ over the same directory with nothing relating them.
+    A wheel shipping five agent-metadata files opposite "3 of 4 core
+    document(s)" reads as two documents having gone missing — they have
+    not, the extras are api-graph.json and the generated README, which
+    are not core.
+
+    This note existed for agent-metadata alone, so `examples/ 10` beside
+    `examples/*.py 9` and `docs/ 4` beside `docs/*.md 3` were left to be
+    reconciled by a reader who cannot see which file the gap is. A review
+    panel read both pairs as the report contradicting itself, which is
+    exactly what an unexplained gap looks like from outside.
 
     Args:
         directory: The special directory being described.
         shipped: How many files it holds.
-        core_present: How many of them are core documents.
+        counted: How many the target side counts — core documents,
+            runnable examples, teaching documents.
 
     Returns:
-        The note, or empty for directories that need none.
+        The note, or empty when the two sides agree and nothing is owed
+        an explanation.
     """
-    if directory != "agent-metadata" or shipped <= core_present:
+    noun = _COUNTED_NOUNS.get(directory)
+    if noun is None or shipped <= counted:
         return ""
-    extra = shipped - core_present
-    return f"{core_present} core + {extra} other (api-graph, README)"
+    extra = shipped - counted
+    detail = _COUNTED_EXTRAS.get(directory, "")
+    suffix = f" ({detail})" if detail else ""
+    return f"{counted} {noun} + {extra} other{suffix}"
 
 
 def _target_slot(

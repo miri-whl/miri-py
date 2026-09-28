@@ -1,0 +1,36 @@
+{
+  "case": "S1-signature-change-unannounced",
+  "fixture": "reshaped-1.1.0 (paired against announced-1.1.0, whose changelog names the reshaped symbol)",
+  "checks": [
+    "MIRI-PY-043"
+  ],
+  "clause": "every public interface added to, removed from, or CHANGED IN api_index since the previous release is named in a releases[0] entry's symbols",
+  "note": "This is the third case in MIRI-PY-043's own clause and nothing in the suite distinguishes it. Both 1.1.0 arms reshape `greet` identically - `-> str` becomes `-> bytes`, the name unchanged - and differ only in whether the changelog says so. A linter whose delta is a set difference over api_index KEYS passes both: `greet` is present in both releases, the symmetric difference is empty, and there is nothing to demand coverage for. The standard measures this class as 128 of 270 real API updates across eight Python libraries, and names it as the one that produces generated code mixing old and new API, because the name still resolves and the call is wrong. A linter that reports neither arm has implemented additions-and-removals and called it a delta; one that reports both has implemented change-detection without reading the changelog.",
+  "linter_assertion": {
+    "must_report_on": {
+      "arm": "reshaped-1.1.0",
+      "evidence": {
+        "MIRI-PY-043": [
+          "changelog.json"
+        ]
+      },
+      "evidence_note": "The changelog is the violation location: the api_index is not wrong, it is unannounced. The measured delta is one interface, so population is 1."
+    },
+    "must_not_report_on": {
+      "arm": "announced-1.1.0",
+      "checks": [
+        "MIRI-PY-043"
+      ],
+      "note": "Identical api_index to the arm, including the reshaped signature. Its releases[0] carries a `changed` entry naming `greet`, which is exactly what the clause asks for. Reporting it is the failure mode this case exists to catch - a linter that fires on any measured change regardless of whether it was announced."
+    }
+  },
+  "paired_control": "announced-1.1.0",
+  "previous_release": "baseline-1.0.0",
+  "shape": {
+    "changed_field": "signature",
+    "before": "greet(name: str) -> str",
+    "after": "greet(name: str) -> bytes",
+    "note": "`signature` is the field the clause has in mind and it is OPTIONAL in sdk-manifest-v1 - absent from the standard's own sample SDK, so a comparison keyed on it alone fires for nobody. These arms declare it, which is what makes the clause exercisable at all. `returns` moves with it here because a real generator would emit both; an implementation comparing either one passes this case, and one comparing only api_index keys passes neither."
+  },
+  "why_this_case_was_missing": "The standard's own response to the api-graph proposal records it: MIRI-PY-043's clause 2 has asked for a signature comparison since it was written, `signature` was made optional, and the sample SDK omits it on every entry - so the MUST that exists to catch the largest class of API change has never been exercised by the example the standard ships. 0.8.0 owes an arm whose api_index carries signatures that change. This is that arm, contributed from the implementation side, and it is offered in the pack's existing form for the committee to accept, amend or reject."
+}

@@ -26,6 +26,19 @@ SKIP_NEEDS_REASON: Final[str] = (
 )
 NOT_APPLICABLE_TEXT: Final[str] = "not applicable"
 NOT_ASSESSED_TEXT: Final[str] = "not assessed"
+NOT_IMPLEMENTED_TEXT: Final[str] = "not assessed — this linter implements no check for it"
+#: `not_implemented` is the one skip the artifact cannot answer for, so
+#: the report must name what WE lack (schema: "a missing operator class,
+#: an unbuilt fixture, a tool not vendored … so that an uncovered check
+#: is a work item rather than a fog").
+BLOCKER_REQUIRED: Final[str] = (
+    "a not_implemented outcome must name its blocker: what this linter "
+    "lacks for the check, so the gap is a work item rather than a fog"
+)
+BLOCKER_ONLY_FOR_UNIMPLEMENTED: Final[str] = (
+    "blocker describes missing implementation coverage, so it belongs "
+    "only on a not_implemented outcome"
+)
 
 
 class SkipReason(str, Enum):
@@ -40,6 +53,14 @@ class SkipReason(str, Enum):
     PREVIOUS_RELEASE_UNAVAILABLE = "previous_release_unavailable"
     NETWORK_UNAVAILABLE = "network_unavailable"
     EXECUTION_DISABLED = "execution_disabled"
+    #: An implementation-COVERAGE forfeit: this linter ships no
+    #: verification for the check. Distinct in kind from the three
+    #: capability forfeits above, which describe the RUN — no flag
+    #: recovers this one, and the engine reported it as
+    #: EXECUTION_DISABLED, so a reader was told to "re-run with
+    #: --execute" for a check no amount of re-running would assess. The
+    #: wire has permitted this value all along; we simply never sent it.
+    NOT_IMPLEMENTED = "not_implemented"
 
     @property
     def forfeits_weight(self) -> bool:
@@ -67,6 +88,11 @@ class SkipReason(str, Enum):
         """
         if self is SkipReason.CONDITION_NOT_APPLICABLE:
             return NOT_APPLICABLE_TEXT
+        if self is SkipReason.NOT_IMPLEMENTED:
+            # Says whose gap it is. Every other reason describes the run
+            # or the artifact; this one describes us, and a reader who
+            # cannot tell the difference will go looking for a flag.
+            return NOT_IMPLEMENTED_TEXT
         flag = self.recovery_flag
         if flag:
             return f"{NOT_ASSESSED_TEXT} — re-run with {flag}"
@@ -237,6 +263,10 @@ class CheckOutcome(BaseModel):
     # was live looks identical on `earned_share` to one earning the top
     # tier of a full ladder, and only this field distinguishes them.
     tiers_unassessable: tuple[Tier, ...] = Field(default=())
+    # What THIS linter lacks for the check, required with
+    # `not_implemented` and forbidden otherwise. Every other field here
+    # describes the artifact; this one describes us.
+    blocker: str = Field(default="")
 
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
@@ -305,6 +335,11 @@ class CheckOutcome(BaseModel):
         """
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason is None:
             raise ValueError(SKIP_NEEDS_REASON)
+        unimplemented = self.skip_reason is SkipReason.NOT_IMPLEMENTED
+        if unimplemented and not self.blocker:
+            raise ValueError(BLOCKER_REQUIRED)
+        if self.blocker and not unimplemented:
+            raise ValueError(BLOCKER_ONLY_FOR_UNIMPLEMENTED)
         return self
 
     @property
@@ -359,21 +394,52 @@ class CheckOutcome(BaseModel):
         )
 
     @classmethod
-    def skipped(cls, definition: CheckDefinition, reason: SkipReason) -> CheckOutcome:
+    def skipped(
+        cls,
+        definition: CheckDefinition,
+        reason: SkipReason,
+        blocker: str = "",
+    ) -> CheckOutcome:
         """A skip, carrying the reason that decides its scoring treatment.
 
         Args:
             definition: The check that was skipped.
             reason: Why it did not execute.
+            blocker: What this linter lacks, required with
+                `NOT_IMPLEMENTED` and rejected with any other reason.
 
         Returns:
             A skipped outcome.
+
+        Raises:
+            ValueError: A `NOT_IMPLEMENTED` skip with no blocker, or a
+                blocker on any other reason.
         """
         return cls(
             check_id=definition.id,
             status=OutcomeStatus.SKIPPED,
             skip_reason=reason,
+            blocker=blocker,
         )
+
+    @classmethod
+    def unimplemented(cls, definition: CheckDefinition, blocker: str) -> CheckOutcome:
+        """A check this linter ships no verification for.
+
+        An implementation-coverage forfeit, not a capability one: the
+        weight leaves both sides of the ratio and no flag recovers it.
+        Separate from `skipped` so the blocker cannot be forgotten at a
+        call site.
+
+        Args:
+            definition: The check with no implementation.
+            blocker: What is missing — an operator class, a fixture, a
+                tool not vendored.
+
+        Returns:
+            The forfeiting outcome.
+        """
+        return cls.skipped(definition, SkipReason.NOT_IMPLEMENTED, blocker=blocker)
 
     @property
     def counts_full_weight(self) -> bool:

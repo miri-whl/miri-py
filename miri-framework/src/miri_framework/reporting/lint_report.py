@@ -408,6 +408,18 @@ class ReportOutcome(ReportModel):
     check_id: str = ""
     status: WireStatus
     skip_reason: SkipReason | None = None
+    #: Required by the schema with `skip_reason: not_implemented`: what
+    #: the LINTER lacks for this check, so an uncovered check reads as a
+    #: work item rather than a fog. Absent for every other outcome,
+    #: which are all statements about the artifact.
+    blocker: str | None = None
+    #: Whether this outcome's weight left BOTH sides of the ratio. The
+    #: schema requires it only alongside `not_implemented`, but it is
+    #: true of every capability forfeit too, and a reader should not have
+    #: to know the skip-reason taxonomy to see that weight was lost —
+    #: `condition_not_applicable` is the one skip that keeps its weight.
+    #: Omitted rather than published as false where nothing was lost.
+    forfeited: bool | None = None
     #: check-v3: how far up the tier ladder the artifact got; absent
     #: for non-tiered checks.
     tier_earned: str | None = None

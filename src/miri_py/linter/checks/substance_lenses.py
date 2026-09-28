@@ -390,10 +390,17 @@ def _is_teaching_doc(member: str) -> bool:
 
 @dataclass(frozen=True)
 class DocsLens:
-    """Every markdown file in the wheel, wherever it lies.
+    """Every markdown DOC MEMBER in the wheel, wherever it lies.
+
+    "Wherever it lies" is the point — a doc member counts whether it sits
+    canonically or in a `.data/` bucket — but it was never every markdown
+    file: `_is_doc_member` requires a `docs/` directory in the path or a
+    README near the root. A wheel with markdown elsewhere has more `.md`
+    than this counts, which is how the layout row and the docs row came
+    to publish two true counts one apart.
 
     Attributes:
-        files: Markdown file count.
+        files: How many markdown doc members the wheel carries.
         total_bytes: Their combined size.
         mentioned: Surface symbols the docs name.
         code_blocks: Fenced python blocks across all of them.

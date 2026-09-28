@@ -25,6 +25,7 @@ from ..api_index import (
     ApiMethodEntry,
     ApiParameter,
     LearnerLevel,
+    render_signature,
 )
 
 # Complexity heuristic thresholds (methods for classes, params for
@@ -53,6 +54,8 @@ PUBLIC_DUNDERS: Final[frozenset[str]] = frozenset({"__init__", "__call__"})
 # manifest must agree with that surface (MIRI-PY-036's manifest↔surface
 # clause).
 BINDING_PARAMETERS: Final[frozenset[str]] = frozenset({"self", "cls"})
+#: The method whose parameters a class signature is built from.
+CONSTRUCTOR: Final[str] = "__init__"
 
 RETURN_TYPE_UNKNOWN: Final[str] = "Any"
 
@@ -181,6 +184,33 @@ class ApiEntryBuilder(BaseModel):
             if parameter.name not in BINDING_PARAMETERS
         ]
 
+    def constructor_signature(self, name: str, class_info: ClassLike) -> str | None:
+        """A class's call signature: how a caller constructs it.
+
+        The schema's own example for this field is a class —
+        `Greeter(language: str = 'en')` — so a class signature is its
+        constructor's, which is what a caller actually writes. A class
+        with no declared `__init__` renders `Name()`: it takes nothing,
+        which is a fact about it rather than an absence of information.
+
+        `__init__` is read from the raw analysis rather than the entry's
+        `methods`, because `is_public_method` filters dunders out of the
+        public surface — correctly, and it means the one method needed
+        here is the one the entry does not carry.
+
+        Args:
+            name: The class's name.
+            class_info: AST analysis of the class.
+
+        Returns:
+            The constructor signature, with no return annotation — a
+            constructor's `-> None` is noise to a caller — or None where
+            a default cannot be reproduced from the analysis.
+        """
+        constructor = class_info.methods.get(CONSTRUCTOR)
+        parameters = self.caller_parameters(constructor) if constructor else []
+        return render_signature(name, parameters)
+
     def purpose_of(self, info: DefinitionLike) -> str:
         """The first line of an analyzed item's docstring.
 
@@ -274,6 +304,7 @@ class ApiEntryBuilder(BaseModel):
 
     def build_class(
         self,
+        name: str,
         class_info: ClassLike,
         source_file: Path,
         include_complexity: bool,
@@ -281,6 +312,9 @@ class ApiEntryBuilder(BaseModel):
         """Build the API index entry for a class.
 
         Args:
+            name: The class's name, needed for the rendered signature —
+                the index carries it as the entry's key, so the entry
+                itself has never known what it is called.
             class_info: AST analysis of the class.
             source_file: File the class was found in.
             include_complexity: Whether to attach the complexity label.
@@ -302,6 +336,7 @@ class ApiEntryBuilder(BaseModel):
             purpose=self.purpose_of(class_info),
             file=self.source_path(source_file),
             methods=methods,
+            signature=self.constructor_signature(name, class_info),
             complexity=(
                 self.complexity_of(class_info, ApiComponentType.CLASS)
                 if include_complexity
@@ -310,11 +345,16 @@ class ApiEntryBuilder(BaseModel):
         )
 
     def build_function(
-        self, func_info: CallableLike, source_file: Path, include_complexity: bool
+        self,
+        name: str,
+        func_info: CallableLike,
+        source_file: Path,
+        include_complexity: bool,
     ) -> ApiIndexEntry:
         """Build the API index entry for a function.
 
         Args:
+            name: The function's name, needed for the rendered signature.
             func_info: AST analysis of the function.
             source_file: File the function was found in.
             include_complexity: Whether to attach the complexity label.
@@ -328,6 +368,12 @@ class ApiEntryBuilder(BaseModel):
             file=self.source_path(source_file),
             parameters=self.caller_parameters(func_info),
             returns=func_info.return_type or RETURN_TYPE_UNKNOWN,
+            # The RAW return annotation, not the defaulted one: `returns`
+            # reads `Any` where the source is silent, and a signature
+            # claiming `-> Any` would be an invention rather than a fact.
+            signature=render_signature(
+                name, self.caller_parameters(func_info), func_info.return_type
+            ),
             complexity=(
                 self.complexity_of(func_info, ApiComponentType.FUNCTION)
                 if include_complexity

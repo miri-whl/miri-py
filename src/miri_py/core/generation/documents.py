@@ -294,7 +294,7 @@ class DocumentGeneration:
             return {}
 
         entries: dict[str, ApiIndexEntry] = {
-            name: self.entries.build_class(info, source_file, include_complexity)
+            name: self.entries.build_class(name, info, source_file, include_complexity)
             for name, info in file_analysis.classes.items()
         }
 
@@ -309,7 +309,7 @@ class DocumentGeneration:
                 # against inspect.signature).
                 continue
             entries[name] = self.entries.build_function(
-                info, source_file, include_complexity
+                name, info, source_file, include_complexity
             )
 
         return entries
