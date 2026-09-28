@@ -285,9 +285,22 @@ def layout_narrative(
                 len(FENCED_PYTHON.findall(context.read_text(member) or ""))
                 for member in misplaced_markdown
             )
+            # Named sets, like the examples line above. This said
+            # "docs: 155 .md" beside a docs row reading "154 .md in the
+            # wheel", and both were right: this counts every misplaced
+            # `.md` under the tree, the row counts the subset that is a
+            # doc member (under a `docs/` directory, or a root README).
+            # Two true numbers one apart, with nothing to tell a reader
+            # which was which, reads as the report contradicting itself
+            # — a review panel duly read it that way. The subset is not
+            # recomputed here: this module is upstream of the lens that
+            # defines a doc member, and importing it back would be a
+            # cycle, so the line says where the difference comes from
+            # rather than asserting a second count.
             details.append(
-                f"  docs: {len(misplaced_markdown)} .md · "
-                f"{blocks} fenced python block(s)"
+                f"  docs: {len(misplaced_markdown)} .md under the tree "
+                "(the docs row measures the subset under a docs/ "
+                f"directory) · {blocks} fenced python block(s)"
             )
     details.extend(pointer_lines(context, package))
     return details
