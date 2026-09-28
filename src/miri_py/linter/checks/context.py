@@ -436,11 +436,23 @@ class WheelContext:
 
     @cached_property
     def example_files(self) -> list[str]:
-        """Python example member paths under any examples/ directory.
+        """Python example members anywhere in the ARCHIVE, placed or not.
+
+        The docstring used to say "in the package" and the code has never
+        meant it: this walks every member, so an example routed through
+        the `.data` scheme — which installs to the environment root,
+        detached from the package — counts the same as one that installs
+        beside the code.
+
+        That breadth is right for the substance lenses, which measure
+        teaching value where the files lie so a producer learns both that
+        the location orphans their work AND that the work is good. It is
+        wrong for a check that gates conformance, and
+        `discoverable_example_files` is what those use.
 
         Returns:
-            Member paths of .py files (excluding __init__.py) inside an
-            examples/ directory anywhere in the package.
+            Member paths of .py files (excluding __init__.py) under any
+            examples/ directory in the archive.
         """
         found = []
         for name in self.names:
@@ -452,6 +464,29 @@ class WheelContext:
             ):
                 found.append(name)
         return sorted(found)
+
+    @cached_property
+    def discoverable_example_files(self) -> list[str]:
+        """The examples that install ATTACHED to an import package.
+
+        A check that can be satisfied by a file nobody can open is not
+        measuring what it says it measures. `MIRI-PY-014` is a MUST worth
+        5 points requiring a quickstart to be present; before this, a
+        wheel whose `examples/quickstart.py` sat in `.data/data/` passed
+        it, having shipped a quickstart that installs to `<venv>/examples/`
+        where `importlib.resources` cannot reach it and no consumer will
+        look. Two wheels built from one source tree, one of them working,
+        scored identically — which is the whole failure of a summary
+        number, since a reader compares the number before reading
+        anything else.
+
+        Returns:
+            The subset of `example_files` under a shipped import package.
+        """
+        roots = tuple(f"{name}/" for name in self.import_name_candidates)
+        if not roots:
+            return []
+        return [name for name in self.example_files if name.startswith(roots)]
 
     def dist_info_text(self, basename: str) -> str | None:
         """Read a custom .dist-info member as text.
