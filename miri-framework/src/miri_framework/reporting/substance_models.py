@@ -140,6 +140,12 @@ class SubstanceMetrics(ReportModel):
     docstrings_total: int = 0
     purposes_fraction: float = 0.0
     layout_misplaced_files: int = 0
+    #: Package data the scheme detached — counted apart from the
+    #: teaching files above, because it is a different defect. A report
+    #: that folds them into one number says 2 in one place and 3 in
+    #: another and looks like it cannot count; a report that names both
+    #: sets says what it measured.
+    layout_orphaned_payload: int = 0
     layout_misplaced_bytes: int = 0
     layout: WheelLayout = Field(default_factory=WheelLayout)
     #: The per-artifact breakdown the substance section renders.

@@ -504,13 +504,21 @@
     </div>
     {% endfor %}
   </div>
-  {% set owed = report.scores.substance.documents | selectattr("fix") | selectattr("effort") | sort(attribute="effort") | list %}
+  {#- Blockers first, then cheapest. Sorting on effort alone put the one
+      runtime-breaking move last, behind optional metadata, because moving
+      files costs more than generating a document — and a document
+      generated into a detached directory is as unreachable as the old
+      one. Jinja's sort is stable, so sorting by effort and then by
+      blocking keeps cheapest-first within each group. -#}
+  {% set by_effort = report.scores.substance.documents | selectattr("fix") | selectattr("effort") | sort(attribute="effort") | list %}
+  {% set owed = by_effort | sort(attribute="blocking", reverse=true) | list %}
+  {% set blocked = by_effort | selectattr("blocking") | list %}
   {% if owed %}
   <div class="work-order">
-    <strong>Work order — cheapest first</strong>
+    <strong>Work order — {% if blocked %}blockers first, then cheapest{% else %}cheapest first{% endif %}</strong>
     <ol>
       {% for row in owed %}
-      <li><code>{{ row.name }}</code> — {{ row.effort }} {{ row.effort_unit }}</li>
+      <li>{% if row.blocking %}<strong>unblocks the rest —</strong> {% endif %}<code>{{ row.name }}</code> — {{ row.effort }} {{ row.effort_unit }}</li>
       {% endfor %}
     </ol>
   </div>

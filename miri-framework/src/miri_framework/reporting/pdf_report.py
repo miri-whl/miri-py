@@ -89,6 +89,11 @@ GENERATE_COMMAND: Final[str] = "miri build"
 # translate stranger packages ({{...}} placeholders are the standard's
 # template-ready convention; the named tokens cover current YAML copy).
 _VERSION_SUFFIX: Final[str] = r"(?:[-@=]=?\d[\w.!+-]*)?"
+#: A dotted access straight after an example package name. Everything
+#: after the dot is a symbol this code cannot verify against the wheel,
+#: so the name in front of it stays generic.
+_SYMBOL_ACCESS: Final[re.Pattern[str]] = re.compile(r"\.[A-Za-z_][A-Za-z0-9_]*")
+
 _EXAMPLE_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
     # Upstream standardized on example-internal / example-sdk(-ng) at
     # 58b44cd; the acme/weather tokens are kept defensively for older
@@ -225,6 +230,22 @@ def _localize(text: str, artifact: ReportArtifact) -> str:
 
     def _identity(match: re.Match[str]) -> str:
         token = match.group(0)
+        if _asserts_a_symbol(localized, match.end()):
+            # `example_sdk.AuthenticationError` is honest generic
+            # boilerplate — a reader takes it as "your SDK's auth
+            # error". Renaming the prefix turns it into a claim that
+            # THIS package has that class, and the standard's templates
+            # are full of symbols no particular wheel defines. A review
+            # panel read a tinystat report prescribing
+            # `tinystat.AuthenticationError` for a statistics library.
+            #
+            # We cannot check the symbol here — this function has the
+            # artifact's identity, not its api_index — so the honest
+            # move is to leave the placeholder visible. A mixed card
+            # that says `tinystat` where we know and `example_sdk`
+            # where we are quoting a template is not inconsistent; it
+            # is the difference being shown.
+            return token
         if any(ch.isdigit() for ch in token) and version:
             # A versioned token is a wheel-file reference; `name@version`
             # is not a filename anything accepts.
@@ -235,6 +256,23 @@ def _localize(text: str, artifact: ReportArtifact) -> str:
         return name
 
     return _EXAMPLE_NAME_PATTERN.sub(_identity, localized)
+
+
+def _asserts_a_symbol(text: str, end: int) -> bool:
+    """Whether the token at `end` is the prefix of an API claim.
+
+    `example_sdk.Client` names something; `example_sdk` alone names a
+    package. Substituting the first asserts that the target wheel
+    defines that symbol, which nothing here has checked.
+
+    Args:
+        text: The text being localized.
+        end: Index just past the matched token.
+
+    Returns:
+        True when a dot and an identifier follow immediately.
+    """
+    return bool(_SYMBOL_ACCESS.match(text, end))
 
 
 def _format_target(text: str) -> str:
@@ -296,15 +334,27 @@ def _first_move(
     show_command = any(root in artifact_checks for root, _ in ordered)
     substance = report.scores.substance
     layout_note = ""
-    if substance is not None and substance.layout_misplaced_files:
+    orphaned = substance.layout_orphaned_payload if substance is not None else 0
+    if substance is not None and (substance.layout_misplaced_files or orphaned):
+        # Both counts, named. This said "2 teaching file(s)" while the
+        # work order two sections later said "3 file(s) to move", and a
+        # reader comparing them concluded the report could not count.
+        # The third file was package data, which is not a teaching file
+        # — so the number was right and the sentence was incomplete.
+        payload_note = (
+            f", and {orphaned} package data file(s) the code opens at "
+            "runtime — those raise FileNotFoundError after a clean install"
+            if orphaned
+            else ""
+        )
         layout_note = (
             f"Before the command: {substance.layout_misplaced_files} teaching "
             f"file(s) ({substance.layout_misplaced_bytes // 1024}KB) ship in "
-            "the PEP 427 .data scheme, so pip installs them outside the "
-            "package where no importing reader finds them (orphaned). "
-            "Mirror them into the import package first — the MOVES list in "
-            "the Substance layout row names every move — then run the "
-            "command below so the build attaches and verifies them."
+            f"the PEP 427 .data scheme{payload_note}, so pip installs them "
+            "outside the package where no importing reader finds them "
+            "(orphaned). Mirror them into the import package first — the "
+            "MOVES list in the Substance layout row names every move — then "
+            "run the command below so the build attaches and verifies them."
         )
     return FirstMove(
         total=len(must_failures),
