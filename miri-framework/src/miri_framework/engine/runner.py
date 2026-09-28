@@ -29,6 +29,13 @@ REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
 }
 
+#: The blocker for a check the rule set has no implementation for. It
+#: names the check because the report lists outcomes by id and a blocker
+#: read out of context should still say what it is about.
+NO_IMPLEMENTATION: Final[str] = (
+    "no implementation is registered for {check_id} in this linter's rule set"
+)
+
 
 class LinterCapabilities(BaseModel):
     """Which operating capabilities this run has beyond static analysis.
@@ -108,8 +115,15 @@ def run_checks(
                 )
             )
         elif implementation is None:
+            # An implementation-coverage forfeit, and it used to report
+            # as EXECUTION_DISABLED — which renders "re-run with
+            # --execute" for a check no amount of re-running assesses.
+            # The blocker names the gap, because the schema requires an
+            # uncovered check to be a work item rather than a fog.
             outcomes.append(
-                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+                CheckOutcome.unimplemented(
+                    definition, blocker=NO_IMPLEMENTATION.format(check_id=definition.id)
+                )
             )
         else:
             outcomes.append(implementation(context, definition))
