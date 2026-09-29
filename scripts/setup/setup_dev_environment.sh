@@ -132,7 +132,19 @@ check_existing_setup() {
             echo "  poetry run pre-commit install     # Reinstall git hooks"
             echo "  make qa-dashboard                 # Check code quality"
             echo ""
-            read -p "Continue with full setup anyway? (y/N): " -n 1 -r
+            # `make setup` and CI have no terminal, so this prompt used to
+            # read EOF, fail, and trip `set -e` before the clean exit two
+            # lines below — reporting "Error 1" immediately after printing
+            # that the environment is fully set up. A target that succeeds
+            # and then claims to have failed teaches people to ignore it.
+            if [[ ! -t 0 ]]; then
+                print_info "Nothing to do — the environment is already configured."
+                print_info "Use 'make setup-force' to re-run setup anyway."
+                exit 0
+            fi
+
+            REPLY=""
+            read -p "Continue with full setup anyway? (y/N): " -n 1 -r || true
             echo
             if [[ ! $REPLY =~ ^[Yy]$ ]]; then
                 print_info "Setup cancelled. Your environment is already configured."
