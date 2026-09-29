@@ -286,6 +286,11 @@ jobs:
       # 279 -> 278: the vendored check mirror moved to archive/ when
       # the definitions began coming from the standard's installed
       # package, taking one test's check-id reference with it.
+      # 280 -> 281 on 2026-09-28: MIRI-PY-014 in
+      # test_orphaned_examples.py, which pins that a MUST cannot be
+      # satisfied by a file the .data scheme orphans. The check is the
+      # subject of the file, so selecting it by shape would be worse
+      # coupling than the literal.
       # 278 -> 280 on 2026-09-27: two valid ids, both MIRI-PY-043, in
       # test_delta_shape.py (the "or changed in" clause) and
       # test_signature_delta_golden.py (the arm pair that demonstrates it
@@ -295,7 +300,7 @@ jobs:
       # named check's clause, and naming it by a property of its prose
       # would be worse coupling than the literal.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 280
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 281
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

@@ -308,12 +308,20 @@ def _render_layout_drift(console: Console, substance: SubstanceMetrics) -> None:
 
 
 def render_work_order(console: Console, substance: SubstanceMetrics) -> None:
-    """The owed rows, cheapest real win first.
+    """The owed rows: blockers first, then the cheapest real win.
 
     Fourteen rows with no ordering is a pile. Each row prices itself in
     its own unit — files to edit, examples to write, documents to
     generate — and this sorts them so the next move is the first line
     rather than a judgement the reader has to make.
+
+    Cheapest-first alone got that wrong in the one case where the order
+    matters most. Moving files is expensive and generating a document is
+    cheap, so a wheel whose content installs orphaned had its only
+    runtime-breaking fix ranked LAST, behind optional metadata — advice
+    that has the producer generate more content into a directory nothing
+    can read. A row that gates the others now outranks them, and effort
+    orders what remains.
 
     Args:
         console: The Rich console to print to.
@@ -322,9 +330,15 @@ def render_work_order(console: Console, substance: SubstanceMetrics) -> None:
     owed = [row for row in substance.documents if row.fix and row.effort]
     if not owed:
         return
-    console.print("\n[bold]Work order — cheapest first[/bold]")
-    for position, row in enumerate(sorted(owed, key=lambda item: item.effort), 1):
-        console.print(f"  {position}. {row.name} — {row.effort} {row.effort_unit}")
+    blocked = any(row.blocking for row in owed)
+    heading = "blockers first, then cheapest" if blocked else "cheapest first"
+    console.print(f"\n[bold]Work order — {heading}[/bold]")
+    ordered = sorted(owed, key=lambda item: (not item.blocking, item.effort))
+    for position, row in enumerate(ordered, 1):
+        prefix = "[bold]unblocks the rest —[/bold] " if row.blocking else ""
+        console.print(
+            f"  {position}. {prefix}{row.name} — {row.effort} {row.effort_unit}"
+        )
 
 
 def render_substance(console: Console, report: LintReport) -> None:

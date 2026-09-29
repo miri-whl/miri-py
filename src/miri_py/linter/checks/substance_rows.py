@@ -18,6 +18,15 @@ from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens
 
 #: Policy keys in policy/substance.yaml — one per situation.
 FIX_EXAMPLES_THIN: Final[str] = "examples_thin"
+
+#: What a teaching row says when its content is sound but installs
+#: outside the package. It names no count: the layout row owns the
+#: arithmetic of the move, and two rows pricing one fix is how a report
+#: comes to contradict itself.
+ORPHANED_CONTENT_POINTER: Final[str] = (
+    "content is sound but installs outside the import package — no move "
+    "is owed here; the layout row prices it and names every path"
+)
 FIX_DOCS_NO_CODE: Final[str] = "docs_no_code"
 FIX_DOCS_NO_TEACHING_CODE: Final[str] = "docs_no_teaching_code"
 DOCS_MENTION_FLOOR: Final[float] = 0.1
@@ -175,7 +184,11 @@ def examples_row(
         ),
         effort_unit="example file(s) to write",
         fix=(
-            ""
+            ORPHANED_CONTENT_POINTER
+            if (not total or coverage >= TARGET_EXAMPLE_COVERAGE)
+            and examples.orphaned
+            and not examples.discoverable
+            else ""
             if not total or coverage >= TARGET_EXAMPLE_COVERAGE
             else fixes[FIX_EXAMPLES_THIN].format(
                 symbols=suggestions,
@@ -193,6 +206,7 @@ def docs_row(
     surface: SurfaceLens,
     suggestions: str,
     fixes: dict[str, str],
+    orphaned: int = 0,
 ) -> SubstanceDocument:
     """The docs row: mention coverage AND per-teaching-file code.
 
@@ -234,6 +248,8 @@ def docs_row(
         fix = fixes[FIX_DOCS_NO_CODE]
     elif total and coverage < DOCS_MENTION_FLOOR:
         fix = fixes[FIX_EXAMPLES_THIN].format(symbols=suggestions)
+    elif orphaned:
+        fix = ORPHANED_CONTENT_POINTER
     else:
         fix = ""
     return SubstanceDocument(

@@ -33,6 +33,13 @@ class SubstanceDocument(ReportModel):
         effort_unit: What is being counted — files to edit, examples to
             write, documents to generate. Two rows are only comparable
             when the reader can see the unit.
+        blocking: Whether the other rows' fixes cannot take effect until
+            this one is done. The work order sorts cheapest-first, which
+            is the right default and the wrong answer for a prerequisite:
+            a review panel found the only runtime-breaking move ranked
+            LAST, behind optional metadata, because moving files costs
+            more than generating a document. Generating more content into
+            a directory that installs orphaned buys nothing.
     """
 
     name: str = ""
@@ -49,6 +56,7 @@ class SubstanceDocument(ReportModel):
     fix: str = ""
     effort: int = 0
     effort_unit: str = ""
+    blocking: bool = False
     #: Per-file breakdown lines - the evidence behind `measured`,
     #: each carrying its CONTRIBUTION to the row aggregate.
     details: list[str] = Field(default_factory=list)
@@ -132,6 +140,12 @@ class SubstanceMetrics(ReportModel):
     docstrings_total: int = 0
     purposes_fraction: float = 0.0
     layout_misplaced_files: int = 0
+    #: Package data the scheme detached — counted apart from the
+    #: teaching files above, because it is a different defect. A report
+    #: that folds them into one number says 2 in one place and 3 in
+    #: another and looks like it cannot count; a report that names both
+    #: sets says what it measured.
+    layout_orphaned_payload: int = 0
     layout_misplaced_bytes: int = 0
     layout: WheelLayout = Field(default_factory=WheelLayout)
     #: The per-artifact breakdown the substance section renders.

@@ -61,9 +61,12 @@ checks (`MIRI-PY-001`…`040`) with committee-owned per-check YAML definitions
 (`standards/python/checks/` upstream) that fix severity and violation units centrally, plus a two-score model
 (additive Conformance score + severity-based Health score). Key consequences for new code:
 
-- Check identity, level, weight, and severity come from the upstream check definitions, vendored at a pinned
-  SHA under `src/miri_py/linter/checks/data/` (resync with `make sync-checks`; never hand-edit) and loaded via
-  `miri_py.linter.checks.get_registry()` — never assign severity locally or invent finding IDs.
+- Check identity, level, weight, and severity come from the upstream check definitions, which ship in the
+  standard's own `miri_standard_checks` package (installed as a dependency; `make sync-checks` pins the
+  release wheel URL and its SHA-256, and never hand-edit what it writes). Load them via
+  `miri_py.linter.checks.get_registry()`, which resolves the directory through
+  `miri_framework.engine.families.family_source()` and carries the pinned commit in its `provenance` —
+  never assign severity locally or invent finding IDs.
 - `standards-contribution/` holds our proposal/feedback documents to the standard body; the maintainers'
   responses land in the upstream repo's `standards/feedback/`.
 

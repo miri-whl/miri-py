@@ -226,7 +226,7 @@ def _example_import_problems(context: WheelContext) -> list[str]:
         Problems; empty when every package-rooted import holds.
     """
     problems: list[str] = []
-    for member in context.example_files:
+    for member in context.discoverable_example_files:
         source = context.read_text(member) or ""
         try:
             tree = ast.parse(source)
@@ -295,7 +295,7 @@ def _example_attribute_problems(context: WheelContext) -> list[str]:
         return []
 
     problems: list[str] = []
-    for member in context.example_files:
+    for member in context.discoverable_example_files:
         source = context.read_text(member) or ""
         try:
             tree = ast.parse(source)
@@ -387,10 +387,10 @@ def check_examples_tiered(
     def exists() -> Rung:
         problems = [
             f"{member}: does not compile"
-            for member in context.example_files
+            for member in context.discoverable_example_files
             if _compile_fails(context, member)
         ]
-        if not context.example_files:
+        if not context.discoverable_example_files:
             problems.append("no examples to execute")
         return Rung(problems=tuple(problems)) if problems else Rung.held()
 
@@ -409,7 +409,7 @@ def check_examples_tiered(
             return Rung(unassessable=_PREVIOUS_UNASSESSABLE)
         removed = _removed_surface(previous, context)
         problems: list[str] = []
-        for member in context.example_files:
+        for member in context.discoverable_example_files:
             source = context.read_text(member) or ""
             used = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", source))
             problems.extend(
@@ -491,7 +491,7 @@ def check_error_handling_tiered(
             declared = set(document.get(FIELD_API_INDEX) or {})
             declared |= set(document.get(FIELD_ERROR_HANDLING) or {})
         problems: list[str] = []
-        for member in context.example_files:
+        for member in context.discoverable_example_files:
             source = context.read_text(member) or ""
             try:
                 tree = ast.parse(source)

@@ -321,6 +321,14 @@ class LayoutLens:
             because "8 file(s), all canonical" in a wheel of 82 files
             leaves a reader guessing which 8.
         misplaced_total: Files everywhere else.
+        orphaned_payload: Non-teaching files the data scheme detached
+            from the package, root → count. Kept apart from `misplaced`
+            because it is a different defect with a worse consequence:
+            teaching content that installs elsewhere is unread, while a
+            data file the package OPENS at runtime is a FileNotFoundError
+            the first time a user calls the function that needs it. The
+            teaching lens measures value and must stay clean; this one
+            only has to be visible, because it was not.
         index_misplaced: Whether AGENT_EXAMPLES.json ships somewhere
             other than dist-info. Counted apart from the teaching
             files: it is metadata, so it does not belong in `score`,
@@ -339,9 +347,56 @@ class LayoutLens:
     discoverable_examples: int
     canonical_docs: int
     misplaced_total: int
+    orphaned_payload: dict[str, int]
     index_misplaced: bool
     score: float | None
     details: tuple[str, ...]
+
+
+#: What the data scheme's `data/` key is legitimately for: files whose
+#: consumer is the ENVIRONMENT, not the package. A man page, a shell
+#: completion, a systemd unit, an icon. Anything else under there is a
+#: file the package itself most likely wants to open, and cannot.
+_ENVIRONMENT_DIRS: Final[frozenset[str]] = frozenset(
+    {"share", "etc", "man", "bin", "sbin", "lib", "include", "var", "completions"}
+)
+
+#: Extensions the teaching lens already measures. A payload finding for
+#: one of these would double-report a file the MOVES list names.
+_TEACHING_SUFFIXES: Final[tuple[str, ...]] = (".md", ".py", ".ipynb", ".rst", ".txt")
+
+
+def _is_orphaned_payload(member: str, import_roots: set[str]) -> bool:
+    """Whether a member is package data the data scheme detached.
+
+    The teaching lens filters on extension first and a docs/examples
+    hint second, so a wheel shipping its lookup table through
+    `.data/data/` had the one file whose loss breaks the library absent
+    from the misplaced count AND from the first-page summary. Found by a
+    review panel reading two reports of the same library side by side.
+
+    The `data/` key has a real use and this must not cry wolf over it:
+    a path under a recognised environment directory is a man page or a
+    completion doing exactly what the scheme is for.
+
+    Args:
+        member: An archive member path.
+        import_roots: Shipped import package names.
+
+    Returns:
+        True for a non-teaching file routed through the data scheme and
+        not bound for the environment.
+    """
+    parts = member.split("/")
+    if len(parts) < 3 or ".data" not in parts[0] or parts[1] != "data":
+        return False
+    if member.endswith("/") or member.endswith(_TEACHING_SUFFIXES):
+        return False
+    if CONTENT_HINT.search(member):
+        return False
+    if parts[2] in _ENVIRONMENT_DIRS:
+        return False
+    return bool(import_roots)
 
 
 def _mapping_line(root: str, package: str, fixes: dict[str, str]) -> str:
@@ -395,7 +450,11 @@ def layout_lens(
     misplaced_bytes = 0
     python: list[str] = []
     markdown: list[str] = []
+    orphaned_payload: dict[str, int] = {}
     for member in context.names:
+        if _is_orphaned_payload(member, import_roots):
+            key = "/".join(member.split("/")[:3])
+            orphaned_payload[key] = orphaned_payload.get(key, 0) + 1
         if not member.endswith((".md", ".py", ".ipynb", ".rst", ".txt")):
             continue
         if any(root in member for root in canonical_roots):
@@ -461,6 +520,7 @@ def layout_lens(
         discoverable_examples=discoverable_example_count,
         canonical_docs=canonical_docs,
         misplaced_total=misplaced_total,
+        orphaned_payload=orphaned_payload,
         index_misplaced=(
             context.dist_info_text(FILE_AGENT_EXAMPLES) is None
             and any(

@@ -130,6 +130,10 @@ def _layout_row(
     return SubstanceDocument(
         name="layout vs PEP 427 / canonical",
         present=True,
+        # Placement gates the rest. Until the files install inside the
+        # package, MIRI-PY-014 and 015 cannot pass however much content
+        # is added, so this outranks every cheaper row in the work order.
+        blocking=bool(layout.misplaced or layout.orphaned_payload),
         score=layout.score,
         target=(
             "1.0 = every teaching file importlib-reachable in the "
@@ -140,8 +144,14 @@ def _layout_row(
         tool="path scan + mapping heuristics",
         measured=(
             f"{layout.canonical_count} file(s) canonical · "
-            f"{layout.misplaced_total} file(s), "
+            f"{layout.misplaced_total} teaching file(s), "
             f"{layout.misplaced_bytes // 1024}KB in the PEP 427 .data scheme"
+            + (
+                f" · {sum(layout.orphaned_payload.values())} package data "
+                "file(s) orphaned there too"
+                if layout.orphaned_payload
+                else ""
+            )
             if layout.misplaced
             else (
                 f"{layout.canonical_count} teaching file(s) "
@@ -159,10 +169,19 @@ def _layout_row(
         # cheapest fix there is, so priced honestly it sorts to the top.
         fix=(
             fixes[FIX_CONTENT_MISPLACED]
-            if (layout.misplaced or layout.index_misplaced)
+            if (layout.misplaced or layout.index_misplaced or layout.orphaned_payload)
             else ""
         ),
-        effort=layout.misplaced_total + (1 if layout.index_misplaced else 0),
+        # Every file the producer has to move, including the package
+        # data the teaching lens does not measure. This counted two for
+        # a wheel with three orphaned files, and the uncounted one was
+        # the lookup table whose absence raises FileNotFoundError — so
+        # the work order under-priced the only fix that mattered.
+        effort=(
+            layout.misplaced_total
+            + sum(layout.orphaned_payload.values())
+            + (1 if layout.index_misplaced else 0)
+        ),
         effort_unit="file(s) to move",
         details=list(layout.details),
     )
@@ -382,7 +401,7 @@ def measure_substance(
         _lifecycle_row(context, fixes),
         _readme_row(context, fixes),
         examples_row(examples, surface, suggestions, fixes, package, executed),
-        docs_row(docs, surface, suggestions, fixes),
+        docs_row(docs, surface, suggestions, fixes, orphaned=len(layout.markdown)),
         _patterns_row(patterns, fixes),
         _shipped_row(
             context,
@@ -458,6 +477,7 @@ def measure_substance(
         docstrings_total=audit.total,
         purposes_fraction=surface.purpose_fraction,
         layout_misplaced_files=layout.misplaced_total,
+        layout_orphaned_payload=sum(layout.orphaned_payload.values()),
         layout_misplaced_bytes=layout.misplaced_bytes,
         layout=wheel_layout(
             context,

@@ -44,9 +44,32 @@ def check_quickstart_exists(
         The check outcome (pass, fail with violations, or skip).
     """
     quickstarts = [
-        name for name in context.example_files if name.endswith(f"/{FILE_QUICKSTART}")
+        name
+        for name in context.discoverable_example_files
+        if name.endswith(f"/{FILE_QUICKSTART}")
     ]
     if not quickstarts:
+        # Absent and MISPLACED are different defects with different
+        # fixes, and this said "no quickstart in the package" for both.
+        # It is literally true either way, and it reads as "you did not
+        # write one" — so the fix card told a producer who HAD written
+        # one to write another. Name the placement when that is what
+        # happened, because the remedy is a move, not a file.
+        orphaned = [
+            name
+            for name in context.example_files
+            if name.endswith(f"/{FILE_QUICKSTART}")
+        ]
+        if orphaned:
+            return _single_violation(
+                definition,
+                context,
+                [
+                    f"{orphaned[0]} ships but installs outside the import "
+                    f"package, where no consumer can reach it — move it to "
+                    f"{context.package_import_name}/{EXAMPLES_DIR_NAME}/{FILE_QUICKSTART}"
+                ],
+            )
         return _single_violation(
             definition,
             context,
@@ -288,7 +311,7 @@ def check_example_index_coherent(
             definition, context, [f"{FILE_AGENT_EXAMPLES} unparsable: {exc}"]
         )
     indexed = set(_indexed_example_names(document))
-    on_disk = {name.rsplit("/", 1)[-1] for name in context.example_files}
+    on_disk = {name.rsplit("/", 1)[-1] for name in context.discoverable_example_files}
     violations: list[Violation] = []
     for missing_file in sorted(indexed - on_disk):
         violations.append(
@@ -328,11 +351,11 @@ def check_error_handling_shown(
     """
     import ast as _ast
 
-    if not context.example_files:
+    if not context.discoverable_example_files:
         return _single_violation(definition, context, ["no examples to inspect"])
     lacking: list[str] = []
     demonstrated = False
-    for member in context.example_files:
+    for member in context.discoverable_example_files:
         source = context.read_text(member) or ""
         try:
             tree = _ast.parse(source)
@@ -355,7 +378,7 @@ def check_error_handling_shown(
         for member in lacking
     ]
     population = (
-        len(context.example_files)
+        len(context.discoverable_example_files)
         if definition.severity.population_unit is not None
         else None
     )

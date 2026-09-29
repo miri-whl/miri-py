@@ -83,7 +83,7 @@ def check_examples_runnable(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    examples = context.example_files
+    examples = context.discoverable_example_files
     population = (
         len(examples) if definition.severity.population_unit is not None else None
     )
