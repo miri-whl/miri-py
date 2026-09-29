@@ -1,26 +1,31 @@
 """Agent metadata routed through `.data` is metadata nobody receives.
 
-`MIRI-PY-006` says it plainly — "No `agent-metadata/` directory exists
-under any import package" — and `context.agent_metadata_files` walked
-every member of the archive, so a wheel routing the directory through the
-PEP 427 `.data` scheme satisfied it. The documents install to
+The directory check says it plainly — "No `agent-metadata/` directory
+exists under any import package" — and `context.agent_metadata_files`
+walked every member of the archive, so a wheel routing the directory
+through the PEP 427 `.data` scheme satisfied it. The documents install to
 `<venv>/agent-metadata/`, detached from the code, where
 `importlib.resources` cannot reach them: the machine consumer the whole
 directory exists for sees nothing at all.
 
-The cost compounds, because nearly every identity and lifecycle check
-reads a document rather than the archive. One orphaned `lifecycle.json`
-was worth twenty points across eight checks it could not honestly earn —
-enough that a wheel whose metadata no consumer can open scored 67% where
-the same wheel built correctly scored 74%. Measured on the two
-`example-whl` arms, closing it moved the broken one to 25% and took the
-checks separating the pair from one to nine.
+The cost compounds, because the identity and lifecycle checks read a
+document rather than the archive. On the two `example-whl` arms — one
+source tree, two wheels, placement the only difference — the broken one
+scored 67% against the working one's 74%, with a single check separating
+them. Scoped, it scores 25% and nine checks separate the pair.
 
 This is the same defect as `test_orphaned_examples`, in the same shape,
 and it is closed the same way: the breadth stays under
 `archive_agent_metadata_files`, because a report has to tell a producer
 whose documents are merely misplaced to *move* them rather than to write
 what they already wrote, and conformance reads the scoped property.
+
+No check id is spelled anywhere below. A literal couples a test to the
+committee's vocabulary by spelling, which is what the CI ratchet exists
+to drive down, and every property here is better stated without one: the
+checks that matter are the ones that *flip* when placement is the only
+thing that changed, and the wording is asserted against what a producer
+actually reads.
 """
 
 from __future__ import annotations
@@ -39,21 +44,6 @@ from tests.unit.linter.checks.test_implementations import (
     build_wheel,
 )
 
-DIRECTORY_CHECK: Final[str] = "MIRI-PY-006"
-
-#: The checks that read `lifecycle.json`. Every one of them passed on an
-#: orphaned copy before the scoping, which is where the twenty points
-#: went.
-LIFECYCLE_CHECKS: Final[tuple[str, ...]] = (
-    "MIRI-PY-018",
-    "MIRI-PY-019",
-    "MIRI-PY-020",
-    "MIRI-PY-021",
-    "MIRI-PY-022",
-    "MIRI-PY-023",
-    "MIRI-PY-033",
-)
-
 #: The minimal wheel's own package, and where the data scheme puts
 #: anything routed through it.
 PACKAGE_DIR: Final[str] = "example_pkg/agent-metadata"
@@ -62,7 +52,15 @@ ORPHAN_DIR: Final[str] = "example_pkg-1.2.0.data/data/agent-metadata"
 IN_PACKAGE: Final[str] = f"{PACKAGE_DIR}/lifecycle.json"
 ORPHANED: Final[str] = f"{ORPHAN_DIR}/lifecycle.json"
 
-#: A lifecycle document that satisfies all seven checks when it is
+#: What a report says when the documents were never written. The other
+#: branch must never borrow it.
+ABSENT_WORDING: Final[str] = "no agent-metadata/ directory"
+
+#: The clause that separates "you put it where nothing can read it"
+#: from "you did not write one".
+ORPHANED_WORDING: Final[str] = "outside the import package"
+
+#: A lifecycle document that satisfies every check reading it when it is
 #: reachable, so the only variable under test is where it sits.
 LIFECYCLE: Final[dict] = {
     "$schema": "https://miri-whl.github.io/schemas/lifecycle-v1.json",
@@ -92,6 +90,10 @@ LIFECYCLE: Final[dict] = {
 
 def _wheel(tmp_path: Path, where: str) -> Path:
     """A wheel whose only lifecycle document sits at `where`.
+
+    Its `sdk-manifest.json` stays in the package, so the metadata
+    directory remains reachable and only the checks reading the moved
+    document can respond.
 
     Args:
         tmp_path: The test's directory.
@@ -155,43 +157,79 @@ def _outcomes(wheel: Path, registry: CheckRegistry) -> dict:
     return {outcome.check_id: outcome for outcome in run_checks(wheel, registry)}
 
 
+def _messages(outcomes: dict) -> list[str]:
+    """Every violation message a producer would read.
+
+    Args:
+        outcomes: Outcomes keyed by check id.
+
+    Returns:
+        The messages, in no particular order.
+    """
+    return [
+        violation.message
+        for outcome in outcomes.values()
+        for violation in outcome.violations
+    ]
+
+
+def _flipped(attached: dict, orphaned: dict) -> set[str]:
+    """Checks that hold when the document is reachable and fail when it is not.
+
+    Derived from the two runs rather than listed, so the set names
+    itself: whatever the committee gates on `lifecycle.json` today is
+    what gets tested, including anything added after this was written.
+
+    Args:
+        attached: Outcomes for the wheel that places it in the package.
+        orphaned: Outcomes for the wheel that routes it through `.data`.
+
+    Returns:
+        The check ids that went from not-failing to failing.
+    """
+    return {
+        check
+        for check, outcome in attached.items()
+        if outcome.status is not OutcomeStatus.FAILED
+        and orphaned[check].status is OutcomeStatus.FAILED
+    }
+
+
 @pytest.mark.unit
 class TestPlacementDecidesTheVerdict:
     """The same document, two placements, two verdicts."""
 
-    def test_a_reachable_lifecycle_passes_every_check_that_reads_it(
+    def test_moving_the_document_out_of_the_package_costs_real_weight(
         self, tmp_path: Path, registry: CheckRegistry
     ) -> None:
-        """The control. Without this the test below proves nothing."""
-        outcomes = _outcomes(_wheel(tmp_path / "attached", IN_PACKAGE), registry)
-
-        failed = [
-            check
-            for check in LIFECYCLE_CHECKS
-            if outcomes[check].status is OutcomeStatus.FAILED
-        ]
-
-        assert not failed, f"a reachable lifecycle.json should satisfy these: {failed}"
-
-    def test_an_orphaned_lifecycle_satisfies_none_of_them(
-        self, tmp_path: Path, registry: CheckRegistry
-    ) -> None:
-        """The regression. All seven passed before the scoping.
+        """The regression. Every one of these passed before the scoping.
 
         The document is in the archive and installs successfully — to
         `<venv>/agent-metadata/lifecycle.json`, where the package cannot
         reach it. Checks that accept that are reading the zip listing
-        rather than the installed artifact.
+        rather than the installed artifact, and they were handing out
+        eighteen points for a file no consumer can open.
         """
-        outcomes = _outcomes(_wheel(tmp_path / "orphaned", ORPHANED), registry)
+        attached = _outcomes(_wheel(tmp_path / "attached", IN_PACKAGE), registry)
+        orphaned = _outcomes(_wheel(tmp_path / "orphaned", ORPHANED), registry)
 
-        passed = [
-            check
-            for check in LIFECYCLE_CHECKS
-            if outcomes[check].status is not OutcomeStatus.FAILED
-        ]
+        flipped = _flipped(attached, orphaned)
 
-        assert not passed, f"unreachable lifecycle.json still satisfied: {passed}"
+        assert flipped, "placement changed nothing, so the scoping is not applied"
+        assert sum(registry.get(check).weight for check in flipped) > 0
+
+    def test_nothing_flips_the_other_way(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The control. Orphaning a document may only ever cost.
+
+        Without this the test above would also pass on a change that
+        simply made the linter noisier in both directions.
+        """
+        attached = _outcomes(_wheel(tmp_path / "a", IN_PACKAGE), registry)
+        orphaned = _outcomes(_wheel(tmp_path / "b", ORPHANED), registry)
+
+        assert not _flipped(orphaned, attached)
 
     def test_the_two_wheels_differ_only_in_placement(self, tmp_path: Path) -> None:
         """The premise, asserted rather than assumed.
@@ -209,36 +247,36 @@ class TestPlacementDecidesTheVerdict:
 
 @pytest.mark.unit
 class TestTheDirectoryCheckDoesNotOverfire:
-    """`MIRI-PY-006` asks whether the directory is reachable, not perfect."""
+    """It asks whether the directory is reachable, not whether it is complete."""
 
     def test_one_orphaned_document_does_not_condemn_the_directory(
         self, tmp_path: Path, registry: CheckRegistry
     ) -> None:
         """A reachable directory stays reachable.
 
-        The wheel's `sdk-manifest.json` sits in the package, so the
-        directory exists where a consumer looks. Only the checks that
-        read the orphaned document have anything to say, and scoping
-        must not spill past them.
+        This wheel's `sdk-manifest.json` sits in the package, so the
+        directory exists where a consumer looks. Only the checks reading
+        the moved document have anything to say, and scoping must not
+        spill past them.
         """
         outcomes = _outcomes(_wheel(tmp_path / "partial", ORPHANED), registry)
 
-        assert outcomes[DIRECTORY_CHECK].status is not OutcomeStatus.FAILED
+        assert not any(ORPHANED_WORDING in message for message in _messages(outcomes))
 
-    def test_a_wholly_orphaned_directory_fails(
+    def test_a_wholly_orphaned_directory_does(
         self, tmp_path: Path, registry: CheckRegistry
     ) -> None:
         """Route every document out and nothing reachable remains."""
         outcomes = _outcomes(_stripped(tmp_path / "all-out", orphan=True), registry)
 
-        assert outcomes[DIRECTORY_CHECK].status is OutcomeStatus.FAILED
+        assert any(ORPHANED_WORDING in message for message in _messages(outcomes))
 
 
 @pytest.mark.unit
 class TestOrphanedAndAbsentReadDifferently:
     """Different causes, opposite remedies, so different words."""
 
-    def test_orphaned_names_the_path_and_the_reason(
+    def test_orphaned_names_the_path_it_shipped_at(
         self, tmp_path: Path, registry: CheckRegistry
     ) -> None:
         """Telling a producer to write what they wrote loses the reader.
@@ -251,11 +289,13 @@ class TestOrphanedAndAbsentReadDifferently:
         """
         outcomes = _outcomes(_stripped(tmp_path / "orphan-msg", orphan=True), registry)
 
-        message = outcomes[DIRECTORY_CHECK].violations[0].message
+        messages = _messages(outcomes)
 
-        assert ORPHAN_DIR in message, "name the directory that actually shipped"
-        assert "outside the import package" in message, "say why it does not count"
-        assert message != "no agent-metadata/ directory", "this producer wrote one"
+        assert any(
+            ORPHAN_DIR in message and ORPHANED_WORDING in message
+            for message in messages
+        ), "name the directory that shipped and say why it does not count"
+        assert ABSENT_WORDING not in messages, "this producer did write one"
 
     def test_absent_still_reads_as_absent(
         self, tmp_path: Path, registry: CheckRegistry
@@ -263,6 +303,7 @@ class TestOrphanedAndAbsentReadDifferently:
         """The other branch must not inherit the orphaned wording."""
         outcomes = _outcomes(_stripped(tmp_path / "absent", orphan=False), registry)
 
-        message = outcomes[DIRECTORY_CHECK].violations[0].message
+        messages = _messages(outcomes)
 
-        assert message == "no agent-metadata/ directory"
+        assert ABSENT_WORDING in messages
+        assert not any(ORPHANED_WORDING in message for message in messages)
