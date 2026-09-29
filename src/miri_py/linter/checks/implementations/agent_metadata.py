@@ -48,6 +48,23 @@ def check_agent_metadata_present(
         The check outcome (pass, fail with violations, or skip).
     """
     if not context.has_agent_metadata_dir:
+        # Absent and orphaned both leave the consumer with nothing, but
+        # they need opposite remedies: one producer has to write these
+        # documents, the other has already written them and has to move
+        # them. Telling the second to write what they have is how a
+        # report loses a reader.
+        orphaned = context.archive_agent_metadata_files
+        if orphaned:
+            where = sorted(orphaned.values())[0].rsplit("/", 1)[0]
+            return _single_violation(
+                definition,
+                context,
+                [
+                    f"agent-metadata/ ships at {where}, outside the import "
+                    "package, so it installs detached from the code and no "
+                    "consumer can read it"
+                ],
+            )
         return _single_violation(definition, context, ["no agent-metadata/ directory"])
 
     files = context.agent_metadata_files

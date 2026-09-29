@@ -271,8 +271,17 @@ class WheelContext:
         return paths
 
     @cached_property
-    def agent_metadata_files(self) -> FilesByName:
-        """agent-metadata/ member paths keyed by basename (first found)."""
+    def archive_agent_metadata_files(self) -> FilesByName:
+        """agent-metadata/ member paths ANYWHERE in the archive.
+
+        The broad view, for diagnosis only: it answers "did the producer
+        write this document at all", which is what separates *absent*
+        from *orphaned* and so decides which remedy a report prescribes.
+        Conformance reads `agent_metadata_files` instead.
+
+        Returns:
+            Member paths keyed by basename (first found).
+        """
         files: dict[str, str] = {}
         for name in self.names:
             parts = name.split("/")
@@ -285,13 +294,40 @@ class WheelContext:
         return files
 
     @cached_property
+    def agent_metadata_files(self) -> FilesByName:
+        """The agent-metadata documents a consumer can actually open.
+
+        `MIRI-PY-006` says it plainly — "No `agent-metadata/` directory
+        exists under any import package" — and this used to walk every
+        archive member, so a wheel routing `agent-metadata/` through the
+        PEP 427 `.data` scheme satisfied it and the twenty points behind
+        it. Those documents install to `<venv>/agent-metadata/`, detached,
+        where `importlib.resources` cannot reach them: the consumer the
+        whole directory exists for sees nothing. Same failure as
+        `discoverable_example_files`, same fix.
+
+        Returns:
+            The subset of `archive_agent_metadata_files` under a shipped
+            import package.
+        """
+        roots = tuple(f"{name}/" for name in self.import_name_candidates)
+        if not roots:
+            return {}
+        return {
+            basename: name
+            for basename, name in self.archive_agent_metadata_files.items()
+            if name.startswith(roots)
+        }
+
+    @cached_property
     def has_agent_metadata_dir(self) -> bool:
-        """Whether any agent-metadata/ directory exists in the package."""
-        return bool(self.agent_metadata_files) or any(
-            f"/{AGENT_METADATA_DIR}/" in name
-            or name.startswith(f"{AGENT_METADATA_DIR}/")
-            for name in self.names
-        )
+        """Whether a reachable agent-metadata/ directory exists.
+
+        Returns:
+            True when at least one document installs attached to an
+            import package.
+        """
+        return bool(self.agent_metadata_files)
 
     def agent_metadata_json(self, basename: str) -> tuple:
         """Parse one agent-metadata JSON document strictly (RFC 8259).
