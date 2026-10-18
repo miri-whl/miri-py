@@ -310,8 +310,13 @@ jobs:
       # Floor 55 -> 54 on 2026-09-19: standard 0.6.0 makes MIRI-PY-007 a
       # TIERED native (check-v3) - its truth rungs are code by design, so
       # the schema_valid rule it had is superseded upstream, not eroded.
+      # Floor 54 -> 53 on 2026-10-17: standard 0.7.4 WITHDRAWS
+      # MIRI-PY-010 (api-graph.json schema validity), so its rule file is
+      # retired the way MIRI-PY-016's was at 0.6.0. The rule did not
+      # become code; the check it verified no longer exists. Erosion is a
+      # rule turning native - this is a rule outliving its check.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 54
+        run: poetry run python scripts/declarative_audit.py --floor 53
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

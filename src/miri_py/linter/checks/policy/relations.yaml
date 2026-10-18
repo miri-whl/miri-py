@@ -39,9 +39,8 @@ metadata_artifact_checks:
 # `artifact` names the substance-inventory row whose absence makes the
 # pass vacuous; `note` is the Detail column text.
 vacuous_pass_notes:
-  MIRI-PY-010:
-    artifact: api-graph.json
-    note: pass with the file absent - fires only on a shipped file that is wrong
+  # MIRI-PY-010 withdrawn in 0.7.4 along with api-graph.json; the note
+  # it carried described a pass that can no longer happen.
   MIRI-PY-039:
     artifact: prompt-templates.md
     note: pass with the file absent - structure is validated only when it ships
