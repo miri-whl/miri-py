@@ -123,7 +123,7 @@ class TestConformingWheel:
             "MIRI-PY-006",
             "MIRI-PY-007",
             "MIRI-PY-008",
-            "MIRI-PY-010",
+            # MIRI-PY-010 withdrawn at 0.7.4 with api-graph.json.
             "MIRI-PY-012",
             "MIRI-PY-013",
         ]:

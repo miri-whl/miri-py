@@ -276,6 +276,29 @@ FILE_TEMPLATES_INDEX: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 DOCS_DIR_NAME: Final[str] = "docs"
 
+# The precomputed code index (MIRI-PY-045, standard 0.7.4). The standard
+# names the FORMAT and not the producer, the way it names the wheel
+# format and not the build backend, so the closed set below is the whole
+# contract a consumer can rely on. `scip` is a set of one by design:
+# adding to it is a schema change, deliberately, so that two wheels
+# never describe the same thing differently.
+MANIFEST_KEY_CODE_INDEX: Final[str] = "code_index"
+CODE_INDEX_KEY_PATH: Final[str] = "path"
+CODE_INDEX_KEY_FORMAT: Final[str] = "format"
+
+
+class CodeIndexFormat(StrEnum):
+    """The formats `sdk-manifest.json` `code_index.format` may name."""
+
+    SCIP = "scip"
+
+
+#: What an index file under `.dist-info/` is recognised by when deciding
+#: whether one shipped that no pointer declares. Kept to extensions
+#: rather than names: the path is the producer's to choose, and a
+#: filename allow-list is how a scheme quietly stops matching reality.
+CODE_INDEX_SUFFIXES: Final[tuple[str, ...]] = (".scip", ".scip.gz")
+
 # A markdown heading line, for telling a documentation file with
 # body content from one that is only section titles.
 MARKDOWN_HEADING_PREFIX: Final[str] = "#"

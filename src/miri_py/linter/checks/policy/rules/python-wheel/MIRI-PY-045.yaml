@@ -1,0 +1,11 @@
+# Native: a hand-written implementation behind the standard
+# (context, definition) -> CheckOutcome contract. Counted by
+# scripts/declarative_audit.py; the native count only falls.
+#
+# Bidirectional like MIRI-PY-038: a pointer with no file and a file with
+# no pointer are the same defect seen from each end, so neither side can
+# be expressed as a document.schema_valid rule.
+check: MIRI-PY-045
+rule:
+  operator: native
+  binding: miri_py.linter.checks.implementations:check_code_index_declared

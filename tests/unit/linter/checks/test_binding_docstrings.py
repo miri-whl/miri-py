@@ -91,4 +91,9 @@ class TestDocstringsAgreeWithBindings:
         """
         # 36 -> 40 at 0.6.0: the freshness four and the tier ladder
         # rebind 007 as native (+5), while withdrawn 016's binding left.
-        assert len(_bound()) == 40
+        # 40 -> 41 at 0.7.4: MIRI-PY-045 (precomputed code index) arrives
+        # native, because it reads both directions — pointer to file and
+        # file to pointer — and no document.schema_valid rule expresses
+        # that. Withdrawn 010 took a DECLARATIVE rule with it, not a
+        # binding, so it does not offset this.
+        assert len(_bound()) == 41

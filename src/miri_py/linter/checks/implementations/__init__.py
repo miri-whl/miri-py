@@ -15,6 +15,7 @@ from ._shared import CheckImpl
 from .agent_metadata import (
     check_agent_metadata_present,
     check_build_time_generation,
+    check_code_index_declared,
     check_json_hygiene,
     check_migration_guide,
     check_version_coherence,
@@ -109,6 +110,7 @@ __all__ = [
     "check_sbom_purls",
     "check_security_policy",
     "check_support_status",
+    "check_code_index_declared",
     "check_templates_coherent",
     "check_update_check",
     "check_vex_wellformed",
