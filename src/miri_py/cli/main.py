@@ -58,13 +58,13 @@ def miri(
     \b
     Quick Start:
         miri --help              # Show this help
-        miri lint ./package      # Validate package compliance
+        miri score ./dist/*.whl  # Score a built wheel against the standard
         miri analyze-code ./pkg  # Analyze code quality
         miri doctor              # Check system health
 
     \b
     Categories:
-        🔍 Validation:    lint, validate, check, score
+        🔍 Validation:    score, validate, check, conformance
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
         🔧 Maintenance:   upgrade-metadata, doctor, version, check-update, changelog

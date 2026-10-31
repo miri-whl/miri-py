@@ -133,7 +133,7 @@ class TestUnifiedCLICommands:
     def test_all_commands_registered(self):
         """Test that all expected commands are registered."""
         expected_commands = [
-            "lint",
+            "score",
             "validate",
             "check",
             "score",
@@ -250,7 +250,8 @@ class TestCLIErrorHandling:
 
     def test_missing_argument_error(self):
         """Test error handling for missing required arguments."""
-        result = self.runner.invoke(miri, ["lint"])
+        result = self.runner.invoke(miri, ["score"])
+
         assert result.exit_code != 0
         assert "Missing argument" in result.output or "Usage:" in result.output
 
@@ -260,6 +261,13 @@ class TestCLIErrorHandling:
         assert result.exit_code != 0
 
     def test_nonexistent_file_error(self):
-        """Test error handling for nonexistent files."""
-        result = self.runner.invoke(miri, ["lint", "/nonexistent/path"])
+        """A path that does not exist is refused.
+
+        Used `lint`, removed in 0.7.0, so this asserted that an unknown
+        command exits non-zero — true of any string, and nothing to do
+        with the path. `score` takes a wheel, so the nonexistent one is
+        now what the exit code is actually about.
+        """
+        result = self.runner.invoke(miri, ["score", "/nonexistent/path.whl"])
+
         assert result.exit_code != 0

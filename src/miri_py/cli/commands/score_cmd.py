@@ -268,8 +268,8 @@ def score(
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
 
-    Runs all 43 active standard-defined checks (MIRI-PY-001…044, 016
-    withdrawn) and reports the
+    Runs every active check the vendored standard defines — withdrawn
+    ones are carried as tombstones and never scored — and reports the
     two scores: Conformance (additive checklist weights, MUST-gated,
     Gold/Silver/Bronze) and Health (severity-graded violations under a
     versioned profile). Checks needing capabilities this run lacks are

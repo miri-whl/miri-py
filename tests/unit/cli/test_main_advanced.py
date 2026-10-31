@@ -36,7 +36,7 @@ class TestMainCLIAdvanced:
         assert "Commands:" in result.output
 
         # Should mention key commands
-        expected_commands = ["init", "validate", "lint"]
+        expected_commands = ["init", "validate", "score"]
         for cmd in expected_commands:
             assert cmd in result.output
 
@@ -83,11 +83,17 @@ class TestMainCLIAdvanced:
         # Should at least show help without erroring
         assert result.exit_code in [0, 2]
 
-    def test_lint_command_invocation(self):
-        """Test lint command can be invoked."""
-        result = self.runner.invoke(miri, ["lint", "--help"])
-        # Should at least show help without erroring
-        assert result.exit_code in [0, 2]
+    def test_score_command_invocation(self):
+        """A registered command shows its help and exits 0.
+
+        This asserted `in [0, 2]` against `lint`, removed in 0.7.0 — and
+        2 is what Click returns for a command it does not have, so the
+        test passed by accepting the failure it existed to catch. Exit 0
+        is the only answer that tells a real command from a missing one.
+        """
+        result = self.runner.invoke(miri, ["score", "--help"])
+
+        assert result.exit_code == 0
 
     def test_miri_command_structure(self):
         """Test CLI command structure and organization."""
@@ -96,7 +102,7 @@ class TestMainCLIAdvanced:
         assert isinstance(commands, dict)
 
         # Should have key commands
-        expected_commands = ["init", "validate", "lint"]
+        expected_commands = ["init", "validate", "score"]
         for cmd in expected_commands:
             if cmd in commands:
                 assert callable(commands[cmd])
@@ -245,7 +251,7 @@ class TestMainCLIIntegration:
         assert result.exit_code == 0
 
         # Test command helps
-        for cmd_name in ["init", "validate", "lint"]:
+        for cmd_name in ["init", "validate", "score"]:
             result = self.runner.invoke(miri, [cmd_name, "--help"])
             # Should either work or fail gracefully
             assert result.exit_code in [0, 1, 2]
