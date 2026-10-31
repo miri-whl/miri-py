@@ -39,12 +39,26 @@ def check_embedded_docs(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    doc_members = [
+    carried = [
         name
         for name in context.names
         if f"/{DOCS_DIR_NAME}/" in name and not name.endswith("/")
     ]
+    doc_members = [name for name in carried if context.within_import_package(name)]
     if not doc_members:
+        # Absent and orphaned need opposite remedies, and the checklist
+        # asks a reachability failure to name where the file did ship.
+        orphaned = sorted(set(carried) - set(doc_members))
+        if orphaned:
+            return _single_violation(
+                definition,
+                context,
+                [
+                    f"{DOCS_DIR_NAME}/ ships at "
+                    f"{orphaned[0].rsplit('/', 1)[0]}, outside the import "
+                    "package, so it installs where no consumer can read it"
+                ],
+            )
         return _single_violation(
             definition, context, [f"no {DOCS_DIR_NAME}/ directory in the package"]
         )
@@ -108,13 +122,36 @@ def check_templates_coherent(
         The check outcome (pass, fail with violations, or skip).
     """
     text = context.dist_info_text(FILE_TEMPLATES_INDEX)
-    template_members = {
-        name.rsplit("/", 1)[-1]
+    carried_templates = [
+        name
         for name in context.names
         if "/templates/" in name
         and name.endswith(FILE_EXT_PY)
         and not name.endswith("__init__.py")
+    ]
+    template_members = {
+        name.rsplit("/", 1)[-1]
+        for name in carried_templates
+        if context.within_import_package(name)
     }
+    orphaned_templates = sorted(
+        name for name in carried_templates if not context.within_import_package(name)
+    )
+    # Scoping the membership set alone would make an orphaned templates
+    # tree SKIP rather than fail — quieter than before the clause, which
+    # is the opposite of what it asks for. Templates that ship out of
+    # reach are reported whether or not an index exists, because no
+    # index can rescue a file the package cannot open.
+    if orphaned_templates:
+        return _single_violation(
+            definition,
+            context,
+            [
+                f"templates ship at "
+                f"{orphaned_templates[0].rsplit('/', 1)[0]}, outside the "
+                "import package, so no consumer can load them"
+            ],
+        )
     if text is None:
         if template_members:
             return _single_violation(

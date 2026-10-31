@@ -502,6 +502,39 @@ class WheelContext:
         return sorted(found)
 
     @cached_property
+    def import_package_roots(self) -> tuple[str, ...]:
+        """Prefixes a member must carry to install inside the package.
+
+        Returns:
+            One `name/` per shipped import name; empty for a data-only
+            wheel, where nothing is reachable.
+        """
+        return tuple(f"{name}/" for name in self.import_name_candidates)
+
+    def within_import_package(self, member: str) -> bool:
+        """Whether a member installs where the package can open it.
+
+        The checklist states this once, under *Reachability*: a path a
+        check requires is relative to an installed import package, and
+        a member installing outside every import package — including
+        anything routed through the PEP 427 `.data` scheme — does not
+        satisfy it, whatever the archive or `RECORD` say.
+
+        It is a method rather than a filtered list because the rule
+        governs `MIRI-PY-006`, `014`, `015`, `037` and `038`, and every
+        one of them was free to re-derive it. Three did, and two got it
+        wrong. One predicate is the implementation of "stated once".
+
+        Args:
+            member: An archive member path.
+
+        Returns:
+            True when the member sits under a shipped import package.
+        """
+        roots = self.import_package_roots
+        return bool(roots) and member.startswith(roots)
+
+    @cached_property
     def discoverable_example_files(self) -> list[str]:
         """The examples that install ATTACHED to an import package.
 
