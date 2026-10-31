@@ -322,6 +322,13 @@ FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
+#: Methods hang under a class entry in `api_index`, keyed by name. Both
+#: previous-release checks read only the top level, so a release could
+#: delete `Client.from_env` and pass MIRI-PY-030 and 043 — the
+#: standard's own example for 043 is exactly that removal.
+FIELD_METHODS: Final[str] = "methods"
+#: What joins a class to its method in a qualified surface name.
+QUALIFIED_NAME_SEPARATOR: Final[str] = "."
 FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 FIELD_NAME: Final[str] = "name"
 # Stated three times — here, in `SupportStatus`, and in the schema the

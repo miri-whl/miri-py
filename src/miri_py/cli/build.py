@@ -327,16 +327,24 @@ def _report_build_result(
 
     console.print(result_table)
 
-    # Show next steps
+    # Show next steps. The wheel is named rather than globbed: `score`
+    # takes one WHEEL_PATH and exits 2 on a second argument, and anyone
+    # following the release gate keeps the previous wheel in the same
+    # directory for --verify to find — so `dist/*.whl` is a command that
+    # breaks exactly when the guide said to use it.
+    wheels = sorted(
+        path for path in all_built_files if path.is_file() and names_a_wheel(path)
+    )
+    newest = wheels[-1] if wheels else output_dir / "your-wheel.whl"
     console.print(
         Panel(
             "🎯 **Next Steps:**\n\n"
             "1. Score your MIRI-enhanced wheel:\n"
-            f"   `miri score {output_dir}/*.whl`\n\n"
+            f"   `miri score {newest}`\n\n"
             "2. Install and validate:\n"
-            f"   `pip install {output_dir}/*.whl`\n\n"
+            f"   `pip install {newest}`\n\n"
             "3. Publish to PyPI:\n"
-            f"   `twine upload {output_dir}/*.whl`",
+            f"   `twine upload {newest}`",
             title="✨ Success!",
             border_style="green",
         )

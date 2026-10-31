@@ -21,7 +21,12 @@ from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 
-from ..constants import FILE_SDK_MANIFEST
+from ..constants import (
+    FIELD_METHODS,
+    FIELD_NAME,
+    FILE_SDK_MANIFEST,
+    QUALIFIED_NAME_SEPARATOR,
+)
 from ..context import WheelContext
 from .history import _absent_prior_release
 
@@ -87,10 +92,29 @@ def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
     index = document.get(FIELD_API_INDEX)
     if not isinstance(index, dict):
         return None
-    return {
-        str(name): entry if isinstance(entry, dict) else {}
-        for name, entry in index.items()
-    }
+    surface: dict[str, JsonObject] = {}
+    for name, entry in index.items():
+        body = entry if isinstance(entry, dict) else {}
+        surface[str(name)] = body
+        # Methods are flattened in under `Class.method`, so a method
+        # that disappears or changes shape is a delta like any other.
+        # Reading only the top level meant the standard's own example
+        # for this check — removing `Client.legacy_fetch` — produced no
+        # delta at all.
+        methods = body.get(FIELD_METHODS)
+        if isinstance(methods, dict):
+            for method, detail in methods.items():
+                qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
+                surface[qualified] = detail if isinstance(detail, dict) else {}
+        elif isinstance(methods, list):
+            for item in methods:
+                if not isinstance(item, dict):
+                    continue
+                method = item.get(FIELD_NAME)
+                if isinstance(method, str):
+                    qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
+                    surface[qualified] = item
+    return surface
 
 
 def _shape(entry: JsonObject) -> JsonObject:

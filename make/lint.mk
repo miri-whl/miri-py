@@ -39,74 +39,31 @@ qa-overall: ## 📊 Quality dashboard for overall project metrics
 	@poetry run python scripts/qa/quality_dashboard.py --section overall --table
 
 # ===================================
-# MIRI Linter Tools
+# Scoring this project against the standard
 # ===================================
+#
+# Six targets stood here, all invoking `miri lint`, which was removed in
+# 0.7.0 and exits 2. Five of them scored every distribution in
+# site-packages in batch; `miri score` takes a single WHEEL_PATH and has
+# no equivalent, so they are deleted rather than pointed at something
+# that cannot do their job. A target that cannot work is worse than an
+# absent one: it reads as supported.
+#
+# `miri-lint-project` is the one with a real replacement, and the one
+# CLAUDE.md names, so it survives as `miri-score-project`.
 
-.PHONY: miri-lint-deps
-miri-lint-deps: ## 🧪 Run MIRI linter on project dependencies
-	@echo "🧪 Running MIRI linter on project dependencies..."
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --summary-only
+.PHONY: miri-score-project
+miri-score-project: ## 🧪 Build this project's wheel and score it against the standard
+	@echo "🧪 Building and scoring miri-py against the MIRI Standard..."
+	poetry run miri build --attest --api-graph --output-dir $(TMP_DIR)/score
+	poetry run miri score $(TMP_DIR)/score/*.whl
 
-.PHONY: miri-lint-deps-full
-miri-lint-deps-full: ## 🧪 Run MIRI linter on project dependencies (full report)
-	@echo "🧪 Running MIRI linter on project dependencies (full report)..."
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --top=10
-
-.PHONY: miri-lint-deps-pattern
-miri-lint-deps-pattern: ## 🧪 Run MIRI linter on specific dependency pattern (usage: make miri-lint-deps-pattern PATTERN=click*)
-	@echo "🧪 Running MIRI linter on dependencies matching pattern: $(PATTERN)"
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --pattern="$(PATTERN)" --top=3
-
-.PHONY: miri-lint-package
-miri-lint-package: ## 🧪 Analyze a specific package (usage: make miri-lint-package PACKAGE=package_name [SCORING_METHOD=method])
-	@if [ -z "$(PACKAGE)" ]; then \
-		echo "❌ Error: Please specify PACKAGE=package_name"; \
-		echo "Example: make miri-lint-package PACKAGE=pydantic"; \
-		echo "Optional: make miri-lint-package PACKAGE=pydantic SCORING_METHOD=package_quality_lenient"; \
-		exit 1; \
-	fi
-	@echo "🔍 Analyzing package: $(PACKAGE)"
-	@if [ -n "$(SCORING_METHOD)" ]; then \
-		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced --scoring-method $(SCORING_METHOD); \
-	else \
-		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced; \
-	fi
-
-.PHONY: miri-lint-project
-miri-lint-project: ## 🧪 Run MIRI linter on current project
-	@echo "🧪 Running MIRI linter on current project..."
-	@poetry run miri lint . --detailed
-
-.PHONY: miri-lint-report
-miri-lint-report: ## 🧪 Generate comprehensive MIRI linter report for dependencies
-	@echo "🧪 Generating comprehensive MIRI linter report..."
+.PHONY: miri-score-project-json
+miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
 	@mkdir -p reports
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --format=json --output=reports/miri-dependencies-report.json
-	@echo "📊 Report saved to reports/miri-dependencies-report.json"
-	@poetry run miri lint . --format=json --output=reports/miri-project-report.json
-	@echo "📊 Project report saved to reports/miri-project-report.json"
-
-.PHONY: miri-lint-help
-miri-lint-help: ## 🧪 Show MIRI linter help and examples
-	@echo "🧪 MIRI Linter Usage Examples:"
-	@echo ""
-	@echo "📦 Dependency Analysis:"
-	@echo "  make miri-lint-deps              # Quick summary of all dependencies"
-	@echo "  make miri-lint-deps-full         # Full report with top/bottom performers"
-	@echo "  make miri-lint-deps-pattern PATTERN=click*  # Analyze specific packages"
-	@echo "  make miri-lint-package PACKAGE=pydantic     # Analyze single package"
-	@echo ""
-	@echo "🏠 Project Analysis:"
-	@echo "  make miri-lint-project           # Detailed analysis of current project"
-	@echo ""
-	@echo "📊 Reports:"
-	@echo "  make miri-lint-report            # Generate JSON reports for CI/CD"
-	@echo ""
-	@echo "🔧 Direct CLI Usage:"
-	@echo "  poetry run miri lint --help      # Full CLI help"
-	@echo "  poetry run miri lint .venv/lib/python3.13/site-packages --batch"
-	@echo "  poetry run miri lint package.whl --detailed"
-	@echo ""
+	poetry run miri build --attest --api-graph --output-dir $(TMP_DIR)/score
+	poetry run miri score $(TMP_DIR)/score/*.whl --json > reports/miri-project-report.json
+	@echo "📊 Report saved to reports/miri-project-report.json"
 
 .PHONY: ruff-check
 ruff-check: ## 🔧 Run Ruff linting with statistics

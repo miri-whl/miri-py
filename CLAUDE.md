@@ -22,7 +22,7 @@ poetry run pytest tests -m "not slow"                   # markers: unit, integra
 make qa-quick                       # fast quality gate: formatting, critical lint, types
 make ruff-fix / black-fix           # auto-fix lint / formatting
 make mypy-check                     # type checking
-make miri-lint-project              # run the MIRI linter on this project itself
+make miri-score-project             # build this project's wheel and score it
 make sync-checks                    # resync the vendored standard checks from a pinned release wheel
 make audits                         # the CI audit gates, at CI's own thresholds
 ```

@@ -158,8 +158,10 @@ class TestDeclarativeFixturesExecute:
             if not expected_pass:
                 failing_by_check[check_id] = failing_by_check.get(check_id, 0) + 1
         # 4 -> 3 at 0.6.0: MIRI-PY-007 became a tiered NATIVE (its truth
-        # rungs are code), leaving three document.schema_valid rules.
-        assert len(failing_by_check) == 3
+        # rungs are code). 3 -> 2 at 0.7.4: MIRI-PY-010 was withdrawn
+        # upstream and its rule retired, so two document.schema_valid
+        # rules carry failing fixtures.
+        assert len(failing_by_check) == 2
         assert all(count >= 1 for count in failing_by_check.values())
 
 
