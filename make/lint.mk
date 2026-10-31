@@ -55,13 +55,13 @@ qa-overall: ## 📊 Quality dashboard for overall project metrics
 .PHONY: miri-score-project
 miri-score-project: ## 🧪 Build this project's wheel and score it against the standard
 	@echo "🧪 Building and scoring miri-py against the MIRI Standard..."
-	poetry run miri build --attest --api-graph --output-dir $(TMP_DIR)/score
+	poetry run miri build --attest --output-dir $(TMP_DIR)/score
 	poetry run miri score $(TMP_DIR)/score/*.whl
 
 .PHONY: miri-score-project-json
 miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
 	@mkdir -p reports
-	poetry run miri build --attest --api-graph --output-dir $(TMP_DIR)/score
+	poetry run miri build --attest --output-dir $(TMP_DIR)/score
 	poetry run miri score $(TMP_DIR)/score/*.whl --json > reports/miri-project-report.json
 	@echo "📊 Report saved to reports/miri-project-report.json"
 

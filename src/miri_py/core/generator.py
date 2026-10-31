@@ -64,6 +64,7 @@ class PlannedAction(StrEnum):
 
     WRITE = "write"
     REFRESH_STAMP = "refresh-stamp"
+    REMOVE = "remove"
 
 
 class PlannedDocument(BaseModel):
@@ -226,13 +227,25 @@ class MetadataGenerator(DocumentGeneration):
         add("sdk-manifest.json", PlannedAction.WRITE, "always regenerated")
         add("usage-patterns.json", PlannedAction.WRITE, "always regenerated")
 
-        # An existing api-graph.json is part of the metadata set, and
-        # leaving it stale while the rest refreshes produces the
-        # cross-file stamp spread MIRI-PY-011 rejects.
+        # Standard 0.7.3 WITHDREW api-graph.json: MIRI-PY-010 is a
+        # tombstone and the Discovery Contract's `graph` operation reads
+        # the declared code index instead, reporting `present: false`
+        # where there is none. The schema stays published and frozen, so
+        # an existing document is still readable — it is simply no longer
+        # part of the metadata set.
+        #
+        # Leaving one in place is the worst of the three options: its
+        # `generated_at` goes stale while the rest of the set refreshes,
+        # which is the cross-file stamp spread MIRI-PY-011 rejects. So a
+        # shipped graph is removed rather than kept fresh.
         if include_api_graph:
-            add("api-graph.json", PlannedAction.WRITE, "requested")
+            add("api-graph.json", PlannedAction.WRITE, "requested (withdrawn in 0.7.3)")
         elif (self.output_dir / "api-graph.json").exists():
-            add("api-graph.json", PlannedAction.WRITE, "already shipped; kept fresh")
+            add(
+                "api-graph.json",
+                PlannedAction.REMOVE,
+                "withdrawn in 0.7.3; removed so its stamp cannot go stale",
+            )
 
         add("lifecycle.json", PlannedAction.WRITE, "always regenerated")
 
@@ -319,6 +332,14 @@ class MetadataGenerator(DocumentGeneration):
 
         results: dict[str, bool] = {}
         for entry in plan:
+            # A withdrawn document is deleted, not written, so it has no
+            # entry in `executors` and must be handled before the lookup
+            # or it reads as a missing writer.
+            if entry.action is PlannedAction.REMOVE:
+                target = self._planned_path(entry.name)
+                target.unlink(missing_ok=True)
+                results[entry.name] = True
+                continue
             writer = executors.get(entry.name)
             if writer is None:
                 # The plan named a document with no writer. That is a

@@ -249,7 +249,12 @@ def render_footer(console: Console, report: LintReport) -> None:
     "-o",
     type=click.Path(path_type=Path),
     default=None,
-    help="Write the JSON report to a file instead of stdout.",
+    # Said "the JSON report" while the example two lines down wrote a
+    # PDF. The flag has always honoured --format; only the help was
+    # wrong, which is the kind of thing a reader trusts and a test
+    # never reads.
+    help="Write the report to a file instead of stdout, in whatever "
+    "--format selects.",
 )
 @json_output_option
 @click.pass_context

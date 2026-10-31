@@ -34,7 +34,10 @@ jobs:
       - name: Install dependencies
         run: |
           poetry config virtualenvs.in-project true
-          poetry install --with dev
+          # `docs` carries mkdocs, which the strict site build below
+          # needs. Without it that step fails on a missing command
+          # rather than on a broken page.
+          poetry install --with dev --with docs
 
       # Lint config lives in pyproject.toml (single source of truth);
       # the tracked style-debt ignores are documented there.
@@ -324,6 +327,12 @@ jobs:
       # retired the way MIRI-PY-016's was at 0.6.0. The rule did not
       # become code; the check it verified no longer exists. Erosion is a
       # rule turning native - this is a rule outliving its check.
+      # Nothing built the docs in CI, so a broken link or a page
+      # dropped from the nav was only ever found by whoever ran mkdocs
+      # locally. --strict turns those warnings into a failure.
+      - name: Docs — the site builds clean
+        run: poetry run mkdocs build --strict --site-dir .tmp/site
+
       - name: Rules — the declarative count only rises
         run: poetry run python scripts/declarative_audit.py --floor 53
 

@@ -16,12 +16,12 @@ docs-clean: ## Clean documentation build artifacts
 .PHONY: docs-serve
 docs-serve: ## Serve documentation locally (port 8000)
 	@echo "Serving documentation at http://localhost:8000"
-	$(POETRY) run mkdocs serve --dev-addr=0.0.0.0:8000
+	$(POETRY) run mkdocs serve --dev-addr=127.0.0.1:8000
 
 .PHONY: docs-serve-dev
 docs-serve-dev: ## Serve documentation with live reload for development
 	@echo "Serving documentation with live reload at http://localhost:8001"
-	$(POETRY) run mkdocs serve --dev-addr=0.0.0.0:8001 --livereload
+	$(POETRY) run mkdocs serve --dev-addr=127.0.0.1:8001 --livereload
 
 .PHONY: docs-deploy
 docs-deploy: ## Deploy documentation to GitHub Pages
@@ -46,10 +46,15 @@ docs-cli: ## Generate CLI documentation
 
 # Documentation setup and dependencies
 .PHONY: docs-setup
-docs-setup: ## Set up documentation environment
-	@echo "Setting up MkDocs documentation..."
-	mkdir -p docs/
-	$(POETRY) add --group docs mkdocs mkdocs-material mkdocstrings[python] pymdown-extensions
+docs-setup: ## Install the documentation toolchain (declared in pyproject)
+	@echo "Installing the docs group from pyproject.toml..."
+	@mkdir -p docs/
+	# `poetry add` was here. It edits pyproject.toml and poetry.lock, so
+	# running the documented setup changed the project's dependency
+	# declaration and left a dirty tree — and re-resolved the docs group
+	# to whatever was newest that day. The group is already declared;
+	# installing it is all this needs to do.
+	$(POETRY) install --with docs
 
 .PHONY: docs-requirements
 docs-requirements: ## Install documentation dependencies
