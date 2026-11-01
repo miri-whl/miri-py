@@ -557,17 +557,21 @@ def _failed_ids(report: LintReport) -> set[str]:
     }
 
 
-def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -> None:
-    """Render a lint-report-v1 document as a branded PDF.
+def render_html(report: LintReport, registry: CheckRegistry) -> str:
+    """Render a lint-report-v1 document as a standalone HTML report.
+
+    This is the whole report: the verdict, every failing check, the
+    cheapest-first work order and the per-artifact inventory. It was
+    already built on the way to the PDF, written to a temporary file for
+    Chrome to print, and then deleted, so a reader who had no Chrome had
+    no readable report at all and a CI job had nothing to upload.
 
     Args:
         report: The lint-report-v1 document (the single data source).
         registry: Canonical definitions for presentation strings.
-        output_path: Where to write the PDF.
 
-    Raises:
-        PdfRenderError: When no Chrome/Chromium/Edge browser is available
-            or rendering fails.
+    Returns:
+        A complete HTML document, styling and logo inlined.
     """
     template_text = (
         resources.files(TEMPLATE_PACKAGE) / TEMPLATE_DIR / TEMPLATE_NAME
@@ -601,6 +605,22 @@ def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -
         generated_display=_generated_display(report.generated_at),
         logo_base64=_logo_base64(),
     )
+    return str(html)
+
+
+def render_pdf(report: LintReport, registry: CheckRegistry, output_path: Path) -> None:
+    """Render a lint-report-v1 document as a branded PDF.
+
+    Args:
+        report: The lint-report-v1 document (the single data source).
+        registry: Canonical definitions for presentation strings.
+        output_path: Where to write the PDF.
+
+    Raises:
+        PdfRenderError: When no Chrome/Chromium/Edge browser is available
+            or rendering fails.
+    """
+    html = render_html(report, registry)
     from .chrome_pdf import ChromeNotFoundError, render_html_to_pdf
 
     try:

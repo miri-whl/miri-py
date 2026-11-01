@@ -129,6 +129,43 @@ full report.
     `miri-validate` passing means your metadata is **well-formed**. It does not mean your wheel
     **conforms**. Those are different claims, and only the push hook makes the second one.
 
+## When it fails, what do you open?
+
+The hook names the failing checks and stops. Ten check ids on a terminal leave you without a place to start.
+The wheel it built is still on disk, so score it into a report you can read and share:
+
+```bash
+miri score dist/*.whl --format html -o miri-report.html
+```
+
+That writes one self-contained file: the verdict, every failing check with its fix, the cheapest-first work
+order, and the per-artifact inventory with a "what to do" column. It is the same document `--format pdf`
+prints, which means it needs no browser installed and opens anywhere, the way a coverage report does.
+
+Three formats, for three readers:
+
+| Format | For |
+|---|---|
+| `--format html` | a person working through the failures, or a CI artifact somebody opens later |
+| `--format json` | a script that gates on a field |
+| `--format pdf` | a report to attach to a release or send on. Needs Chrome on the machine |
+
+In CI, write the report before the job exits and upload it:
+
+```yaml
+      - name: Score the wheel
+        if: always()
+        run: miri score dist/*.whl --format html -o miri-report.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: miri-report
+          path: miri-report.html
+```
+
+`if: always()` matters. A failing gate is exactly when you want the report, and without it the upload is
+skipped on the failure that produced it.
+
 ## What even the push hook cannot tell you
 
 `miri build --verify` scores offline and runs no code from the wheel. Six checks need more than that:

@@ -20,4 +20,5 @@ from miri_framework.reporting.pdf_report import (
 from miri_framework.reporting.pdf_report import (
     PdfRenderError as PdfRenderError,
 )
+from miri_framework.reporting.pdf_report import render_html as render_html
 from miri_framework.reporting.pdf_report import render_pdf as render_pdf

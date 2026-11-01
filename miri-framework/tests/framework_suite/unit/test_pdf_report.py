@@ -13,6 +13,7 @@ from miri_framework.reporting.pdf_report import (
     PdfRenderError,
     ReportArtifact,
     _presentation_rows,
+    render_html,
     render_pdf,
 )
 from miri_framework.reporting.presentation import SectionTier
@@ -102,6 +103,92 @@ class TestPdfRendering:
         target = tmp_path / "report.pdf"
         render_pdf(silver_report(tmp_path, registry), registry, target)
         assert target.read_bytes()[:5] == b"%PDF-"
+
+
+@pytest.mark.unit
+class TestHtmlRendering:
+    """The same report, written out instead of printed and deleted.
+
+    `render_pdf` built a complete HTML document, wrote it to a temporary
+    file for Chrome to print, and deleted it. Chrome is an external
+    binary a CI runner rarely has, so on those machines the only
+    readable report was the terminal, which scrolls away. The document
+    was always there; nothing exposed it.
+    """
+
+    def test_renders_a_complete_document(self, tmp_path: Path, registry: CheckRegistry):
+        """A browser needs a doctype and a closed html element."""
+        html = render_html(silver_report(tmp_path, registry), registry)
+
+        assert html.startswith("<!DOCTYPE html>")
+        assert html.rstrip().endswith("</html>")
+
+    def test_the_document_is_self_contained(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """It has to open from disk, offline, with no sibling files.
+
+        A report that fetches a stylesheet is a report that renders
+        unstyled in the one place it matters: a CI artifact opened later
+        on someone else's machine. The logo is inlined as a data URI for
+        this reason.
+        """
+        html = render_html(silver_report(tmp_path, registry), registry)
+
+        assert 'src="http' not in html
+        assert "<link " not in html
+        assert "<script" not in html
+
+    def test_the_document_names_the_artifact_in_its_title(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """There was no title element at all.
+
+        A PDF carries its identity in the page furniture, so nothing
+        showed. Opened as HTML the same document is a browser tab, and
+        an untitled tab shows a file path.
+        """
+        html = render_html(silver_report(tmp_path, registry), registry)
+
+        assert "<title>" in html
+        assert "example-pkg" in html.split("</title>")[0]
+
+    def test_it_renders_without_a_browser(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """The whole point of the format.
+
+        `find_chrome` returning None makes `render_pdf` raise; HTML must
+        not care, because the machines that lack a browser are exactly
+        the ones that need a file they can read.
+        """
+        from miri_framework.reporting import chrome_pdf
+
+        monkeypatch.setattr(chrome_pdf, "find_chrome", lambda: None)
+
+        html = render_html(silver_report(tmp_path, registry), registry)
+
+        assert html.startswith("<!DOCTYPE html>")
+
+    def test_the_pdf_prints_the_same_document(
+        self, tmp_path: Path, registry: CheckRegistry, monkeypatch
+    ):
+        """One renderer, so the two formats cannot drift apart.
+
+        Without this, a fix made to the HTML path would quietly leave
+        the PDF on the old markup.
+        """
+        captured: list[str] = []
+        monkeypatch.setattr(
+            "miri_framework.reporting.chrome_pdf.render_html_to_pdf",
+            lambda document, path: captured.append(document),
+        )
+        report = silver_report(tmp_path, registry)
+
+        render_pdf(report, registry, tmp_path / "report.pdf")
+
+        assert captured, "render_pdf did not reach the renderer"
+        assert captured[0] == render_html(report, registry)
 
 
 @pytest.mark.unit
@@ -208,9 +295,7 @@ class TestIdentityLocalization:
         from miri_framework.reporting.pdf_report import _localize
 
         text = '"purl": "pkg:pypi/acme-billing@3.2.0"'
-        assert _localize(text, self.ARTIFACT) == (
-            '"purl": "pkg:pypi/acme-sdk@0.10.7"'
-        )
+        assert _localize(text, self.ARTIFACT) == ('"purl": "pkg:pypi/acme-sdk@0.10.7"')
 
     def test_stranger_names_become_the_wheel_name(self):
         from miri_framework.reporting.pdf_report import _localize
@@ -237,7 +322,9 @@ class TestIdentityLocalization:
 class TestSkipAndVerdictPresentation:
     """Environmental skips and the verdict/core lines."""
 
-    def test_skip_summary_separates_environmental_from_not_applicable(self, registry: CheckRegistry):
+    def test_skip_summary_separates_environmental_from_not_applicable(
+        self, registry: CheckRegistry
+    ):
         from miri_framework.reporting.pdf_report import _skip_summary
 
         report = LintReport.model_validate(
@@ -322,9 +409,7 @@ class TestFixCardsCiteTheirAuthority:
     def _definition(self, registry: CheckRegistry, check_id: str) -> object:
         return registry.get(check_id)
 
-    def test_external_references_reach_the_card(
-        self, registry: CheckRegistry
-    ) -> None:
+    def test_external_references_reach_the_card(self, registry: CheckRegistry) -> None:
         """The PEP a check derives from is carried, with its url.
 
         This asserted the exact list `["PEP 770"]`, which is a claim

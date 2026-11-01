@@ -58,6 +58,7 @@ from .score_render import (
 
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
+HTML_REPORT_SUFFIX: Final[str] = "-miri-report.html"
 
 
 def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
@@ -198,9 +199,16 @@ def render_footer(console: Console, report: LintReport) -> None:
     default=OutputFormat.RICH.value,
     show_default=True,
     type=click.Choice(
-        [OutputFormat.RICH.value, OutputFormat.JSON.value, OutputFormat.PDF.value]
+        [
+            OutputFormat.RICH.value,
+            OutputFormat.JSON.value,
+            OutputFormat.HTML.value,
+            OutputFormat.PDF.value,
+        ]
     ),
-    help="rich console, lint-report-v1 JSON, or a branded PDF report.",
+    help="rich console, lint-report-v1 JSON, a standalone HTML report, or "
+    "the same report as a branded PDF. HTML needs no browser; PDF needs "
+    "Chrome on the machine, so prefer HTML in a hook or on a CI runner.",
 )
 @click.option(
     "--previous-release",
@@ -367,6 +375,10 @@ def score(
             artifact.name,
             artifact.version,
         )
+    elif selected is OutputFormat.HTML:
+        _write_html(
+            miri_ctx, console, report, registry, output, artifact.name, artifact.version
+        )
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
@@ -464,6 +476,40 @@ def _write_pdf(
 
     if not miri_ctx.quiet:
         console.print(f"PDF report written to [green]{target}[/green]")
+
+
+def _write_html(
+    miri_ctx: MIRIContext,
+    console: Console,
+    report: LintReport,
+    registry: CheckRegistry,
+    output: Path | None,
+    name: str,
+    version: str,
+) -> None:
+    """Write the report as a standalone HTML file.
+
+    The same document the PDF is printed from, written out instead of
+    deleted. It needs no browser, which is what makes it the format a
+    git hook or a CI job can produce: `--format pdf` requires Chrome on
+    the machine, and a runner rarely has one.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        report: The score report.
+        registry: The check definitions.
+        output: Where to write, when the caller named a path.
+        name: The distribution name, for the default filename.
+        version: Its version, likewise.
+    """
+    from ...linter.checks.pdf_report import render_html
+
+    target = output or Path(f"{name}-{version}{HTML_REPORT_SUFFIX}")
+    target.write_text(render_html(report, registry), encoding="utf-8")
+
+    if not miri_ctx.quiet and not miri_ctx.json_output:
+        console.print(f"HTML report written to [green]{target}[/green]")
 
 
 def _write_json(
