@@ -297,7 +297,31 @@ class CodeIndexFormat(StrEnum):
 #: whether one shipped that no pointer declares. Kept to extensions
 #: rather than names: the path is the producer's to choose, and a
 #: filename allow-list is how a scheme quietly stops matching reality.
-CODE_INDEX_SUFFIXES: Final[tuple[str, ...]] = (".scip", ".scip.gz")
+#:
+#: An extension list has the same failure mode one level up, and did:
+#: `.scip` and `.scip.gz` alone meant a wheel shipping `index.scip.zst`
+#: or `index.lsif` beside a correctly declared index passed MIRI-PY-045
+#: outright. The check's fourth clause says "an index file", not "a
+#: `.scip` file", so recognising only the two suffixes we happened to
+#: emit made the clause a statement about our own generator.
+#:
+#: LSIF is here although `code_index.format` is a closed set naming only
+#: `scip`. A producer cannot legally *declare* an LSIF index — that
+#: fires the third clause — but shipping one undeclared is precisely the
+#: discoverability failure the fourth describes, and silence is the
+#: wrong answer to it.
+#:
+#: This remains a list, so it remains incomplete; it is checked by
+#: tests/unit/linter/checks/test_code_index.py, which asserts each
+#: suffix is detected and that an ordinary `.txt` is not.
+CODE_INDEX_SUFFIXES: Final[tuple[str, ...]] = (
+    ".scip",
+    ".scip.gz",
+    ".scip.zst",
+    ".lsif",
+    ".lsif.gz",
+    ".lsif.json",
+)
 
 # A markdown heading line, for telling a documentation file with
 # body content from one that is only section titles.

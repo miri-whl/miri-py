@@ -224,7 +224,11 @@ def plan_init(
             )
         )
         named = ProjectDirectory.named(directory.name)
-        if named is not None and named.scaffolded_as_package():
+        if (
+            named is not None
+            and named.scaffolded_as_package()
+            and not named.has_templated_init()
+        ):
             marker = directory / "__init__.py"
             planned.append(
                 InitPlan(
@@ -299,9 +303,15 @@ def _create_directory_structure(
     for directory in _planned_directories(package_dir, template):
         directory.mkdir(parents=True, exist_ok=True)
 
-        # Create __init__.py for Python directories
+        # Create __init__.py for Python directories. Not for the ones a
+        # template owns — writing a stub there makes the template step
+        # see an existing file and skip its real content.
         named = ProjectDirectory.named(directory.name)
-        if named is not None and named.scaffolded_as_package():
+        if (
+            named is not None
+            and named.scaffolded_as_package()
+            and not named.has_templated_init()
+        ):
             init_file = directory / "__init__.py"
             if not init_file.exists():
                 init_file.write_text(

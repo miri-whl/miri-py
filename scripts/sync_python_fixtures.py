@@ -28,6 +28,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -136,6 +137,45 @@ def vendor(repo: Path, sha: str) -> int:
     return written
 
 
+#: Recorded in PROVENANCE.json and recomputed by the goldens suite.
+#: The commit alone could not detect a vendored file edited in place,
+#: and the only integrity assertion was `len(commit_sha) == 40`, which
+#: a row of zeroes satisfies.
+PROVENANCE_BASENAME: Final[str] = "PROVENANCE.json"
+
+
+def pack_digest(directory: Path) -> str:
+    """A content hash over every vendored file.
+
+    Deterministic and reproducible: paths are POSIX-relative to the pack
+    root and sorted, and each contributes its path, a NUL, its byte
+    length, a NUL, then its bytes — so a rename and an edit are both
+    visible, and no concatenation of two files can impersonate a third.
+    PROVENANCE.json itself is excluded, since it carries the result.
+
+    Args:
+        directory: The pack root.
+
+    Returns:
+        The hex digest.
+    """
+    digest = hashlib.sha256()
+    files = sorted(
+        path
+        for path in directory.rglob("*")
+        if path.is_file() and path.name != PROVENANCE_BASENAME
+    )
+    for path in files:
+        payload = path.read_bytes()
+        relative = path.relative_to(directory).as_posix()
+        digest.update(relative.encode())
+        digest.update(b"\0")
+        digest.update(str(len(payload)).encode())
+        digest.update(b"\0")
+        digest.update(payload)
+    return digest.hexdigest()
+
+
 def main() -> int:
     """Vendor the pack and record what it was taken from.
 
@@ -169,6 +209,7 @@ def main() -> int:
             {
                 "source": f"miri-whl/miri-standard {UPSTREAM_PACK}",
                 "commit_sha": sha,
+                "content_sha256": pack_digest(FIXTURES_DIR),
                 "arms": arms,
                 "expected": goldens,
             },

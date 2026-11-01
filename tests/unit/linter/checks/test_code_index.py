@@ -46,6 +46,21 @@ INDEX_PATH: Final[str] = f"{DIST_INFO}/index.scip"
 #: protobuf would be asserting something this check does not claim.
 INDEX_BYTES: Final[str] = "not-a-real-scip-payload"
 
+#: Index formats a producer realistically ships, stated independently of
+#: `CODE_INDEX_SUFFIXES` so that narrowing the constant fails a test
+#: rather than silently removing a case. SCIP is the only format the
+#: `code_index.format` enum admits; LSIF appears because shipping one
+#: undeclared is the discoverability failure the check's fourth clause
+#: describes, whatever its format.
+MUST_BE_DETECTED: Final[tuple[str, ...]] = (
+    ".scip",
+    ".scip.gz",
+    ".scip.zst",
+    ".lsif",
+    ".lsif.gz",
+    ".lsif.json",
+)
+
 
 def _wheel(
     tmp_path: Path,
@@ -225,6 +240,71 @@ class TestEitherSideMissing:
         message = _message(wheel, registry)
 
         assert "stowaway.scip" in message
+
+    @pytest.mark.parametrize("suffix", MUST_BE_DETECTED)
+    def test_every_recognised_suffix_is_detected(
+        self, tmp_path: Path, registry: CheckRegistry, suffix: str
+    ) -> None:
+        """Parametrized over this file's own list, deliberately.
+
+        `.scip` and `.scip.gz` were the whole constant, so a wheel
+        shipping `index.scip.zst` or `index.lsif` beside a correctly
+        declared index passed outright — the orphan clause was a
+        statement about the extensions this project emits, not about
+        index files.
+
+        Reading `CODE_INDEX_SUFFIXES` for the parametrization made this
+        test unable to fail: narrowing the constant narrowed the cases,
+        so the regression it exists to catch passed. The list below is
+        stated here so shrinking the constant fails here.
+        """
+        tmp = tmp_path / f"suffix{suffix.replace('.', '_')}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        manifest = dict(VALID_MANIFEST)
+        manifest["code_index"] = {"path": INDEX_PATH, "format": "scip"}
+        wheel = build_wheel(
+            tmp,
+            {
+                MANIFEST_PATH: json.dumps(manifest),
+                INDEX_PATH: INDEX_BYTES,
+                f"{DIST_INFO}/stowaway{suffix}": INDEX_BYTES,
+            },
+        )
+
+        message = _message(wheel, registry)
+
+        assert f"stowaway{suffix}" in message, (
+            f"an undeclared stowaway{suffix} under .dist-info/ was not "
+            "reported, so a consumer cannot discover it"
+        )
+
+    def test_an_ordinary_file_is_not_mistaken_for_an_index(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The control, and the reason this is a list at all.
+
+        Widening the set until everything matches would turn every
+        stray file under `.dist-info/` into an undeclared index. A
+        README is not one.
+        """
+        tmp = tmp_path / "ordinary"
+        tmp.mkdir(parents=True, exist_ok=True)
+        manifest = dict(VALID_MANIFEST)
+        manifest["code_index"] = {"path": INDEX_PATH, "format": "scip"}
+        wheel = build_wheel(
+            tmp,
+            {
+                MANIFEST_PATH: json.dumps(manifest),
+                INDEX_PATH: INDEX_BYTES,
+                f"{DIST_INFO}/NOTES.txt": "just a note",
+            },
+        )
+
+        outcome = _outcome(wheel, registry)
+
+        assert (
+            outcome.status is OutcomeStatus.PASSED
+        ), "an ordinary .dist-info/ file was treated as an undeclared index"
 
 
 @pytest.mark.unit

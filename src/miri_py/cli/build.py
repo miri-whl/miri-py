@@ -412,10 +412,13 @@ def _report_build_result(
     "api_graph",
     is_flag=True,
     default=False,
-    help="Also generate agent-metadata/api-graph.json, the relationship "
-    "graph over the declared surface (inheritance and annotated return "
-    "types). Optional in the standard; shipping it lets a consumer ask "
-    "what relates to what instead of reading every entry.",
+    help="Also generate agent-metadata/api-graph.json. WITHDRAWN from the "
+    "standard in 0.7.3: MIRI-PY-010 is a tombstone and the Discovery "
+    "Contract's `graph` operation reads the declared code index instead. "
+    "The document scores nothing and is no longer part of the metadata "
+    "set; the flag remains only for consumers that still read one. "
+    "Without it, a graph left over from an earlier release is removed, "
+    "so its generated_at cannot go stale against the rest of the set.",
     show_default=True,
 )
 @click.option(
@@ -474,7 +477,6 @@ def build(
         `miri build`                    Build current project with MIRI metadata
         `miri build --validate-first`   Validate compliance before building
         `miri build --output-dir ./pkg` Custom output directory
-        `miri build --api-graph`        Also ship the relationship graph
         `miri build --verify`           Fail the build on a MUST failure
     """
     try:

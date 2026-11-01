@@ -525,6 +525,29 @@ class WheelContext:
         one of them was free to re-derive it. Three did, and two got it
         wrong. One predicate is the implementation of "stated once".
 
+        **Known tension, deliberately not resolved here.** The clause
+        gives an operational test — `importlib.resources.files(pkg)`
+        resolving — and then a blanket gloss excluding anything under
+        `.data`. They disagree for two of the five PEP 427 keys:
+        `.data/purelib/` and `.data/platlib/` install *into* site-
+        packages, so `pkg-1.0.data/purelib/mypkg/x.py` arrives at
+        `mypkg/x.py` and the operational test resolves it. The gloss
+        still excludes it.
+
+        This implements the gloss, because it is the normative sentence
+        and a reference implementation that scored a wheel differently
+        from the written clause would break exactly the interop the
+        conformance contract exists to provide. The cost is a wheel
+        built `Root-Is-Purelib: false` with a pure package relocated to
+        `.data/purelib/`: every reachability check fails on a package
+        that imports perfectly after install. No wheel in the corpus is
+        built that way, so this is latent — but it is a false negative
+        waiting on a build backend, not a design choice.
+
+        `standards-contribution/reachability-data-scheme.md` puts it to
+        the committee. Do not "fix" this predicate without that answer:
+        changing it silently is the divergence, not the fix.
+
         Args:
             member: An archive member path.
 
