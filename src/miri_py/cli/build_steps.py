@@ -99,6 +99,18 @@ def attest_wheels(
         failures: list[str] = []
         for wheel in wheels:
             prior = previous_releases or _prior_for(wheel, console, verbose)
+            # Name what the comparison ran against. The four
+            # previous-release checks are the difference between a real
+            # gate and four `previous_release_unavailable` skips, and
+            # without this line a maintainer cannot tell which they got
+            # — the gate guide already claims this is reported.
+            if prior:
+                console.print(f"[dim]Comparing against {prior[0].name}[/dim]")
+            elif verbose:
+                console.print(
+                    "[yellow]No previous release found beside this wheel — "
+                    "the four previous-release checks will skip.[/yellow]"
+                )
             outcomes = run_checks(
                 wheel,
                 registry,

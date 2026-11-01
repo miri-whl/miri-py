@@ -276,6 +276,53 @@ FILE_TEMPLATES_INDEX: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 DOCS_DIR_NAME: Final[str] = "docs"
 
+# The precomputed code index (MIRI-PY-045, standard 0.7.4). The standard
+# names the FORMAT and not the producer, the way it names the wheel
+# format and not the build backend, so the closed set below is the whole
+# contract a consumer can rely on. `scip` is a set of one by design:
+# adding to it is a schema change, deliberately, so that two wheels
+# never describe the same thing differently.
+MANIFEST_KEY_CODE_INDEX: Final[str] = "code_index"
+CODE_INDEX_KEY_PATH: Final[str] = "path"
+CODE_INDEX_KEY_FORMAT: Final[str] = "format"
+
+
+class CodeIndexFormat(StrEnum):
+    """The formats `sdk-manifest.json` `code_index.format` may name."""
+
+    SCIP = "scip"
+
+
+#: What an index file under `.dist-info/` is recognised by when deciding
+#: whether one shipped that no pointer declares. Kept to extensions
+#: rather than names: the path is the producer's to choose, and a
+#: filename allow-list is how a scheme quietly stops matching reality.
+#:
+#: An extension list has the same failure mode one level up, and did:
+#: `.scip` and `.scip.gz` alone meant a wheel shipping `index.scip.zst`
+#: or `index.lsif` beside a correctly declared index passed MIRI-PY-045
+#: outright. The check's fourth clause says "an index file", not "a
+#: `.scip` file", so recognising only the two suffixes we happened to
+#: emit made the clause a statement about our own generator.
+#:
+#: LSIF is here although `code_index.format` is a closed set naming only
+#: `scip`. A producer cannot legally *declare* an LSIF index — that
+#: fires the third clause — but shipping one undeclared is precisely the
+#: discoverability failure the fourth describes, and silence is the
+#: wrong answer to it.
+#:
+#: This remains a list, so it remains incomplete; it is checked by
+#: tests/unit/linter/checks/test_code_index.py, which asserts each
+#: suffix is detected and that an ordinary `.txt` is not.
+CODE_INDEX_SUFFIXES: Final[tuple[str, ...]] = (
+    ".scip",
+    ".scip.gz",
+    ".scip.zst",
+    ".lsif",
+    ".lsif.gz",
+    ".lsif.json",
+)
+
 # A markdown heading line, for telling a documentation file with
 # body content from one that is only section titles.
 MARKDOWN_HEADING_PREFIX: Final[str] = "#"
@@ -299,6 +346,13 @@ FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
+#: Methods hang under a class entry in `api_index`, keyed by name. Both
+#: previous-release checks read only the top level, so a release could
+#: delete `Client.from_env` and pass MIRI-PY-030 and 043 — the
+#: standard's own example for 043 is exactly that removal.
+FIELD_METHODS: Final[str] = "methods"
+#: What joins a class to its method in a qualified surface name.
+QUALIFIED_NAME_SEPARATOR: Final[str] = "."
 FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
 FIELD_NAME: Final[str] = "name"
 # Stated three times — here, in `SupportStatus`, and in the schema the

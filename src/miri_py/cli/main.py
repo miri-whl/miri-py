@@ -58,13 +58,13 @@ def miri(
     \b
     Quick Start:
         miri --help              # Show this help
-        miri lint ./package      # Validate package compliance
+        miri score dist/pkg-1.0.0-py3-none-any.whl   # Score one built wheel
         miri analyze-code ./pkg  # Analyze code quality
         miri doctor              # Check system health
 
     \b
     Categories:
-        🔍 Validation:    lint, validate, check, score
+        🔍 Validation:    score, validate, check, conformance
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
         🔧 Maintenance:   upgrade-metadata, doctor, version, check-update, changelog
@@ -131,8 +131,8 @@ def show_enhanced_help(console: Console) -> None:
 
     table.add_row(
         "🔍 Validation",
-        "[bold]lint[/bold], validate, check",
-        "Package validation and MIRI compliance checking",
+        "[bold]score[/bold], validate, check, conformance",
+        "Score a wheel against the standard and check a project",
     )
     table.add_row(
         "📊 Quality Analysis",
@@ -143,6 +143,11 @@ def show_enhanced_help(console: Console) -> None:
         "🛠️ Generation",
         "[bold]generate[/bold], build, init",
         "MIRI metadata generation and enhanced wheel building",
+    )
+    table.add_row(
+        "🤖 Agent surface",
+        "[bold]consume[/bold], mcp, trigger",
+        "Read an installed package's metadata, or serve it to an agent",
     )
     table.add_row(
         "🔧 Maintenance",
@@ -156,7 +161,7 @@ def show_enhanced_help(console: Console) -> None:
     # Quick start examples
     console.print("\n[bold cyan]Quick Start Examples:[/bold cyan]")
     examples = [
-        ("miri lint ./my-package", "Validate package MIRI compliance"),
+        ("miri score dist/pkg-1.0.0-py3-none-any.whl", "Score one built wheel"),
         ("miri analyze-code ./src", "Analyze code quality with multiple tools"),
         ("miri doctor", "Check MIRI system health"),
         ("miri --help", "Show detailed command help"),

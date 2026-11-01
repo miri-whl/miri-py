@@ -24,14 +24,25 @@ class TestCheckRegistryLoad:
     """Loading the vendored mirror and its invariants."""
 
     def test_loads_expected_number_of_checks(self, registry: CheckRegistry):
-        """43 active at 0.6.0, plus withdrawn history kept by id.
+        """The active count is declared; the rest are withdrawn tombstones.
 
-        0.6.0 withdrew MIRI-PY-016 into 014's T3: the file and id stay
-        forever, the weight moved — so the mirror holds one more
-        definition than the active count.
+        A withdrawn check keeps its file and its id forever — 0.6.0 took
+        MIRI-PY-016 into 014's T3, and 0.7.4 took MIRI-PY-010 when
+        api-graph.json was replaced by a SCIP code index. So the mirror
+        is always larger than the active set.
+
+        This asserted `active + 1`, which encoded "exactly one check has
+        ever been withdrawn" and broke the moment a second was. The gap
+        is now checked against what the definitions actually say, so the
+        next withdrawal needs no edit here — and the assertion is
+        stronger, because it also catches a definition in neither state.
         """
-        assert len(registry) == current().expected_active_checks + 1
-        assert len(registry.active()) == current().expected_active_checks
+        active = registry.active()
+        withdrawn = [d for d in registry if d.status is not CheckStatus.ACTIVE]
+
+        assert len(active) == current().expected_active_checks
+        assert len(registry) == len(active) + len(withdrawn)
+        assert all(d.status is CheckStatus.WITHDRAWN for d in withdrawn)
 
     def test_active_weights_sum_to_total(self, registry: CheckRegistry):
         """Active check weights sum to exactly 100 points."""
@@ -103,7 +114,7 @@ class TestProvenance:
         assert provenance.upstream_repo == "miri-whl/miri-standard"
         assert len(provenance.commit_sha) == 40
         # check_count records synced FILES; withdrawn ids ride along.
-        assert provenance.check_count == current().expected_active_checks + 1
+        assert provenance.check_count == len(registry)
         assert provenance.checklist_version
         assert len(provenance.content_sha256) == 64
 

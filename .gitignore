@@ -251,3 +251,4 @@ standards-contribution/
 .panel/
 .playwright-mcp/
 site/
+.DS_Store

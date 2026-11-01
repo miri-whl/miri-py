@@ -146,7 +146,9 @@ def init_command(
             progress.update(task2, description="✅ Configuration updated")
 
             task3 = progress.add_task("Creating initial files...", total=None)
-            _create_initial_files(project_path, final_package_name, template)
+            skipped = _create_initial_files(
+                project_path, final_package_name, template, force=force
+            )
             progress.update(task3, description="✅ Initial files created")
 
         # Show success message with next steps
@@ -156,13 +158,24 @@ def init_command(
             # Create next steps table
             table = Table(show_header=False, box=None, padding=(0, 1))
             table.add_row("1.", "Review generated files in your package directory")
-            table.add_row("2.", "[bold]miri validate[/bold] - Check compliance")
-            table.add_row("3.", "[bold]miri generate[/bold] - Create agent metadata")
+            # Both commands take a PACKAGE_PATH and exit 2 without one,
+            # so the panel prints the argument rather than a command a
+            # reader has to repair before it runs.
+            table.add_row("2.", "[bold]miri validate .[/bold] - Check compliance")
+            table.add_row("3.", "[bold]miri generate .[/bold] - Create agent metadata")
             table.add_row("4.", "Commit changes to version control")
 
             console.print(
                 Panel(table, title="[bold]Next Steps[/bold]", border_style="blue")
             )
+
+            if skipped:
+                console.print(
+                    f"\n[yellow]Left {len(skipped)} existing file(s) "
+                    "untouched[/yellow] — use [bold]--force[/bold] to replace:"
+                )
+                for path in skipped:
+                    console.print(f"  {path}")
 
         return 0
 
@@ -211,7 +224,11 @@ def plan_init(
             )
         )
         named = ProjectDirectory.named(directory.name)
-        if named is not None and named.scaffolded_as_package():
+        if (
+            named is not None
+            and named.scaffolded_as_package()
+            and not named.has_templated_init()
+        ):
             marker = directory / "__init__.py"
             planned.append(
                 InitPlan(
@@ -286,9 +303,15 @@ def _create_directory_structure(
     for directory in _planned_directories(package_dir, template):
         directory.mkdir(parents=True, exist_ok=True)
 
-        # Create __init__.py for Python directories
+        # Create __init__.py for Python directories. Not for the ones a
+        # template owns — writing a stub there makes the template step
+        # see an existing file and skip its real content.
         named = ProjectDirectory.named(directory.name)
-        if named is not None and named.scaffolded_as_package():
+        if (
+            named is not None
+            and named.scaffolded_as_package()
+            and not named.has_templated_init()
+        ):
             init_file = directory / "__init__.py"
             if not init_file.exists():
                 init_file.write_text(
@@ -348,48 +371,132 @@ def _update_pyproject_toml(project_path: Path, package_name: str) -> None:
     pyproject_path.write_text(content)
 
 
-def _create_initial_files(project_path: Path, package_name: str, template: str) -> None:
-    """Create initial MIRI files."""
+#: The discovery functions §6.1 requires in the package's top-level
+#: namespace, and that MIRI-PY-036 calls after installing the wheel.
+_DISCOVERY_EXPORTS: Final[tuple[str, ...]] = (
+    "get_agent_metadata",
+    "get_docs_dir",
+    "get_examples_dir",
+    "get_templates_dir",
+    "list_examples",
+    "show_quickstart",
+)
+
+#: Where the scaffolded discovery functions live. A module of their own,
+#: the way miri_py keeps its own, so `init` adds an import to a user's
+#: `__init__.py` rather than a hundred and forty lines of generated body.
+_DISCOVERY_MODULE: Final[str] = "_miri.py"
+
+
+def _write_scaffold(path: Path, content: str, force: bool) -> bool:
+    """Write a scaffold file unless it exists and would be clobbered.
+
+    `init` used to call `write_text` unconditionally. On a project that
+    already had `examples/quickstart.py`, it replaced the author's file
+    with a TODO template — and `--force` existed the whole time, but
+    only guarded the pyproject config check.
+
+    Args:
+        path: Where the scaffold goes.
+        content: What to write.
+        force: True to overwrite an existing file.
+
+    Returns:
+        True when the file was written, False when it was left alone.
+    """
+    if path.exists() and not force:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    return True
+
+
+def _import_block(package_name: str) -> str:
+    """The import that puts the discovery functions in the namespace.
+
+    Args:
+        package_name: The package being scaffolded.
+
+    Returns:
+        The lines to append to `__init__.py`.
+    """
+    names = "\n".join(f"    {name}," for name in _DISCOVERY_EXPORTS)
+    return (
+        "\n# MIRI discovery APIs (generated into "
+        f"{_DISCOVERY_MODULE}; MIRI Standard §6.1)\n"
+        f"from .{_DISCOVERY_MODULE[:-3]} import (  # noqa: F401,E402\n"
+        f"{names}\n)\n"
+    )
+
+
+def _create_initial_files(
+    project_path: Path, package_name: str, template: str, force: bool = False
+) -> list[Path]:
+    """Create initial MIRI files, leaving existing ones alone.
+
+    Args:
+        project_path: The project root.
+        package_name: The package being scaffolded.
+        template: Which template to scaffold.
+        force: True to overwrite files that already exist.
+
+    Returns:
+        Paths that already existed and were left untouched.
+    """
     package_dir = locate_named_package(project_path, package_name)
     if not package_dir:
-        return
+        return []
 
     templates = ProjectTemplates()
+    skipped: list[Path] = []
 
-    # Create quickstart example
-    quickstart_path = package_dir / ProjectDirectory.EXAMPLES / "quickstart.py"
-    quickstart_content = templates.get_quickstart_template(package_name)
-    quickstart_path.write_text(quickstart_content)
+    for path, content in (
+        (
+            package_dir / ProjectDirectory.EXAMPLES / "quickstart.py",
+            templates.get_quickstart_template(package_name),
+        ),
+        (
+            package_dir / ProjectDirectory.EXAMPLES / "__init__.py",
+            templates.get_examples_init_template(package_name),
+        ),
+        (
+            package_dir / _DISCOVERY_MODULE,
+            templates.get_discovery_apis_template(package_name).lstrip("\n"),
+        ),
+    ):
+        if not _write_scaffold(path, content, force):
+            skipped.append(path)
 
-    # Create examples __init__.py
-    examples_init = package_dir / ProjectDirectory.EXAMPLES / "__init__.py"
-    examples_init_content = templates.get_examples_init_template(package_name)
-    examples_init.write_text(examples_init_content)
-
-    # Update main package __init__.py with discovery APIs
+    # The discovery functions have to be importable from the package
+    # root — MIRI-PY-036 calls them there — so the one unavoidable edit
+    # to a user's `__init__.py` is an import, added only when the names
+    # are not already reachable.
     main_init = package_dir / "__init__.py"
-    if main_init.exists():
-        content = main_init.read_text()
-        if "get_examples_dir" not in content:
-            discovery_apis = templates.get_discovery_apis_template(package_name)
-            content = content.rstrip() + "\n\n" + discovery_apis
-            main_init.write_text(content)
-    else:
-        # Create new __init__.py with discovery APIs
-        init_content = templates.get_package_init_template(package_name)
-        main_init.write_text(init_content)
+    if not main_init.exists():
+        main_init.write_text(templates.get_package_init_template(package_name))
+    elif not all(name in main_init.read_text() for name in _DISCOVERY_EXPORTS):
+        with main_init.open("a", encoding="utf-8") as handle:
+            handle.write(_import_block(package_name))
 
-    # Embedded docs stubs — check MIRI-PY-037 requires both documents
-    api_ref = package_dir / ProjectDirectory.DOCS / "api_reference.md"
-    if not api_ref.exists():
-        api_ref.write_text(templates.get_api_reference_template(package_name))
-    troubleshooting = package_dir / ProjectDirectory.DOCS / "troubleshooting.md"
-    if not troubleshooting.exists():
-        troubleshooting.write_text(templates.get_troubleshooting_template(package_name))
+    # Embedded docs stubs — MIRI-PY-037 requires both documents.
+    for path, content in (
+        (
+            package_dir / ProjectDirectory.DOCS / "api_reference.md",
+            templates.get_api_reference_template(package_name),
+        ),
+        (
+            package_dir / ProjectDirectory.DOCS / "troubleshooting.md",
+            templates.get_troubleshooting_template(package_name),
+        ),
+    ):
+        if not _write_scaffold(path, content, force):
+            skipped.append(path)
 
-    # Create additional files for advanced templates
     if InitTemplate.of(template).scaffolds_extras():
-        # Create authentication example
         auth_example = package_dir / ProjectDirectory.EXAMPLES / "authentication.py"
-        auth_content = templates.get_authentication_template(package_name)
-        auth_example.write_text(auth_content)
+        if not _write_scaffold(
+            auth_example, templates.get_authentication_template(package_name), force
+        ):
+            skipped.append(auth_example)
+
+    return skipped

@@ -20,10 +20,11 @@ make test-unit / test-integration   # one suite
 poetry run pytest tests/unit/test_foo.py::test_bar -v   # single test
 poetry run pytest tests -m "not slow"                   # markers: unit, integration, slow, cli (strict-markers on)
 make qa-quick                       # fast quality gate: formatting, critical lint, types
-make ruff-fix / black-fix           # auto-fix lint / formatting
+make ruff-fix / format-fix          # auto-fix lint / formatting (both ruff)
 make mypy-check                     # type checking
-make miri-lint-project              # run the MIRI linter on this project itself
-make miri-validate-rules            # validate rule-definition JSONs against their schema
+make miri-score-project             # build this project's wheel and score it
+make sync-checks                    # resync the vendored standard checks from a pinned release wheel
+make audits                         # the CI audit gates, at CI's own thresholds
 ```
 
 Build artifacts and coverage go to `.tmp/`, not the repo root. Commits use conventional prefixes
@@ -38,28 +39,34 @@ Two pipelines share `src/miri_py/`:
 `src/miri_py/schemas/` holds vendored copies of the standard's JSON Schemas — the linter validates against
 these same files.
 
-**Linter side** (`miri lint`), in `src/miri_py/linter/` — two overlapping mechanisms:
+**Linter side** (`miri score`), in `src/miri_py/linter/`:
 
-1. **Layered validators** (`validators/`): a 6-layer pipeline — StandardWHL → ExternalTools →
-   MIRICompliance → QualityAssessment → BestPractices → Changelog — blended into an overall score by layer
-   weights in `models/results.py`. Layers 3–5 delegate to `analyzers/` + `integrations/`, which wrap external
-   tools (flake8, mypy, coverage.py, radon, bandit, pip-audit, twine, pyroma, …); all integrations degrade
-   gracefully when a tool is missing.
-2. **Rule engine** (`rules/`): declarative rule definitions as JSON (`rules/definitions/{pep,miri,category}/`,
-   codes like `PEP427-001`), executed via `rules/validators/` classes, filtered by `rules/profiles/`.
-   All 16 rule definitions carry a `validator_class` and all 16 resolve (this was once a known gap; it is
-   closed). The engine is legacy relative to `linter/checks/` — `miri lint` warns as much — so see the
-   Phase 4.0 plan before extending this area.
+**`checks/`** is where conformance lives and where new work goes. Each standard check is bound by a rule
+file under `checks/policy/rules/<family>/MIRI-*.yaml`, naming either a declarative operator or `native` with
+a dotted path to an implementation in `checks/implementations/`. `checks/context.py` is the single reader of
+the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
+"is this inside the import package?" is how the same reachability bug shipped four times.
+
+**`validators/`** is the older layered pipeline — StandardWHL → ExternalTools → MIRICompliance →
+QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
+delegate to `analyzers/` + `integrations/`, which wrap external tools (flake8, mypy, coverage.py, radon,
+bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one is missing.
+
+The `rules/` engine described here until 0.7.4 is **gone**, and so is the `miri lint` command it backed
+(removed in 0.7.0). Nothing imports either; if you find a reference, it is stale.
 
 **Scoring** (`linter/scoring/`): four pluggable methods (weighted linear, exponential decay, tiered penalty,
 risk-weighted) with strict/balanced/lenient presets via `factory.py`.
 
-## Current direction: Phase 4.0 (read this first for any linter/scoring work)
+## Current direction: Phase 0.7.4 (read this first for any linter/scoring work)
 
-`memory-bank/tasks/phase-4.0/README.md` is the active plan. The upstream standard now defines 40 numbered
-checks (`MIRI-PY-001`…`040`) with committee-owned per-check YAML definitions
-(`standards/python/checks/` upstream) that fix severity and violation units centrally, plus a two-score model
-(additive Conformance score + severity-based Health score). Key consequences for new code:
+`memory-bank/tasks/phase-0.7.4/README.md` is the active plan; `phase-4.0/` is the completed predecessor that
+introduced the checklist model. The upstream standard defines numbered checks (`MIRI-PY-001`…`045` at 0.7.4,
+43 of them active — 010 and 016 are withdrawn tombstones) with per-check YAML definitions that fix severity
+and violation units centrally, plus a two-score model (additive Conformance score + severity-based Health
+score). Do not hard-code that count: it moves every release, and
+`miri_py.linter.checks.get_registry().active()` is the only thing that knows it. Key consequences for new
+code:
 
 - Check identity, level, weight, and severity come from the upstream check definitions, which ship in the
   standard's own `miri_standard_checks` package (installed as a dependency; `make sync-checks` pins the

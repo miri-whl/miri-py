@@ -494,7 +494,14 @@ class DocumentGeneration:
         for basename, description in (
             ("lifecycle.json", "Support status, advisory sources, update check"),
             ("migration-guide.json", "Changes from the prior release line"),
-            ("api-graph.json", "Declared relationships between API components"),
+            # Only rendered when the file is present, which after 0.7.3
+            # means someone asked for it explicitly: the document is
+            # withdrawn and the row should not read as current.
+            (
+                "api-graph.json",
+                "Declared API relationships — WITHDRAWN in standard 0.7.3; "
+                "the Discovery Contract reads the declared code index instead",
+            ),
         ):
             if (self.output_dir / basename).exists():
                 inventory_rows.append(f"| `{basename}` | {description} |")

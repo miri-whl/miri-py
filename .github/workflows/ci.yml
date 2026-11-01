@@ -34,7 +34,10 @@ jobs:
       - name: Install dependencies
         run: |
           poetry config virtualenvs.in-project true
-          poetry install --with dev
+          # `docs` carries mkdocs, which the strict site build below
+          # needs. Without it that step fails on a missing command
+          # rather than on a broken page.
+          poetry install --with dev --with docs
 
       # Lint config lives in pyproject.toml (single source of truth);
       # the tracked style-debt ignores are documented there.
@@ -91,7 +94,15 @@ jobs:
 
           registry = get_registry()
           # (conformance, effective_denominator) per arm.
-          PINS = {"report-default.json": (100, 48), "report-execute.json": (100, 58)}
+          # 100 -> 98 on 2026-10-31: standard 0.7.4 adds MIRI-PY-045, a
+          # SHOULD worth 1 asking for a precomputed code index under
+          # .dist-info/ declared in sdk-manifest.json `code_index`. We
+          # ship none, so we fail it — honestly, and the report says so.
+          # The pin moves rather than the check being excused: producing
+          # a SCIP index is real work (see the phase 0.7.4 plan, WS2),
+          # and a wheel that does not carry one should not read as 100.
+          # Health 100.0 -> 99.8 for the same single SHOULD violation.
+          PINS = {"report-default.json": (98, 48), "report-execute.json": (98, 58)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
@@ -101,7 +112,7 @@ jobs:
                   path, scores["effective_denominator"]
               )
               assert scores["grade"] == "undetermined", (path, scores["grade"])
-              assert scores["health"] == 100.0, (path, scores["health"])
+              assert scores["health"] == 99.8, (path, scores["health"])
               assert scores["core_conforming"], path
               # Nothing failed. `is_conforming` is false only because
               # MUST checks went unassessed, which the grade already says.
@@ -116,9 +127,10 @@ jobs:
               # leaves the ladder, so the check keeps its full weight.
               # That is only honest if the drop is NAMED — without it,
               # `tier_earned: T1` at full weight reads exactly like T1 on
-              # a ladder that ended at T1. The --execute arm scores 100
-              # rather than 98 precisely because MIRI-PY-015 drops T3,
-              # so assert the field rather than trusting the total.
+              # a ladder that ended at T1. Both arms now score 98 for
+              # unrelated reasons (the --execute arm because 015 drops
+              # T3, both because 045 has no code index), so the totals
+              # no longer distinguish them: assert the field itself.
               dropped = {
                   o["id"]: o["tiers_unassessable"]
                   for o in report["outcomes"]
@@ -310,8 +322,19 @@ jobs:
       # Floor 55 -> 54 on 2026-09-19: standard 0.6.0 makes MIRI-PY-007 a
       # TIERED native (check-v3) - its truth rungs are code by design, so
       # the schema_valid rule it had is superseded upstream, not eroded.
+      # Floor 54 -> 53 on 2026-10-17: standard 0.7.4 WITHDRAWS
+      # MIRI-PY-010 (api-graph.json schema validity), so its rule file is
+      # retired the way MIRI-PY-016's was at 0.6.0. The rule did not
+      # become code; the check it verified no longer exists. Erosion is a
+      # rule turning native - this is a rule outliving its check.
+      # Nothing built the docs in CI, so a broken link or a page
+      # dropped from the nav was only ever found by whoever ran mkdocs
+      # locally. --strict turns those warnings into a failure.
+      - name: Docs — the site builds clean
+        run: poetry run mkdocs build --strict --site-dir .tmp/site
+
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 54
+        run: poetry run python scripts/declarative_audit.py --floor 53
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and

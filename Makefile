@@ -1,14 +1,21 @@
 # Makefile for miri-py
 # MIRI Standard Python Implementation Tools
 
-# Variables
+# Variables.
+#
+# Every tool the makefiles invoke must be declared in pyproject.toml's dev
+# group and run through `poetry run`. BLACK, MYPY, FLAKE8 and ISORT stood
+# here as bare names: black, isort and flake8 are not declared and are not
+# installed, so `quality-gate` and `lint-report` ran `black`/`flake8` from
+# PATH, found nothing, and either exited 2 or wrote an empty report. ruff
+# does all three jobs and is what pre-commit and CI already run.
+# tests/unit/test_make_targets.py enforces the rule.
 PYTHON := python3
-PIP := pip
 PYTEST := pytest
-BLACK := black
-MYPY := mypy
-FLAKE8 := flake8
-ISORT := isort
+# make/docs.mk calls $(POETRY), which was never defined, so every one
+# of its seven recipes expanded to a bare `run ...` and exited 2. CI
+# builds the docs by invoking mkdocs directly, so nothing caught it.
+POETRY := poetry
 
 # Directories
 SRC_DIR := src
@@ -23,6 +30,11 @@ DOCS_DIR := docs
 BUILD_DIR := .tmp/build
 DIST_DIR := .tmp/dist
 TMP_DIR := .tmp
+# Reports are build artifacts, so they belong under .tmp/ like every
+# other one. They were written to a repo-root reports/ that .gitignore
+# did not cover and `make clean` — which already removes .tmp/reports/
+# — never touched, so they showed up as untracked files.
+REPORTS_DIR := $(TMP_DIR)/reports
 
 # Test directories
 UNIT_TEST_DIR := $(TEST_DIR)/unit

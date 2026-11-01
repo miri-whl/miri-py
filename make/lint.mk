@@ -19,9 +19,7 @@ qa-quick: ## 🔍 Quick quality check (formatting, critical errors, type safety)
 qa-fix: ## 🔧 Auto-fix formatting and simple linting issues
 	@echo "🔧 Auto-fixing code quality issues..."
 	@echo "📝 Fixing code formatting..."
-	@poetry run black $(SRC_DIR) $(TEST_DIR)
-	@echo "📦 Fixing import sorting..."
-	@poetry run isort $(SRC_DIR) $(TEST_DIR) --profile black
+	@poetry run ruff format $(SRC_DIR) $(TEST_DIR)
 	@echo "🔧 Fixing simple linting issues..."
 	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --fix --select=F401,F841,I001 || true
 	@echo "✅ Auto-fix complete!"
@@ -39,74 +37,31 @@ qa-overall: ## 📊 Quality dashboard for overall project metrics
 	@poetry run python scripts/qa/quality_dashboard.py --section overall --table
 
 # ===================================
-# MIRI Linter Tools
+# Scoring this project against the standard
 # ===================================
+#
+# Six targets stood here, all invoking `miri lint`, which was removed in
+# 0.7.0 and exits 2. Five of them scored every distribution in
+# site-packages in batch; `miri score` takes a single WHEEL_PATH and has
+# no equivalent, so they are deleted rather than pointed at something
+# that cannot do their job. A target that cannot work is worse than an
+# absent one: it reads as supported.
+#
+# `miri-lint-project` is the one with a real replacement, and the one
+# CLAUDE.md names, so it survives as `miri-score-project`.
 
-.PHONY: miri-lint-deps
-miri-lint-deps: ## 🧪 Run MIRI linter on project dependencies
-	@echo "🧪 Running MIRI linter on project dependencies..."
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --summary-only
+.PHONY: miri-score-project
+miri-score-project: ## 🧪 Build this project's wheel and score it against the standard
+	@echo "🧪 Building and scoring miri-py against the MIRI Standard..."
+	poetry run miri build --attest --output-dir $(TMP_DIR)/score
+	poetry run miri score $(TMP_DIR)/score/*.whl
 
-.PHONY: miri-lint-deps-full
-miri-lint-deps-full: ## 🧪 Run MIRI linter on project dependencies (full report)
-	@echo "🧪 Running MIRI linter on project dependencies (full report)..."
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --top=10
-
-.PHONY: miri-lint-deps-pattern
-miri-lint-deps-pattern: ## 🧪 Run MIRI linter on specific dependency pattern (usage: make miri-lint-deps-pattern PATTERN=click*)
-	@echo "🧪 Running MIRI linter on dependencies matching pattern: $(PATTERN)"
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --pattern="$(PATTERN)" --top=3
-
-.PHONY: miri-lint-package
-miri-lint-package: ## 🧪 Analyze a specific package (usage: make miri-lint-package PACKAGE=package_name [SCORING_METHOD=method])
-	@if [ -z "$(PACKAGE)" ]; then \
-		echo "❌ Error: Please specify PACKAGE=package_name"; \
-		echo "Example: make miri-lint-package PACKAGE=pydantic"; \
-		echo "Optional: make miri-lint-package PACKAGE=pydantic SCORING_METHOD=package_quality_lenient"; \
-		exit 1; \
-	fi
-	@echo "🔍 Analyzing package: $(PACKAGE)"
-	@if [ -n "$(SCORING_METHOD)" ]; then \
-		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced --scoring-method $(SCORING_METHOD); \
-	else \
-		poetry run miri lint .venv/lib/python3.13/site-packages/$(PACKAGE) --enhanced; \
-	fi
-
-.PHONY: miri-lint-project
-miri-lint-project: ## 🧪 Run MIRI linter on current project
-	@echo "🧪 Running MIRI linter on current project..."
-	@poetry run miri lint . --detailed
-
-.PHONY: miri-lint-report
-miri-lint-report: ## 🧪 Generate comprehensive MIRI linter report for dependencies
-	@echo "🧪 Generating comprehensive MIRI linter report..."
-	@mkdir -p reports
-	@poetry run miri lint .venv/lib/python3.13/site-packages --batch --format=json --output=reports/miri-dependencies-report.json
-	@echo "📊 Report saved to reports/miri-dependencies-report.json"
-	@poetry run miri lint . --format=json --output=reports/miri-project-report.json
-	@echo "📊 Project report saved to reports/miri-project-report.json"
-
-.PHONY: miri-lint-help
-miri-lint-help: ## 🧪 Show MIRI linter help and examples
-	@echo "🧪 MIRI Linter Usage Examples:"
-	@echo ""
-	@echo "📦 Dependency Analysis:"
-	@echo "  make miri-lint-deps              # Quick summary of all dependencies"
-	@echo "  make miri-lint-deps-full         # Full report with top/bottom performers"
-	@echo "  make miri-lint-deps-pattern PATTERN=click*  # Analyze specific packages"
-	@echo "  make miri-lint-package PACKAGE=pydantic     # Analyze single package"
-	@echo ""
-	@echo "🏠 Project Analysis:"
-	@echo "  make miri-lint-project           # Detailed analysis of current project"
-	@echo ""
-	@echo "📊 Reports:"
-	@echo "  make miri-lint-report            # Generate JSON reports for CI/CD"
-	@echo ""
-	@echo "🔧 Direct CLI Usage:"
-	@echo "  poetry run miri lint --help      # Full CLI help"
-	@echo "  poetry run miri lint .venv/lib/python3.13/site-packages --batch"
-	@echo "  poetry run miri lint package.whl --detailed"
-	@echo ""
+.PHONY: miri-score-project-json
+miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
+	@mkdir -p $(REPORTS_DIR)
+	poetry run miri build --attest --output-dir $(TMP_DIR)/score
+	poetry run miri score $(TMP_DIR)/score/*.whl --json > $(REPORTS_DIR)/miri-project-report.json
+	@echo "📊 Report saved to $(REPORTS_DIR)/miri-project-report.json"
 
 .PHONY: ruff-check
 ruff-check: ## 🔧 Run Ruff linting with statistics
@@ -123,25 +78,35 @@ mypy-check: ## 🎯 Run MyPy type checking
 	@echo "🎯 Running MyPy type checking..."
 	@poetry run mypy $(SRC_DIR)
 
-.PHONY: black-check
-black-check: ## 📝 Check Black code formatting
-	@echo "📝 Checking Black code formatting..."
-	@poetry run black --check --diff $(SRC_DIR) $(TEST_DIR)
+# `black` and `isort` are not declared in pyproject.toml and are not
+# installed, so black-check, black-fix, isort-check, isort-fix, qa-fix
+# and format all exited 2 on `Command not found`. ruff does both jobs,
+# it is what .pre-commit-config.yaml runs (`ruff-format`) and what CI
+# checks (`ruff format --check`), and scripts/qa/quality_dashboard.py
+# had already been moved across — these targets were the copies nobody
+# updated. The old names are kept as aliases because CLAUDE.md and
+# habit reach for them.
+.PHONY: format-check
+format-check: ## 📝 Check formatting (ruff)
+	@echo "📝 Checking formatting..."
+	@poetry run ruff format --check --diff $(SRC_DIR) $(TEST_DIR)
 
-.PHONY: black-fix
-black-fix: ## 📝 Auto-fix Black code formatting
-	@echo "📝 Auto-fixing Black code formatting..."
-	@poetry run black $(SRC_DIR) $(TEST_DIR)
+.PHONY: format-fix
+format-fix: ## 📝 Auto-fix formatting (ruff)
+	@echo "📝 Auto-fixing formatting..."
+	@poetry run ruff format $(SRC_DIR) $(TEST_DIR)
 
-.PHONY: isort-check
-isort-check: ## 📦 Check import sorting
-	@echo "📦 Checking import sorting..."
-	@poetry run isort --check-only --diff $(SRC_DIR) $(TEST_DIR) --profile black
+.PHONY: imports-fix
+imports-fix: ## 📦 Auto-fix import sorting (ruff I rules)
+	@echo "📦 Sorting imports..."
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --select=I --fix
 
-.PHONY: isort-fix
-isort-fix: ## 📦 Auto-fix import sorting
-	@echo "📦 Auto-fixing import sorting..."
-	@poetry run isort $(SRC_DIR) $(TEST_DIR) --profile black
+.PHONY: black-check black-fix isort-check isort-fix
+black-check: format-check
+black-fix: format-fix
+isort-check: ## 📦 Check import sorting (ruff I rules)
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --select=I
+isort-fix: imports-fix
 
 .PHONY: bandit-check
 bandit-check: ## 🔒 Run Bandit security analysis
@@ -159,17 +124,7 @@ lint: format-check type-check style-check ## Run all linting checks
 lint-fix: format type-check ## Run linting with auto-fixes
 
 .PHONY: format
-format: ## Format code with black and isort
-	@echo "Formatting code with black..."
-	poetry run black $(SRC_DIR) $(TEST_DIR)
-	@echo "Sorting imports with isort..."
-	poetry run isort $(SRC_DIR) $(TEST_DIR)
-
-.PHONY: format-check
-format-check: ## Check code formatting without making changes
-	@echo "Checking code formatting..."
-	poetry run black --check --diff $(SRC_DIR) $(TEST_DIR)
-	poetry run isort --check-only --diff $(SRC_DIR) $(TEST_DIR)
+format: format-fix imports-fix ## Format code and sort imports (ruff)
 
 .PHONY: type-check
 type-check: ## Run type checking with mypy
@@ -177,74 +132,91 @@ type-check: ## Run type checking with mypy
 	poetry run mypy $(SRC_DIR)
 
 .PHONY: style-check
-style-check: ## Run style checks with flake8
+style-check: ## Run style checks (ruff)
 	@echo "Running style checks..."
-	poetry run flake8 $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR)
 
+# Same severity floor as bandit-check. Without one this reported 15 Low
+# findings and exited 2: B404/B603 on every `subprocess.run([...])` and
+# B101 on asserts. Wrapping external tools in subprocess is what
+# integrations/ exists to do, and a list argv with no shell=True is the
+# form bandit itself recommends — so an unfiltered run fails on the
+# architecture, not on a defect.
 .PHONY: security-check
 security-check: ## Run security checks with bandit
 	@echo "Running security checks..."
-	bandit -r $(SRC_DIR) -f json -o security-report.json || true
-	bandit -r $(SRC_DIR)
+	@mkdir -p $(TMP_DIR)
+	@poetry run bandit -r $(SRC_DIR) --severity-level medium \
+	  -f json -o $(TMP_DIR)/security-report.json || true
+	@poetry run bandit -r $(SRC_DIR) --severity-level medium
 
 .PHONY: complexity-check
 complexity-check: ## Check code complexity
 	@echo "Checking code complexity..."
-	radon cc $(SRC_DIR) --min B
-	radon mi $(SRC_DIR) --min B
+	@poetry run radon cc $(SRC_DIR) --min B
+	@poetry run radon mi $(SRC_DIR) --min B
 
+# Every line here is `|| true`, because a linter finding issues must not
+# fail report generation. That makes a wrong flag invisible, which is how
+# the flake8 `--htmldir` and mypy `--html-report` lines survived after
+# flake8 stopped being installed and lxml was never added: the target
+# exited 0 and wrote nothing. The test asserts the files appear.
 .PHONY: lint-report
 lint-report: ## Generate comprehensive linting report
 	@echo "Generating linting report..."
-	mkdir -p reports
-	$(FLAKE8) $(SRC_DIR) --format=html --htmldir=reports/flake8 || true
-	$(MYPY) $(SRC_DIR) --html-report reports/mypy || true
-	bandit -r $(SRC_DIR) -f html -o reports/bandit.html || true
+	@mkdir -p $(REPORTS_DIR)
+	@poetry run ruff check $(SRC_DIR) --output-format=json > $(REPORTS_DIR)/ruff.json || true
+	@poetry run mypy $(SRC_DIR) > $(REPORTS_DIR)/mypy.txt || true
+	@poetry run bandit -r $(SRC_DIR) -f json -o $(REPORTS_DIR)/bandit.json || true
+	@echo "📊 Reports written to $(REPORTS_DIR)/"
 
 .PHONY: pre-commit
 pre-commit: ## Run pre-commit hooks on all files
 	@echo "Running pre-commit hooks..."
-	pre-commit run --all-files
+	@poetry run pre-commit run --all-files
 
 .PHONY: pre-commit-update
 pre-commit-update: ## Update pre-commit hooks
 	@echo "Updating pre-commit hooks..."
-	pre-commit autoupdate
+	@poetry run pre-commit autoupdate
 
 # Quality gates
 .PHONY: quality-gate
 quality-gate: ## Run quality gate checks (for CI)
 	@echo "Running quality gate checks..."
-	$(BLACK) --check $(SRC_DIR) $(TEST_DIR)
-	$(ISORT) --check-only $(SRC_DIR) $(TEST_DIR)
-	$(FLAKE8) $(SRC_DIR) $(TEST_DIR)
-	$(MYPY) $(SRC_DIR)
+	@poetry run ruff format --check $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff check $(SRC_DIR) $(TEST_DIR)
+	@poetry run mypy $(SRC_DIR)
 
 .PHONY: quality-report
 quality-report: ## Generate quality metrics report
 	@echo "Generating quality report..."
-	mkdir -p reports
-	echo "# Code Quality Report" > reports/quality.md
-	echo "Generated: $$(date)" >> reports/quality.md
-	echo "" >> reports/quality.md
-	echo "## Code Statistics" >> reports/quality.md
-	find $(SRC_DIR) -name "*.py" | xargs wc -l | tail -1 >> reports/quality.md
-	echo "" >> reports/quality.md
-	echo "## Complexity Metrics" >> reports/quality.md
-	radon cc $(SRC_DIR) --total-average >> reports/quality.md || true
+	@mkdir -p $(REPORTS_DIR)
+	@echo "# Code Quality Report" > $(REPORTS_DIR)/quality.md
+	@echo "Generated: $$(date)" >> $(REPORTS_DIR)/quality.md
+	@echo "" >> $(REPORTS_DIR)/quality.md
+	@echo "## Code Statistics" >> $(REPORTS_DIR)/quality.md
+	@find $(SRC_DIR) -name "*.py" | xargs wc -l | tail -1 >> $(REPORTS_DIR)/quality.md
+	@echo "" >> $(REPORTS_DIR)/quality.md
+	@echo "## Complexity Metrics" >> $(REPORTS_DIR)/quality.md
+	@poetry run radon cc $(SRC_DIR) --total-average >> $(REPORTS_DIR)/quality.md || true
+	@echo "📊 Report written to $(REPORTS_DIR)/quality.md"
 
 # Setup linting tools
 .PHONY: setup-lint
-setup-lint: ## Set up linting tools and configuration
-	@echo "Setting up linting tools..."
-	$(PIP) install black isort mypy flake8 bandit radon pre-commit
-	pre-commit install
+setup-lint: ## Install the pre-commit hooks
+	@echo "Installing pre-commit hooks..."
+	# Installed black, isort, flake8 and radon outside poetry — none of
+	# them declared in pyproject.toml, and ruff replaced the first three.
+	# The linting tools come from the dev group; this only wires the hooks.
+	poetry install --with dev
+	poetry run pre-commit install
 
 # The released checks package this mirror is vendored from. The digest is
 # the one published in that release's SHA256SUMS; the sync refuses a wheel
 # that does not match it, so bumping the standard means changing both.
-CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.7.2/miri_standard_checks-0.7.2-py3-none-any.whl
-CHECKS_WHEEL_SHA256 ?= 7c161a2e6fdee8fc5d6610325f552fb8b71b73cec8c0de56f77e1056e8c1c712
+CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.7.4/miri_standard_checks-0.7.4-py3-none-any.whl
+CHECKS_WHEEL_SHA256 ?= 4bc079af4c78f22a37868f787bdfee768a16ecd0e17f2664962277f9a83bfdac
 
 .PHONY: sync-checks
 sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (from the released wheel)

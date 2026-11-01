@@ -19,7 +19,18 @@
 (function () {
   "use strict";
 
-  var MERMAID_SRC = "https://unpkg.com/mermaid@11/dist/mermaid.min.js";
+  /* Pinned to an exact version with a Subresource Integrity hash. This
+     read `mermaid@11`, which resolves to whatever 11.x unpkg served that
+     day — a third party choosing, per page load, what script runs on a
+     reader's machine. The hash makes the browser refuse anything else,
+     so the worst case becomes a diagram that does not render rather
+     than code nobody reviewed.
+
+     To move it: fetch the new file, recompute with
+     `openssl dgst -sha384 -binary mermaid.min.js | openssl base64 -A`,
+     and change both lines together. */
+  var MERMAID_SRC = "https://unpkg.com/mermaid@11.17.2/dist/mermaid.min.js";
+  var MERMAID_SRI = "sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2";
   var RENDERED = "data-miri-rendered";
 
   /* The label size handed to mermaid. Every effective size below is this
@@ -94,6 +105,10 @@
     pending = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
       script.src = MERMAID_SRC;
+      script.integrity = MERMAID_SRI;
+      /* Required for the browser to check `integrity` on a cross-origin
+         script; without it the attribute is ignored silently. */
+      script.crossOrigin = "anonymous";
       script.onload = function () { resolve(window.mermaid); };
       script.onerror = function () { reject(new Error("mermaid unavailable")); };
       document.head.appendChild(script);

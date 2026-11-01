@@ -1,138 +1,206 @@
 # Make a Wheel Agent-Ready
 
-You maintain a Python SDK. An agent asked to use it currently has your README,
-whatever it can infer from imports, and guesswork. This is the walk from that to
-a wheel that carries what an agent needs, using your existing build.
+You maintain a Python SDK. An agent asked to use it has your README, whatever it can infer from imports,
+and guesswork. This guide takes you from there to a wheel that carries what an agent needs, built with the
+backend you already use. miri-py generates metadata from your source and injects it into the wheel your
+backend produces.
 
-You do not need to change how you build. miri-py generates metadata from your
-source and injects it into the wheel your backend already produces.
+The output on this page comes from `tinysdk`, a 20-line test SDK with one class (`Client`) and one example, scored
+with miri-py 0.7.2 against the MIRI Standard 0.7.4 on 2026-10-31.
+
+## The first goal: Miri Core
+
+The standard names a 14-check subset, [Miri
+Core](https://github.com/miri-whl/miri-standard/blob/main/standards/python/linter-checklist.md#conformance-profiles),
+as the recommended on-ramp:
+
+- the packaging baseline (MIRI-PY-001 to 005)
+- JSON hygiene (013)
+- the identity and advisory fields of `lifecycle.json` (018 to 023)
+- support-status coherence (033)
+- graceful degradation (040)
+
+A package is Core-conforming when it passes every MUST in that set. Aim for Core first. The JSON report from `miri
+score --format json` carries the answer in `scores.core_conforming`. The field is `true` when no Core MUST failed. A
+Core check this run could not assess, such as 040 without `--execute`, does not count against it.
+
+The full grade is computed over all 43 active checks. [Read the report](read-the-report.md) explains the Gold, Silver
+and Bronze bands.
 
 ## 1. See where you stand
 
-Score the wheel you ship today. There is no point generating anything before you
-know what is missing:
+Score the wheel you ship today before you generate anything:
 
 ```bash
 python -m build
-miri score dist/*.whl
+miri score dist/tinysdk-1.0.0-py3-none-any.whl
 ```
 
-A package that never adopted the standard typically reads like this:
+Name the file, because `miri score` takes one wheel. A `dist/*.whl` glob stops with "Got unexpected extra argument"
+(exit `2`) as soon as `dist/` holds two versions.
+
+A package that never adopted the standard reads like this, and the command exits `1`:
 
 ```text
-Conformance: 21% of 48.0 (NON-CONFORMING — 11 MUST failed)
-First move — 11 MUST failure(s) trace to 2 root artifact(s):
-  MIRI-PY-006 — agent-metadata/ present — fixing it also clears MIRI-PY-007,
-  MIRI-PY-008, MIRI-PY-018, …
+Conformance: 26% of 48.0 (NON-CONFORMING — 10 MUST failed)
+Health:      42.8/100 via weighted_linear/balanced@1 (13 violation(s))
+MUST failures — non-conforming regardless of score:
+  • MIRI-PY-006 — agent-metadata/ present
+  • MIRI-PY-007 — sdk-manifest.json valid
+  • MIRI-PY-008 — usage-patterns.json valid
+  • MIRI-PY-018 — lifecycle.json valid
+  …
 ```
 
-Eleven failures, two causes. Most of the checklist is consequences of not
-shipping metadata at all.
+Seven of the ten failures are Core checks (018 to 023 and 033), all about `lifecycle.json`. The other three are
+the generated documents. All ten trace to the missing `agent-metadata/` directory, and `scores.core_conforming`
+is `false`.
 
 ## 2. Generate the metadata
 
+Commit or stash your work first, because `miri init` edits files you own. Preview it, then run it:
+
 ```bash
-miri init        # bootstrap configuration
-miri generate    # derive agent-metadata/ from your source
+miri init --dry-run
+miri init                # add [tool.miri] and the discovery helpers
+miri generate .          # derive agent-metadata/ from your source
 ```
 
-`miri generate` reads your source with an AST walk — it does not import your
-package or run it. What it produces:
+On tinysdk, `miri init` did four things:
 
-- **`sdk-manifest.json`** — the API index: your public surface, each entry with
-  its type, module, and purpose text.
-- **`usage-patterns.json`** — patterns extracted from your `examples/`
-  directory. If you have no examples, this is thin, and it is supposed to be.
-- **`lifecycle.json`** — support status, registry, advisory sources.
-- **`api-graph.json`** — optional, relationships across the surface
-  (`--include-api-graph`).
+- added a `[tool.miri]` table to `pyproject.toml`
+- wrote `_miri.py` into the package, holding six discovery helpers such as `get_agent_metadata` and `list_examples`
+- appended a 10-line block to `__init__.py` that imports those helpers
+- created `docs/` and `templates/` stub packages and an `examples/__init__.py`
 
-Two sections are emitted **only when your source evidences them**:
-`configuration` appears when the code actually reads environment variables,
-`error_handling` when it actually raises. Neither is invented, because a manifest
-that claims configuration you do not have is worse than one that omits it.
+It left the existing `examples/quickstart.py` alone and listed it under "Left 2 existing file(s) untouched". `--force`
+replaces such files with templates. Two things to know:
+
+- `--dry-run` labels `quickstart.py` and `__init__.py` as "overwrite". The real run kept the first and appended to
+  the second.
+- Because `__init__.py` imports the helpers, they appear in your `api_index` next to your own symbols.
+
+`miri generate` needs the package path. Without it, it stops with "Missing argument 'PACKAGE_PATH'". It reads your
+source with an AST walk and does not import or run your package. It writes into `<package>/agent-metadata/`:
+
+- **`sdk-manifest.json`**: the API index, your public surface. Each entry has its type, module and purpose text, and
+  each class lists its methods.
+- **`usage-patterns.json`**: patterns extracted from your `examples/` directory. With no examples it is thin, as it
+  should be.
+- **`lifecycle.json`**: support status, registry and advisory sources. Seven of the 14 Core checks read this file.
+- **`README.md`**: a short guide to the directory for a human reader.
+
+Two manifest sections appear **only when your source shows evidence for them**: `configuration` when the code reads
+environment variables, and `error_handling` when it raises. tinysdk reads `TINYSDK_NAME` and raises `ValueError`, and
+its manifest has both. Neither section is invented. A manifest that claims configuration you do not have is worse than
+one that omits it.
 
 ## 3. Write examples that run
 
-This is the part that takes real work, and the part that matters most — examples
-are what an agent copies.
+Examples are what an agent copies. Writing them is the part that takes real work.
 
-They live in `<yourpackage>/examples/*.py`, **inside the import package**. Not in
-a top-level `examples/` directory, and not in the `.data` scheme: both are
-spec-legal places to put files and both install *detached* from your package,
-where no importing reader will find them. The layout card in the report will tell
-you if you got this wrong.
+They live in `<yourpackage>/examples/*.py`, **inside the import package**. A top-level `examples/` directory and the
+`.data` scheme are both legal places for files in a wheel. Both install detached from your package, and an importing
+reader will not find them there. The layout card in the report tells you if you got this wrong.
 
-**Each example is executed by the checker** as `runpy.run_path(file)` from the
-extracted wheel root, with:
+The standard's contract is MIRI-PY-015 (Examples runnable): every example exits zero in a clean virtual environment
+holding only the built wheel and its declared dependencies, and every API name it calls resolves in `api_index`.
+External credentials are the one exception.
 
-- no command-line arguments,
-- no network,
-- nothing importable but your package and the standard library.
+miri-py checks this only when you pass `--execute`. It then runs each example in a child process of its own
+interpreter, with the extracted wheel first on `sys.path`, no command-line arguments, and with outbound
+connections blocked. An example whose source mentions `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD` or
+`CREDENTIAL`, in any case, is compiled and not run. miri-py's interpreter can see more installed packages than
+the standard's clean environment. Write each example so it imports only your package, the standard library and
+your declared dependencies. An example that needs arguments or a running service belongs in the docs. The
+report's What-to-do column restates the contract.
 
-It must exit zero. An example that needs arguments, credentials, or a running
-service belongs in the docs instead — the report's What-to-do column states this
-contract, so you are not guessing.
-
-Write one per real workflow. An example that exercises five symbols in a
-plausible sequence teaches more than five that each demonstrate one call.
+Write one example per real workflow. An example that exercises five symbols in a plausible sequence teaches more than
+five that each demonstrate one call.
 
 ## 4. Build with metadata embedded
+
+Your build backend decides what goes into the wheel. Declare `agent-metadata/` and the examples as package data.
+With setuptools:
+
+```toml
+[tool.setuptools.package-data]
+tinysdk = ["examples/*.py", "agent-metadata/*"]
+```
+
+Without the `agent-metadata/*` entry the build still exits `0`. The wheel then ships no metadata and scores as if you
+had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
+
+Then build:
 
 ```bash
 miri build
 ```
 
-This runs your build backend, then injects `AGENT_EXAMPLES.json` into the wheel's
-dist-info and appends the matching `RECORD` entries so the archive stays
-PEP 427-coherent. Metadata is regenerated at build time so the `generated_at`
-stamps are fresh — stale stamps in a shipped wheel are themselves a failure.
+This regenerates the metadata and runs your build backend. It then injects `AGENT_EXAMPLES.json` into the
+wheel's dist-info and appends the matching `RECORD` entries, and the archive stays PEP 427-coherent.
+Regenerating at build time keeps the `generated_at` stamps fresh. A stale stamp in a shipped wheel fails
+MIRI-PY-011 (Build-time generation).
 
-Useful flags:
+To write a conformance receipt into the wheel as well:
 
 ```bash
-miri build --api-graph   # also ship the relationship graph
-miri build --attest      # write a conformance receipt into the wheel
+miri build --attest
 ```
 
 ## 5. Score again, and work the list
 
 ```bash
-miri score dist/*.whl
+miri score dist/tinysdk-1.0.0-py3-none-any.whl
 ```
 
-The structural MUSTs should now pass. What remains is substance — how much your
-package actually teaches — and the report gives you that as a queue, cheapest
-first:
+```text
+Conformance: 90% of 48.0 (UNDETERMINED — 6 MUST not assessed)
+Health:      98.8/100 via weighted_linear/balanced@1 (3 violation(s))
+Forfeited (skipped): 10 check(s)
+```
+
+No MUST failed, the command exits `0`, and `scores.core_conforming` is now `true`. The verdict is UNDETERMINED, and
+the standard says that is the expected answer for an offline run. Six MUST checks could not be assessed:
+
+- **MIRI-PY-015, 036 and 040 need to run the wheel's code.** Add `--execute --yes`. That flag runs the wheel with
+  your privileges. Use a disposable container for any wheel you did not write. On tinysdk all three passed, and the
+  result became `91% of 58.0` with 3 MUST not assessed.
+- **MIRI-PY-030, 041 and 043 need the previous release.** A first release has none to give. miri-py cannot tell a
+  first release from a previous wheel it was not handed, and these three stay unassessed until your second release.
+  [Gate your release](gate-your-release.md) covers that release.
+
+Below the scores, the report gives the remaining work as a queue, cheapest first:
 
 ```text
 Work order — cheapest first
-  1. usage-patterns.json — 1 document to regenerate
-  2. docs/ — 9 doc file(s) to edit
-  3. examples/ — 44 example file(s) to write
+  1. examples/ — 1 example file(s) to write
+  2. usage-patterns.json — 1 document to regenerate
+  3. api-graph.json — 1 document to generate
+  4. MIRI-CONFORMANCE.json — 1 rebuild with miri build --attest
 ```
 
-Work it top-down. Regenerating a document is a command; writing forty examples is
-a quarter. See [Read the report](read-the-report.md) for what each row means.
+Work it from the top. Row 3 can be skipped: the standard withdrew `api-graph.json` in 0.7.3. Regenerating a document
+is a command, and writing forty examples is a quarter's work. [Read the report](read-the-report.md) explains each row.
 
 ## 6. Keep it from rotting
 
-Two habits, and the second is the one people skip:
+Wire the gate into your build:
 
 ```bash
 miri build --verify                              # fail the build on a MUST failure
-miri build --verify --previous-release prev.whl  # also catch unrecorded changes
+miri build --verify --previous-release prev.whl  # also catch unrecorded API changes
 ```
 
-Without a previous release, the checks that detect a release which changed the
-API and never said so cannot run at all. See
+Without `--previous-release`, `--verify` looks in the output directory for the newest older wheel of the
+same package. It prints the one it uses (`Comparing against tinysdk-1.0.0-py3-none-any.whl`). With no
+previous wheel at all, the checks that catch an API change the changelog never mentions cannot run. See
 [Gate your release](gate-your-release.md).
 
 ## What "done" looks like
 
-There is no finish line, and the report is honest about that: coverage targets
-are provisional until the standard has enough scored wheels to calibrate them.
-A reasonable stopping point is structural MUSTs passing, examples covering your
-main workflows, and the gate wired into CI. Chasing a coverage percentage by
-writing examples nobody would read is the failure this whole apparatus exists to
-discourage.
+The coverage targets are provisional until the standard has enough scored wheels to calibrate them. The report's
+footer says when the coverage floors activate (at 25 scored wheels from 10 publishers). A reasonable stopping point is
+a Core-conforming wheel with no MUST failures, examples that cover your main workflows, and the gate wired into CI.
+From there the grade bands in [Read the report](read-the-report.md) show where you stand. Writing examples nobody
+would read in order to raise a coverage percentage defeats the purpose of the whole exercise.

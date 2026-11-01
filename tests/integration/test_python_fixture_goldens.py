@@ -40,11 +40,19 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from scripts.sync_python_fixtures import pack_digest
+
+from miri_py.linter.checks import get_registry
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 PACK: Final[Path] = REPO_ROOT / "tests" / "fixtures" / "python"
 EXPECTED: Final[Path] = PACK / "expected"
 BUILT: Final[Path] = REPO_ROOT / ".generated" / "python-fixtures"
+
+#: A git commit sha, so the recorded value is checked for being one
+#: rather than merely for being forty characters long.
+_SHA_LENGTH: Final[int] = 40
+_HEX: Final[str] = "0123456789abcdef"
 
 #: Every golden the pack ships. All eleven are claimed: adopting one is
 #: a deliberate edit here rather than something that drifts, and a case
@@ -372,10 +380,56 @@ class TestPackIntegrity:
         assert not missing, f"claimed goldens absent from the pack: {missing}"
 
     def test_the_pack_records_where_it_came_from(self) -> None:
-        """The vendored pack names its upstream commit."""
+        """The vendored pack names its upstream commit.
+
+        `len(commit_sha) == 40` was the whole assertion, which forty
+        zeroes satisfy. It also sat at a 0.7.2-era commit while the
+        checks were pinned at 0.7.4, and nothing noticed, because the
+        length of a string says nothing about where it came from.
+        """
         provenance = json.loads((PACK / "PROVENANCE.json").read_text())
-        assert len(provenance["commit_sha"]) == 40
+        commit = provenance["commit_sha"]
+
+        assert len(commit) == _SHA_LENGTH, f"not a commit sha: {commit!r}"
+        assert all(c in _HEX for c in commit), f"not hexadecimal: {commit!r}"
         assert provenance["arms"], "no arms vendored"
+
+    def test_the_vendored_files_are_the_ones_the_digest_names(self) -> None:
+        """Nothing verified the pack's contents at all.
+
+        A vendored golden edited in place — to make a failing run pass —
+        changed no commit, no filename and no count, so every assertion
+        in this class held. The digest is recomputed from the files on
+        disk by the same function that wrote it.
+        """
+        provenance = json.loads((PACK / "PROVENANCE.json").read_text())
+        recorded = provenance.get("content_sha256", "")
+
+        assert recorded, (
+            "PROVENANCE.json carries no content_sha256 — re-run "
+            "scripts/sync_python_fixtures.py to record one"
+        )
+        assert pack_digest(PACK) == recorded, (
+            "the vendored pack does not match the digest it records: a file "
+            "was edited in place, or the sync was interrupted. Re-run "
+            "scripts/sync_python_fixtures.py rather than updating the digest"
+        )
+
+    def test_the_pack_and_the_checks_agree_on_the_commit(self) -> None:
+        """Both are vendored from one repo, so a split is a sync error.
+
+        The pack sat five weeks and one minor version behind the checks.
+        Its content happened to be unchanged across that range, so the
+        suite was sound — but that was luck, not a property, and the
+        goldens encode behaviour the checks define.
+        """
+        provenance = json.loads((PACK / "PROVENANCE.json").read_text())
+
+        assert provenance["commit_sha"] == get_registry().provenance.commit_sha, (
+            "the fixture pack and the check definitions are vendored from "
+            "different commits of miri-whl/miri-standard; re-run "
+            "scripts/sync_python_fixtures.py"
+        )
 
     def test_no_golden_goes_unrun(self) -> None:
         """Every case the pack ships is claimed by this suite.

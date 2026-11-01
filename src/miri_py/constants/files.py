@@ -109,6 +109,35 @@ class ProjectDirectory(StrEnum):
         return self in self.scaffolded_as_packages()
 
     @classmethod
+    def templated_init_packages(cls) -> frozenset["ProjectDirectory"]:
+        """Scaffold directories whose `__init__.py` comes from a template.
+
+        The rest get a one-line docstring stub written while directories
+        are made. `examples/` does not: its `__init__.py` re-exports the
+        quickstart, so `cli/init.py` writes it from a template alongside
+        the other initial files.
+
+        Both steps claimed it. The directory step created the stub, then
+        the template step found a file there, declined to overwrite it
+        and reported it under "Left 1 existing file(s) untouched" — a
+        file the same run had made moments earlier. The real template
+        never landed, and `--dry-run` listed the path twice, once
+        `skipped_if_present` and once not.
+
+        Returns:
+            The directories whose `__init__.py` a template owns.
+        """
+        return frozenset({cls.EXAMPLES})
+
+    def has_templated_init(self) -> bool:
+        """Whether a template owns this directory's `__init__.py`.
+
+        Returns:
+            True when the directory step must leave the file alone.
+        """
+        return self in self.templated_init_packages()
+
+    @classmethod
     def named(cls, name: str) -> "ProjectDirectory | None":
         """The member a directory name belongs to, if any.
 

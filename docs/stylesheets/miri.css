@@ -1,4 +1,4 @@
-/* miri-py docs — the miri-standard design system, mapped onto Material.
+/* miri-py docs: the miri-standard design system, mapped onto Material.
  *
  * The two sites are one project and should read as one. The palette,
  * type scale and sidebar treatment below are the tokens from
@@ -7,18 +7,18 @@
  * keeps handling layout, search and responsiveness.
  *
  * Gold is the brand ramp (lifted from the committed VS Code theme);
- * red, green and amber stay semantic — deprecated, active, warning —
+ * red, green and amber stay semantic (deprecated, active, warning)
  * and are never used for decoration.
  */
 
 :root {
-  /* Gold — the brand ramp */
+  /* Gold: the brand ramp */
   --gold-950: #2e2600; --gold-900: #5e5016; --gold-800: #6e5c1a;
   --gold-700: #746016; --gold-600: #8a7420; --gold-500: #a08a2a;
   --gold-400: #d4b840; --gold-300: #f0d060; --gold-200: #c7b76a;
   --gold-100: #b8ae8a; --gold-50: #f5efd5;
 
-  /* Warm neutrals — sampled from the grey mascot colorway */
+  /* Warm neutrals, sampled from the grey mascot colorway */
   --ink-900: #232322; --ink-800: #2f2e2d; --ink-700: #424141;
   --ink-600: #464445; --ink-500: #6b6a68; --ink-400: #808180;
   /* ink-400 is a border and decoration tint: as small text on paper it
@@ -28,8 +28,16 @@
   --ink-50: #f3f0e7;
   --paper: #faf7ee; --paper-white: #ffffff;
 
-  /* Semantic hues — mascot colorways */
+  /* Semantic hues: mascot colorways */
   --green-500: #61792f; --red-500: #9e2e24; --amber-500: #bb8a24;
+
+  /* Tinted grounds for framed blocks. A block is told apart by a full
+     hairline in its hue and a wash of the same hue behind it, never by a
+     bar down one edge. */
+  --gold-25: #fbf8ea;
+  --green-50: #f1f4e6; --green-200: #c3cf9f;
+  --red-50: #f8ebe8;   --red-200: #dcaaa4;
+  --amber-50: #faf2df; --amber-200: #e2c483;
 
   /* The same hues lifted for use on the dark code ground. The paper ramp
      above is unreadable there: ink-800 text on ink-900 is the bug this
@@ -84,7 +92,7 @@
   margin-top: 2.2em;
 }
 
-/* Identifiers, check ids, purls, versions and code are all mono — the
+/* Identifiers, check ids, purls, versions and code are all mono; the
    rule is "anything a machine reads is set in mono". */
 .md-typeset code, .md-typeset pre {
   font-feature-settings: "kern";
@@ -184,9 +192,9 @@
 
 .md-nav__link {
   color: var(--ink-700);
-  border-left: 2px solid transparent;
+  border: 1px solid transparent;
   padding-left: 0.6rem;
-  border-radius: 0 3px 3px 0;
+  border-radius: 3px;
 }
 
 .md-nav__link:hover {
@@ -197,7 +205,7 @@
 .md-nav__link--active,
 .md-nav__item .md-nav__link--active {
   background: var(--gold-50);
-  border-left-color: var(--gold-500);
+  border-color: var(--gold-200);
   color: var(--gold-800);
   font-weight: 500;
 }
@@ -220,29 +228,67 @@
   font-weight: 600;
 }
 
-/* ---- Admonitions in the brand ramp rather than Material's blue ---- */
+/* ---- Admonitions in the brand ramp rather than Material's blue ----
+ *
+ * The same hairline on all four sides, in the block's hue, over a wash of
+ * that hue. The title names the kind of block; the colour only repeats it.
+ */
 
 .md-typeset .admonition,
 .md-typeset details {
-  border: 1px solid var(--ink-200);
-  border-left: 3px solid var(--gold-500);
+  border: 1px solid var(--gold-200);
   border-radius: 4px;
   box-shadow: none;
-  background: var(--paper-white);
+  background: var(--gold-25);
   font-size: 0.74rem;
 }
 
-.md-typeset .admonition-title {
+/* Material colours each type (note, info, ...) with a selector one class
+   stronger than the rule above. `[class]` matches that weight, so every
+   type starts gold and the semantic types below override it. */
+.md-typeset :is(.admonition, details)[class] {
+  border-color: var(--gold-200);
+  background: var(--gold-25);
+}
+
+.md-typeset .admonition-title,
+.md-typeset summary,
+.md-typeset :is(.admonition, details)[class] > :is(.admonition-title, summary) {
   background: var(--gold-50);
   color: var(--gold-900);
 }
 
-.md-typeset .admonition.warning,
-.md-typeset .admonition.caution { border-left-color: var(--amber-500); }
-.md-typeset .admonition.danger,
-.md-typeset .admonition.failure { border-left-color: var(--red-500); }
-.md-typeset .admonition.tip,
-.md-typeset .admonition.success { border-left-color: var(--green-500); }
+.md-typeset :is(.admonition, details) > :is(.admonition-title, summary)::before,
+.md-typeset :is(.admonition, details)[class] > :is(.admonition-title, summary)::before {
+  background-color: var(--gold-600);
+}
+
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention) {
+  border-color: var(--amber-200);
+  background: var(--amber-50);
+}
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention)
+  > :is(.admonition-title, summary) { background: var(--amber-50); color: var(--ink-900); }
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention)
+  > :is(.admonition-title, summary)::before { background-color: var(--amber-500); }
+
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .fail, .missing, .bug) {
+  border-color: var(--red-200);
+  background: var(--red-50);
+}
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .fail, .missing, .bug)
+  > :is(.admonition-title, summary) { background: var(--red-50); color: var(--ink-900); }
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .fail, .missing, .bug)
+  > :is(.admonition-title, summary)::before { background-color: var(--red-500); }
+
+.md-typeset :is(.admonition, details):is(.tip, .hint, .success, .check, .done) {
+  border-color: var(--green-200);
+  background: var(--green-50);
+}
+.md-typeset :is(.admonition, details):is(.tip, .hint, .success, .check, .done)
+  > :is(.admonition-title, summary) { background: var(--green-50); color: var(--ink-900); }
+.md-typeset :is(.admonition, details):is(.tip, .hint, .success, .check, .done)
+  > :is(.admonition-title, summary)::before { background-color: var(--green-500); }
 
 /* ---- Diagrams sit on the page, framed like the standard's figures ---- */
 
@@ -259,7 +305,11 @@
   background: var(--paper-white);
   border: 1px solid var(--ink-200);
   border-radius: 4px;
-  padding: 1.2rem;
+  /* 20px a side, in px because Material's root size grows on wide
+     screens: diagrams.js subtracts 40px from the frame width before it
+     fits a diagram. Any wider and a diagram that fits shows a scrollbar
+     anyway. */
+  padding: 20px;
   overflow-x: auto;
   cursor: zoom-in;
   transition: border-color 120ms ease, box-shadow 120ms ease;
@@ -270,9 +320,11 @@
   box-shadow: 0 1px 10px rgba(35, 35, 34, 0.09);
 }
 
-/* When it does overflow, say so on the edge the reader scrolls toward. */
+/* When it does overflow, the caption note says so in words; the frame
+   takes a gold hairline and a light wash so the state is visible too. */
 .md-typeset .miri-figure__frame--scrolls {
-  border-left: 2px solid var(--gold-400);
+  border-color: var(--gold-200);
+  background: var(--gold-25);
 }
 
 .md-typeset .miri-figure__frame svg {
@@ -393,7 +445,7 @@
 }
 
 /* auto margins centre the diagram on both axes while leaving it able to
-   overflow — justify/align-content would clip the leading edge of a
+   overflow. justify/align-content would clip the leading edge of a
    diagram larger than the stage and make it unreachable by scrolling. */
 .miri-figure__stage svg { display: block; margin: auto; }
 
@@ -432,25 +484,27 @@ body.miri-figure--open { overflow: hidden; }
 }
 
 .md-nav--secondary .md-nav__link {
-  border-left: 2px solid var(--ink-200);
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
   padding-left: 0.7rem;
   color: var(--ink-500);
 }
 
 .md-nav--secondary .md-nav__link--active {
-  border-left-color: var(--gold-500);
-  background: transparent;
+  border-color: var(--gold-200);
+  background: var(--gold-50);
   color: var(--gold-800);
 }
 
-/* Blockquotes: the standard uses a thick gold rule, not a grey bar. */
-.md-typeset blockquote {
-  border-left: 3px solid var(--gold-500);
+/* Blockquotes: a gold hairline all round over a gold wash. `[dir]`
+   matches the weight of Material's `[dir=ltr]` rule, which draws a bar
+   down the left edge. */
+[dir] .md-typeset blockquote {
+  border: 1px solid var(--gold-200);
   color: var(--ink-600);
   background: var(--gold-50);
   padding: 0.6em 1em;
-  border-radius: 0 4px 4px 0;
+  border-radius: 4px;
 }
 
 /* ---- The sidebar as a full-height panel ----
@@ -488,7 +542,7 @@ body.miri-figure--open { overflow: hidden; }
  *
  * Ours, not Material's. Material turns its primary sidebar into an
  * off-screen drawer below 76.25em, and on a spec site the navigation is
- * how a reader moves — it should not vanish on a laptop. Restyling the
+ * how a reader moves, and it should not vanish on a laptop. Restyling the
  * drawer does not work; it is a stack of sliding panels with their own
  * headers, and CSS reaches ~80% and then stalls on sections that measure
  * as painted and never appear. So `overrides/main.html` renders a flat
@@ -515,7 +569,7 @@ body.miri-figure--open { overflow: hidden; }
   line-height: 1.5;
 }
 
-/* Section headings read as labels, not links — uppercase mono, faint,
+/* Section headings read as labels, not links: uppercase mono, faint,
    the way the standard groups Project / Python / CLI. */
 .miri-nav__label {
   margin: 1.2rem 0 0.35rem;
@@ -536,8 +590,8 @@ body.miri-figure--open { overflow: hidden; }
   margin-bottom: 1px;
   color: var(--ink-700);
   text-decoration: none;
-  border-left: 2px solid transparent;
-  border-radius: 0 3px 3px 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
 }
 
 .miri-nav__link:hover {
@@ -547,22 +601,63 @@ body.miri-figure--open { overflow: hidden; }
 
 .miri-nav__link--active {
   background: var(--gold-50);
-  border-left-color: var(--gold-500);
+  border-color: var(--gold-200);
   color: var(--gold-800);
   font-weight: 500;
 }
 
-/* No drawer means no button to open one — and the mascot takes its
-   place. Material hides the logo at the widths where it would show the
-   drawer button instead, which left the header with no mark at all. */
-.md-header__button[for="__drawer"] { display: none; }
+/* Material hides the logo at the widths where it shows the drawer
+   button, which left the header with no mark at all. Keep it. */
 .md-header__button.md-logo { display: inline-flex; }
 .md-header__button.md-logo img { width: 1.6rem; height: 1.6rem; }
 
-/* Below the standard's own cutoff the rail folds away and the content
-   takes the full width, rather than squeezing both. */
+/* Wherever the rail has room, it is the navigation and the drawer button
+   has nothing to open. */
+@media screen and (min-width: 53.8125em) {
+  .md-header__button[for="__drawer"] { display: none; }
+}
+
+/* ---- Phones: the rail becomes the drawer ----
+ *
+ * Below the standard's own cutoff the rail leaves the column, so the
+ * content takes the full width. It does not disappear: it slides in from
+ * the left when the header's menu button is pressed. That button is
+ * Material's own label for the `__drawer` toggle, so Material's overlay
+ * closes it on a tap outside, and Material clears the toggle on every
+ * navigation. `visibility` keeps the closed rail's links out of the tab
+ * order.
+ */
 @media screen and (max-width: 53.75em) {
-  .miri-rail { display: none; }
+  .md-header__button[for="__drawer"] { display: inline-block; }
+
+  .miri-rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    width: min(16rem, 85vw);
+    height: 100%;
+    padding: 1.2rem 0.6rem 2rem;
+    border: none;
+    box-shadow: 0 0 1.2rem rgba(35, 35, 34, 0.25);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 250ms ease, visibility 0ms linear 250ms;
+  }
+
+  [data-md-toggle="drawer"]:checked ~ .md-container .miri-rail {
+    transform: none;
+    visibility: visible;
+    transition: transform 250ms ease;
+  }
+
+  .miri-nav { font-size: 0.8rem; }
+  .miri-nav__link { padding: 0.45rem 0.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .miri-rail,
+  [data-md-toggle="drawer"]:checked ~ .md-container .miri-rail { transition: none; }
 }
 
 /* Diagram palette lives in docs/javascripts/diagrams.js: mermaid writes

@@ -23,7 +23,12 @@ from pydantic import (
 )
 
 from ....core.json_types import JsonObject
-from ..constants import FILE_LIFECYCLE
+from ..constants import (
+    FIELD_METHODS,
+    FIELD_NAME,
+    FILE_LIFECYCLE,
+    QUALIFIED_NAME_SEPARATOR,
+)
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition
@@ -439,3 +444,38 @@ def _declared_registry_base(context: WheelContext) -> str:
     if UrlScheme.is_reachable(parsed.scheme) and parsed.netloc:
         return f"{parsed.scheme}://{parsed.netloc}"
     return DEFAULT_REGISTRY_BASE
+
+
+def qualified_api_names(api_index: JsonObject) -> set[str]:
+    """Every public name in an api_index, methods included.
+
+    `api_index` nests methods under their class, so reading only the top
+    level means a release can delete `Client.from_env` and have both
+    previous-release checks report `condition_not_applicable`. The
+    standard's own example for MIRI-PY-043 is a method removal, so the
+    top-level reading cannot have been what it meant.
+
+    Args:
+        api_index: The `api_index` object from an sdk-manifest.
+
+    Returns:
+        Top-level names, plus `Class.method` for each nested method.
+    """
+    names: set[str] = set()
+    for name, entry in api_index.items():
+        names.add(name)
+        if not isinstance(entry, dict):
+            continue
+        methods = entry.get(FIELD_METHODS)
+        if isinstance(methods, dict):
+            names.update(
+                f"{name}{QUALIFIED_NAME_SEPARATOR}{method}" for method in methods
+            )
+        elif isinstance(methods, list):
+            # Some generators emit a list of objects carrying `name`.
+            names.update(
+                f"{name}{QUALIFIED_NAME_SEPARATOR}{item[FIELD_NAME]}"
+                for item in methods
+                if isinstance(item, dict) and isinstance(item.get(FIELD_NAME), str)
+            )
+    return names

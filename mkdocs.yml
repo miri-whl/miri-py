@@ -1,5 +1,5 @@
 site_name: miri-py
-site_description: The reference implementation of the MIRI Standard — guides for using it, and internals for working on it
+site_description: Guides for miri-py, a Python implementation of the Miri Standard, and notes for its contributors
 site_url: https://miri-whl.github.io/miri-py/
 
 nav:
@@ -14,14 +14,12 @@ nav:
     - Where miri-py fits: guides/where-miri-fits.md
   - Working on miri-py:
     - Getting started: development/getting-started.md
-    - Adding validation rules: development/adding-validation-rules.md
+    - Adding a check: development/adding-a-check.md
     - Metadata location: development/miri-metadata-location.md
   - Internals:
     - Architecture: project/architecture.md
     - Directory structure: project/directory-structure.md
-    - Linter design: project/miri-linter-design.md
-    - Development phases: project/development-phases.md
-    - Validation preregistration: validation/kill-or-validate-preregistration.md
+    - Validation pre-registration (draft): validation/kill-or-validate-preregistration.md
 
 theme:
   name: material
@@ -98,8 +96,3 @@ extra_css:
 
 extra_javascript:
   - javascripts/diagrams.js
-
-extra:
-  social:
-    - icon: fontawesome/brands/github
-      link: https://github.com/miri-whl/miri-py

@@ -43,7 +43,7 @@ dependencies = [
     # Runtime YAML parsing for the vendored MIRI Standard check definitions
     "pyyaml>=6.0.2,<7",
     "packaging>=23.0",
-    "miri-standard-checks (==0.7.2)",
+    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.7.4/miri_standard_checks-0.7.4-py3-none-any.whl#sha256=4bc079af4c78f22a37868f787bdfee768a16ecd0e17f2664962277f9a83bfdac",
 ]
 
 [project.scripts]
@@ -132,8 +132,17 @@ url = "https://miri-whl.github.io/simple/"
 priority = "explicit"
 
 
-[tool.poetry.dependencies]
-miri-standard-checks = {source = "miri-whl"}
+# `miri-standard-checks` is declared ONLY in [project].dependencies, as a
+# PEP 508 direct reference. It used to be pinned by version here with
+# `{source = "miri-whl"}`, which Poetry reads and pip does not — so a
+# plain `pip install .` could not find it and every consumer needed
+# `--extra-index-url`. Declaring it twice is what Poetry refuses
+# ("cannot enrich dependency with different sources"), and the PEP 621
+# table is the one both tools read.
+#
+# The source below stays: it is how `poetry lock` reaches the index, and
+# how a future version-pinned dependency would resolve.
+
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
@@ -384,7 +393,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.7.2"
+version = "0.7.4"
 
 [tool.miri.agent-metadata]
 generate = true

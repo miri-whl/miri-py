@@ -13,7 +13,7 @@ from ..constants import FIELD_API_INDEX, FIELD_DEPRECATED, FILE_SDK_MANIFEST
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import PublishedVersions
+from ._shared import PublishedVersions, qualified_api_names
 from .deprecation import _migration_deprecations, _names_match
 
 
@@ -33,7 +33,10 @@ def _api_surface(context: WheelContext) -> set | None:
     api_index = document.get(FIELD_API_INDEX)
     if not isinstance(api_index, dict):
         return None
-    return set(api_index.keys())
+    # Methods included: this read only the top level, so deleting
+    # `Client.from_env` between releases left the surface unchanged and
+    # the check reported condition_not_applicable.
+    return qualified_api_names(api_index)
 
 
 def _absent_prior_release(

@@ -6,6 +6,9 @@ from miri_framework.json_types import JsonObject
 
 from ..constants import (
     BUILD_WINDOW_TOLERANCE_SECONDS,
+    CODE_INDEX_KEY_FORMAT,
+    CODE_INDEX_KEY_PATH,
+    CODE_INDEX_SUFFIXES,
     FIELD_API_INDEX,
     FIELD_BREAKING_CHANGES,
     FIELD_DEPRECATIONS,
@@ -15,7 +18,9 @@ from ..constants import (
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
+    MANIFEST_KEY_CODE_INDEX,
     SPECIFIED_METADATA_FILES,
+    CodeIndexFormat,
 )
 from ..context import WheelContext
 from ..findings import CheckOutcome, OutcomeStatus, SkipReason, Violation
@@ -517,6 +522,146 @@ def check_build_time_generation(
                     location=context.wheel_path.name,
                 )
             )
+    if violations:
+        return CheckOutcome.failed(definition, violations)
+    return CheckOutcome.passed(definition)
+
+
+def _declared_code_index(context: WheelContext) -> JsonObject | None:
+    """The `code_index` object `sdk-manifest.json` declares, if any.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        The object, or None when no manifest ships or it declares none.
+    """
+    document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    if not isinstance(document, dict):
+        return None
+    declared = document.get(MANIFEST_KEY_CODE_INDEX)
+    return declared if isinstance(declared, dict) else None
+
+
+def _shipped_index_members(context: WheelContext) -> list[str]:
+    """Index files carried under `.dist-info/`, by extension.
+
+    Args:
+        context: The wheel under analysis.
+
+    Returns:
+        Member paths, sorted.
+    """
+    if context.dist_info is None:
+        return []
+    prefix = f"{context.dist_info}/"
+    return sorted(
+        name
+        for name in context.names
+        if name.startswith(prefix) and name.endswith(CODE_INDEX_SUFFIXES)
+    )
+
+
+def check_code_index_declared(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-045: a precomputed code index ships and the manifest says where.
+
+    Bidirectional, like `MIRI-PY-038` over `TEMPLATES.json`: a pointer
+    with no file is a promise the consumer cannot keep, and a file with
+    no pointer is an artifact the consumer cannot discover. Both are
+    failures of the same property — that a consumer can decide whether
+    it can read the index *before* opening it, and fall back to
+    `api_index` when it cannot.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    declared = _declared_code_index(context)
+    shipped = _shipped_index_members(context)
+
+    if declared is None:
+        if shipped:
+            return _single_violation(
+                definition,
+                context,
+                [
+                    f"{shipped[0]} ships under .dist-info/ but "
+                    f"{FILE_SDK_MANIFEST} declares no {MANIFEST_KEY_CODE_INDEX}, "
+                    "so no consumer can discover it or learn its format"
+                ],
+            )
+        return _single_violation(
+            definition,
+            context,
+            [
+                "no precomputed code index ships under .dist-info/ and "
+                f"{FILE_SDK_MANIFEST} declares no {MANIFEST_KEY_CODE_INDEX}"
+            ],
+        )
+
+    violations: list[Violation] = []
+    path = declared.get(CODE_INDEX_KEY_PATH)
+    declared_format = declared.get(CODE_INDEX_KEY_FORMAT)
+
+    if not isinstance(path, str) or not path:
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"{MANIFEST_KEY_CODE_INDEX} declares no {CODE_INDEX_KEY_PATH}",
+                location=FILE_SDK_MANIFEST,
+            )
+        )
+    else:
+        if path not in context.names:
+            violations.append(
+                Violation.for_check(
+                    definition,
+                    f"{MANIFEST_KEY_CODE_INDEX}.{CODE_INDEX_KEY_PATH} names "
+                    f"{path!r}, which the wheel does not carry",
+                    location=FILE_SDK_MANIFEST,
+                )
+            )
+        else:
+            # A carried file absent from RECORD is uninstallable and
+            # unverifiable: the installer neither writes it nor knows it
+            # was meant to be there.
+            recorded = context.record_paths
+            if recorded is not None and path not in recorded:
+                violations.append(
+                    Violation.for_check(
+                        definition,
+                        f"{path} ships but is unlisted in RECORD",
+                        location=path,
+                    )
+                )
+
+    if declared_format not in tuple(CodeIndexFormat):
+        allowed = ", ".join(sorted(f.value for f in CodeIndexFormat))
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"{MANIFEST_KEY_CODE_INDEX}.{CODE_INDEX_KEY_FORMAT} is "
+                f"{declared_format!r}, outside the closed set ({allowed})",
+                location=FILE_SDK_MANIFEST,
+            )
+        )
+
+    undeclared = [name for name in shipped if name != path]
+    violations.extend(
+        Violation.for_check(
+            definition,
+            f"{name} ships under .dist-info/ but no "
+            f"{MANIFEST_KEY_CODE_INDEX} pointer declares it",
+            location=name,
+        )
+        for name in undeclared
+    )
+
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)
