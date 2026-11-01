@@ -215,6 +215,23 @@ stage and run it when you choose:
 pre-commit run miri-verify-wheel --hook-stage manual
 ```
 
+**Hold a line above the MUST gate.** By default a run fails on a MUST and lets a SHOULD through, which is
+why our own wheel exits `0` while failing `MIRI-PY-045`. To make SHOULD failures block too:
+
+```bash
+miri score dist/*.whl --fail-on should
+```
+
+**Set a floor on the score.** `--fail-under` exits `1` below a Conformance percentage:
+
+```bash
+miri score dist/*.whl --execute --yes --previous-release prev/*.whl --fail-under 95
+```
+
+It refuses an `UNDETERMINED` verdict, because Conformance is a percentage of what the run could assess. With
+MUSTs unassessed the denominator shrinks and a thinly-measured wheel reads high. Give the run its missing
+capabilities, or pass `--allow-undetermined` to gate on the number anyway and accept what it means.
+
 **Pass extra flags.** Anything the command accepts:
 
 ```yaml
