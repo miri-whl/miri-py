@@ -11,6 +11,7 @@ questions for [the standard](https://miri-whl.github.io). These pages link there
 | If you want to… | Read |
 |---|---|
 | Make a package your agents can use | [Make a wheel agent-ready](make-a-wheel-agent-ready.md) |
+| Catch mistakes on your own machine, before the push | [Check it before you push](check-before-you-push.md) |
 | Stop a bad release from reaching the index | [Gate your release](gate-your-release.md) |
 | Decide whether to depend on somebody else's package | [Evaluate a dependency](evaluate-a-dependency.md) |
 | Understand what the report is telling you to fix | [Read the report](read-the-report.md) |

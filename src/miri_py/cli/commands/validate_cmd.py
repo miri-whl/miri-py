@@ -28,9 +28,18 @@ def validate(
 ) -> bool:
     """✅ Validate package structure and metadata.
 
-    Performs validation of package structure, metadata, and basic compliance
-    checks. This is a lighter version of the full lint command.
+    Checks that the project is laid out as the standard expects and that
+    every agent-metadata document on disk is schema-valid. Source-level
+    and fast, which is what makes it suitable for a pre-commit hook.
 
+    \b
+    This does NOT assess checklist conformance. The checks engine scores
+    a wheel archive and cannot run on a source tree, so a passing run
+    here says the metadata is well-formed, not that the wheel conforms.
+    Build the wheel and run `miri score`, or `miri build --verify`, for
+    that answer.
+
+    \b
     Examples:
         miri validate ./my-package
         miri validate ./pkg --strict
