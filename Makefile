@@ -12,6 +12,10 @@
 # tests/unit/test_make_targets.py enforces the rule.
 PYTHON := python3
 PYTEST := pytest
+# make/docs.mk calls $(POETRY), which was never defined, so every one
+# of its seven recipes expanded to a bare `run ...` and exited 2. CI
+# builds the docs by invoking mkdocs directly, so nothing caught it.
+POETRY := poetry
 
 # Directories
 SRC_DIR := src

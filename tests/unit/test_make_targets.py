@@ -39,8 +39,30 @@ ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 #: The venv's script directory — the ground truth for "installed".
 BIN_DIR: Final[Path] = Path(sys.executable).parent
 
-#: `poetry run <tool>` in a recipe.
-POETRY_RUN: Final[re.Pattern[str]] = re.compile(r"poetry run ([a-z][a-z0-9_.-]*)")
+#: `poetry run <tool>` in a recipe, literal or through a variable.
+#: make/docs.mk writes `$(POETRY) run mkdocs`, which a pattern anchored
+#: on the literal word misses entirely — the first version of this test
+#: did, and so never looked at any docs target.
+POETRY_RUN: Final[re.Pattern[str]] = re.compile(
+    r"(?:poetry|\$\([A-Z_]+\)) run ([a-z][a-z0-9_.-]*)"
+)
+
+#: An assignment at the start of a line: `NAME := value` and friends.
+ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*[:?+]?=")
+
+#: `$(NAME)` — a make variable reference. `$$(cmd)` is shell command
+#: substitution and is excluded by requiring a single leading dollar.
+REFERENCE: Final[re.Pattern[str]] = re.compile(r"(?<!\$)\$\(([A-Za-z_][A-Za-z0-9_]*)\)")
+
+#: Supplied by make itself rather than by this project.
+MAKE_BUILTIN: Final[frozenset[str]] = frozenset(
+    {"HOME", "PWD", "CURDIR", "MAKE", "SHELL", "MAKEFLAGS"}
+)
+
+#: Arguments the caller passes on the command line, e.g.
+#: `make docs-new-page PAGE=guide.md`. Each recipe using one guards for
+#: it being empty, so an undefined reference is the intended state.
+USER_SUPPLIED: Final[frozenset[str]] = frozenset({"PAGE", "WHEEL", "SHA256"})
 
 #: A recipe line: a tab, optional @ / - / + prefixes, then the command.
 RECIPE: Final[re.Pattern[str]] = re.compile(r"^\t[@+-]*\s*([a-zA-Z][a-zA-Z0-9_.-]*)")
@@ -66,6 +88,20 @@ def _makefiles() -> list[Path]:
     return sorted([ROOT / "Makefile", *(ROOT / "make").glob("*.mk")])
 
 
+#: Outside a virtualenv, BIN_DIR is a system bin holding git, sed, grep
+#: and everything else a recipe legitimately calls bare, so the bare-tool
+#: test would report a page of nonsense. The project runs its suite
+#: through poetry (`make test`, and CI's `poetry run pytest` against an
+#: in-project .venv), so this never skips where it matters — but it fails
+#: loudly rather than confusingly if someone runs pytest some other way.
+IN_VIRTUALENV: Final[bool] = (BIN_DIR.parent / "pyvenv.cfg").is_file()
+
+needs_venv = pytest.mark.skipif(
+    not IN_VIRTUALENV,
+    reason=f"{BIN_DIR} is not a virtualenv; run via `poetry run pytest`",
+)
+
+
 def _installed_tools() -> set[str]:
     """Console scripts the project's environment actually provides.
 
@@ -79,6 +115,7 @@ def _installed_tools() -> set[str]:
     }
 
 
+@needs_venv
 @pytest.mark.unit
 class TestEveryInvokedToolIsInstalled:
     """`poetry run <tool>` must find <tool>."""
@@ -101,6 +138,7 @@ class TestEveryInvokedToolIsInstalled:
         )
 
 
+@needs_venv
 @pytest.mark.unit
 class TestToolsRunInsideTheEnvironment:
     """A bare tool name takes PATH's copy, or none at all."""
@@ -149,4 +187,42 @@ class TestDocumentedTargetsExist:
         assert documented <= defined, (
             f"CLAUDE.md names targets that do not exist: "
             f"{sorted(documented - defined)}"
+        )
+
+
+@pytest.mark.unit
+class TestRecipesReferenceDefinedVariables:
+    """An undefined make variable expands to nothing, silently."""
+
+    def test_no_recipe_uses_a_variable_nothing_defines(self) -> None:
+        """`$(POETRY)` was never defined.
+
+        All seven docs recipes therefore ran `run mkdocs ...` and exited
+        2 on `run: No such file or directory`. CI builds the docs by
+        calling mkdocs directly, so it stayed green throughout.
+        """
+        defined: set[str] = set()
+        for makefile in _makefiles():
+            for line in makefile.read_text().splitlines():
+                match = ASSIGNMENT.match(line)
+                if match is not None:
+                    defined.add(match.group(1))
+
+        known = defined | MAKE_BUILTIN | USER_SUPPLIED
+        undefined: dict[str, list[str]] = {}
+        for makefile in _makefiles():
+            for number, line in enumerate(makefile.read_text().splitlines(), start=1):
+                if not line.startswith("\t"):
+                    continue
+                for name in REFERENCE.findall(line):
+                    if name in known:
+                        continue
+                    undefined.setdefault(name, []).append(f"{makefile.name}:{number}")
+
+        assert not undefined, (
+            "make recipes reference variables that are never assigned: "
+            + "; ".join(
+                f"$({name}) at {', '.join(sites)}"
+                for name, sites in sorted(undefined.items())
+            )
         )
