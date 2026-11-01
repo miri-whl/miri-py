@@ -20,7 +20,7 @@ make test-unit / test-integration   # one suite
 poetry run pytest tests/unit/test_foo.py::test_bar -v   # single test
 poetry run pytest tests -m "not slow"                   # markers: unit, integration, slow, cli (strict-markers on)
 make qa-quick                       # fast quality gate: formatting, critical lint, types
-make ruff-fix / black-fix           # auto-fix lint / formatting
+make ruff-fix / format-fix          # auto-fix lint / formatting (both ruff)
 make mypy-check                     # type checking
 make miri-score-project             # build this project's wheel and score it
 make sync-checks                    # resync the vendored standard checks from a pinned release wheel

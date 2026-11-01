@@ -18,32 +18,38 @@ build-sdist: clean-build ## Build source distribution only
 	mkdir -p $(DIST_DIR)
 	poetry build --format sdist --output $(DIST_DIR)
 
+# pyproject.toml declines twine on purpose ("dependency conflicts"), so
+# every `twine` line here ran a binary that is installed nowhere: this
+# target exited 2 and the release targets below would have too. poetry
+# does the same jobs natively — `check` for metadata, `publish` for
+# upload — so nothing needs installing and `build-deps` has no reason to
+# exist. The wheel itself is opened and read, because `poetry check`
+# validates pyproject, not the artifact.
 .PHONY: build-check
 build-check: build ## Build and check package integrity
 	@echo "Checking package integrity..."
-	poetry run twine check $(DIST_DIR)/*
-
-.PHONY: build-deps
-build-deps: ## Install build dependencies
-	@echo "Installing build dependencies..."
-	poetry add --group dev twine
+	@poetry check
+	@poetry run python -c "import pathlib, sys, zipfile; \
+	  w = sorted(pathlib.Path('$(DIST_DIR)').glob('*.whl')); \
+	  sys.exit('no wheel in $(DIST_DIR)') if not w else None; \
+	  [zipfile.ZipFile(p).testzip() for p in w]; \
+	  print(f'✓ {len(w)} wheel(s) readable:', *(p.name for p in w))"
 
 # Release targets
 .PHONY: release-test
 release-test: build-check ## Upload to test PyPI
 	@echo "Uploading to test PyPI..."
-	twine upload --repository testpypi $(DIST_DIR)/*
+	@poetry publish --repository testpypi --dist-dir $(DIST_DIR)
 
 .PHONY: release
 release: build-check ## Upload to PyPI (production)
 	@echo "Uploading to PyPI..."
-	twine upload $(DIST_DIR)/*
+	@poetry publish --dist-dir $(DIST_DIR)
 
 .PHONY: release-check
 release-check: ## Check if package can be released
 	@echo "Checking release readiness..."
-	$(PYTHON) -m build --check
-	twine check $(DIST_DIR)/* || echo "Run 'make build' first"
+	@poetry check --strict
 
 # Version management
 .PHONY: version
@@ -54,34 +60,34 @@ version: ## Show current version
 .PHONY: version-bump-patch
 version-bump-patch: ## Bump patch version (0.1.0 -> 0.1.1)
 	@echo "Bumping patch version..."
-	bump2version patch
+	@poetry version patch
 
 .PHONY: version-bump-minor
 version-bump-minor: ## Bump minor version (0.1.0 -> 0.2.0)
 	@echo "Bumping minor version..."
-	bump2version minor
+	@poetry version minor
 
 .PHONY: version-bump-major
 version-bump-major: ## Bump major version (0.1.0 -> 1.0.0)
 	@echo "Bumping major version..."
-	bump2version major
+	@poetry version major
 
 # Installation verification
 .PHONY: install-local
 install-local: build ## Install locally built package
 	@echo "Installing local build..."
-	$(PIP) install $(DIST_DIR)/*.whl --force-reinstall
+	@poetry run pip install $(DIST_DIR)/*.whl --force-reinstall
 
 .PHONY: test-install
 test-install: ## Test installation from test PyPI
 	@echo "Testing installation from test PyPI..."
-	$(PIP) install --index-url https://test.pypi.org/simple/ miri-py
+	@poetry run pip install --index-url https://test.pypi.org/simple/ miri-py
 
 .PHONY: verify-install
 verify-install: ## Verify package installation and CLI
 	@echo "Verifying installation..."
-	miri --version
-	miri --help
-	$(PYTHON) -c "import miri_py; print('✓ Package imports successfully')"
+	@poetry run miri --version
+	@poetry run miri --help
+	@poetry run python -c "import miri_py; print('✓ Package imports successfully')"
 
 # Note: clean-build target is defined in make/clean.mk

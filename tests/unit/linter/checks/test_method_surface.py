@@ -64,18 +64,20 @@ def _manifest(*, keep_method: bool, nested: bool) -> str:
     return json.dumps(document)
 
 
-def _pair(tmp_path: Path, *, nested: bool) -> tuple[Path, Path]:
-    """Two wheels, the second missing one interface.
+def _pair(tmp_path: Path, *, nested: bool, drop: bool = True) -> tuple[Path, Path]:
+    """Two wheels, the second optionally missing one interface.
 
     Args:
         tmp_path: The test's directory.
         nested: Whether the interface is a method or top level.
+        drop: False to keep the interface in both, which is the control
+            a removal's failures are measured against.
 
     Returns:
         The previous and current wheels.
     """
     built = []
-    for name, keep in (("prev", True), ("curr", False)):
+    for name, keep in (("prev", True), ("curr", not drop)):
         directory = tmp_path / name
         directory.mkdir(parents=True, exist_ok=True)
         built.append(
@@ -97,18 +99,21 @@ def _registry() -> CheckRegistry:
     return CheckRegistry.load()
 
 
-def _failures(tmp_path: Path, registry: CheckRegistry, *, nested: bool) -> dict:
+def _failures(
+    tmp_path: Path, registry: CheckRegistry, *, nested: bool, drop: bool = True
+) -> dict:
     """Checks that fail on the release dropping the interface.
 
     Args:
         tmp_path: The test's directory.
         registry: The vendored definitions.
         nested: Whether the dropped interface is a method.
+        drop: False to leave the surface intact.
 
     Returns:
         Check id to its first violation message.
     """
-    previous, current = _pair(tmp_path, nested=nested)
+    previous, current = _pair(tmp_path, nested=nested, drop=drop)
     outcomes = run_checks(current, registry, previous_wheel_path=previous)
     return {
         outcome.check_id: outcome.violations[0].message
@@ -128,10 +133,20 @@ class TestNestingDoesNotHideARemoval:
 
         A release deleting a public method, announcing nothing, is what
         `build --verify` exists to stop.
-        """
-        failures = _failures(tmp_path / "nested", registry, nested=True)
 
-        assert failures, "removing a method produced no failure at all"
+        Asserted against a control rather than as `assert failures`: the
+        fixture wheel fails checks that have nothing to do with the
+        surface, so a bare truthiness test held even when the removal
+        was invisible. The property is the *difference* two otherwise
+        identical releases make.
+        """
+        removed = set(_failures(tmp_path / "removed", registry, nested=True))
+        intact = set(_failures(tmp_path / "intact", registry, nested=True, drop=False))
+
+        assert removed - intact, (
+            "deleting a public method changed nothing: both releases fail "
+            f"the same checks ({sorted(removed)})"
+        )
 
     def test_the_report_names_the_method(
         self, tmp_path: Path, registry: CheckRegistry
