@@ -241,8 +241,15 @@ jobs:
       # a fourth `if __name__ == "__main__"` entry-point guard - the same
       # idiom the three baseline guards use, required so MIRI-PY-014's
       # runnable-example check holds for the framework wheel too.
+      # 36 -> 35 on 2026-11-01: `constants/files.py` took
+      # `from __future__ import annotations`, so its self-referencing
+      # annotations need no quotes. Three quoted forward references were
+      # being counted as subscript literals, which is a false positive —
+      # they were never lookup keys — but a ceiling that tolerates them
+      # trains the wrong reflex. Adding a fourth such annotation is what
+      # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 36
+        run: poetry run python scripts/index_literal_audit.py --ceiling 35
 
       # A `dict[str, JsonValue]` written out at a call site says only
       # "some mapping". `JsonObject` / `JsonDocument` say which of the
