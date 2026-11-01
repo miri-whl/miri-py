@@ -413,7 +413,7 @@ def _report_build_result(
     is_flag=True,
     default=False,
     help="Also generate agent-metadata/api-graph.json. WITHDRAWN from the "
-    "standard in 0.7.3: MIRI-PY-010 is a tombstone and the Discovery "
+    "standard in 0.7.3: its check is a tombstone and the Discovery "
     "Contract's `graph` operation reads the declared code index instead. "
     "The document scores nothing and is no longer part of the metadata "
     "set; the flag remains only for consumers that still read one. "

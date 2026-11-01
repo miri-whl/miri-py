@@ -293,6 +293,33 @@ class CodeIndexFormat(StrEnum):
     SCIP = "scip"
 
 
+class GateLevel(StrEnum):
+    """Which checklist level `--fail-on` lets fail a run.
+
+    The levels are the standard's own, and the registry assigns them.
+    `MUST` reproduces the exit code `miri score` has always had, so it
+    is the default and an existing invocation keeps its behaviour.
+    `SHOULD` additionally fails on a SHOULD, which a team ratcheting
+    upward asks for: our own wheel ships no code index, fails
+    MIRI-PY-045 and exits 0 today.
+
+    Severity (CRITICAL to MINOR) is the other axis a gate could use.
+    It is deliberately not offered yet: the exit code has always been a
+    statement about levels, and two vocabularies for one flag would
+    make `--fail-on high` and `--fail-on should` silently different
+    questions.
+    """
+
+    MUST = "must"
+    SHOULD = "should"
+
+
+#: `--fail-on` choices, in order of increasing strictness.
+GATE_LEVELS: Final[tuple[str, ...]] = (GateLevel.MUST.value, GateLevel.SHOULD.value)
+
+#: The level that has always governed the exit code.
+DEFAULT_GATE_LEVEL: Final[str] = GateLevel.MUST.value
+
 #: What an index file under `.dist-info/` is recognised by when deciding
 #: whether one shipped that no pointer declares. Kept to extensions
 #: rather than names: the path is the producer's to choose, and a

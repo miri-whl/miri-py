@@ -1,5 +1,13 @@
 """File paths, extensions, and patterns."""
 
+# Postponed evaluation, so a self-referencing annotation inside a class
+# body needs no quotes. The three that did — `tuple[DistInfoFile, ...]`
+# and two `frozenset[ProjectDirectory]` — each read to the
+# index-literal audit as a string in subscript position, which is what
+# it exists to catch. They were forward references, not lookup keys, but
+# a ceiling that counts them teaches the wrong lesson either way.
+from __future__ import annotations
+
 from enum import StrEnum
 from typing import Final
 
@@ -36,7 +44,7 @@ class DistInfoFile(StrEnum):
     RECORD = "RECORD"
 
     @classmethod
-    def required(cls) -> tuple["DistInfoFile", ...]:
+    def required(cls) -> tuple[DistInfoFile, ...]:
         """The members a conforming wheel must carry.
 
         Returns:
@@ -86,7 +94,7 @@ class ProjectDirectory(StrEnum):
     EGGS = ".eggs"
 
     @classmethod
-    def scaffolded_as_packages(cls) -> frozenset["ProjectDirectory"]:
+    def scaffolded_as_packages(cls) -> frozenset[ProjectDirectory]:
         """The scaffold directories that get an `__init__.py`.
 
         `cli/init.py` asked this twice — once as a tuple and once as a
@@ -109,7 +117,7 @@ class ProjectDirectory(StrEnum):
         return self in self.scaffolded_as_packages()
 
     @classmethod
-    def templated_init_packages(cls) -> frozenset["ProjectDirectory"]:
+    def templated_init_packages(cls) -> frozenset[ProjectDirectory]:
         """Scaffold directories whose `__init__.py` comes from a template.
 
         The rest get a one-line docstring stub written while directories
@@ -138,7 +146,7 @@ class ProjectDirectory(StrEnum):
         return self in self.templated_init_packages()
 
     @classmethod
-    def named(cls, name: str) -> "ProjectDirectory | None":
+    def named(cls, name: str) -> ProjectDirectory | None:
         """The member a directory name belongs to, if any.
 
         Args:

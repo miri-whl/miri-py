@@ -11,20 +11,28 @@ from typing import Final
 import click
 from rich.console import Console
 
+from miri_framework.engine.models import Level
 from miri_framework.engine.policy import get_policy
+from miri_framework.scoring import GradeBand
 
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
 from ...linter.checks import (
+    CheckOutcome,
     CheckRegistry,
     OutcomeStatus,
     SkipReason,
     get_registry,
 )
 from ...linter.checks.constants import (
+    DEFAULT_GATE_LEVEL,
     DEFAULT_HEALTH_PROFILE,
+    GATE_LEVELS,
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHODS,
     HEALTH_PROFILES,
+    MAX_CONFORMANCE,
+    NO_CONFORMANCE,
+    GateLevel,
 )
 from ...linter.checks.context import WheelContext
 from ...linter.checks.lint_report import (
@@ -58,6 +66,7 @@ from .score_render import (
 
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
+HTML_REPORT_SUFFIX: Final[str] = "-miri-report.html"
 
 
 def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
@@ -198,9 +207,16 @@ def render_footer(console: Console, report: LintReport) -> None:
     default=OutputFormat.RICH.value,
     show_default=True,
     type=click.Choice(
-        [OutputFormat.RICH.value, OutputFormat.JSON.value, OutputFormat.PDF.value]
+        [
+            OutputFormat.RICH.value,
+            OutputFormat.JSON.value,
+            OutputFormat.HTML.value,
+            OutputFormat.PDF.value,
+        ]
     ),
-    help="rich console, lint-report-v1 JSON, or a branded PDF report.",
+    help="rich console, lint-report-v1 JSON, a standalone HTML report, or "
+    "the same report as a branded PDF. HTML needs no browser; PDF needs "
+    "Chrome on the machine, so prefer HTML in a hook or on a CI runner.",
 )
 @click.option(
     "--previous-release",
@@ -256,6 +272,34 @@ def render_footer(console: Console, report: LintReport) -> None:
     help="Write the report to a file instead of stdout, in whatever "
     "--format selects.",
 )
+@click.option(
+    "--fail-on",
+    "fail_on",
+    type=click.Choice(GATE_LEVELS),
+    default=DEFAULT_GATE_LEVEL,
+    help="Which checklist level fails the run. `must` is what the exit "
+    "code has always meant. `should` also fails on a SHOULD, for a team "
+    "holding a line above the MUST gate.",
+    show_default=True,
+)
+@click.option(
+    "--fail-under",
+    "fail_under",
+    type=click.FloatRange(NO_CONFORMANCE, MAX_CONFORMANCE),
+    default=None,
+    help="Exit 1 when the Conformance score falls below this. Refused on "
+    "an UNDETERMINED verdict, where unassessed MUSTs shrink the "
+    "denominator and the percentage flatters the wheel; pass "
+    "--allow-undetermined to gate anyway.",
+)
+@click.option(
+    "--allow-undetermined",
+    "allow_undetermined",
+    is_flag=True,
+    default=False,
+    help="Let --fail-under run against an UNDETERMINED verdict. The score "
+    "is then a percentage of whatever this run could assess.",
+)
 @json_output_option
 @click.pass_context
 def score(
@@ -270,6 +314,9 @@ def score(
     execute: bool,
     assume_yes: bool,
     output: Path | None,
+    fail_on: str,
+    fail_under: float | None,
+    allow_undetermined: bool,
 ) -> None:
     """🏅 Score a wheel against the MIRI Standard checklist.
 
@@ -367,6 +414,10 @@ def score(
             artifact.name,
             artifact.version,
         )
+    elif selected is OutputFormat.HTML:
+        _write_html(
+            miri_ctx, console, report, registry, output, artifact.name, artifact.version
+        )
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
@@ -377,15 +428,115 @@ def score(
         render_substance(console, report)
         render_footer(console, report)
 
-    # Exit 1 means the artifact was found wanting, so it is reserved for
-    # a MUST that actually FAILED. `undetermined` is not
-    # non-conformance: the obligation applied and nobody checked it, and
-    # reporting that as a failure asserts something no one established.
-    # This follows the tri-state `check-update` already uses, where an
-    # offline run answers `update_available: null` and exits 0 —
-    # not knowing is a successful answer (MIRI-CLI-027). The verdict
-    # line says UNDETERMINED; the exit code does not overstate it.
-    if report.scores.conformance_detail.must_failures:
+    _apply_gates(
+        ctx,
+        miri_ctx,
+        console,
+        report,
+        outcomes,
+        registry,
+        fail_on,
+        fail_under,
+        allow_undetermined,
+    )
+
+
+def _should_failures(
+    outcomes: list[CheckOutcome], registry: CheckRegistry
+) -> list[str]:
+    """SHOULD checks that failed on this run.
+
+    The report publishes `must_failures` and nothing equivalent for
+    SHOULD, so this reads the outcomes. The level comes from the
+    registry, never from a local judgement.
+
+    Args:
+        outcomes: Every check's result.
+        registry: The vendored definitions.
+
+    Returns:
+        The failing SHOULD check ids, sorted.
+    """
+    return sorted(
+        outcome.check_id
+        for outcome in outcomes
+        if outcome.status is OutcomeStatus.FAILED
+        and registry.get(outcome.check_id).level is Level.SHOULD
+    )
+
+
+def _apply_gates(
+    ctx: click.Context,
+    miri_ctx: MIRIContext,
+    console: Console,
+    report: LintReport,
+    outcomes: list[CheckOutcome],
+    registry: CheckRegistry,
+    fail_on: str,
+    fail_under: float | None,
+    allow_undetermined: bool,
+) -> None:
+    """Decide the exit code.
+
+    Exit 1 means the artifact was found wanting, so it is reserved for a
+    check that actually FAILED. `undetermined` is not non-conformance:
+    the obligation applied and nobody checked it, and reporting that as
+    a failure asserts something no one established. This follows the
+    tri-state `check-update` already uses, where an offline run answers
+    `update_available: null` and exits 0 — not knowing is a successful
+    answer (MIRI-CLI-027). The verdict line says UNDETERMINED; the exit
+    code does not overstate it.
+
+    With no flags this is exactly the MUST gate it has always been.
+
+    Args:
+        ctx: The click context, for exiting.
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        report: The score report.
+        outcomes: Every check's result, for the SHOULD level.
+        registry: The vendored definitions.
+        fail_on: The checklist level that fails the run.
+        fail_under: A Conformance floor, when the caller set one.
+        allow_undetermined: Whether to gate on an unassessable score.
+    """
+    failures = list(report.scores.conformance_detail.must_failures)
+    if fail_on == GateLevel.SHOULD:
+        failures.extend(_should_failures(outcomes, registry))
+
+    if failures:
+        ctx.exit(1)
+
+    if fail_under is None:
+        return
+
+    scores = report.scores
+    # A percentage of a denominator that unassessed MUSTs have shrunk
+    # flatters the wheel: a run that could assess five points and passed
+    # them all reads 100. Refusing is the difference between a floor and
+    # a number that happens to be high.
+    if scores.grade == GradeBand.UNDETERMINED.value and not allow_undetermined:
+        message = (
+            f"--fail-under {fail_under:g} cannot be applied to an "
+            f"UNDETERMINED verdict: {len(scores.conformance_detail.undetermined)} "
+            "check(s) went unassessed, so the score is a percentage of "
+            f"{scores.effective_denominator:g} assessed points rather than of "
+            "the checklist. Supply the missing capabilities "
+            "(--execute, --previous-release) or pass --allow-undetermined."
+        )
+        if miri_ctx.json_output:
+            emit_error(ErrorCode.USAGE_ERROR, message, exit_code=2)
+        console.print(f"[red]✗ {message}[/red]")
+        ctx.exit(2)
+
+    if scores.conformance < fail_under:
+        if not miri_ctx.quiet and not miri_ctx.json_output:
+            console.print(
+                f"[red]✗ Conformance {scores.conformance:g} is below the floor "
+                f"of {fail_under:g} "
+                f"({scores.earned:g} of {scores.effective_denominator:g} "
+                "assessed points).[/red]"
+            )
         ctx.exit(1)
 
 
@@ -464,6 +615,40 @@ def _write_pdf(
 
     if not miri_ctx.quiet:
         console.print(f"PDF report written to [green]{target}[/green]")
+
+
+def _write_html(
+    miri_ctx: MIRIContext,
+    console: Console,
+    report: LintReport,
+    registry: CheckRegistry,
+    output: Path | None,
+    name: str,
+    version: str,
+) -> None:
+    """Write the report as a standalone HTML file.
+
+    The same document the PDF is printed from, written out instead of
+    deleted. It needs no browser, which is what makes it the format a
+    git hook or a CI job can produce: `--format pdf` requires Chrome on
+    the machine, and a runner rarely has one.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        report: The score report.
+        registry: The check definitions.
+        output: Where to write, when the caller named a path.
+        name: The distribution name, for the default filename.
+        version: Its version, likewise.
+    """
+    from ...linter.checks.pdf_report import render_html
+
+    target = output or Path(f"{name}-{version}{HTML_REPORT_SUFFIX}")
+    target.write_text(render_html(report, registry), encoding="utf-8")
+
+    if not miri_ctx.quiet and not miri_ctx.json_output:
+        console.print(f"HTML report written to [green]{target}[/green]")
 
 
 def _write_json(

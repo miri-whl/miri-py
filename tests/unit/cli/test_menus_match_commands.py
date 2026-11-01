@@ -113,3 +113,27 @@ class TestEveryCommandIsDiscoverable:
         missing = {name for name in _registered() if name not in result.output}
 
         assert not missing, f"not shown by bare `miri`: {sorted(missing)}"
+
+
+@pytest.mark.unit
+class TestSubcommandHelpIsCurrent:
+    """A subcommand's own help drifts out of sight of the group's."""
+
+    @pytest.mark.parametrize("name", sorted(miri.commands))
+    def test_no_subcommand_help_offers_a_removed_command(self, name: str) -> None:
+        """`validate --help` sent readers to `miri lint` for years.
+
+        The group's menus were checked; the subcommands' were not, so a
+        reference that moved into a command docstring was invisible.
+        `lint` went in 0.7.0 and the text outlived it through four
+        releases, which is how long nobody reads help they did not
+        change.
+        """
+        result = CliRunner().invoke(miri, [name, "--help"])
+
+        unknown = _offered(result.output) - _registered()
+
+        assert not unknown, (
+            f"`miri {name} --help` points at commands that do not exist: "
+            f"{sorted(unknown)} — a reader following one gets exit 2"
+        )

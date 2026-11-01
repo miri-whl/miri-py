@@ -43,6 +43,13 @@ dependencies = [
     # Runtime YAML parsing for the vendored MIRI Standard check definitions
     "pyyaml>=6.0.2,<7",
     "packaging>=23.0",
+    # `miri build` shells out to `python -m build` (cli/build.py). This
+    # sat in the dev group only, so a clean `pip install miri-py`
+    # produced a CLI whose build command died on "No module named
+    # build" — found when a pre-commit hook ran it in an isolated venv
+    # holding only the runtime dependencies, which is what every user
+    # gets.
+    "build>=1.2,<2",
     "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.7.4/miri_standard_checks-0.7.4-py3-none-any.whl#sha256=4bc079af4c78f22a37868f787bdfee768a16ecd0e17f2664962277f9a83bfdac",
 ]
 
@@ -96,7 +103,7 @@ mypy = "^1.0.0"
 # its symbols degrade to Any, which hides real errors downstream.
 types-PyYAML = "^6.0"
 types-jsonschema = "^4.20"
-pre-commit = "^2.0.0"
+pre-commit = "^4.0"
 bandit = "^1.7.0"
 radon = "^5.1.0"
 # External validation tools for wheel analysis  
@@ -109,7 +116,6 @@ radon = "^5.1.0"
 google-generativeai = "^0.8.5"
 openai = "^1.106.1"
 interrogate = "^1.7.0"
-build = "^1.2"
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"

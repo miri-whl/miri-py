@@ -45,6 +45,7 @@ class OutputFormat(StrEnum):
     JSON = "json"
     CSV = "csv"
     PDF = "pdf"
+    HTML = "html"
 
     def is_machine(self) -> bool:
         """Whether stdout must carry only the payload in this format.

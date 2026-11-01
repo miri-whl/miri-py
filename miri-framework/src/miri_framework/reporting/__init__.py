@@ -27,6 +27,7 @@ from .pdf_report import TEMPLATE_DIR as TEMPLATE_DIR
 from .pdf_report import TEMPLATE_NAME as TEMPLATE_NAME
 from .pdf_report import TEMPLATE_PACKAGE as TEMPLATE_PACKAGE
 from .pdf_report import PdfRenderError as PdfRenderError
+from .pdf_report import render_html as render_html
 from .pdf_report import render_pdf as render_pdf
 from .presentation import NO_THRESHOLD as NO_THRESHOLD
 from .presentation import CategoryTable as CategoryTable

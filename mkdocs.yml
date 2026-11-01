@@ -8,6 +8,7 @@ nav:
   - Using miri-py:
     - Overview: guides/index.md
     - Make a wheel agent-ready: guides/make-a-wheel-agent-ready.md
+    - Check it before you push: guides/check-before-you-push.md
     - Gate your release: guides/gate-your-release.md
     - Evaluate a dependency: guides/evaluate-a-dependency.md
     - Read the report: guides/read-the-report.md

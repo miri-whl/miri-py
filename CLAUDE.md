@@ -85,6 +85,12 @@ code:
 finish significant work, update `activeContext.md` and `progress.md`; new multi-week efforts get a phase
 document under `tasks/` (see existing phase docs for the format) written **before** implementation starts.
 
+## Checking prose
+
+Docs, guides, README files and blog posts are checked with arghos. Load the `prose-check` skill before editing any
+prose (it holds the commands, the thresholds and `writing-rules.md`), `docs-site-check` before auditing or reworking
+the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece against an approved brief.
+
 ## Code conventions that are actually enforced here
 
 - **No magic values**: string/numeric literals live as typed constants in `src/miri_py/constants/` (and
