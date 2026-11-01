@@ -1,396 +1,253 @@
 # Architecture
 
-This document describes the high-level architecture and design principles of the miri-py system.
+miri-py is one command-line tool, `miri`, over two pipelines. The generator writes the agent metadata a wheel ships.
+The linter scores a built wheel against the MIRI Standard's checklist. Both live in `src/miri_py/`, and the console
+entry point is `miri_py.cli.main:main`.
 
-## System Overview
+The engine under the linter is `miri_framework`, a separate package kept in `miri-framework/` in this repository. It
+loads check definitions, runs them, scores the outcomes and renders reports, and it knows nothing about wheels in
+particular. miri-py supplies the wheel-specific parts.
 
-MIRI-py is designed as a **modular, extensible system** for analyzing Python codebases and generating MIRI Standard metadata. The architecture follows clean separation of concerns with well-defined interfaces between components.
-
-```mermaid
-graph TD
-    A[CLI Interface] --> B[Core Engine]
-    B --> C[Parsers]
-    B --> D[Builders]
-    B --> E[Validators]
-
-    C --> C1[AST Parser]
-    C --> C2[Docstring Parser]
-    C --> C3[Example Extractor]
-
-    D --> D1[Manifest Builder]
-    D --> D2[Patterns Builder]
-    D --> D3[Migration Builder]
-
-    E --> E1[Schema Validator]
-    E --> E2[Compliance Checker]
-
-    F[Constants System] --> A
-    F --> B
-    F --> C
-    F --> D
-    F --> E
-
-    G[Templates] --> D
-    H[Schemas] --> E
-```
-
-## Core Components
-
-### 1. CLI Interface (`miri_py.cli`)
-
-**Purpose**: Provides a rich, user-friendly command-line interface using Click and Rich.
-
-**Key Features**:
-- Beautiful terminal output with colors and formatting
-- Progress indicators and status reporting
-- Comprehensive help and error messages
-- Context-aware command suggestions
-
-**Commands**:
-- `miri init` - Initialize MIRI metadata in a project
-- `miri validate` - Validate existing MIRI compliance
-- `miri generate` - Generate MIRI metadata files
-
-```python
-# Example CLI architecture
-@rich_click.group()
-@click.pass_context
-def cli(ctx: click.Context):
-    """MIRI Standard Python implementation."""
-    ctx.ensure_object(dict)
-    ctx.obj["CONSOLE"] = Console()
-
-@cli.command()
-@click.pass_context
-def validate(ctx: click.Context):
-    """Validate MIRI compliance."""
-    console = ctx.obj["CONSOLE"]
-    # Rich formatting and progress indicators
-```
-
-### 2. Core Engine (`miri_py.core`)
-
-**Purpose**: Orchestrates the analysis and generation process, coordinating between parsers, builders, and validators.
-
-**Key Components**:
-- **Analyzer**: Coordinates code analysis across multiple parsers
-- **Generator**: Orchestrates metadata file generation
-- **Validator**: Ensures MIRI compliance and schema validation
-- **Models**: Pydantic data models for type safety and validation
-
-```python
-# Example core architecture
-class MiriAnalyzer:
-    def __init__(self):
-        self.ast_parser = MiriASTParser()
-        self.docstring_parser = DocstringParser()
-        self.example_extractor = ExampleExtractor()
-
-    def analyze_project(self, project_path: Path) -> AnalysisResult:
-        # Coordinate analysis across parsers
-        ast_data = self.ast_parser.analyze_directory(project_path)
-        docstrings = self.docstring_parser.parse_directory(project_path)
-        examples = self.example_extractor.extract_from_directory(project_path)
-
-        return AnalysisResult(
-            ast_data=ast_data,
-            docstrings=docstrings,
-            examples=examples
-        )
-```
-
-### 3. Parsers (`miri_py.parsers`)
-
-**Purpose**: Extract structured information from Python source code using various analysis techniques.
-
-#### AST Parser (`ast_parser.py`)
-- **Function**: Comprehensive Python source code analysis using Abstract Syntax Trees
-- **Capabilities**:
-  - API signature extraction
-  - Class hierarchy analysis
-  - Import dependency mapping
-  - Code complexity metrics
-  - Type annotation parsing
-
-#### Docstring Parser (`docstring_parser.py`)
-- **Function**: Multi-format docstring parsing and analysis
-- **Supported Formats**: Google, NumPy, Sphinx, Epytext
-- **Capabilities**:
-  - Parameter and return type extraction
-  - Example code identification
-  - Documentation quality assessment
-
-#### Example Extractor (`example_extractor.py`)
-- **Function**: Discover and validate code examples from various sources
-- **Sources**: Docstrings, test files, documentation, comments
-- **Capabilities**:
-  - Example code validation
-  - Usage pattern identification
-  - Integration test discovery
-
-### 4. Builders (`miri_py.builders`)
-
-**Purpose**: Generate MIRI Standard metadata files from analyzed code data.
-
-#### Manifest Builder (`manifest_builder.py`)
-- **Output**: `sdk-manifest.json`
-- **Content**: API surface analysis, capabilities, dependencies
-
-#### Patterns Builder (`patterns_builder.py`)
-- **Output**: `usage-patterns.json`
-- **Content**: Usage examples, integration patterns, best practices
-
-#### Migration Builder (`migration_builder.py`)
-- **Output**: `migration-guide.json`
-- **Content**: Version compatibility, breaking changes, migration paths
-
-### 5. Validators (`miri_py.core.validator`)
-
-**Purpose**: Ensure generated metadata complies with MIRI Standard schemas and quality requirements.
-
-**Validation Types**:
-- **Schema Validation**: JSON schema compliance
-- **Content Validation**: Semantic correctness
-- **Quality Validation**: Completeness and usefulness metrics
-
-### 6. Constants System (`miri_py.constants`)
-
-**Purpose**: Centralized management of all constants, following industry best practices.
-
-**Organization**:
-- `cli.py` - CLI command and option constants
-- `errors.py` - Error messages and status codes
-- `files.py` - File paths, extensions, and patterns
-- `metadata.py` - MIRI metadata field names
-- `validation.py` - Validation rules and thresholds
-
-## Data Flow Architecture
-
-### Analysis Pipeline
+The checks belong to the standard. miri-py reads them from the standard's own `miri_standard_checks` package.
+`pyproject.toml` pins that package to the 0.7.4 release wheel by URL and SHA-256.
 
 ```mermaid
-sequenceDiagram
-    participant CLI
-    participant Core
-    participant Parsers
-    participant Builders
-    participant Validators
-
-    CLI->>Core: analyze_project(path)
-    Core->>Parsers: parse_source_code()
-    Parsers-->>Core: structured_data
-    Core->>Builders: generate_metadata(data)
-    Builders-->>Core: metadata_files
-    Core->>Validators: validate_compliance(files)
-    Validators-->>Core: validation_result
-    Core-->>CLI: analysis_complete
+flowchart TB
+  SRC["Package source"] --> GEN["parsers/ and builders/<br/>miri generate"]
+  GEN --> META["agent-metadata/ in the package"]
+  META --> WHL["Wheel<br/>miri build"]
+  DEF["miri_standard_checks<br/>the standard's definitions"] --> REG["Check registry"]
+  RULES["Rule files<br/>policy/rules/python-wheel/"] --> REG
+  WHL --> CTX["WheelContext"]
+  REG --> RUN["Runner<br/>miri score"]
+  CTX --> RUN
+  RUN --> SC["Conformance and Health"]
+  SC --> REP["lint-report-v1<br/>console, JSON or PDF"]
 ```
 
-### Generation Pipeline
+## The CLI
 
-```mermaid
-graph LR
-    A[Source Code] --> B[AST Analysis]
-    A --> C[Docstring Parsing]
-    A --> D[Example Extraction]
+`src/miri_py/cli/main.py` defines the `miri` group and registers sixteen commands. Each command has its own file
+under `cli/commands/` and uses `rich-click`, and a shared context object carries the Rich console. The generator
+commands keep their bodies in `cli/init.py`, `cli/generate.py`, `cli/build.py` and `cli/validate.py`.
+`miri --describe` prints a machine-readable description of every command.
 
-    B --> E[API Surface Data]
-    C --> F[Documentation Data]
-    D --> G[Usage Examples]
+| Group | Commands | Code |
+|---|---|---|
+| Generation | `init`, `generate`, `build` | `cli/init.py`, `cli/generate.py`, `cli/build.py`, `cli/build_steps.py` |
+| Scoring | `score` | `cli/commands/score_cmd.py`, `linter/checks/` |
+| Project checks | `validate`, `check` | `cli/validate.py`, `core/validator.py` |
+| Code quality | `analyze-code` | `cli/commands/code_quality.py`, `linter/main.py` |
+| Agent surfaces | `mcp`, `consume`, `trigger` | `mcp/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
+| Self-test | `conformance` | `cli/commands/conformance_cmd.py`, `miri_framework.cli.conformance` |
+| Maintenance | `upgrade-metadata`, `doctor`, `version`, `check-update`, `changelog` | `cli/commands/` |
 
-    E --> H[Manifest Builder]
-    F --> I[Patterns Builder]
-    G --> J[Migration Builder]
+## The generator
 
-    H --> K[sdk-manifest.json]
-    I --> L[usage-patterns.json]
-    J --> M[migration-guide.json]
+`miri generate PACKAGE_PATH` analyses a package's source and writes `agent-metadata/` inside the package. `miri build`
+runs the same generation, builds the wheel, and then adds to the wheel's `.dist-info`.
 
-    K --> N[Schema Validation]
-    L --> N
-    M --> N
+- **`parsers/`** reads the source with `ast` and never imports it. `ast_parser.py` extracts the public API (classes,
+  functions, signatures, annotations). `docstring_parser.py` reads Google, NumPy, Sphinx and Epytext docstrings.
+  `example_extractor.py` finds examples, and `deprecation_scanner.py` finds PEP 702 `@deprecated` markers.
+- **`builders/`** turns that analysis into documents: `manifest_builder.py` writes `sdk-manifest.json`,
+  `patterns_builder.py` writes `usage-patterns.json`, `migration_builder.py` writes `migration-guide.json`, and
+  `lifecycle_builder.py` writes `lifecycle.json`.
+- **`core/generator.py`** (`MetadataGenerator`) plans and orchestrates the run. `--dry-run` reports the same plan the
+  real run executes. `core/generation/` holds the parts that are not orchestration, such as choosing source files,
+  building API index entries and writing each file atomically.
+- **`core/wheel_enhancer.py`** adds `AGENT_EXAMPLES.json` to the built wheel's `.dist-info` and keeps `RECORD`
+  consistent. `miri build --attest` also writes `MIRI-CONFORMANCE.json`, a self-issued receipt from
+  `core/conformance_receipt.py` that binds to the wheel's contents.
+- **`schemas/`** holds vendored copies of the standard's JSON Schemas. The generator and the linter validate against
+  the same files.
 
-    N --> O[MIRI Compliant Package]
+On a fresh project these three commands run in order, and each exits 0. `miri init` leaves an existing file alone
+unless you pass `--force`.
+
+```bash
+miri init
+miri generate .
+miri build
 ```
 
-## Design Principles
+The `validate` and `check` commands run `core/validator.py` (`MiriValidator`) against a project directory. They check
+layout, metadata files, schemas and examples before a build, and neither produces a score.
 
-### 1. **Modularity and Separation of Concerns**
+## The linter
 
-Each component has a single, well-defined responsibility:
-- **Parsers** only extract data
-- **Builders** only generate metadata
-- **Validators** only check compliance
-- **CLI** only handles user interaction
+The linter's wheel-specific code is in `src/miri_py/linter/checks/`, and the loop that runs the checks is in
+`miri_framework`. Its command, `miri score WHEEL_PATH`, scores one built wheel.
 
-### 2. **Type Safety and Data Validation**
+### Where the checks come from
 
-All data structures use Pydantic models for:
-- Runtime type validation
-- Automatic serialization/deserialization
-- Clear API contracts
-- Rich error messages
+The standard publishes one YAML definition per check. For Python wheels at 0.7.4 these are `MIRI-PY-001` to
+`MIRI-PY-045`: 45 definitions, 43 of them active. `MIRI-PY-010` and `MIRI-PY-016` are withdrawn and carried as
+tombstones that are never scored. Each definition fixes the check's level (MUST, SHOULD or MAY), its weight, its
+severity and its violation units, and miri-py never sets any of these itself.
+
+`miri_py.linter.checks.get_registry()` loads the definitions. It finds their directory through
+`miri_framework.engine.families.family_source()`, which first asks the installed `miri_standard_checks` package to
+verify its own content digest. The registry records the standard version and commit it loaded in `provenance`.
+
+The number of active checks changes between releases of the standard, and the registry is the one place that knows
+it:
 
 ```python
-class AnalysisResult(BaseModel):
-    """Analysis result with full type safety."""
-    project_path: Path
-    api_surface: Dict[str, Any]
-    examples: List[ExampleMetadata]
-    compliance_level: ComplianceLevel
-    errors: List[str] = Field(default_factory=list)
+from miri_py.linter.checks import get_registry
+
+registry = get_registry()
+print(len(registry.active()), registry.provenance.standard_version)
 ```
 
-### 3. **Extensibility and Plugin Architecture**
+With the 0.7.4 definitions installed this prints `43 0.7.4`.
 
-The system is designed for easy extension:
-- **Parser Plugins**: Add new analysis capabilities
-- **Builder Plugins**: Support new metadata formats
-- **Validator Plugins**: Add custom compliance rules
-- **Template System**: Customize output formats
+### How a check is bound to code
 
-### 4. **Error Handling and User Experience**
-
-Comprehensive error handling with:
-- **Structured Exceptions**: Domain-specific error types
-- **Rich Error Messages**: Actionable feedback with suggestions
-- **Graceful Degradation**: Continue processing when possible
-- **Progress Reporting**: Real-time status updates
-
-### 5. **Performance and Scalability**
-
-Optimized for large codebases:
-- **Incremental Analysis**: Only analyze changed files
-- **Parallel Processing**: Multi-threaded parsing where safe
-- **Memory Efficiency**: Stream processing for large files
-- **Caching**: Avoid redundant analysis
-
-## Integration Patterns
-
-### 1. **Build System Integration**
-
-```python
-# Example: Poetry integration
-[tool.poetry.scripts]
-miri = "miri_py.cli.main:cli"
-
-# Example: setuptools integration
-[project.scripts]
-miri = "miri_py.cli.main:cli"
-```
-
-### 2. **CI/CD Integration**
+Each active check has a rule file at `src/miri_py/linter/checks/policy/rules/python-wheel/MIRI-PY-NNN.yaml`. A rule
+names either a declarative operator from `miri_framework.operators` or `native` with a dotted path into
+`linter/checks/implementations/`. At 0.7.4, 41 of the 43 rules are native, and two (`MIRI-PY-008` and
+`MIRI-PY-018`) use the `document.schema_valid` operator.
 
 ```yaml
-# Example: GitHub Actions
-- name: Validate MIRI Compliance
-  run: |
-    # miri-py is not on PyPI yet, and the repo is private during
-    # incubation — this needs a token with access to miri-whl
-    pip install git+https://${GH_TOKEN}@github.com/miri-whl/miri-py.git
-    miri validate --strict
-    miri generate --output ./miri-metadata/
+check: MIRI-PY-001
+rule:
+  operator: native
+  binding: miri_py.linter.checks.implementations:check_wheel_structure
 ```
 
-### 3. **IDE Integration**
+`implementations/` has one module per checklist category (`packaging`, `agent_metadata`, `examples`, `identity`,
+`deprecation`, `discovery`, `execution`, `freshness`, `history`, `network`, `tiered`), re-exported through its
+`__init__.py`. `linter/checks/context.py` (`WheelContext`) is the only code that reads the wheel. A check that needs a
+new fact gets a new property there and does not open the archive itself. [Adding a check](../development/adding-a-check.md)
+walks through the steps.
 
-The architecture supports IDE integration through:
-- **Language Server Protocol**: Real-time compliance checking
-- **Rich Diagnostics**: Inline error reporting
-- **Quick Fixes**: Automated compliance improvements
+### Running the checks
 
-## Validation Framework Architecture
+`linter/checks/runner.py` builds the `WheelContext` and passes it to `miri_framework.engine.runner.run_checks`. By
+default a run is offline and executes none of the wheel's code. Some checks need more than that:
 
-### Independent Framework Design
+| A check needs | Checks | Flag |
+|---|---|---|
+| The previous release | `009`, `030`, `034`, `043` | `--previous-release PATH` |
+| To run the wheel's code | `015`, `035`, `036`, `040` | `--execute` (add `--yes` in scripts) |
+| The network | `005`, `009`, `026`, `027` | `--network` |
 
-The validation frameworks (Phase 2.5 and 2.6) are designed as **completely independent systems**:
+A check whose condition does not apply to this wheel is excluded from the score. A check that applies but needs a
+capability the run lacks is forfeited: the report lists it with the standard's reason, and it never counts as a pass.
+`miri build --verify` looks for the newest older wheel of the same distribution in the output directory and prints
+the file it compares against.
 
-```mermaid
-graph TD
-    A[miri-py Core] --> B[Standard WHL]
-    B --> C[Validation Framework]
-    C --> D[MIRI-Enhanced WHL]
+### Two scores
 
-    C --> E[Real-World Testing]
-    C --> F[AI Agent Benchmarking]
+`miri_framework.scoring` computes both scores from the same set of outcomes.
 
-    E --> G[Quality Metrics]
-    F --> H[Statistical Analysis]
+**Conformance** is additive. Each passing check earns its weight, and the score is the earned weight as a percentage
+of the weight that applied in this run; the console prints it as, for example, `94% of 48.0`. A failing MUST caps the
+reported score at 74 and makes the wheel non-conforming whatever the number. The grade bands are Gold from 90 to 100
+(which also needs provenance on a public index, checked by `MIRI-PY-005`), Silver from 75 to 89 and Bronze from 50 to
+74. When a MUST check is forfeited the grade is UNDETERMINED, because the wheel is neither known to conform nor known
+to fail. The report also states whether the wheel meets Miri Core, the 14 checks `001` to `005`, `013`, `018` to
+`023`, `033` and `040` (`core_conforming` in the JSON).
 
-    G --> I[Improvement Reports]
-    H --> I
+**Health** grades every violation by the severity its definition assigns. The baseline method is `weighted_linear`
+under a versioned profile: `balanced@1` by default, or `strict@1` and `lenient@1` with `--profile`. The three annex
+methods (`exponential_decay`, `tiered_penalty` and `risk_weighted`) are available with `--method`, and the report
+carries their parameters beside the score.
+
+`miri score` exits 1 when a MUST check fails and 2 on a usage error. It exits 0 in every other case, including an
+UNDETERMINED grade. A CI gate that needs a verdict reads `scores.grade` from the JSON report.
+
+### The report
+
+`miri_framework.reporting` assembles a `lint-report-v1` document (schema in `schemas/lint-report-v1.json`) and
+renders it for the console, as JSON or as a PDF. Beside the scores the report carries a
+Substance section, built by the `linter/checks/substance*.py` modules. It measures how much of the declared API the
+wheel's examples and docs teach, and where the wheel's files sit against the canonical layout. Substance never feeds
+either score.
+
+`miri score` takes exactly one wheel path. Name the file: `dist/*.whl` expands to several arguments once `dist/`
+holds more than one wheel, and the command then exits 2.
+
+```bash
+miri score dist/greet_arch-0.1.0-py3-none-any.whl
+miri score dist/greet_arch-0.1.0-py3-none-any.whl --format json -o report.json
 ```
 
-**Key Features**:
-- **Self-Contained**: Each framework is a complete project
-- **Independent Git Repos**: Can be extracted as separate repositories
-- **Distribution**: installed as a package, not wired to a local checkout
-  (from source while miri-py is unpublished; see [Install](../install.md))
-- **Reproducible**: Docker environments for consistent testing
+### The older layered pipeline
 
-## Future Architecture Considerations
+`linter/validators/` holds the pipeline the checklist replaced. Its six layers (StandardWHL, ExternalTools,
+MIRICompliance, QualityAssessment, BestPractices and Changelog) are named in `linter/layers.py` and blended by layer
+weights in `linter/models/results.py`. `MIRILinter` in `linter/main.py` runs it, and `miri analyze-code` is its user.
+The layers call `linter/analyzers/` and `linter/integrations/`, which wrap external tools such as flake8, mypy,
+coverage.py, radon, bandit, pip-audit, twine and pyroma and carry on when one is missing. This pipeline does not
+decide conformance.
 
-### 1. **Microservice Architecture**
+The `rules/` engine that came before the checklist has been removed, together with the command it backed. Any
+reference to either is stale.
 
-For large-scale deployments:
-- **Analysis Service**: Dedicated code analysis
-- **Generation Service**: Metadata generation
-- **Validation Service**: Compliance checking
-- **API Gateway**: Unified interface
+## miri_framework
 
-### 2. **Plugin Ecosystem**
+The framework lives in `miri-framework/src/miri_framework/` and installs into the same environment as miri-py.
 
-Support for third-party extensions:
-- **Parser Plugins**: Language-specific analyzers
-- **Builder Plugins**: Custom metadata formats
-- **Integration Plugins**: IDE and tool integrations
+| Module | What it holds |
+|---|---|
+| `engine/` | Definition loading (`families.py`), the registry, rule files, policy and the runner |
+| `operators/` | Declarative operators a rule can name in place of native code |
+| `scoring/` | Conformance, Health, the annex methods and the presets |
+| `reporting/` | The lint report model and the console and PDF renderers |
+| `mcp/`, `consume/`, `integration/` | The engines behind `miri mcp`, `miri consume` and `miri trigger` |
+| `cli/` | Shared CLI pieces, including `conformance`, `describe` and `doctor` |
 
-### 3. **Cloud Integration**
+The framework takes its wiring for a product from that product's `miri.yaml`. miri-py's is `src/miri_py/miri.yaml`.
+It names the family (`python-wheel`), the location of the rule files and schemas, the expected active count (43) and
+total weight (100), and the command that runs miri-py itself for the behavioural families. Importing
+`miri_py.linter.checks` loads it.
 
-Cloud-native features:
-- **Distributed Analysis**: Scale across multiple nodes
-- **Metadata Registry**: Centralized metadata storage
-- **Analytics Platform**: Usage and quality metrics
+The framework never imports miri-py, and `scripts/import_direction_audit.py` enforces that in CI. Several modules in
+`src/miri_py/` are now re-export shims that keep older import paths working, among them `linter/scoring/`,
+`consume/`, `integration/`, `mcp/server.py` and most of `linter/checks/`. New code imports from `miri_framework`.
 
-## Quality Assurance
+## Agent surfaces
 
-### 1. **Testing Architecture**
+**`miri mcp`** serves metadata to agents over MCP on stdio. It offers six read-only operations (list, document,
+lifecycle, migration-guide, api-index and resolve) over every installed package that ships `agent-metadata/`.
+`src/miri_py/mcp/provider/` finds those packages with `importlib.util.find_spec` and never imports them. The wire server
+is `miri_framework.mcp.server`. `miri mcp --json` describes the surface and exits without serving.
 
-```mermaid
-graph TD
-    A[Unit Tests] --> D[Quality Gate]
-    B[Integration Tests] --> D
-    C[Validation Framework Tests] --> D
+**`miri consume PACKAGE`** runs one Consumption Map task (`--task 3.1` to `3.6`) against the metadata of an
+installed package. It reports what each step established and gives the reason for every step it skipped. It resolves
+no URL and executes nothing it finds.
 
-    D --> E[Deployment]
+**`miri trigger`** reads one `agent-event-v1` event (from `--event`, or from stdin when that is omitted) and writes
+the response envelope as JSON. The engine is `miri_framework.integration`.
 
-    A --> A1[Component Isolation]
-    A --> A2[Mock External Dependencies]
+**`miri conformance`** runs one of the standard's behavioural families (`--family cli`, `surface` or `consumer`)
+against miri-py's own CLI and MCP surface. Their rule files sit beside the wheel family's, under
+`linter/checks/policy/rules/<family>/`.
 
-    B --> B1[End-to-End Workflows]
-    B --> B2[CLI Integration]
+Each of these exits 0 in an environment where miri-py is installed:
 
-    C --> C1[Real-World Validation]
-    C --> C2[AI Agent Benchmarking]
+```bash
+miri mcp --json
+miri consume miri_py
+echo '{"schema_version":"1","kind":"dependency.version_change","phase":"before","subject":{"package":"miri_py"}}' | miri trigger
+miri conformance --family cli
 ```
 
-### 2. **Code Quality Metrics**
+## Quality gates
 
-- **Test Coverage**: Target 90%+ for core components
-- **Type Coverage**: 100% type annotations
-- **Documentation Coverage**: Comprehensive docstrings
-- **Performance Benchmarks**: Analysis speed and memory usage
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-### 3. **Continuous Integration**
+- ruff, then pytest over `tests/` and `miri-framework/tests/` with a coverage floor of 65%.
+- The dogfood step: build miri-py's own wheel, score it offline and with `--execute --yes`, and compare both reports
+  with pinned results.
+- mypy at or below a pinned error ceiling.
+- Audits with pinned ceilings for untyped annotations, index-position literals, raw string-keyed mappings, file
+  size (700 lines), unused constants and check-ID literals.
+- A floor on the number of declarative rules, and the check that the framework never imports miri-py.
+- `mkdocs build --strict` for this site.
+- The conformance map: every behavioural family must stay at its pinned coverage.
 
-```yaml
-# Quality pipeline
-- Linting (ruff, black, mypy)
-- Unit Tests (pytest)
-- Integration Tests (full CLI)
-- Documentation Build (mkdocs)
-- Security Scan (bandit)
-- Performance Tests (benchmarks)
-```
-
-This architecture provides a solid foundation for the MIRI Standard implementation while maintaining flexibility for future enhancements and integrations.
+`.github/workflows/release.yml` builds the release wheel with `miri build --attest --verify`, scores it, writes
+`SHA256SUMS` and attaches the files to the GitHub release.

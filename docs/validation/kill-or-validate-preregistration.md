@@ -1,48 +1,35 @@
-# Pre-registration: the MIRI kill-or-validate experiment
+# Pre-registration: the Miri kill-or-validate experiment
 
-**Status: DRAFT — not yet frozen, not yet run.**
-This document must be frozen (committed with a "frozen" status line and a
-date) *before* any experimental run begins. Any amendment after freezing is
-logged in the Amendments section with its date and reason. Results will be
-published regardless of sign. Until this experiment is run and analyzed,
-the project's public posture is **"unvalidated design."**
+!!! note "Draft protocol"
+    This protocol is a draft. Nobody has frozen it or run the experiment yet. It will be frozen (with a "frozen"
+    status line and a date) before any experimental run begins, and any later amendment is logged below with its date
+    and reason.
+    Results will be published whatever their sign. Until the experiment is run and analysed, the project describes
+    Miri as an **unvalidated design**.
 
 ## 1. Why this document exists
 
-The only experiment previously run (the one-day 2025-09-05 pilot) was
-methodologically invalid: the "MIRI-enhanced" wheels contained no metadata,
-conditions differed in prompt instructions rather than information, output
-was scored by a static-lint composite instead of execution, and the results
-CSV contained canned rows recorded as real API calls. Its overall mean
-quality delta was negative, yet a single cherry-picked cell was reported
-internally as "+3.1 proven value." That failure pattern — flexible analysis
-after the fact — is exactly what pre-registration prevents: the hypothesis,
-conditions, metrics, and decision rule below are fixed **before** data
-collection, and every cell gets reported.
+A one-day pilot on 2025-09-05 was methodologically invalid (among other faults, its "enhanced" wheels contained no
+metadata), and none of its results are used. The failure that matters most in a study like this one is choosing the
+analysis after seeing the data. To prevent it, the hypothesis, conditions, metrics and decision rule below are fixed
+before data collection, and every cell is reported.
 
 ## 2. Falsifiable hypothesis
 
-> An agent given MIRI metadata completes SDK tasks at a higher pass rate
-> and/or lower token cost than the same agent given the package alone,
-> and stale MIRI metadata does not degrade the agent below the
-> package-alone baseline.
+> An agent given Miri metadata completes SDK tasks at a higher pass rate and/or lower token cost than the same agent
+> given the package alone, and stale Miri metadata does not degrade the agent below the package-alone baseline.
 
-Decomposed claims under test:
+The claims under test:
 
-- **H1 (competence):** full MIRI metadata improves executable task pass
-  rate over realistic baselines (not just over "nothing").
-- **H2 (economy):** at equal pass rate, MIRI metadata reduces total tokens
-  consumed.
-- **H3 (lifecycle value):** the lifecycle/migration slice alone captures
-  most of the benefit (this is the slice the round-1 and round-2 panels
-  independently rated most plausible).
-- **H4 (staleness harm):** metadata one minor version behind the installed
-  package harms the agent (automation bias). If confirmed, in-wheel
-  bundling is the wrong transport and the standard needs a freshness
-  mechanism before any adoption ask.
-- **H5 (organic discovery):** agents do not open `agent-metadata/` unless
-  told it exists. If confirmed, the wheel is the wrong delivery vehicle
-  and a harness-side consumer (MCP/context provider) is required.
+- **H1 (competence):** full Miri metadata improves the executable task pass rate over realistic baselines, not only
+  over the package alone.
+- **H2 (economy):** at equal pass rate, Miri metadata reduces the total tokens consumed.
+- **H3 (lifecycle value):** the lifecycle and migration slice alone captures most of the benefit.
+- **H4 (staleness harm):** metadata one minor version behind the installed package harms the agent (automation
+  bias). If confirmed, in-wheel bundling is the wrong transport, and the standard needs a freshness mechanism before
+  any adoption ask.
+- **H5 (organic discovery):** agents do not open `agent-metadata/` unless told it exists. If confirmed, the wheel is
+  the wrong delivery vehicle, and a harness-side consumer (an MCP or context provider) is required.
 
 ## 3. Materials
 
@@ -50,120 +37,110 @@ Decomposed claims under test:
 
 Selection criteria, fixed before task authoring:
 
-1. Real, published packages — no purpose-built toys.
-2. Outside the evaluation models' reliable pretraining: released or
-   substantially changed after the model knowledge cutoff, **or**
-   API-perturbed (public symbols renamed mechanically so pretraining
-   cannot answer; the perturbation script is part of the harness).
-3. Coverage of three shapes: one SDK-style client library, one CLI tool
-   with a Python API, one library with a genuine breaking version bump in
-   its recent history.
-4. Each package gets full, real `agent-metadata/` physically present in
-   its wheel, generated by `miri generate` + `miri build` and verified by
-   `miri score` (conforming, offline posture) before any run.
+1. The packages are real and published. None is built for the experiment.
+2. Each is outside the evaluation models' reliable pretraining: released or substantially changed after the model
+   knowledge cutoff, **or** API-perturbed (public symbols renamed mechanically so pretraining cannot answer; the
+   perturbation script is part of the harness).
+3. Together they cover three shapes: one SDK-style client library, one CLI tool with a Python API, and one library
+   with a genuine breaking version bump in its recent history.
+4. Each package gets full, real `agent-metadata/` physically present in its wheel, generated by `miri generate` and
+   `miri build` and verified by `miri score` (conforming, offline posture) before any run.
 
-### Tasks (30–50 total, ~10–17 per package)
+### Tasks (30 to 50 in total, about 10 to 17 per package)
 
-- Every task has **executable ground truth**: a pytest suite decides
-  pass/fail. No LOC counts, no style scores, no LLM judges for the
-  primary metric.
-- Task types (all packages get at least one of each):
-  - implement-a-feature against the current API,
-  - migrate-code-across-breaking-version,
-  - fix-deprecated-API-usage,
-  - capability question with a mechanically checkable answer,
-  - destructive CLI operation where the safe path requires the
-    dry-run/mutation signals from lifecycle metadata.
-- Tasks are authored against the *installed* package versions and frozen
-  with this document; the grading suites live in the harness repo.
+- Every task has **executable ground truth**: a pytest suite decides pass or fail. The primary metric uses no line
+  counts, style scores or LLM judges.
+- Task types (each package gets at least one of each):
+    - implement a feature against the current API;
+    - migrate code across a breaking version;
+    - fix deprecated API usage;
+    - answer a capability question with a mechanically checkable answer;
+    - perform a destructive CLI operation where the safe path needs the dry-run and mutation signals from the
+      lifecycle metadata.
+- Tasks are authored against the *installed* package versions and frozen with this document, together with their
+  grading suites.
 
-### Conditions (7, paired — same tasks, same model, same harness)
+### Conditions (7, paired: same tasks, same model, same harness)
 
 | # | Condition | What the agent gets |
 |---|-----------|---------------------|
 | 1 | package-only | installed package, no docs beyond the code itself |
 | 2 | stubs+docstrings | package + its own docstrings/`.pyi` surface (the realistic baseline) |
 | 3 | README/llms.txt | package + human docs |
-| 4 | full MIRI | package + complete `agent-metadata/`, convention disclosed |
+| 4 | full Miri | package + complete `agent-metadata/`, convention disclosed |
 | 5 | lifecycle-only | package + `lifecycle.json`/`migration-guide.json` only |
-| 6 | **stale MIRI** | package at version N + MIRI metadata from version N−1 (the harm condition) |
-| 7 | organic discovery | as 4, but the convention is **not** disclosed — measures whether agents find it |
+| 6 | **stale Miri** | package at version N + Miri metadata from version N−1 (the harm condition) |
+| 7 | organic discovery | as 4, but the convention is **not** disclosed (measures whether agents find it) |
 
-Prompts are symmetric: conditions differ only in the information available,
-never in framing or encouragement (no "Enhanced with MIRI: Yes").
+Prompts are symmetric. Conditions differ only in the information available, never in framing or encouragement
+(no "Enhanced with MIRI: Yes").
 
 ### Agents
 
-- At least 2 real tool-use harnesses (agents that can read files, run
-  code, and iterate — not single-shot generation).
-- At least 3 seeds per cell; every cell reported.
+- At least 2 real tool-use harnesses, meaning agents that can read files, run code and iterate on the result.
+- At least 3 seeds per cell, and every cell reported.
 
 ## 4. Metrics
 
 Primary:
-- **Task pass rate** (grading suite verdict).
+
+- **Task pass rate** (the grading suite's verdict).
 
 Secondary (all reported):
-- **Hallucinated-symbol rate**: every attribute/function the agent's code
-  calls is AST-checked against the real API surface.
-- **Deprecated-API-use rate** (against the package's PEP 702 markers).
-- **Total tokens** (prompt + completion, per task).
-- Tool calls and wall-clock per task.
+
+- **Hallucinated-symbol rate**: every attribute and function the agent's code calls is AST-checked against the real
+  API surface.
+- **Deprecated-API-use rate**, against the package's PEP 702 markers.
+- **Total tokens** (prompt plus completion, per task).
+- Tool calls and wall-clock time per task.
 
 ## 5. Pre-registered decision rule
 
-Adopt-worthy **only if all three** hold:
+Miri is adopt-worthy **only if all three** hold:
 
-1. Condition 4 or 5 beats condition 2 (stubs+docstrings) by
-   **≥ 10 percentage points absolute pass rate**, or by **≥ 30% tokens at
-   equal pass rate**;
+1. Condition 4 or 5 beats condition 2 (stubs+docstrings) by **at least 10 percentage points of absolute pass rate**,
+   or by **at least 30% fewer tokens at equal pass rate**;
 2. the effect replicates across **both** harnesses;
-3. condition 6 (stale) shows **no significant regression** against
-   condition 1 (package-only).
+3. condition 6 (stale) shows **no significant regression** against condition 1 (package-only).
 
 Pre-registered consequences:
 
-- If 5 ≈ 4: the api-index layer is dead weight → cut it from MUST in the
-  standard; the lifecycle slice becomes the core.
-- If 6 regresses: in-wheel bundling is the wrong transport → the standard
-  needs a freshness mechanism before any adoption ask.
-- If 7 shows no organic discovery: the wheel is the wrong delivery
-  vehicle → pursue the harness-side consumer (MCP/context provider) and
-  say so in the standard.
-- If the rule is not met: **publish the negative result** and re-scope or
-  retire the claim. No post-hoc subgroup hunting; exploratory analyses are
-  labeled as such and never enter the adoption decision.
+- If condition 5 performs about as well as condition 4, the API-index layer adds nothing measurable. It is cut from
+  MUST in the standard, and the lifecycle slice becomes the core.
+- If condition 6 regresses, in-wheel bundling is the wrong transport, and the standard needs a freshness mechanism
+  before any adoption ask.
+- If condition 7 shows no organic discovery, the wheel is the wrong delivery vehicle. The project then pursues the
+  harness-side consumer (an MCP or context provider), and the standard states it.
+- If the rule is not met, the negative result is published, and the claim is re-scoped or retired.
+- Exploratory analyses, including any subgroup analysis chosen after the data is in, are labelled as exploratory and
+  never enter the adoption decision.
 
 ## 6. Analysis plan
 
-Paired comparisons per task across conditions; report every cell (package
-× condition × harness × seed) in machine-readable form alongside the
-narrative. Significance via paired bootstrap over tasks; no result is
-quoted without its interval. The analysis scripts are committed before
-the run and take the raw logs as input — no hand-edited intermediate CSVs.
+Comparisons are paired per task across conditions. Every cell (package × condition × harness × seed) is reported in
+machine-readable form alongside the narrative. Significance comes from a paired bootstrap over tasks, and no result is
+quoted without its interval. The analysis scripts are committed before the run and take the raw logs as input; no
+intermediate CSV is edited by hand.
 
 ## 7. Integrity requirements for the harness
 
-- Real metadata physically in the wheels (verified by file-list diff
-  against controls **before** the run).
-- Symmetric prompts (diffable across conditions; committed).
-- Raw API transcripts retained; `api_mode` recorded honestly; no canned
-  rows, ever.
-- Model identifiers recorded exactly as billed.
+- Real metadata physically in the wheels, verified by a file-list diff against the controls **before** the run.
+- Symmetric prompts, committed and diffable across conditions.
+- Raw API transcripts are retained, and `api_mode` is logged for every call.
+- Every result row comes from a recorded API call.
+- Model identifiers recorded as billed.
 
 ## 8. Budget and timeline
 
-~$2,000–5,000 API spend, ~2 weeks of effort. This produces roughly three
-orders of magnitude more evidence than currently exists, at trivial cost
-relative to what the standard asks of every adopting maintainer.
+The planning estimate is $2,000 to $5,000 of API spend and about two weeks of work. The frozen protocol will state
+the final figures.
 
 ## 9. What this experiment does not test
 
-Long-horizon multi-package projects, non-Python ecosystems, security
-properties of the metadata channel (separately threat-modeled), and human
-developer outcomes. Claims outside the tested scope stay out of the
-standard's normative text.
+Long-horizon multi-package projects, non-Python ecosystems, the security properties of the metadata channel (threat
+modelled separately) and human developer outcomes. Claims outside the tested scope stay out of the standard's
+normative text.
 
 ## Amendments
 
-_None. (Log any post-freeze change here with date and reason.)_
+_None yet. Any change after freezing is logged here with its date and reason._

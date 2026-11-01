@@ -1,27 +1,27 @@
 # Install
 
-Three artifacts, and you probably do not want all of them. Which you need
-depends on what you are trying to do.
+MIRI has three installable parts. The one you need depends on what you are trying to do.
 
 | If you want to… | Install |
 |---|---|
 | Score a wheel, or make your own agent-ready | [miri-py](#miri-py) |
 | Let an agent read installed packages' metadata while you work | [the Claude Code plugin](#the-claude-code-plugin) |
-| Read the committee's check definitions directly, without miri-py | [miri-standard-checks](#miri-standard-checks) |
+| Read the standard's check definitions directly, without miri-py | [miri-standard-checks](#miri-standard-checks) |
 
-The first two are what most people want. `miri-standard-checks` installs
-on its own as a dependency of miri-py — you only fetch it by hand if you
-are building something else against the checklist.
+Most people want the first two. `miri-standard-checks` installs on its own as a dependency of miri-py. You fetch it by
+hand only when you are building something else against the checklist.
 
 ## miri-py
 
-**Not published yet.** There is no PyPI release and no GitHub release, so
-`pip install miri-py` does not work. The repository is also private while
-the tool is in incubation — unlike
-[miri-standard](https://github.com/miri-whl/miri-standard), which is
-public — so cloning needs access to the `miri-whl` organisation.
+miri-py is not yet publicly available: it is not on PyPI, and the repository is private during incubation.
 
-With access, install from source:
+The parts of MIRI that are public today are the [standard](https://github.com/miri-whl/miri-standard) and the
+`miri-standard-checks` package below. Both are enough to read the checklist and build against it. Neither gives you
+the `miri` command.
+
+### For members of the miri-whl organisation
+
+With access to the repository, install from source:
 
 ```bash
 git clone https://github.com/miri-whl/miri-py.git
@@ -29,33 +29,26 @@ cd miri-py
 make setup
 ```
 
-Without it, the parts of MIRI that are public today are the standard
-itself and the `miri-standard-checks` package below. Both are enough to
-read the checklist and build against it; neither gives you the `miri`
-command.
+`make setup` creates the Poetry environment, installs the dependencies (including the pinned `miri-standard-checks`)
+and installs the git hooks.
 
-`make setup` creates the Poetry environment, installs dependencies —
-including the pinned `miri-standard-checks` — and installs the git hooks.
-
-Check it landed:
+Check that it landed:
 
 ```bash
 poetry run miri version    # miri 0.7.2
 poetry run miri doctor     # 34 checks; System Status: HEALTHY
 ```
 
-`miri doctor` is the one to run when something behaves oddly. It reports
-the Python environment, which external analysis tools it can find, and
-where the check definitions are being read from.
+Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can
+find, and where the check definitions are being read from.
 
 ## miri-standard-checks
 
-The committee's check definitions and JSON Schemas, as a data-only Python
-package. miri-py reads every rule from this package at runtime — it keeps
-no copy of its own, so what you score against is the released standard
-rather than a mirror that can drift.
+This data-only Python package holds the standard's check definitions and JSON Schemas. miri-py reads every rule from
+this package at runtime and keeps no copy of its own. You score against the released standard, and there is no mirror
+that could drift from it.
 
-It is **not on PyPI**. It is served from the standard's own package index:
+It is **not on PyPI**. The standard serves it from its own package index:
 
 ```bash
 pip install \
@@ -63,8 +56,7 @@ pip install \
   miri-standard-checks
 ```
 
-Poetry projects declare that index explicitly rather than globally, so a
-typosquat on PyPI cannot answer for this name:
+Poetry projects declare that index as an explicit source. A typosquat on PyPI then cannot answer for this name:
 
 ```toml
 [[tool.poetry.source]]
@@ -76,45 +68,49 @@ priority = "explicit"
 miri-standard-checks = { source = "miri-whl" }
 ```
 
-The wheel is also attached to each [standard
-release](https://github.com/miri-whl/miri-standard/releases), with
-`SHA256SUMS` beside it.
+Each release of the standard also carries the wheel and a `SHA256SUMS` file on its
+[releases page](https://github.com/miri-whl/miri-standard/releases).
 
-### Why the version is pinned
+### How miri-py pins it
 
-miri-py pins an exact version — `miri-standard-checks (==0.7.2)` — not a
-range. A definitions package is a supply-chain root: reweight one MUST to
-zero and every wheel passes. A range would let that arrive silently.
+miri-py does not take a version range. Its `pyproject.toml` names one file, the 0.7.4 release wheel, by URL and hash:
 
-Three things let you check what you got, without trusting the host:
+```toml
+"miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.7.4/miri_standard_checks-0.7.4-py3-none-any.whl#sha256=4bc079af4c78f22a37868f787bdfee768a16ecd0e17f2664962277f9a83bfdac",
+```
+
+The `#sha256=` fragment is the lock. The installer refuses a file whose hash differs, and the value matches
+the release's `SHA256SUMS`. A definitions package is a supply-chain root: reweight one MUST to zero and every
+wheel passes. A range would let that change arrive without anyone noticing.
+
+Three things let you check what you got without trusting the host:
 
 ```bash
 python -c "import miri_standard_checks as c; print(c.manifest())"
 ```
 
-- **The pin.** `manifest()` carries `checks_commit_sha` — the full
-  40-character commit, never a tag, because a tag can be moved.
-- **The content hash.** `content_digest()` covers the definition files
-  themselves, so a repackage with the same version number does not match.
-- **The file hash.** `sha256sum -c SHA256SUMS` beside the wheel. The build
-  is reproducible, so two builds of one tag produce identical bytes.
+- **The pin.** `manifest()` carries `checks_commit_sha`, the full 40-character commit. A tag is never used because a
+  tag can be moved.
+- **The content hash.** `content_digest()` covers the definition files themselves. A repackage under the same version
+  number does not match it.
+- **The file hash.** Run `sha256sum -c SHA256SUMS` beside the wheel. The build is reproducible, and two builds of one
+  tag produce identical bytes.
 
-miri-py checks the pin on every run and reports the checklist version and
-commit in its output, so a mismatch is visible in the score rather than
-buried.
+miri-py checks the definitions on every run. Its output ends with the standard version, the checklist version and
+the commit: `MIRI Standard 0.7.4 · checklist 0.3-draft @ 9b1a707004fa`. A mismatch shows up in the score.
 
 ## The Claude Code plugin
 
-Ships inside the miri-py repository, which is also a Claude Code
-marketplace. It installs from your clone:
+The plugin ships inside the miri-py repository. The repository is also a Claude Code marketplace.
+
+### For members of the miri-whl organisation
+
+Install it from your clone:
 
 ```bash
 claude plugin marketplace add /path/to/miri-py
 claude plugin install miri@miri
 ```
-
-Once the plugin reaches the default branch, `miri-whl/miri-py` works in
-place of the path and clones from GitHub instead.
 
 Confirm what the host registered:
 
@@ -122,26 +118,31 @@ Confirm what the host registered:
 claude plugin details miri
 ```
 
-You should see one skill, two hook events and one MCP server. Restart
-Claude Code afterwards — hooks and MCP servers are read when a session
-starts.
+You should see one skill, two hook events and one MCP server. Restart Claude Code afterwards, because hooks and MCP
+servers are read when a session starts.
 
 ### What it adds
 
-**An MCP server** (`miri-context`) serving the metadata of installed
-MIRI-ready packages: API surface, usage patterns, lifecycle and migration
-guides. An agent reads the author's own description of a package instead
-of inferring one from source.
+**An MCP server** (`miri-context`) serving the metadata of installed MIRI-ready packages: API surface, usage
+patterns, lifecycle and migration guides. An agent reads the author's own description of a package instead of
+inferring one from source.
 
 **A skill** (`miri-wheels`) telling the agent when to reach for it.
 
-**Four event bindings** that speak up when a dependency change is one the
-package's author flagged — a deprecation, a breaking change, a successor
-in a different namespace.
+**Four event bindings** on Claude Code's two hook points:
 
-It needs `miri` on PATH or in the project's virtualenv. Without it every
-binding stays silent, so it is safe to install globally and leave enabled
-in projects that have never heard of MIRI.
+| Event | Fires on |
+|---|---|
+| `dependency.version_change` | a proposed `pyproject.toml` edit, before it is made |
+| `test.author` | a proposed test file, before it is written |
+| `dependency.add` | a `pyproject.toml` edit, after it is made |
+| `package.replaced` | a Bash install command, after it runs |
+
+A binding speaks up only when the package's author flagged something about the change: a deprecation, a breaking
+change, a successor in a different namespace.
+
+The plugin needs `miri` on PATH or in the project's virtualenv. Without it every binding stays silent. It is safe to
+install globally and leave enabled in projects that have never heard of MIRI.
 
 ### Removing it
 
@@ -150,19 +151,17 @@ claude plugin uninstall miri
 claude plugin marketplace remove miri
 ```
 
-That is the whole mechanism. The plugin installs nothing outside Claude
-Code's own plugin directory, and removing it leaves no binding behind —
-per-project state lives in `.generated/` in the projects themselves, and
-deleting those files simply re-seeds them.
+The plugin installs nothing outside Claude Code's own plugin directory, and removing it leaves no binding behind.
+Per-project state lives in `.generated/` in the projects themselves. Deleting those files makes the plugin
+re-seed them.
 
 ## What gets written where
 
 | Path | What | Safe to delete |
 |---|---|---|
 | `~/.claude/plugins/cache/miri/` | the installed plugin copy | yes, reinstall restores it |
-| `<project>/.generated/dependency-snapshot.json` | each manifest's dependencies as last seen | yes, re-seeds silently |
-| `<project>/.generated/install-snapshot.json` | installed versions and content digests | yes, re-seeds silently |
-| `<project>/.generated/binding-ledger.json` | findings already reported, so they are not repeated | yes, findings may repeat once |
+| `<project>/.generated/dependency-snapshot.json` | each manifest's dependencies as last seen | yes, re-created on the next run |
+| `<project>/.generated/install-snapshot.json` | installed versions and content digests | yes, re-created on the next run |
+| `<project>/.generated/binding-ledger.json` | findings already reported, kept to avoid repeats | yes, findings may repeat once |
 
-Nothing is written outside the project and Claude Code's plugin
-directory, and no artifact phones home.
+Nothing is written outside the project and Claude Code's plugin directory, and no artifact phones home.

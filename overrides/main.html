@@ -3,8 +3,8 @@
 {#
   The navigation rail, rendered instead of Material's.
 
-  Material's primary sidebar becomes an off-screen drawer below 76.25em,
-  and on a spec site the navigation is how a reader moves — it should not
+  Material's primary sidebar becomes an off-screen drawer below 76.25em.
+  On a spec site the navigation is how a reader moves, and it should not
   disappear on a laptop. Restyling the drawer does not work: it is a stack
   of sliding panels with their own headers and transitions, and CSS gets
   most of the way there and then stalls with sections that measure as
@@ -13,6 +13,11 @@
   So the primary sidebar is ours: a flat list of links, every section open,
   no panels and no state. Material still supplies the table of contents
   below, and everything else on the page.
+
+  Below 53.75em the same rail is the phone drawer. docs/stylesheets/miri.css
+  takes it out of the column and slides it in when Material's `__drawer`
+  toggle is checked, which is what the header's menu button does. No
+  script of ours is involved; the markup here is the same at every width.
 #}
 
 {% block site_nav %}

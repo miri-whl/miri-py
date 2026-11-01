@@ -1,132 +1,232 @@
 # Read the Report
 
-`miri score` prints a lot. This is what each part is for, in the order it is
-useful — and which parts to ignore until you need them.
+`miri score` prints its parts in this order:
 
-## Start at the bottom: the work order
+1. the summary panel: conformance, health, the failed MUSTs and the forfeited count
+2. the "Since" block, only when you pass `--compare-to`
+3. Section Scores, one bar per checklist category
+4. the check table
+5. the work order
+6. the layout card
+7. Substance Scores (five lens bars) and the substance inventory
+8. a "How measured" note and a footer naming the standard version, the checklist
+   version and commit, the miri-py version and the run time
 
-Scroll past the score. The Substance section opens with the only part that tells
-you what to do next:
+Read the work order first. The score, the layout card and the inventory come
+next, and the check tables can wait until you need to know why a check failed.
+The PDF report (`--format pdf`) carries the same data and adds the grade
+scale, a Miri Core line, a First move block and a fix card for each failure. The
+console prints none of those four.
 
-```text
-Work order — cheapest first
-  1. usage-patterns.json — 1 document to regenerate
-  2. api-graph.json — 1 document to generate
-  3. MIRI-CONFORMANCE.json — 1 rebuild with miri build --attest
-  4. docs/ — 9 doc file(s) to edit
-  5. examples/ — 44 example file(s) to write
-```
+## Start with the work order
 
-Each row prices itself in the unit you actually spend — documents to generate,
-files to edit, examples to write — and they are sorted cheapest first. The top
-three above are a rebuild with different flags. The bottom one is weeks.
-
-Rows that are **not owed** never appear here. A conditional document the standard
-does not ask this release for stays out of the queue rather than sitting at the
-top looking urgent.
-
-## The score, and its denominator
+The work order prints after the check table, just before the layout card. It is
+the part that tells you what to do next. This one comes from a small test package
+whose docs ship in the wrong place:
 
 ```text
-Conformance: 100% of 48.0 (UNDETERMINED — 6 MUST not assessed)
-Health:      100.0/100 via weighted_linear/balanced@1 (0 violation(s))
+Work order — blockers first, then cheapest
+  1. unblocks the rest — layout vs PEP 427 / canonical — 1 file(s) to move
+  2. usage-patterns.json — 1 document to regenerate
+  3. api-graph.json — 1 document to generate
+  4. MIRI-CONFORMANCE.json — 1 rebuild with miri build --attest
 ```
 
-**Conformance is a gate, not a grade.** One failed MUST makes a wheel
-non-conforming at any percentage. The number is the earned share of the weight
-that was *assessed*, which is why the denominator is printed with it — `100% of
-48` and `100% of 57` are the same percentage over different amounts of evidence,
-and the second one ran the examples.
+Each row prices itself in the unit you spend: documents to regenerate, files to
+move, examples to write. Rows are sorted cheapest first. A row that gates the
+others goes to the top, marked "unblocks the rest", and the heading changes from
+"cheapest first" to "blockers first, then cheapest". Here the docs install outside
+the package, and any content generated before the move would land where no reader
+can find it.
 
-**Three verdicts, not two:**
+The `api-graph.json` row is optional. The standard has withdrawn its check,
+MIRI-PY-010, and skipping the row costs nothing.
 
-- `CONFORMING` — every MUST was assessed and passed.
-- `NON-CONFORMING` — a MUST failed. Decisive at any score.
-- `UNDETERMINED` — no MUST failed, but some could not be assessed. Neither known
-  to conform nor known to fail. Re-run with the capability named in the skip
-  banner to settle it.
+Rows that are **not owed** never appear. A conditional document that the standard
+does not ask of this release stays out of the queue instead of sitting at the top
+looking urgent.
 
-**Health is a dashboard.** It grades the severity of what is wrong. It never
+## The score and its denominator
+
+```text
+Conformance: 90% of 48.0 (UNDETERMINED — 6 MUST not assessed)
+Health:      98.8/100 via weighted_linear/balanced@1 (3 violation(s))
+```
+
+**Conformance is a gate.** One failed MUST makes a wheel non-conforming at any
+percentage, and the standard caps the printed score of such a wheel at 74. The
+number is the earned share of the weight that was assessed. The denominator is
+printed beside it because it changes with the run. The package above scored
+`90% of 48.0` offline and `91% of 58.0` with `--execute --yes`. The second run
+also assessed the examples, the discovery functions and graceful degradation.
+
+The verdict takes one of three values:
+
+- `CONFORMING`: every MUST was assessed and passed, and the score is at least 50.
+- `NON-CONFORMING`: a MUST failed, or the score is below 50. A failed MUST decides
+  the verdict at any score.
+- `UNDETERMINED`: no MUST failed, but at least one could not be assessed. The
+  wheel is neither known to conform nor known to fail. Re-run with the flag that
+  the check's Detail column names to settle it. The six unassessed MUSTs above need
+  `--execute` (three) and a previous release (three).
+
+**Health is a dashboard.** It grades the severity of what is wrong and never
 gates anything.
 
-## First move
+## Grade bands
 
-On a wheel with failures, this appears near the top:
+The standard grades a conforming wheel by its conformance score:
+
+| Band | Score | The standard's label |
+|---|---|---|
+| Gold | 90 to 100 | agent-native |
+| Silver | 75 to 89 | agent-ready |
+| Bronze | 50 to 74 | partially legible |
+| below Bronze | under 50 | non-conforming |
+
+Gold carries one more condition. A wheel published on a public index reaches Gold
+only if MIRI-PY-005 passes. That check verifies the wheel's PEP 740 attestations,
+and a wheel that scores 90 or more without them is capped at Silver. MIRI-PY-005
+runs only with `--network`. miri-py sets the band from the score alone and does
+not yet apply this condition. Confirm that MIRI-PY-005 passes before you call a
+wheel Gold.
+
+A band applies only to a conforming wheel. A failed MUST makes the wheel
+non-conforming whatever the score, and an unassessed MUST leaves it undetermined.
+The console prints the verdict and leaves the band out. The JSON carries it as
+`scores.grade`, and the PDF draws the bands on a scale under the score.
+
+The standard also names a smaller profile, **Miri Core**: 14 checks covering the
+packaging baseline (MIRI-PY-001 to 005), JSON hygiene (013), the `lifecycle.json`
+identity and advisory fields (018 to 023), support-status coherence (033) and
+graceful degradation (040). A package is Core-conforming when it passes every MUST
+in that set, and the standard recommends Core as the first goal. The PDF prints a
+Miri Core line under the score and marks each Core check with a dot in the
+check tables. For google-ai-generativelanguage 0.6.15 the line reads "7 Core check(s)
+still failing".
+
+The bands, the provenance condition and both profiles are defined in the
+standard's checklist, under
+[Scoring Model](https://github.com/miri-whl/miri-standard/blob/main/standards/python/linter-checklist.md#scoring-model)
+and
+[Conformance Profiles](https://github.com/miri-whl/miri-standard/blob/main/standards/python/linter-checklist.md#conformance-profiles).
+
+## First move (PDF only)
+
+When MUST checks fail, the PDF report opens with a First move block that groups
+the failures by the artifact that causes them. The console does not print it. For
+google-ai-generativelanguage 0.6.15 the block reads:
 
 ```text
-First move — 11 MUST failure(s) trace to 2 root artifact(s):
-  MIRI-PY-006 — agent-metadata/ present — fixing it also clears MIRI-PY-007,
-  MIRI-PY-008, MIRI-PY-018, MIRI-PY-019, MIRI-PY-020, MIRI-PY-021, …
+First move — 11 MUST failure(s) trace to 2 root artifact(s). Fix the root(s); the rest re-evaluate:
+  MIRI-PY-006 — agent-metadata/ present — fixing it also clears MIRI-PY-007, MIRI-PY-008,
+    MIRI-PY-018, MIRI-PY-019, MIRI-PY-020, MIRI-PY-021, MIRI-PY-022, MIRI-PY-023, MIRI-PY-033
+  MIRI-PY-014 — Quickstart exists
 One command creates these artifacts at build time: miri build
 ```
 
-Most failures cascade. Eleven failures usually are not eleven problems — they are
-two, and nine consequences. Fix the roots.
+Most failures cascade. On this wheel, eleven failures come from two missing
+artifacts, and fixing those two re-evaluates the other nine. Under the block, a
+line counts the unassessed checks by the flag that would assess them: "3 with
+--network · 3 with --execute · 4 with --previous-release".
 
 ## The layout card
 
-Two trees side by side: what the wheel ships, and where it belongs.
+The layout card is a table with two columns. "This wheel ships" lists what the
+wheel contains and where pip installs it. "Canonical MIRI layout" lists where each
+part belongs. On the same test package:
 
 ```text
-THIS WHEEL SHIPS                        CANONICAL MIRI LAYOUT
-  acme_sdk_client/ 1366 files             acme_sdk_client/
-  .data/data/docs/ 155 files                agent-metadata/ 0 of 5 core document(s)
-  → installs to <venv>/docs/ — ORPHANED     examples/*.py ← move the 59 files here
+                        Layout — this wheel vs canonical
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ This wheel ships                      ┃ Canonical MIRI layout                ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ tinysdk/ [2 file(s)]                  │ tinysdk/                             │
+│ importable code — installs attached   │ the import package — everything      │
+│                                       │ below survives install               │
+│   agent-metadata/ [4 file(s)]         │   agent-metadata/ [3 of 4 core       │
+│ 3 core + 1 other (api-graph, README)  │ document(s)]                         │
+│                                       │ undetermined this run:               │
+│                                       │ changelog.json; not owed by this     │
+│                                       │ release: migration-guide.json        │
+│   examples/ [1 file(s)]               │   examples/*.py [1 file(s)]          │
+│                                       │ runnable — MIRI-PY-015 executes them │
+│                                       │ under --execute                      │
+│ tinysdk-1.0.0.dist-info/              │   docs/*.md                          │
+│ AGENT_EXAMPLES.json ✓                 │ ← move the 1 misplaced file(s) here  │
+│ .data/data/docs/ [1 file(s)]          │   dist-info/AGENT_EXAMPLES.json      │
+│ → installs to <venv>/docs/ — ORPHANED │ generated by miri build once         │
+│                                       │ examples are in-package              │
+└───────────────────────────────────────┴──────────────────────────────────────┘
 ```
 
-This one catches a failure that is invisible in a wheel listing: content shipped
-in the PEP 427 `.data` scheme is spec-legal, installs to the environment root,
-and lands **detached from the package** — so nothing importing your package can
-find it. The card names the destination each tree actually installs to, and the
-moves that would fix it.
+The card catches a failure that a wheel listing hides. Content shipped in the
+PEP 427 `.data` scheme is legal, installs to the environment root and lands
+**outside the package**. Nothing that imports the package can find it there. The
+card names the place each tree installs to and the move that would fix it.
 
-`orphaned` and `detached` mean the files exist but no reader will reach them.
-`missing` means nothing ships at all. The legend distinguishes them.
+The console colours each entry by its status. The PDF prints a legend under the
+card: `attached` installs with the package, `orphaned` is PEP 427 `.data` that
+lands at the venv root, `detached` is a stray root, `incoming` is a slot that a
+listed move fills, and `missing` means nothing ships. A file marked `orphaned` or
+`detached` exists, and no reader will reach it. A `missing` one was never shipped.
 
 ## The substance inventory
 
-One row per teaching artifact, with five columns that answer different questions:
+Substance Scores draws five bars: examples exercise the surface, docs mention the
+surface, manifest purposes filled, source docstrings, and usage patterns (against a
+target of 3). The inventory below it has one row per teaching artifact, 15 rows on
+the current report, and five columns:
 
 | Column | Answers |
 |---|---|
-| Score | How far to the target, 0–100 |
-| Measured (tool) | The actual number, and the deterministic lens that produced it |
+| Artifact | The document or directory the row covers |
+| Score | How far it is to the target, 0 to 100, or `n/a` for an optional artifact that does not ship |
+| Measured (tool) | The measured number, and the deterministic lens that produced it |
 | Target | The number to reach, stated explicitly |
 | What to do | The next action, in units of work |
 
-Two things worth knowing about this section:
+Two points about this section:
 
-- **It is report data, never a score input.** Substance cannot raise or lower
-  conformance. It exists because a wheel can pass every structural check and
-  still teach an agent nothing.
+- **It is report data and never a score input.** Substance cannot raise or
+  lower conformance. It exists because a wheel can pass every structural check
+  and still teach an agent nothing.
 - **`READ, NOT RUN this run`** on the examples row means the complexity and
-  error-handling numbers came from parsing, not running. Pass `--execute` to
-  make them evidence rather than inference.
+  error-handling numbers came from parsing the examples. Pass `--execute` to run
+  them and turn those numbers into evidence.
 
 ## The check tables
 
-The full checklist, grouped by category, with a `pass`/`fail`/`skipped` per
-check. Read these when you want to know *why* something failed — each failure
-links to a fix card further down with the violation, the reason, and a suggested
-correction.
+The console prints one table with every active check, grouped by category, in six
+columns: Check, Name, Lvl (M or S), Wt, Result (`✓ pass`, `✗ fail` or `– skip`)
+and Detail. Read it when you want to know why something failed. On the console the
+Detail column carries the violation. The PDF adds a fix card for each failure
+under "Violations & Suggested Fixes". Each card gives the level and severity, why
+the check matters, the violation, a suggested fix and the target state, and a
+failure caused by another one collapses under its root. The PDF also links each
+check id to its page on the standard.
 
-Two details that confuse people:
+Two details confuse people:
 
-- **A skipped check is credited neither way.** It leaves the denominator
-  entirely. "Not applicable" means the trigger was absent; "not assessed" means a
-  capability was missing, and the flag that would settle it is named.
-- **A `pass` on an absent optional file** carries a note saying so — `pass with
-  the file absent` — because those checks fire only on a shipped file that is
-  wrong, and a bare "pass" reads as "present and valid".
+- **A skipped check is credited neither way.** It leaves the denominator.
+  `not applicable` means the trigger was absent. `not assessed` means a capability
+  was missing. In that case the Detail column names the flag that would supply it
+  (`not assessed — re-run with --network`).
+- **Some checks pass when their file is absent**, because they fire only on a
+  shipped file that is wrong. The PDF marks those passes in the Detail column, for
+  example "pass with the file absent - structure is validated only when it ships"
+  on MIRI-PY-039. The console prints a bare `pass` for them. That pass does not
+  mean the file is present.
 
 ## Formats
 
 ```bash
 miri score pkg.whl                          # this, in the terminal
-miri score pkg.whl --format pdf -o r.pdf    # the same, paginated, for sharing
+miri score pkg.whl --format pdf -o r.pdf    # paginated, for sharing
 miri score pkg.whl --format json -o r.json  # lint-report-v1, for a pipeline
 ```
 
-The JSON carries everything the console and PDF render, including the work order
-and the layout data — the renderers compute nothing the report does not already
-hold.
+The JSON carries the scores, the band, every check outcome, the substance rows
+with their work-order effort, and the layout data. The PDF derives its First move
+block from the outcomes and the relations between checks; the JSON has no field
+for it.
