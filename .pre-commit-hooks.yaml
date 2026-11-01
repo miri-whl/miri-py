@@ -1,0 +1,56 @@
+# Hooks other repositories consume. This file is the contract: a
+# consumer writes `- repo: https://github.com/miri-whl/miri-py` with a
+# `rev`, and pre-commit installs this package into its own isolated
+# virtualenv. It is NOT .pre-commit-config.yaml, which is the hooks we
+# run on ourselves and may assume poetry.
+#
+# Two hooks, because two engines answer two different questions at two
+# different speeds, and collapsing them would make one of them lie:
+#
+#   miri-validate     source-level. Structure and metadata schemas.
+#                     Fast enough for every commit. Says NOTHING about
+#                     checklist conformance — it does not run the
+#                     checks engine, which reads a wheel archive and
+#                     cannot run on a source tree.
+#   miri-verify-wheel builds a wheel and scores it. This is the gate
+#                     that measures conformance. Too slow for a commit,
+#                     so it lands on pre-push.
+#
+# A green miri-validate is not a conforming wheel. The guide says so at
+# length; this comment exists so the next person editing the file does
+# not quietly merge them.
+
+- id: miri-validate
+  name: "MIRI: project structure and metadata schemas"
+  description: >
+    Validates package structure and that every agent-metadata document
+    is schema-valid. Source-level and fast. Does not assess checklist
+    conformance - use miri-verify-wheel for that.
+  entry: miri validate .
+  language: python
+  # The check is about the project, not about the files in this commit.
+  # Passing a changed-file list would validate a subset, which means
+  # nothing: metadata is only coherent as a set.
+  pass_filenames: false
+  # Re-run when anything that feeds the metadata moves. Without a filter
+  # this fires on a README-only commit and gets switched off.
+  files: '\.(py|toml|json)$'
+  stages: [pre-commit]
+  # `pre-commit` / `pre-push` as stage names landed in 3.2.0, and 4.0
+  # removed the older `commit` / `push` spellings — there is no pair of
+  # names covering both. Declaring the floor turns "unexpected key" on
+  # an old client into a message that names the version instead.
+  minimum_pre_commit_version: '3.2.0'
+
+- id: miri-verify-wheel
+  name: "MIRI: build the wheel and fail on a MUST"
+  description: >
+    Builds the wheel and ends with exit 1 when any MUST check fails,
+    naming each failure. The wheel is still written so it can be
+    inspected. Defaults to pre-push because building is slow.
+  entry: miri build --verify
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]
+  minimum_pre_commit_version: '3.2.0'
