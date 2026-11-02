@@ -14,6 +14,7 @@ instead of left implicit.
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -152,6 +153,48 @@ if TYPE_CHECKING:
     from .source_selection import SourceSelection
 
 
+def _with_import_block(source: str, block: str) -> str:
+    """Insert the discovery imports where an import belongs.
+
+    The block used to be appended to the end of the file, which left it
+    below other statements and therefore in breach of E402. It carried
+    `# noqa: F401,E402` to silence that, and a project whose CI forbids
+    new suppressions could not take the generated file at all.
+
+    F401 is handled by the template, which re-exports explicitly with
+    `name as name`. E402 is handled here, by placing the block after the
+    last top-level import instead of after everything. A file with no
+    imports gets it after the module docstring.
+
+    Args:
+        source: The existing `__init__.py` text.
+        block: The import block to insert.
+
+    Returns:
+        The new file contents.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        # Not parseable: appending is the only safe thing left, and the
+        # producer has a bigger problem than lint placement.
+        return source.rstrip("\n") + "\n" + block
+
+    anchors = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        or (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    if not anchors:
+        return block.lstrip("\n") + "\n" + source.lstrip("\n")
+
+    lines = source.splitlines(keepends=True)
+    after = max(node.end_lineno or node.lineno for node in anchors)
+    head, tail = lines[:after], lines[after:]
+    return "".join(head) + block + "".join(tail)
+
+
 class DocumentGeneration:
     """Generating and writing the agent-metadata documents.
 
@@ -200,7 +243,7 @@ class DocumentGeneration:
         init_text = init_path.read_text() if init_path.exists() else ""
         import_block = ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
         if discovery_marker() not in init_text:
-            atomic_write_text(init_path, init_text.rstrip("\n") + "\n" + import_block)
+            atomic_write_text(init_path, _with_import_block(init_text, import_block))
 
     def generate_lifecycle(self) -> None:
         """Generate agent-metadata/lifecycle.json (lifecycle-v1).

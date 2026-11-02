@@ -156,8 +156,10 @@ class ErrorCode(StrEnum):
             ]
         if self is ErrorCode.GENERATION_FAILED:
             return [
-                f"generation stopped before writing anything: {message}",
-                "re-run with `--dry-run` to see the plan without writing",
+                f"generation did not complete: {message}",
+                "documents written before the failure are still on disk; "
+                "re-run to regenerate them",
+                "or re-run with `--dry-run` to see the plan without writing",
             ]
         if self is ErrorCode.BUILD_FAILED:
             return [

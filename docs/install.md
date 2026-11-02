@@ -32,6 +32,21 @@ make setup
 `make setup` creates the Poetry environment, installs the dependencies (including the pinned `miri-standard-checks`)
 and installs the git hooks.
 
+!!! warning "Install miri on an interpreter at least as new as the code it reads"
+
+    miri parses your source with its own interpreter's grammar. A miri running on Python 3.11 cannot parse a
+    PEP 695 `type` alias, and the modules containing one are **dropped from the manifest** with a warning on
+    stderr and no entry in the results table.
+
+    Installing with a tool that picks its own interpreter is where this bites:
+
+    ```bash
+    uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@main"
+    ```
+
+    Without `--python`, `uv` may choose an older interpreter than your package targets. The symptom is a
+    manifest that is quietly missing whole modules, so it is worth checking stderr on a first run.
+
 Check that it landed:
 
 ```bash

@@ -96,6 +96,30 @@ tell a first release from a previous wheel it was not given, and it forfeits 030
 either way. The verdict stays UNDETERMINED, `--verify` exits `0`, and the second release is the first one the gate can
 check for unrecorded changes. Do not fabricate an empty changelog to satisfy a check that has not run.
 
+### On the first release that carries MIRI
+
+Adopting MIRI on a package that already ships is a different case from a first release, and it looks alarming
+because the reasons disagree.
+
+Pass a previous wheel built before you adopted MIRI and you get this:
+
+```
+MIRI-PY-030: skipped  previous_release_unavailable
+MIRI-PY-043: skipped  previous_release_unavailable
+MIRI-PY-041: fail     a previous release exists and agent-metadata/ ships no changelog.json
+```
+
+The wheel was supplied. `030` and `043` compare the *declared surface* between releases, and the old wheel has
+no `sdk-manifest.json` to compare against, so the thing they need is unavailable even though the file is not.
+`041` asks only whether an earlier release exists, which it does, so it reports against it.
+
+This clears itself. Your next release has a MIRI-carrying predecessor, and all three checks start working. Until
+then, treat the two forfeits as the cost of adoption and do not write a changelog describing a delta nobody
+measured.
+
+`skip_reason` is a closed set in `lint-report-v1`, so there is no separate reason for "supplied but carries no
+manifest" to report. The distinction is real and the vocabulary cannot currently express it.
+
 ## What the gate does not catch
 
 The build gate compares two *artifacts*. It sees changes to the public surface, including a removed method. It cannot
