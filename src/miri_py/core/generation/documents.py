@@ -321,9 +321,36 @@ class DocumentGeneration:
         package_info = read_package_info(self.package_dir, self.project_path)
         source_files = self.sources.describable_sources()
 
+        # `api_index` is keyed by bare name, so a name defined in two
+        # modules keeps one entry and the other is lost. One reporter
+        # has 439 modules each defining `sync` and about 1,760
+        # definitions absent from their manifest, with nothing saying
+        # so. Until the key space can express a collision (0.8.0 nests
+        # module members; see
+        # standards-contribution/api-index-qualified-keys.md) the least
+        # we owe a producer is the count, because the silence is what
+        # makes it undiscoverable.
         api_index: dict[str, ApiIndexEntry] = {}
+        dropped: list[str] = []
         for source_file in source_files:
-            api_index.update(self._entries_in(source_file, include_complexity))
+            for name, entry in self._entries_in(
+                source_file, include_complexity
+            ).items():
+                if name in api_index:
+                    dropped.append(name)
+                api_index[name] = entry
+        if dropped:
+            shown = ", ".join(sorted(set(dropped))[:5])
+            more = (
+                "" if len(set(dropped)) <= 5 else f", and {len(set(dropped)) - 5} more"
+            )
+            print(
+                f"Warning: {len(dropped)} definition(s) dropped from api_index: "
+                f"a name defined in more than one module keeps one entry "
+                f"({shown}{more}). Scope the walk with [tool.miri] exclude, "
+                f"or see the collision note in the docs.",
+                file=sys.stderr,
+            )
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.
