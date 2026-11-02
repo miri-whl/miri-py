@@ -357,6 +357,11 @@ DOC_API_REFERENCE_PREFIX: Final[str] = "api_reference"
 DOC_TROUBLESHOOTING_PREFIX: Final[str] = "troubleshooting"
 FILE_EXT_PY: Final[str] = ".py"
 
+#: A leading underscore marks a name as not public surface. The
+#: generator uses the same rule, so the linter counting definitions
+#: the index omits must count the same population.
+PRIVATE_NAME_PREFIX: Final[str] = "_"
+
 # Build-time generation (MIRI-PY-011): the standard-defined 24-hour
 # build-window tolerance (MIRI-PY-011.yaml fires_when) — the vendored
 # check definition is the authority, never a local choice.
