@@ -35,8 +35,8 @@ verdict means no MUST failed but at least one MUST could not be assessed. This i
 wheel that was found wanting, and not knowing is a successful answer. Usage errors exit `2`.
 
 A default run is offline and runs no code from the wheel. The standard expects such a run to be UNDETERMINED, and in
-practice it always is: MIRI-PY-015, 036 and 040 need to execute the wheel, and MIRI-PY-030, 041 and 043 need the
-previous release. For a default run, exit `0` means "no MUST failed". It does not mean "conforming".
+practice it always is: MIRI-PY-015, 035, 036 and 040 need to execute the wheel, and MIRI-PY-009, 030, 034 and 043
+need the previous release. For a default run, exit `0` means "no MUST failed". It does not mean "conforming".
 
 A CI gate that needs a verdict has to add both inputs and then check the verdict itself:
 

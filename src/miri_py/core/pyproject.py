@@ -144,6 +144,44 @@ class DeclaredVersion(BaseModel):
     location: str = Field(default="")
 
 
+class LifecycleTable(BaseModel):
+    """The `[tool.miri.lifecycle]` table.
+
+    `lifecycle.json` used to be written entirely from open-source
+    defaults: a PyPI purl, `distribution: "open-source"`, the public
+    PyPI index as the registry, public OSV as an authoritative advisory
+    source, and the PyPI JSON API as the update check. Nothing in the
+    project said any of that, and for a wheel that is never published to
+    PyPI every one of those claims is false. The lifecycle MUSTs then
+    passed on them, which is the worst direction for a conformance tool
+    to be wrong in: it rewarded a statement nobody made.
+
+    miri-py's own wheel claimed `pkg:pypi/miri-py` with a PyPI update
+    check while not being on PyPI, so this was not a defect only other
+    projects could hit.
+
+    The builder already took every one of these as a parameter. The
+    generator simply never passed them, so this table is the missing
+    half rather than a new mechanism.
+
+    Attributes:
+        distribution: "open-source" or "private". Private suppresses
+            the public defaults instead of asserting them.
+        registry: The index the artifact is actually published to.
+        advisory_sources: Where vulnerabilities for it are published.
+        update_check: How a consumer learns a newer version exists.
+        vex: URL of a VEX document, when one exists.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    distribution: str | None = Field(default=None)
+    registry: str | None = Field(default=None)
+    advisory_sources: tuple[JsonObject, ...] | None = Field(default=None)
+    update_check: JsonObject | None = Field(default=None)
+    vex: str | None = Field(default=None)
+
+
 class MiriTable(BaseModel):
     """The `[tool.miri]` table, as this codebase reads it.
 
@@ -168,6 +206,7 @@ class MiriTable(BaseModel):
 
     enabled: bool | None = Field(default=None)
     version: str | None = Field(default=None)
+    lifecycle: LifecycleTable | None = Field(default=None)
 
     def declares(self, field: str) -> bool:
         """Whether the file actually wrote this field.

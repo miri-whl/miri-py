@@ -106,7 +106,7 @@ setup-test-env: ## Set up test environment
 audits: ## Run the CI audit gates with CI's ceilings
 	poetry run python scripts/untyped_audit.py --ceiling 7
 	poetry run python scripts/raw_json_dict_audit.py --ceiling 0
-	poetry run python scripts/index_literal_audit.py --ceiling 36
+	poetry run python scripts/index_literal_audit.py --ceiling 35
 	poetry run python scripts/dead_constant_audit.py --ceiling
 	poetry run python scripts/declarative_audit.py --floor 53
 	poetry run python scripts/file_size_audit.py --cap 700

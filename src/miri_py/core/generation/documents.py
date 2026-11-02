@@ -28,6 +28,7 @@ from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
 from ..json_types import JsonObject
+from ..pyproject import LifecycleTable, PyprojectDocument
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .lifecycle import SupportBlock
@@ -215,15 +216,47 @@ class DocumentGeneration:
         # better than pointing at a dead URL, so it is passed only when
         # the project actually names one (MIRI-PY-027).
         support = SupportBlock(security_policy=package_info.security_policy)
+        # Everything below `support` used to be left to the builder's
+        # open-source defaults, so a wheel that is never published to
+        # PyPI still claimed a PyPI registry, public OSV as an
+        # authoritative advisory source, and the PyPI JSON API as its
+        # update check. The lifecycle MUSTs passed on those claims.
+        # `[tool.miri.lifecycle]` is where a producer states the truth;
+        # the builder has always accepted every one of these.
+        # Imported here rather than at module scope: lifecycle_builder
+        # imports this package, so a top-level import closes a cycle.
+        from ...builders.lifecycle_builder import DISTRIBUTION_OPEN_SOURCE
+
+        lifecycle = self._lifecycle_config()
         document = self.lifecycle_builder.build(
             package_name=package_info.name,
             version=package_info.version,
             source_repository=package_info.repository,
             support=support.to_wire(),
+            distribution=lifecycle.distribution or DISTRIBUTION_OPEN_SOURCE,
+            registry=lifecycle.registry,
+            advisory_sources=lifecycle.advisory_sources,
+            update_check=lifecycle.update_check,
+            vex=lifecycle.vex,
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
         atomic_write_json(output_path, document)
+
+    def _lifecycle_config(self) -> LifecycleTable:
+        """What `[tool.miri.lifecycle]` declares.
+
+        Every field defaults to None, and the builder reads None as "not
+        declared", so a project that says nothing behaves exactly as it
+        did before this table existed.
+
+        Returns:
+            The declared table, or an empty one.
+        """
+        document = PyprojectDocument.read(self.project_path)
+        if document is None or document.miri is None:
+            return LifecycleTable()
+        return document.miri.lifecycle or LifecycleTable()
 
     def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
         """Generate SDK manifest from source code.
