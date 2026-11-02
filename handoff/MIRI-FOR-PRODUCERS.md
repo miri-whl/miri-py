@@ -121,6 +121,26 @@ python -c "import zipfile,glob; print(*sorted(zipfile.ZipFile(glob.glob('dist/*.
 
 If `agent-metadata/` is not in that list, nothing else on this page will help.
 
+### Scoping what the metadata describes
+
+If part of your package is generated, you probably do not support it as a public interface. A client
+generated from an OpenAPI schema is the common case: hundreds of endpoint modules beside a small
+hand-written layer.
+
+By default every module is described, so `api_index` fills with the generated half, and renaming a field
+in the schema reads as a removed public interface. That fails `MIRI-PY-030`, a MUST, on a surface you
+never offered.
+
+Say what the metadata leaves out:
+
+```toml
+[tool.miri]
+exclude = ["api/**", "models/**"]
+```
+
+Patterns are globs relative to the package directory. Excluded files are left out of `api_index` and of
+every other generated document, so the declared surface is the one you actually support.
+
 ### 3. Build
 
 ```bash

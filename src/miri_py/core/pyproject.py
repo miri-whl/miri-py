@@ -207,6 +207,13 @@ class MiriTable(BaseModel):
     enabled: bool | None = Field(default=None)
     version: str | None = Field(default=None)
     lifecycle: LifecycleTable | None = Field(default=None)
+    #: Source paths the generated metadata does not describe, as globs
+    #: relative to the package directory. A generated client layer is
+    #: source, is not tests and is not the CLI, so every built-in rule
+    #: admits it; without a way to say otherwise its hundreds of modules
+    #: flood `api_index` and a schema rename reads as a removed public
+    #: interface.
+    exclude: tuple[str, ...] = Field(default=())
 
     def declares(self, field: str) -> bool:
         """Whether the file actually wrote this field.

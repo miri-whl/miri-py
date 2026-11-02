@@ -148,7 +148,9 @@ class MetadataGenerator(DocumentGeneration):
         # CLI subtrees excluded from importable-surface collections (§5.4).
         self._cli_prefixes = self._cli_module_prefixes()
         self.sources = SourceSelection(
-            package_dir=self.package_dir, cli_prefixes=self._cli_prefixes
+            package_dir=self.package_dir,
+            cli_prefixes=self._cli_prefixes,
+            exclude=self._declared_exclusions(),
         )
 
         # Initialize parsers and builders
@@ -224,6 +226,7 @@ class MetadataGenerator(DocumentGeneration):
                 )
             )
 
+        add("_miri.py", PlannedAction.WRITE, "package discovery APIs (§6.1)")
         add("sdk-manifest.json", PlannedAction.WRITE, "always regenerated")
         add("usage-patterns.json", PlannedAction.WRITE, "always regenerated")
 
@@ -259,7 +262,6 @@ class MetadataGenerator(DocumentGeneration):
                 "hand-authored content preserved; only generated_at moves",
             )
 
-        add("_miri.py", PlannedAction.WRITE, "package discovery APIs (§6.1)")
         add("README.md", PlannedAction.WRITE, "always regenerated")
         return tuple(planned)
 
@@ -377,6 +379,17 @@ class MetadataGenerator(DocumentGeneration):
             raise ValueError(f"{path.name} is not a JSON object")
         document[FIELD_GENERATED_AT] = utc_stamp()
         atomic_write_json(path, document)
+
+    def _declared_exclusions(self) -> tuple[str, ...]:
+        """Source globs `[tool.miri] exclude` keeps out of the metadata.
+
+        Returns:
+            The declared patterns, empty when the project declares none.
+        """
+        document = PyprojectDocument.read(self.project_path)
+        if document is None or document.miri is None:
+            return ()
+        return document.miri.exclude
 
     def _cli_module_prefixes(self) -> frozenset:
         """First-level package subtrees hosting the CLI surface (§5.4).
