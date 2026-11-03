@@ -15,12 +15,14 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
+from ..constants import FILE_SDK_MANIFEST
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ..probes import discovery_apis, runtime_warnings
 from ..subprocess_runner import extract_wheel, run_probe, run_untrusted_code
 from ._shared import _single_violation
+from ._surface_gap import surface_gap_violation
 from .deprecation import _wheel_deprecation_markers
 
 # The package-level discovery functions the wheel-extensions spec §6.1
@@ -173,16 +175,68 @@ def check_runtime_warnings(
     return CheckOutcome.passed(definition)
 
 
+def _discovery_outcome(
+    definition: CheckDefinition,
+    context: WheelContext,
+    problems: list[str],
+    gap: Violation | None,
+) -> CheckOutcome:
+    """Fold both halves of MIRI-PY-036 into one outcome.
+
+    The violation unit is "the discovery API surface", so a package
+    that both omits definitions and ships a phantom entry has one
+    defective surface rather than two violations. The location follows
+    the evidence: where the index is the only thing at fault the
+    finding names `api_index`, because the golden is explicit that a
+    missing definition is missing FROM the index rather than wrong in
+    the module it lives in.
+
+    Args:
+        definition: The standard definition of MIRI-PY-036.
+        context: The wheel under analysis.
+        problems: Findings from the probe, if it ran.
+        gap: The reverse-direction violation, when there is one.
+
+    Returns:
+        A failed outcome, or a passed one when nothing was found.
+    """
+    if gap is None and not problems:
+        return CheckOutcome.passed(definition)
+    if gap is None:
+        return _single_violation(definition, context, problems)
+    if not problems:
+        return CheckOutcome.failed(definition, [gap])
+    return CheckOutcome.failed(
+        definition,
+        [
+            Violation.for_check(
+                definition,
+                "; ".join([*problems, gap.message]),
+                location=context.wheel_path.name,
+            )
+        ],
+    )
+
+
 def check_discovery_apis(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-036: discovery functions importable and returning coherent data.
+    """MIRI-PY-036: discovery functions and api_index, in both directions.
 
-    Also implements the v0.2 manifest↔surface clause: every sdk-manifest
-    api_index entry must resolve against the installed package, and listed
-    method parameters must agree with the object's actual
-    ``inspect.signature`` — the manifest may not describe an API the wheel
-    does not ship.
+    Three clauses. The §6.1 discovery functions must be importable and
+    return coherent data; every api_index entry must resolve against
+    the installed package, with listed method parameters agreeing with
+    the object's actual ``inspect.signature``; and — added at 0.8.0 —
+    every public definition the package exposes must have an entry
+    reaching it, unless a declared `surface_scope` excludes it.
+
+    The first two need `execution`. The third does not, and the
+    definition says so outright, so it runs on every pass. What the
+    capability decides is only what happens when the static half comes
+    back clean: with execution the probe settles the rest, and without
+    it the check FORFEITS rather than passing on half the evidence.
+    Both halves run when both can, because short-circuiting on the
+    static one hides every phantom entry behind a missing definition.
 
     Args:
         context: The wheel under analysis.
@@ -191,24 +245,36 @@ def check_discovery_apis(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
+    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    gap = (
+        surface_gap_violation(context, definition, manifest)
+        if isinstance(manifest, dict)
+        else None
+    )
+    if not context.execution_allowed:
+        if gap is not None:
+            return CheckOutcome.failed(definition, [gap])
+        return CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
     package = _top_level_package(context)
     if package is None:
-        return _single_violation(definition, context, ["no importable package found"])
+        return _discovery_outcome(
+            definition, context, ["no importable package found"], gap
+        )
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         result = run_probe(
             discovery_apis, wheel_root, [package, list(DISCOVERY_FUNCTIONS)]
         )
     if not result.ok:
-        return _single_violation(
+        return _discovery_outcome(
             definition,
             context,
             [f"discovery probe failed: {result.failure_reason}"],
+            gap,
         )
-    problems = json.loads(result.stdout or "[]")
-    if problems:
-        return _single_violation(definition, context, problems)
-    return CheckOutcome.passed(definition)
+    return _discovery_outcome(
+        definition, context, json.loads(result.stdout or "[]"), gap
+    )
 
 
 def check_graceful_degradation(

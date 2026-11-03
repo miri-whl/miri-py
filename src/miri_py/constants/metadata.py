@@ -12,6 +12,21 @@ from .files import EGG_INFO_SUFFIX
 # which is a vocabulary with two homes and no link between them.
 AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 
+#: Directories a conforming package SHIPS rather than EXPOSES.
+#: MIRI-PY-036's remediation names all four as package data, and
+#: `api_index` is the importable surface a consumer resolves names
+#: against. `examples/` is the only one holding `.py`, and a shipped
+#: `quickstart.py` is demonstration code: our own index carried `main`
+#: as a top-level key routing to an example script. The generator skips
+#: them and the linter leaves them out of MIRI-PY-036's population, so
+#: the two halves answer "what is the surface" the same way.
+RESERVED_DATA_DIRS: Final[tuple[str, ...]] = (
+    "examples",
+    "docs",
+    "templates",
+    AGENT_METADATA_DIR,
+)
+
 # Installed-layout names. `.dist-info` was declared once in
 # `core/wheel_enhancer.py` and written as a literal everywhere else.
 SITE_PACKAGES_DIR: Final[str] = "site-packages"
@@ -114,6 +129,53 @@ class CodeComplexityLevel(StrEnum):
     MODERATE = "moderate"
     COMPLEX = "complex"
     UNKNOWN = "unknown"
+
+
+#: `agent-examples-v1` field names. Schema-governed from 0.8.0, which
+#: is also when `dependencies` arrived — four active checks read this
+#: document and it had none, so two producers diverged without anything
+#: catching it. The generator writes these keys and MIRI-PY-015's third
+#: clause reads them, so they are named once.
+#: `examples` is already declared above, for `usage-patterns-v1`,
+#: where it means the same word about the same files. One name.
+FIELD_FILE: Final[str] = "file"
+FIELD_PATH: Final[str] = "path"
+FIELD_DEPENDENCIES: Final[str] = "dependencies"
+
+#: `parameter_info` field names in `sdk-manifest-v1`. `type` is
+#: REQUIRED there, which is why an unannotated parameter is written as
+#: `Any` rather than omitted.
+FIELD_TYPE: Final[str] = "type"
+FIELD_REQUIRED: Final[str] = "required"
+FIELD_DEFAULT: Final[str] = "default"
+
+#: What `sdk-manifest-v1` lets a `key_methods` entry be called.
+#: NARROWER THAN PYTHON: `ast.NodeVisitor` subclasses define
+#: `visit_AsyncFor`, a legal method name this pattern rejects, and
+#: `key_methods` sets `additionalProperties: false`, so such a method
+#: cannot be written into a conforming document at all. `members` keys
+#: use `^[A-Za-z_][A-Za-z0-9_]*$` and api_index keys the dotted form of
+#: the same, so the three key spaces disagree. Reported upstream; until
+#: it is settled the generator omits what it cannot key and
+#: MIRI-PY-036's reverse clause does not ask for it, because a check
+#: must not require a document the schema refuses.
+KEY_METHOD_PATTERN: Final[str] = r"^[a-z_][a-z0-9_]*$"
+
+
+class SurfaceCoverage(StrEnum):
+    """Whether `api_index` describes the whole importable surface.
+
+    `sdk-manifest-v1` constrains `surface_coverage` to these two and
+    defaults it to COMPLETE when the key is absent, so every manifest
+    written before 0.8.0 keeps its meaning. DECLARED says the producer
+    scoped the walk and REQUIRES `surface_scope`, which is what lets a
+    consumer tell "not in this package" from "not in the declared
+    scope", and a linter tell an empty delta from one it could not
+    measure (MIRI-PY-043).
+    """
+
+    COMPLETE = "complete"
+    DECLARED = "declared"
 
 
 class LearnerLevel(StrEnum):

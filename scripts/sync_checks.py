@@ -92,6 +92,13 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     # `dependency.add` unimplementable from a manifest edit, and we
     # found that by validating rather than by reading.
     "agent-event-v1.json",
+    # AGENT_EXAMPLES.json, schema-governed from 0.8.0 and late: four
+    # active checks read the document (014, 015, 017 and 036) and it
+    # had none, so two producers diverged without anything catching it.
+    # The array shape specified upstream is the one this linter has
+    # shipped in released wheels; `dependencies` is the field
+    # MIRI-PY-015's second clause reads.
+    "agent-examples-v1.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
@@ -106,7 +113,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 # sync_fixtures.py, which imports it. Full sha, not abbreviated: the
 # fixtures mirror records whatever it is handed, and a short one there
 # against a full one in the checks mirror fails the pins-agree guard.
-PINNED_SHA: Final[str] = "9b1a707004fa824dab711d89de752bba6a65b751"
+PINNED_SHA: Final[str] = "84fd390ed7c5ddd507d4d94d38a1823adcfc64c6"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.

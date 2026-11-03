@@ -17,7 +17,7 @@ import inspect
 import json
 import pathlib
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Final, TypeAlias
 
 #: One JSON value from the sdk-manifest. `core.json_types` declares the
@@ -63,6 +63,17 @@ ENTRY_FILE: Final[str] = "file"
 ENTRY_TYPE: Final[str] = "type"
 ENTRY_PARAMETERS: Final[str] = "parameters"
 ENTRY_METHODS: Final[str] = "methods"
+
+#: The schema's own names for the two above, plus the 0.8.0 addition.
+#: Both spellings are read: ours wrote `methods`/`parameters` for four
+#: releases and documents in the field carry them, while the schema has
+#: always said `key_methods`/`params` and that is what this clause is
+#: supposed to verify. Reading only one of them is how a manifest came
+#: to be checked and found clean without its methods being looked at.
+ENTRY_KEY_METHODS: Final[str] = "key_methods"
+ENTRY_PARAMS: Final[str] = "params"
+ENTRY_MEMBERS: Final[str] = "members"
+ENTRY_TYPE_MODULE: Final[str] = "module"
 
 #: The key naming one declared parameter.
 PARAMETER_NAME: Final[str] = "name"
@@ -133,10 +144,49 @@ def _entry_module(package: types.ModuleType, entry: ManifestNode) -> types.Modul
         return package
 
 
+def _attribute_path(owner: object, names: Sequence[str]) -> object | None:
+    """Walk a chain of attribute names from one object.
+
+    `object` rather than a narrower type because what an `api_index`
+    entry names at runtime is a module, a class, a function or a
+    constant, and the index is free to name any of them. This is the
+    one place the probe says so; everything else above it stays typed.
+
+    Args:
+        owner: Where to start.
+        names: The attribute names to follow, in order. Empty returns
+            the owner, which is how a module key resolves to its
+            module.
+
+    Returns:
+        The object at the end of the chain, or None where a link is
+        missing.
+    """
+    current = owner
+    for name in names:
+        current = getattr(current, name, None)
+        if current is None:
+            return None
+    return current
+
+
 def _resolve(
     package: types.ModuleType, entry_name: str, entry: ManifestNode
 ) -> object | None:
     """The live object an `api_index` entry names, if it exists.
+
+    Three spellings resolve here. A bare key is an attribute of the
+    entry's own module, or of the package. A dotted key — added at
+    0.8.0, in both the package-relative spelling §5.4 writes
+    (`api.tenants.list_tenants`) and the package-qualified one the
+    standard's own `members` fixture writes (`greetlib.formatting`) —
+    needs an import first: a submodule nothing has imported is not an
+    attribute of its parent yet, so attribute lookup alone reported
+    every module entry as not resolving.
+
+    The longest importable prefix is tried first and the remainder
+    walked as attributes, so `pkg.api.Client.close` resolves whether
+    `api` is a module or an object.
 
     Args:
         package: The imported top-level package.
@@ -146,8 +196,26 @@ def _resolve(
     Returns:
         The resolved object, or None when the entry names nothing.
     """
-    module = _entry_module(package, entry)
-    return getattr(module, entry_name, getattr(package, entry_name, None))
+    for owner in (_entry_module(package, entry), package):
+        found = _attribute_path(owner, [entry_name])
+        if found is not None:
+            return found
+    if "." not in entry_name:
+        return None
+    parts = entry_name.split(".")
+    if parts[0] == package.__name__:
+        parts = parts[1:]
+    if not parts:
+        return package
+    for cut in range(len(parts), 0, -1):
+        try:
+            module = importlib.import_module(".".join([package.__name__, *parts[:cut]]))
+        except Exception:
+            continue
+        found = _attribute_path(module, parts[cut:])
+        if found is not None:
+            return found
+    return _attribute_path(package, parts)
 
 
 def _parameter_problems(
@@ -168,18 +236,39 @@ def _parameter_problems(
         actual = set(inspect.signature(target).parameters)
     except (TypeError, ValueError):
         return []
+    return [
+        f"{owner_label}: declared parameter {name!r} not in actual signature"
+        for name in _declared_names(declared)
+        if name not in actual and name != RECEIVER_PARAMETER
+    ]
+
+
+def _declared_names(declared: JsonValue) -> list[str]:
+    """The parameter names a declaration carries, in either shape.
+
+    The schema's `parameters` is an OBJECT keyed by name; our generator
+    wrote a LIST of `{name: ...}` objects until 0.8.0, and documents in
+    the field carry both. Reading one shape made every manifest written
+    in the other pass this clause without a parameter being compared.
+
+    Args:
+        declared: An entry's `params` or `parameters` value.
+
+    Returns:
+        The declared names, empty for anything that is neither shape.
+    """
+    if isinstance(declared, dict):
+        return [name for name in declared if isinstance(name, str)]
     if not isinstance(declared, list):
         return []
-    problems = []
+    names = []
     for parameter in declared:
         if not isinstance(parameter, dict):
             continue
         name = parameter.get(PARAMETER_NAME)
-        if name and name not in actual and name != RECEIVER_PARAMETER:
-            problems.append(
-                f"{owner_label}: declared parameter {name!r} not in actual signature"
-            )
-    return problems
+        if isinstance(name, str) and name:
+            names.append(name)
+    return names
 
 
 def _entry_problems(
@@ -205,26 +294,73 @@ def _entry_problems(
     if entry_type == ENTRY_TYPE_FUNCTION:
         if not callable(target):
             return []
-        return _parameter_problems(entry_name, entry.get(ENTRY_PARAMETERS), target)
+        return _parameter_problems(entry_name, _declared_parameters(entry), target)
+    if entry_type == ENTRY_TYPE_MODULE:
+        return _nested_problems(entry_name, entry.get(ENTRY_MEMBERS), target)
     if entry_type != ENTRY_TYPE_CLASS:
         return []
-    methods = entry.get(ENTRY_METHODS)
-    if not isinstance(methods, dict):
+    return _nested_problems(entry_name, _declared_methods(entry), target)
+
+
+def _declared_parameters(entry: ManifestNode) -> JsonValue:
+    """One entry's parameters, under either spelling.
+
+    Args:
+        entry: An `api_index` entry or `method_info` object.
+
+    Returns:
+        The schema's `params` where present, else our older
+        `parameters`.
+    """
+    params = entry.get(ENTRY_PARAMS)
+    return params if params is not None else entry.get(ENTRY_PARAMETERS)
+
+
+def _declared_methods(entry: ManifestNode) -> JsonValue:
+    """One class entry's methods, under either spelling.
+
+    Args:
+        entry: An `api_index` entry.
+
+    Returns:
+        The schema's `key_methods` where present, else our older
+        `methods`.
+    """
+    methods = entry.get(ENTRY_KEY_METHODS)
+    return methods if methods is not None else entry.get(ENTRY_METHODS)
+
+
+def _nested_problems(entry_name: str, nested: JsonValue, target: object) -> list[str]:
+    """Everything wrong with a class's methods or a module's members.
+
+    One walk for both, because `key_methods` and `members` are the same
+    question asked of a different owner: the index says this name hangs
+    off that object, and either it does or the index is wrong.
+
+    Args:
+        entry_name: The owning `api_index` key.
+        nested: Its `key_methods` or `members` mapping.
+        target: The resolved owner.
+
+    Returns:
+        Zero or more violation messages.
+    """
+    if not isinstance(nested, dict):
         return []
     problems = []
-    for method_name, method in methods.items():
-        method_target = getattr(target, method_name, None)
-        if method_target is None:
+    for name, declared in nested.items():
+        child = getattr(target, name, None)
+        if child is None:
             problems.append(
-                f"api_index {entry_name}.{method_name} not "
-                "present on the installed class"
+                f"api_index {entry_name}.{name} not " "present on the installed package"
             )
             continue
-        if not callable(method_target):
+        if not callable(child) or not isinstance(declared, dict):
             continue
-        declared = method.get(ENTRY_PARAMETERS) if isinstance(method, dict) else None
         problems.extend(
-            _parameter_problems(f"{entry_name}.{method_name}", declared, method_target)
+            _parameter_problems(
+                f"{entry_name}.{name}", _declared_parameters(declared), child
+            )
         )
     return problems
 

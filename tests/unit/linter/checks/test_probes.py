@@ -225,7 +225,10 @@ class TestNamespacePackage:
         probe reported as a verdict about the wheel.
         """
         wheel = _namespace_package_wheel(tmp_path)
-        outcome = check_discovery_apis(WheelContext(wheel), registry.get("MIRI-PY-036"))
+        outcome = check_discovery_apis(
+            WheelContext(wheel, execution_allowed=True),
+            registry.get("MIRI-PY-036"),
+        )
         assert outcome.status is OutcomeStatus.FAILED
         message = " ".join(v.message for v in outcome.violations)
         assert "probe failed" not in message

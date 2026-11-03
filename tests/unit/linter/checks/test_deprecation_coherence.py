@@ -48,9 +48,21 @@ VALID_GUIDE = {
     ],
 }
 
+# `greet` and `old_api` are here because MIRI-PY-036 reads api_index in
+# both directions since 0.8.0: `greet` is defined in the fixture's
+# `__init__.py` and `old_api` beside `new_api` in `api.py`, so an index
+# naming only the replacement describes less than the wheel exposes.
+# The deprecated entry stays in the index on purpose — a name being
+# deprecated is a fact about it, not grounds for dropping it from the
+# routing map, and MIRI-PY-031 resolves the guide's `old_api` through
+# this very index.
 MANIFEST_WITH_API = dict(
     VALID_MANIFEST,
-    api_index={"new_api": {"type": "function", "purpose": "Replacement API"}},
+    api_index={
+        "greet": {"type": "function", "purpose": "Greet someone by name."},
+        "old_api": {"type": "function", "purpose": "Superseded by new_api"},
+        "new_api": {"type": "function", "purpose": "Replacement API"},
+    },
 )
 
 COHERENT_OVERRIDES = {

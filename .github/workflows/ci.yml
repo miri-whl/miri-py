@@ -227,8 +227,20 @@ jobs:
       # hundred and sixty annotations would have passed. Set just above
       # the current count so the next regression is caught and the next
       # conversion has to lower it again.
+      # 7 -> 10 on 2026-11-02, all three in
+      # `linter/checks/probes/discovery_apis.py`. MIRI-PY-036's forward
+      # clause resolves whatever an `api_index` entry names at runtime,
+      # and 0.8.0 opened that key space to dotted names, so the probe
+      # now imports a module prefix and walks the rest as attributes.
+      # What comes back is a module, a class, a function or a constant
+      # — the index is free to name any of them, and `object` is the
+      # honest type rather than a missing one. It is confined to
+      # `_attribute_path`, which is the single place the probe says so.
+      # The other half of the 0.8.0 work went the other way: the
+      # reverse clause walks `api_index` as JSON and is typed
+      # `JsonValue`, which this audit does not count.
       - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 7
+        run: poetry run python scripts/untyped_audit.py --ceiling 10
 
       # A string literal in index position fails silently: the key is
       # absent, the comparison is false, the membership test never
@@ -324,8 +336,18 @@ jobs:
       # which check carries it, whereas both these files are about one
       # named check's clause, and naming it by a property of its prose
       # would be worse coupling than the literal.
+      # 282 -> 285 on 2026-11-02, three ids across two new test files for
+      # the checks standard 0.8.0 changed. `test_surface_gap.py` names
+      # MIRI-PY-036 once, in a module constant, for the reverse-direction
+      # clause it exists to hold. `test_incomparable_predecessor.py` names
+      # MIRI-PY-030 and MIRI-PY-043, because the finding it covers — a
+      # supplied predecessor reported as an unavailable one, miri-py #33 —
+      # is about those two checks reporting the wrong skip reason, and the
+      # test asserts the same thing of each. One literal per file per
+      # check is the floor: there is no shape to select these by, since
+      # what they share is a reason string rather than an arithmetic.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 282
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 285
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

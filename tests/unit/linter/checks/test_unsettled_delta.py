@@ -27,6 +27,7 @@ not have spent one.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Final
 
@@ -35,7 +36,7 @@ import pytest
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
 from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.runner import run_checks
-from tests.unit.linter.checks.test_implementations import build_wheel
+from tests.unit.linter.checks.test_implementations import VALID_MANIFEST, build_wheel
 
 CHECK: Final[str] = "MIRI-PY-043"
 
@@ -50,6 +51,32 @@ DISTINCT: Final[dict[str, str]] = {
     "example_pkg/alpha/__init__.py": 'def aone(x):\n    """E."""\n    return x\n',
     "example_pkg/beta/__init__.py": 'def btwo(x):\n    """E."""\n    return x\n',
 }
+
+#: A module that will not parse. The collision test DETECTS a collision
+#: and never establishes the absence of one, so a file it could not
+#: read has to land in case 3 rather than case 2.
+UNREADABLE: Final[dict[str, str]] = {
+    **DISTINCT,
+    "example_pkg/gamma/__init__.py": "def (\n",
+}
+
+
+MANIFEST_MEMBER: Final[str] = "example_pkg/agent-metadata/sdk-manifest.json"
+
+
+def _scoped_manifest() -> str:
+    """The base manifest, declaring a narrower surface.
+
+    Returns:
+        A serialized sdk-manifest with `surface_coverage: declared`.
+    """
+    return json.dumps(
+        {
+            **VALID_MANIFEST,
+            "surface_coverage": "declared",
+            "surface_scope": {"exclude": ["beta/*"]},
+        }
+    )
 
 
 @pytest.fixture(name="registry", scope="module")
@@ -115,6 +142,55 @@ class TestAnUnsettledDeltaForfeits:
         assert (
             outcome.skip_reason is not SkipReason.CONDITION_NOT_APPLICABLE
         ), "an empty delta over a collided index was reported as settled"
+
+    def test_the_forfeit_names_the_right_reason(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """`previous_release_unavailable` said something false.
+
+        We emitted it knowingly, for want of a right answer: the
+        closed set had no reason meaning "the comparison could not be
+        made from what was supplied". 0.8.0 added one. Until it did,
+        a reader was told to re-run with `--previous-release` for a
+        run that already had the previous release.
+        """
+        outcome = _outcome(tmp_path / "reason", registry, COLLIDING)
+
+        assert outcome.skip_reason is SkipReason.COMPARISON_NOT_POSSIBLE
+        assert outcome.skip_reason.recovery_flag == "", (
+            "no flag recovers this: the inputs arrived and cannot "
+            "settle the question"
+        )
+
+    def test_an_unreadable_source_forfeits(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """Case 3's other half, and the one easy to miss.
+
+        A clean collision count over a package the walk could not
+        finish reading is not evidence of no collision. Reading it as
+        case 2 would make an unparseable file BUY an exclusion.
+        """
+        outcome = _outcome(tmp_path / "unreadable", registry, UNREADABLE)
+
+        assert outcome.skip_reason is SkipReason.COMPARISON_NOT_POSSIBLE
+
+    def test_a_declared_surface_forfeits(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """Case 1: the index describes a producer-declared subset.
+
+        An empty delta cannot then be told apart from a change in the
+        part that was never indexed. Nothing collides here and every
+        file parses, so only the declaration can produce the forfeit.
+        """
+        outcome = _outcome(
+            tmp_path / "declared",
+            registry,
+            {**DISTINCT, MANIFEST_MEMBER: _scoped_manifest()},
+        )
+
+        assert outcome.skip_reason is SkipReason.COMPARISON_NOT_POSSIBLE
 
 
 @pytest.mark.unit

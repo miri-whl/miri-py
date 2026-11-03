@@ -58,5 +58,6 @@ def run_checks(
         wheel_path,
         previous_wheel=previous_chain,
         network_allowed=capabilities.network,
+        execution_allowed=capabilities.execution,
     )
     return _run_engine(context, registry, capabilities)

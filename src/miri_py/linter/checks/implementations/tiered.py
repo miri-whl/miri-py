@@ -292,6 +292,7 @@ def check_examples_tiered(
     Returns:
         The graded outcome.
     """
+    from ._example_deps import undeclared_imports
     from .execution import check_examples_runnable
 
     def exists() -> Rung:
@@ -309,9 +310,26 @@ def check_examples_tiered(
     def true() -> Rung:
         outcome = check_examples_runnable(context, definition)
         population[0] = outcome.population
-        if outcome.violations:
-            return Rung(problems=tuple(v.message for v in outcome.violations))
-        return Rung.held()
+        # T1 is "exits zero in a clean virtual environment holding only
+        # the built wheel and its declared dependencies". Running the
+        # example tests the first half; this tests the second, and it
+        # is the half an execution that happens to find the module
+        # already installed cannot test at all. 0.8.0's third clause,
+        # unimplementable before it because `dependencies` had no
+        # schema and no producer emitted it (miri-py #25).
+        problems = [v.message for v in outcome.violations]
+        # One violation per EXAMPLE, which is the check's own violation
+        # unit ("each example that fails to compile or execute"). An
+        # example that both fails to run and imports something nothing
+        # accounts for is one defective example, and reporting it twice
+        # would price it as two.
+        reported = {v.location for v in outcome.violations}
+        problems.extend(
+            f"{member}: {message}"
+            for member, message in sorted(undeclared_imports(context).items())
+            if member not in reported
+        )
+        return Rung(problems=tuple(problems)) if problems else Rung.held()
 
     def current() -> Rung:
         previous = context.previous_wheel

@@ -20,14 +20,17 @@ from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
+from miri_py.constants.metadata import SurfaceCoverage
 
 from ..constants import (
     FIELD_METHODS,
     FIELD_NAME,
+    FIELD_SURFACE_COVERAGE,
     FILE_SDK_MANIFEST,
     QUALIFIED_NAME_SEPARATOR,
 )
 from ..context import WheelContext
+from ._shared import qualified_api_names
 from .history import _absent_prior_release
 
 FILE_CHANGELOG: Final[str] = "changelog.json"
@@ -48,6 +51,19 @@ SHAPE_FIELDS: Final[tuple[str, ...]] = (
     "parameters",
     "returns",
 )
+#: The nested maps an entry hangs its callable surface off, and the
+#: fields inside each that bear a signature. A class that loses a
+#: method and a module that loses a member both change what a consumer
+#: can call, and neither moves a top-level field: comparing only the
+#: fields above, a release could delete every method it ships and leave
+#: an empty delta. Measured on a test SDK that dropped
+#: `Client.from_env` — MIRI-PY-030 and 043 both reported
+#: `condition_not_applicable`, which says the release changed nothing.
+#:
+#: `purpose` is excluded for the same reason it is excluded above:
+#: reworded prose is not an API change.
+NESTED_SHAPE_FIELDS: Final[tuple[str, ...]] = ("key_methods", "members")
+METHOD_SHAPE_FIELDS: Final[tuple[str, ...]] = ("params", "parameters", "returns")
 #: Entry lists whose `symbols` must resolve in the CURRENT release.
 CURRENT_SIDE: Final[tuple[str, ...]] = ("added", "changed", "fixed")
 #: Entry lists whose `symbols` must resolve in the PREVIOUS release.
@@ -133,13 +149,48 @@ def _shape(entry: JsonObject) -> JsonObject:
     would make the check fire on edits a consumer does not care about,
     which is how a MUST earns a reputation for noise.
 
+    `key_methods` and `members` are walked, because what hangs off an
+    entry is part of its interface: a class that loses a method changes
+    what a consumer can call while every top-level field stays put.
+    Only the signature-bearing fields inside them are compared, so a
+    reworded method `purpose` still reads as no change.
+
     Args:
         entry: One api_index entry.
 
     Returns:
         Only the shape-bearing keys the entry actually carries.
     """
-    return {field: entry[field] for field in SHAPE_FIELDS if field in entry}
+    shape: JsonObject = {
+        field: entry[field] for field in SHAPE_FIELDS if field in entry
+    }
+    for field in NESTED_SHAPE_FIELDS:
+        nested = entry.get(field)
+        if isinstance(nested, dict):
+            shape[field] = _nested_shape(nested)
+    return shape
+
+
+def _nested_shape(nested: JsonObject) -> JsonObject:
+    """The shape of one `key_methods` or `members` map.
+
+    Args:
+        nested: The map, keyed by bare name.
+
+    Returns:
+        Each name with its signature-bearing fields. A `members` entry
+        is itself an api_component, so it recurses; a `key_methods`
+        entry is a `method_info` and carries `params` and `returns`.
+    """
+    shaped: JsonObject = {}
+    for name, child in nested.items():
+        if not isinstance(child, dict):
+            shaped[name] = child
+            continue
+        inner = {field: child[field] for field in METHOD_SHAPE_FIELDS if field in child}
+        inner.update(_shape(child))
+        shaped[name] = inner
+    return shaped
 
 
 def check_changelog_valid(
@@ -270,6 +321,72 @@ def check_version_silence(
     return CheckOutcome.passed(definition)
 
 
+def _settles_the_condition(context: WheelContext) -> bool:
+    """Whether an empty delta over this wheel means nothing changed.
+
+    MIRI-PY-043 names three cases and only the second settles anything:
+
+    1. `surface_coverage` is `declared`. The index describes a
+       producer-declared subset, so an empty delta cannot be told apart
+       from a change in the part never indexed.
+    2. The index is claimed complete, every source file in the package
+       parsed, and no name collided. An empty delta settles it.
+    3. A collision was detected, or a file could not be read. Under
+       bare-name keying a removal inside the collided part produces an
+       empty delta, so it settles nothing.
+
+    The test is a pure function of the artifact and needs no declared
+    capability: a wheel carries its own sources. It is deliberately not
+    tied to MIRI-PY-036, which declares `execution` for the discovery
+    functions it also calls, so a linter that declines to execute code
+    can still settle this.
+
+    Args:
+        context: One wheel.
+
+    Returns:
+        True only in case 2.
+    """
+    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    coverage = (
+        manifest.get(FIELD_SURFACE_COVERAGE, SurfaceCoverage.COMPLETE)
+        if isinstance(manifest, dict)
+        else SurfaceCoverage.COMPLETE
+    )
+    if coverage == SurfaceCoverage.DECLARED:
+        return False
+    surface = context.public_surface
+    return surface.fully_read and not surface.shadowed_count
+
+
+def _empty_delta_outcome(
+    context: WheelContext, previous: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """What an empty delta means, which is not always "nothing changed".
+
+    `check-v3`: "if whether it applies cannot be settled the check is
+    FORFEITED, because an unsettled condition is ignorance rather than
+    scope." Both releases have to settle it, because the delta is
+    measured across the pair.
+
+    Args:
+        context: This release.
+        previous: The release it is compared against.
+        definition: The standard definition of MIRI-PY-043.
+
+    Returns:
+        An exclusion where the comparison was meaningful and found
+        nothing, and a forfeit where it could not have found anything.
+    """
+    if _settles_the_condition(context) and _settles_the_condition(previous):
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    # Not PREVIOUS_RELEASE_UNAVAILABLE, which this reported until
+    # 0.8.0 opened the set: the previous release was supplied and was
+    # readable, and saying it was unavailable sent a reader to look for
+    # a flag that would have changed nothing.
+    return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
+
+
 def check_uncovered_delta(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -288,29 +405,16 @@ def check_uncovered_delta(
     current_surface = _surface(context)
     previous_surface = _surface(previous)
     if current_surface is None or previous_surface is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        # The release WAS supplied and WAS readable; it simply carries
+        # no api_index to compare against — a pre-Miri predecessor, or
+        # one whose metadata was stripped. Reporting it as unavailable
+        # states something false and sends a reader to `--previous-
+        # release`, which they already passed (miri-py #33). 0.8.0
+        # opened the skip-reason set for exactly this.
+        return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
     delta = _measured_delta(current_surface, previous_surface)
     if not delta:
-        # `check-v3`: "if whether it applies cannot be settled the check
-        # is FORFEITED, because an unsettled condition is ignorance
-        # rather than scope." An empty delta over a COMPLETE index
-        # settles the condition: nothing changed. Over an index that
-        # dropped definitions to bare-name collisions it settles
-        # nothing, because the symbols that could have changed were
-        # never on either side of the comparison. A release that
-        # deleted one of them produces the same empty delta as a
-        # release that changed nothing.
-        #
-        # Decided from the wheel, with no execution: the sources are in
-        # the archive, so same-named public definitions can be counted
-        # statically.
-        if context.definitions_the_index_cannot_reach or (
-            previous.definitions_the_index_cannot_reach
-        ):
-            return CheckOutcome.skipped(
-                definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
-            )
-        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+        return _empty_delta_outcome(context, previous, definition)
     document = _changelog(context) or {}
     recorded = _recorded_symbols(document)
     uncovered = [(name, how) for name, how in delta if name not in recorded]
@@ -379,6 +483,22 @@ def _recorded_symbols(document: dict) -> set[str]:
     return recorded
 
 
+def _qualified_surface(context: WheelContext) -> set[str] | None:
+    """Every name a changelog may legitimately refer to.
+
+    Args:
+        context: The wheel to read.
+
+    Returns:
+        Top-level keys plus every nested method and member, qualified;
+        None when the manifest is unreadable.
+    """
+    surface = _surface(context)
+    if surface is None:
+        return None
+    return qualified_api_names(dict(surface))
+
+
 def check_dangling_claim(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -396,11 +516,15 @@ def check_dangling_claim(
     document = _changelog(context)
     if document is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    # Membership only: `_surface` carries each entry now, and `name not
-    # in` reads its keys exactly as it read the old key set.
-    current_surface: dict[str, JsonObject] = _surface(context) or {}
+    # Resolved against the QUALIFIED names, which is the vocabulary
+    # MIRI-PY-030 reports a removal in: it names `Client.from_env`, and
+    # a changelog recording exactly that was then reported here as
+    # naming a symbol absent from the index. The three checks that read
+    # a changelog have to agree on what a symbol path is, or satisfying
+    # one breaks another.
+    current_surface = _qualified_surface(context) or set()
     previous = context.previous_wheel
-    previous_surface = _surface(previous) if previous is not None else None
+    previous_surface = _qualified_surface(previous) if previous is not None else None
     violations: list[Violation] = []
     releases = document.get(FIELD_RELEASES) or []
     for release in releases[:1]:

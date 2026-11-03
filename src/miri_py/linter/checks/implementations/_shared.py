@@ -24,6 +24,8 @@ from pydantic import (
 
 from ....core.json_types import JsonObject
 from ..constants import (
+    FIELD_KEY_METHODS,
+    FIELD_MEMBERS,
     FIELD_METHODS,
     FIELD_NAME,
     FILE_LIFECYCLE,
@@ -447,7 +449,7 @@ def _declared_registry_base(context: WheelContext) -> str:
 
 
 def qualified_api_names(api_index: JsonObject) -> set[str]:
-    """Every public name in an api_index, methods included.
+    """Every public name in an api_index, methods and members included.
 
     `api_index` nests methods under their class, so reading only the top
     level means a release can delete `Client.from_env` and have both
@@ -455,27 +457,52 @@ def qualified_api_names(api_index: JsonObject) -> set[str]:
     standard's own example for MIRI-PY-043 is a method removal, so the
     top-level reading cannot have been what it meant.
 
+    THREE nestings, because all three are live. `key_methods` is what
+    the schema has always called it; `methods` is what this generator
+    emitted until 0.8.0 and what documents in the field still carry;
+    `members` is 0.8.0's module entry, which holds a whole module's
+    public names and can lose one the same way a class can.
+
+    Reading one of them is not a smaller version of reading three. When
+    this read `methods` alone and the generator moved to `key_methods`,
+    every method vanished from the surface at once, and the only visible
+    symptom was a removal going unreported — the same silence the
+    function exists to break.
+
     Args:
         api_index: The `api_index` object from an sdk-manifest.
 
     Returns:
-        Top-level names, plus `Class.method` for each nested method.
+        Top-level names, plus a qualified name for each nested one.
     """
+
+    def descend(prefix: str, entry: JsonObject, names: set[str]) -> None:
+        """Add every name hanging off one entry.
+
+        Args:
+            prefix: The qualified name reaching this entry.
+            entry: The entry itself.
+            names: The set to add to.
+        """
+        for field in (FIELD_KEY_METHODS, FIELD_METHODS, FIELD_MEMBERS):
+            nested = entry.get(field)
+            if isinstance(nested, dict):
+                for child_name, child in nested.items():
+                    qualified = f"{prefix}{QUALIFIED_NAME_SEPARATOR}{child_name}"
+                    names.add(qualified)
+                    if isinstance(child, dict):
+                        descend(qualified, child, names)
+            elif isinstance(nested, list):
+                # Some generators emit a list of objects carrying `name`.
+                names.update(
+                    f"{prefix}{QUALIFIED_NAME_SEPARATOR}{item[FIELD_NAME]}"
+                    for item in nested
+                    if isinstance(item, dict) and isinstance(item.get(FIELD_NAME), str)
+                )
+
     names: set[str] = set()
     for name, entry in api_index.items():
         names.add(name)
-        if not isinstance(entry, dict):
-            continue
-        methods = entry.get(FIELD_METHODS)
-        if isinstance(methods, dict):
-            names.update(
-                f"{name}{QUALIFIED_NAME_SEPARATOR}{method}" for method in methods
-            )
-        elif isinstance(methods, list):
-            # Some generators emit a list of objects carrying `name`.
-            names.update(
-                f"{name}{QUALIFIED_NAME_SEPARATOR}{item[FIELD_NAME]}"
-                for item in methods
-                if isinstance(item, dict) and isinstance(item.get(FIELD_NAME), str)
-            )
+        if isinstance(entry, dict):
+            descend(name, entry, names)
     return names

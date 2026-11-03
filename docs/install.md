@@ -88,10 +88,10 @@ Each release of the standard also carries the wheel and a `SHA256SUMS` file on i
 
 ### How miri-py pins it
 
-miri-py does not take a version range. Its `pyproject.toml` names one file, the 0.7.4 release wheel, by URL and hash:
+miri-py does not take a version range. Its `pyproject.toml` names one file, the 0.8.0 release wheel, by URL and hash:
 
 ```toml
-"miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.7.4/miri_standard_checks-0.7.4-py3-none-any.whl#sha256=4bc079af4c78f22a37868f787bdfee768a16ecd0e17f2664962277f9a83bfdac",
+"miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.8.0/miri_standard_checks-0.8.0-py3-none-any.whl#sha256=4a850d4c6702e301c3578f58374e6367110c5f2e1a211d3021e90a3606b0eae7",
 ```
 
 The `#sha256=` fragment is the lock. The installer refuses a file whose hash differs, and the value matches
@@ -112,7 +112,7 @@ python -c "import miri_standard_checks as c; print(c.manifest())"
   tag produce identical bytes.
 
 miri-py checks the definitions on every run. Its output ends with the standard version, the checklist version and
-the commit: `MIRI Standard 0.7.4 · checklist 0.3-draft @ 9b1a707004fa`. A mismatch shows up in the score.
+the commit: `MIRI Standard 0.8.0 · checklist 0.3-draft @ 84fd390ed7c5`. A mismatch shows up in the score.
 
 ## The Claude Code plugin
 

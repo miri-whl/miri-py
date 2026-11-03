@@ -70,6 +70,13 @@ CLAIMED: Final[tuple[str, ...]] = (
     "P9-sbom-covers-nothing",
     "P10-sbom-purl-unparseable",
     "P11-example-names-absent-symbol",
+    # 0.8.0. The reverse-direction clause on MIRI-PY-036: a public
+    # definition the package exposes that api_index omits, paired
+    # against an arm that declares the same omission through
+    # surface_coverage. Claimed on arrival rather than left to the
+    # unclaimed guard, because it is the case this linter creates
+    # for anyone using [tool.miri] exclude.
+    "P12-undeclared-surface-gap",
 )
 
 _FAILING: Final[str] = "fail"
@@ -439,7 +446,7 @@ class TestPackIntegrity:
         """
         shipped = {p.stem for p in EXPECTED.glob("*.json")}
         unclaimed = sorted(shipped - set(CLAIMED))
-        assert len(shipped) == 11, f"the pack now ships {len(shipped)} goldens"
+        assert len(shipped) == 12, f"the pack now ships {len(shipped)} goldens"
         assert not unclaimed, (
             f"the pack ships cases this suite does not run: {unclaimed} — "
             "claim them or say here why not"

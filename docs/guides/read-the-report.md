@@ -209,9 +209,14 @@ check id to its page on the standard.
 Two details confuse people:
 
 - **A skipped check is credited neither way.** It leaves the denominator.
-  `not applicable` means the trigger was absent. `not assessed` means a capability
-  was missing. In that case the Detail column names the flag that would supply it
-  (`not assessed — re-run with --network`).
+  `not applicable` means the trigger was absent, and it is the only reason that
+  does not withhold the verdict. Every other reason reads `not assessed`, and the
+  Detail column says what would change the answer. Usually that is a flag
+  (`not assessed — re-run with --network`). Two reasons name no flag, because no
+  re-run reaches them. `comparison_not_possible` says the inputs arrived and
+  cannot settle the question, which is what you get when the previous release you
+  passed carries no metadata to compare against. `not_implemented` says miri-py
+  ships no check for it, which is a gap in the linter rather than in your wheel.
 - **Some checks pass when their file is absent**, because they fire only on a
   shipped file that is wrong. The PDF marks those passes in the Detail column, for
   example "pass with the file absent - structure is validated only when it ships"

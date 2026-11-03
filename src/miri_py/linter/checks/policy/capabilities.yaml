@@ -39,3 +39,11 @@ offline_fallbacks:
   - MIRI-PY-035
   # 0.6.0: uncovered-delta falls back offline like 030 does.
   - MIRI-PY-043
+  # 0.8.0: 036 gained a clause its `execution` requirement does not
+  # cover. The reverse direction — a public definition the package
+  # exposes that api_index omits — is decided from the wheel's own
+  # sources, and the definition says so: "This clause needs no
+  # execution ... It sits in this check for cohesion". Taking the
+  # blanket skip would withdraw a verdict the linter could have
+  # reached, which is the same error the entries above exist to avoid.
+  - MIRI-PY-036

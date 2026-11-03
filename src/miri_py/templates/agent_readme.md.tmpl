@@ -13,11 +13,19 @@ ${inventory}
 
 ## Reading the manifest
 
-`sdk-manifest.json`'s `api_index` is a flat mapping of public names to
-entries. Each entry carries `type` ("class" or "function"), `purpose` (the
-first docstring line, possibly empty), `file` (source location), and for
-classes a `methods` mapping. `quick_reference` lists `primary_classes`,
+`sdk-manifest.json`'s `api_index` maps public names to entries. Each entry
+carries `type` ("class", "function" or "module"), `purpose` (the first
+docstring line, possibly empty), `file` (source location), and for classes a
+`key_methods` mapping. `quick_reference` lists `primary_classes`,
 `key_methods`, `common_imports`, and `typical_workflow`.
+
+Most keys are bare names. A name defined in more than one module also gets a
+`module` entry, keyed by the dotted module path, carrying that module's public
+names under `members` — so look there for a name the flat lookup misses.
+
+`surface_coverage` says how much of the package the index describes. Where it
+reads `declared`, `surface_scope.exclude` lists the patterns left out, and a
+name absent from the index may simply be outside the described scope.
 
 ```python
 import json

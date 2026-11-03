@@ -7,7 +7,6 @@ the vendored definitions only — never on each other.
 
 from __future__ import annotations
 
-import ast
 import datetime
 import email
 import email.message
@@ -42,7 +41,6 @@ from .constants import (
     HEADER_SUMMARY,
     HEADER_VERSION,
     METADATA_UNDECLARED,
-    PRIVATE_NAME_PREFIX,
     PROJECT_URL_HOME_LABELS,
     SBOMS_DIR_NAME,
     SCHEMA_API_GRAPH,
@@ -51,6 +49,8 @@ from .constants import (
     SCHEMA_SDK_MANIFEST,
     SCHEMA_USAGE_PATTERNS,
 )
+from .surface import PublicSurface
+from .surface import of_archive as read_public_surface
 
 # A member path names a file inside a directory only if it has both.
 MIN_NESTED_PATH_SEGMENTS: Final[int] = 2
@@ -73,6 +73,7 @@ class WheelContext:
         wheel_path: Path,
         previous_wheel: WheelContext | None = None,
         network_allowed: bool = False,
+        execution_allowed: bool = False,
     ):
         """Bind the context to one wheel file; nothing is read until asked.
 
@@ -83,10 +84,16 @@ class WheelContext:
             network_allowed: Whether this run holds the network capability.
                 Checks with a normative offline fallback (MIRI-PY-009) branch
                 on it; they must never touch the network when it is False.
+            execution_allowed: Whether this run may execute wheel code.
+                MIRI-PY-036 branches on it: its reverse-direction clause is
+                a pure static comparison the standard says needs no
+                capability, so the check is handed the artifact either way
+                and decides for itself which half it can answer.
         """
         self.wheel_path = wheel_path
         self.previous_wheel = previous_wheel
         self.network_allowed = network_allowed
+        self.execution_allowed = execution_allowed
 
     @cached_property
     def archive(self) -> zipfile.ZipFile | None:
@@ -417,56 +424,72 @@ class WheelContext:
         ]
 
     @cached_property
+    def described_package_root(self) -> str:
+        """The import package prefix `sdk-manifest.json` describes.
+
+        The manifest sits inside the package it describes, so the
+        document's own location names it. A wheel shipping none, or
+        shipping the manifest outside every import package, describes
+        nothing this linter can compare against.
+
+        Returns:
+            `greetlib/`, or the empty string when no shipped package
+            carries a manifest.
+        """
+        if self.archive is None or self.dist_info is None:
+            return ""
+        suffix = f"/{AGENT_METADATA_DIR}/{FILE_SDK_MANIFEST}"
+        for name in self.names:
+            if name.endswith(suffix):
+                return f"{name.split('/', 1)[0]}/"
+        return ""
+
+    @cached_property
+    def public_surface(self) -> PublicSurface:
+        """Every public definition the described package's sources carry.
+
+        Decided from the wheel alone: the sources are in the archive, so
+        the population needs no import and no execution. `MIRI-PY-036`
+        compares it against `api_index` in the reverse direction and
+        `MIRI-PY-043` asks whether a bare-name index can reach all of
+        it, and both read this one walk rather than each re-deriving
+        "what counts as public" (Agent Metadata §5.4).
+
+        Conservative on purpose. A file that will not parse lands in
+        `unread`, so a caller reading a clean result as proof has to
+        consult `fully_read` first.
+
+        Returns:
+            The surface, empty for a wheel whose manifest describes no
+            shipped package.
+        """
+        archive = self.archive
+        root = self.described_package_root
+        if archive is None or not root:
+            return PublicSurface()
+        return read_public_surface(archive, self.names, root)
+
+    @cached_property
     def definitions_the_index_cannot_reach(self) -> int:
         """Public definitions the wheel ships that `api_index` cannot name.
 
-        `api_index` is keyed by bare symbol name, so a name defined in
-        two modules keeps one entry. The rest are unreachable through
-        the index, and nothing in the document records that they exist.
+        `api_index` keyed by bare symbol name keeps one entry for a name
+        defined in two modules. The rest are unreachable through the
+        index, and nothing in the document records that they exist.
+        0.8.0 opened the key space to dotted names for exactly this, so
+        the count is what a bare-name index loses rather than a defect
+        the format now forces.
 
-        This is decided from the wheel alone: the sources are in the
-        archive, so counting same-named public definitions needs no
-        import and no execution. That matters for `MIRI-PY-043`, which
-        must tell "the delta is empty because nothing changed" from
-        "the delta is empty because the index could not see what
-        changed", and which has no `execution` capability to spend.
-
-        Conservative on purpose. A file that will not parse is skipped
-        rather than guessed at, so the count is a floor.
+        Derived from `public_surface`, which is also what `MIRI-PY-036`
+        reads. It used to walk the archive itself, and a second walk is
+        how the same reachability rule came to have four spellings in
+        this codebase.
 
         Returns:
             How many public definitions are shadowed by a same-named
             one elsewhere in the described package.
         """
-        archive = self.archive
-        if archive is None or self.dist_info is None:
-            return 0
-        described = {
-            name.split("/", 1)[0]
-            for name in self.names
-            if name.endswith(f"/{AGENT_METADATA_DIR}/{FILE_SDK_MANIFEST}")
-        }
-        if not described:
-            return 0
-        seen: dict[str, int] = {}
-        for member in self.names:
-            if not member.endswith(FILE_EXT_PY):
-                continue
-            if member.split("/", 1)[0] not in described:
-                continue
-            try:
-                tree = ast.parse(archive.read(member).decode("utf-8", "replace"))
-            except (SyntaxError, ValueError, KeyError, OSError):
-                continue
-            for node in tree.body:
-                if not isinstance(
-                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-                ):
-                    continue
-                if node.name.startswith(PRIVATE_NAME_PREFIX):
-                    continue
-                seen[node.name] = seen.get(node.name, 0) + 1
-        return sum(count - 1 for count in seen.values() if count > 1)
+        return self.public_surface.shadowed_count
 
     @cached_property
     def import_name_candidates(self) -> tuple[str, ...]:
