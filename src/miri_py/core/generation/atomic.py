@@ -15,10 +15,46 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
+from typing import Final
 
 from pydantic import JsonValue
+
+#: What a world-readable file would be before the umask is applied.
+#: `mkstemp` creates at 0600 by design, and `os.replace` carries that
+#: mode onto the destination, so a generated file arrived unreadable to
+#: anyone but its owner and an existing one silently lost group and
+#: other read. The mode is then recorded in the wheel.
+_WRITABLE_BY_ALL: Final[int] = 0o666
+
+
+def _destination_mode(path: Path) -> int:
+    """The mode the written file should end up with.
+
+    An existing file keeps the mode it had: rewriting a document is no
+    occasion to change who can read it. A new one gets what an ordinary
+    `open(path, "w")` would have produced, which is `0o666` reduced by
+    the process umask.
+
+    Reading the umask means setting it, because the C API offers no
+    other way; it is restored immediately. A process changing its umask
+    on another thread during those two calls would see the interim
+    value, which is the known cost of the only available spelling.
+
+    Args:
+        path: The destination file, which may not exist.
+
+    Returns:
+        The permission bits to apply.
+    """
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        current = os.umask(0)
+        os.umask(current)
+        return _WRITABLE_BY_ALL & ~current
 
 
 def atomic_write_text(path: Path, text: str) -> None:
@@ -42,6 +78,7 @@ def atomic_write_text(path: Path, text: str) -> None:
         text: Its complete new contents.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
+    mode = _destination_mode(path)
     handle, temporary_name = tempfile.mkstemp(
         dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
     )
@@ -51,6 +88,9 @@ def atomic_write_text(path: Path, text: str) -> None:
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
+        # Before the rename, so the file is never briefly visible at the
+        # destination with the temporary's 0600.
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     except BaseException:
         # BaseException, not Exception: KeyboardInterrupt is the case this

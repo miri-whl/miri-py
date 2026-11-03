@@ -31,6 +31,15 @@ from miri_py.constants.files import ProjectDirectory
 from ..constants import FILE_SDK_MANIFEST
 from ..context import WheelContext
 from ..doc_blocks import unresolved_surface_names
+from ._imports import (
+    _defined_names as _defined_names,
+)
+from ._imports import (
+    _import_problems as _import_problems,
+)
+from ._imports import (
+    _module_member as _module_member,
+)
 from ._ladder import Rung, climb
 from .discovery import check_embedded_docs
 from .examples import check_error_handling_shown, check_quickstart_exists
@@ -50,105 +59,6 @@ _FENCED_PYTHON: Final[re.Pattern[str]] = re.compile(r"```python\n(.*?)```", re.S
 _PREVIOUS_UNASSESSABLE: Final[str] = "previous release not supplied"
 #: A star import names everything; there is nothing to resolve.
 STAR_IMPORT: Final[str] = "*"
-
-
-def _module_member(context: WheelContext, module: str) -> str | None:
-    """The wheel member a dotted module resolves to.
-
-    Args:
-        context: The wheel under analysis.
-        module: A dotted module path.
-
-    Returns:
-        The member name, or None when the wheel does not carry it.
-    """
-    base = module.replace(".", "/")
-    names = set(context.names)
-    for candidate in (f"{base}.py", f"{base}/__init__.py"):
-        if candidate in names:
-            return candidate
-    return None
-
-
-def _defined_names(context: WheelContext, member: str) -> set[str]:
-    """Top-level names a module defines or re-exports.
-
-    Args:
-        context: The wheel under analysis.
-        member: The module member to parse.
-
-    Returns:
-        Definition, class, assignment-target and import-alias names;
-        empty when the member does not parse.
-    """
-    source = context.read_text(member) or ""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return set()
-    names: set[str] = set()
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            names.update(
-                target.id for target in node.targets if isinstance(target, ast.Name)
-            )
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            names.add(node.target.id)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            for alias in node.names:
-                names.add(alias.asname or alias.name.split(".")[0])
-    return names
-
-
-def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
-    """Why one import line is untrue of the wheel, if it is.
-
-    Args:
-        context: The wheel under analysis.
-        line: The import statement text.
-        where: The document naming it, for the message.
-
-    Returns:
-        Problems; empty when the line parses and resolves.
-    """
-    try:
-        tree = ast.parse(line)
-    except SyntaxError:
-        return [f"{where}: {line!r} does not parse as an import"]
-    package = context.package_import_name
-    problems: list[str] = []
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            root = module.split(".")[0]
-            if root != package:
-                continue  # stdlib / declared dependency: accepted (lean)
-            member = _module_member(context, module)
-            if member is None:
-                problems.append(
-                    f"{where}: {line!r} names module {module!r} absent from the wheel"
-                )
-                continue
-            defined = _defined_names(context, member)
-            problems.extend(
-                f"{where}: {line!r} imports {alias.name!r}, " f"not defined in {module}"
-                for alias in node.names
-                if alias.name != STAR_IMPORT and alias.name not in defined
-            )
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] != package:
-                    continue
-                if _module_member(context, alias.name) is None:
-                    problems.append(
-                        f"{where}: {line!r} names module "
-                        f"{alias.name!r} absent from the wheel"
-                    )
-        else:
-            problems.append(f"{where}: {line!r} is not an import statement")
-    return problems
 
 
 def check_manifest_tiered(

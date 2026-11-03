@@ -14,6 +14,7 @@ instead of left implicit.
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
 from ..json_types import JsonObject
+from ..pyproject import LifecycleTable, PyprojectDocument
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .lifecycle import SupportBlock
@@ -151,6 +153,48 @@ if TYPE_CHECKING:
     from .source_selection import SourceSelection
 
 
+def _with_import_block(source: str, block: str) -> str:
+    """Insert the discovery imports where an import belongs.
+
+    The block used to be appended to the end of the file, which left it
+    below other statements and therefore in breach of E402. It carried
+    `# noqa: F401,E402` to silence that, and a project whose CI forbids
+    new suppressions could not take the generated file at all.
+
+    F401 is handled by the template, which re-exports explicitly with
+    `name as name`. E402 is handled here, by placing the block after the
+    last top-level import instead of after everything. A file with no
+    imports gets it after the module docstring.
+
+    Args:
+        source: The existing `__init__.py` text.
+        block: The import block to insert.
+
+    Returns:
+        The new file contents.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        # Not parseable: appending is the only safe thing left, and the
+        # producer has a bigger problem than lint placement.
+        return source.rstrip("\n") + "\n" + block
+
+    anchors = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        or (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    ]
+    if not anchors:
+        return block.lstrip("\n") + "\n" + source.lstrip("\n")
+
+    lines = source.splitlines(keepends=True)
+    after = max(node.end_lineno or node.lineno for node in anchors)
+    head, tail = lines[:after], lines[after:]
+    return "".join(head) + block + "".join(tail)
+
+
 class DocumentGeneration:
     """Generating and writing the agent-metadata documents.
 
@@ -199,7 +243,7 @@ class DocumentGeneration:
         init_text = init_path.read_text() if init_path.exists() else ""
         import_block = ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
         if discovery_marker() not in init_text:
-            atomic_write_text(init_path, init_text.rstrip("\n") + "\n" + import_block)
+            atomic_write_text(init_path, _with_import_block(init_text, import_block))
 
     def generate_lifecycle(self) -> None:
         """Generate agent-metadata/lifecycle.json (lifecycle-v1).
@@ -215,15 +259,47 @@ class DocumentGeneration:
         # better than pointing at a dead URL, so it is passed only when
         # the project actually names one (MIRI-PY-027).
         support = SupportBlock(security_policy=package_info.security_policy)
+        # Everything below `support` used to be left to the builder's
+        # open-source defaults, so a wheel that is never published to
+        # PyPI still claimed a PyPI registry, public OSV as an
+        # authoritative advisory source, and the PyPI JSON API as its
+        # update check. The lifecycle MUSTs passed on those claims.
+        # `[tool.miri.lifecycle]` is where a producer states the truth;
+        # the builder has always accepted every one of these.
+        # Imported here rather than at module scope: lifecycle_builder
+        # imports this package, so a top-level import closes a cycle.
+        from ...builders.lifecycle_builder import DISTRIBUTION_OPEN_SOURCE
+
+        lifecycle = self._lifecycle_config()
         document = self.lifecycle_builder.build(
             package_name=package_info.name,
             version=package_info.version,
             source_repository=package_info.repository,
             support=support.to_wire(),
+            distribution=lifecycle.distribution or DISTRIBUTION_OPEN_SOURCE,
+            registry=lifecycle.registry,
+            advisory_sources=lifecycle.advisory_sources,
+            update_check=lifecycle.update_check,
+            vex=lifecycle.vex,
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
         atomic_write_json(output_path, document)
+
+    def _lifecycle_config(self) -> LifecycleTable:
+        """What `[tool.miri.lifecycle]` declares.
+
+        Every field defaults to None, and the builder reads None as "not
+        declared", so a project that says nothing behaves exactly as it
+        did before this table existed.
+
+        Returns:
+            The declared table, or an empty one.
+        """
+        document = PyprojectDocument.read(self.project_path)
+        if document is None or document.miri is None:
+            return LifecycleTable()
+        return document.miri.lifecycle or LifecycleTable()
 
     def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
         """Generate SDK manifest from source code.
@@ -245,9 +321,36 @@ class DocumentGeneration:
         package_info = read_package_info(self.package_dir, self.project_path)
         source_files = self.sources.describable_sources()
 
+        # `api_index` is keyed by bare name, so a name defined in two
+        # modules keeps one entry and the other is lost. One reporter
+        # has 439 modules each defining `sync` and about 1,760
+        # definitions absent from their manifest, with nothing saying
+        # so. Until the key space can express a collision (0.8.0 nests
+        # module members; see
+        # standards-contribution/api-index-qualified-keys.md) the least
+        # we owe a producer is the count, because the silence is what
+        # makes it undiscoverable.
         api_index: dict[str, ApiIndexEntry] = {}
+        dropped: list[str] = []
         for source_file in source_files:
-            api_index.update(self._entries_in(source_file, include_complexity))
+            for name, entry in self._entries_in(
+                source_file, include_complexity
+            ).items():
+                if name in api_index:
+                    dropped.append(name)
+                api_index[name] = entry
+        if dropped:
+            shown = ", ".join(sorted(set(dropped))[:5])
+            more = (
+                "" if len(set(dropped)) <= 5 else f", and {len(set(dropped)) - 5} more"
+            )
+            print(
+                f"Warning: {len(dropped)} definition(s) dropped from api_index: "
+                f"a name defined in more than one module keeps one entry "
+                f"({shown}{more}). Scope the walk with [tool.miri] exclude, "
+                f"or see the collision note in the docs.",
+                file=sys.stderr,
+            )
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.

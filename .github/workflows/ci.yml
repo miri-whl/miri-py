@@ -310,6 +310,12 @@ jobs:
       # satisfied by a file the .data scheme orphans. The check is the
       # subject of the file, so selecting it by shape would be worse
       # coupling than the literal.
+      # 281 -> 282 on 2026-11-02: one id, MIRI-PY-043, in
+      # test_unsettled_delta.py. The file is about that check's condition
+      # clause: an empty delta over an index that dropped definitions to
+      # bare-name collisions settles nothing, so check-v3's precedence rule
+      # makes it a forfeit rather than an exclusion. Selecting the check by
+      # shape would be worse coupling, as recorded for the 278 -> 280 move.
       # 278 -> 280 on 2026-09-27: two valid ids, both MIRI-PY-043, in
       # test_delta_shape.py (the "or changed in" clause) and
       # test_signature_delta_golden.py (the arm pair that demonstrates it
@@ -319,7 +325,7 @@ jobs:
       # named check's clause, and naming it by a property of its prose
       # would be worse coupling than the literal.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 281
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 282
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

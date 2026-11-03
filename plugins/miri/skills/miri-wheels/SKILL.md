@@ -69,10 +69,18 @@ quietly incomplete.
 ## Shipping metadata in your own package
 
 ```bash
-miri init            # set up MIRI in the project
-miri generate        # build agent-metadata from the source
+miri init .          # set up MIRI in the project
+miri generate .      # build agent-metadata from the source
 miri build           # produce the wheel with metadata attached
-miri score dist/*.whl
+miri score dist/mypkg-1.0.0-py3-none-any.whl
+```
+
+`miri score` takes one wheel. A `dist/*.whl` glob works while `dist/`
+holds a single file and exits `2` as soon as it holds two, so name the
+wheel. Where the version is not known in advance, select exactly one:
+
+```bash
+miri score "$(find dist -name '*.whl' | sort | tail -1)"
 ```
 
 `miri score` reports two numbers. **Conformance** is the MUST gate, as a

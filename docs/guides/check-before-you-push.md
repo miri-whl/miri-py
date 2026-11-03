@@ -75,7 +75,7 @@ miri-py repository is private.
     ```yaml
     repos:
       - repo: https://github.com/miri-whl/miri-py
-        rev: v0.7.4          # a released tag
+        rev: <a released tag>   # none exist yet; see issue #32
         hooks:
           - id: miri-validate
           - id: miri-verify-wheel
@@ -135,10 +135,17 @@ The hook names the failing checks and stops. Ten check ids on a terminal leave y
 The wheel it built is still on disk, so score it into a report you can read and share:
 
 ```bash
-miri score dist/*.whl --format html -o miri-report.html
+miri score dist/mypkg-1.0.0-py3-none-any.whl --format html -o miri-report.html
 ```
 
-That writes one self-contained file: the verdict, every failing check with its fix, the cheapest-first work
+`miri score` takes one wheel, and a `dist/*.whl` glob exits `2` the moment `dist/` holds a second version.
+Where the version is not known in advance, select exactly one:
+
+```bash
+miri score "$(find dist -name '*.whl' | sort | tail -1)" --format html -o miri-report.html
+```
+
+Either way it writes one self-contained file: the verdict, every failing check with its fix, the cheapest-first work
 order, and the per-artifact inventory with a "what to do" column. It is the same document `--format pdf`
 prints, which means it needs no browser installed and opens anywhere, the way a coverage report does.
 
@@ -155,7 +162,7 @@ In CI, write the report before the job exits and upload it:
 ```yaml
       - name: Score the wheel
         if: always()
-        run: miri score dist/*.whl --format html -o miri-report.html
+        run: miri score "$(find dist -name '*.whl' | sort | tail -1)" --format html -o miri-report.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,8 +179,11 @@ skipped on the failure that produced it.
 
 | Needs | Checks | Why the hook cannot do it |
 |---|---|---|
-| Executing the wheel | `MIRI-PY-015`, `036`, `040` | runs your package's code; wrong thing for a git hook to do silently |
-| The previous release | `MIRI-PY-030`, `041`, `043` | the hook has no idea which wheel you last shipped |
+| Executing the wheel | `MIRI-PY-015`, `035`, `036`, `040` | runs your package's code; wrong thing for a git hook to do silently |
+| The previous release | `MIRI-PY-009`, `030`, `034`, `043` | the hook has no idea which wheel you last shipped |
+
+Those lists are the `requirements` field of the vendored check definitions. `MIRI-PY-041` is not among them:
+it is conditional on a second release existing, which is a different thing from needing the wheel.
 
 So a passing push hook means **no MUST failed among the checks it could assess**. The verdict will read
 `UNDETERMINED`. That is a different answer from failing.
@@ -219,18 +229,48 @@ pre-commit run miri-verify-wheel --hook-stage manual
 why our own wheel exits `0` while failing `MIRI-PY-045`. To make SHOULD failures block too:
 
 ```bash
-miri score dist/*.whl --fail-on should
+miri score dist/mypkg-1.0.0-py3-none-any.whl --fail-on should
 ```
 
 **Set a floor on the score.** `--fail-under` exits `1` below a Conformance percentage:
 
 ```bash
-miri score dist/*.whl --execute --yes --previous-release prev/*.whl --fail-under 95
+miri score dist/mypkg-1.0.0-py3-none-any.whl \
+  --execute --yes --previous-release prev/mypkg-0.9.0-py3-none-any.whl --fail-under 95
 ```
 
 It refuses an `UNDETERMINED` verdict, because Conformance is a percentage of what the run could assess. With
 MUSTs unassessed the denominator shrinks and a thinly-measured wheel reads high. Give the run its missing
 capabilities, or pass `--allow-undetermined` to gate on the number anyway and accept what it means.
+
+**Your project is not at the repository root.** `miri validate .` validates the directory you point it at.
+When the package is generated elsewhere, point both hooks at it:
+
+```yaml
+      - id: miri-validate
+        entry: miri validate .generated/client-sdk
+      - id: miri-verify-wheel
+        entry: miri build --verify --project-path .generated/client-sdk
+```
+
+A generated tree that is wiped on every build has nothing to validate at commit time. Drop `miri-validate`
+and keep the push hook, which builds the project before it scores it.
+
+**You already have your own hooks.** A repository that sets `core.hooksPath`, or that manages
+`.git/hooks/pre-push` itself, never runs the hook pre-commit installed, and pre-commit will not say so.
+Call the command from the hook you already have:
+
+```bash
+# in your own pre-push hook
+miri build --verify --project-path . || exit 1
+```
+
+Check which one git is using before you debug a hook that never ran:
+
+```bash
+git config core.hooksPath        # empty means .git/hooks
+ls .git/hooks/pre-push
+```
 
 **Pass extra flags.** Anything the command accepts:
 

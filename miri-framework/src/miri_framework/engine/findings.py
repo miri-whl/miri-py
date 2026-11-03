@@ -44,9 +44,20 @@ BLOCKER_ONLY_FOR_UNIMPLEMENTED: Final[str] = (
 class SkipReason(str, Enum):
     """Why a check did not execute, with its conformance-scoring treatment.
 
-    Per the checklist: conditional checks whose trigger is absent score their
-    full weight automatically; checks that cannot run (e.g. the previous
-    release is unavailable) are skipped with weight forfeited, reported.
+    An EXCLUSION (`condition_not_applicable`) leaves both sums: the weight
+    enters neither `earned` nor `effective_denominator`, so the score reads
+    as though the check did not exist. A FORFEIT (the capability reasons,
+    and `not_implemented`) leaves the denominator in place and earns
+    nothing, which is what makes a forfeited MUST `undetermined`.
+
+    This said excluded checks "score their full weight automatically",
+    which describes a different model and an inflating one: adding weight
+    to both sums moves the ratio toward 100, where removing it from both
+    is neutral. `ConformanceScore` has always done the latter, and a
+    measured run confirms it — 100 total, 28 excluded, 16 forfeited, and
+    an `effective_denominator` of exactly 56. The sentence was read as
+    normative in an exchange with the standard body and produced a false
+    report of credited weight, so it is corrected rather than deleted.
     """
 
     CONDITION_NOT_APPLICABLE = "condition_not_applicable"

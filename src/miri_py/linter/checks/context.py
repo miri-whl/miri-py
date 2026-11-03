@@ -7,6 +7,7 @@ the vendored definitions only — never on each other.
 
 from __future__ import annotations
 
+import ast
 import datetime
 import email
 import email.message
@@ -41,6 +42,7 @@ from .constants import (
     HEADER_SUMMARY,
     HEADER_VERSION,
     METADATA_UNDECLARED,
+    PRIVATE_NAME_PREFIX,
     PROJECT_URL_HOME_LABELS,
     SBOMS_DIR_NAME,
     SCHEMA_API_GRAPH,
@@ -413,6 +415,58 @@ class WheelContext:
             for name in self.names
             if name.startswith(prefix) and not name.endswith("/")
         ]
+
+    @cached_property
+    def definitions_the_index_cannot_reach(self) -> int:
+        """Public definitions the wheel ships that `api_index` cannot name.
+
+        `api_index` is keyed by bare symbol name, so a name defined in
+        two modules keeps one entry. The rest are unreachable through
+        the index, and nothing in the document records that they exist.
+
+        This is decided from the wheel alone: the sources are in the
+        archive, so counting same-named public definitions needs no
+        import and no execution. That matters for `MIRI-PY-043`, which
+        must tell "the delta is empty because nothing changed" from
+        "the delta is empty because the index could not see what
+        changed", and which has no `execution` capability to spend.
+
+        Conservative on purpose. A file that will not parse is skipped
+        rather than guessed at, so the count is a floor.
+
+        Returns:
+            How many public definitions are shadowed by a same-named
+            one elsewhere in the described package.
+        """
+        archive = self.archive
+        if archive is None or self.dist_info is None:
+            return 0
+        described = {
+            name.split("/", 1)[0]
+            for name in self.names
+            if name.endswith(f"/{AGENT_METADATA_DIR}/{FILE_SDK_MANIFEST}")
+        }
+        if not described:
+            return 0
+        seen: dict[str, int] = {}
+        for member in self.names:
+            if not member.endswith(FILE_EXT_PY):
+                continue
+            if member.split("/", 1)[0] not in described:
+                continue
+            try:
+                tree = ast.parse(archive.read(member).decode("utf-8", "replace"))
+            except (SyntaxError, ValueError, KeyError, OSError):
+                continue
+            for node in tree.body:
+                if not isinstance(
+                    node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+                ):
+                    continue
+                if node.name.startswith(PRIVATE_NAME_PREFIX):
+                    continue
+                seen[node.name] = seen.get(node.name, 0) + 1
+        return sum(count - 1 for count in seen.values() if count > 1)
 
     @cached_property
     def import_name_candidates(self) -> tuple[str, ...]:

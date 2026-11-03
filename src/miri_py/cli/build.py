@@ -422,8 +422,8 @@ def _report_build_result(
     show_default=True,
 )
 @click.option(
-    "--generate-metadata",
-    is_flag=True,
+    "--generate-metadata/--no-generate-metadata",
+    "generate_metadata",
     default=True,
     help="Regenerate MIRI metadata before building (always fresh: stale "
     "generated_at stamps in a built wheel fail the build-time-generation "
@@ -432,10 +432,10 @@ def _report_build_result(
     show_default=True,
 )
 @click.option(
-    "--wheel-only",
-    is_flag=True,
+    "--wheel-only/--no-wheel-only",
+    "wheel_only",
     default=True,
-    help="Build wheel only (skip sdist)",
+    help="Build the wheel only. Use --no-wheel-only to build an sdist " "alongside it.",
     show_default=True,
 )
 @click.option(

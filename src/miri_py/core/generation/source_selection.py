@@ -13,6 +13,7 @@ method here, and the walk that applies it lives with it.
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Final
 
@@ -48,6 +49,7 @@ class SourceSelection(BaseModel):
 
     package_dir: Path = Field(default=Path())
     cli_prefixes: frozenset[str] = Field(default_factory=frozenset)
+    exclude: tuple[str, ...] = Field(default=())
 
     def is_non_source(self, file_path: Path) -> bool:
         """Whether a path is cache, VCS, or test material.
@@ -96,25 +98,71 @@ class SourceSelection(BaseModel):
             True when the file is describable source outside the CLI
             surface.
         """
-        return not self.is_non_source(source_file) and not self.is_cli_path(source_file)
+        return (
+            not self.is_non_source(source_file)
+            and not self.is_cli_path(source_file)
+            and not self.is_excluded(source_file)
+        )
+
+    def is_excluded(self, source_file: Path) -> bool:
+        """Whether the producer declared this path out of the surface.
+
+        A generated client layer is source, is not test material, and is
+        not the CLI, so every existing rule admits it. One reporter ships
+        439 endpoint modules from `openapi-python-client` beside a small
+        hand-written layer: the generated half floods `api_index`, and an
+        OpenAPI schema rename then reads as a removed public interface
+        and fails `MIRI-PY-030`, a MUST, on a surface nobody supported.
+
+        Patterns are matched against the path relative to the package
+        directory, POSIX-spelled, so a pattern means the same thing on
+        every platform.
+
+        `fnmatch`, not `PurePath.full_match`, which arrived in 3.13 and
+        would crash the 3.11 this package supports and CI runs. The
+        difference that matters: `fnmatch`'s `*` crosses directory
+        separators, so `api/*` and `api/**` both match `api/a/b.py`. For
+        excluding a subtree that is the intent either way.
+
+        Args:
+            source_file: A file under the package directory.
+
+        Returns:
+            True when a declared pattern matches it.
+        """
+        if not self.exclude:
+            return False
+        try:
+            relative = source_file.relative_to(self.package_dir)
+        except ValueError:
+            return False
+        posix = relative.as_posix()
+        return any(fnmatchcase(posix, pattern) for pattern in self.exclude)
 
     def describable_sources(self) -> list[Path]:
         """Every file under the package that the metadata describes.
 
-        Deliberately unsorted: `rglob` order is what the two callers used
-        before this method existed, and sorting here would change the
-        order entries appear in every generated document. That is very
-        likely a fix worth making — `rglob` guarantees no ordering, so
-        regenerating can reshuffle a document that nothing in the source
-        changed — but it is a behaviour change, and making one inside a
-        structural move is how a refactor stops being verifiable. Filed,
-        not fixed here.
+        Sorted. `rglob` guarantees no ordering, so regenerating could
+        reshuffle a document that nothing in the source changed, and a
+        diff of two manifests showed moves nobody made. The previous
+        docstring recorded this as filed and deliberately not fixed
+        inside a structural move; this is that fix, on its own.
+
+        Order also decides a question it should not. `api_index` is keyed
+        by bare symbol name, so when two modules define the same name one
+        entry overwrites the other, and which one survived was whatever
+        the filesystem happened to yield first. One reporter has 439
+        modules each defining `sync`. Sorting does not reduce that loss by
+        a single symbol, and the real question is with the committee
+        (`standards-contribution/api-index-qualified-keys.md`), but an
+        arbitrary winner and a reproducible one are different defects and
+        only one of them is ours to leave standing.
 
         Returns:
-            The describable source files, in filesystem walk order.
+            The describable source files, in path order.
         """
-        return [
+        return sorted(
             source_file
             for source_file in self.package_dir.rglob(SOURCE_GLOB)
             if self.describes(source_file)
-        ]
+        )

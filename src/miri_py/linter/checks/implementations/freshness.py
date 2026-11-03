@@ -291,6 +291,25 @@ def check_uncovered_delta(
         return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
     delta = _measured_delta(current_surface, previous_surface)
     if not delta:
+        # `check-v3`: "if whether it applies cannot be settled the check
+        # is FORFEITED, because an unsettled condition is ignorance
+        # rather than scope." An empty delta over a COMPLETE index
+        # settles the condition: nothing changed. Over an index that
+        # dropped definitions to bare-name collisions it settles
+        # nothing, because the symbols that could have changed were
+        # never on either side of the comparison. A release that
+        # deleted one of them produces the same empty delta as a
+        # release that changed nothing.
+        #
+        # Decided from the wheel, with no execution: the sources are in
+        # the archive, so same-named public definitions can be counted
+        # statically.
+        if context.definitions_the_index_cannot_reach or (
+            previous.definitions_the_index_cannot_reach
+        ):
+            return CheckOutcome.skipped(
+                definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+            )
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     document = _changelog(context) or {}
     recorded = _recorded_symbols(document)
