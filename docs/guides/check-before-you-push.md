@@ -139,10 +139,11 @@ miri score dist/mypkg-1.0.0-py3-none-any.whl --format html -o miri-report.html
 ```
 
 `miri score` takes one wheel, and a `dist/*.whl` glob exits `2` the moment `dist/` holds a second version.
-Where the version is not known in advance, select exactly one:
+Where the version is not known in advance, select exactly one. `sort -V` compares version numbers rather than
+text, which is the difference between picking `0.10.0` and picking `0.9.0`:
 
 ```bash
-miri score "$(find dist -name '*.whl' | sort | tail -1)" --format html -o miri-report.html
+miri score "$(find dist -name '*.whl' | sort -V | tail -1)" --format html -o miri-report.html
 ```
 
 Either way it writes one self-contained file: the verdict, every failing check with its fix, the cheapest-first work
@@ -162,7 +163,7 @@ In CI, write the report before the job exits and upload it:
 ```yaml
       - name: Score the wheel
         if: always()
-        run: miri score "$(find dist -name '*.whl' | sort | tail -1)" --format html -o miri-report.html
+        run: miri score "$(find dist -name '*.whl' | sort -V | tail -1)" --format html -o miri-report.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -155,10 +155,17 @@ class ErrorCode(StrEnum):
                 "run `miri doctor` to see which external tools are installed",
             ]
         if self is ErrorCode.GENERATION_FAILED:
+            # NOT "written before the failure". Generation does not stop
+            # at one: each document is attempted, a failure is recorded,
+            # and the rest are still written. A caller told otherwise
+            # believes the tree is partially written up to a point when
+            # it is partially written throughout, and the envelope's
+            # `written` and `failed` lists say which is which
+            # (miri-py #29).
             return [
                 f"generation did not complete: {message}",
-                "documents written before the failure are still on disk; "
-                "re-run to regenerate them",
+                "every document was attempted; see `written` and `failed` "
+                "for what is on disk",
                 "or re-run with `--dry-run` to see the plan without writing",
             ]
         if self is ErrorCode.BUILD_FAILED:

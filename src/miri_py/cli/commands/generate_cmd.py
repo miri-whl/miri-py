@@ -1,13 +1,17 @@
 """MIRI generate command - Enhanced metadata generation."""
 
+import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
 from ...cli.generate import generate_command as original_generate
-from ...core.generator import MetadataGenerator, PlannedDocument
+from ...core.generator import MetadataGenerator, PlannedAction, PlannedDocument
+from ...core.json_types import JsonObject
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -127,6 +131,7 @@ def generate(
         return True
 
     try:
+        started_at = time.time()
         exit_code = original_generate(
             project_path=package_path,
             output_dir=output_dir,
@@ -137,9 +142,15 @@ def generate(
 
         if machine:
             if not success:
+                written, failed = _documents_on_disk(plan, planner, started_at)
+                left_behind: JsonObject = {
+                    "written": list(written),
+                    "failed": list(failed),
+                }
                 emit_error(
                     ErrorCode.GENERATION_FAILED,
                     f"generation reported failure for {package_path}",
+                    details=left_behind,
                     command="generate",
                 )
             emit_success(
@@ -174,6 +185,65 @@ def generate(
             console.print_exception()
         ctx.exit(1)
     return True
+
+
+#: Some filesystems record modification times to the second, so a
+#: document written in the same second the run started can carry a
+#: stamp just below it. Same allowance `cli/build.py` makes for
+#: wheels, and the same reason.
+_MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
+
+
+def _documents_on_disk(
+    plan: Sequence[PlannedDocument],
+    planner: MetadataGenerator,
+    started_at: float,
+) -> tuple[list[str], list[str]]:
+    """Which planned documents this run actually wrote, and which it did not.
+
+    A failed run told a caller nothing about the tree it had just
+    changed. The suggestion said documents "written before the failure"
+    were on disk, which misdescribes it twice over: generation does not
+    stop at a failure, so what is on disk is partial throughout rather
+    than complete up to a point, and `_miri.py` plus the appended
+    discovery block in `__init__.py` are changes a caller believing the
+    tree untouched would not look for (miri-py #29).
+
+    Read from the filesystem rather than from the generator, because
+    the command holds its own `MetadataGenerator` instance and the one
+    that ran is out of reach. What is on disk is also the more useful
+    answer: it is what the caller has to deal with.
+
+    `started_at` separates a document this run wrote from one that was
+    already there and failed to regenerate. Modification times are
+    recorded to the second on some filesystems, so the comparison
+    allows the same granularity `_wheels_this_run_built` does for
+    wheels.
+
+    Args:
+        plan: The documents this run intended to write.
+        planner: A generator over the same project, for its paths.
+        started_at: When the run began, as `time.time()`.
+
+    Returns:
+        The names written by this run, and the names that are absent or
+        untouched. Both sorted, so a reader diffing two runs sees only
+        what moved.
+    """
+    written: list[str] = []
+    failed: list[str] = []
+    for entry in plan:
+        if entry.action is PlannedAction.REMOVE:
+            continue
+        path = planner.output_dir / entry.name
+        if entry.name.endswith(".py"):
+            path = planner.package_dir / entry.name
+        fresh = (
+            path.exists()
+            and path.stat().st_mtime >= started_at - _MTIME_GRANULARITY_SECONDS
+        )
+        (written if fresh else failed).append(entry.name)
+    return sorted(written), sorted(failed)
 
 
 def _report_plan(

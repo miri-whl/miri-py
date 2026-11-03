@@ -14,14 +14,41 @@ markup on stdout.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from ..core.pyproject import PyprojectDocument
 from ..linter.wheel_path import names_a_wheel
 from .build_models import BuildPayload, BuildPlan
 from .output import emit_success
+
+#: What `[tool.miri.lifecycle] distribution` says when the artifact is
+#: not published to a public index.
+PRIVATE_DISTRIBUTION: Final[str] = "private"
+
+
+def _declares_private(plan: BuildPlan) -> bool:
+    """Whether the project says it is not publicly published.
+
+    Read from the project rather than guessed at. A private
+    distribution has already told us so, and repeating `twine upload`
+    at it is the same class of defect as `lifecycle.json` asserting a
+    PyPI registry nobody declared.
+
+    Args:
+        plan: The build plan, which carries the project path.
+
+    Returns:
+        True when the project declares a private distribution.
+    """
+    document = PyprojectDocument.read(Path(plan.project_path))
+    if document is None or document.miri is None:
+        return False
+    lifecycle = document.miri.lifecycle
+    return bool(lifecycle and lifecycle.distribution == PRIVATE_DISTRIBUTION)
 
 
 def _report_build_configuration(
@@ -103,15 +130,24 @@ def _report_build_result(
         path for path in all_built_files if path.is_file() and names_a_wheel(path)
     )
     newest = wheels[-1] if wheels else output_dir / "your-wheel.whl"
+    # A project that declared itself private was still told to run
+    # `twine upload`, which is the one thing it has decided not to do.
+    # The declaration exists — `[tool.miri.lifecycle] distribution` —
+    # and suppresses the public claims in `lifecycle.json`; this panel
+    # was the last place still assuming PyPI (miri-py #23).
+    publish = (
+        "3. Share it the way you distribute:\n"
+        f"   `pip install {newest}` from wherever you publish it"
+        if _declares_private(plan)
+        else f"3. Publish to PyPI:\n   `twine upload {newest}`"
+    )
     console.print(
         Panel(
             "🎯 **Next Steps:**\n\n"
             "1. Score your MIRI-enhanced wheel:\n"
             f"   `miri score {newest}`\n\n"
             "2. Install and validate:\n"
-            f"   `pip install {newest}`\n\n"
-            "3. Publish to PyPI:\n"
-            f"   `twine upload {newest}`",
+            f"   `pip install {newest}`\n\n" + publish,
             title="✨ Success!",
             border_style="green",
         )
