@@ -105,7 +105,13 @@ def check_no_silent_removals(
     previous_surface = _api_surface(previous)
     current_surface = _api_surface(context)
     if previous_surface is None or current_surface is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        # The release WAS supplied and WAS readable; it simply carries
+        # no api_index to compare against — a pre-Miri predecessor, or
+        # one whose metadata was stripped. Reporting it as unavailable
+        # states something false and sends a reader to `--previous-
+        # release`, which they already passed (miri-py #33). 0.8.0
+        # opened the skip-reason set for exactly this.
+        return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
     removed = sorted(previous_surface - current_surface)
     if not removed:
         # Conditional: the release removed nothing, so there is no
@@ -158,7 +164,13 @@ def check_grace_period(
     previous_surface = _api_surface(previous)
     current_surface = _api_surface(context)
     if previous_surface is None or current_surface is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        # The release WAS supplied and WAS readable; it simply carries
+        # no api_index to compare against — a pre-Miri predecessor, or
+        # one whose metadata was stripped. Reporting it as unavailable
+        # states something false and sends a reader to `--previous-
+        # release`, which they already passed (miri-py #33). 0.8.0
+        # opened the skip-reason set for exactly this.
+        return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
     removed = sorted(previous_surface - current_surface)
     if not removed:
         # Conditional: nothing was removed, so no grace period applies.

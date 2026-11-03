@@ -93,6 +93,33 @@ SBOM_MEMBER: Final[str] = "sboms/greetlib.cdx.json"
 #: Arms whose source must differ from the template, and why it is not a
 #: failure of the identity check below.
 SOURCE_DIFFERS: Final[tuple[str, ...]] = ("silent-removal", "empty-migration")
+
+#: The 0.8.0 surface arms, which carry a SECOND public module.
+#: `surface_coverage`, `surface_scope` and a module entry's `members` all
+#: describe a surface spanning more than one file, and a single-module
+#: package cannot exercise any of them. The submodule goes on these three
+#: rather than into the shared template, because adding it there would
+#: leave every other arm's api_index missing a public definition, which
+#: is precisely what MIRI-PY-036's reverse-direction clause fires on.
+SURFACE_ARMS: Final[tuple[str, ...]] = ("scoped", "surface-gap", "members")
+
+#: greetlib.formatting, verbatim from the upstream builder. The identity
+#: check below covers `__init__.py`; this module is byte-compared across
+#: the three arms that carry it by `_write_formatting`'s single source.
+FORMATTING: Final[str] = '''"""greetlib.formatting — a second public module.
+
+Present only in the 0.8.0 surface arms. `surface_coverage`, `surface_scope` and a module entry's
+`members` all describe a surface spanning more than one file, so a single-module package cannot
+exercise them.
+"""
+
+__all__ = ["render"]
+
+
+def render(text: str, upper: bool = False) -> str:
+    """Return `text`, optionally upper-cased."""
+    return text.upper() if upper else text
+'''
 #: The arm that keeps its committed stamps: being outside the 24-hour
 #: build window is the thing it demonstrates.
 STAMPS_FROZEN: Final[tuple[str, ...]] = ("stale",)
@@ -275,6 +302,9 @@ def materialize() -> tuple[dict[str, str], list[tuple[Path, str]]]:
         differs = arm.startswith(SOURCE_DIFFERS)
         if differs:
             _strip_farewell(package)
+        surface = arm.startswith(SURFACE_ARMS)
+        if surface:
+            (package / "formatting.py").write_text(FORMATTING)
         if spec.get("example_lies"):
             _write_lying_example(package)
 
@@ -295,6 +325,9 @@ def materialize() -> tuple[dict[str, str], list[tuple[Path, str]]]:
         (root / "pyproject.toml").write_text(
             PYPROJECT.format(version=spec["version"], arm=arm, native_data=native_data)
         )
+        # `__init__.py` is what the identity check compares, and the
+        # surface arms leave it untouched, so they stay inside it. Only
+        # the arms that edit the shared module drop out.
         if not differs:
             digests[arm] = hashlib.sha256(
                 (package / "__init__.py").read_bytes()
@@ -303,6 +336,8 @@ def materialize() -> tuple[dict[str, str], list[tuple[Path, str]]]:
         note = ""
         if differs:
             note = "   [source differs by design: the removal is real]"
+        elif surface:
+            note = "   [carries greetlib/formatting.py: a second public module]"
         elif native:
             note = f"   [bundles a shared library; sboms: {native['sboms']}]"
         print(f"  {arm:24s} v{spec['version']:<7} {documents} document(s){note}")

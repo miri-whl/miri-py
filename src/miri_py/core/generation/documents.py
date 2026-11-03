@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ...builders.api_graph_builder import ApiGraphBuilder
 from ...builders.manifest_builder import collect_source_evidence
-from ...constants.files import ProjectDirectory
+from ...constants.files import FILE_EXT_PY, FILE_PACKAGE_INIT, ProjectDirectory
 from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry, parse_api_index
@@ -32,6 +32,7 @@ from ..json_types import JsonObject
 from ..pyproject import LifecycleTable, PyprojectDocument
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
+from .index_assembly import ModuleContribution, assemble
 from .lifecycle import SupportBlock
 from .package_facts import read_package_info
 from .templates import ArtifactTemplate, discovery_marker
@@ -321,36 +322,24 @@ class DocumentGeneration:
         package_info = read_package_info(self.package_dir, self.project_path)
         source_files = self.sources.describable_sources()
 
-        # `api_index` is keyed by bare name, so a name defined in two
-        # modules keeps one entry and the other is lost. One reporter
-        # has 439 modules each defining `sync` and about 1,760
-        # definitions absent from their manifest, with nothing saying
-        # so. Until the key space can express a collision (0.8.0 nests
-        # module members; see
-        # standards-contribution/api-index-qualified-keys.md) the least
-        # we owe a producer is the count, because the silence is what
-        # makes it undiscoverable.
-        api_index: dict[str, ApiIndexEntry] = {}
-        dropped: list[str] = []
-        for source_file in source_files:
-            for name, entry in self._entries_in(
-                source_file, include_complexity
-            ).items():
-                if name in api_index:
-                    dropped.append(name)
-                api_index[name] = entry
-        if dropped:
-            shown = ", ".join(sorted(set(dropped))[:5])
-            more = (
-                "" if len(set(dropped)) <= 5 else f", and {len(set(dropped)) - 5} more"
-            )
-            print(
-                f"Warning: {len(dropped)} definition(s) dropped from api_index: "
-                f"a name defined in more than one module keeps one entry "
-                f"({shown}{more}). Scope the walk with [tool.miri] exclude, "
-                f"or see the collision note in the docs.",
-                file=sys.stderr,
-            )
+        # A bare-name key keeps one definition per name, so until 0.8.0
+        # a name defined in two modules lost one and the document said
+        # nothing. We reported the count and could do no more, because
+        # the key space had nowhere to put the loser. It has now:
+        # `assemble` adds a module entry carrying `members` wherever a
+        # name collides, and every bare key a consumer already reads
+        # stays exactly where it was.
+        assembled = assemble(
+            [
+                self._contribution_of(source_file, include_complexity)
+                for source_file in source_files
+            ],
+            self.package_dir.name,
+        )
+        api_index = assembled.index
+        note = assembled.describe_collisions()
+        if note:
+            print(note, file=sys.stderr)
 
         # Build manifest; configuration/error sections come only from
         # AST-evidenced facts in the same source files.
@@ -364,10 +353,68 @@ class DocumentGeneration:
             quickstart_source=(
                 quickstart.read_text(encoding="utf-8") if quickstart.is_file() else ""
             ),
+            exclude=self.sources.narrowing_patterns(),
         )
 
         atomic_write_json(manifest_path, manifest)
         print(f"✓ SDK manifest generated: {manifest_path}", file=sys.stderr)
+
+    def _contribution_of(
+        self, source_file: Path, include_complexity: bool
+    ) -> ModuleContribution:
+        """One module's definitions, with the module's own identity.
+
+        `_entries_in` answers what a file defines; this answers where,
+        which is what a `module`-typed entry needs to exist at all.
+
+        Args:
+            source_file: The file to analyse.
+            include_complexity: Include complexity analysis.
+
+        Returns:
+            Its contribution to the index.
+        """
+        return ModuleContribution(
+            dotted=self._dotted_module(source_file),
+            purpose=self._module_purpose(source_file),
+            entries=self._entries_in(source_file, include_complexity),
+        )
+
+    def _dotted_module(self, source_file: Path) -> str:
+        """The module path a source file installs as.
+
+        Args:
+            source_file: A file under the package directory.
+
+        Returns:
+            `builders.manifest_builder`, and the empty string for the
+            package's own `__init__.py`.
+        """
+        relative = source_file.relative_to(self.package_dir)
+        parts = list(relative.parts)
+        if parts[-1] == FILE_PACKAGE_INIT:
+            parts.pop()
+        else:
+            parts[-1] = parts[-1].removesuffix(FILE_EXT_PY)
+        return ".".join(parts)
+
+    def _module_purpose(self, source_file: Path) -> str:
+        """A module's docstring first line, or empty.
+
+        Args:
+            source_file: The file to read.
+
+        Returns:
+            The summary line, empty when the module states none or
+            cannot be parsed. Never invented: a module entry with no
+            stated purpose says so.
+        """
+        try:
+            tree = ast.parse(source_file.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            return ""
+        docstring = ast.get_docstring(tree)
+        return docstring.strip().splitlines()[0] if docstring else ""
 
     def _entries_in(
         self, source_file: Path, include_complexity: bool

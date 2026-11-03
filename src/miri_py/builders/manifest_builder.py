@@ -17,6 +17,7 @@ from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants.metadata import SurfaceCoverage
 from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.json_types import JsonObject
 from ..core.models import PackageInfo
@@ -87,6 +88,22 @@ class SourceEvidence(BaseModel):
     raised_exceptions: dict[str, list[str]] = Field(default_factory=dict)
 
 
+class SurfaceScope(BaseModel):
+    """What a declared surface left out (schema definition surface_scope).
+
+    Attributes:
+        exclude: The patterns kept out of `api_index`, relative to the
+            installed package directory and POSIX-spelled. The schema
+            fixes the dialect as fnmatch rather than pathlib, so a `*`
+            crosses directory separators; the generator matches with
+            `fnmatchcase` for the same reason.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    exclude: list[str] = Field(default_factory=list, min_length=1)
+
+
 class SdkManifest(BaseModel):
     """The full sdk-manifest-v1 document."""
 
@@ -98,6 +115,8 @@ class SdkManifest(BaseModel):
     miri_version: str = Field(default=MIRI_VERSION)
     quick_reference: QuickReference = Field(default_factory=QuickReference)
     api_index: dict[str, ApiIndexEntry] = Field(default_factory=dict)
+    surface_coverage: SurfaceCoverage | None = Field(default=None)
+    surface_scope: SurfaceScope | None = Field(default=None)
     error_handling: dict[str, ErrorInfo] | None = Field(default=None)
     configuration: SdkConfiguration | None = Field(default=None)
 
@@ -300,6 +319,7 @@ class ManifestBuilder:
         evidence: SourceEvidence | None = None,
         import_name: str = "",
         quickstart_source: str = "",
+        exclude: Iterable[str] = (),
     ) -> JsonObject:
         """Build the complete SDK manifest document.
 
@@ -322,6 +342,12 @@ class ManifestBuilder:
                 package has one. typical_workflow is drawn from it
                 verbatim-by-AST, so the headline workflow is code that
                 demonstrably runs — or absent, never boilerplate.
+            exclude: The patterns `[tool.miri] exclude` kept out of the
+                walk. A producer MAY describe a narrower surface and
+                MUST declare it when it does, so a scoped index emits
+                `surface_coverage: declared` alongside the patterns
+                that scoped it. Empty leaves both keys off, which the
+                schema reads as the complete surface.
 
         Returns:
             The manifest as a JSON-ready dict (boundary output).
@@ -336,6 +362,15 @@ class ManifestBuilder:
             sdk_version = str(package_info.get("version", DEFAULT_SDK_VERSION))
 
         entries = parse_api_index(api_index)
+        # Declaring a narrower surface is what separates "this package
+        # has no such symbol" from "the producer did not describe it",
+        # and MIRI-PY-043 reads the same key to tell an empty delta
+        # from a delta it could not measure. Silence here is the
+        # stronger claim, so it is only left silent when nothing was
+        # scoped out.
+        patterns = list(exclude)
+        coverage = SurfaceCoverage.DECLARED if patterns else None
+        scope = SurfaceScope(exclude=patterns) if patterns else None
         manifest = SdkManifest(
             sdk_version=sdk_version,
             generated_at=utc_stamp(),
@@ -343,6 +378,8 @@ class ManifestBuilder:
                 entries, import_name, quickstart_source
             ),
             api_index=entries,
+            surface_coverage=coverage,
+            surface_scope=scope,
             error_handling=self._build_error_handling(evidence),
             configuration=self._build_configuration(evidence),
         )

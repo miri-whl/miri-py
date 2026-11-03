@@ -26,7 +26,12 @@ SKIP_NEEDS_REASON: Final[str] = (
 )
 NOT_APPLICABLE_TEXT: Final[str] = "not applicable"
 NOT_ASSESSED_TEXT: Final[str] = "not assessed"
-NOT_IMPLEMENTED_TEXT: Final[str] = "not assessed — this linter implements no check for it"
+NOT_IMPLEMENTED_TEXT: Final[str] = (
+    "not assessed — this linter implements no check for it"
+)
+INCOMPARABLE_TEXT: Final[str] = (
+    "not assessed — what was supplied could not answer the comparison"
+)
 #: `not_implemented` is the one skip the artifact cannot answer for, so
 #: the report must name what WE lack (schema: "a missing operator class,
 #: an unbuilt fixture, a tool not vendored … so that an uncovered check
@@ -62,6 +67,15 @@ class SkipReason(str, Enum):
 
     CONDITION_NOT_APPLICABLE = "condition_not_applicable"
     PREVIOUS_RELEASE_UNAVAILABLE = "previous_release_unavailable"
+    #: A FORFEIT, added at 0.8.0: the inputs a comparison needed were
+    #: SUPPLIED and could not support it, which is not the same as
+    #: their being unavailable. A pre-Miri predecessor carrying no
+    #: metadata, or an empty delta measured over an index whose
+    #: collisions make it meaningless (MIRI-PY-043). We asked for it
+    #: because we were emitting PREVIOUS_RELEASE_UNAVAILABLE knowingly
+    #: for want of a right answer, and that states something false: the
+    #: release was supplied and was readable.
+    COMPARISON_NOT_POSSIBLE = "comparison_not_possible"
     NETWORK_UNAVAILABLE = "network_unavailable"
     EXECUTION_DISABLED = "execution_disabled"
     #: An implementation-COVERAGE forfeit: this linter ships no
@@ -99,6 +113,12 @@ class SkipReason(str, Enum):
         """
         if self is SkipReason.CONDITION_NOT_APPLICABLE:
             return NOT_APPLICABLE_TEXT
+        if self is SkipReason.COMPARISON_NOT_POSSIBLE:
+            # No flag recovers this one either, and for the opposite
+            # reason to NOT_IMPLEMENTED: the inputs arrived, and they
+            # cannot settle the question. Re-running with more of them
+            # changes nothing.
+            return INCOMPARABLE_TEXT
         if self is SkipReason.NOT_IMPLEMENTED:
             # Says whose gap it is. Every other reason describes the run
             # or the artifact; this one describes us, and a reader who

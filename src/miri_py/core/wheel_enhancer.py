@@ -16,7 +16,7 @@ import json
 import shutil
 import tempfile
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import IO, Final
 
@@ -26,6 +26,8 @@ from miri_framework.reporting.lint_report import LintReport
 
 from ..constants.files import DistInfoFile, ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX as _DIST_INFO_SUFFIX
+from ..constants.metadata import FIELD_DEPENDENCIES, FIELD_EXAMPLES
+from .example_imports import external_imports
 from .json_types import JsonObject
 
 AGENT_EXAMPLES_FILENAME: Final[str] = "AGENT_EXAMPLES.json"
@@ -80,12 +82,19 @@ class ExampleEntry(BaseModel):
         file: The basename. MIRI-PY-016's coherence check matches on
             this, not on the path.
         path: Where the example lives inside the archive.
+        dependencies: The IMPORT names the example needs beyond the
+            stdlib and the package — `yaml`, never `PyYAML>=6`.
+            MIRI-PY-015's third clause reads this field, and until
+            0.8.0 it had no schema, no producer emitted it, and no
+            linter read it, so the clause could not be implemented.
+            Omitted when empty, which the schema reads the same way.
     """
 
     model_config = ConfigDict(frozen=True)
 
     file: str = Field(default="")
     path: str = Field(default="")
+    dependencies: tuple[str, ...] = Field(default=())
 
 
 class ExamplesIndex(BaseModel):
@@ -102,18 +111,34 @@ class ExamplesIndex(BaseModel):
     examples: list[ExampleEntry] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, wheel_members: Sequence[str]) -> ExamplesIndex:
+    def of(
+        cls,
+        wheel_members: Sequence[str],
+        sources: Mapping[str, str] | None = None,
+    ) -> ExamplesIndex:
         """The index a wheel's members imply.
 
         Args:
             wheel_members: All member names in the wheel archive.
+            sources: Each example member's text, where it could be
+                read. Without it no `dependencies` are declared, which
+                is the pre-0.8.0 document and still valid — the field
+                is optional, and an absent one says the example needs
+                nothing beyond the package.
 
         Returns:
             The index, entries in archive order.
         """
+        texts = sources or {}
         return cls(
             examples=[
-                ExampleEntry(file=name.rsplit("/", 1)[-1], path=name)
+                ExampleEntry(
+                    file=name.rsplit("/", 1)[-1],
+                    path=name,
+                    dependencies=external_imports(
+                        texts.get(name, ""), name.split("/", 1)[0]
+                    ),
+                )
                 for name in sorted(wheel_members)
                 if _is_example_member(name)
             ]
@@ -122,10 +147,20 @@ class ExamplesIndex(BaseModel):
     def as_document(self) -> JsonObject:
         """This index as the wheel carries it.
 
+        An example needing nothing beyond the package leaves
+        `dependencies` out rather than writing an empty array. Both
+        mean the same thing to a consumer, and the shorter one does not
+        put a key on every entry in order to say nothing.
+
         Returns:
             The document.
         """
         document: JsonObject = self.model_dump(mode="json")
+        entries = document.get(FIELD_EXAMPLES)
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict) and not entry.get(FIELD_DEPENDENCIES):
+                    entry.pop(FIELD_DEPENDENCIES, None)
         return document
 
 
@@ -147,17 +182,21 @@ def _is_example_member(name: str) -> bool:
     )
 
 
-def build_examples_index(wheel_members: list) -> dict:
+def build_examples_index(
+    wheel_members: list, sources: Mapping[str, str] | None = None
+) -> dict:
     """Derive the AGENT_EXAMPLES index from a wheel's example members.
 
     Args:
         wheel_members: All member names in the wheel archive.
+        sources: Each example member's text, so the entries can declare
+            the import names they need.
 
     Returns:
         An index document whose entries carry the basename ``file`` keys the
         standard's coherence check (MIRI-PY-016) matches against.
     """
-    return ExamplesIndex.of(wheel_members).as_document()
+    return ExamplesIndex.of(wheel_members, sources).as_document()
 
 
 def _stamped_info(name: str, reference: zipfile.ZipInfo) -> zipfile.ZipInfo:
@@ -346,8 +385,13 @@ def enhance_wheel(wheel_path: Path) -> Path:
         if index_member in members:
             return wheel_path  # already enhanced
 
+        example_sources = {
+            name: archive.read(name).decode("utf-8", "replace")
+            for name in members
+            if _is_example_member(name)
+        }
         index_payload = (
-            json.dumps(build_examples_index(members), indent=2) + "\n"
+            json.dumps(build_examples_index(members, example_sources), indent=2) + "\n"
         ).encode("utf-8")
         record_info = archive.getinfo(record_member)
         new_entry = (

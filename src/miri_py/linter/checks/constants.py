@@ -138,6 +138,15 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
+#: The 0.8.0 surface declaration. `surface_coverage` is absent on every
+#: manifest written before it, which the schema reads as `complete`, so
+#: a reader must default rather than treat absence as unknown.
+FIELD_SURFACE_COVERAGE: Final[str] = "surface_coverage"
+FIELD_SURFACE_SCOPE: Final[str] = "surface_scope"
+FIELD_EXCLUDE: Final[str] = "exclude"
+FIELD_MEMBERS: Final[str] = "members"
+FIELD_KEY_METHODS: Final[str] = "key_methods"
+
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"

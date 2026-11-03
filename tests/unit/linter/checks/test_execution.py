@@ -9,7 +9,7 @@ from miri_framework.engine.findings import SkipReason
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
 from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.runner import LinterCapabilities, run_checks
-from tests.unit.linter.checks.test_implementations import build_wheel
+from tests.unit.linter.checks.test_implementations import VALID_MANIFEST, build_wheel
 
 DISCOVERY_INIT = '''"""Executable fixture package with discovery APIs."""
 from pathlib import Path
@@ -71,9 +71,37 @@ except ValueError:
 print(value)
 '''
 
+#: The surface DISCOVERY_INIT adds beyond the base fixture's `greet`.
+#: MIRI-PY-036 reads api_index in BOTH directions since 0.8.0, so a
+#: fixture standing in for a conforming wheel has to describe what it
+#: exposes — and a §6.1 implementation is exposed: the functions are
+#: defined in the package's own `__init__.py` and importable from it,
+#: which is what Agent Metadata §5.4 makes public. Leaving them out
+#: made this fixture fail the reverse direction, correctly.
+DISCOVERY_SURFACE = {
+    name: {"type": "function", "purpose": f"{name}() from the §6.1 contract."}
+    for name in (
+        "get_examples_dir",
+        "get_docs_dir",
+        "get_templates_dir",
+        "get_agent_metadata",
+        "list_examples",
+        "show_quickstart",
+        "get_usage_guide",
+    )
+}
+
+DISCOVERY_MANIFEST = json.dumps(
+    {
+        **VALID_MANIFEST,
+        "api_index": {**VALID_MANIFEST["api_index"], **DISCOVERY_SURFACE},
+    }
+)
+
 EXECUTION_OVERRIDES = {
     "example_pkg/__init__.py": DISCOVERY_INIT,
     "example_pkg/examples/quickstart.py": RUNNABLE_EXAMPLE,
+    "example_pkg/agent-metadata/sdk-manifest.json": DISCOVERY_MANIFEST,
 }
 
 EXECUTE = LinterCapabilities(execution=True)
@@ -276,6 +304,22 @@ class TestManifestSurfaceVerification:
     """MIRI-PY-036 v0.2 clause: api_index must match the installed surface."""
 
     def _manifest(self, api_index: dict) -> str:
+        """A manifest indexing `api_index` on top of the §6.1 surface.
+
+        The discovery entries are folded in rather than named per test,
+        because every one of these wheels ships DISCOVERY_INIT and the
+        0.8.0 reverse-direction clause would otherwise report the same
+        seven undescribed functions in each — a finding about the
+        fixture, drowning the one the test is about. `greet` comes in
+        for the same reason: it is defined in the fixture's
+        `__init__.py` whatever this index says about it.
+
+        Args:
+            api_index: The entries under test.
+
+        Returns:
+            The serialized document.
+        """
         return json.dumps(
             {
                 "sdk_version": "1.2.0",
@@ -286,7 +330,11 @@ class TestManifestSurfaceVerification:
                     "key_methods": [],
                     "common_imports": [],
                 },
-                "api_index": api_index,
+                "api_index": {
+                    **VALID_MANIFEST["api_index"],
+                    **DISCOVERY_SURFACE,
+                    **api_index,
+                },
             }
         )
 

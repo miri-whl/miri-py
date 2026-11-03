@@ -132,8 +132,13 @@ description = "A test package"
             # Validate class structure
             test_class = api_index["TestClass"]
             assert test_class["type"] == "class"
-            assert "methods" in test_class
-            assert "test_method" in test_class["methods"]
+            # `key_methods` is the schema's name for it, and what
+            # MIRI-PY-031 and MIRI-PY-036 both read. We wrote `methods`
+            # for four releases: schema-valid, because `api_component`
+            # sets no `additionalProperties`, and invisible to every
+            # consumer that walks the documented key.
+            assert "key_methods" in test_class
+            assert "test_method" in test_class["key_methods"]
 
     def test_generate_sdk_manifest_force_overwrite(self):
         """Test that force=True overwrites existing manifest."""

@@ -19,6 +19,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...constants.metadata import RESERVED_DATA_DIRS
+
 # Directory names that never hold describable source.
 NON_SOURCE_DIRECTORY_MARKERS: Final[tuple[str, ...]] = (
     "__pycache__",
@@ -35,6 +37,30 @@ TEST_DIRECTORY_MARKERS: Final[tuple[str, ...]] = ("tests/", "/test/")
 
 SOURCE_GLOB: Final[str] = "*.py"
 
+#: The test conventions above, written as the fnmatch patterns
+#: `surface_scope.exclude` takes. Two spellings per name convention
+#: because a pattern is matched against the whole path relative to the
+#: package: `test_*.py` reaches a module at the top of the package and
+#: `*/test_*.py` one further down. `*_test.py` needs only one, since
+#: fnmatch's `*` crosses directory separators.
+#:
+#: They are DECLARED rather than quietly applied because the heuristic
+#: is not always right about us: `linter/analyzers/findings/
+#: test_coverage.py` is production code named after what it measures,
+#: and it was the last thing missing from our own index when
+#: MIRI-PY-036 gained its reverse direction. A producer reading
+#: `surface_scope` can now see why a symbol is absent.
+TEST_EXCLUSION_PATTERNS: Final[tuple[str, ...]] = (
+    f"{TEST_FILE_PREFIX}*.py",
+    f"*/{TEST_FILE_PREFIX}*.py",
+    f"*{TEST_FILE_SUFFIX}",
+    PYTEST_CONFTEST,
+    f"*/{PYTEST_CONFTEST}",
+    "tests/*",
+    "*/tests/*",
+    "*/test/*",
+)
+
 
 class SourceSelection(BaseModel):
     """Which files under a package directory the metadata describes.
@@ -50,6 +76,40 @@ class SourceSelection(BaseModel):
     package_dir: Path = Field(default=Path())
     cli_prefixes: frozenset[str] = Field(default_factory=frozenset)
     exclude: tuple[str, ...] = Field(default=())
+
+    def narrowing_patterns(self) -> tuple[str, ...]:
+        """Every pattern that keeps a source file out of `api_index`.
+
+        What the manifest has to declare. Agent Metadata §5.4: "A
+        producer MAY declare a narrower surface, and MUST say so when
+        it does", and a scoped index that does not declare itself is
+        non-conforming. Both narrowings belong here.
+
+        `[tool.miri] exclude` is plainly the producer's own choice. The
+        CLI subtrees are the less obvious half: §5.4 obliges a producer
+        to keep console-script ENTRY POINTS out of the index, and we
+        keep out the whole subtree hosting them, which is more than
+        obliged and therefore ours to declare. Of the 96 definitions
+        our own index failed to reach when MIRI-PY-036 gained its
+        reverse direction, 86 were in `cli/`. The test conventions are
+        the third: `is_non_source` has always applied them, and a file
+        it is wrong about ships in the wheel and is importable, so the
+        omission has to be visible. The reserved data directories are
+        the fourth, and they are declared although a linter reading
+        §5.4 as we do would not ask for them — a true statement about
+        what the index covers costs one pattern and does not depend on
+        another implementation agreeing with us.
+
+        Returns:
+            fnmatch patterns relative to the package directory, POSIX-
+            spelled, sorted so regenerating reshuffles nothing. Empty
+            when the walk describes the whole package.
+        """
+        patterns = {f"{prefix}/*" for prefix in self.cli_prefixes}
+        patterns.update(f"{name}/*" for name in RESERVED_DATA_DIRS)
+        patterns.update(TEST_EXCLUSION_PATTERNS)
+        patterns.update(self.exclude)
+        return tuple(sorted(patterns))
 
     def is_non_source(self, file_path: Path) -> bool:
         """Whether a path is cache, VCS, or test material.
@@ -101,8 +161,31 @@ class SourceSelection(BaseModel):
         return (
             not self.is_non_source(source_file)
             and not self.is_cli_path(source_file)
+            and not self.is_reserved_data(source_file)
             and not self.is_excluded(source_file)
         )
+
+    def is_reserved_data(self, source_file: Path) -> bool:
+        """Whether a file sits in a directory the package ships as data.
+
+        `examples/`, `docs/`, `templates/` and `agent-metadata/` are
+        what MIRI-PY-036's remediation tells a producer to declare as
+        package data. Only `examples/` holds Python, and describing it
+        put `main`, `gate`, `score_wheel` and `demo_wheel` into our own
+        `api_index` as top-level keys routing to demonstration scripts.
+
+        Args:
+            source_file: A file under the package directory.
+
+        Returns:
+            True when its first component under the package is one of
+            them.
+        """
+        try:
+            relative = source_file.relative_to(self.package_dir)
+        except ValueError:
+            return False
+        return len(relative.parts) > 1 and relative.parts[0] in RESERVED_DATA_DIRS
 
     def is_excluded(self, source_file: Path) -> bool:
         """Whether the producer declared this path out of the surface.

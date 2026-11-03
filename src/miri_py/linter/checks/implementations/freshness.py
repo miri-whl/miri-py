@@ -20,10 +20,12 @@ from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
+from miri_py.constants.metadata import SurfaceCoverage
 
 from ..constants import (
     FIELD_METHODS,
     FIELD_NAME,
+    FIELD_SURFACE_COVERAGE,
     FILE_SDK_MANIFEST,
     QUALIFIED_NAME_SEPARATOR,
 )
@@ -270,6 +272,72 @@ def check_version_silence(
     return CheckOutcome.passed(definition)
 
 
+def _settles_the_condition(context: WheelContext) -> bool:
+    """Whether an empty delta over this wheel means nothing changed.
+
+    MIRI-PY-043 names three cases and only the second settles anything:
+
+    1. `surface_coverage` is `declared`. The index describes a
+       producer-declared subset, so an empty delta cannot be told apart
+       from a change in the part never indexed.
+    2. The index is claimed complete, every source file in the package
+       parsed, and no name collided. An empty delta settles it.
+    3. A collision was detected, or a file could not be read. Under
+       bare-name keying a removal inside the collided part produces an
+       empty delta, so it settles nothing.
+
+    The test is a pure function of the artifact and needs no declared
+    capability: a wheel carries its own sources. It is deliberately not
+    tied to MIRI-PY-036, which declares `execution` for the discovery
+    functions it also calls, so a linter that declines to execute code
+    can still settle this.
+
+    Args:
+        context: One wheel.
+
+    Returns:
+        True only in case 2.
+    """
+    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    coverage = (
+        manifest.get(FIELD_SURFACE_COVERAGE, SurfaceCoverage.COMPLETE)
+        if isinstance(manifest, dict)
+        else SurfaceCoverage.COMPLETE
+    )
+    if coverage == SurfaceCoverage.DECLARED:
+        return False
+    surface = context.public_surface
+    return surface.fully_read and not surface.shadowed_count
+
+
+def _empty_delta_outcome(
+    context: WheelContext, previous: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """What an empty delta means, which is not always "nothing changed".
+
+    `check-v3`: "if whether it applies cannot be settled the check is
+    FORFEITED, because an unsettled condition is ignorance rather than
+    scope." Both releases have to settle it, because the delta is
+    measured across the pair.
+
+    Args:
+        context: This release.
+        previous: The release it is compared against.
+        definition: The standard definition of MIRI-PY-043.
+
+    Returns:
+        An exclusion where the comparison was meaningful and found
+        nothing, and a forfeit where it could not have found anything.
+    """
+    if _settles_the_condition(context) and _settles_the_condition(previous):
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    # Not PREVIOUS_RELEASE_UNAVAILABLE, which this reported until
+    # 0.8.0 opened the set: the previous release was supplied and was
+    # readable, and saying it was unavailable sent a reader to look for
+    # a flag that would have changed nothing.
+    return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
+
+
 def check_uncovered_delta(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -288,29 +356,16 @@ def check_uncovered_delta(
     current_surface = _surface(context)
     previous_surface = _surface(previous)
     if current_surface is None or previous_surface is None:
-        return CheckOutcome.skipped(definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE)
+        # The release WAS supplied and WAS readable; it simply carries
+        # no api_index to compare against — a pre-Miri predecessor, or
+        # one whose metadata was stripped. Reporting it as unavailable
+        # states something false and sends a reader to `--previous-
+        # release`, which they already passed (miri-py #33). 0.8.0
+        # opened the skip-reason set for exactly this.
+        return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
     delta = _measured_delta(current_surface, previous_surface)
     if not delta:
-        # `check-v3`: "if whether it applies cannot be settled the check
-        # is FORFEITED, because an unsettled condition is ignorance
-        # rather than scope." An empty delta over a COMPLETE index
-        # settles the condition: nothing changed. Over an index that
-        # dropped definitions to bare-name collisions it settles
-        # nothing, because the symbols that could have changed were
-        # never on either side of the comparison. A release that
-        # deleted one of them produces the same empty delta as a
-        # release that changed nothing.
-        #
-        # Decided from the wheel, with no execution: the sources are in
-        # the archive, so same-named public definitions can be counted
-        # statically.
-        if context.definitions_the_index_cannot_reach or (
-            previous.definitions_the_index_cannot_reach
-        ):
-            return CheckOutcome.skipped(
-                definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
-            )
-        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+        return _empty_delta_outcome(context, previous, definition)
     document = _changelog(context) or {}
     recorded = _recorded_symbols(document)
     uncovered = [(name, how) for name, how in delta if name not in recorded]

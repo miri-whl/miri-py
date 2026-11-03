@@ -247,3 +247,9 @@ DIR_TEMPLATES: Final[str] = ProjectDirectory.TEMPLATES
 
 # Standard Files
 FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"
+
+#: The module whose definitions belong to the package rather than
+#: to a submodule of it. Named because the dotted module path a
+#: file installs as drops it, and a literal in that comparison is
+#: the kind that fails silently.
+FILE_PACKAGE_INIT: Final[str] = "__init__.py"

@@ -1,8 +1,8 @@
 {
   "upstream_repo": "miri-whl/miri-standard",
   "upstream_path": "examples/fixtures",
-  "commit_sha": "9b1a707004fa824dab711d89de752bba6a65b751",
-  "synced_at": "2026-10-31T08:00:17+00:00",
-  "content_sha256": "2fe3fed1aaef71962ed34adbc1c9c25dac37a402ea96653b00e19d94622026ec",
+  "commit_sha": "84fd390ed7c5ddd507d4d94d38a1823adcfc64c6",
+  "synced_at": "2026-11-03T03:55:09+00:00",
+  "content_sha256": "ad3f089188979fb650c72b56ca3b69a16ba89f40572e60ec422d75ec0a0c4bae",
   "file_count": 53
 }

@@ -8,12 +8,27 @@ components; raw dicts appear only at the JSON boundary.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_serializer,
+    model_serializer,
+)
+from pydantic.functional_serializers import SerializerFunctionWrapHandler
 
+from ..constants.metadata import (
+    FIELD_DEFAULT,
+    FIELD_REQUIRED,
+    FIELD_TYPE,
+    KEY_METHOD_PATTERN,
+)
 from ..constants.metadata import LearnerLevel as LearnerLevel
 from ..parsers.analysis.nodes import (
     AnalyzedParameter,
@@ -23,6 +38,7 @@ from ..parsers.analysis.nodes import (
     ParameterKind,
     SequenceValue,
 )
+from .json_types import JsonObject
 
 
 class ApiComponentType(StrEnum):
@@ -189,29 +205,112 @@ def render_signature(
     return f"{name}({', '.join(rendered)}){suffix}"
 
 
-class ApiMethodEntry(BaseModel):
-    """One public method of a class in the API index."""
+#: What an unannotated parameter's `type` says. `parameter_info`
+#: REQUIRES `type`, and Python's own rule is that an unannotated
+#: parameter is implicitly `Any` — so this states the language's
+#: default rather than inventing a type the source does not give.
+#: `ApiMethodEntry.returns` has used the same word for the same reason
+#: since the model was written.
+UNANNOTATED_TYPE: Final[str] = "Any"
 
-    model_config = ConfigDict(frozen=True)
+#: The parameter names `parameters` can key. A `*args` or `**kwargs`
+#: slot keeps its bare name, since the pattern admits no star. Same
+#: spelling as KEY_METHOD_PATTERN and a different rule, so it stays its
+#: own constant rather than aliasing one the schema may move.
+_PARAMETER_KEY: Final[str] = r"^[a-z_][a-z0-9_]*$"
+
+
+def as_parameter_map(parameters: Sequence[ApiParameter]) -> JsonObject:
+    """Parameters in the shape `sdk-manifest-v1` keys them by.
+
+    The schema's `parameters` is an OBJECT keyed by parameter name, and
+    the models here carry a LIST in declaration order, because order is
+    what a signature means and a mapping loses it. The list is the
+    internal shape and this is the document's; `signature` on the entry
+    keeps the order the mapping drops.
+
+    A name the schema's key pattern will not accept is left out rather
+    than spelled differently, because a renamed parameter is worse than
+    an absent one for a consumer generating a call.
+
+    Args:
+        parameters: The analyzed parameters, in declaration order.
+
+    Returns:
+        One entry per parameter: its type, whether it is required, and
+        its default where the source states a reproducible one.
+    """
+    mapping: JsonObject = {}
+    for parameter in parameters:
+        if not re.match(_PARAMETER_KEY, parameter.name):
+            continue
+        info: JsonObject = {
+            FIELD_TYPE: parameter.type_annotation or UNANNOTATED_TYPE,
+            FIELD_REQUIRED: parameter.default is None,
+        }
+        if parameter.default is not None:
+            spelling = _rendered_default(parameter.default)
+            if spelling is not None:
+                info[FIELD_DEFAULT] = spelling
+        mapping[parameter.name] = info
+    return mapping
+
+
+class ApiMethodEntry(BaseModel):
+    """One public method of a class in the API index.
+
+    The aliases are the schema's spelling. `sdk-manifest-v1` names this
+    object `method_info` and keys its parameters `params`; the field
+    keeps the name every caller here already uses, and the document
+    carries the one the standard defines.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     purpose: str = Field(default="")
-    parameters: list[ApiParameter] = Field(default_factory=list)
+    parameters: list[ApiParameter] = Field(default_factory=list, alias="params")
     returns: str = Field(default="Any")
+
+    @field_serializer("parameters")
+    def _as_map(self, parameters: list[ApiParameter]) -> JsonObject:
+        """Write the parameter list out as the schema keys it.
+
+        Args:
+            parameters: The declaration-ordered list.
+
+        Returns:
+            The `parameters` object `method_info.params` requires. We
+            emitted the list verbatim until 0.8.0, which the schema
+            rejects outright — valid only because nothing validated the
+            nested document.
+        """
+        return as_parameter_map(parameters)
 
 
 class ApiIndexEntry(BaseModel):
-    """One public component (class or function) in the API index.
+    """One public component in the API index.
 
     Class entries carry `methods`; function entries carry `parameters`
-    and `returns`. `complexity` appears when analysis was requested.
+    and `returns`; a module entry carries `members`. `complexity`
+    appears when analysis was requested.
+
+    `methods` is written out as `key_methods`, which is what the schema
+    calls it and what `MIRI-PY-031` resolves a deprecated name through.
+    We emitted `methods` for four releases: schema-valid, because
+    `api_component` sets no `additionalProperties`, and invisible to
+    every consumer and to our own linter, which both walk `key_methods`.
+    A document can be valid and still say nothing.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     type: ApiComponentType = Field(default=ApiComponentType.FUNCTION)
     purpose: str = Field(default="")
     file: str = Field(default="")
-    methods: dict[str, ApiMethodEntry] = Field(default_factory=dict)
+    methods: dict[str, ApiMethodEntry] = Field(
+        default_factory=dict, alias="key_methods"
+    )
+    members: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     parameters: list[ApiParameter] = Field(default_factory=list)
     returns: str | None = Field(default=None)
     complexity: LearnerLevel | None = Field(default=None)
@@ -220,6 +319,45 @@ class ApiIndexEntry(BaseModel):
     #: is why the clause in MIRI-PY-043 that compares it has never been
     #: exercisable. None where the source states nothing to render.
     signature: str | None = Field(default=None)
+
+    @model_serializer(mode="wrap")
+    def _without_empty_maps(self, handler: SerializerFunctionWrapHandler) -> JsonValue:
+        """Serialize, dropping the two maps that say nothing when empty.
+
+        A function entry has no methods and no members, and writing
+        `"key_methods": {}` beside every one of them puts the shape of
+        the model into a document a person reads. `parameters` stays
+        whatever it is, because an empty parameter list is a fact about
+        a callable.
+
+        Methods the schema cannot key go out here too. `key_methods`
+        admits `^[a-z_][a-z0-9_]*$` and sets `additionalProperties:
+        false`, so `visit_AsyncFor` — the name `ast.NodeVisitor` itself
+        prescribes — makes the whole document invalid. The model keeps
+        it, because the method exists; the document cannot.
+
+        Args:
+            handler: Pydantic's own serializer for this model.
+
+        Returns:
+            The serialized mapping, minus any empty `key_methods` or
+            `members`.
+        """
+        data: JsonValue = handler(self)
+        if not isinstance(data, dict):
+            return data
+        for key in ("key_methods", "methods"):
+            nested = data.get(key)
+            if isinstance(nested, dict):
+                data[key] = {
+                    name: info
+                    for name, info in nested.items()
+                    if re.match(KEY_METHOD_PATTERN, name)
+                }
+        for key in ("key_methods", "methods", "members"):
+            if key in data and not data[key]:
+                del data[key]
+        return data
 
     @property
     def is_class(self) -> bool:
