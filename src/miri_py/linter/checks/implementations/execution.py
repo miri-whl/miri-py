@@ -21,7 +21,7 @@ from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ..probes import discovery_apis, runtime_warnings
 from ..subprocess_runner import extract_wheel, run_probe, run_untrusted_code
-from ._shared import _single_violation
+from ._shared import _single_violation, _unprovisioned
 from ._surface_gap import surface_gap_violation
 from .deprecation import _wheel_deprecation_markers
 
@@ -131,6 +131,15 @@ def check_examples_runnable(
                     )
                 )
     if violations:
+        # These build their own outcome rather than going through
+        # `_single_violation`, so the dependency guard is applied here
+        # too: code that cannot import a module the WHEEL declares has
+        # found nothing wrong with the wheel (#42).
+        unprovisioned = _unprovisioned(
+            definition, context, [v.message for v in violations]
+        )
+        if unprovisioned is not None:
+            return unprovisioned
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome.passed(definition)
 
@@ -171,6 +180,15 @@ def check_runtime_warnings(
         for qualified, detail in silent
     ]
     if violations:
+        # These build their own outcome rather than going through
+        # `_single_violation`, so the dependency guard is applied here
+        # too: code that cannot import a module the WHEEL declares has
+        # found nothing wrong with the wheel (#42).
+        unprovisioned = _unprovisioned(
+            definition, context, [v.message for v in violations]
+        )
+        if unprovisioned is not None:
+            return unprovisioned
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome.passed(definition)
 

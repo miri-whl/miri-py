@@ -181,7 +181,7 @@ miri score pkg.whl --network --execute
 ```bash
 cd your-python-project
 miri init                 # bootstrap MIRI configuration and structure
-miri generate             # generate agent-metadata/ from source
+miri generate .           # generate agent-metadata/ from source
 miri build                # build a wheel with metadata embedded
 ```
 
@@ -305,7 +305,7 @@ gate CI on non-conformance; parse the JSON payload for the details.
 Gate on the **booleans, not the composite number**:
 
 ```bash
-miri score dist/*.whl --json > report.json
+miri score dist/your_package-1.0.0-py3-none-any.whl --json > report.json
 jq -e '.scores.core_conforming' report.json           # the Miri Core gate
 jq -e '.scores.health_detail != null' report.json
 ```

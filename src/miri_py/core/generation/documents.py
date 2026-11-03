@@ -20,14 +20,12 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
-
 from ...builders.api_graph_builder import ApiGraphBuilder
 from ...builders.manifest_builder import collect_source_evidence
 from ...constants.files import FILE_EXT_PY, FILE_PACKAGE_INIT, ProjectDirectory
 from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
-from ..api_index import ApiIndexEntry, parse_api_index
+from ..api_index import ApiIndexEntry
 from ..json_types import JsonObject
 from ..pyproject import LifecycleTable, PyprojectDocument
 from ..types import ExampleMetadata
@@ -35,114 +33,12 @@ from .atomic import atomic_write_json, atomic_write_text
 from .index_assembly import ModuleContribution, assemble
 from .lifecycle import SupportBlock
 from .package_facts import read_package_info
+from .summaries import ManifestSummary as ManifestSummary
+from .summaries import PatternsSummary as PatternsSummary
 from .templates import ArtifactTemplate, discovery_marker
 
 # A leading underscore marks a name as not part of the public API.
 PRIVATE_PREFIX: Final[str] = "_"
-
-# What the README reports when the manifest names no version.
-VERSION_UNKNOWN: Final[str] = "unknown"
-
-
-class ManifestSummary(BaseModel):
-    """The slice of sdk-manifest.json the agent README reports.
-
-    Read with three `.get()` calls and two `isinstance` guards against
-    a document that may have been hand-edited since it was generated.
-    The guards are the model's job: a key of the wrong type reads as
-    absent rather than reaching the arithmetic below it.
-
-    Attributes:
-        version: The SDK version the manifest declares.
-        api_index: The component index, entries keyed by name.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    version: str = Field(default=VERSION_UNKNOWN, alias="sdk_version")
-    api_index: JsonObject = Field(default_factory=dict)
-
-    @classmethod
-    def of(cls, document: JsonObject | None) -> ManifestSummary:
-        """The summary of one manifest document, or an empty one.
-
-        Args:
-            document: The parsed manifest, or None when absent.
-
-        Returns:
-            The summary. An unreadable document summarises as empty
-            rather than raising: the README reports what is there, and
-            a malformed manifest is reported by the linter, not here.
-        """
-        if document is None:
-            return cls()
-        try:
-            return cls.model_validate(document)
-        except ValidationError:
-            return cls()
-
-    def entries(self) -> dict[str, ApiIndexEntry]:
-        """The index as typed entries.
-
-        Returns:
-            Entries keyed by component name, skipping any that do not
-            fit the model.
-        """
-        return parse_api_index(dict(self.api_index))
-
-    def class_count(self) -> int:
-        """How many classes the index declares.
-
-        Returns:
-            The count.
-        """
-        return sum(1 for entry in self.entries().values() if entry.is_class)
-
-    def function_count(self) -> int:
-        """How many functions the index declares.
-
-        Returns:
-            The count.
-        """
-        return sum(1 for entry in self.entries().values() if entry.is_function)
-
-
-class PatternsSummary(BaseModel):
-    """The slice of usage-patterns.json the agent README reports.
-
-    Attributes:
-        patterns: The declared patterns, unread beyond their number.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    patterns: list[JsonValue] = Field(default_factory=list)
-
-    @classmethod
-    def of(cls, document: JsonObject | None) -> PatternsSummary:
-        """The summary of one patterns document, or an empty one.
-
-        Args:
-            document: The parsed document, or None when absent.
-
-        Returns:
-            The summary.
-        """
-        if document is None:
-            return cls()
-        try:
-            return cls.model_validate(document)
-        except ValidationError:
-            return cls()
-
-    def count(self) -> int:
-        """How many patterns the document declares.
-
-        Returns:
-            The count.
-        """
-        return len(self.patterns)
-
 
 if TYPE_CHECKING:
     from ...builders.lifecycle_builder import LifecycleBuilder
@@ -208,6 +104,7 @@ class DocumentGeneration:
         project_path: Root of the project being described.
         package_dir: The package directory the documents describe.
         output_dir: Where the documents are written.
+        unreadable_sources: Parse failures collected during this run.
         entries: Builds one API index entry from one AST analysis.
         sources: Answers which files the metadata describes.
         ast_parser: Reads source into analysis dicts.
@@ -220,6 +117,11 @@ class DocumentGeneration:
     project_path: Path
     package_dir: Path
     output_dir: Path
+    #: Files the AST walk could not read this run, newest first. A
+    #: generated manifest that silently omits a module is a manifest
+    #: that lies about its own coverage, so the generator refuses to
+    #: finish rather than writing one.
+    unreadable_sources: list[str]
     entries: ApiEntryBuilder
     sources: SourceSelection
     ast_parser: MiriASTParser
@@ -356,6 +258,24 @@ class DocumentGeneration:
             exclude=self.sources.narrowing_patterns(),
         )
 
+        # Refused, not warned. `surface_coverage` is absent from this
+        # document, which 0.8.0 reads as "describes the whole
+        # importable surface" — a claim this run cannot support, and
+        # the standard offers no value meaning "could not read it all".
+        # Writing the manifest anyway shipped that false claim with a
+        # stderr warning as its only trace, and the reporter asked for
+        # exactly this: "fail, or at least list the skipped files".
+        if self.unreadable_sources:
+            raise ValueError(
+                "cannot describe the whole surface: "
+                f"{len(self.unreadable_sources)} source file(s) did not parse "
+                f"({'; '.join(self.unreadable_sources)}). The usual cause is "
+                "an interpreter older than the source — PEP 695 `type` "
+                "aliases need 3.12. Install miri on an interpreter that can "
+                "read your package, or scope the files out with "
+                "[tool.miri] exclude so the manifest declares what it covers."
+            )
+
         atomic_write_json(manifest_path, manifest)
         print(f"✓ SDK manifest generated: {manifest_path}", file=sys.stderr)
 
@@ -440,6 +360,15 @@ class DocumentGeneration:
         # a key; now the two outcomes are different types and the
         # failure has to be answered.
         if not isinstance(file_analysis, FileAnalysis):
+            # Recorded, not just printed. A file this interpreter cannot
+            # parse is dropped from `api_index`, and the manifest then
+            # omits `surface_coverage`, which 0.8.0 reads as a claim to
+            # describe the WHOLE importable surface. So a warning on
+            # stderr was the only trace of a document asserting
+            # completeness over a package it could not read
+            # (miri-py #30). The usual cause is an interpreter older
+            # than the source: PEP 695 `type` aliases need 3.12.
+            self.unreadable_sources.append(file_analysis.error)
             print(f"Warning: {file_analysis.error}", file=sys.stderr)
             return {}
 

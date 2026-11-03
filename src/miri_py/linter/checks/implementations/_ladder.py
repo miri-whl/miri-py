@@ -47,16 +47,52 @@ _NOTHING_LIVE: Final[float] = 0.0
 
 
 @dataclass(frozen=True)
+class Problem:
+    """One rung failure that knows where it happened.
+
+    A rung reported plain strings, so every violation a tiered check
+    produced was stamped with the artifact's own name. MIRI-PY-015
+    knows exactly which example failed and said so on each violation it
+    built; the ladder then replaced all of them with the wheel
+    filename. A producer with 72 examples got 72 findings that each
+    said "the wheel", and had to re-run every one by hand to find out
+    which (miri-py #46).
+
+    Attributes:
+        message: What failed.
+        location: Where, as a reader can act on it. Empty falls back to
+            the artifact label, which is right for a defect that is
+            genuinely about the whole artifact.
+    """
+
+    message: str = ""
+    location: str = ""
+
+
+@dataclass(frozen=True)
 class Rung:
     """One evaluated tier rung.
 
     Attributes:
-        problems: What failed the rung; empty means it held.
+        problems: What failed the rung; empty means it held. A plain
+            string is a problem about the artifact; a `Problem` carries
+            its own location.
         unassessable: Why it could not be judged, empty when it could.
     """
 
-    problems: tuple[str, ...] = ()
+    problems: tuple[str | Problem, ...] = ()
     unassessable: str = ""
+    #: WHY it could not be judged, on the wire. The ladder reported
+    #: `previous_release_unavailable` for every unassessable obligation
+    #: tier, which was true only because nothing else could make one
+    #: unassessable yet. The first other cause — a declared dependency
+    #: this linter never installed (miri-py #42) — would have rendered
+    #: as "re-run with --previous-release" on a run that had no use for
+    #: a previous release.
+    reason: SkipReason = SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+    #: Required on a NOT_IMPLEMENTED forfeit, which describes a gap in
+    #: this linter rather than in the artifact.
+    blocker: str = ""
 
     @classmethod
     def held(cls) -> Rung:
@@ -163,10 +199,13 @@ def climb(
         rung = evaluate()
         if rung.unassessable:
             if tier.rank <= conformance.rank:
-                # The obligation itself went unassessed: forfeit.
-                return CheckOutcome.skipped(
-                    definition, SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
-                )
+                # The obligation itself went unassessed: forfeit, with
+                # the reason the rung gave rather than a fixed one.
+                if rung.reason is SkipReason.NOT_IMPLEMENTED:
+                    return CheckOutcome.unimplemented(
+                        definition, blocker=rung.blocker or rung.unassessable
+                    )
+                return CheckOutcome.skipped(definition, rung.reason)
             # Above the obligation, an unmeasurable tier drops out of
             # this run's ladder exactly as a parked one does, and the
             # rest renormalizes over what is left. So a check reaching
@@ -182,7 +221,15 @@ def climb(
             continue
         if rung.problems:
             failing = [
-                Violation.for_check(definition, problem, location=context_label)
+                Violation.for_check(
+                    definition,
+                    problem.message if isinstance(problem, Problem) else problem,
+                    location=(
+                        problem.location or context_label
+                        if isinstance(problem, Problem)
+                        else context_label
+                    ),
+                )
                 for problem in rung.problems
             ]
             break

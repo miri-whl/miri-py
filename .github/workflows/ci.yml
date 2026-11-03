@@ -346,8 +346,16 @@ jobs:
       # test asserts the same thing of each. One literal per file per
       # check is the floor: there is no shape to select these by, since
       # what they share is a reason string rather than an arithmetic.
+      # 285 -> 286 on 2026-11-03. The v0.8.0 tag fired the pin that
+      # asserted no release existed, and replacing it produced two
+      # tests where there was one: the real previous-release diff
+      # against the published wheel's command surface, and a guard that
+      # the recorded baseline still names a tag in this repository.
+      # Each carries @pytest.mark.conformance("MIRI-CLI-037"), which is
+      # how the conformance map attributes a test to a check, so
+      # neither can drop it.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 285
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 286
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from packaging.version import Version
 
+from miri_py._version import package_version
 from miri_py.cli.main import miri
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -478,32 +480,86 @@ class TestNoSilentRemovals:
     """MIRI-CLI-037 — a MUST that requires a previous release to evaluate."""
 
     @pytest.mark.conformance("MIRI-CLI-037")
-    def test_there_is_no_previous_release_so_the_check_skips(self) -> None:
-        """Skipping is the conformant answer here, not passing.
+    def test_no_published_command_disappeared_without_deprecation(self) -> None:
+        """The real diff, which replaced a pin that said it was coming.
 
-        MIRI-CLI-037 declares `requirements: [previous-release]`, and its
-        own definition is explicit: a linter without access to a prior
-        release "skips with the fixed reason rather than passing". miri
-        has never been published — no tags, nothing on an index — so
-        there is no prior `--describe` to diff against, and any surface
-        that disappeared did so before anyone could depend on it.
+        Until v0.8.0 there was nothing to diff against: miri had never
+        been published, so a test here asserted `git tag` was empty and
+        carried its own replacement instructions for whoever made the
+        first release. v0.8.0 fired it on the day it was tagged. This is
+        what it asked for.
 
-        Recording that as a pass would be the exact failure the check
-        exists to catch, one level up: a green result standing in for an
-        evaluation that never ran.
+        The baseline is the command surface of the published wheel
+        itself, recorded from a download that was checked against the
+        release's `SHA256SUMS`, not from this working tree. A baseline
+        taken from the source it is meant to judge would agree with it
+        by construction.
+
+        §6.3-2 admits no excuse once a release exists: a command that
+        was advertised in a published release and is gone now must have
+        been deprecated first.
         """
-        tags = subprocess.run(
-            ["git", "tag"],
-            capture_output=True,
-            text=True,
-            cwd=REPO_ROOT,
-            check=False,
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        baseline = json.loads(
+            (
+                REPO_ROOT
+                / "tests"
+                / "fixtures"
+                / "released_surface"
+                / "v0.8.0-describe.json"
+            ).read_text()
+        )
+        advertised = {
+            command["name"]
+            for command in json.loads(_run("--describe").stdout)["commands"]
+        }
+        deprecated = {entry.surface for entry in DEPRECATIONS}
+
+        gone = [name for name in baseline["commands"] if name not in advertised]
+        undeclared = [name for name in gone if name not in deprecated]
+
+        assert not undeclared, (
+            f"{', '.join(undeclared)} shipped in {baseline['version']} and is "
+            "gone now, with no deprecation — a silent removal (MIRI-CLI-037)"
         )
 
-        assert tags.stdout.strip() == "", (
-            "a release tag exists — MIRI-CLI-037 is now evaluable and this "
-            "pin must be replaced by a real previous-release diff"
+    @pytest.mark.conformance("MIRI-CLI-037")
+    def test_the_baseline_describes_a_release_we_reached(self) -> None:
+        """A baseline nobody checks is a baseline that goes stale.
+
+        The file states which release it came from, and the diff above
+        is meaningless if that version is one nobody can obtain.
+
+        Checked against the packaged version rather than against
+        `git tag`. The first version of this test asked git, passed
+        locally, and failed in CI: `actions/checkout` does not fetch
+        tags by default, so `git tag` is empty there. A test that
+        depends on a checkout option is testing the workflow, and
+        fetching tags to satisfy it would have been fixing the symptom
+        in the wrong repository.
+
+        A baseline at or below the packaged version names a release
+        this project has reached. One above it cannot have been
+        published, which is the staleness worth catching: a baseline
+        recorded from a version that was never cut.
+        """
+        baseline = json.loads(
+            (
+                REPO_ROOT
+                / "tests"
+                / "fixtures"
+                / "released_surface"
+                / "v0.8.0-describe.json"
+            ).read_text()
         )
+        packaged = Version(package_version())
+
+        assert Version(baseline["version"]) <= packaged, (
+            f"the baseline claims {baseline['version']}, which is ahead of "
+            f"the packaged {packaged} and so was never released"
+        )
+        assert baseline["commands"], "the baseline records no commands"
 
     @pytest.mark.conformance("MIRI-CLI-037")
     def test_every_recorded_removal_is_coherent_for_the_first_release(self) -> None:

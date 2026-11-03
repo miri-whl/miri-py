@@ -1,16 +1,25 @@
-"""`AGENT_EXAMPLES.json` must say what its examples need.
+"""`AGENT_EXAMPLES.json` records what the PRODUCER declares, not what we infer.
 
-MIRI-PY-015's third clause reads a `dependencies` entry holding IMPORT
-names. Before 0.8.0 the field had no schema, no producer emitted it and
-no linter read it, so the clause could not be implemented — the gap
-behind miri-py #25. Our generator wrote `file` and `path` and nothing
-else.
+`dependencies` holds the import names an example needs beyond the
+package and its `Requires-Dist`. MIRI-PY-015's third clause reads it to
+tell an accounted-for import from one that came out of nowhere.
 
-The field is what a producer states so that no linter has to guess at
-the mapping from `PyYAML` to `yaml`. These tests hold the generator to
-stating it, and to leaving it out where there is nothing to state: an
-empty array on every entry would put a key on every example in order to
-say nothing.
+This file first asserted the opposite. When the clause was implemented,
+the generator was made to derive `dependencies` from each example's
+imports, and that is wrong in a way worth recording: the two cases the
+field exists to separate look identical to a generator. An example
+importing `yaml` with `Requires-Dist: PyYAML` and an example importing
+`does_not_exist_abc` are both imports that METADATA cannot explain.
+Deriving the field either restates what a checker already works out, or
+declares a typo as a dependency and excuses it.
+
+It did the second. The clause became vacuous — every import was
+auto-declared, so nothing could fail it — and it was caught only when a
+deliberately broken example stopped failing MIRI-PY-015 while the fix
+for miri-py #42 was being verified.
+
+So the generator writes `file` and `path`, and `dependencies` is the
+producer's to state.
 """
 
 from __future__ import annotations
@@ -28,17 +37,6 @@ MEMBERS: Final[list[str]] = [
     "pkg-1.0.0.dist-info/METADATA",
 ]
 
-SOURCES: Final[dict[str, str]] = {
-    "pkg/examples/uses_yaml.py": (
-        '"""Reads a config."""\nimport os\n\nimport yaml\nimport requests.adapters\n\n'
-        "print(yaml, os, requests)\n"
-    ),
-    "pkg/examples/self_contained.py": (
-        '"""Uses the package."""\nimport json\n\nimport pkg\nfrom . import helpers\n\n'
-        "print(json, pkg, helpers)\n"
-    ),
-}
-
 
 def _entry(basename: str) -> dict:
     """One example's index entry.
@@ -49,50 +47,55 @@ def _entry(basename: str) -> dict:
     Returns:
         The entry.
     """
-    document = build_examples_index(MEMBERS, SOURCES)
+    document = build_examples_index(MEMBERS)
     return next(e for e in document["examples"] if e["file"] == basename)
 
 
 @pytest.mark.unit
-class TestDependenciesAreDeclared:
-    """What the example imports from outside the package."""
+class TestTheIndexRecordsOnlyWhatItKnows:
+    """Where each example is, which is all a build can observe."""
 
-    def test_a_third_party_import_is_named(self) -> None:
-        """`yaml`, the import name — never `PyYAML>=6`.
+    def test_every_example_is_listed(self) -> None:
+        """Both examples, and nothing that is not one."""
+        document = build_examples_index(MEMBERS)
 
-        A requirement string would reproduce the mapping problem
-        inside the artifact, where the check would have to solve it
-        again.
-        """
-        assert "yaml" in _entry("uses_yaml.py")["dependencies"]
+        assert sorted(e["file"] for e in document["examples"]) == [
+            "self_contained.py",
+            "uses_yaml.py",
+        ]
 
-    def test_a_dotted_import_is_named_by_its_root(self) -> None:
-        """`import requests.adapters` needs `requests` installed."""
-        assert "requests" in _entry("uses_yaml.py")["dependencies"]
+    def test_the_path_is_where_the_member_lives(self) -> None:
+        """A consumer opens the example by this path."""
+        assert _entry("uses_yaml.py")["path"] == "pkg/examples/uses_yaml.py"
 
-    def test_the_order_is_stable(self) -> None:
-        """Sorted, so regenerating diffs cleanly.
-
-        `rglob` ordering already reshuffled a manifest once, which
-        showed as a diff of moves nobody made.
-        """
-        assert _entry("uses_yaml.py")["dependencies"] == ["requests", "yaml"]
+    def test_the_version_is_fixed(self) -> None:
+        """`agent-examples-v1` pins it at "1.0"."""
+        assert build_examples_index(MEMBERS)["version"] == "1.0"
 
 
 @pytest.mark.unit
-class TestNothingToDeclareStaysSilent:
-    """The control, and what the schema reads the same way."""
+class TestDependenciesAreNotInvented:
+    """The reversal, asserted so it cannot come back.
 
-    def test_stdlib_and_the_package_are_not_dependencies(self) -> None:
-        """`json`, `pkg` and a relative import account for themselves."""
-        assert "dependencies" not in _entry("self_contained.py")
+    A generator that fills this field defeats the clause that reads it.
+    """
 
-    def test_an_index_built_without_sources_declares_nothing(self) -> None:
-        """The pre-0.8.0 document, and still valid.
-
-        The field is optional, so an index built where the sources
-        could not be read says nothing rather than guessing.
-        """
+    def test_no_example_gets_a_derived_dependencies_entry(self) -> None:
+        """An absent field says the producer stated nothing."""
         document = build_examples_index(MEMBERS)
 
         assert all("dependencies" not in e for e in document["examples"])
+
+    def test_the_builder_takes_no_source_text(self) -> None:
+        """There is nothing to derive it FROM, by construction.
+
+        Asserted at the signature, because the previous version read
+        every example's source to build this field and the next person
+        to add a parameter for it should have to read the docstring
+        first.
+        """
+        import inspect
+
+        parameters = inspect.signature(build_examples_index).parameters
+
+        assert list(parameters) == ["wheel_members"]

@@ -123,6 +123,56 @@ def declared_dependencies(context: WheelContext) -> dict[str, frozenset[str]]:
     return declared
 
 
+#: `ModuleNotFoundError: No module named 'httpx'`, as a child process
+#: reports it. The quoted name is the only part worth reading.
+_MISSING_MODULE: Final[re.Pattern[str]] = re.compile(
+    r"No module named ['\"]([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+
+def absent_declared_dependency(context: WheelContext, failure: str) -> str:
+    """The declared dependency an execution failure actually blames us for.
+
+    `--execute` runs the wheel in a child of THIS interpreter with the
+    extracted wheel first on `sys.path`. The wheel's own code is
+    importable; its `Requires-Dist` dependencies are present only if
+    miri's environment happens to carry them. So MIRI-PY-015, 036 and
+    040 failed with `No module named 'httpx'` on a wheel that is
+    perfectly fine, and a producer was told three MUSTs failed because
+    of our environment (miri-py #42).
+
+    MIRI-PY-015's T1 clause asks for "a clean virtual environment
+    holding only the built wheel and its declared dependencies". We
+    provide neither, so the clause is not assessed rather than failed:
+    a check we cannot run must not report a verdict about the artifact.
+
+    Decided from the artifact alone. The module name comes out of the
+    child's own error and the declaration out of `METADATA`, so no
+    environment is consulted and two linters reading the same wheel
+    agree. Only the trivial name mapping is covered, which is the same
+    limit the standard accepts for MIRI-PY-015's third clause: a
+    dependency whose import name differs from its distribution name is
+    matched through an AGENT_EXAMPLES `dependencies` entry instead.
+
+    Args:
+        context: The wheel under analysis.
+        failure: The child process's failure text.
+
+    Returns:
+        The missing module's name when the wheel declares it, else "".
+    """
+    match = _MISSING_MODULE.search(failure)
+    if match is None:
+        return ""
+    module = match.group(1)
+    if _normalized(module) in declared_distributions(context):
+        return module
+    for needed in declared_dependencies(context).values():
+        if module in needed:
+            return module
+    return ""
+
+
 def undeclared_imports(context: WheelContext) -> dict[str, str]:
     """Imports no example can account for from the artifact alone.
 

@@ -160,6 +160,10 @@ class MetadataGenerator(DocumentGeneration):
         self.manifest_builder = ManifestBuilder()
         self.patterns_builder = PatternsBuilder()
         self.lifecycle_builder = LifecycleBuilder()
+        # Files the AST walk could not read, filled as it goes. A
+        # manifest built from a partial read must not claim to cover
+        # the whole surface (miri-py #30).
+        self.unreadable_sources: list[str] = []
 
     def recorded_version(self) -> str:
         """The package version the metadata on disk was generated for.
