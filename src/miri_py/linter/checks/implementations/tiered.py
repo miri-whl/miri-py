@@ -24,7 +24,7 @@ from typing import Final
 
 import jsonschema
 
-from miri_framework.engine.findings import CheckOutcome
+from miri_framework.engine.findings import CheckOutcome, SkipReason
 from miri_framework.engine.models import CheckDefinition, Tier
 from miri_py.constants.files import ProjectDirectory
 
@@ -40,7 +40,7 @@ from ._imports import (
 from ._imports import (
     _module_member as _module_member,
 )
-from ._ladder import Rung, climb
+from ._ladder import Problem, Rung, climb
 from .discovery import check_embedded_docs
 from .examples import check_error_handling_shown, check_quickstart_exists
 
@@ -310,6 +310,17 @@ def check_examples_tiered(
     def true() -> Rung:
         outcome = check_examples_runnable(context, definition)
         population[0] = outcome.population
+        # The probe can come back saying it could not run at all —
+        # a declared dependency this linter never installed (#42).
+        # That is not a defect in the examples, so the rung is
+        # unassessable rather than failing, and T1 is the obligation
+        # tier so the check forfeits with the probe's own blocker.
+        if outcome.skip_reason is SkipReason.NOT_IMPLEMENTED:
+            return Rung(
+                unassessable=outcome.blocker,
+                reason=SkipReason.NOT_IMPLEMENTED,
+                blocker=outcome.blocker,
+            )
         # T1 is "exits zero in a clean virtual environment holding only
         # the built wheel and its declared dependencies". Running the
         # example tests the first half; this tests the second, and it
@@ -317,7 +328,13 @@ def check_examples_tiered(
         # already installed cannot test at all. 0.8.0's third clause,
         # unimplementable before it because `dependencies` had no
         # schema and no producer emitted it (miri-py #25).
-        problems = [v.message for v in outcome.violations]
+        # Each violation already knows which example it came from, so
+        # the location travels with it instead of being replaced by the
+        # wheel's name further down the ladder (miri-py #46).
+        problems: list[str | Problem] = [
+            Problem(message=v.message, location=v.location or "")
+            for v in outcome.violations
+        ]
         # One violation per EXAMPLE, which is the check's own violation
         # unit ("each example that fails to compile or execute"). An
         # example that both fails to run and imports something nothing

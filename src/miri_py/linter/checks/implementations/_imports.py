@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 from typing import Final
 
+from ....core.example_imports import STDLIB_MODULES
 from ..context import WheelContext
 
 #: `from x import *`. Not a name to resolve.
@@ -84,6 +85,32 @@ def _defined_names(context: WheelContext, member: str) -> set[str]:
     return names
 
 
+def _bind_target(target: ast.expr, names: set[str]) -> None:
+    """Every name one assignment target binds.
+
+    A target is not always a `Name`. `a, b = ...`, `[f, g] = ...`,
+    `a, *rest = ...` and `(c, d), e = ...` all bind through nesting,
+    and reading only `ast.Name` saw none of them: a module that unpacks
+    a re-export had the name reported as undefined by MIRI-PY-014's T1
+    clause (miri-py #45, where three of these forms were reported and
+    nine were missing).
+
+    An attribute or subscript target binds nothing new into the module
+    namespace, so it is skipped rather than guessed at.
+
+    Args:
+        target: The assignment target.
+        names: The set to add bound names to, modified in place.
+    """
+    if isinstance(target, ast.Name):
+        names.add(target.id)
+    elif isinstance(target, ast.Tuple | ast.List):
+        for element in target.elts:
+            _bind_target(element, names)
+    elif isinstance(target, ast.Starred):
+        _bind_target(target.value, names)
+
+
 def _collect_bindings(body: list[ast.stmt], names: set[str]) -> None:
     """Names a block binds at module level, recursing into blocks.
 
@@ -105,24 +132,86 @@ def _collect_bindings(body: list[ast.stmt], names: set[str]) -> None:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             names.add(node.name)
         elif isinstance(node, ast.Assign):
-            names.update(
-                target.id for target in node.targets if isinstance(target, ast.Name)
-            )
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            names.add(node.target.id)
+            for target in node.targets:
+                _bind_target(target, names)
+        elif isinstance(node, ast.AnnAssign | ast.AugAssign):
+            _bind_target(node.target, names)
         elif isinstance(node, ast.Import | ast.ImportFrom):
             for alias in node.names:
                 names.add(alias.asname or alias.name.split(".")[0])
-        elif isinstance(node, ast.Try):
+        elif isinstance(node, ast.Try | ast.TryStar):
             for block in (node.body, node.orelse, node.finalbody):
                 _collect_bindings(block, names)
             for handler in node.handlers:
+                # `except E as name` binds `name` for the block's
+                # duration. It is unbound again at the end of the
+                # handler, so a re-export has to be assigned onward
+                # inside it; the body walk below catches that, and this
+                # catches the handler's own name.
+                if handler.name:
+                    names.add(handler.name)
                 _collect_bindings(handler.body, names)
         elif isinstance(node, ast.If):
             _collect_bindings(node.body, names)
             _collect_bindings(node.orelse, names)
-        elif isinstance(node, ast.With | ast.AsyncWith):
+        elif isinstance(node, ast.For | ast.AsyncFor):
+            _bind_target(node.target, names)
             _collect_bindings(node.body, names)
+            _collect_bindings(node.orelse, names)
+        elif isinstance(node, ast.While):
+            _collect_bindings(node.body, names)
+            _collect_bindings(node.orelse, names)
+        elif isinstance(node, ast.With | ast.AsyncWith):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    _bind_target(item.optional_vars, names)
+            _collect_bindings(node.body, names)
+        for walrus in ast.walk(node):
+            # `:=` binds in the ENCLOSING scope, which at module level
+            # is the module. It can appear in any expression, so it is
+            # swept rather than enumerated per statement kind.
+            if isinstance(walrus, ast.NamedExpr):
+                _bind_target(walrus.target, names)
+
+
+def _unaccounted_root(context: WheelContext, root: str) -> bool:
+    """Whether a top-level import name nothing in the wheel explains.
+
+    MIRI-PY-014's T1 clause asks that every import resolve "against the
+    wheel's own package OR its Requires-Dist". Only the first half was
+    done: anything that was not the package was accepted, under a
+    comment claiming a stdlib and dependency lookup that did not
+    happen. `from patitur import EnhancedClient`, naming a package that
+    exists nowhere and is declared nowhere, passed (miri-py #25).
+
+    Decided from the artifact alone, like MIRI-PY-015's third clause,
+    and the two share this function so they cannot drift. A dependency
+    whose import name differs from its distribution name — `yaml` from
+    `PyYAML` — is accounted for by an AGENT_EXAMPLES `dependencies`
+    entry, which is the mapping the producer states and no linter can
+    derive.
+
+    Args:
+        context: The wheel under analysis.
+        root: The import's top-level name.
+
+    Returns:
+        True when the wheel neither ships it, requires it, nor declares
+        it, and the standard library does not provide it.
+    """
+    from ._example_deps import (
+        _normalized,
+        declared_dependencies,
+        declared_distributions,
+    )
+
+    if root in STDLIB_MODULES or root == context.package_import_name:
+        return False
+    if root in context.import_name_candidates:
+        return False
+    if _normalized(root) in declared_distributions(context):
+        return False
+    return not any(root in needed for needed in declared_dependencies(context).values())
 
 
 def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
@@ -147,7 +236,19 @@ def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
             module = node.module or ""
             root = module.split(".")[0]
             if root != package:
-                continue  # stdlib / declared dependency: accepted (lean)
+                # A relative import names this package by construction,
+                # and `node.module` is None for `from .. import x`, so
+                # the root is the empty string. Reporting it said the
+                # wheel does not declare "", which an existing test
+                # caught immediately.
+                if node.level:
+                    continue
+                if _unaccounted_root(context, root):
+                    problems.append(
+                        f"{where}: {line!r} imports from {root!r}, which the "
+                        f"wheel neither ships nor declares in Requires-Dist"
+                    )
+                continue
             member = _module_member(context, module)
             if member is None:
                 problems.append(
@@ -165,6 +266,12 @@ def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] != package:
+                    root = alias.name.split(".")[0]
+                    if _unaccounted_root(context, root):
+                        problems.append(
+                            f"{where}: {line!r} imports {root!r}, which the "
+                            f"wheel neither ships nor declares in Requires-Dist"
+                        )
                     continue
                 if _module_member(context, alias.name) is None:
                     problems.append(

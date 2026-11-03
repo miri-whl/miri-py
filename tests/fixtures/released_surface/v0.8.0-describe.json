@@ -1,0 +1,22 @@
+{
+  "version": "0.8.0",
+  "recorded_from": "the published v0.8.0 release wheel, verified against its SHA256SUMS",
+  "commands": [
+    "analyze-code",
+    "build",
+    "changelog",
+    "check",
+    "check-update",
+    "conformance",
+    "consume",
+    "doctor",
+    "generate",
+    "init",
+    "mcp",
+    "score",
+    "trigger",
+    "upgrade-metadata",
+    "validate",
+    "version"
+  ]
+}

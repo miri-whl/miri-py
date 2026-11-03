@@ -478,20 +478,67 @@ class TestNoSilentRemovals:
     """MIRI-CLI-037 — a MUST that requires a previous release to evaluate."""
 
     @pytest.mark.conformance("MIRI-CLI-037")
-    def test_there_is_no_previous_release_so_the_check_skips(self) -> None:
-        """Skipping is the conformant answer here, not passing.
+    def test_no_published_command_disappeared_without_deprecation(self) -> None:
+        """The real diff, which replaced a pin that said it was coming.
 
-        MIRI-CLI-037 declares `requirements: [previous-release]`, and its
-        own definition is explicit: a linter without access to a prior
-        release "skips with the fixed reason rather than passing". miri
-        has never been published — no tags, nothing on an index — so
-        there is no prior `--describe` to diff against, and any surface
-        that disappeared did so before anyone could depend on it.
+        Until v0.8.0 there was nothing to diff against: miri had never
+        been published, so a test here asserted `git tag` was empty and
+        carried its own replacement instructions for whoever made the
+        first release. v0.8.0 fired it on the day it was tagged. This is
+        what it asked for.
 
-        Recording that as a pass would be the exact failure the check
-        exists to catch, one level up: a green result standing in for an
-        evaluation that never ran.
+        The baseline is the command surface of the published wheel
+        itself, recorded from a download that was checked against the
+        release's `SHA256SUMS`, not from this working tree. A baseline
+        taken from the source it is meant to judge would agree with it
+        by construction.
+
+        §6.3-2 admits no excuse once a release exists: a command that
+        was advertised in a published release and is gone now must have
+        been deprecated first.
         """
+        from miri_py.cli.deprecations import DEPRECATIONS
+
+        baseline = json.loads(
+            (
+                REPO_ROOT
+                / "tests"
+                / "fixtures"
+                / "released_surface"
+                / "v0.8.0-describe.json"
+            ).read_text()
+        )
+        advertised = {
+            command["name"]
+            for command in json.loads(_run("--describe").stdout)["commands"]
+        }
+        deprecated = {entry.surface for entry in DEPRECATIONS}
+
+        gone = [name for name in baseline["commands"] if name not in advertised]
+        undeclared = [name for name in gone if name not in deprecated]
+
+        assert not undeclared, (
+            f"{', '.join(undeclared)} shipped in {baseline['version']} and is "
+            "gone now, with no deprecation — a silent removal (MIRI-CLI-037)"
+        )
+
+    @pytest.mark.conformance("MIRI-CLI-037")
+    def test_the_baseline_describes_the_release_it_claims_to(self) -> None:
+        """A baseline nobody checks is a baseline that goes stale.
+
+        The file states which release it came from. If that stops being
+        a tag in this repository, the diff above is measuring against a
+        version nobody can obtain, and a reader cannot tell.
+        """
+        baseline = json.loads(
+            (
+                REPO_ROOT
+                / "tests"
+                / "fixtures"
+                / "released_surface"
+                / "v0.8.0-describe.json"
+            ).read_text()
+        )
         tags = subprocess.run(
             ["git", "tag"],
             capture_output=True,
@@ -500,10 +547,10 @@ class TestNoSilentRemovals:
             check=False,
         )
 
-        assert tags.stdout.strip() == "", (
-            "a release tag exists — MIRI-CLI-037 is now evaluable and this "
-            "pin must be replaced by a real previous-release diff"
-        )
+        assert (
+            f"v{baseline['version']}" in tags.stdout.split()
+        ), f"the baseline claims {baseline['version']}, which is not a tag here"
+        assert baseline["commands"], "the baseline records no commands"
 
     @pytest.mark.conformance("MIRI-CLI-037")
     def test_every_recorded_removal_is_coherent_for_the_first_release(self) -> None:

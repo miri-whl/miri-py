@@ -72,6 +72,51 @@ def _load_metadata_schema(schema_filename: str) -> JsonObject:
     return document
 
 
+def _unprovisioned(
+    definition: CheckDefinition, context: WheelContext, problems: list[str]
+) -> CheckOutcome | None:
+    """Forfeit where the only failure is a dependency we never installed.
+
+    An execution check that cannot import a module the wheel DECLARES
+    has not found a defect in the wheel; it has run out of environment.
+    Reporting it as a MUST failure blocks a conforming release, which
+    is what miri-py #42 was filed about.
+
+    The forfeit carries a blocker, because this is an
+    implementation-coverage gap and not a property of the artifact: no
+    flag the caller passes recovers it, and the report has to say whose
+    gap it is.
+
+    Args:
+        definition: The check being evaluated.
+        context: The wheel under analysis.
+        problems: The failures the probe reported.
+
+    Returns:
+        A skipped outcome when EVERY problem names a declared
+        dependency, else None. Every problem, because a wheel can be
+        both unprovisionable here and genuinely broken, and the second
+        is still worth reporting.
+    """
+    from ._example_deps import absent_declared_dependency
+
+    if not problems:
+        return None
+    missing = [absent_declared_dependency(context, problem) for problem in problems]
+    if not all(missing):
+        return None
+    names = ", ".join(sorted({name for name in missing if name}))
+    return CheckOutcome.unimplemented(
+        definition,
+        blocker=(
+            f"this linter executes the wheel in a child of its own "
+            f"interpreter and does not install the wheel's Requires-Dist "
+            f"first, so {names} was absent; the check asks for a clean "
+            f"environment holding the wheel and its declared dependencies"
+        ),
+    )
+
+
 def _single_violation(
     definition: CheckDefinition, context: WheelContext, problems: list[str]
 ) -> CheckOutcome:
@@ -85,6 +130,9 @@ def _single_violation(
     Returns:
         A failed outcome with exactly one violation.
     """
+    unprovisioned = _unprovisioned(definition, context, problems)
+    if unprovisioned is not None:
+        return unprovisioned
     return CheckOutcome.failed(
         definition,
         [

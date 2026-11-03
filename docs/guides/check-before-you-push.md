@@ -75,7 +75,7 @@ miri-py repository is private.
     ```yaml
     repos:
       - repo: https://github.com/miri-whl/miri-py
-        rev: <a released tag>   # none exist yet; see issue #32
+        rev: v0.8.0            # a released tag, so the hook is pinned
         hooks:
           - id: miri-validate
           - id: miri-verify-wheel
