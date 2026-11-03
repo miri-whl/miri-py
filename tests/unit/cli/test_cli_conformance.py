@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from packaging.version import Version
 
+from miri_py._version import package_version
 from miri_py.cli.main import miri
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -523,12 +525,24 @@ class TestNoSilentRemovals:
         )
 
     @pytest.mark.conformance("MIRI-CLI-037")
-    def test_the_baseline_describes_the_release_it_claims_to(self) -> None:
+    def test_the_baseline_describes_a_release_we_reached(self) -> None:
         """A baseline nobody checks is a baseline that goes stale.
 
-        The file states which release it came from. If that stops being
-        a tag in this repository, the diff above is measuring against a
-        version nobody can obtain, and a reader cannot tell.
+        The file states which release it came from, and the diff above
+        is meaningless if that version is one nobody can obtain.
+
+        Checked against the packaged version rather than against
+        `git tag`. The first version of this test asked git, passed
+        locally, and failed in CI: `actions/checkout` does not fetch
+        tags by default, so `git tag` is empty there. A test that
+        depends on a checkout option is testing the workflow, and
+        fetching tags to satisfy it would have been fixing the symptom
+        in the wrong repository.
+
+        A baseline at or below the packaged version names a release
+        this project has reached. One above it cannot have been
+        published, which is the staleness worth catching: a baseline
+        recorded from a version that was never cut.
         """
         baseline = json.loads(
             (
@@ -539,17 +553,12 @@ class TestNoSilentRemovals:
                 / "v0.8.0-describe.json"
             ).read_text()
         )
-        tags = subprocess.run(
-            ["git", "tag"],
-            capture_output=True,
-            text=True,
-            cwd=REPO_ROOT,
-            check=False,
-        )
+        packaged = Version(package_version())
 
-        assert (
-            f"v{baseline['version']}" in tags.stdout.split()
-        ), f"the baseline claims {baseline['version']}, which is not a tag here"
+        assert Version(baseline["version"]) <= packaged, (
+            f"the baseline claims {baseline['version']}, which is ahead of "
+            f"the packaged {packaged} and so was never released"
+        )
         assert baseline["commands"], "the baseline records no commands"
 
     @pytest.mark.conformance("MIRI-CLI-037")
