@@ -94,22 +94,48 @@ class SourceSelection(BaseModel):
         reverse direction, 86 were in `cli/`. The test conventions are
         the third: `is_non_source` has always applied them, and a file
         it is wrong about ships in the wheel and is importable, so the
-        omission has to be visible. The reserved data directories are
-        the fourth, and they are declared although a linter reading
-        §5.4 as we do would not ask for them — a true statement about
-        what the index covers costs one pattern and does not depend on
-        another implementation agreeing with us.
+        omission has to be visible.
+
+        The reserved data directories are NOT here, and the reason is
+        worth stating because declaring them was the first thing we
+        tried. §5.4 makes `api_index` "the importable Python surface
+        only", and the same document obliges a package to ship
+        `examples/`, `docs/`, `templates/` and `agent-metadata/` as
+        package data. They are not the surface, so leaving them out is
+        not narrowing it. Declaring them anyway reads as a safe
+        over-statement and is not one: `MIRI-PY-043` forfeits on an
+        empty delta over a DECLARED surface, so every project this
+        generator serves would have lost the check that catches an
+        unrecorded API change, permanently, to say something about
+        files that were never in scope.
+
+        Only patterns that actually kept a file out are returned. The
+        rules this generator applies are the same for every project,
+        and most of them match nothing in any one of them: a package
+        with no CLI and no tests would otherwise declare `cli/*` and
+        six test globs, which states that something was left out when
+        nothing was. `surface_scope.exclude` describes THIS document,
+        so it says what this walk excluded.
 
         Returns:
             fnmatch patterns relative to the package directory, POSIX-
             spelled, sorted so regenerating reshuffles nothing. Empty
             when the walk describes the whole package.
         """
-        patterns = {f"{prefix}/*" for prefix in self.cli_prefixes}
-        patterns.update(f"{name}/*" for name in RESERVED_DATA_DIRS)
-        patterns.update(TEST_EXCLUSION_PATTERNS)
-        patterns.update(self.exclude)
-        return tuple(sorted(patterns))
+        candidates = {f"{prefix}/*" for prefix in self.cli_prefixes}
+        candidates.update(TEST_EXCLUSION_PATTERNS)
+        candidates.update(self.exclude)
+        present = [
+            path.relative_to(self.package_dir).as_posix()
+            for path in self.package_dir.rglob(SOURCE_GLOB)
+        ]
+        return tuple(
+            sorted(
+                pattern
+                for pattern in candidates
+                if any(fnmatchcase(name, pattern) for name in present)
+            )
+        )
 
     def is_non_source(self, file_path: Path) -> bool:
         """Whether a path is cache, VCS, or test material.

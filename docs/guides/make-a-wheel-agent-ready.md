@@ -6,7 +6,7 @@ backend you already use. miri-py generates metadata from your source and injects
 backend produces.
 
 The output on this page comes from `tinysdk`, a 20-line test SDK with one class (`Client`) and one example, scored
-with miri-py 0.7.2 against the MIRI Standard 0.7.4 on 2026-10-31.
+with miri-py 0.7.2 against the MIRI Standard 0.8.0 on 2026-11-03.
 
 ## The first goal: Miri Core
 
@@ -69,7 +69,7 @@ miri generate .          # derive agent-metadata/ from your source
 On tinysdk, `miri init` did four things:
 
 - added a `[tool.miri]` table to `pyproject.toml`
-- wrote `_miri.py` into the package, holding six discovery helpers such as `get_agent_metadata` and `list_examples`
+- wrote `_miri.py` into the package, holding the seven discovery helpers the standard names in §6.1
 - appended a 10-line block to `__init__.py` that imports those helpers
 - created `docs/` and `templates/` stub packages and an `examples/__init__.py`
 
@@ -84,7 +84,7 @@ replaces such files with templates. Two things to know:
 source with an AST walk and does not import or run your package. It writes into `<package>/agent-metadata/`:
 
 - **`sdk-manifest.json`**: the API index, your public surface. Each entry has its type, module and purpose text, and
-  each class lists its methods.
+  each class lists what it defines under `key_methods`.
 - **`usage-patterns.json`**: patterns extracted from your `examples/` directory. With no examples it is thin, as it
   should be.
 - **`lifecycle.json`**: support status, registry and advisory sources. Seven of the 14 Core checks read this file.
@@ -94,6 +94,21 @@ Two manifest sections appear **only when your source shows evidence for them**: 
 environment variables, and `error_handling` when it raises. tinysdk reads `TINYSDK_NAME` and raises `ValueError`, and
 its manifest has both. Neither section is invented. A manifest that claims configuration you do not have is worse than
 one that omits it.
+
+The manifest also records how much of your package it covers. miri-py keeps your CLI, your tests and the directories
+the standard asks you to ship as data out of `api_index`, so it sets `surface_coverage` to `declared` and lists what
+it left out:
+
+```json
+"surface_coverage": "declared",
+"surface_scope": { "exclude": ["docs/*", "examples/*", "templates/*"] }
+```
+
+A reader who cannot find a name in your index can now tell "this package has no such symbol" from "the index does not
+describe that part". Add your own patterns under `[tool.miri] exclude` when you want a narrower index still. A
+generated client layer is the usual case: hundreds of endpoint modules flood `api_index` and bury the hand-written
+surface beside them. Leave `surface_coverage` out and the standard reads your index as covering everything, which
+`MIRI-PY-036` then checks against your source in both directions.
 
 ## 3. Write examples that run
 

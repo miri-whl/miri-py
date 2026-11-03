@@ -30,6 +30,7 @@ from ..constants import (
     QUALIFIED_NAME_SEPARATOR,
 )
 from ..context import WheelContext
+from ._shared import qualified_api_names
 from .history import _absent_prior_release
 
 FILE_CHANGELOG: Final[str] = "changelog.json"
@@ -50,6 +51,19 @@ SHAPE_FIELDS: Final[tuple[str, ...]] = (
     "parameters",
     "returns",
 )
+#: The nested maps an entry hangs its callable surface off, and the
+#: fields inside each that bear a signature. A class that loses a
+#: method and a module that loses a member both change what a consumer
+#: can call, and neither moves a top-level field: comparing only the
+#: fields above, a release could delete every method it ships and leave
+#: an empty delta. Measured on a test SDK that dropped
+#: `Client.from_env` — MIRI-PY-030 and 043 both reported
+#: `condition_not_applicable`, which says the release changed nothing.
+#:
+#: `purpose` is excluded for the same reason it is excluded above:
+#: reworded prose is not an API change.
+NESTED_SHAPE_FIELDS: Final[tuple[str, ...]] = ("key_methods", "members")
+METHOD_SHAPE_FIELDS: Final[tuple[str, ...]] = ("params", "parameters", "returns")
 #: Entry lists whose `symbols` must resolve in the CURRENT release.
 CURRENT_SIDE: Final[tuple[str, ...]] = ("added", "changed", "fixed")
 #: Entry lists whose `symbols` must resolve in the PREVIOUS release.
@@ -135,13 +149,48 @@ def _shape(entry: JsonObject) -> JsonObject:
     would make the check fire on edits a consumer does not care about,
     which is how a MUST earns a reputation for noise.
 
+    `key_methods` and `members` are walked, because what hangs off an
+    entry is part of its interface: a class that loses a method changes
+    what a consumer can call while every top-level field stays put.
+    Only the signature-bearing fields inside them are compared, so a
+    reworded method `purpose` still reads as no change.
+
     Args:
         entry: One api_index entry.
 
     Returns:
         Only the shape-bearing keys the entry actually carries.
     """
-    return {field: entry[field] for field in SHAPE_FIELDS if field in entry}
+    shape: JsonObject = {
+        field: entry[field] for field in SHAPE_FIELDS if field in entry
+    }
+    for field in NESTED_SHAPE_FIELDS:
+        nested = entry.get(field)
+        if isinstance(nested, dict):
+            shape[field] = _nested_shape(nested)
+    return shape
+
+
+def _nested_shape(nested: JsonObject) -> JsonObject:
+    """The shape of one `key_methods` or `members` map.
+
+    Args:
+        nested: The map, keyed by bare name.
+
+    Returns:
+        Each name with its signature-bearing fields. A `members` entry
+        is itself an api_component, so it recurses; a `key_methods`
+        entry is a `method_info` and carries `params` and `returns`.
+    """
+    shaped: JsonObject = {}
+    for name, child in nested.items():
+        if not isinstance(child, dict):
+            shaped[name] = child
+            continue
+        inner = {field: child[field] for field in METHOD_SHAPE_FIELDS if field in child}
+        inner.update(_shape(child))
+        shaped[name] = inner
+    return shaped
 
 
 def check_changelog_valid(
@@ -434,6 +483,22 @@ def _recorded_symbols(document: dict) -> set[str]:
     return recorded
 
 
+def _qualified_surface(context: WheelContext) -> set[str] | None:
+    """Every name a changelog may legitimately refer to.
+
+    Args:
+        context: The wheel to read.
+
+    Returns:
+        Top-level keys plus every nested method and member, qualified;
+        None when the manifest is unreadable.
+    """
+    surface = _surface(context)
+    if surface is None:
+        return None
+    return qualified_api_names(dict(surface))
+
+
 def check_dangling_claim(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -451,11 +516,15 @@ def check_dangling_claim(
     document = _changelog(context)
     if document is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    # Membership only: `_surface` carries each entry now, and `name not
-    # in` reads its keys exactly as it read the old key set.
-    current_surface: dict[str, JsonObject] = _surface(context) or {}
+    # Resolved against the QUALIFIED names, which is the vocabulary
+    # MIRI-PY-030 reports a removal in: it names `Client.from_env`, and
+    # a changelog recording exactly that was then reported here as
+    # naming a symbol absent from the index. The three checks that read
+    # a changelog have to agree on what a symbol path is, or satisfying
+    # one breaks another.
+    current_surface = _qualified_surface(context) or set()
     previous = context.previous_wheel
-    previous_surface = _surface(previous) if previous is not None else None
+    previous_surface = _qualified_surface(previous) if previous is not None else None
     violations: list[Violation] = []
     releases = document.get(FIELD_RELEASES) or []
     for release in releases[:1]:

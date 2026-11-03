@@ -16,6 +16,7 @@ from rich.table import Table
 
 from ..constants.cli import InitTemplate
 from ..constants.files import ProjectDirectory
+from ..core.generation.templates import ArtifactTemplate, discovery_marker
 from ..core.package_layout import (
     detect_package_name,
     has_miri_config,
@@ -373,14 +374,26 @@ def _update_pyproject_toml(project_path: Path, package_name: str) -> None:
 
 #: The discovery functions §6.1 requires in the package's top-level
 #: namespace, and that MIRI-PY-036 calls after installing the wheel.
-_DISCOVERY_EXPORTS: Final[tuple[str, ...]] = (
-    "get_agent_metadata",
-    "get_docs_dir",
-    "get_examples_dir",
-    "get_templates_dir",
-    "list_examples",
-    "show_quickstart",
-)
+#: The §6.1 names, read off the block that imports them rather than
+#: listed again here. Two lists meant two blocks: this one held six
+#: names and the generator's template holds seven, and because the
+#: markers differed too, `miri generate` after `miri init` appended a
+#: SECOND import block — twenty lines importing the same module twice,
+#: one of them short a name and carrying a noqa. The scaffolded
+#: `__init__.py` of every project that ran both commands has it.
+def _discovery_exports() -> tuple[str, ...]:
+    """The discovery names the shared import block brings in.
+
+    Returns:
+        One name per import line in the block, in its order.
+    """
+    names = []
+    for line in ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read().splitlines():
+        stripped = line.strip().rstrip(",")
+        if " as " in stripped:
+            names.append(stripped.split(" as ", 1)[0])
+    return tuple(names)
+
 
 #: Where the scaffolded discovery functions live. A module of their own,
 #: the way miri_py keeps its own, so `init` adds an import to a user's
@@ -414,19 +427,21 @@ def _write_scaffold(path: Path, content: str, force: bool) -> bool:
 def _import_block(package_name: str) -> str:
     """The import that puts the discovery functions in the namespace.
 
+    The generator's own template, not a second spelling of it. Both
+    halves now write the same bytes under the same marker, so running
+    `miri generate` after `miri init` finds the block already there.
+
     Args:
-        package_name: The package being scaffolded.
+        package_name: The package being scaffolded. Unused: the block
+            imports relatively and says nothing about the package it
+            lands in. Kept so the call site reads the same as the other
+            scaffolders beside it.
 
     Returns:
         The lines to append to `__init__.py`.
     """
-    names = "\n".join(f"    {name}," for name in _DISCOVERY_EXPORTS)
-    return (
-        "\n# MIRI discovery APIs (generated into "
-        f"{_DISCOVERY_MODULE}; MIRI Standard §6.1)\n"
-        f"from .{_DISCOVERY_MODULE[:-3]} import (  # noqa: F401,E402\n"
-        f"{names}\n)\n"
-    )
+    del package_name
+    return "\n" + ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
 
 
 def _create_initial_files(
@@ -474,7 +489,7 @@ def _create_initial_files(
     main_init = package_dir / "__init__.py"
     if not main_init.exists():
         main_init.write_text(templates.get_package_init_template(package_name))
-    elif not all(name in main_init.read_text() for name in _DISCOVERY_EXPORTS):
+    elif discovery_marker() not in main_init.read_text():
         with main_init.open("a", encoding="utf-8") as handle:
             handle.write(_import_block(package_name))
 

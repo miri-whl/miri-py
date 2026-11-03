@@ -43,7 +43,8 @@ The standard lists four checks that need the previous wheel as input: MIRI-PY-00
 needs `--network`), 030, 034 (the grace period, a SHOULD that needs two previous wheels) and 043. MIRI-PY-041 applies
 once a previous release exists, and miri-py holds it back until it has one. A pipeline that never supplies a previous
 wheel never runs 030, 041 or 043. They report `previous_release_unavailable`, they are forfeited, and the verdict
-stays UNDETERMINED. If you read only the number, that looks like success.
+stays UNDETERMINED. If you read only the number, that looks like success. A wheel you did supply that cannot answer
+the comparison reports `comparison_not_possible` instead, which the adoption section below covers.
 
 `miri build` does not write `changelog.json`. You write it yourself in `<package>/agent-metadata/changelog.json`, in
 the [changelog-v1](https://miri-whl.github.io/schemas/changelog-v1.json) shape, newest release first. Give it a
@@ -51,7 +52,7 @@ current `generated_at` stamp. A hand-written changelog without one fails MIRI-PY
 
 ## The gate on a test SDK
 
-Measured on 2026-10-31 with miri-py 0.7.2 and the MIRI Standard 0.7.4, on `tinysdk`, a 20-line test SDK whose one
+Measured on 2026-11-03 with miri-py 0.7.2 and the MIRI Standard 0.8.0, on `tinysdk`, a 20-line test SDK whose one
 class `Client` had a classmethod `from_env`:
 
 | Release | What changed | `build --verify` exit | Compared against | MUST checks that failed |
@@ -61,9 +62,14 @@ class `Client` had a classmethod `from_env`:
 | 1.1.0 | removed `Client.from_env`; `changelog.json` silent about it | `1` | `tinysdk-1.0.0` (found in `dist/`) | 030, 043 |
 | 1.1.0 | added `Client.shout`; `changelog.json` names it | `0` | `tinysdk-1.0.0` (given with `--previous-release`) | none |
 
-A method removal is caught: both 030 and 043 named `Client.from_env`. On the first release, the "none found" line
-appears only with the global verbose flag (`miri -v build --verify`). The passing 1.1.0 then scored CONFORMING (93% of
-68.0) once `miri score` had both `--previous-release` and `--execute --yes`.
+A method removal is caught, and the two checks name it differently because they ask different questions. 030
+reports the interface that went: `public interface 'Client.from_env' removed without prior deprecation`. 043 reports
+the entry whose shape moved: `api_index changed the shape of 'Client' and no changelog entry names it`. Record either
+spelling in `changelog.json` and 044 resolves it, because all three read the same qualified names.
+
+On the first release, the "none found" line appears only with the global verbose flag (`miri -v build --verify`). The
+passing 1.1.0 then scored CONFORMING (93% of 68.0) once `miri score` had both `--previous-release` and
+`--execute --yes`.
 
 ## Where the previous wheel comes from
 
@@ -104,21 +110,22 @@ because the reasons disagree.
 Pass a previous wheel built before you adopted MIRI and you get this:
 
 ```
-MIRI-PY-030: skipped  previous_release_unavailable
-MIRI-PY-043: skipped  previous_release_unavailable
+MIRI-PY-030: skipped  comparison_not_possible
+MIRI-PY-043: skipped  comparison_not_possible
 MIRI-PY-041: fail     a previous release exists and agent-metadata/ ships no changelog.json
 ```
 
-The wheel was supplied. `030` and `043` compare the *declared surface* between releases, and the old wheel has
-no `sdk-manifest.json` to compare against, so the thing they need is unavailable even though the file is not.
+The wheel was supplied and was readable. `030` and `043` compare the *declared surface* between releases, and the
+old wheel has no `sdk-manifest.json` to compare against, so the comparison cannot be made from what you gave them.
 `041` asks only whether an earlier release exists, which it does, so it reports against it.
+
+`comparison_not_possible` is the reason for this case: the inputs arrived and cannot answer the question. No
+flag recovers it, and the report does not offer one. Until standard 0.8.0 added it, both checks reported
+`previous_release_unavailable`, which told you to re-run with the flag you had just used.
 
 This clears itself. Your next release has a MIRI-carrying predecessor, and all three checks start working. Until
 then, treat the two forfeits as the cost of adoption and do not write a changelog describing a delta nobody
 measured.
-
-`skip_reason` is a closed set in `lint-report-v1`, so there is no separate reason for "supplied but carries no
-manifest" to report. The distinction is real and the vocabulary cannot currently express it.
 
 ## What the gate does not catch
 

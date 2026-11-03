@@ -7,9 +7,9 @@ files as the `miri-standard-checks` wheel, and miri-py implements what each defi
 
 ## Where the definitions come from
 
-`pyproject.toml` pins `miri-standard-checks` to the 0.7.4 release wheel by URL and SHA-256. At run time
+`pyproject.toml` pins `miri-standard-checks` to the 0.8.0 release wheel by URL and SHA-256. At run time
 `miri_py.linter.checks.get_registry()` loads the definitions from that installed package and records the standard
-version and commit in its `provenance`. At 0.7.4 the Python wheel family has 45 definitions, of which 43 are active
+version and commit in its `provenance`. At 0.8.0 the Python wheel family has 45 definitions, of which 43 are active
 (`MIRI-PY-010` and `MIRI-PY-016` are withdrawn). Code must not hard-code that count, because it changes between
 releases; `get_registry().active()` returns the current set.
 

@@ -9,7 +9,7 @@ loads check definitions, runs them, scores the outcomes and renders reports, and
 particular. miri-py supplies the wheel-specific parts.
 
 The checks belong to the standard. miri-py reads them from the standard's own `miri_standard_checks` package.
-`pyproject.toml` pins that package to the 0.7.4 release wheel by URL and SHA-256.
+`pyproject.toml` pins that package to the 0.8.0 release wheel by URL and SHA-256.
 
 ```mermaid
 flowchart TB
@@ -81,7 +81,7 @@ The linter's wheel-specific code is in `src/miri_py/linter/checks/`, and the loo
 
 ### Where the checks come from
 
-The standard publishes one YAML definition per check. For Python wheels at 0.7.4 these are `MIRI-PY-001` to
+The standard publishes one YAML definition per check. For Python wheels at 0.8.0 these are `MIRI-PY-001` to
 `MIRI-PY-045`: 45 definitions, 43 of them active. `MIRI-PY-010` and `MIRI-PY-016` are withdrawn and carried as
 tombstones that are never scored. Each definition fixes the check's level (MUST, SHOULD or MAY), its weight, its
 severity and its violation units, and miri-py never sets any of these itself.
@@ -100,13 +100,13 @@ registry = get_registry()
 print(len(registry.active()), registry.provenance.standard_version)
 ```
 
-With the 0.7.4 definitions installed this prints `43 0.7.4`.
+With the 0.8.0 definitions installed this prints `43 0.8.0`.
 
 ### How a check is bound to code
 
 Each active check has a rule file at `src/miri_py/linter/checks/policy/rules/python-wheel/MIRI-PY-NNN.yaml`. A rule
 names either a declarative operator from `miri_framework.operators` or `native` with a dotted path into
-`linter/checks/implementations/`. At 0.7.4, 41 of the 43 rules are native, and two (`MIRI-PY-008` and
+`linter/checks/implementations/`. At 0.8.0, 41 of the 43 rules are native, and two (`MIRI-PY-008` and
 `MIRI-PY-018`) use the `document.schema_valid` operator.
 
 ```yaml

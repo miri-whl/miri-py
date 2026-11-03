@@ -99,7 +99,8 @@ miri score pkg.whl --execute --yes
 ```
 
 Measured on google-ai-generativelanguage 0.6.15, with 0.6.14 as the previous
-release in the last row:
+release in the last row. The first two rows were re-checked against MIRI Standard
+0.8.0 and did not move:
 
 | Run | Conformance | MUST failed | Forfeited |
 |---|---|---|---|

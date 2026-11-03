@@ -248,25 +248,7 @@
         "print('ok')"
       ]
     },
-    "sdk_version": "1.2.3",
-    "surface_coverage": "declared",
-    "surface_scope": {
-      "exclude": [
-        "*/conftest.py",
-        "*/test/*",
-        "*/test_*.py",
-        "*/tests/*",
-        "*_test.py",
-        "agent-metadata/*",
-        "cli/*",
-        "conftest.py",
-        "docs/*",
-        "examples/*",
-        "templates/*",
-        "test_*.py",
-        "tests/*"
-      ]
-    }
+    "sdk_version": "1.2.3"
   },
   "usage-patterns.json": {
     "$schema": "https://miri-whl.github.io/schemas/usage-patterns-v1.json",
