@@ -28,6 +28,7 @@ Two distinct defects hid behind that, and both are tested here.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Final
 
@@ -151,6 +152,88 @@ class TestTheGateFailsOnARelativePath:
         )
 
         assert result.exit_code == 1, result.output
+
+
+@pytest.mark.unit
+@pytest.mark.slow
+class TestTheMachineChannelReachesTheSameVerdict:
+    """#49: `--json` must not be a way to pass a failing build.
+
+    Both guards in this file were placed AFTER `emit_success` in
+    machine mode, which returns. So under `--json` a wheel failing a
+    MUST exited 0 with `"ok": true`, and so did a run that built no
+    wheel, while the human channel exited 1 on the same tree.
+
+    That is the third appearance of one defect: a verdict computed and
+    then discarded. #44 was `build` ignoring the per-document verdict
+    `generate` read; the fix for #44 then reintroduced it in the other
+    channel. The reporter found the MUST case and predicted the
+    no-wheel case from the code without testing it; both were real.
+
+    A verdict is not a presentation concern, so these assert that the
+    two channels agree rather than that either one is right on its own.
+    """
+
+    def test_json_exits_nonzero_on_a_must_failure(self, tmp_path: Path) -> None:
+        """The reported case."""
+        result = CliRunner(mix_stderr=False).invoke(
+            miri,
+            [
+                "--json",
+                "build",
+                "--verify",
+                "--no-generate-metadata",
+                "--project-path",
+                str(_project(tmp_path)),
+            ],
+        )
+
+        assert result.exit_code == 1, result.stdout
+
+    def test_json_says_which_musts_failed(self, tmp_path: Path) -> None:
+        """Listed, not counted.
+
+        The human channel prints each failing check. A caller given
+        only an exit code has to re-run `miri score` to learn the same
+        thing, which was the ask.
+        """
+        result = CliRunner(mix_stderr=False).invoke(
+            miri,
+            [
+                "--json",
+                "build",
+                "--verify",
+                "--no-generate-metadata",
+                "--project-path",
+                str(_project(tmp_path)),
+            ],
+        )
+
+        envelope = json.loads(result.stdout)
+
+        assert envelope["ok"] is False
+        assert envelope["error"]["details"]["must_failures"], envelope
+
+    def test_both_channels_agree(self, tmp_path: Path) -> None:
+        """The invariant, asserted as an invariant.
+
+        Whichever channel is asked, the verdict on one tree is one
+        verdict. Testing them separately is how they drifted.
+        """
+        project = _project(tmp_path)
+        runner = CliRunner(mix_stderr=False)
+        arguments = [
+            "build",
+            "--verify",
+            "--no-generate-metadata",
+            "--project-path",
+            str(project),
+        ]
+
+        human = runner.invoke(miri, arguments)
+        machine = runner.invoke(miri, ["--json", *arguments])
+
+        assert human.exit_code == machine.exit_code == 1
 
 
 @pytest.mark.unit

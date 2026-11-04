@@ -6,7 +6,7 @@ backend you already use. miri-py generates metadata from your source and injects
 backend produces.
 
 The output on this page comes from `tinysdk`, a 20-line test SDK with one class (`Client`) and one example, scored
-with miri-py 0.7.2 against the MIRI Standard 0.8.0 on 2026-11-03.
+with miri-py 0.8.1 against the MIRI Standard 0.8.0 on 2026-11-04.
 
 ## The first goal: Miri Core
 
@@ -145,6 +145,33 @@ tinysdk = ["examples/*.py", "agent-metadata/*"]
 
 Without the `agent-metadata/*` entry the build still exits `0`. The wheel then ships no metadata and scores as if you
 had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
+
+With Poetry (poetry-core), list the files under `[tool.poetry]`:
+
+```toml
+[tool.poetry]
+include = [
+  { path = "tinysdk/agent-metadata/*.json", format = ["sdist", "wheel"] },
+  { path = "tinysdk/agent-metadata/*.md",   format = ["sdist", "wheel"] },
+  { path = "tinysdk/docs/*.md",             format = ["sdist", "wheel"] },
+  { path = "tinysdk/examples/*.py",         format = ["sdist", "wheel"] },
+]
+```
+
+Two things about this form, both reported by a producer who hit them.
+
+`format` is not optional. Without it Poetry puts the files in the sdist and not the wheel, and the wheel is what gets
+scored. It also makes `include` explicit rather than VCS-driven, which is why it works when `agent-metadata/` is
+gitignored, as it is when you generate at build time. The same applies to `_miri.py`: gitignore that and a VCS-driven
+include drops it from the wheel, which fails MIRI-PY-036.
+
+Avoid routing the files through `to = "<pkg>.data/data"`. That Poetry idiom produces a top-level `<pkg>.data/`
+directory, which is not PEP 427's `<dist>-<version>.data`, so the files install outside the import package and MIRI
+cannot reach them. Your docs and examples then read as absent however carefully you listed them.
+
+For Hatch, use `[tool.hatch.build.targets.wheel]` with an `artifacts` entry; `artifacts` is the one that survives
+gitignore. PDM and Flit we have not verified, and the layout card in the report will tell you if the files landed
+somewhere a reader cannot follow.
 
 Then build:
 

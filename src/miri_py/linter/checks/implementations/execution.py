@@ -39,8 +39,22 @@ DISCOVERY_FUNCTIONS: Final[tuple[str, ...]] = (
 
 # Examples whose source references external credentials are exempt from
 # execution per the check's own wording ("except external credentials").
+#
+# UPPERCASE and word-bounded, which is narrower than it looks and much
+# narrower than it was. The pattern was case-INSENSITIVE and matched
+# anywhere, so `tokenize`, `for token in tokens`, `secrets.token_hex()`
+# and the phrase "token bucket" in a docstring all bought an exemption.
+# One reporter had all 72 of their examples exempt and none executed
+# (miri-py #50).
+#
+# The check's own example of a documented placeholder is `YOUR_API_KEY`,
+# which is the convention this matches: a credential placeholder is
+# written as an uppercase identifier, and prose about tokens is not.
+# It still cannot see an example that hides its credential need behind
+# a helper, and no text match can; that wants a declaration from the
+# producer, which is the other half of #50 and not ours to invent.
 _CREDENTIAL_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)", re.IGNORECASE
+    r"\b[A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)[A-Z0-9_]*\b"
 )
 
 # Miri-specific dist-info files stripped for the degradation test.
@@ -92,6 +106,11 @@ def check_examples_runnable(
     if not examples:
         return _single_violation(definition, context, ["no examples to execute"])
     violations: list[Violation] = []
+    # Counted, because "every example exits zero" says nothing when the
+    # number of examples that ran is zero. 015 reported pass, T1 and
+    # full weight on a package where all 72 were exempt (miri-py #50).
+    executed: list[str] = []
+    exempt: list[str] = []
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         for member in examples:
@@ -106,7 +125,9 @@ def check_examples_runnable(
                 )
                 continue
             if _CREDENTIAL_PATTERN.search(source):
+                exempt.append(member)
                 continue  # external-credentials exemption: compile-only
+            executed.append(member)
             # Two details decide whether this check means anything.
             # run_name: without it runpy sets __name__ to '<run_path>',
             # every `if __name__ == "__main__"` guard stays shut, and the
@@ -141,6 +162,20 @@ def check_examples_runnable(
         if unprovisioned is not None:
             return unprovisioned
         return CheckOutcome.failed(definition, violations, population=population)
+    if exempt and not executed:
+        # Nothing ran, so execution established nothing. Passing here is
+        # the vacuous conformance this project reports to the committee
+        # about other clauses, and a pass is what it did.
+        return CheckOutcome.unimplemented(
+            definition,
+            blocker=(
+                f"all {len(exempt)} example(s) are exempt from execution "
+                f"under the external-credentials clause, so none ran and T1 "
+                f"is unassessed; this linter decides the exemption by "
+                f"matching the source for an uppercase credential "
+                f"placeholder and offers a producer no way to declare it"
+            ),
+        )
     return CheckOutcome.passed(definition)
 
 

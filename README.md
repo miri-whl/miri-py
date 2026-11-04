@@ -174,7 +174,7 @@ miri score pkg.whl --network --execute
 |------|-----------------|---------|
 | `--network` | Live checks against the declared registry: PEP 740 attestations, VEX/security-policy URLs, published-versions lookups | Fetches package-declared URLs |
 | `--execute` | Runs examples and probes discovery APIs in a subprocess | Executes the wheel's code with your privileges — use a disposable environment for untrusted wheels |
-| `--previous-release wheel.whl` | Silent-removal and deprecation grace-period checks against prior releases | — |
+| `--previous-release wheel.whl` | The checks that compare two releases: migration-guide validity (`009`), silent removals (`030`), deprecation grace period (`034`), uncovered API delta (`043`) | — |
 
 ## Generating metadata
 
