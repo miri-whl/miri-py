@@ -220,3 +220,37 @@ class TestStatedCheckCounts:
                         continue
                     wrong.append((relative, line.strip()))
         assert not wrong, f"these state a check count that is not {active}: {wrong}"
+
+
+@pytest.mark.unit
+class TestCapabilityFlagRows:
+    """What the capability table promises each flag unlocks.
+
+    The `--previous-release` row described two checks, silent removals
+    and the grace period, when four declare the requirement: the
+    migration guide and the uncovered delta were missing, and both are
+    MUST. A reader gating a release on the table's word ran without the
+    flag and got two forfeited MUST checks they had no reason to expect
+    (miri-py #36, reported against the upstream checklist and true of
+    this table too).
+    """
+
+    def test_the_previous_release_row_names_every_check_that_needs_it(self):
+        """The row's ids are exactly the registry's, not a subset."""
+        from miri_py.linter.checks.models import Requirement
+
+        needed = {
+            check.id.rsplit("-", 1)[-1]
+            for check in CheckRegistry.load().active()
+            if Requirement.PREVIOUS_RELEASE in check.requirements
+        }
+        row = next(
+            line
+            for line in README.read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `--previous-release")
+        )
+        named = set(re.findall(r"`(\d{3})`", row))
+        assert named == needed, (
+            f"the README row names {sorted(named)}; the registry says "
+            f"{sorted(needed)} require a previous release"
+        )
