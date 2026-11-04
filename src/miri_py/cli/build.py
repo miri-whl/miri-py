@@ -536,8 +536,14 @@ def build(
                 # failed has been told less than the human channel
                 # printed, which was the ask on #49.
                 failed: JsonObject = {"must_failures": list(must_failures)}
+                # VERIFICATION_FAILED, not BUILD_FAILED: the build
+                # produced the wheel and the comment above says it is
+                # deliberately kept. Reporting BUILD_FAILED here told a
+                # producer that no artifact was produced while their
+                # wheel sat on disk beside the message, because
+                # BUILD_FAILED's suggestions say exactly that.
                 emit_error(
-                    ErrorCode.BUILD_FAILED,
+                    ErrorCode.VERIFICATION_FAILED,
                     f"{len(must_failures)} MUST check(s) did not pass",
                     details=failed,
                     command="build",

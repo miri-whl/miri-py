@@ -117,7 +117,13 @@ class TestPreviousReleaseFlag:
 
         previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"])
         current = wheel_with_api(tmp_path, "curr", ["api"])
-        result = CliRunner().invoke(
+        # Channels kept apart. `wheel_with_api` builds every wheel as
+        # example_pkg-1.2.0, so this pair IS the same version and now
+        # draws the #51 warning. That warning belongs on stderr, and
+        # MIRI-CLI-008/009 require stdout to stay pure JSON regardless —
+        # which a mixed runner cannot tell us, and which is the stronger
+        # thing to assert here.
+        result = CliRunner(mix_stderr=False).invoke(
             miri,
             [
                 "score",
@@ -127,7 +133,7 @@ class TestPreviousReleaseFlag:
                 "--json",
             ],
         )
-        report = json.loads(result.output)
+        report = json.loads(result.stdout)
         outcome = next(
             entry for entry in report["outcomes"] if entry["check_id"] == "MIRI-PY-030"
         )

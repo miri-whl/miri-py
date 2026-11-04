@@ -297,3 +297,34 @@ class TestStatedToolVersions:
                         f"miri {shown}: {line.strip()}"
                     )
         assert not wrong, f"these show a version that is not {ours}: {wrong}"
+
+
+@pytest.mark.unit
+class TestDocumentedErrorCodes:
+    """The README table is where the error-code set is documented.
+
+    `ErrorCode`'s own docstring says so, and MIRI-CLI-013 asks that the
+    codes come "from a closed, documented set". Nothing checked that the
+    table and the enum agreed, so a code could be added in one and not
+    the other, and a caller branching on the documented set would never
+    see it.
+    """
+
+    #: A code cell in the error-code table: `| \\`CODE\\` | meaning |`.
+    TABLE_CODE = re.compile(r"^\|\s*`([A-Z][A-Z_]+)`\s*\|")
+
+    def test_the_table_lists_every_code_the_cli_can_emit(self):
+        """A code nobody documented is one nobody can branch on."""
+        from miri_framework.cli.output import ErrorCode
+
+        documented = {
+            match.group(1)
+            for line in README.read_text(encoding="utf-8").splitlines()
+            if (match := self.TABLE_CODE.match(line))
+        }
+        emitted = {code.value for code in ErrorCode}
+        missing = emitted - documented
+        assert not missing, (
+            f"these codes are emitted but absent from the README table: "
+            f"{sorted(missing)}"
+        )

@@ -298,6 +298,13 @@ class CheckOutcome(BaseModel):
     # `not_implemented` and forbidden otherwise. Every other field here
     # describes the artifact; this one describes us.
     blocker: str = Field(default="")
+    #: What a PASS actually established, when "it passed" is not enough
+    #: to judge the pass by. MIRI-PY-015 passed identically whether 3 of
+    #: 74 examples ran or all 74 did, because the exempt ones are
+    #: compile-checked and the clause is satisfied either way; a
+    #: producer gating CI on that pass could not tell the two apart
+    #: (miri-py #50). Free text, reported and never scored.
+    evidence: str = Field(default="")
 
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
@@ -345,6 +352,8 @@ class CheckOutcome(BaseModel):
             return f"{tier}; {summary}" if tier else summary
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
             return self.skip_reason.describe()
+        if self.evidence:
+            return f"{tier}; {self.evidence}" if tier else self.evidence
         return tier
 
     @model_validator(mode="after")
@@ -386,16 +395,21 @@ class CheckOutcome(BaseModel):
         return len(self.violations) / self.population
 
     @classmethod
-    def passed(cls, definition: CheckDefinition) -> CheckOutcome:
+    def passed(cls, definition: CheckDefinition, evidence: str = "") -> CheckOutcome:
         """A clean pass.
 
         Args:
             definition: The check that passed.
+            evidence: What the pass established, when the bare verdict
+                does not say enough to judge it by. Reported in the
+                Detail column and the JSON outcome; never scored.
 
         Returns:
             A passed outcome with no violations.
         """
-        return cls(check_id=definition.id, status=OutcomeStatus.PASSED)
+        return cls(
+            check_id=definition.id, status=OutcomeStatus.PASSED, evidence=evidence
+        )
 
     @classmethod
     def failed(

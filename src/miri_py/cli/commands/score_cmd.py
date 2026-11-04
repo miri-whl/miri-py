@@ -56,6 +56,7 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
+from ..previous_release import warn_unless_older
 from .score_render import (
     render_checks_table,
     render_movement,
@@ -369,6 +370,15 @@ def score(
     env_consent = os.environ.get(ENV_MIRI_EXECUTE) == ENV_FLAG_ENABLED
     if execute and not assume_yes and not env_consent:
         _require_execute_consent(ctx, wheel_path, selected)
+
+    # The same-version warning was wired into `miri build` only, so the
+    # command most people score with took `--previous-release` at its
+    # word and said nothing (miri-py #51, second round). On the machine
+    # channel it goes to stderr: a warning is not part of the envelope,
+    # and stdout stays pure JSON (MIRI-CLI-008/009).
+    warn_to = Console(stderr=True) if selected.is_machine() else console
+    for prior in previous_releases:
+        warn_unless_older(wheel_path, prior, warn_to)
 
     registry = get_registry()
     outcomes = run_checks(
