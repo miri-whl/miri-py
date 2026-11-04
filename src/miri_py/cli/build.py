@@ -18,6 +18,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from miri_py.core.generator import MetadataGenerator, PlannedDocument
+from miri_py.core.json_types import JsonObject
 from miri_py.core.validator import MiriValidator
 
 from ..constants.files import ProjectDirectory
@@ -484,41 +485,51 @@ def build(
             )
             sys.exit(1)
 
-        # Step 5: Show build results
-        if machine:
-            emit_success(
-                BuildPayload(
-                    dry_run=False,
-                    plan=plan,
-                    artifacts=sorted(str(path) for path in built_wheels),
-                )
-            )
-            return
-
+        # Step 5: report, and only then declare success.
+        #
+        # ORDER IS THE WHOLE POINT HERE. `emit_success` used to run
+        # first in machine mode and return, so both guards below were
+        # unreachable under `--json`: a wheel failing a MUST exited 0
+        # with `"ok": true`, and so did a run that built no wheel at
+        # all. The human channel exited 1 on the same tree. That is
+        # miri-py #49, and it is the same defect as #44 — a verdict
+        # computed and then thrown away — reintroduced in the other
+        # channel by the fix for #44. A verdict is not a presentation
+        # concern, so it is settled before either channel speaks.
         if not quiet:
             _report_build_result(console, plan, built_wheels, output_dir)
 
-        # The wheel is kept even when verification fails: an artifact you
-        # can open is how you find out WHY it failed, and deleting it
-        # would leave the maintainer with an exit code and nothing to
-        # inspect. CI reads the exit code and does not publish.
         # A gate that checked nothing has not passed. `must_failures` is
         # empty both when every MUST passed and when there was no wheel
-        # to ask, and only the first is a success. The path defect above
-        # is one way to arrive here; a build backend that quietly wrote
-        # nothing is another, and this answers both.
+        # to ask, and only the first is a success.
         if (verify or attest) and not built_wheels:
-            console.print(
-                f"\n[red]❌ No wheel was built in {output_dir} — nothing "
-                "was verified.[/red]"
-            )
+            nothing = f"no wheel was built in {output_dir}, so nothing was verified"
+            if machine:
+                emit_error(ErrorCode.BUILD_FAILED, nothing, command="build")
+            console.print(f"\n[red]❌ {nothing.capitalize()}[/red]")
             console.print(
                 "[yellow]A gate that assessed no artifact cannot report "
                 "success. Check the build backend's output above.[/yellow]"
             )
             sys.exit(1)
 
+        # The wheel is kept even when verification fails: an artifact you
+        # can open is how you find out WHY it failed, and deleting it
+        # would leave the maintainer with an exit code and nothing to
+        # inspect. CI reads the exit code and does not publish.
         if verify and must_failures:
+            if machine:
+                # The failures are listed, not just counted. A caller
+                # that has to re-run `miri score` to learn which MUST
+                # failed has been told less than the human channel
+                # printed, which was the ask on #49.
+                failed: JsonObject = {"must_failures": list(must_failures)}
+                emit_error(
+                    ErrorCode.BUILD_FAILED,
+                    f"{len(must_failures)} MUST check(s) did not pass",
+                    details=failed,
+                    command="build",
+                )
             console.print(
                 "\n[red]❌ Verification failed — these MUST checks did not "
                 "pass:[/red]"
@@ -531,6 +542,16 @@ def build(
                 "each failure.[/yellow]"
             )
             sys.exit(1)
+
+        if machine:
+            emit_success(
+                BuildPayload(
+                    dry_run=False,
+                    plan=plan,
+                    artifacts=sorted(str(path) for path in built_wheels),
+                )
+            )
+            return
 
         # Return success
         sys.exit(0)
