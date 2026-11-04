@@ -254,3 +254,46 @@ class TestCapabilityFlagRows:
             f"the README row names {sorted(named)}; the registry says "
             f"{sorted(needed)} require a previous release"
         )
+
+
+@pytest.mark.unit
+class TestStatedToolVersions:
+    """Docs that show `miri version` must show the version we are.
+
+    `plugin.json` said 0.7.2 at tag v0.8.1, and nothing noticed because
+    the number was written by hand in a file no test read (miri-py
+    #53). The install guide's "check that it landed" step had the same
+    defect for longer: it showed `# miri 0.7.2` while the tool printed
+    `miri 0.8.1`, so a reader following it to confirm a good install
+    saw a mismatch and had no way to know which half was wrong.
+    """
+
+    #: A shown `miri version` output line, as a comment on the command
+    #: or on its own, which is how every guide presents it.
+    SHOWN_VERSION = re.compile(r"\bmiri (\d+\.\d+\.\d+)\b")
+    DOCS = PROJECT_ROOT / "docs"
+
+    def test_no_page_shows_a_version_we_are_not(self):
+        """A shown version is a claim about the installed tool."""
+        from miri_py._version import package_version
+
+        ours = package_version()
+        wrong: list[str] = []
+        for page in sorted(self.DOCS.rglob("*.md")):
+            for number, line in enumerate(
+                page.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                # Only lines presenting the tool's own output. A prose
+                # sentence about "miri 0.7.2 added X" is history and
+                # stays true; `# miri 0.7.2` beside a command is a
+                # claim about what the reader will see right now.
+                if "#" not in line and not line.strip().startswith("miri "):
+                    continue
+                for shown in self.SHOWN_VERSION.findall(line):
+                    if shown == ours:
+                        continue
+                    wrong.append(
+                        f"{page.relative_to(PROJECT_ROOT)}:{number} shows "
+                        f"miri {shown}: {line.strip()}"
+                    )
+        assert not wrong, f"these show a version that is not {ours}: {wrong}"

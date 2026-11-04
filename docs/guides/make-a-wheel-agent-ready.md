@@ -6,7 +6,7 @@ backend you already use. miri-py generates metadata from your source and injects
 backend produces.
 
 The output on this page comes from `tinysdk`, a 20-line test SDK with one class (`Client`) and one example, scored
-with miri-py 0.7.2 against the MIRI Standard 0.8.0 on 2026-11-03.
+with miri-py 0.8.1 against the MIRI Standard 0.8.0 on 2026-11-04.
 
 ## The first goal: Miri Core
 
