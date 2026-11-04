@@ -8,6 +8,7 @@ Validates Python packages for MIRI Standard compliance including:
 - Example code validation
 """
 
+import ast
 import json
 from pathlib import Path
 from typing import Final
@@ -326,14 +327,22 @@ class MiriValidator(ValidationReporting):
             errors.append("Could not find package directory")
             return errors, warnings
 
-        # Required directories
+        # Required directories. The directory is an error; a missing
+        # `__init__.py` inside it is a warning, because no wheel check
+        # requires one: MIRI-PY-014 resolves an example by its path
+        # inside the import package, and `examples/` ships as package
+        # data either way. Reported as an ERROR, it failed a tree whose
+        # wheel passed every MUST (miri-py #52).
         required_dirs = [DIR_EXAMPLES]
         for dir_name in required_dirs:
             dir_path = package_dir / dir_name
             if not dir_path.exists():
                 errors.append(f"Missing required directory: {dir_name}")
             elif not (dir_path / "__init__.py").exists():
-                errors.append(f"Missing {dir_name}/__init__.py")
+                warnings.append(
+                    f"Missing {dir_name}/__init__.py — not required by any "
+                    f"check; add it if you import examples as a package"
+                )
 
         # Optional directories (warnings if missing)
         optional_dirs = [DIR_DOCS, DIR_TEMPLATES]
@@ -436,9 +445,16 @@ class MiriValidator(ValidationReporting):
             errors.append("Missing examples directory")
             return errors, warnings
 
-        # Check for quickstart.py (required)
-        quickstart_path = examples_dir / "quickstart.py"
-        if not quickstart_path.exists():
+        # Searched, not looked up at one path. MIRI-PY-014 accepts a
+        # quickstart anywhere under `examples/`, and a reporter whose
+        # file sits at `examples/getting_started/quickstart.py` had the
+        # wheel pass every MUST while `miri validate` called the tree
+        # NON-COMPLIANT for a missing quickstart (miri-py #52). Two
+        # tools in one product disagreeing about one tree is worse than
+        # either being wrong alone.
+        found = sorted(examples_dir.rglob("quickstart.py"))
+        quickstart_path = found[0] if found else examples_dir / "quickstart.py"
+        if not found:
             errors.append("Missing required quickstart.py example")
         else:
             # Validate quickstart content
@@ -464,10 +480,16 @@ class MiriValidator(ValidationReporting):
             try:
                 content = example_file.read_text()
 
-                # Check for docstring
-                if not content.strip().startswith(
-                    '"""'
-                ) and not content.strip().startswith("'''"):
+                # Parsed, not pattern-matched. The test was
+                # `content.strip().startswith('\"\"\"')`, so an example
+                # beginning with a shebang or a `from __future__` import
+                # was reported as having no docstring. One reporter got
+                # 63 of these, every one false (miri-py #52).
+                try:
+                    documented = ast.get_docstring(ast.parse(content)) is not None
+                except SyntaxError:
+                    documented = True  # a parse failure is not this warning
+                if not documented:
                     warnings.append(f"{example_file.name} missing docstring")
 
                 # Check for executable structure

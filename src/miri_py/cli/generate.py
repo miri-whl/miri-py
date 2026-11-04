@@ -206,11 +206,26 @@ def _generate_all_metadata(
             )
             progress.update(task, completed=len(plan))
 
+        succeeded = all(results.values())
         if not quiet:
             _show_results(plan, results)
-            _show_next_steps()
+            # Only on success. A failed run printed "❌ Failed",
+            # "4/5 metadata files generated", and then "Commit the
+            # generated files to version control" and "miri build" —
+            # advice that would commit and ship an incomplete set
+            # (miri-py #48 item 3). What a reader needs after a failure
+            # is which document failed, which `_show_results` prints
+            # directly above.
+            if succeeded:
+                _show_next_steps()
+            else:
+                console.print(
+                    "\n[yellow]Fix the document(s) marked ❌ above and re-run "
+                    "`miri generate`. Do not commit or build until they "
+                    "generate: the wheel would ship without them.[/yellow]"
+                )
 
-        return 0 if all(results.values()) else 1
+        return 0 if succeeded else 1
 
     except Exception as e:
         console.print(f"[red]❌ Generation failed: {e}[/red]")

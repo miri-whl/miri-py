@@ -98,7 +98,7 @@ def _generate_metadata(
     verbose: bool,
     include_api_graph: bool = False,
     machine: bool = False,
-) -> list[str]:
+) -> dict[str, bool]:
     """Regenerate the agent metadata the wheel will carry.
 
     Always forced: build-time metadata must carry build-time
@@ -118,11 +118,17 @@ def _generate_metadata(
             `sys.exit` leaves stdout holding nothing a parser can read.
 
     Returns:
-        The documents that failed to write, empty when all of them
-        succeeded. Reported rather than raised, because the wheel is
-        still built: the same reasoning the MUST-failure path already
-        applies, that an artifact you can open is how you find out what
-        went wrong. The run still exits nonzero.
+        Each planned document and whether it was written. Reported
+        rather than raised, because the wheel is still built: the same
+        reasoning the MUST-failure path already applies, that an
+        artifact you can open is how you find out what went wrong. The
+        run still exits nonzero.
+
+        The whole verdict rather than the failures alone, because
+        GENERATION_FAILED's own suggestions tell a caller to "see
+        `written` and `failed`", and `build --json` was emitting
+        neither while `generate --json` emitted both (miri-py #48
+        item 1).
 
     Raises:
         SystemExit: When generation raises outright, which leaves no
@@ -157,9 +163,9 @@ def _generate_metadata(
     failed = sorted(name for name, ok in written.items() if not ok)
     if failed:
         progress.update(task, description="⚠️ MIRI metadata incomplete")
-        return failed
+        return written
     progress.update(task, description="✅ MIRI metadata generated")
-    return []
+    return written
 
 
 def _run_build_command(
@@ -433,9 +439,9 @@ def build(
             if plan.validate_first:
                 _run_validation(project_path, progress, console)
 
-            undocumented: list[str] = []
+            documents: dict[str, bool] = {}
             if plan.generate_metadata:
-                undocumented = _generate_metadata(
+                documents = _generate_metadata(
                     project_path, progress, console, verbose, api_graph, machine
                 )
 
@@ -466,11 +472,17 @@ def build(
         # which is the same reasoning the MUST-failure path below
         # applies, and so that --verify gets to name the MUST the
         # missing document causes (miri-py #44).
+        undocumented = sorted(name for name, ok in documents.items() if not ok)
         if undocumented:
             if machine:
+                left_behind: JsonObject = {
+                    "written": [*sorted(name for name, ok in documents.items() if ok)],
+                    "failed": [*undocumented],
+                }
                 emit_error(
                     ErrorCode.GENERATION_FAILED,
                     f"metadata generation failed for {', '.join(undocumented)}",
+                    details=left_behind,
                     command="build",
                 )
                 sys.exit(1)
