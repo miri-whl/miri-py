@@ -328,3 +328,51 @@ class TestDocumentedErrorCodes:
             f"these codes are emitted but absent from the README table: "
             f"{sorted(missing)}"
         )
+
+
+@pytest.mark.unit
+class TestDocumentedCommands:
+    """The command reference must name the commands that exist.
+
+    It listed `miri lint` with a deprecation note recommending `score`,
+    and `validate-rules` among the commands taking `--json`. Both were
+    removed, in 0.7.0 and 0.4.0, and the CLI answers them with a removal
+    notice rather than a command. It also omitted `analyze-code`,
+    `conformance` and `trigger` for as long as they had existed.
+
+    A reference nobody checks documents the tool someone remembers.
+    """
+
+    #: The command named in a table row's first cell: `| \\`miri score
+    #: WHEEL\\` | ... |`. A row for a global flag (`miri --describe`) is
+    #: not a command and is skipped.
+    TABLE_COMMAND = re.compile(r"^\|\s*`miri ([a-z][a-z-]*)[^`]*`\s*\|")
+
+    def _documented(self) -> set[str]:
+        """Commands the README's reference table names.
+
+        Returns:
+            The command words from the table's first column.
+        """
+        return {
+            match.group(1)
+            for line in README.read_text(encoding="utf-8").splitlines()
+            if (match := self.TABLE_COMMAND.match(line))
+        }
+
+    def test_it_documents_no_command_that_was_removed(self):
+        """A removed command in the reference is a broken instruction."""
+        from miri_py.cli.main import miri
+
+        gone = self._documented() - set(miri.commands)
+        assert not gone, f"these are documented but are not commands: {sorted(gone)}"
+
+    def test_it_documents_every_command_the_cli_offers(self):
+        """An undocumented command is one nobody finds."""
+        from miri_py.cli.main import miri
+
+        live = {name for name, command in miri.commands.items() if not command.hidden}
+        missing = live - self._documented()
+        assert (
+            not missing
+        ), f"these commands are not in the reference: {sorted(missing)}"

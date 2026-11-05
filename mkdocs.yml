@@ -1,4 +1,11 @@
 site_name: miri-py
+
+# `docs/README.md` explains the folder to someone browsing it on GitHub.
+# MkDocs refuses a README.md beside an index.md and --strict turns that
+# into a failed build, so the file is kept out of the site rather than
+# renamed: the name is what makes GitHub render it on the folder page.
+exclude_docs: |
+  README.md
 site_description: Guides for miri-py, a Python implementation of the Miri Standard, and notes for its contributors
 site_url: https://miri-whl.github.io/miri-py/
 

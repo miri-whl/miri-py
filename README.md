@@ -209,7 +209,6 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri init` | Initialize MIRI structure in a project |
 | `miri validate PATH` | Validate project structure and metadata (`--fix-auto` applies automatic fixes) |
 | `miri check PATH` | Quick compliance check |
-| `miri lint PATH` | Legacy 6-layer validation (deprecated — prefer `miri score`) |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
 | `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
@@ -218,10 +217,11 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
+| `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed |
+| `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against this CLI itself |
+| `miri trigger` | Answer one Agent Integration Contract event; reads `agent-event-v1`, always JSON |
 
 Run `miri <command> --help` for each command's options.
-
-> **Deprecation note:** `miri lint` is the pre-standard validation engine kept for compatibility. It does not run the committee checklist and its scores are not MIRI conformance scores; new integrations should use `miri score`.
 
 ### 🤖 **Machine Output (`--json`)**
 
@@ -234,12 +234,11 @@ miri version --json
 miri check ./pkg --json
 miri validate ./pkg --json
 miri doctor --json
-miri lint package.whl --json          # same as --format json
 miri score package.whl --json         # same as --format json (lint-report-v1)
 ```
 
 `--json` works on every command, including `generate`, `build`, `mcp`,
-`analyze-code`, and `validate-rules`. Mutating commands (`init`, `generate`,
+`analyze-code`, and `conformance`. Mutating commands (`init`, `generate`,
 `build`, `upgrade-metadata`) also accept:
 
 - **`--dry-run`** — reports the plan the real run executes, and writes nothing.
@@ -298,7 +297,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `3` | Conflict — an `--expected-version` guard no longer holds; the command did not run and nothing was written |
 | `130` | Interrupted by the user (Ctrl-C) |
 
-`miri lint`, `miri score`, `miri check`, and `miri validate` use exit `1` to
+`miri score`, `miri check`, and `miri validate` use exit `1` to
 gate CI on non-conformance; parse the JSON payload for the details.
 
 ### 🚧 **Gating a CI pipeline — what to gate on**
@@ -329,12 +328,17 @@ jq -e '.scores.health_detail != null' report.json
 
 ## Library Usage
 
+Both entry points take a `Path`. They are annotated for one and a `str`
+raises `TypeError` on the first path join, so the string form this example
+used to show failed on its first line.
+
 ```python
-from miri_py import MiriValidator, MetadataGenerator
+from pathlib import Path
+
+from miri_py import MetadataGenerator, MiriValidator
 
 # Validate project compliance
-validator = MiriValidator()
-result = validator.validate_project("path/to/project")
+result = MiriValidator().validate_project(Path("path/to/project"))
 
 if result.is_compliant:
     print(f"✓ Project is MIRI compliant ({result.compliance_level})")
@@ -344,9 +348,12 @@ else:
         print(f"  - {error}")
 
 # Generate metadata
-generator = MetadataGenerator("path/to/project")
-generator.generate_all_metadata()
+MetadataGenerator(Path("path/to/project")).generate_all_metadata()
 ```
+
+`validate_project` answers about a source tree. It says nothing about
+checklist conformance, which is measured on a built wheel: for that, score the
+wheel.
 
 ## Project Structure
 
@@ -356,18 +363,29 @@ A MIRI-compliant project includes:
 your_package/
 ├── __init__.py              # Enhanced with discovery APIs
 ├── core.py                  # Your main code
-├── examples/                # Required: Example code
-│   ├── __init__.py         # Example discovery
-│   └── quickstart.py       # Required: Basic usage
-├── docs/                   # Optional: Embedded docs
-│   ├── __init__.py
+├── examples/                # Required: at least quickstart.py
+│   └── quickstart.py        # Required: imports the package, runs, prints
+├── docs/                    # Optional: embedded docs
 │   └── api_reference.md
-└── agent-metadata/         # Auto-generated
-    ├── sdk-manifest.json   # API index
-    ├── usage-patterns.json # Code patterns
-    ├── lifecycle.json      # Support/advisory metadata
-    └── migration-guide.json # Version changes (non-initial releases)
+└── agent-metadata/
+    ├── README.md            # generated: what the directory holds, for a human
+    ├── sdk-manifest.json    # generated: API index
+    ├── usage-patterns.json  # generated: code patterns
+    ├── lifecycle.json       # generated: identity, advisories, update check
+    ├── migration-guide.json # generated when a prior release line applies
+    └── changelog.json       # YOURS to write; `miri generate` does not
 ```
+
+`miri generate` writes the first four every run. **`changelog.json` is not
+generated** and `MIRI-PY-041` is a MUST that fires once a previous release
+exists, so a second release with no `changelog.json` fails conformance and no
+amount of regenerating fixes it.
+
+`examples/` and `docs/` need no `__init__.py`. Earlier versions of this
+listing showed one as required, and the validator reported a missing
+`examples/__init__.py` as an error on trees whose wheels passed every MUST
+(miri-py #52). The files must install **inside** the import package, which is
+what your build backend's include configuration decides.
 
 This repo additionally ships the Claude Code integration, which is not
 part of a MIRI-compliant package — it is the consumer side:
