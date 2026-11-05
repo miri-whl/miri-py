@@ -325,6 +325,18 @@
   </div>
   {% endif %}
 
+  {# Run conditions, not findings about the wheel: a --previous-release
+     that is not older than the target, for one. The JSON report grew
+     these and this renderer did not, which is the same channel gap that
+     left a pass's evidence out of the HTML (miri-py #50, #51). #}
+  {% if report.warnings %}
+  <div class="skips"><strong>About this run</strong>:
+    <ul>
+      {% for warning in report.warnings %}<li>{{ warning }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
 
   {% if sections %}
   <h2>Section Scores</h2>

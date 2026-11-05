@@ -383,6 +383,14 @@ def build(
         verbose: bool = settings.verbose
         machine: bool = settings.json_output
         quiet: bool = settings.quiet or machine
+        # Everything the build narrates goes to STDERR under --json.
+        # `quiet` silenced the result panel but not the step notes, so
+        # `build --verify --json --previous-release <wheel>` printed
+        # "Comparing against ..." and the same-version warning on
+        # stdout, ahead of the envelope, and json.loads(stdout) failed.
+        # MIRI-CLI-008/009 reserve stdout for the envelope alone.
+        if machine:
+            console = Console(stderr=True)
 
         # Both paths are resolved before anything uses them, because the
         # build backend runs with `cwd=project_path` and is handed

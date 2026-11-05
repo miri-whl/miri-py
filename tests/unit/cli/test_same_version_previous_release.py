@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from miri_framework.reporting.pdf_report import render_html as _render_html
 from miri_py.cli.previous_release import previous_release_warning, warn_unless_older
 
 
@@ -120,3 +121,28 @@ class TestTheWarningReachesTheReport:
 
         assert LintReport().warnings is None
         assert "warnings" not in LintReport().model_dump(exclude_none=True)
+
+    def test_the_html_report_carries_it_too(self):
+        """Four channels, and the JSON one is not the only one.
+
+        A pass's evidence reached the Rich table and the JSON report and
+        stopped there (miri-py #50). Adding a report field without
+        rendering it repeats that, and the HTML report is what a
+        producer files with a release.
+        """
+        from miri_framework.reporting.lint_report import LintReport
+        from miri_py.linter.checks import get_registry
+
+        html = _render_html(
+            LintReport(warnings=["pkg-1.0.0.whl is the same version as pkg-1.0.0.whl"]),
+            get_registry(),
+        )
+        assert "About this run" in html
+        assert "is the same version as" in html
+
+    def test_the_html_report_omits_the_block_when_quiet(self):
+        """No empty section on the ordinary run."""
+        from miri_framework.reporting.lint_report import LintReport
+        from miri_py.linter.checks import get_registry
+
+        assert "About this run" not in _render_html(LintReport(), get_registry())
