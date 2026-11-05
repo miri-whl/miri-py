@@ -52,3 +52,46 @@ class TestOutcomeEvidence:
         told = CheckOutcome.passed(definition, evidence="1 of 1 executed")
         assert told.earned_share == bare.earned_share
         assert told.status is bare.status
+
+
+@pytest.mark.unit
+class TestEveryChannelCarriesIt:
+    """Four channels report an outcome, and a fix must reach all four.
+
+    The first pass of this change reached the Rich table (through
+    `CheckOutcome.detail`) and the JSON report (through `ReportOutcome`)
+    and stopped there. `_outcome_detail`, which builds the Detail column
+    for the HTML and PDF reports, returned empty for every pass, so the
+    counts were absent from exactly the reports a producer files with a
+    release.
+    """
+
+    def test_the_html_and_pdf_detail_shows_a_passs_evidence(self):
+        """The renderer behind `--format html` must not drop it."""
+        from miri_framework.reporting.lint_report import (
+            ReportArtifact,
+            ReportOutcome,
+            WireStatus,
+        )
+        from miri_framework.reporting.pdf_report import _outcome_detail
+
+        entry = ReportOutcome(
+            id="X",
+            check_id="X",
+            status=WireStatus.PASS,
+            evidence="3 of 74 example(s) executed, 71 exempt",
+        )
+        detail = _outcome_detail(entry, ReportArtifact(name="pkg", version="1.0.0"))
+        assert "3 of 74" in detail
+
+    def test_a_silent_pass_still_renders_empty(self):
+        """Every other check's Detail column is unchanged."""
+        from miri_framework.reporting.lint_report import (
+            ReportArtifact,
+            ReportOutcome,
+            WireStatus,
+        )
+        from miri_framework.reporting.pdf_report import _outcome_detail
+
+        entry = ReportOutcome(id="X", check_id="X", status=WireStatus.PASS)
+        assert _outcome_detail(entry, ReportArtifact(name="pkg", version="1.0.0")) == ""

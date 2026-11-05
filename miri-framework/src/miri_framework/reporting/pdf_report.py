@@ -180,12 +180,18 @@ def _outcome_detail(entry: ReportOutcome, artifact: ReportArtifact) -> str:
     Returns:
         The first violation message (with a +N suffix); for skips, either
         "not applicable" or "not assessed — re-run with <flag>" (an
-        environmental skip is never the wheel's fault); empty for passes.
+        environmental skip is never the wheel's fault); a pass's own
+        evidence where it carries any, else empty.
     """
     if entry.status is WireStatus.FAIL:
         return summarise([v.message for v in entry.violation_detail or []])
     if entry.status is not WireStatus.SKIPPED or entry.skip_reason is None:
-        return ""
+        # A pass is usually silent, but one that rests on part of its
+        # population says so: MIRI-PY-015 passing on 3 of 74 examples
+        # read identically to 74 of 74 (miri-py #50), and this renderer
+        # reached the HTML and PDF reports after the Rich table and the
+        # JSON already carried it.
+        return entry.evidence or ""
     described = entry.skip_reason.describe()
     if entry.skip_reason is not SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
         return described
