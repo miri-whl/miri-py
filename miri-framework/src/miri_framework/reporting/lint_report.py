@@ -568,6 +568,8 @@ class LintReport(ReportModel):
         outcomes: One entry per active check.
         run: What this run was able to see.
         comparison: Movement since an earlier report, when one was given.
+        warnings: Conditions worth acting on that are not findings about
+            the artifact.
     """
 
     schema_version: str = ""
@@ -581,4 +583,10 @@ class LintReport(ReportModel):
     sections: list[ReportSection] = Field(default_factory=list)
     outcomes: list[ReportOutcome] = Field(default_factory=list)
     run: RunRecord = Field(default_factory=RunRecord)
+    #: 0.8.4: run conditions that are not check findings — a
+    #: `--previous-release` that is not older than the target, for one.
+    #: These went to stderr only, and a gate script reading the report
+    #: behaved as though there were none (miri-py #51, third round).
+    #: Absent rather than empty when there is nothing to say.
+    warnings: list[str] | None = None
     comparison: ReportComparison | None = None
