@@ -50,17 +50,27 @@ qa-overall: ## 📊 Quality dashboard for overall project metrics
 # `miri-lint-project` is the one with a real replacement, and the one
 # CLAUDE.md names, so it survives as `miri-score-project`.
 
+# The wheel is NAMED, not globbed. `miri score` takes one WHEEL_PATH and
+# exits 2 on a second argument, so `$(TMP_DIR)/score/*.whl` works only
+# while that directory holds exactly one wheel. It broke on the 0.8.3
+# release, where the 0.8.2 wheel from the previous release was still
+# sitting there. CI never saw it because CI starts with an empty
+# `.tmp/`, which is the same clean-run blind spot that let the verify
+# gate ship unable to fail. `docs/guides/make-a-wheel-agent-ready.md`
+# tells readers not to do this; it was worth taking our own advice.
+SCORE_WHEEL = $(TMP_DIR)/score/miri_py-$(shell poetry version -s)-py3-none-any.whl
+
 .PHONY: miri-score-project
 miri-score-project: ## 🧪 Build this project's wheel and score it against the standard
 	@echo "🧪 Building and scoring miri-py against the MIRI Standard..."
 	poetry run miri build --attest --output-dir $(TMP_DIR)/score
-	poetry run miri score $(TMP_DIR)/score/*.whl
+	poetry run miri score $(SCORE_WHEEL)
 
 .PHONY: miri-score-project-json
 miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
 	@mkdir -p $(REPORTS_DIR)
 	poetry run miri build --attest --output-dir $(TMP_DIR)/score
-	poetry run miri score $(TMP_DIR)/score/*.whl --json > $(REPORTS_DIR)/miri-project-report.json
+	poetry run miri score $(SCORE_WHEEL) --json > $(REPORTS_DIR)/miri-project-report.json
 	@echo "📊 Report saved to $(REPORTS_DIR)/miri-project-report.json"
 
 .PHONY: ruff-check
