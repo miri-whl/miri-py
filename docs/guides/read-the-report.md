@@ -200,7 +200,9 @@ Two points about this section:
 The console prints one table with every active check, grouped by category, in six
 columns: Check, Name, Lvl (M or S), Wt, Result (`✓ pass`, `✗ fail` or `– skip`)
 and Detail. Read it when you want to know why something failed. On the console the
-Detail column carries the violation. The PDF adds a fix card for each failure
+Detail column carries the violation, and for a pass that rests on part of its
+population, what it measured (`1 of 2 example(s) executed, 1 exempt` on
+MIRI-PY-015). The PDF adds a fix card for each failure
 under "Violations & Suggested Fixes". Each card gives the level and severity, why
 the check matters, the violation, a suggested fix and the target state, and a
 failure caused by another one collapses under its root. The PDF also links each
@@ -212,11 +214,15 @@ Two details confuse people:
   `not applicable` means the trigger was absent, and it is the only reason that
   does not withhold the verdict. Every other reason reads `not assessed`, and the
   Detail column says what would change the answer. Usually that is a flag
-  (`not assessed — re-run with --network`). Two reasons name no flag, because no
-  re-run reaches them. `comparison_not_possible` says the inputs arrived and
-  cannot settle the question, which is what you get when the previous release you
-  passed carries no metadata to compare against. `not_implemented` says miri-py
-  ships no check for it, which is a gap in the linter rather than in your wheel.
+  (`not assessed — re-run with --network`). Two reasons name no flag.
+  `comparison_not_possible` says the inputs arrived and cannot settle the
+  question, which is what you get when the previous release you passed carries no
+  metadata to compare against; no re-run reaches it. `not_implemented` says the
+  gap is in the linter rather than in your wheel, and it carries a blocker saying
+  which gap. Some blockers name a way out that is not a flag: an execution check
+  forfeits when your `Requires-Dist` packages are absent, because `--execute`
+  runs your examples in a child of miri's own interpreter, and running miri from
+  an environment that also holds your wheel assesses the check.
 - **Some checks pass when their file is absent**, because they fire only on a
   shipped file that is wrong. The PDF marks those passes in the Detail column, for
   example "pass with the file absent - structure is validated only when it ships"
