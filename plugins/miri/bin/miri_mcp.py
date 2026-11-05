@@ -61,8 +61,9 @@ def main() -> int:
     command = _server_command()
     if command is None:
         print(
-            "miri: no miri installed in this project — "
-            "`pip install miri-py` to serve package metadata.",
+            "miri: no miri installed in this project. miri-py is not on "
+            "PyPI during incubation, so install it from the repository "
+            "(see docs/install.md) to serve package metadata.",
             file=sys.stderr,
         )
         return _NO_MIRI_EXIT

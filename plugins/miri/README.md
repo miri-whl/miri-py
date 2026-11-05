@@ -14,8 +14,9 @@ claude plugin install miri@miri
 Once the plugin reaches the default branch, `miri-whl/miri-py` works in
 place of the path and clones from GitHub instead.
 
-The plugin needs `miri` on PATH or in the project's virtualenv
-(`pip install miri-py`). Without it every binding stays silent — that is
+The plugin needs `miri` on PATH or in the project's virtualenv. miri-py is
+not on PyPI during incubation, so install it from the repository: see
+[install](../../docs/install.md). Without it every binding stays silent — that is
 the designed behaviour, not a failure, so the plugin is safe to install
 globally and leave on in projects that have never heard of MIRI.
 

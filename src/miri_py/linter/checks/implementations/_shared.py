@@ -93,6 +93,16 @@ def _unprovisioned(
     and withholds its remedy is the defect miri-py #49 was about, in a
     different channel.
 
+    The example names `<miri wheel>` rather than a distribution name.
+    The first version passed the distribution name as the `--from`
+    source, and that name is not on PyPI and is unregistered, so the
+    remedy both failed as written and pointed anyone who ran it at
+    whatever a stranger might register under it. A remedy that does not
+    work is worse than a withheld one, and this one was worse than
+    that. `tests/unit/test_install_hints.py` is the guard; it rejects
+    this whole file if the name comes back as an install source, which
+    is why the sentence above spells none.
+
     Args:
         definition: The check being evaluated.
         context: The wheel under analysis.
@@ -121,8 +131,8 @@ def _unprovisioned(
             f"environment holding the wheel and its declared dependencies. "
             f"Provide one and the check assesses: run miri from an "
             f"environment that also holds the wheel, for example "
-            f"`uvx --from miri-py --with <wheel> miri score <wheel> "
-            f"--execute --yes`"
+            f"`uvx --python 3.13 --from <miri wheel> --with <wheel> "
+            f"miri score <wheel> --execute --yes`"
         ),
     )
 
