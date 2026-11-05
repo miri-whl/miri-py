@@ -157,7 +157,12 @@ class TestCheckUpdate:
         assert payload["update_available"] is True
         assert payload["urgency"] == "routine"
         assert payload["current"] == payload["current"].strip()
-        assert payload["install_hint"].startswith("pip install")
+        # Not pinned to an installer. This asserted `pip install`, which
+        # is how the hint came to read `pip install --upgrade miri-py`:
+        # a command naming a distribution that is not on PyPI and whose
+        # name is unregistered there. An agent reads this field and acts
+        # on it, so what matters is that it names a source we control.
+        assert "github.com/miri-whl" in payload["install_hint"]
 
     def test_up_to_date_reports_none_urgency(self, runner, monkeypatch):
         """Current == latest → no update, urgency none."""

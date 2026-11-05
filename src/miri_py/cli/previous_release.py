@@ -90,18 +90,39 @@ def warn_unless_older(wheel: Path, prior: Path, console: Console) -> None:
         prior: What was handed in as its predecessor.
         console: Where to warn.
     """
+    message = previous_release_warning(wheel, prior)
+    if message:
+        console.print(f"[yellow]⚠️ {message}[/yellow]")
+
+
+def previous_release_warning(wheel: Path, prior: Path) -> str:
+    """The same warning as plain text, for the machine channel.
+
+    Split from the console path so both say the same thing. A reporter
+    gating CI asked for this in the JSON report rather than only on
+    stderr, because a gate script that cannot see a warning behaves as
+    though there is none (miri-py #51, third round).
+
+    Args:
+        wheel: The wheel being scored or built.
+        prior: What was handed in as its predecessor.
+
+    Returns:
+        The warning, or "" when the previous release really is older
+        (or either filename does not parse as a wheel).
+    """
     from ..linter.checks import get_registry
     from ..linter.checks.models import Requirement
 
     current = WheelFilename.parse(wheel.name)
     earlier = WheelFilename.parse(prior.name)
     if current is None or earlier is None:
-        return
+        return ""
     try:
         if Version(earlier.version) < Version(current.version):
-            return
+            return ""
     except InvalidVersion:
-        return
+        return ""
     relation = (
         "the same version as" if earlier.version == current.version else ("newer than")
     )
@@ -116,8 +137,8 @@ def warn_unless_older(wheel: Path, prior: Path, console: Console) -> None:
         for check in get_registry().active()
         if Requirement.PREVIOUS_RELEASE in check.requirements
     )
-    console.print(
-        f"[yellow]⚠️ {prior.name} is {relation} {wheel.name} "
-        f"({current.version}). The measured delta is not a release delta, "
-        f"so {', '.join(affected)} will report no change.[/yellow]"
+    return (
+        f"{prior.name} is {relation} {wheel.name} ({current.version}). "
+        f"The measured delta is not a release delta, so "
+        f"{', '.join(affected)} will report no change."
     )

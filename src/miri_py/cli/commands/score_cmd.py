@@ -56,7 +56,7 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
-from ..previous_release import warn_unless_older
+from ..previous_release import previous_release_warning
 from .score_render import (
     render_checks_table,
     render_movement,
@@ -377,8 +377,13 @@ def score(
     # channel it goes to stderr: a warning is not part of the envelope,
     # and stdout stays pure JSON (MIRI-CLI-008/009).
     warn_to = Console(stderr=True) if selected.is_machine() else console
-    for prior in previous_releases:
-        warn_unless_older(wheel_path, prior, warn_to)
+    run_warnings = [
+        text
+        for prior in previous_releases
+        if (text := previous_release_warning(wheel_path, prior))
+    ]
+    for text in run_warnings:
+        warn_to.print(f"[yellow]⚠️ {text}[/yellow]")
 
     registry = get_registry()
     outcomes = run_checks(
@@ -412,6 +417,12 @@ def score(
         substance=substance,
         artifact=artifact,
     )
+    if run_warnings:
+        # Attached rather than passed through `build_lint_report`: these
+        # are conditions of the invocation, not of the checks, and the
+        # builder reads outcomes. Absent when empty, so no consumer sees
+        # a new key unless there is something in it.
+        report = report.model_copy(update={"warnings": run_warnings})
 
     if selected is OutputFormat.PDF:
         _write_pdf(

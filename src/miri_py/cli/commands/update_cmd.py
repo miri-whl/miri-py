@@ -22,7 +22,23 @@ from ..output import emit_success, json_output_option
 
 #: The product identity, from the same configuration the engine boots.
 PACKAGE_NAME: Final[str] = _framework_config().product_distribution
-INSTALL_HINT: Final[str] = f"pip install --upgrade {PACKAGE_NAME}"
+#: How to upgrade, on the machine channel an agent reads.
+#:
+#: This said `pip install --upgrade {PACKAGE_NAME}`, which named a
+#: distribution that is not on PyPI and whose name is UNREGISTERED
+#: there, so the command failed as written and would install whatever
+#: a stranger registered under it. It is the worst of the six places
+#: this happened, because `check-update --json` is read by agents and
+#: `install_hint` is a field designed to be acted on.
+#:
+#: `tests/unit/test_install_hints.py` scans shipped files for this, and
+#: it did not catch this one: the offending string was composed from a
+#: constant rather than written out, so a static scan could not see it.
+#: That test now asserts this value directly as well.
+INSTALL_HINT: Final[str] = (
+    "uv tool install --python 3.13 "
+    '"git+https://github.com/miri-whl/miri-py.git@main"'
+)
 
 
 def _covering_advisories(version: str) -> tuple[list[str], str]:

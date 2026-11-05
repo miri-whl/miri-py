@@ -221,9 +221,14 @@ the standard says that is the expected answer for an offline run. Six MUST check
     blaming your wheel. One way to give it both:
 
     ```bash
-    uvx --from miri-py --with ./dist/tinysdk-1.0.0-py3-none-any.whl \
+    uvx --python 3.13 --from ./miri_py-0.8.3-py3-none-any.whl \
+      --with ./dist/tinysdk-1.0.0-py3-none-any.whl \
       miri score dist/tinysdk-1.0.0-py3-none-any.whl --execute --yes
     ```
+
+    `--from` takes the miri wheel you installed from, because miri-py is not on PyPI during incubation. The
+    `--python` matters for the reason [install](../install.md) gives: miri parses your source with its own
+    interpreter's grammar, so one older than your code drops modules from the manifest.
 
     A producer scoring a 1,350-module SDK found a plain `--execute` forfeiting MIRI-PY-015 for this reason, which
     reads as a capability gap and is really a missing install.

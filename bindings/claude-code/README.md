@@ -36,7 +36,8 @@ It stays silent otherwise. A healthy package produces no output at all.
 
 ## Install
 
-Requires `miri` on `PATH` (`pip install miri-py`). Then:
+Requires `miri` on `PATH`. miri-py is not on PyPI during incubation, so
+install it from the repository: see [install](../../docs/install.md). Then:
 
 ```bash
 claude --plugin-dir /path/to/miri-py/bindings/claude-code
