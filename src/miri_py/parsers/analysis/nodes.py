@@ -225,7 +225,26 @@ def describe_value(node: ast.AST) -> AnalyzedValue:
         The matching value description.
     """
     if isinstance(node, ast.Constant):
-        return ConstantValue(type=type(node.value).__name__, value=node.value)
+        # `ast.Constant` carries str, bytes, int, float, complex, bool,
+        # None and Ellipsis. `ConstantValue.value` can hold four of
+        # those, so handing it the rest raised ValidationError and
+        # failed the whole manifest: `...` in a Protocol body, a stub or
+        # an overload is every modern typed package, and `requests`
+        # 2.34.2 was unanalysable for that reason alone. Worse, the
+        # failure surfaced as "1 source file(s) did not parse" advising
+        # a newer interpreter, when the file parsed fine and the fault
+        # was ours (miri-py #58).
+        #
+        # `bytes` was the quiet half: it validated by coercion, so
+        # `b"x"` and `"x"` both recorded the string "x" and the manifest
+        # could not tell them apart.
+        #
+        # A value this document cannot carry is reported by type and not
+        # coerced. `OpaqueValue` already means "a value here that is not
+        # statically knowable", which is exactly true of these.
+        if node.value is None or isinstance(node.value, bool | int | float | str):
+            return ConstantValue(type=type(node.value).__name__, value=node.value)
+        return OpaqueValue(type=type(node.value).__name__)
     if isinstance(node, ast.Name):
         return NameValue(name=node.id)
     if isinstance(node, ast.List):
