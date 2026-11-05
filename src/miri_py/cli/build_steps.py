@@ -11,11 +11,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from packaging.version import InvalidVersion, Version
 from rich.console import Console
 from rich.progress import Progress
 
-from miri_framework.engine.models import Requirement
+from .previous_release import warn_unless_older
 
 
 def enhance_dist_info(
@@ -169,58 +168,11 @@ def attest_wheels(
         return []
 
 
-def _warn_unless_older(wheel: Path, prior: Path, console: Console) -> None:
-    """Say so when the "previous" release is not actually earlier.
-
-    `--previous-release` was taken at its word. A reporter passed the
-    published 0.11.8 wheel as the previous release of a 0.11.8 build,
-    and the run printed "Comparing against ..." and went ahead without
-    a word (miri-py #51). A delta measured against itself is empty, so
-    MIRI-PY-030 and 043 report that nothing changed — which is true of
-    the comparison and says nothing about the release.
-
-    A warning rather than a refusal. The caller may be re-scoring a
-    published artifact deliberately, and a build that stops because two
-    version strings match would be worse than one that says what it is
-    doing. The checks' own verdicts are unaffected.
-
-    Args:
-        wheel: The wheel being built.
-        prior: What was handed in as its predecessor.
-        console: Where to warn.
-    """
-    from ..linter.wheel_filename import WheelFilename
-
-    current = WheelFilename.parse(wheel.name)
-    earlier = WheelFilename.parse(prior.name)
-    if current is None or earlier is None:
-        return
-    try:
-        if Version(earlier.version) < Version(current.version):
-            return
-    except InvalidVersion:
-        return
-    relation = (
-        "the same version as" if earlier.version == current.version else ("newer than")
-    )
-    # The affected checks are read from the registry, not spelled here.
-    # Naming them in a literal couples this message to the committee's
-    # vocabulary and goes stale the moment the requirement moves, which
-    # is why `src` carries a zero ceiling for check-id literals. It is
-    # also more accurate: four checks declare `previous-release`, and
-    # the first draft of this line named two.
-    from ..linter.checks import get_registry
-
-    affected = sorted(
-        check.id
-        for check in get_registry().active()
-        if Requirement.PREVIOUS_RELEASE in check.requirements
-    )
-    console.print(
-        f"[yellow]⚠️ {prior.name} is {relation} this build "
-        f"({current.version}). The measured delta is not a release delta, "
-        f"so {', '.join(affected)} will report no change.[/yellow]"
-    )
+# `warn_unless_older` moved to `previous_release` when `miri score`
+# needed it too: the warning was wired into the build path only, so
+# `miri score --previous-release <same version>` stayed silent on the
+# command most people score with (miri-py #51, second round).
+_warn_unless_older = warn_unless_older
 
 
 def _prior_for(wheel: Path, console: Console, verbose: bool) -> tuple[Path, ...]:

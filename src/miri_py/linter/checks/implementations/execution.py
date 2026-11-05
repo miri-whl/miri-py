@@ -176,7 +176,17 @@ def check_examples_runnable(
                 f"placeholder and offers a producer no way to declare it"
             ),
         )
-    return CheckOutcome.passed(definition)
+    # A pass says how much of the population it rests on. "3 of 74 ran"
+    # and "74 of 74 ran" are both a clean T1 under the clause, and a
+    # producer gating a release on the pass cannot act on the first the
+    # way they would on the second (miri-py #50, second round: the
+    # narrowed pattern took one reporter from 0 executed to 3 of 74, and
+    # the report still read the same as a full run).
+    ran = f"{len(executed)} of {len(examples)} example(s) executed"
+    return CheckOutcome.passed(
+        definition,
+        evidence=f"{ran}, {len(exempt)} exempt" if exempt else ran,
+    )
 
 
 def check_runtime_warnings(

@@ -20,6 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
+from rich.console import Console
 
 from miri_framework.naming import normalize_name
 
@@ -67,3 +68,56 @@ def discover_previous(current: Path, search: Path) -> Path | None:
     if not candidates:
         return None
     return max(candidates, key=lambda item: item[0])[1]
+
+
+def warn_unless_older(wheel: Path, prior: Path, console: Console) -> None:
+    """Say so when the "previous" release is not actually earlier.
+
+    `--previous-release` was taken at its word. A reporter passed the
+    published 0.11.8 wheel as the previous release of a 0.11.8 build,
+    and the run printed "Comparing against ..." and went ahead without
+    a word (miri-py #51). A delta measured against itself is empty, so
+    MIRI-PY-030 and 043 report that nothing changed — which is true of
+    the comparison and says nothing about the release.
+
+    A warning rather than a refusal. The caller may be re-scoring a
+    published artifact deliberately, and a build that stops because two
+    version strings match would be worse than one that says what it is
+    doing. The checks' own verdicts are unaffected.
+
+    Args:
+        wheel: The wheel being built.
+        prior: What was handed in as its predecessor.
+        console: Where to warn.
+    """
+    from ..linter.checks import get_registry
+    from ..linter.checks.models import Requirement
+
+    current = WheelFilename.parse(wheel.name)
+    earlier = WheelFilename.parse(prior.name)
+    if current is None or earlier is None:
+        return
+    try:
+        if Version(earlier.version) < Version(current.version):
+            return
+    except InvalidVersion:
+        return
+    relation = (
+        "the same version as" if earlier.version == current.version else ("newer than")
+    )
+    # The affected checks are read from the registry, not spelled here.
+    # Naming them in a literal couples this message to the committee's
+    # vocabulary and goes stale the moment the requirement moves, which
+    # is why `src` carries a zero ceiling for check-id literals. It is
+    # also more accurate: four checks declare `previous-release`, and
+    # the first draft of this line named two.
+    affected = sorted(
+        check.id
+        for check in get_registry().active()
+        if Requirement.PREVIOUS_RELEASE in check.requirements
+    )
+    console.print(
+        f"[yellow]⚠️ {prior.name} is {relation} {wheel.name} "
+        f"({current.version}). The measured delta is not a release delta, "
+        f"so {', '.join(affected)} will report no change.[/yellow]"
+    )

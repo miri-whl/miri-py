@@ -284,6 +284,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `ANALYSIS_FAILED` | `analyze-code` did not complete — reported instead of an empty result, which would read as "analyzed and found nothing" |
 | `GENERATION_FAILED` | `generate` stopped before or during writing metadata |
 | `BUILD_FAILED` | `build` did not produce an artifact |
+| `VERIFICATION_FAILED` | `build --verify` produced the wheel and the gate rejected it. Distinct from `BUILD_FAILED` because the artifact is on disk and `miri score` will explain why; `details.must_failures` names the checks |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 

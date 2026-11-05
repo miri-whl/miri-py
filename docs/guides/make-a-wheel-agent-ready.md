@@ -153,17 +153,23 @@ With Poetry (poetry-core), list the files under `[tool.poetry]`:
 include = [
   { path = "tinysdk/agent-metadata/*.json", format = ["sdist", "wheel"] },
   { path = "tinysdk/agent-metadata/*.md",   format = ["sdist", "wheel"] },
-  { path = "tinysdk/docs/*.md",             format = ["sdist", "wheel"] },
-  { path = "tinysdk/examples/*.py",         format = ["sdist", "wheel"] },
+  { path = "tinysdk/docs/**/*.md",          format = ["sdist", "wheel"] },
+  { path = "tinysdk/examples/**/*.py",      format = ["sdist", "wheel"] },
 ]
 ```
 
-Two things about this form, both reported by a producer who hit them.
+Three things about this form, all reported by producers who hit them.
 
 `format` is not optional. Without it Poetry puts the files in the sdist and not the wheel, and the wheel is what gets
 scored. It also makes `include` explicit rather than VCS-driven, which is why it works when `agent-metadata/` is
 gitignored, as it is when you generate at build time. The same applies to `_miri.py`: gitignore that and a VCS-driven
 include drops it from the wheel, which fails MIRI-PY-036.
+
+Use `**` for anything you group into subdirectories. Poetry's `*` does not cross a directory separator, so
+`examples/*.py` takes the top level and leaves `examples/packets/packet_example.py` behind. This only bites when the
+directory is gitignored, which is the case this form exists for: with the files tracked, `packages` already carries
+every `.py` under the import package and the `include` entry changes nothing. We measured it both ways on
+poetry-core 1.9 with `examples/` gitignored, and `**/*.py` takes both levels, so one entry is enough.
 
 Avoid routing the files through `to = "<pkg>.data/data"`. That Poetry idiom produces a top-level `<pkg>.data/`
 directory, which is not PEP 427's `<dist>-<version>.data`, so the files install outside the import package and MIRI
@@ -208,6 +214,19 @@ the standard says that is the expected answer for an offline run. Six MUST check
 - **MIRI-PY-015, 036 and 040 need to run the wheel's code.** Add `--execute --yes`. That flag runs the wheel with
   your privileges. Use a disposable container for any wheel you did not write. On tinysdk all three passed, and the
   result became `91% of 58.0` with 3 MUST not assessed.
+
+    If your package has dependencies, add them to the run or these three forfeit rather than pass. `--execute`
+    runs your examples in a child of miri's own interpreter, so your `Requires-Dist` packages are importable
+    only when miri's environment happens to carry them. The report says so, as `not_implemented`, rather than
+    blaming your wheel. One way to give it both:
+
+    ```bash
+    uvx --from miri-py --with ./dist/tinysdk-1.0.0-py3-none-any.whl \
+      miri score dist/tinysdk-1.0.0-py3-none-any.whl --execute --yes
+    ```
+
+    A producer scoring a 1,350-module SDK found a plain `--execute` forfeiting MIRI-PY-015 for this reason, which
+    reads as a capability gap and is really a missing install.
 - **MIRI-PY-030, 041 and 043 need the previous release.** A first release has none to give. miri-py cannot tell a
   first release from a previous wheel it was not handed, and these three stay unassessed until your second release.
   [Gate your release](gate-your-release.md) covers that release.

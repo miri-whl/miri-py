@@ -78,6 +78,7 @@ class ErrorCode(StrEnum):
     ANALYSIS_FAILED = "ANALYSIS_FAILED"
     GENERATION_FAILED = "GENERATION_FAILED"
     BUILD_FAILED = "BUILD_FAILED"
+    VERIFICATION_FAILED = "VERIFICATION_FAILED"
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -172,6 +173,21 @@ class ErrorCode(StrEnum):
             return [
                 f"the build did not produce an artifact: {message}",
                 "re-run with `--dry-run` to see what would be built",
+            ]
+        if self is ErrorCode.VERIFICATION_FAILED:
+            # Distinct from BUILD_FAILED because the build SUCCEEDED:
+            # the wheel is on disk by documented contract, and only the
+            # gate said no. The fix for miri-py #49 reported this case
+            # as BUILD_FAILED, so the envelope told a producer with a
+            # 6.3 MB wheel beside it that no artifact was produced.
+            # MIRI-CLI-013 asks that codes be added rather than
+            # repurposed, and this is why: one code cannot carry two
+            # conditions whose remedies are opposite.
+            return [
+                f"the artifact was built but did not pass the gate: {message}",
+                "the wheel was still written, so `miri score` on it reports "
+                "the fix for each failure",
+                "see `must_failures` for the checks that did not pass",
             ]
         if self is ErrorCode.NOT_IMPLEMENTED:
             return [f"`{scope}` is not implemented in this release"]

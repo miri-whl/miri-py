@@ -434,6 +434,12 @@ class ReportOutcome(ReportModel):
     #: skip) or earned nothing, which is also how a fixture tells a
     #: partial-weight tier from a full one without knowing our shares.
     earned: float | None = None
+    #: 0.8.3: what a PASS established, where the bare verdict does not
+    #: say enough to act on. MIRI-PY-015 reported the same `pass`/`T1`
+    #: whether 3 of 74 examples ran or all 74 did, and this is the
+    #: channel a producer's gate script reads (miri-py #50). Absent
+    #: unless the check had something to add.
+    evidence: str | None = None
 
     @field_serializer("earned")
     def _integral_earned(self, value: float | None) -> float | int | None:

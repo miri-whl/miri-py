@@ -187,6 +187,7 @@ def _report_outcome(
         forfeited=True if outcome.disposition() is ScoreDisposition.FORFEITED else None,
         tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
         tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable] or None,
+        evidence=outcome.evidence or None,
         earned=earned if scored else None,
         violations=violations,
         violation_detail=[

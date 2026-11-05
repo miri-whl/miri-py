@@ -84,8 +84,14 @@ def _unprovisioned(
 
     The forfeit carries a blocker, because this is an
     implementation-coverage gap and not a property of the artifact: no
-    flag the caller passes recovers it, and the report has to say whose
-    gap it is.
+    miri flag recovers it, and the report has to say whose gap it is.
+
+    The blocker also names the way out, because a producer gating a
+    release on `--execute` read "we did not install your dependencies",
+    correctly concluded nothing they passed would help, and worked out
+    the `uvx --with` form themselves. A message that states a blocker
+    and withholds its remedy is the defect miri-py #49 was about, in a
+    different channel.
 
     Args:
         definition: The check being evaluated.
@@ -112,7 +118,11 @@ def _unprovisioned(
             f"this linter executes the wheel in a child of its own "
             f"interpreter and does not install the wheel's Requires-Dist "
             f"first, so {names} was absent; the check asks for a clean "
-            f"environment holding the wheel and its declared dependencies"
+            f"environment holding the wheel and its declared dependencies. "
+            f"Provide one and the check assesses: run miri from an "
+            f"environment that also holds the wheel, for example "
+            f"`uvx --from miri-py --with <wheel> miri score <wheel> "
+            f"--execute --yes`"
         ),
     )
 

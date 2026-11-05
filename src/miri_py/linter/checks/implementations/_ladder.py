@@ -93,15 +93,24 @@ class Rung:
     #: Required on a NOT_IMPLEMENTED forfeit, which describes a gap in
     #: this linter rather than in the artifact.
     blocker: str = ""
+    #: What clearing this rung established, where "it held" does not say
+    #: enough to act on. MIRI-PY-015's T1 held identically whether 3 of
+    #: 74 examples ran or all 74 did (miri-py #50). Carried onto the
+    #: outcome, reported, never scored.
+    evidence: str = ""
 
     @classmethod
-    def held(cls) -> Rung:
+    def held(cls, evidence: str = "") -> Rung:
         """A rung the artifact clears.
+
+        Args:
+            evidence: What clearing it established, when the bare
+                verdict does not say enough to judge it by.
 
         Returns:
             The passing rung.
         """
-        return cls()
+        return cls(evidence=evidence)
 
 
 def _parked(tier: Tier) -> bool:
@@ -192,6 +201,7 @@ def climb(
     unassessable: list[Tier] = []
     tier_earned: Tier | None = None
     failing: list[Violation] = []
+    evidence: list[str] = []
 
     for tier, evaluate in rungs:
         if _parked(tier):
@@ -235,6 +245,12 @@ def climb(
             break
         earned_raw += TIER_SHARES[tier]
         tier_earned = tier
+        if rung.evidence:
+            # Kept per rung rather than overwritten: two tiers can each
+            # have something to report, and the ladder rebuilds the
+            # outcome from scratch, so anything a rung learned is lost
+            # unless it is carried here (miri-py #50).
+            evidence.append(rung.evidence)
 
     # Rungs above a failure are never evaluated, so they stay live: we
     # cannot report a tier unassessable without having tried it, and
@@ -263,6 +279,7 @@ def climb(
             earned_share=earned,
             assessable_share=_FULL_WEIGHT,
             tiers_unassessable=dropped,
+            evidence="; ".join(evidence),
         )
     outcome = CheckOutcome.failed(
         definition,
@@ -281,5 +298,6 @@ def climb(
             "earned_share": earned,
             "assessable_share": _FULL_WEIGHT,
             "tiers_unassessable": dropped,
+            "evidence": "; ".join(evidence),
         }
     )

@@ -346,7 +346,14 @@ def check_examples_tiered(
             for member, message in sorted(undeclared_imports(context).items())
             if member not in reported
         )
-        return Rung(problems=tuple(problems)) if problems else Rung.held()
+        # The probe counted how many examples it actually ran; T1
+        # is the rung that says so. Without it a pass reads the
+        # same at 3 of 74 as at 74 of 74 (miri-py #50).
+        return (
+            Rung(problems=tuple(problems))
+            if problems
+            else Rung.held(evidence=outcome.evidence)
+        )
 
     def current() -> Rung:
         previous = context.previous_wheel
