@@ -1,0 +1,79 @@
+{
+  "_why": "Real wheels from PyPI, pinned by URL and SHA-256, scored to check that the linter survives shapes our own fixtures do not have. Before this existed the whole suite had ONE example fixture: two files, flat, no subdirectories. Every artifact we tested was small, flat and PyPI-shaped, which is why a producer running a 1,350-module SDK with grouped examples kept finding defects in covered code (miri-py #58).",
+  "_not_vendored": "The wheels are fetched, not committed: botocore alone is 16 MB. scripts/fetch_real_wheels.py downloads them to .tmp/real-wheels/ and refuses any file whose SHA-256 does not match. Nothing here is executed: these are third-party artifacts, read as archives only, and --execute is never used on them.",
+  "_not_scored_for_conformance": "None of these adopt the standard, so all of them fail the same MUST checks. The corpus pins behaviour, not scores: every active check returns an outcome, the report validates, and two runs agree bit for bit except generated_at, which is the standard's purity clause measured on real input.",
+  "wheels": [
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "filename": "six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "size": 11050,
+      "shape": "single top-level module, no package directory at all"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "filename": "attrs-26.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+      "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+      "size": 67548,
+      "shape": "two import packages in one wheel (attr and attrs)"
+    },
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "filename": "requests-2.34.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "size": 73075,
+      "shape": "the conventional single package, py.typed"
+    },
+    {
+      "name": "click",
+      "version": "8.5.0",
+      "filename": "click-8.5.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+      "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+      "size": 125251,
+      "shape": "single package with a nested subpackage"
+    },
+    {
+      "name": "jinja2",
+      "version": "3.1.6",
+      "filename": "jinja2-3.1.6-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "size": 134899,
+      "shape": "25 modules at depth 1, py.typed"
+    },
+    {
+      "name": "google-api-core",
+      "version": "2.44.0",
+      "filename": "google_api_core-2.44.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c9/73/4068d4b123d206f42e44d476b6ed4de773d81efc4e88101ff82e318b9a7a/google_api_core-2.44.0-py3-none-any.whl",
+      "sha256": "8cb9ad8af28de9bc75121686d69b697ce0937e21fad2ad80c9a7e89f22b26e1f",
+      "size": 225627,
+      "shape": "PEP 420 namespace package: google/ with no __init__.py"
+    },
+    {
+      "name": "rich",
+      "version": "15.0.0",
+      "filename": "rich-15.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+      "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+      "size": 310654,
+      "shape": "100 modules at depth 2, a large single-package surface"
+    },
+    {
+      "name": "botocore",
+      "version": "1.43.125",
+      "filename": "botocore-1.43.125-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/3a/c1/0dca9a7ea362219b1e98f7fa8aebca1c19f6516eb91792b82595d7b79dc0/botocore-1.43.125-py3-none-any.whl",
+      "sha256": "e3969c8191d3435440037310187d324f37c00da53987ea31df2eceff19a2795a",
+      "size": 16223768,
+      "shape": "2023 files at depth 5, mostly non-Python data payload"
+    }
+  ]
+}

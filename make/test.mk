@@ -18,6 +18,20 @@ test-unit-all: ## Run ALL unit tests incl. slow, with coverage (~4 min)
 	mkdir -p .tmp/htmlcov
 	poetry run pytest $(UNIT_TEST_DIR) $(FRAMEWORK_TEST_DIR) --tb=short --cov=src/miri_py --cov-report=term --cov-report=html:.tmp/htmlcov/unit
 
+# The real-wheel corpus: eight wheels from PyPI, 11 KB to 16 MB, pinned
+# by URL and SHA-256. They are fetched rather than committed because
+# botocore alone is 16 MB, and the corpus test skips with a hint when
+# they are absent, so this target is what makes it run. Nothing in it is
+# executed: third-party archives are read as archives, never with
+# --execute.
+.PHONY: fetch-real-wheels
+fetch-real-wheels: ## Fetch the pinned real-wheel corpus into .tmp/real-wheels
+	poetry run python scripts/fetch_real_wheels.py
+
+.PHONY: test-real-wheels
+test-real-wheels: fetch-real-wheels ## Score the real-wheel corpus
+	poetry run pytest tests/integration/test_real_wheel_corpus.py -v
+
 .PHONY: test-integration
 test-integration: ## Run integration tests only
 	@echo "Running integration tests..."
