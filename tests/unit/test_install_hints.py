@@ -110,3 +110,33 @@ class TestNoIndexInstallHints:
             "uvx --from <miri wheel> --with <wheel> miri score <wheel>",
         ):
             assert not FROM_AN_INDEX.search(fine), fine
+
+
+@pytest.mark.unit
+class TestComposedHints:
+    """A static scan cannot see a string built from a constant.
+
+    The scan above missed `cli/commands/update_cmd.py`, whose hint was
+    an f-string over the distribution-name constant. It was the worst of
+    the six: `check-update --json` is read by agents, and `install_hint`
+    is a field designed to be acted on without a human looking.
+
+    So the values that are composed are asserted here, by value, after
+    import. A guard that only reads source text guards only the strings
+    someone wrote out in full.
+    """
+
+    def test_the_upgrade_hint_names_a_source_we_control(self):
+        """What `check-update --json` hands an agent must work."""
+        from miri_py.cli.commands.update_cmd import INSTALL_HINT
+
+        assert not FROM_AN_INDEX.search(INSTALL_HINT), INSTALL_HINT
+        assert "github.com/miri-whl" in INSTALL_HINT
+
+    def test_the_unprovisioned_blocker_names_no_distribution(self):
+        """The remedy added in 0.8.3 pointed at the unregistered name."""
+        from miri_py.linter.checks.implementations._shared import _unprovisioned
+
+        source = Path(_unprovisioned.__code__.co_filename).read_text(encoding="utf-8")
+        body = source[source.index("def _unprovisioned") :]
+        assert not FROM_AN_INDEX.search(body)
