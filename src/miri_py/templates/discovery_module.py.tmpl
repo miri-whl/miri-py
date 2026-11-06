@@ -44,17 +44,29 @@ def list_examples() -> list[str]:
     if not examples_dir.is_dir():
         return []
     return sorted(
-        path.stem for path in examples_dir.glob("*.py") if path.name != "__init__.py"
+        str(path.relative_to(examples_dir).with_suffix(""))
+        for path in examples_dir.rglob("*.py")
+        if path.name != "__init__.py"
     )
 
 
 def show_quickstart() -> str:
-    """The quickstart example source (empty if stripped)."""
-    quickstart = get_examples_dir() / "quickstart.py"
+    """The quickstart example source (empty if stripped).
+
+    A top-level `quickstart.py` wins; otherwise the first at any depth,
+    so grouping examples by topic does not hide it.
+    """
+    examples_dir = get_examples_dir()
     try:
-        return quickstart.read_text()
+        return (examples_dir / "quickstart.py").read_text()
     except OSError:
-        return ""
+        pass
+    for found in sorted(examples_dir.rglob("quickstart.py")):
+        try:
+            return found.read_text()
+        except OSError:
+            continue
+    return ""
 
 
 def get_usage_guide() -> str:

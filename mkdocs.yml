@@ -19,6 +19,7 @@ nav:
     - Gate your release: guides/gate-your-release.md
     - Evaluate a dependency: guides/evaluate-a-dependency.md
     - Read the report: guides/read-the-report.md
+    - Example reports: guides/example-reports.md
     - Where miri-py fits: guides/where-miri-fits.md
   - Working on miri-py:
     - Getting started: development/getting-started.md

@@ -100,18 +100,27 @@ def list_examples() -> List[str]:
 
 
 def show_quickstart() -> str:
-    """Display quickstart guide for immediate usage."""
-    quickstart = get_examples_dir() / "quickstart.py"
-    if quickstart.exists():
-        return quickstart.read_text()
+    """Display quickstart guide for immediate usage.
 
-    return f'''
-# Quick Start Example for ${package_name}
-# TODO: Add actual quickstart code here
+    Searched recursively, and a top-level file wins. A package that
+    groups its examples by topic keeps the quickstart at
+    `examples/getting_started/quickstart.py`, and looking only at
+    `examples/quickstart.py` returned nothing for every one of them
+    (miri-py #58). `list_examples` beside this has recursed all along.
 
-print("Welcome to ${package_name}!")
-print("Check the examples/ directory for usage patterns")
-'''
+    Returns empty rather than a placeholder. This used to return an
+    invented `print("Welcome to ...")` snippet with a TODO in it, which
+    an agent asking the package to show its quickstart would read as the
+    package's own code. An absent answer is honest; a fabricated one is
+    not.
+    """
+    examples_dir = get_examples_dir()
+    direct = examples_dir / "quickstart.py"
+    if direct.exists():
+        return direct.read_text()
+    for found in sorted(examples_dir.rglob("quickstart.py")):
+        return found.read_text()
+    return ""
 
 
 def _extract_description(file_path: Path) -> str:
