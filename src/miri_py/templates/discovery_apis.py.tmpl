@@ -69,7 +69,12 @@ def get_agent_metadata() -> Dict:
         return {"version": "1.0", "examples": {}}
 
     examples = {}
-    for py_file in examples_dir.rglob("*.py"):
+    # `sorted`, because `rglob` yields in filesystem order and that
+    # is not stable across machines. Three of the four discovery
+    # surfaces returned examples in whatever order the filesystem
+    # gave, so the same package built twice listed them differently;
+    # `discovery_module.py.tmpl` sorted and the rest did not.
+    for py_file in sorted(examples_dir.rglob("*.py")):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(examples_dir)
             name = rel_path.with_suffix('').as_posix()
@@ -91,7 +96,12 @@ def list_examples() -> List[str]:
         return []
 
     examples = []
-    for py_file in examples_dir.rglob("*.py"):
+    # `sorted`, because `rglob` yields in filesystem order and that
+    # is not stable across machines. Three of the four discovery
+    # surfaces returned examples in whatever order the filesystem
+    # gave, so the same package built twice listed them differently;
+    # `discovery_module.py.tmpl` sorted and the rest did not.
+    for py_file in sorted(examples_dir.rglob("*.py")):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(examples_dir)
             examples.append(rel_path.with_suffix('').as_posix())

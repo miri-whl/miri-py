@@ -26,7 +26,12 @@ EXAMPLES_DIR = Path(__file__).parent
 def list_examples() -> List[str]:
     """Return all available example files."""
     examples = []
-    for py_file in EXAMPLES_DIR.rglob("*.py"):
+    # `sorted`, because `rglob` yields in filesystem order and that
+    # is not stable across machines. Three of the four discovery
+    # surfaces returned examples in whatever order the filesystem
+    # gave, so the same package built twice listed them differently;
+    # `discovery_module.py.tmpl` sorted and the rest did not.
+    for py_file in sorted(EXAMPLES_DIR.rglob("*.py")):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(EXAMPLES_DIR)
             examples.append(rel_path.with_suffix('').as_posix())
@@ -41,7 +46,7 @@ def get_example_content(name: str) -> str:
         return example_file.read_text()
 
     # Try in subdirectories
-    for py_file in EXAMPLES_DIR.rglob(f"{name}.py"):
+    for py_file in sorted(EXAMPLES_DIR.rglob(f"{name}.py")):
         return py_file.read_text()
 
     raise FileNotFoundError(f"Example '{name}' not found")
