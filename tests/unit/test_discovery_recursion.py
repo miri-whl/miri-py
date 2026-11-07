@@ -143,3 +143,47 @@ class TestTheGeneratedSurfaceAgrees:
             if "TODO: Add actual quickstart" in path.read_text()
         ]
         assert not offenders, f"these return a placeholder: {offenders}"
+
+
+@pytest.mark.unit
+class TestExampleNamesAreNotPlatformDependent:
+    """A name is an identifier, so it cannot carry the OS separator.
+
+    `list_examples()` returns names a consumer passes back to
+    `get_example_content`, and the recursion fix built them with
+    `str()` on a relative path. On Windows that yields
+    `getting_started\\quickstart`, so the names a Windows producer
+    shipped would not match the names any other platform produced from
+    the same tree (reported against 0.8.5).
+
+    The fix is `as_posix()`. It cannot be tested by running on Windows
+    here, so the templates are read instead: no discovery surface may
+    spell a name with `str()` on a path.
+    """
+
+    def test_no_template_builds_a_name_with_str_on_a_path(self):
+        """`as_posix()` is the only separator-independent spelling."""
+        root = Path(__file__).resolve().parents[2] / "src/miri_py/templates"
+        offenders = [
+            path.name
+            for path in sorted(root.glob("*.tmpl"))
+            if "str(rel_path" in path.read_text()
+            or "str(path.relative_to" in path.read_text()
+        ]
+        assert not offenders, f"these name examples by OS separator: {offenders}"
+
+    def test_the_shipped_surface_uses_posix_names(self):
+        """What `_miri.py` actually does, not what a template says."""
+        import miri_py._miri as discovery
+
+        source = Path(discovery.__file__).read_text(encoding="utf-8")
+        assert "as_posix()" in source
+        assert "str(path.relative_to" not in source
+
+    def test_a_windows_relative_path_would_still_name_with_slashes(self):
+        """The construct, exercised directly on a Windows path."""
+        from pathlib import PureWindowsPath
+
+        nested = PureWindowsPath("getting_started/quickstart.py")
+        assert nested.with_suffix("").as_posix() == "getting_started/quickstart"
+        assert "\\" in str(nested.with_suffix(""))

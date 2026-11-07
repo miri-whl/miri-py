@@ -35,6 +35,7 @@ from ..parsers.analysis.nodes import (
     AnalyzedValue,
     ConstantValue,
     NameValue,
+    OpaqueValue,
     ParameterKind,
     SequenceValue,
 )
@@ -106,6 +107,14 @@ def _rendered_default(default: AnalyzedValue) -> str | None:
         return default.name or None
     if isinstance(default, SequenceValue) and default.length == _NO_CONTENTS:
         return _EMPTY_SEQUENCES.get(default.type)
+    # An opaque value that KNOWS its spelling. `b"x"`, `1j` and `...`
+    # cannot be carried in `ConstantValue.value`, so they arrive here,
+    # and declining them cost every overload and most stubs their whole
+    # signature once `= ...` stopped failing the manifest outright
+    # (reported against 0.8.5). A genuine expression still carries no
+    # spelling and is still declined.
+    if isinstance(default, OpaqueValue) and default.spelling:
+        return default.spelling
     return None
 
 

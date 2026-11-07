@@ -543,8 +543,27 @@ class DocumentGeneration:
         manifest = self._load_metadata_json("sdk-manifest.json")
         patterns = self._load_metadata_json("usage-patterns.json")
 
-        package_name = self.project_path.name
-        import_name = self.package_dir.name if self.package_dir else package_name
+        # The DISTRIBUTION name, not the directory's. A build that
+        # generates into `.generated/client-sdk-miri` titled the shipped
+        # README `# client-sdk-miri agent metadata`, naming a build
+        # directory the reader has never seen instead of the package
+        # they installed (reported against 0.8.5, true of 0.8.4 too).
+        # The directory name remains the fallback: a tree with no
+        # pyproject still has to produce a README.
+        document = PyprojectDocument.read(self.project_path)
+        declared = document.project.name if document and document.project else ""
+        if not declared and document and document.poetry:
+            declared = document.poetry.name or ""
+        package_name = declared or self.project_path.name
+        # The import name is NOT the distribution name. The template
+        # writes `files("${import_name}")`, and a hyphenated
+        # distribution is never importable: giving the title its proper
+        # name and then reusing that variable here turned a working
+        # `files("my_package")` into `files("my-package")`, which
+        # raises. The directory remains the fallback, as it was.
+        import_name = (
+            self.package_dir.name if self.package_dir else self.project_path.name
+        )
         # These come off disk, so their shape is a claim rather than a
         # guarantee — a hand-edited manifest can put anything under any
         # key. The two slices absorb that: a key of the wrong type reads

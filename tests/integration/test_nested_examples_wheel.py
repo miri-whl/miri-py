@@ -144,3 +144,45 @@ class TestNestingDoesNotHideExamples:
             assert "def main" in discovery.show_quickstart()
         finally:
             discovery.get_examples_dir = original
+
+
+@pytest.mark.integration
+class TestTheReadmeNamesThePackage:
+    """The shipped README must name the distribution, not a directory.
+
+    A build generating into `.generated/client-sdk-miri` titled the
+    README `# client-sdk-miri agent metadata`, naming a build directory
+    the reader has never seen rather than the package they installed
+    (reported against 0.8.5, true of 0.8.4 too).
+    """
+
+    def test_a_directory_name_does_not_become_the_title(self, tmp_path: Path):
+        """Generated in one name, declared as another."""
+        from miri_py.core.generator import MetadataGenerator
+
+        build_dir = tmp_path / "client-sdk-miri"
+        build_dir.mkdir()
+        for path in sorted((FIXTURE / PACKAGE).rglob("*")):
+            if path.is_file():
+                target = build_dir / PACKAGE / path.relative_to(FIXTURE / PACKAGE)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        (build_dir / "pyproject.toml").write_text(
+            "[build-system]\n"
+            'requires = ["setuptools>=68"]\n'
+            'build-backend = "setuptools.build_meta"\n\n'
+            "[project]\n"
+            'name = "patitur-sdk-api-client"\n'
+            'version = "0.11.8"\n'
+            'requires-python = ">=3.10"\n',
+            encoding="utf-8",
+        )
+
+        MetadataGenerator(project_path=build_dir).generate_all_metadata()
+        title = (
+            (build_dir / PACKAGE / "agent-metadata" / "README.md")
+            .read_text(encoding="utf-8")
+            .splitlines()[0]
+        )
+        assert "patitur-sdk-api-client" in title
+        assert "client-sdk-miri" not in title

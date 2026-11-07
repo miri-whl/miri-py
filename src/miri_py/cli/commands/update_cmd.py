@@ -35,10 +35,31 @@ PACKAGE_NAME: Final[str] = _framework_config().product_distribution
 #: it did not catch this one: the offending string was composed from a
 #: constant rather than written out, so a static scan could not see it.
 #: That test now asserts this value directly as well.
-INSTALL_HINT: Final[str] = (
-    "uv tool install --python 3.13 "
-    '"git+https://github.com/miri-whl/miri-py.git@main"'
-)
+#: The repository the hint installs from.
+SOURCE_REPOSITORY: Final[str] = "https://github.com/miri-whl/miri-py.git"
+
+
+def install_hint(latest: str = "") -> str:
+    """How to install a given version, for a caller to act on.
+
+    Named by TAG, not by branch. This pointed at `@main` after 0.8.4
+    moved it off the unregistered PyPI name, and a moving branch is the
+    wrong target for a field an agent acts on with no human reading: it
+    installs whatever happened to land there, which is neither the
+    version `latest` reports nor any version that was released
+    (reported against 0.8.5).
+
+    Args:
+        latest: The version the release manifest reports, when it could
+            be read. Empty when the manifest was unreachable.
+
+    Returns:
+        An install command naming a release tag, or the releases page
+        where no version is known, rather than a guess.
+    """
+    if not latest:
+        return f"see {SOURCE_REPOSITORY.removesuffix('.git')}/releases"
+    return f'uv tool install --python 3.13 "git+{SOURCE_REPOSITORY}@v{latest}"'
 
 
 def _covering_advisories(version: str) -> tuple[list[str], str]:
@@ -131,7 +152,7 @@ def check_update(ctx: click.Context) -> bool:
         payload = UpdatePayload(
             current=current,
             manifest=PYPI_JSON_URL,
-            install_hint=INSTALL_HINT,
+            install_hint=install_hint(latest),
         )
         click.echo(f"warning: {unknown_reason}", err=True)
         if miri_ctx.json_output:
@@ -169,7 +190,7 @@ def check_update(ctx: click.Context) -> bool:
         urgency=urgency,
         advisories=advisories,
         manifest=PYPI_JSON_URL,
-        install_hint=INSTALL_HINT,
+        install_hint=install_hint(latest),
     )
 
     if miri_ctx.json_output:
@@ -177,11 +198,11 @@ def check_update(ctx: click.Context) -> bool:
     elif advisories:
         click.echo(
             f"SECURITY: {PACKAGE_NAME} {current} is covered by "
-            f"{', '.join(advisories)} — {INSTALL_HINT}"
+            f"{', '.join(advisories)} — {install_hint(latest)}"
         )
     elif update_available:
         click.echo(
-            f"{PACKAGE_NAME} {latest} is available (you have {current}): {INSTALL_HINT}"
+            f"{PACKAGE_NAME} {latest} is available (you have {current}): {install_hint(latest)}"
         )
     else:
         click.echo(f"{PACKAGE_NAME} {current} is up to date")

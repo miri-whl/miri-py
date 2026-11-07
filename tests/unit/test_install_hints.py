@@ -128,10 +128,33 @@ class TestComposedHints:
 
     def test_the_upgrade_hint_names_a_source_we_control(self):
         """What `check-update --json` hands an agent must work."""
-        from miri_py.cli.commands.update_cmd import INSTALL_HINT
+        from miri_py.cli.commands.update_cmd import install_hint
 
-        assert not FROM_AN_INDEX.search(INSTALL_HINT), INSTALL_HINT
-        assert "github.com/miri-whl" in INSTALL_HINT
+        for hint in (install_hint("0.9.0"), install_hint("")):
+            assert not FROM_AN_INDEX.search(hint), hint
+            assert "github.com/miri-whl" in hint
+
+    def test_the_upgrade_hint_names_a_tag_not_a_branch(self):
+        """A moving branch installs whatever last landed on it.
+
+        The hint said `@main` after 0.8.4 moved it off the unregistered
+        PyPI name. An agent acting on that gets an unreleased commit,
+        which is neither the version `latest` reports nor one anybody
+        shipped (reported against 0.8.5).
+        """
+        from miri_py.cli.commands.update_cmd import install_hint
+
+        known = install_hint("0.9.0")
+        assert "@v0.9.0" in known
+        assert "@main" not in known
+
+    def test_an_unreachable_manifest_names_no_version(self):
+        """With no `latest`, a guessed tag would be an invention."""
+        from miri_py.cli.commands.update_cmd import install_hint
+
+        unknown = install_hint("")
+        assert "/releases" in unknown
+        assert "@v" not in unknown
 
     def test_the_unprovisioned_blocker_names_no_distribution(self):
         """The remedy added in 0.8.3 pointed at the unregistered name."""
