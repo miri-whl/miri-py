@@ -19,6 +19,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -26,6 +27,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -33,17 +35,20 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "path": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -51,6 +56,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -184,12 +190,14 @@
         "class_variables": {
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "modes": {
             "type_annotation": "dict[str, int]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -197,6 +205,7 @@
             "type_annotation": "tuple[str, ...]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -204,6 +213,7 @@
             "type_annotation": "Path",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -211,6 +221,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -218,6 +229,7 @@
             "type_annotation": "dict[str, int]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -225,6 +237,7 @@
             "type_annotation": "dict[str, str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -3134,6 +3147,7 @@
               {
                 "default": {
                   "literal": false,
+                  "spelling": "",
                   "type": "Attribute"
                 },
                 "kind": "positional",
@@ -3177,6 +3191,7 @@
     "global_variables": {
       "StepHandler": {
         "literal": false,
+        "spelling": "",
         "type": "Subscript"
       }
     },
@@ -3330,6 +3345,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3337,6 +3353,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3344,17 +3361,20 @@
             "type_annotation": "SurfaceKind",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "removed_in": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3362,6 +3382,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3369,6 +3390,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -3506,12 +3528,14 @@
         "class_variables": {
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "note": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3519,6 +3543,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3526,6 +3551,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3533,6 +3559,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -3603,6 +3630,7 @@
         "type_annotation": "Final[tuple[DeprecatedSurface, ...]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "Tuple"
         }
       },
@@ -3610,6 +3638,7 @@
         "type_annotation": "Final[dict[str, DeprecatedSurface]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "DictComp"
         }
       },
@@ -3617,6 +3646,7 @@
         "type_annotation": "Final[dict[str, DeprecatedSurface]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "DictComp"
         }
       },
@@ -3624,6 +3654,7 @@
         "type_annotation": "Final[tuple[RemovedSurface, ...]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "Tuple"
         }
       },
@@ -3631,6 +3662,7 @@
         "type_annotation": "Final[dict[str, RemovedSurface]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "DictComp"
         }
       }
@@ -3821,6 +3853,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3828,6 +3861,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3835,6 +3869,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3842,17 +3877,20 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "package_name": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3860,6 +3898,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3867,6 +3906,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3874,6 +3914,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -3968,6 +4009,7 @@
             "type_annotation": "Path | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3975,6 +4017,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -3982,11 +4025,13 @@
             "type_annotation": "WheelDiscoveryMode",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           }
         },
@@ -4260,6 +4305,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4267,6 +4313,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4274,6 +4321,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4281,6 +4329,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4288,6 +4337,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4366,17 +4416,20 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "purpose": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4384,6 +4437,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4391,6 +4445,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4420,6 +4475,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4427,6 +4483,7 @@
             "type_annotation": "dict[str, ApiIndexEntry]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4434,6 +4491,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4441,6 +4499,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4448,6 +4507,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4455,6 +4515,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4462,6 +4523,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4593,17 +4655,20 @@
             "type_annotation": "DiscoveryErrorCode",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "retryable": {
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4749,6 +4814,7 @@
             "type_annotation": "Any",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4756,6 +4822,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4763,6 +4830,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4770,6 +4838,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4777,6 +4846,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4784,6 +4854,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4886,6 +4957,7 @@
             "type_annotation": "DiscoveryErrorBody",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4893,6 +4965,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -4900,6 +4973,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -4998,6 +5072,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5005,6 +5080,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5012,6 +5088,7 @@
             "type_annotation": "list[Any]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5019,6 +5096,7 @@
             "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5026,6 +5104,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5033,6 +5112,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5040,6 +5120,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5047,6 +5128,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5054,6 +5136,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5061,6 +5144,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5139,6 +5223,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5146,6 +5231,7 @@
             "type_annotation": "list[PackageRow]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5153,6 +5239,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5313,6 +5400,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5320,17 +5408,20 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "package": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5338,6 +5429,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5345,6 +5437,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5374,6 +5467,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5381,6 +5475,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5388,6 +5483,7 @@
             "type_annotation": "list[Any]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5395,6 +5491,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5402,6 +5499,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5409,6 +5507,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5416,6 +5515,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5494,6 +5594,7 @@
             "type_annotation": "ResolutionEvidence",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5501,6 +5602,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5508,6 +5610,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5515,6 +5618,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5522,17 +5626,20 @@
             "type_annotation": "int | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "signature": {
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5599,6 +5706,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5606,6 +5714,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5613,6 +5722,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5620,6 +5730,7 @@
             "type_annotation": "Resolution",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5627,6 +5738,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5679,12 +5791,14 @@
         "class_variables": {
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "ok": {
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -5692,6 +5806,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -5891,6 +6006,7 @@
     "global_variables": {
       "Envelope": {
         "literal": false,
+        "spelling": "",
         "type": "BinOp"
       }
     },
@@ -6885,6 +7001,7 @@
             "type_annotation": "PlannedAction",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -6892,17 +7009,20 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "name": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -6910,6 +7030,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -6917,6 +7038,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -6993,6 +7115,7 @@
       },
       "DISCOVERY_IMPORT_BLOCK": {
         "literal": false,
+        "spelling": "",
         "type": "BinOp"
       },
       "DISCOVERY_IMPORT_MARKER": {
@@ -7019,6 +7142,7 @@
         "type_annotation": "Final[tuple[str, ...]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "Tuple"
         }
       },
@@ -7026,6 +7150,7 @@
         "type_annotation": "Final[tuple[str, ...]]",
         "value": {
           "literal": false,
+          "spelling": "",
           "type": "Tuple"
         }
       }
@@ -7520,6 +7645,7 @@
               {
                 "default": {
                   "literal": false,
+                  "spelling": "",
                   "type": "Attribute"
                 },
                 "kind": "positional",
@@ -7601,6 +7727,7 @@
               {
                 "default": {
                   "literal": false,
+                  "spelling": "",
                   "type": "Attribute"
                 },
                 "kind": "positional",
@@ -7783,6 +7910,7 @@
     "global_variables": {
       "logger": {
         "literal": false,
+        "spelling": "",
         "type": "Call"
       }
     },
@@ -7997,6 +8125,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8004,6 +8133,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8011,6 +8141,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8018,6 +8149,7 @@
             "type_annotation": "Path | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8025,6 +8157,7 @@
             "type_annotation": "Path",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8032,6 +8165,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8039,6 +8173,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8046,6 +8181,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8053,6 +8189,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8060,6 +8197,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8067,6 +8205,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8074,17 +8213,20 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "output_dir": {
             "type_annotation": "Path",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8092,6 +8234,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8099,6 +8242,7 @@
             "type_annotation": "Path",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8106,6 +8250,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8113,6 +8258,7 @@
             "type_annotation": "int",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8120,6 +8266,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8127,6 +8274,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8219,6 +8367,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8226,17 +8375,20 @@
             "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "score": {
             "type_annotation": "float | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8298,6 +8450,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8305,6 +8458,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8312,17 +8466,20 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "name": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8330,6 +8487,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8337,6 +8495,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8429,17 +8588,20 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "warnings": {
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8469,17 +8631,20 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "severity": {
             "type_annotation": "MessageSeverity",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8754,6 +8919,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8761,6 +8927,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8768,6 +8935,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8775,6 +8943,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8782,6 +8951,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8789,17 +8959,20 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "name": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8807,6 +8980,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8814,6 +8988,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8821,6 +8996,7 @@
             "type_annotation": "str | None",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8828,6 +9004,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -8960,6 +9137,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8967,6 +9145,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8974,6 +9153,7 @@
             "type_annotation": "bool",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8981,17 +9161,20 @@
             "type_annotation": "dict[str, Any]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "suggestions": {
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -8999,6 +9182,7 @@
             "type_annotation": "list[str]",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }
@@ -10029,6 +10213,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -10036,6 +10221,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -10043,17 +10229,20 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
           "model_config": {
             "literal": false,
+            "spelling": "",
             "type": "Call"
           },
           "platform_tag": {
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -10061,6 +10250,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           },
@@ -10068,6 +10258,7 @@
             "type_annotation": "str",
             "value": {
               "literal": false,
+              "spelling": "",
               "type": "Call"
             }
           }

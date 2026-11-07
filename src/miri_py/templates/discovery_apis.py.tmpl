@@ -72,9 +72,9 @@ def get_agent_metadata() -> Dict:
     for py_file in examples_dir.rglob("*.py"):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(examples_dir)
-            name = str(rel_path.with_suffix(''))
+            name = rel_path.with_suffix('').as_posix()
             examples[name] = {
-                "file": f"examples/{rel_path}",
+                "file": f"examples/{rel_path.as_posix()}",
                 "description": _extract_description(py_file)
             }
 
@@ -94,7 +94,7 @@ def list_examples() -> List[str]:
     for py_file in examples_dir.rglob("*.py"):
         if py_file.name != "__init__.py":
             rel_path = py_file.relative_to(examples_dir)
-            examples.append(str(rel_path.with_suffix('')))
+            examples.append(rel_path.with_suffix('').as_posix())
 
     return examples
 

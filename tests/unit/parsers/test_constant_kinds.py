@@ -89,3 +89,59 @@ class TestEveryConstantKindIsHandled:
         for node in ast.walk(module):
             if isinstance(node, ast.Constant):
                 describe_value(node)
+
+
+@pytest.mark.unit
+class TestASignatureSurvivesAnUnrepresentableDefault:
+    """Routing a literal to `OpaqueValue` must not cost the signature.
+
+    0.8.5 stopped `= ...` failing the whole manifest by describing it as
+    opaque. But `_rendered_default` declines an opaque value, and
+    `render_signature` omits the signature when any default cannot be
+    reproduced, so every overload and most stubs silently lost theirs
+    (reported against 0.8.5, where the previous behaviour was no
+    manifest at all).
+
+    All three kinds are reproducible exactly: `repr` is the source
+    spelling for bytes and complex, and `...` is the spelling for
+    Ellipsis, whose `repr` is the name `Ellipsis` instead.
+    """
+
+    def test_each_kind_carries_its_source_spelling(self):
+        """The spelling is what lets the signature be rendered."""
+        assert _described("...").spelling == "..."
+        assert _described("1j").spelling == "1j"
+        assert _described('b"x"').spelling == "b'x'"
+
+    def test_a_real_expression_carries_none(self):
+        """A `Call` has no spelling this analysis knows.
+
+        Guessing one would put an invention in a document a consumer
+        reads as fact, so these are still declined.
+        """
+        assert _described("make_default()").spelling == ""
+
+    def test_the_signature_renders_for_all_three(self):
+        """The reported case: a Protocol-style declaration."""
+        import ast
+
+        from miri_py.core.api_index import ApiParameter, render_signature
+        from miri_py.parsers.analysis.nodes import ParameterKind
+
+        source = "def read(self, n: int = ..., f: bytes = b'x', s: complex = 1j): ..."
+        function = ast.parse(source).body[0]
+        parameters = [
+            ApiParameter(
+                name=argument.arg,
+                type_annotation=ast.unparse(argument.annotation),
+                default=describe_value(default),
+                kind=ParameterKind.POSITIONAL,
+                position=index,
+            )
+            for index, (argument, default) in enumerate(
+                zip(function.args.args[1:], function.args.defaults, strict=True)
+            )
+        ]
+        assert render_signature("read", parameters, "bytes") == (
+            "read(n: int = ..., f: bytes = b'x', s: complex = 1j) -> bytes"
+        )

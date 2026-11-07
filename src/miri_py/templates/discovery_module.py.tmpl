@@ -43,8 +43,13 @@ def list_examples() -> list[str]:
     examples_dir = get_examples_dir()
     if not examples_dir.is_dir():
         return []
+    # `as_posix`, not `str`. A name is an identifier a consumer passes
+    # back to `get_example_content`, and `str()` on a relative path
+    # yields `getting_started\\quickstart` on Windows, so the names a
+    # Windows producer shipped would not match the names any other
+    # platform produced for the same tree (reported against 0.8.5).
     return sorted(
-        str(path.relative_to(examples_dir).with_suffix(""))
+        path.relative_to(examples_dir).with_suffix("").as_posix()
         for path in examples_dir.rglob("*.py")
         if path.name != "__init__.py"
     )

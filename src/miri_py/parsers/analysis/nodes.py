@@ -95,13 +95,28 @@ class OpaqueValue(BaseModel):
     """An expression this analysis does not look inside.
 
     Attributes:
-        type: The AST node's class name.
+        type: The AST node's class name, or the value's type name for a
+            literal this document cannot carry.
+        spelling: How the source writes it, where that is knowable
+            exactly. Empty when it is not.
         literal: Always False.
     """
 
     model_config = ConfigDict(frozen=True)
 
     type: str = Field(default="")
+    #: The source spelling, for the three literal kinds `ConstantValue`
+    #: cannot hold. `b"x"`, `1j` and `...` are all reproducible from the
+    #: AST exactly, and routing them here without their spelling made
+    #: `render_signature` decline: a function with a `= ...` default
+    #: lost its whole signature, which is every overload and most stubs
+    #: (reported against 0.8.5, where the previous behaviour was no
+    #: manifest at all).
+    #:
+    #: Empty for a genuine expression. A `Call` or a `Subscript` has no
+    #: single spelling this analysis knows, and guessing one would put
+    #: an invention in a document a consumer reads as fact.
+    spelling: str = Field(default="")
     literal: Literal[False] = False
 
 
@@ -244,7 +259,13 @@ def describe_value(node: ast.AST) -> AnalyzedValue:
         # statically knowable", which is exactly true of these.
         if node.value is None or isinstance(node.value, bool | int | float | str):
             return ConstantValue(type=type(node.value).__name__, value=node.value)
-        return OpaqueValue(type=type(node.value).__name__)
+        # bytes, complex and Ellipsis: reported by type, with the source
+        # spelling so a signature can still be rendered. `repr` is the
+        # spelling for bytes and complex (`b'x'`, `1j`); Ellipsis is the
+        # exception, because `repr(Ellipsis)` is the name `Ellipsis` and
+        # the source writes `...`.
+        spelling = "..." if node.value is Ellipsis else repr(node.value)
+        return OpaqueValue(type=type(node.value).__name__, spelling=spelling)
     if isinstance(node, ast.Name):
         return NameValue(name=node.id)
     if isinstance(node, ast.List):
