@@ -555,7 +555,15 @@ class DocumentGeneration:
         if not declared and document and document.poetry:
             declared = document.poetry.name or ""
         package_name = declared or self.project_path.name
-        import_name = self.package_dir.name if self.package_dir else package_name
+        # The import name is NOT the distribution name. The template
+        # writes `files("${import_name}")`, and a hyphenated
+        # distribution is never importable: giving the title its proper
+        # name and then reusing that variable here turned a working
+        # `files("my_package")` into `files("my-package")`, which
+        # raises. The directory remains the fallback, as it was.
+        import_name = (
+            self.package_dir.name if self.package_dir else self.project_path.name
+        )
         # These come off disk, so their shape is a claim rather than a
         # guarantee — a hand-edited manifest can put anything under any
         # key. The two slices absorb that: a key of the wrong type reads

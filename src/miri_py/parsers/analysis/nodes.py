@@ -17,7 +17,8 @@ import ast
 from enum import StrEnum
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic.functional_serializers import SerializerFunctionWrapHandler
 
 from ...core.json_types import JsonDocument
 
@@ -26,6 +27,13 @@ ANNOTATION_UNKNOWN: Final[str] = "Any"
 
 # How `tuple[str, ...]` writes its second parameter.
 ELLIPSIS_TEXT: Final[str] = "..."
+
+#: The keys `OpaqueValue` serializes. Named because a literal in
+#: index position fails silently: a renamed field would leave the
+#: old key being written and the new one never read.
+FIELD_TYPE: Final[str] = "type"
+FIELD_SPELLING: Final[str] = "spelling"
+FIELD_LITERAL: Final[str] = "literal"
 
 # The parser's output format.
 #
@@ -118,6 +126,36 @@ class OpaqueValue(BaseModel):
     #: an invention in a document a consumer reads as fact.
     spelling: str = Field(default="")
     literal: Literal[False] = False
+
+    @model_serializer(mode="wrap")
+    def _without_empty_spelling(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, str | bool]:
+        """Emit `spelling` only where there is one.
+
+        The four value models are a union rather than one model with
+        optional fields precisely so each emits the keys its own case
+        carries. A `spelling` of "" says nothing, and publishing it on
+        every opaque value would add a key to the metadata format for
+        every `Call`, `Tuple` and `Subscript` a package declares as a
+        default.
+
+        Args:
+            handler: Pydantic's ordinary serializer for this model.
+
+        Returns:
+            The serialized model, without an empty `spelling`.
+        """
+        # Rebuilt rather than mutated, so the annotation is the real
+        # shape: this model's three fields are two strings and a bool.
+        # Field order preserved, because the goldens compare bytes:
+        # type, spelling, literal is the declaration order and the order
+        # Pydantic would emit.
+        data: dict[str, str | bool] = {FIELD_TYPE: self.type}
+        if self.spelling:
+            data[FIELD_SPELLING] = self.spelling
+        data[FIELD_LITERAL] = self.literal
+        return data
 
 
 # Four shapes, each with exactly the fields its case carries. Modelled as
@@ -264,7 +302,7 @@ def describe_value(node: ast.AST) -> AnalyzedValue:
         # spelling for bytes and complex (`b'x'`, `1j`); Ellipsis is the
         # exception, because `repr(Ellipsis)` is the name `Ellipsis` and
         # the source writes `...`.
-        spelling = "..." if node.value is Ellipsis else repr(node.value)
+        spelling = ELLIPSIS_TEXT if node.value is Ellipsis else repr(node.value)
         return OpaqueValue(type=type(node.value).__name__, spelling=spelling)
     if isinstance(node, ast.Name):
         return NameValue(name=node.id)
