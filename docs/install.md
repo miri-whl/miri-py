@@ -50,7 +50,7 @@ and installs the git hooks.
 Check that it landed:
 
 ```bash
-poetry run miri version    # miri 0.8.7
+poetry run miri version    # miri 0.9.0
 poetry run miri doctor     # 34 checks; System Status: HEALTHY
 ```
 
