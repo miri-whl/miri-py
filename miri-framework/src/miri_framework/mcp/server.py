@@ -170,7 +170,7 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
             "such as a method inherited from a dependency's base class: the "
             "scan reads this package's source and nothing else. §3.6.1 "
             "closes the evidence vocabulary to three values, so that case "
-            "cannot be reported distinctly; it is with the standards body. "
+            "cannot be reported distinctly here. "
             "Use this to settle existence; api-index only reports a claim."
         ),
         inputSchema={

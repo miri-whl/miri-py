@@ -19,8 +19,9 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import scan_cache
 from .construction import (
     DefinitionKind,
     _attribute_signature,
@@ -279,10 +280,25 @@ def _scan_source(root: Path) -> _SourceScan:
     Returns:
         The scan.
     """
-    key = (str(root), _fingerprint(root))
+    fingerprint = _fingerprint(root)
+    key = (str(root), fingerprint)
     cached = _SCANS.get(key)
     if cached is not None:
         return cached
+    # Between processes, not just within one. The in-memory cache above
+    # makes a second call in one MCP session free and does nothing for
+    # the CLI, which parses the whole package to settle a dozen symbols
+    # and then exits (reported as V8).
+    stored = scan_cache.cache_path(root, fingerprint)
+    held = scan_cache.read(stored)
+    if held:
+        try:
+            scan = _SourceScan.model_validate_json(held)
+        except ValidationError:
+            scan = None
+        else:
+            _SCANS[key] = scan
+            return scan
     definitions: dict[str, list[_Definition]] = {}
     bases: dict[str, tuple[str, ...]] = {}
     construction: dict[tuple[str, str], _FieldConstruction] = {}
@@ -326,9 +342,10 @@ def _scan_source(root: Path) -> _SourceScan:
     # Only this root's latest scan is kept. The entries are large, a
     # session reads a handful of packages, and an unbounded cache in a
     # long-lived server is a leak rather than an optimisation.
-    for stale in [held for held in _SCANS if held[0] == key[0]]:
-        del _SCANS[stale]
+    for previous in [entry for entry in _SCANS if entry[0] == key[0]]:
+        del _SCANS[previous]
     _SCANS[key] = scan
+    scan_cache.write(stored, scan.model_dump_json())
     return scan
 
 

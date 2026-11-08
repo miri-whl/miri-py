@@ -674,7 +674,10 @@ class LocalMetadataProvider:
         # team reported that `truncated: true, cap: 25` cannot
         # distinguish 26 matches from 1,350, and that an empty view
         # reads as absence though this operation never proves absence.
-        # Carried to the standards body rather than routed around.
+        # Written up as a proposal in standards-contribution/
+        # consumer-surface-vocabulary-limits.md rather than routed
+        # around: a surface that adds a key its peers do not have
+        # produces consumers that work against one implementation.
         truncated = len(entries) > MAX_INDEX_ENTRIES
         if truncated:
             entries = dict(list(entries.items())[:MAX_INDEX_ENTRIES])
