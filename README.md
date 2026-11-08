@@ -197,6 +197,8 @@ Task walkthroughs with real output, for when the reference is not the question:
   release which changed the API and never said so
 - [Evaluate a dependency](docs/guides/evaluate-a-dependency.md) — score a wheel
   you do not control, and decide
+- [Read an installed package](docs/guides/read-an-installed-package.md) — what an
+  agent gets from a package that ships metadata, and what each answer establishes
 - [Read the report](docs/guides/read-the-report.md) — what each section is for
 
 ## Command reference

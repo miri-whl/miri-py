@@ -18,6 +18,7 @@ nav:
     - Check it before you push: guides/check-before-you-push.md
     - Gate your release: guides/gate-your-release.md
     - Evaluate a dependency: guides/evaluate-a-dependency.md
+    - Read an installed package: guides/read-an-installed-package.md
     - Read the report: guides/read-the-report.md
     - Example reports: guides/example-reports.md
     - Where miri-py fits: guides/where-miri-fits.md
