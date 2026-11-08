@@ -36,6 +36,28 @@ class _RawIndexEntry(BaseModel):
     purpose: str = Field(default="")
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
+    #: The producer's method map for a class entry. Read so a search
+    #: can find a METHOD: an SDK declaring 3,899 of them under
+    #: `key_methods` answered `api-index {query: "create_device_alert"}`
+    #: with `entries: {}` and `truncated: false`, from which an agent
+    #: concludes the method does not exist (reported against 0.8.6).
+    #: Typed `JsonValue`, not `JsonObject`, and that is the whole point
+    #: of the slice: `JsonObject` REJECTS a non-dict, so a producer who
+    #: wrote `key_methods: "none"` would fail this entry's parse and the
+    #: tolerant fallback would drop it from the index entirely. The
+    #: docstring below says a single junk entry must not hide the good
+    #: ones beside it; a typed map here would have broken that.
+    key_methods: JsonValue | None = Field(default=None)
+
+    def method_names(self) -> tuple[str, ...]:
+        """The method names this entry declares, lowercased.
+
+        Returns:
+            The keys of `key_methods`, or empty when it declares none.
+        """
+        if not isinstance(self.key_methods, dict):
+            return ()
+        return tuple(str(name).lower() for name in self.key_methods)
 
     def matches(self, needle: str, symbol: str) -> bool:
         """Whether a search term finds this entry.
@@ -53,7 +75,11 @@ class _RawIndexEntry(BaseModel):
         """
         if not needle:
             return True
-        return needle in symbol.lower() or needle in self.purpose.lower()
+        if needle in symbol.lower() or needle in self.purpose.lower():
+            return True
+        # A method is part of the surface the entry declares, so a term
+        # naming one finds the class that carries it.
+        return any(needle in name for name in self.method_names())
 
 
 class _ManifestSlice(BaseModel):

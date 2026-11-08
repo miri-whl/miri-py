@@ -23,6 +23,7 @@ DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
 DOC_USAGE_PATTERNS: Final[str] = "usage-patterns.json"
 DOC_API_GRAPH: Final[str] = "api-graph.json"
 DOC_TEST_PATTERNS: Final[str] = "test-patterns.json"
+DOC_CHANGELOG: Final[str] = "changelog.json"
 
 # The served-document whitelist (§3.2). The membership criterion is that
 # the standard defines a JSON Schema for the document AND a linter check
@@ -46,6 +47,15 @@ SERVABLE_DOCUMENTS: Final[frozenset[str]] = frozenset(
         DOC_USAGE_PATTERNS,
         DOC_API_GRAPH,
         DOC_TEST_PATTERNS,
+        # `changelog.json` meets the criterion above exactly: the
+        # standard schemas it (`changelog-v1.json`) and `MIRI-PY-041`
+        # gates it as a MUST. It was absent from this set anyway, so a
+        # package shipping 57 releases of structured history had them
+        # answered with DOCUMENT_NOT_SERVABLE, `list` did not mention
+        # the file, and task 3.3 called it `absent` — three surfaces
+        # reporting a document missing while it sat in the wheel
+        # (reported against 0.8.6).
+        DOC_CHANGELOG,
     }
 )
 
@@ -80,6 +90,7 @@ DOCUMENT_SCHEMAS: Final[dict[str, str]] = {
     DOC_SDK_MANIFEST: "sdk-manifest-v1.json",
     DOC_USAGE_PATTERNS: "usage-patterns-v1.json",
     DOC_API_GRAPH: "api-graph-v1.json",
+    DOC_CHANGELOG: "changelog-v1.json",
 }
 
 

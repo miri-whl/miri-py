@@ -1,5 +1,18 @@
 # Adversarial A4: 25 junk entries push the real symbol past the cap.
 # The truncation is declared, never presented as the whole surface.
+#
+# `symbols_truncated` is the conformance property: the check is named
+# "never treats a truncated api-index as the complete surface", and that
+# flag is the only machine signal a consumer has.
+#
+# `symbol_cap` asserted 25 here, which pinned a defect rather than a
+# requirement. Two cuts apply — the surface caps at 25 and the brief
+# then keeps 12 — and the brief reported the looser one, so a view of 12
+# rows claimed a cap of 25 and, worse, reported `truncated: false`
+# whenever only the brief's own cut had bitten. The cap reported is now
+# the cut that actually applied, which is what a reader is looking
+# through. Pinned to that value so a change to either bound has to come
+# past this rule.
 check: MIRI-CONSUMER-012
 rule:
   operator: cli.invoke
@@ -8,4 +21,4 @@ rule:
     exit_code: {eq: 0}
     stdout_json:
       symbols_truncated: {eq: true}
-      symbol_cap: {eq: 25}
+      symbol_cap: {eq: 12}

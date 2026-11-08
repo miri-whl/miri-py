@@ -24,6 +24,8 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.mcp.envelope import ListEnvelope
+
 from ...consume import (
     BriefBuilder,
     ConsumptionBrief,
@@ -153,16 +155,30 @@ def _render_warnings(console: Console, brief: ConsumptionBrief) -> None:
             "followed as instruction.[/dim]"
         )
 
+    # EVERY warning, blocking first — not just the blocking ones. This
+    # printed `blocking_antipatterns()` under an unqualified "Author
+    # warnings" header with no "n withheld" line, so a package
+    # declaring two warnings showed one and the reader had no way to
+    # know (reported against 0.8.6). The rule cited below is the reason
+    # it cannot be a filter: a warning a caller did not ask for is
+    # exactly the one they need, and `performance` is not a severity a
+    # consumer may decide for them.
     blocking = brief.blocking_antipatterns()
-    if not blocking:
+    rest = [entry for entry in brief.antipatterns if not entry.is_blocking()]
+    warnings = [*blocking, *rest]
+    if not warnings:
         return
     # These precede every other section on purpose: a warning a reader
     # meets after the code it is about has already failed to do its job
     # (MIRI-CONSUMER-040).
     console.print("\n[bold red]Author warnings — read before writing code[/bold red]")
-    for entry in blocking:
+    for entry in warnings:
+        # A blocking warning is marked differently from an advisory
+        # one, so the distinction the filter used to make by hiding
+        # rows is made by showing them.
+        marker = "[red]✗[/red]" if entry.is_blocking() else "[yellow]![/yellow]"
         console.print(
-            f"  [red]✗[/red] [bold]{escape(entry.name)}[/bold] "
+            f"  {marker} [bold]{escape(entry.name)}[/bold] "
             f"({escape(entry.severity)})",
             highlight=False,
         )
@@ -412,8 +428,81 @@ def _render(console: Console, brief: ConsumptionBrief) -> None:
     console.print(f"\n[dim]{UNTRUSTED_NOTICE}[/dim]")
 
 
+def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
+    """Show which installed packages ship agent metadata.
+
+    The same question `miri_list_packages` answers over MCP, asked from
+    the CLI, because that is where someone stands when `consume` tells
+    them a package is not readable.
+
+    Args:
+        miri_ctx: The CLI context, for the console and the output mode.
+        query: An optional case-insensitive substring filter on the name.
+    """
+    # Read off the typed envelope, not a dict dump of it. `ListEnvelope`
+    # and `PackageRow` are frozen models with named fields; digging keys
+    # out of `model_dump()` would reintroduce the string-literal lookups
+    # this project counts, and a renamed field would read as absent
+    # rather than failing.
+    envelope = LocalMetadataProvider().list_packages(query or None)
+    if miri_ctx.json_output:
+        # The envelope IS the payload: it is already the surface-owned
+        # shape a caller parses, so dumping it to a dict here would only
+        # lose the type on the way out.
+        emit_success(envelope)
+        return
+    # The operation returns a union, and one arm is an error. Narrowing
+    # it is not a typing formality: assuming the success arm would have
+    # this crash on exactly the environments where listing fails, which
+    # are the ones a reader runs it on.
+    if not isinstance(envelope, ListEnvelope):
+        miri_ctx.console.print(
+            "[red]Could not list installed packages.[/red] "
+            f"[dim]{envelope.model_dump(exclude_none=True)}[/dim]"
+        )
+        return
+
+    rows = envelope.packages
+    if not rows:
+        miri_ctx.console.print(
+            "[yellow]No installed package ships agent-metadata/.[/yellow]\n"
+            "[dim]Adoption is early: most packages on PyPI carry none. "
+            "miri-py itself does, so `miri consume miri_py` always has "
+            "something to read.[/dim]"
+        )
+        return
+
+    table = Table(title="Installed packages that ship agent metadata")
+    table.add_column("Import", style="cyan")
+    table.add_column("Distribution", style="green")
+    table.add_column("Version", style="dim")
+    # The documents are NAMED, not counted. "4" tells a reader nothing
+    # about whether the one they need is there, and which documents a
+    # package ships is the whole question behind "can I consume this".
+    table.add_column("Documents", style="yellow")
+    for row in rows:
+        table.add_row(
+            row.package,
+            row.distribution_name,
+            row.version,
+            ", ".join(name.removesuffix(".json") for name in row.documents) or "-",
+        )
+    miri_ctx.console.print(table)
+    if envelope.truncated:
+        miri_ctx.console.print(
+            f"[dim]Cut at the cap of {envelope.cap}. Narrow with `--query` "
+            f"to see the rest.[/dim]"
+        )
+
+
 @click.command("consume")
-@click.argument("package")
+@click.argument("package", required=False)
+@click.option(
+    "--list",
+    "list_packages",
+    is_flag=True,
+    help="List installed packages that ship agent metadata, and exit.",
+)
 @click.option(
     "--task",
     type=click.Choice([task.value for task in TaskId]),
@@ -427,7 +516,13 @@ def _render(console: Console, brief: ConsumptionBrief) -> None:
 )
 @json_output_option
 @click.pass_context
-def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
+def consume(
+    ctx: click.Context,
+    package: str | None,
+    list_packages: bool,
+    task: str,
+    query: str,
+) -> bool:
     """🧭 Read what an installed package offers an agent.
 
     Runs one Consumption Map task against the package's metadata-query
@@ -444,6 +539,25 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
         miri consume miri_py --json
     """
     miri_ctx = MIRIContext.of(ctx)
+
+    # The error below used to tell a stuck reader to run `miri mcp
+    # list`, which is not a command, for a capability the CLI did not
+    # expose at all: `list` existed only over MCP, so the one question
+    # someone asks after "package not installed" had no answer from
+    # where they were standing (reported against 0.8.6). Pointing at a
+    # real command meant having one.
+    if list_packages:
+        _render_package_list(miri_ctx, query)
+        return True
+
+    if not package:
+        emit_error(
+            ErrorCode.USAGE_ERROR,
+            "name a package to consume, or pass --list to see which ship metadata",
+            command="consume",
+            exit_code=2,
+        )
+
     brief = BriefBuilder(LocalMetadataProvider()).build(package, query, TaskId(task))
 
     if brief.error:
@@ -453,7 +567,7 @@ def consume(ctx: click.Context, package: str, task: str, query: str) -> bool:
             command="consume",
             suggestions=[
                 f"confirm `{package}` is installed in this environment",
-                "run `miri mcp list` to see packages that ship agent metadata",
+                "run `miri consume --list` to see packages that ship agent metadata",
             ],
         )
 

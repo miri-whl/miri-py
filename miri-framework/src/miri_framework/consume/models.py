@@ -495,9 +495,17 @@ class ConsumptionBrief(BaseModel):
 
         Returns:
             The phrase naming which cut applied, or "" when none did.
-            The cap wins when both apply: a query that also overflowed
-            the cap is described by the cap, since that is the bound the
-            reader can raise.
+            The cap wins when both apply, because a filtered view that
+            ALSO overflowed is still an incomplete answer to the filter,
+            and saying only "narrowed by your query" would imply the
+            narrowing was the whole reason.
+
+        Note:
+            This once said the cap wins because "that is the bound the
+            reader can raise". It is not raisable: `consume` has no
+            limit, offset or page flag, and the surface's own cursor is
+            rejected. The phrasing is kept for the reason above and not
+            that one.
         """
         if self.symbols_truncated:
             return f"cut at the cap of {self.symbol_cap}"
