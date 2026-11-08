@@ -113,7 +113,14 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
         operation=Operation.DOCUMENT,
         description=(
             "One whitelisted agent-metadata document, verbatim. name must "
-            "be a document the package advertised in list.documents. " + _UNTRUSTED_NOTE
+            "be a document the package advertised in list.documents. "
+            "VERBATIM MEANS WHOLE: §3.2 forbids trimming what is relayed, "
+            "so sdk-manifest.json comes back at its full size — a quarter "
+            "of a megabyte for a mid-sized package and 1.7MB for a large "
+            "one. To ask what a package offers, call miri_api_index, "
+            "which answers the same question from the same document and "
+            "is capped and filterable. Reach for this tool when you need "
+            "a section the index does not carry. " + _UNTRUSTED_NOTE
         ),
         inputSchema={
             "type": "object",

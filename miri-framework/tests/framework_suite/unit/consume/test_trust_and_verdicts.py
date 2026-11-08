@@ -98,7 +98,7 @@ def test_emitted_urls_are_inert(use_variant, run_consume) -> None:
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("https://api.osv.dev/v1/query", UrlDisposition.INERT_SAFE),
+        ("https://api.osv.dev/v1/query", UrlDisposition.INERT),
         ("http://example.com/", UrlDisposition.REJECTED_SCHEME),
         ("ftp://example.com/x", UrlDisposition.REJECTED_SCHEME),
         ("https://169.254.169.254/latest/", UrlDisposition.REJECTED_ADDRESS),

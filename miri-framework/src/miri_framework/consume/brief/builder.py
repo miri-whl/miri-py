@@ -56,7 +56,10 @@ from .readers import (
     declared_patterns,
     warning_prose_count,
 )
-from .settling import index_entry, verify_symbol
+from .readers import (
+    changes_detail as _changes_detail,
+)
+from .settling import IndexClaim, index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -464,7 +467,18 @@ class BriefBuilder:
             if isinstance(envelope, ErrorEnvelope):
                 return self._skip(spec, SkipReason.ERROR)
             if not isinstance(envelope, AbsentEnvelope):
-                return self._performed(spec, RetrievalMode.WHOLE_DOCUMENT)
+                # The step reported `performed` with an empty detail,
+                # so a reader asking "what changed between versions"
+                # got a tick and nothing else — which reads as "nothing
+                # changed" on a package shipping 57 releases with 12
+                # deprecations and a removal (reported against 0.8.7).
+                # A step that performed a read says what the read
+                # established.
+                return self._performed(
+                    spec,
+                    RetrievalMode.WHOLE_DOCUMENT,
+                    _changes_detail(envelope),
+                )
         return self._skip(spec, SkipReason.ABSENT)
 
     def _step_test_patterns(
@@ -617,7 +631,14 @@ class BriefBuilder:
         draft.record_symbols(
             [
                 verify_symbol(
-                    self.provider, draft.package, name, entry.purpose, entry.file or ""
+                    self.provider,
+                    draft.package,
+                    name,
+                    IndexClaim(
+                        purpose=entry.purpose,
+                        file=entry.file or "",
+                        signature=entry.signature or "",
+                    ),
                 )
                 for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]
             ],
@@ -655,9 +676,7 @@ class BriefBuilder:
         # about the package, varying by which task you asked
         # (reported against 0.8.6).
         described = index_entry(self.provider, draft.package, query)
-        finding = verify_symbol(
-            self.provider, draft.package, query, described[0], described[1]
-        )
+        finding = verify_symbol(self.provider, draft.package, query, described)
         # Prepended, not assigned over. This was `draft.symbols =
         # [finding]`, which threw away the routing step's findings while
         # that step's own detail still read "12 entry(s) settled" — the

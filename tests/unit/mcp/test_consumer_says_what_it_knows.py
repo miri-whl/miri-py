@@ -33,6 +33,7 @@ import pytest
 
 from miri_framework.mcp.envelope import ResolutionEvidence
 from miri_framework.mcp.source import _definitions_in, _scan_source
+from miri_py.core.generation.entries import AnalyzedDefinition
 
 
 @pytest.mark.unit
@@ -452,8 +453,46 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
     other - reported as `verified-present`.
     """
 
-    def test_a_definition_found_elsewhere_says_so(self, own_agent_metadata):
-        """Two `ExternalTool` classes exist in this package."""
+    def test_a_definition_found_elsewhere_says_so(self, tmp_path: Path):
+        """The index names one file; the only definition is in another.
+
+        Asserted on a fixture rather than on this package. The first
+        version of this test used `ExternalTool`, which two files here
+        define, and it passed for the wrong reason: the scan kept only
+        the alphabetically first site, so the pointer was compared
+        against a definition the publisher never described. That is the
+        false positive, not the finding - see the test below.
+        """
+        from miri_framework.consume.models import SymbolFinding
+        from miri_framework.mcp.source import _scan_source
+
+        package = tmp_path / "pkg"
+        package.mkdir()
+        (package / "elsewhere.py").write_text(
+            "class Moved:\n    pass\n", encoding="utf-8"
+        )
+
+        found = _scan_source(package).resolve("Moved", "declared.py")
+        finding = SymbolFinding(
+            name="Moved",
+            declared_file="declared.py",
+            location=f"{found.file}:{found.line}",
+        )
+
+        assert found.file == "elsewhere.py"
+        assert finding.location_disputes_the_index()
+
+    def test_a_name_two_files_define_settles_where_the_index_said(
+        self, own_agent_metadata
+    ):
+        """N4, reported against 0.8.7.
+
+        Two files here define `ExternalTool`, and the manifest declares
+        which one it means. The scan kept one site per name, so for
+        roughly half of the 134 names this package defines twice the
+        surviving site was not the declared one, and a correct pointer
+        was reported as a disagreement.
+        """
         from click.testing import CliRunner
 
         from miri_py.cli.main import miri
@@ -466,7 +505,43 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
             for entry in json.loads(result.stdout)["symbols"]
             if entry["name"] == "ExternalTool"
         ]
-        assert found and found[0]["status"] == "verified-elsewhere"
+
+        assert found, result.stdout
+        entry = found[0]
+        assert entry["status"] == "verified-present"
+        assert entry["location"].startswith(entry["declared_file"] + ":")
+
+    def test_a_declared_file_only_prefixing_another_is_a_disagreement(self):
+        """N5: the comparison was text, so it read a prefix as a match.
+
+        `models/alerts` is not `models/alerts_v2.py`, and the location
+        it was measured against carried a `:line` tail that is not part
+        of any path.
+        """
+        from miri_framework.consume.models import SymbolFinding
+
+        shadowed = SymbolFinding(
+            name="Alert",
+            declared_file="models/alerts",
+            location="models/alerts_v2.py:9",
+        )
+        assert shadowed.location_disputes_the_index()
+
+    def test_a_declared_file_written_from_another_root_agrees(self):
+        """The same comparison must not invent a disagreement.
+
+        A publisher writing `src/pkg/alerts.py` for what the scan,
+        rooted at the installed package, calls `alerts.py` is naming
+        one file from a different root.
+        """
+        from miri_framework.consume.models import SymbolFinding
+
+        rerooted = SymbolFinding(
+            name="Alert",
+            declared_file="src/pkg/models/alerts.py",
+            location="models/alerts.py:9",
+        )
+        assert not rerooted.location_disputes_the_index()
 
     def test_the_vocabulary_still_cannot_express_absence(self):
         """MIRI-CONSUMER-011: static analysis never refutes."""
@@ -495,3 +570,537 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
         for entry in json.loads(result.stdout)["symbols"]:
             declared = entry.get("declared_file", "")
             assert ".." not in declared and not declared.startswith("/")
+
+
+@pytest.mark.unit
+class TestAClassIsAskedAboutWhatItHas:
+    """C1, reported against 0.8.7.
+
+    The scan read a class's own body and nothing else, so for a package
+    whose surface is carried by inheritance - a base model with the
+    shared fields and a subclass per variant - every inherited field
+    came back `not-in-source`. That is the same answer a name that does
+    not exist gets, which is the exact confusion this whole suite was
+    written about, reappearing one level up the hierarchy.
+    """
+
+    @staticmethod
+    def _hierarchy(root: Path) -> Path:
+        """A base with the shared field and a subclass with its own.
+
+        Args:
+            root: Where to write the package.
+
+        Returns:
+            The package directory.
+        """
+        package = root / "pkg"
+        package.mkdir()
+        (package / "base.py").write_text(
+            "from pydantic import BaseModel, ConfigDict\n\n\n"
+            "class Cell(BaseModel):\n"
+            "    model_config = ConfigDict(frozen=True)\n"
+            "    landcover: str = ''\n\n"
+            "    def describe(self, verbose: bool = False) -> str:\n"
+            "        return ''\n",
+            encoding="utf-8",
+        )
+        (package / "science.py").write_text(
+            "from .base import Cell\n\n\nclass ScienceCell(Cell):\n    ndvi: float = 0.0\n",
+            encoding="utf-8",
+        )
+        return package
+
+    def test_an_inherited_field_resolves(self, tmp_path: Path):
+        """The reported case."""
+        found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.landcover")
+
+        assert found.found
+        assert found.evidence is ResolutionEvidence.STATIC_SOURCE
+
+    def test_it_points_at_the_base_and_says_so(self, tmp_path: Path):
+        """Where it is written, labelled as reached through a base.
+
+        Reporting the subclass's file would be the comfortable answer
+        and a false one. The kind carries what the file alone cannot.
+        """
+        found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.landcover")
+
+        assert found.file == "base.py"
+        assert found.kind == "inherited-attribute"
+
+    def test_an_inherited_method_resolves_too(self, tmp_path: Path):
+        """Methods inherit by the same rule, and read the same way."""
+        found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.describe")
+
+        assert found.kind == "inherited-method"
+        assert found.signature == "describe(verbose: bool = False) -> str"
+
+    def test_the_class_s_own_field_is_not_called_inherited(self, tmp_path: Path):
+        """The control: the distinction has to be a distinction."""
+        found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.ndvi")
+
+        assert found.kind == "attribute"
+        assert found.file == "science.py"
+
+    def test_an_inherited_member_is_never_a_pointer_disagreement(self, tmp_path: Path):
+        """The file differs for every inherited field in a sound package.
+
+        The index names the class the consumer asked about; the scan
+        names the base the member is written in. Calling that a
+        disagreement would fire on healthy packages and bury the real
+        signal.
+        """
+        from miri_framework.consume.models import SymbolFinding
+
+        inherited = SymbolFinding(
+            name="ScienceCell.landcover",
+            kind="inherited-attribute",
+            declared_file="science.py",
+            location="base.py:6",
+        )
+
+        assert inherited.location_disputes_the_index()
+        # The model reports the raw comparison; settling is where the
+        # kind is consulted, because that is where the claim is made.
+        from miri_framework.consume.brief.settling import _is_inherited
+
+        assert _is_inherited("inherited-attribute")
+        assert not _is_inherited("attribute")
+        assert not _is_inherited("whatever-a-foreign-provider-sends")
+
+
+@pytest.mark.unit
+class TestHowDoICallThisIsAnswerable:
+    """A class built from its fields still has a constructor.
+
+    Pydantic models and dataclasses write no `__init__`, and the
+    signature was read from `__init__` alone, so 470 of one reporter's
+    1,259 classes answered "how do I call this" with a dash. They are
+    the majority of a typed SDK's surface.
+    """
+
+    @staticmethod
+    def _model(root: Path, body: str) -> Path:
+        """Write a one-module package around a class body.
+
+        Args:
+            root: Where to write it.
+            body: The source of the module.
+
+        Returns:
+            The package directory.
+        """
+        package = root / "pkg"
+        package.mkdir()
+        (package / "models.py").write_text(body, encoding="utf-8")
+        return package
+
+    def test_a_model_is_called_by_keyword(self, tmp_path: Path):
+        """The reported case."""
+        package = self._model(
+            tmp_path,
+            "from pydantic import BaseModel, Field\n\n\n"
+            "class Alert(BaseModel):\n"
+            "    name: str\n"
+            "    retries: int = Field(default=2)\n",
+        )
+
+        found = _scan_source(package).resolve("Alert")
+
+        assert found.signature == "Alert(*, name: str, retries: int = 2)"
+
+    def test_a_declarator_is_not_printed_as_the_default(self, tmp_path: Path):
+        """`Field(...)` wraps a default; it is not one.
+
+        Unparsed whole, one signature here ran past five hundred
+        characters carrying descriptions and patterns, and the call it
+        existed to show was no longer legible in it.
+        """
+        package = self._model(
+            tmp_path,
+            "from pydantic import BaseModel, Field\n\n\n"
+            "class Alert(BaseModel):\n"
+            "    name: str = Field(..., description='the long prose a publisher wrote')\n"
+            "    tags: list[str] = Field(default_factory=list, description='also long')\n",
+        )
+
+        found = _scan_source(package).resolve("Alert")
+
+        assert found.signature == "Alert(*, name: str, tags: list[str] = list())"
+
+    def test_a_dataclass_is_called_positionally(self, tmp_path: Path):
+        """The two are built from fields and called differently.
+
+        Rendering `*` for a plain dataclass would show a call that
+        raises, which is the invented-signature defect this
+        reconstruction exists to avoid.
+        """
+        package = self._model(
+            tmp_path,
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\nclass Point:\n    x: int\n    y: int = 0\n",
+        )
+
+        assert _scan_source(package).resolve("Point").signature == (
+            "Point(x: int, y: int = 0)"
+        )
+
+    def test_an_explicit_constructor_still_wins(self, tmp_path: Path):
+        """What the source writes beats what we would reconstruct."""
+        package = self._model(
+            tmp_path,
+            "from pydantic import BaseModel\n\n\n"
+            "class Alert(BaseModel):\n"
+            "    name: str\n\n"
+            "    def __init__(self, name: str) -> None:\n"
+            "        super().__init__(name=name)\n",
+        )
+
+        assert _scan_source(package).resolve("Alert").signature == "Alert(name: str)"
+
+    def test_a_plain_class_invents_nothing(self, tmp_path: Path):
+        """Annotations in a class body are not always a constructor.
+
+        A class that is neither a model nor a dataclass is constructed
+        however its `__init__` says, and it has none here. A dash is
+        the honest answer.
+        """
+        package = self._model(tmp_path, "class Bare:\n    registry: dict = {}\n")
+
+        assert not _scan_source(package).resolve("Bare").signature
+
+    def test_configuration_and_class_vars_are_not_parameters(self, tmp_path: Path):
+        """Declared the same way as a field, and passed to nothing."""
+        package = self._model(
+            tmp_path,
+            "from typing import ClassVar\n"
+            "from pydantic import BaseModel, ConfigDict\n\n\n"
+            "class Alert(BaseModel):\n"
+            "    model_config = ConfigDict(frozen=True)\n"
+            "    registry: ClassVar[dict] = {}\n"
+            "    name: str = ''\n",
+        )
+
+        assert _scan_source(package).resolve("Alert").signature == (
+            "Alert(*, name: str = '')"
+        )
+
+    def test_base_fields_come_first(self, tmp_path: Path):
+        """The order Pydantic and `dataclasses` both construct in."""
+        package = self._model(
+            tmp_path,
+            "from pydantic import BaseModel\n\n\n"
+            "class Cell(BaseModel):\n    landcover: str = ''\n\n\n"
+            "class ScienceCell(Cell):\n    ndvi: float = 0.0\n",
+        )
+
+        assert _scan_source(package).resolve("ScienceCell").signature == (
+            "ScienceCell(*, landcover: str = '', ndvi: float = 0.0)"
+        )
+
+
+@pytest.mark.unit
+class TestTheSignatureSaysWhereItCameFrom:
+    """N2, reported against 0.8.7.
+
+    The column read "declared as" over a string miri reconstructs from
+    the source. A reader comparing the table against the publisher's
+    index was shown miri's own work quoted back as the index's.
+    """
+
+    def test_the_call_is_not_credited_to_the_publisher(self, own_agent_metadata):
+        """Asserted on what is printed, not on the source that prints it.
+
+        The signature also left the symbol table on the way: a model
+        built from seven fields wrapped the column down the page and
+        took the file column with it, so it is its own full-width
+        section now.
+        """
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["consume", "miri_py", "--query", "ValidationResult"]
+        )
+
+        assert "declared as" not in result.stdout
+        assert "reconstructed from the installed source" in result.stdout
+        assert "ValidationResult(*, is_compliant: bool" in result.stdout.replace(
+            "\n", ""
+        )
+
+    def test_a_publisher_s_own_signature_is_kept_apart(self):
+        """Both claims are carried, so either can be reported."""
+        from miri_framework.consume.models import SymbolFinding
+
+        finding = SymbolFinding(
+            name="connect",
+            signature="connect(host: str, *, timeout: int = 5)",
+            declared_signature="connect(host: str)",
+        )
+
+        assert finding.signature_disputes_the_index()
+
+    def test_agreement_is_not_reported_as_a_dispute(self):
+        """Including where only one side declared anything."""
+        from miri_framework.consume.models import SymbolFinding
+
+        same = SymbolFinding(
+            name="connect",
+            signature="connect(host: str)",
+            declared_signature=" connect(host: str) ",
+        )
+        only_source = SymbolFinding(name="connect", signature="connect(host: str)")
+
+        assert not same.signature_disputes_the_index()
+        assert not only_source.signature_disputes_the_index()
+
+
+class _StubProvider:
+    """The two reads `index_entry` makes, over fixed documents.
+
+    The Protocol is structural and `index_entry` touches `api_index`
+    and `document` only, so a stub is the whole surface. Written here
+    rather than installed as a package because what is under test is
+    which halves of one manifest get read, not how a wheel is found.
+    """
+
+    def __init__(self, *, indexed: bool) -> None:
+        """Hold a manifest that may or may not route the exception.
+
+        Args:
+            indexed: Whether the routing index also carries the name.
+        """
+        self.indexed = indexed
+
+    def api_index(self, package: str, query: str | None = None) -> object:
+        """The §3.5 routing view.
+
+        Args:
+            package: Ignored.
+            query: Ignored.
+
+        Returns:
+            An index carrying the name, or an empty one.
+        """
+        from miri_framework.mcp.envelope import ApiIndexEntry, ApiIndexEnvelope
+
+        entries = (
+            {
+                "AlertRefused": ApiIndexEntry(
+                    type="class", purpose="Refusal.", file="errors.py"
+                )
+            }
+            if self.indexed
+            else {}
+        )
+        return ApiIndexEnvelope(package=package, entries=entries)
+
+    def document(self, package: str, name: str) -> object:
+        """The manifest itself.
+
+        Args:
+            package: Ignored.
+            name: The document asked for.
+
+        Returns:
+            A manifest whose `error_handling` describes the exception.
+        """
+        from miri_framework.mcp.envelope import DocumentEnvelope
+
+        return DocumentEnvelope(
+            package=package,
+            name=name,
+            document={
+                "error_handling": {
+                    "AlertRefused": {"when": "the alert id is already settled"}
+                }
+            },
+        )
+
+
+@pytest.mark.unit
+class TestAnExceptionIsDiagnosedWhereverItIsFiled:
+    """C6, reported against 0.8.7.
+
+    `error_handling` is the manifest's answer to "when is this raised",
+    and it was consulted only for a name the routing index did NOT
+    carry. Publishers index their exceptions - most do - so the name
+    was in both halves, the branch holding the answer never ran, and
+    the question task 3.4 exists to ask went unanswered on every SDK
+    that files its errors properly. The 0.8.6 fix read as thorough and
+    covered the rarer case.
+    """
+
+    def test_the_raised_when_text_is_read_for_an_indexed_name(self):
+        """The reported case."""
+        from miri_framework.consume.brief.settling import index_entry
+
+        claim = index_entry(_StubProvider(indexed=True), "pkg", "AlertRefused")
+
+        assert claim.raised_when == "the alert id is already settled"
+        assert claim.purpose == "Refusal."
+        assert claim.file == "errors.py"
+
+    def test_it_is_still_read_for_a_name_the_index_omits(self):
+        """The 0.8.6 case, which must not regress.
+
+        With no routing entry the `error_handling` text is the only
+        description the publisher wrote, so it stands as the purpose.
+        """
+        from miri_framework.consume.brief.settling import index_entry
+
+        claim = index_entry(_StubProvider(indexed=False), "pkg", "AlertRefused")
+
+        assert claim.raised_when == "the alert id is already settled"
+        assert claim.purpose == "the alert id is already settled"
+
+    def test_the_terminal_prints_it(self):
+        """`--json` carrying it and the terminal not is how #16 happened.
+
+        Asserted by rendering a brief rather than by grepping the
+        module that renders it: the first version of this test did the
+        latter and broke the moment the renderer moved to its own file,
+        without the behaviour changing at all.
+        """
+        import io
+
+        from rich.console import Console
+
+        from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
+        from miri_py.cli.commands.consume_render import render_brief
+
+        brief = ConsumptionBrief(
+            package="sample",
+            symbols=[
+                SymbolFinding(
+                    name="AlertRefused",
+                    raised_when="the alert id is already settled",
+                )
+            ],
+        )
+        out = io.StringIO()
+        render_brief(Console(file=out, width=200, no_color=True), brief)
+
+        assert (
+            "AlertRefused is raised the alert id is already settled" in out.getvalue()
+        )
+
+
+@pytest.mark.unit
+class TestTheManifestDoesNotPublishACallThatRaises:
+    """Found by the signature comparison above, on this package.
+
+    The generator rendered `Name()` for any class with no declared
+    `__init__`, reasoning that taking nothing is a fact rather than an
+    absence of information. True of a plain class; false of every
+    Pydantic model, dataclass and enum, and false of anything that
+    inherits a constructor from a base in another file. This package
+    shipped 286 such claims in its own manifest, and `ValidationResult()`
+    raises ValidationError on seven missing arguments.
+    """
+
+    @staticmethod
+    def _analysed(source: str, name: str) -> AnalyzedDefinition:
+        """Analyse one class out of a source string.
+
+        Args:
+            source: Module source.
+            name: The class to return.
+
+        Returns:
+            The class analysis.
+        """
+        tree = ast.parse(source)
+        node = next(
+            item
+            for item in tree.body
+            if isinstance(item, ast.ClassDef) and item.name == name
+        )
+        return AnalyzedDefinition.model_validate(
+            {
+                "bases": [ast.unparse(base) for base in node.bases],
+                "decorators": [
+                    ast.unparse(decorator) for decorator in node.decorator_list
+                ],
+                "methods": {},
+            }
+        )
+
+    @staticmethod
+    def _signature(analysis: AnalyzedDefinition, name: str) -> str | None:
+        """What the generator would publish for that class.
+
+        Args:
+            analysis: The class analysis.
+            name: The class's name.
+
+        Returns:
+            The rendered signature, or None.
+        """
+        from miri_py.core.generation.entries import ApiEntryBuilder
+
+        return ApiEntryBuilder().constructor_signature(name, analysis)
+
+    def test_a_model_is_not_published_as_taking_nothing(self):
+        """The reported shape, asserted on the generator."""
+        analysis = self._analysed(
+            "from pydantic import BaseModel\n\n\n"
+            "class Alert(BaseModel):\n    name: str\n",
+            "Alert",
+        )
+
+        assert self._signature(analysis, "Alert") is None
+
+    def test_an_enum_is_not_published_as_taking_nothing(self):
+        """`NodeType()` raises TypeError; a member is selected."""
+        analysis = self._analysed(
+            "from enum import StrEnum\n\n\nclass NodeType(StrEnum):\n    A = 'a'\n",
+            "NodeType",
+        )
+
+        assert self._signature(analysis, "NodeType") is None
+
+    def test_an_inherited_constructor_is_not_guessed_at(self):
+        """The base may be in another file, and this analysis is one file.
+
+        `BreakingChange(ChangeItem)` slipped past a check that looked
+        only for `BaseModel` by name, because its own base is a model
+        declared elsewhere in the package.
+        """
+        analysis = self._analysed(
+            "class BreakingChange(ChangeItem):\n    pass\n", "BreakingChange"
+        )
+
+        assert self._signature(analysis, "BreakingChange") is None
+
+    def test_a_class_that_really_takes_nothing_still_says_so(self):
+        """The control. Withholding every signature is not the fix."""
+        analysis = self._analysed("class Builder:\n    pass\n", "Builder")
+
+        assert self._signature(analysis, "Builder") == "Builder()"
+
+    def test_this_package_s_own_manifest_carries_no_such_claim(
+        self, own_agent_metadata
+    ):
+        """The regression guard, on the artifact that shipped it.
+
+        Asserted against the generated manifest rather than the
+        generator, because what reached the field was the file.
+        """
+        manifest = json.loads(
+            (own_agent_metadata / "sdk-manifest.json").read_text(encoding="utf-8")
+        )
+        index = manifest.get("api_index", {})
+        claimed = {
+            name
+            for name, entry in index.items()
+            if isinstance(entry, dict) and entry.get("signature") == f"{name}()"
+        }
+
+        # The ones left are classes with no base and no `__init__`,
+        # where the call really was checked.
+        assert "ValidationResult" not in claimed
+        assert len(claimed) < len(index) // 4, sorted(claimed)

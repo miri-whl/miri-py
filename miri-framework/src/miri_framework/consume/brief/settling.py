@@ -13,8 +13,11 @@ from __future__ import annotations
 
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from ...mcp.envelope import ApiIndexEnvelope, DocumentEnvelope, ResolveEnvelope
 from ...mcp.provider import MetadataProvider
+from ...mcp.source import DefinitionKind, same_source_file
 from ..models import SymbolFinding
 from ..pointers import DeclaredPointer, PointerDisposition
 from ..vocabulary import SymbolStatus
@@ -28,7 +31,38 @@ WHEN_KEY: Final[str] = "when"
 DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
 
 
-def index_entry(provider: MetadataProvider, package: str, name: str) -> tuple[str, str]:
+class IndexClaim(BaseModel):
+    """What the publisher's index says about one symbol.
+
+    A model rather than the tuple this was, because the caller read it
+    as `described[0]` and `described[1]` and a third claim would have
+    made that unreadable.
+
+    Attributes:
+        purpose: The declared description.
+        file: The declared file pointer. Classified for confinement by
+            the caller, and never opened.
+        signature: How the publisher says the symbol is called. Carried
+            separately from the one static analysis reconstructs: the
+            table credited the publisher for a signature miri had
+            computed itself (reported against 0.8.7).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    purpose: str = Field(default="")
+    file: str = Field(default="")
+    signature: str = Field(default="")
+    #: What the manifest says about the symbol as a RAISED exception:
+    #: the `when` text from `error_handling`. Read whether or not the
+    #: routing index also carries the name, because a publisher who
+    #: indexes every exception — most do — made the old
+    #: only-if-absent lookup unreachable, so the answer to "when is
+    #: this raised" was never read (reported against 0.8.7).
+    raised_when: str = Field(default="")
+
+
+def index_entry(provider: MetadataProvider, package: str, name: str) -> IndexClaim:
     """What the publisher's index says about one symbol.
 
     Args:
@@ -36,22 +70,32 @@ def index_entry(provider: MetadataProvider, package: str, name: str) -> tuple[st
         name: The symbol to look up.
 
     Returns:
-        Its declared purpose and declared file, each empty when the
-        index does not carry the symbol or could not be read.
+        The claim, empty in every field the index does not carry or
+        where it could not be read.
     """
+    # The manifest's answer to "what does this mean and when is it
+    # raised" — the question task 3.4 exists to ask. Read first and
+    # unconditionally. It used to be the fallback for a name the
+    # routing index did not carry, which reads as thorough and is not:
+    # a publisher who indexes their exceptions, as most do, put the
+    # name in BOTH halves, so the branch holding the only answer to the
+    # question never ran (reported against 0.8.7).
+    raised_when = _error_handling_entry(provider, package, name)
     envelope = provider.api_index(package, name)
     if not isinstance(envelope, ApiIndexEnvelope):
-        return "", ""
+        return IndexClaim(raised_when=raised_when)
     entry = envelope.entries.get(name)
     if entry is not None:
-        return entry.purpose, entry.file or ""
-    # Not in the routing index. For a raised exception it will be in
-    # `error_handling`, which is the manifest's answer to "what does
-    # this mean and when is it raised" — the question task 3.4 exists
-    # to ask. Asking a package to diagnose an exception and reading
-    # nothing because the name is not a routing entry is a lookup in
-    # the wrong half of the document (reported against 0.8.6).
-    return _error_handling_entry(provider, package, name), ""
+        return IndexClaim(
+            purpose=entry.purpose,
+            file=entry.file or "",
+            signature=entry.signature or "",
+            raised_when=raised_when,
+        )
+    # Not in the routing index at all. The `error_handling` text is
+    # then the only description the publisher wrote, so it stands as
+    # the symbol's purpose as well.
+    return IndexClaim(purpose=raised_when, raised_when=raised_when)
 
 
 def _error_handling_entry(provider: MetadataProvider, package: str, name: str) -> str:
@@ -90,23 +134,22 @@ def verify_symbol(
     provider: MetadataProvider,
     package: str,
     name: str,
-    purpose: str,
-    declared_file: str,
+    claim: IndexClaim,
 ) -> SymbolFinding:
     """Settle one symbol against the installed source.
 
     Args:
         package: Top-level import name.
         name: The symbol as the index names it.
-        purpose: The publisher's description.
-        declared_file: The publisher's file pointer. Classified for
-            confinement and never opened.
+        claim: What the publisher's index says about it.
 
     Returns:
         The finding. A symbol static analysis cannot see is
         UNVERIFIED — never reported as non-existent, because
         `not-in-source` refutes nothing (MIRI-CONSUMER-011).
     """
+    purpose = claim.purpose
+    declared_file = claim.file
     pointer = DeclaredPointer.classify(declared_file)
     envelope = provider.resolve(package, name)
     if not isinstance(envelope, ResolveEnvelope):
@@ -115,6 +158,7 @@ def verify_symbol(
             purpose=purpose,
             status=SymbolStatus.UNVERIFIED,
             evidence="unresolvable",
+            raised_when=claim.raised_when,
             pointer=pointer,
         )
     resolution = envelope.resolution
@@ -136,7 +180,21 @@ def verify_symbol(
         safe_declared = (
             declared_file if pointer.disposition is PointerDisposition.CONFINED else ""
         )
-        elsewhere = bool(safe_declared) and not found_at.startswith(safe_declared)
+        # Compared as paths, against the file alone. `found_at` carries
+        # a `:line` tail, so the prefix test this replaced measured the
+        # declared path against text that was never a path.
+        #
+        # Not compared at all for an inherited member: the scan reports
+        # the BASE's file, deliberately, and the index names the class
+        # the consumer asked about. Those differ for every inherited
+        # field in a healthy package, and calling that a disagreement
+        # would make the signal useless on the packages where
+        # inheritance carries the surface.
+        elsewhere = (
+            bool(safe_declared)
+            and not _is_inherited(resolution.kind)
+            and not same_source_file(safe_declared, resolution.file)
+        )
         return SymbolFinding(
             name=name,
             kind=resolution.kind or "",
@@ -151,6 +209,8 @@ def verify_symbol(
             # Carried, not discarded. This is the answer to "how do
             # I call this", and it was computed and thrown away.
             signature=resolution.signature or "",
+            declared_signature=claim.signature,
+            raised_when=claim.raised_when,
             declared_file=safe_declared,
             pointer=pointer,
         )
@@ -159,5 +219,25 @@ def verify_symbol(
         purpose=purpose,
         status=SymbolStatus.UNVERIFIED,
         evidence=resolution.evidence.value,
+        declared_signature=claim.signature,
+        raised_when=claim.raised_when,
         pointer=pointer,
     )
+
+
+def _is_inherited(kind: str) -> bool:
+    """Whether a resolved kind was reached through a base class.
+
+    Taken as a string because `kind` crosses the envelope as one, and
+    a provider from outside this distribution may report anything.
+
+    Args:
+        kind: The resolution's kind.
+
+    Returns:
+        True for the inherited kinds.
+    """
+    try:
+        return DefinitionKind(kind).is_inherited()
+    except ValueError:
+        return False

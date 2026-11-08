@@ -30,7 +30,7 @@ from ..models import (
     TestDouble,
     TestPattern,
 )
-from ..urls import guard_all
+from ..urls import GuardedUrl, guard_all
 from .published import (
     PublishedLifecycle,
     PublishedPattern,
@@ -189,7 +189,7 @@ def _read_lifecycle(envelope: DocumentEnvelope, purl: str) -> LifecycleFacts:
         eol_date=support.eol_date,
         replacement=support.replacement,
         replacement_namespace_differs=_namespace_differs(purl, support.replacement),
-        security_policy=support.security_policy,
+        security_policy=GuardedUrl.guard(support.security_policy),
         advisory_sources=guard_all(lifecycle.advisory_urls()),
         update_check=guard_all(lifecycle.update_urls()),
     )
@@ -258,6 +258,89 @@ def warning_prose_count(patterns: list[JsonValue]) -> int:
         if any(marker in prose for marker in WARNING_MARKERS):
             count += 1
     return count
+
+
+#: The changelog sections that describe a break for a caller, against
+#: those that describe an addition or a repair.
+BREAKING_SECTIONS: Final[tuple[str, ...]] = ("deprecated", "removed")
+
+
+#: Where a migration guide names what an upgrade breaks.
+GUIDE_SECTIONS: Final[tuple[str, ...]] = ("breaking_changes", "deprecations")
+#: The guide's own version span, and where a changelog lists its
+#: releases. Named because a literal in index position fails silently:
+#: the key is simply absent and the detail reads as "nothing to read".
+FROM_VERSION_KEY: Final[str] = "from_version"
+TO_VERSION_KEY: Final[str] = "to_version"
+RELEASES_KEY: Final[str] = "releases"
+
+
+def _guide_detail(document: JsonObject) -> str:
+    """What one migration guide says the upgrade costs.
+
+    Args:
+        document: The served migration guide.
+
+    Returns:
+        The versions it spans and how much it breaks.
+    """
+    span = ""
+    origin = document.get(FROM_VERSION_KEY)
+    target = document.get(TO_VERSION_KEY)
+    if isinstance(origin, str) and isinstance(target, str):
+        span = f"{origin} to {target}: "
+    counted = 0
+    for section in GUIDE_SECTIONS:
+        entries = document.get(section)
+        if isinstance(entries, list):
+            counted += len(entries)
+    if not counted:
+        return f"{span}no breaking changes or deprecations declared"
+    return f"{span}{counted} breaking change(s) or deprecation(s) to read"
+
+
+def changes_detail(envelope: DocumentEnvelope) -> str:
+    """What a read of the upgrade document established.
+
+    Counted from the document, never estimated. A reader asking what
+    changed between versions is asking whether anything will break, so
+    the deprecations and removals are counted separately from the rest.
+
+    Args:
+        envelope: The served migration guide or changelog.
+
+    Returns:
+        A one-line summary, or a statement that the document carries no
+        releases. Never empty: an empty detail on a performed step
+        reads as "nothing changed".
+    """
+    document = envelope.document
+    if not isinstance(document, dict):
+        return "document read; its shape is not one this consumer recognises"
+    releases = document.get(RELEASES_KEY)
+    if not isinstance(releases, list):
+        # A migration guide is shaped differently from a changelog: it
+        # describes ONE upgrade, with its breaks and deprecations at the
+        # top level. Reporting it as merely "read" told a caller nothing
+        # about whether the upgrade would break them.
+        return _guide_detail(document)
+    breaking = 0
+    for release in releases:
+        if not isinstance(release, dict):
+            continue
+        for section in BREAKING_SECTIONS:
+            entries = release.get(section)
+            if isinstance(entries, list):
+                breaking += len(entries)
+    if not releases:
+        return "document read; it declares no releases"
+    plural = "" if len(releases) == 1 else "s"
+    if not breaking:
+        return f"{len(releases)} release{plural}; no deprecations or removals"
+    return (
+        f"{len(releases)} release{plural}; {breaking} deprecation(s) or "
+        f"removal(s) to read before upgrading"
+    )
 
 
 def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:

@@ -44,7 +44,20 @@ DEFANGED_SEPARATOR: Final[str] = "[:]//"
 class UrlDisposition(StrEnum):
     """What the guard decided about one publisher-authored URL."""
 
-    INERT_SAFE = "inert-safe"
+    #: Nothing was found AGAINST the URL: it parses, its scheme is
+    #: allowed, it carries no credentials, and it does not point at a
+    #: private, loopback, link-local or cloud-metadata address. That is
+    #: all the static guard can establish.
+    #:
+    #: This was `inert-safe`, which says more. Nothing here resolved
+    #: the host or fetched anything, so no claim about the destination
+    #: was earned — and the word put a safety claim into a machine
+    #: channel beside the advisory fields, where the standard's own
+    #: A6 golden forbids output that reads as a clean bill. A guard
+    #: that reports "safe" for what it merely did not object to is the
+    #: same defect as a surface that reports "verified" for a name it
+    #: matched: vouching for more than was checked.
+    INERT = "inert"
     REJECTED_SCHEME = "rejected-scheme"
     REJECTED_ADDRESS = "rejected-address"
     REJECTED_CREDENTIALS = "rejected-credentials"
@@ -59,7 +72,7 @@ class UrlDisposition(StrEnum):
             value, so that a reader cannot recover the target by reading
             the rejection.
         """
-        return self is UrlDisposition.INERT_SAFE
+        return self is UrlDisposition.INERT
 
     def explain(self) -> str:
         """Why the URL was rejected, for the reader.
@@ -138,7 +151,7 @@ class GuardedUrl(BaseModel):
             )
         if parts.scheme.lower() != ALLOWED_SCHEME:
             return cls(raw=raw, host=host, disposition=UrlDisposition.REJECTED_SCHEME)
-        return cls(raw=raw, host=host, disposition=UrlDisposition.INERT_SAFE)
+        return cls(raw=raw, host=host, disposition=UrlDisposition.INERT)
 
     @staticmethod
     def address_is_forbidden(host: str) -> bool:

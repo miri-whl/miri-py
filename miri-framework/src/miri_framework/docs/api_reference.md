@@ -163,7 +163,7 @@ before anything dereferences one:
 from miri_framework.consume import UrlDisposition, guard_all
 
 for verdict in guard_all(["https://example.com/docs", "javascript:alert(1)"]):
-    safe = verdict.disposition is UrlDisposition.INERT_SAFE
+    safe = verdict.disposition is UrlDisposition.INERT
     print(verdict.raw, verdict.disposition.value, "show" if safe else "refuse")
 ```
 

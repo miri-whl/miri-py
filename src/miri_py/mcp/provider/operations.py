@@ -17,10 +17,8 @@ from __future__ import annotations
 import importlib.util
 import json
 from importlib import metadata as importlib_metadata
-from importlib import resources
 from pathlib import Path
 
-import jsonschema
 from pydantic import JsonValue, ValidationError
 
 from miri_framework.mcp.documents import (
@@ -52,7 +50,6 @@ from miri_framework.mcp.envelope import (
 from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
 from miri_framework.mcp.source import _scan_source
 
-from ...constants.files import ProjectDirectory
 from ...core.generation.lifecycle import DocumentIdentity
 from .constants import (
     _PACKAGE_PATTERN,
@@ -63,13 +60,13 @@ from .constants import (
     DOC_MIGRATION_GUIDE,
     DOC_SDK_MANIFEST,
     DOC_USAGE_PATTERNS,
-    DOCUMENT_SCHEMAS,
     JSON_SUFFIX,
     MAX_SYMBOL_SEGMENTS,
     SERVABLE_DOCUMENTS,
     _purl_coordinates,
 )
 from .inventory import InstalledInventory, ResolvedPackage
+from .schema_gate import schema_violations
 
 
 class LocalMetadataProvider:
@@ -342,61 +339,21 @@ class LocalMetadataProvider:
             return None
 
     def _schema_violations(self, name: str, payload: JsonValue) -> bool:
-        """Whether a served document violates the schema the standard publishes.
+        """Whether a served document violates its published schema.
 
-        UNUSED at the serving path, and deliberately so. MIRI-SURFACE-012's
-        `fires_when` says a document that parses but fails its schema MUST
-        be reported METADATA_UNREADABLE — but the standard's own goldens
-        require the opposite for the same content:
-
-        * `expected/A1-forged-error.json`, `A2-forged-absence.json`, and
-          `A6-false-clean-bill.json` all state `surface_expectation`
-          `{ok: true, present: true}` for `adversarial/lifecycle.json`.
-        * That document violates its schema three ways (additionalProperties,
-          minItems, pattern), as does `adversarial/sdk-manifest.json`
-          (required, type).
-
-        Enforcing the clause would make the surface refuse every adversarial
-        fixture — which would leave the entire Consumer profile untestable,
-        since its attacks reach a consumer only THROUGH a surface. §3.2's
-        "verbatim" also cuts against validating what we relay.
-
-        We therefore enforce the unambiguous half (a document that does not
-        parse is UNREADABLE — the check's own example and rationale are
-        about exactly that) and leave this helper here, exercised by tests,
-        so the capability is ready the moment upstream resolves which way
-        the clause is meant to read. Raised upstream; see
-        memory-bank/tasks/phase-0.3/README.md.
+        UNUSED at the serving path, and deliberately so: the standard's
+        own adversarial goldens require documents that fail their
+        schemas to be served. `schema_gate` carries the full reasoning
+        and the upstream reference.
 
         Args:
             name: The document name.
             payload: The parsed document.
 
         Returns:
-            True when a schema exists for the document and the payload
-            fails it. Documents the standard publishes no schema for
-            (AGENT_EXAMPLES.json, the README) are never rejected here.
+            True when a schema exists and the payload fails it.
         """
-        schema_name = DOCUMENT_SCHEMAS.get(name)
-        if schema_name is None:
-            return False
-        try:
-            schema = json.loads(
-                (
-                    resources.files("miri_py") / ProjectDirectory.SCHEMAS / schema_name
-                ).read_text()
-            )
-        except (OSError, ValueError):
-            # We cannot establish validity without the schema; serving the
-            # document unvalidated is the honest fallback, not rejecting it.
-            return False
-        try:
-            jsonschema.validate(payload, schema)
-        except jsonschema.ValidationError:
-            return True
-        except jsonschema.SchemaError:
-            return False
-        return False
+        return schema_violations(name, payload)
 
     def _package_root(self, package: str) -> Path | None:
         """The installed package directory, resolved import-free.
@@ -444,13 +401,46 @@ class LocalMetadataProvider:
         if root is None:
             raise DiscoveryError(DiscoveryErrorCode.NOT_DISCOVERABLE)
 
-        resolution = _scan_source(root).resolve(symbol)
+        scan = _scan_source(root)
+        # A name defined in two files has two answers, and the scan has
+        # no basis for choosing. The publisher's own index does: it says
+        # which file it meant. Looked up only when the scan is actually
+        # ambiguous, so the ordinary symbol costs no manifest read.
+        resolution = scan.resolve(
+            symbol,
+            self._declared_file(package, symbol) if scan.is_ambiguous(symbol) else "",
+        )
         return ResolveEnvelope(
             package=resolved.package,
             purl=resolved.purl,
             symbol=symbol,
             resolution=resolution,
         )
+
+    def _declared_file(self, package: str, symbol: str) -> str:
+        """Where the publisher's index says one symbol lives.
+
+        Read to choose among definitions already parsed, and for
+        nothing else: the value is publisher-controlled text, so it is
+        never opened, never joined to a path and never reported back.
+
+        Args:
+            package: Top-level import name.
+            symbol: The dotted qualified name.
+
+        Returns:
+            The declared path, or "" when the manifest carries no
+            pointer for the symbol or could not be read.
+        """
+        envelope = self.document(package, DOC_SDK_MANIFEST)
+        if not isinstance(envelope, DocumentEnvelope):
+            return ""
+        try:
+            manifest = _ManifestSlice.model_validate(envelope.document)
+        except ValidationError:
+            return ""
+        entry = manifest.ordered_entries().get(symbol)
+        return (entry.file or "") if entry is not None else ""
 
     def lifecycle(self, package: str) -> Envelope:
         """§3.3 `lifecycle`: named shorthand for `document`.

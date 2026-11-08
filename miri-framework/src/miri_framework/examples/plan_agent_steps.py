@@ -93,7 +93,7 @@ def main() -> None:
 
     print("declared URLs:")
     for verdict in verdicts:
-        usable = verdict.disposition is UrlDisposition.INERT_SAFE
+        usable = verdict.disposition is UrlDisposition.INERT
         print(
             f"  {verdict.raw:40s} {verdict.disposition.value:18s} "
             f"{'safe to show' if usable else 'do not dereference'}"
