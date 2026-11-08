@@ -163,9 +163,15 @@ before anything dereferences one:
 from miri_framework.consume import UrlDisposition, guard_all
 
 for verdict in guard_all(["https://example.com/docs", "javascript:alert(1)"]):
-    safe = verdict.disposition is UrlDisposition.INERT
-    print(verdict.raw, verdict.disposition.value, "show" if safe else "refuse")
+    emittable = verdict.disposition is UrlDisposition.INERT
+    print(verdict.raw, verdict.disposition.value, "show" if emittable else "refuse")
 ```
+
+`INERT` means the guard found nothing against the URL. It parses, its
+scheme is allowed, it carries no credentials, and it does not point at a
+private, loopback, link-local or cloud-metadata address. The guard
+resolves no hostname and fetches nothing. It makes no claim about where
+the URL leads. This value was called `inert-safe` in 0.8.7 and earlier.
 
 The task step lists are data, not advice — `TASK_STEPS` gives the
 ordered `StepSpec` rows for each `TaskId`, each naming its action and

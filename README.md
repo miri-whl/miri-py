@@ -212,7 +212,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
 | `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
-| `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task) |
+| `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
