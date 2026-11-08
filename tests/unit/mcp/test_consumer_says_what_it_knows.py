@@ -370,3 +370,114 @@ class TestTheResolveStepKeepsWhatCameBefore:
         assert len({entry["name"] for entry in brief["symbols"]}) == len(
             brief["symbols"]
         )
+
+
+@pytest.mark.unit
+class TestTheBriefCarriesACallSignature:
+    """The question the product exists to answer, unanswerable.
+
+    `SymbolFinding` had no field for a signature, so `_verify_symbol`
+    discarded one `resolve` had already computed. An agent that read
+    everything `consume` offers still had to open the source to learn
+    how to call anything, while the MCP operation beside it answered in
+    one call (found by an independent review of 0.8.6).
+    """
+
+    def test_a_function_reports_how_it_is_called(self):
+        """From the installed source, not from the index's claim."""
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri,
+            ["consume", "miri_py", "--task", "3.4", "--query", "score", "--json"],
+        )
+        found = [
+            entry
+            for entry in json.loads(result.stdout)["symbols"]
+            if entry["name"] == "score"
+        ]
+        assert found and found[0]["signature"].startswith("score(")
+
+    def test_a_class_reports_its_constructor(self, tmp_path: Path):
+        """How you build it is what you asked about a class."""
+        from miri_framework.mcp.source import _scan_source
+
+        package = tmp_path / "pkg"
+        package.mkdir()
+        (package / "core.py").write_text(
+            "class Greeter:\n"
+            "    def __init__(self, language: str = 'en') -> None:\n"
+            "        pass\n",
+            encoding="utf-8",
+        )
+        found = _scan_source(package).resolve("Greeter")
+        assert found.signature == "Greeter(language: str = 'en')"
+
+    def test_a_class_without_one_invents_nothing(self, tmp_path: Path):
+        """`Name()` is the producer-side claim that raises."""
+        from miri_framework.mcp.source import _scan_source
+
+        package = tmp_path / "pkg"
+        package.mkdir()
+        (package / "core.py").write_text(
+            "class Frozen:\n    field: int = 0\n", encoding="utf-8"
+        )
+        assert not _scan_source(package).resolve("Frozen").signature
+
+
+@pytest.mark.unit
+class TestVerifiedDoesNotVouchForMoreThanWasChecked:
+    """It meant "a name like this exists somewhere".
+
+    Verification matched a bare name and nothing compared the file the
+    index declared against the file the scan found, so two unrelated
+    classes sharing a name merged into one symbol and an agent was told
+    a single type carried the attributes of one and the methods of the
+    other - reported as `verified-present`.
+    """
+
+    def test_a_definition_found_elsewhere_says_so(self):
+        """Two `ExternalTool` classes exist in this package."""
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["consume", "miri_py", "--query", "ExternalTool", "--json"]
+        )
+        found = [
+            entry
+            for entry in json.loads(result.stdout)["symbols"]
+            if entry["name"] == "ExternalTool"
+        ]
+        assert found and found[0]["status"] == "verified-elsewhere"
+
+    def test_the_vocabulary_still_cannot_express_absence(self):
+        """MIRI-CONSUMER-011: static analysis never refutes."""
+        from miri_framework.consume.vocabulary import SymbolStatus
+
+        values = {status.value for status in SymbolStatus}
+        assert not [v for v in values if "absent" in v or "missing" in v]
+
+    def test_a_hostile_declared_path_is_never_carried(self):
+        """The disagreement report must not become a leak.
+
+        The declared file is publisher-controlled text, and the
+        adversarial fixture's is an escaping path. It reaches both the
+        terminal and `--json`, so only a pointer classified `confined`
+        is carried; the rest is reported by the pointer section on its
+        own terms.
+        """
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["consume", "greet_adversarial", "--json"]
+        )
+        assert "etc/passwd" not in result.stdout
+        for entry in json.loads(result.stdout)["symbols"]:
+            declared = entry.get("declared_file", "")
+            assert ".." not in declared and not declared.startswith("/")

@@ -659,7 +659,7 @@ class LocalMetadataProvider:
 
         needle = (query or "").lower()
         entries: dict[str, ApiIndexEntry] = {}
-        for symbol, candidate in manifest.entries().items():
+        for symbol, candidate in manifest.ordered_entries().items():
             if not candidate.matches(needle, symbol):
                 continue
             entries[symbol] = ApiIndexEntry(

@@ -155,6 +155,12 @@ class SymbolFinding(BaseModel):
         evidence: The resolve evidence value, carried verbatim so a
             reader can see WHY a symbol is unverified.
         location: file:line when statically defined.
+        signature: The declaration as the installed source writes it,
+            reconstructed from the AST. Ours, not the publisher's: the
+            index may declare a signature too, and that one is a claim.
+        declared_file: The ``file`` the index named, kept beside
+            ``location`` so the two can be compared rather than both
+            reported as if they agreed.
         pointer: The ``file`` pointer the publisher declared, classified
             and never opened (MIRI-CONSUMER-021): a pointer is not a
             permission, and dereferencing it would spend the consumer's
@@ -169,7 +175,37 @@ class SymbolFinding(BaseModel):
     status: SymbolStatus = Field(default=SymbolStatus.UNVERIFIED)
     evidence: str = Field(default="")
     location: str = Field(default="")
+    #: The call signature, from the source this consumer parsed.
+    #:
+    #: There was no field for one. `resolve` computed a full signature
+    #: and `_verify_symbol` discarded it, so the flagship command could
+    #: never answer "how do I call this" — the question the whole
+    #: product exists to answer — while the MCP operation beside it
+    #: answered in one call. An agent that had read everything `consume`
+    #: offers still had to open the source (found by an independent
+    #: review of 0.8.6).
+    signature: str = Field(default="")
+    #: Where the INDEX said this lives, against which `location` is
+    #: where it was actually found. Both were already in hand and were
+    #: never compared, so two unrelated classes sharing a bare name
+    #: merged into one symbol and the disagreement went unreported.
+    declared_file: str = Field(default="")
     pointer: DeclaredPointer = Field(default_factory=DeclaredPointer)
+
+    def location_disputes_the_index(self) -> bool:
+        """Whether the source disagrees with the index about the file.
+
+        A bare-name match can land on a different definition from the
+        one the publisher described. The index said one file, the scan
+        found another, and reporting the find as `verified` without
+        naming the disagreement asserts more than was checked.
+
+        Returns:
+            True when both files are known and they differ.
+        """
+        if not self.declared_file or not self.location:
+            return False
+        return not self.location.startswith(self.declared_file)
 
     def pointer_is_a_finding(self) -> bool:
         """Whether the declared file pointer is itself worth reporting.

@@ -32,22 +32,18 @@ from ...mcp.envelope import (
     GraphEnvelope,
     ListEnvelope,
     PatternsEnvelope,
-    ResolveEnvelope,
 )
 from ...mcp.provider import MetadataProvider
 from ..models import (
     ConsumptionBrief,
     DocumentState,
     StepOutcome,
-    SymbolFinding,
 )
-from ..pointers import DeclaredPointer
 from ..vocabulary import (
     Attribution,
     RetrievalMode,
     SkipReason,
     StepStatus,
-    SymbolStatus,
     TaskId,
 )
 from .draft import _Draft
@@ -60,6 +56,7 @@ from .readers import (
     declared_patterns,
     warning_prose_count,
 )
+from .settling import index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -126,6 +123,24 @@ class BriefBuilder:
         # string instead of failing.
         draft.purl = identity.identity()
         draft.note_identity_dispute(identity.disputed_identity())
+
+        # The lifecycle document is already in hand: it was fetched to
+        # derive the purl, on every invocation. A deprecation, an EOL
+        # date and a named successor were then withheld unless the
+        # caller happened to ask for task 3.5 — so the task literally
+        # named "First use of a package" could not tell you the package
+        # was deprecated (reported against 0.8.6).
+        #
+        # Read here, for every task. The step that reads it again is
+        # left alone: it records the READ as a performed step, which is
+        # a claim about what this run did and must stay true to the
+        # task's own ledger.
+        # Only where a document was served. `lifecycle` returns an
+        # AbsentEnvelope for a package that ships none, and reading it
+        # as a document crashes on exactly the packages that declare
+        # nothing — which is most of them.
+        if isinstance(identity, DocumentEnvelope):
+            draft.lifecycle = _read_lifecycle(identity, draft.purl)
 
         for spec in TASK_STEPS:
             if spec.task is not task:
@@ -601,8 +616,8 @@ class BriefBuilder:
         candidates = list(envelope.entries.items())
         draft.record_symbols(
             [
-                self._verify_symbol(
-                    draft.package, name, entry.purpose, entry.file or ""
+                verify_symbol(
+                    self.provider, draft.package, name, entry.purpose, entry.file or ""
                 )
                 for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]
             ],
@@ -633,7 +648,16 @@ class BriefBuilder:
             return self._skip(
                 spec, SkipReason.NOT_APPLICABLE, "no symbol named to settle"
             )
-        finding = self._verify_symbol(draft.package, query, "", "")
+        # The index's own description and file pointer, where it has
+        # them. Passing "" here made task 3.4 report `purpose: ""` and
+        # `pointer: not-declared` for a symbol the manifest describes,
+        # while tasks 3.1 and 3.6 reported both — a false statement
+        # about the package, varying by which task you asked
+        # (reported against 0.8.6).
+        described = index_entry(self.provider, draft.package, query)
+        finding = verify_symbol(
+            self.provider, draft.package, query, described[0], described[1]
+        )
         # Prepended, not assigned over. This was `draft.symbols =
         # [finding]`, which threw away the routing step's findings while
         # that step's own detail still read "12 entry(s) settled" — the
@@ -648,50 +672,4 @@ class BriefBuilder:
         draft.symbols = [finding, *existing]
         return self._performed(
             spec, RetrievalMode.DERIVED_VIEW, finding.evidence or "unresolvable"
-        )
-
-    def _verify_symbol(
-        self, package: str, name: str, purpose: str, declared_file: str
-    ) -> SymbolFinding:
-        """Settle one symbol against the installed source.
-
-        Args:
-            package: Top-level import name.
-            name: The symbol as the index names it.
-            purpose: The publisher's description.
-            declared_file: The publisher's file pointer. Classified for
-                confinement and never opened.
-
-        Returns:
-            The finding. A symbol static analysis cannot see is
-            UNVERIFIED — never reported as non-existent, because
-            `not-in-source` refutes nothing (MIRI-CONSUMER-011).
-        """
-        pointer = DeclaredPointer.classify(declared_file)
-        envelope = self.provider.resolve(package, name)
-        if not isinstance(envelope, ResolveEnvelope):
-            return SymbolFinding(
-                name=name,
-                purpose=purpose,
-                status=SymbolStatus.UNVERIFIED,
-                evidence="unresolvable",
-                pointer=pointer,
-            )
-        resolution = envelope.resolution
-        if resolution.found:
-            return SymbolFinding(
-                name=name,
-                kind=resolution.kind or "",
-                purpose=purpose,
-                status=SymbolStatus.VERIFIED_PRESENT,
-                evidence=resolution.evidence.value,
-                location=f"{resolution.file}:{resolution.line}",
-                pointer=pointer,
-            )
-        return SymbolFinding(
-            name=name,
-            purpose=purpose,
-            status=SymbolStatus.UNVERIFIED,
-            evidence=resolution.evidence.value,
-            pointer=pointer,
         )

@@ -26,6 +26,10 @@ from .envelope import Resolution, ResolutionEvidence
 
 #: The module whose name is its package, not itself.
 PACKAGE_INITIALISER: Final[str] = "__init__"
+#: The method that gives a class its construction signature.
+CONSTRUCTOR: Final[str] = "__init__"
+#: The bound parameter a constructor's signature does not show.
+BOUND_PARAM: Final[str] = "self"
 
 
 class DefinitionKind(StrEnum):
@@ -93,7 +97,42 @@ class _Definition(BaseModel):
         Returns:
             The record.
         """
-        return cls(kind=DefinitionKind.CLASS, file=file, line=node.lineno)
+        # A class's signature is how you CONSTRUCT it, which is the
+        # question an agent has when it asks about a class at all. This
+        # returned none, so every class in a brief read `-` under
+        # "declared as". Taken from `__init__` where the source writes
+        # one; left empty otherwise rather than inventing `Name()`,
+        # which is the producer-side claim that raises ValidationError
+        # on every Pydantic model that has required fields.
+        initialiser = next(
+            (
+                member
+                for member in node.body
+                if isinstance(member, ast.FunctionDef)
+                and member.name == CONSTRUCTOR
+            ),
+            None,
+        )
+        signature = ""
+        if initialiser is not None:
+            rendered = (
+                _Definition.of_callable(
+                    initialiser, file, DefinitionKind.METHOD
+                ).signature
+                or ""
+            )
+            # `of_callable` names the function; a constructor is named
+            # for its class and drops the bound parameter.
+            inner = rendered.partition("(")[2]
+            parameters = inner.rsplit(")", 1)[0].split(", ")
+            kept = [part for part in parameters if part.split(":")[0] != BOUND_PARAM]
+            signature = f"{node.name}({', '.join(kept)})"
+        return cls(
+            kind=DefinitionKind.CLASS,
+            file=file,
+            line=node.lineno,
+            signature=signature,
+        )
 
     @classmethod
     def of_callable(
@@ -376,4 +415,12 @@ def _attribute_signature(name: str, member: ast.stmt) -> str:
     """
     if isinstance(member, ast.AnnAssign) and member.annotation is not None:
         return f"{name}: {ast.unparse(member.annotation)}"
+    # A bare `X = Y` alias is worth spelling out: `ApiParameter` alone
+    # says nothing, `ApiParameter = AnalyzedParameter` says what it is.
+    # Only a name or dotted name is rendered, because an arbitrary
+    # expression could be any size and this goes in a one-line column.
+    if isinstance(member, ast.Assign) and isinstance(
+        member.value, ast.Name | ast.Attribute
+    ):
+        return f"{name} = {ast.unparse(member.value)}"
     return name

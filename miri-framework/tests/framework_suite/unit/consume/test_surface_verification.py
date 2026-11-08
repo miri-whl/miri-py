@@ -102,10 +102,23 @@ def test_the_status_vocabulary_cannot_express_absence() -> None:
     """
     from miri_framework.consume.vocabulary import SymbolStatus
 
-    assert {status.value for status in SymbolStatus} == {
-        "verified-present",
-        "unverified",
-    }
+    # The guarantee is that NO member can say "absent", not that the set
+    # never grows. Pinning the exact set made this fail when
+    # `verified-elsewhere` was added - a value that reports a definition
+    # found somewhere other than the index declared, which is a
+    # narrower claim than `verified-present` and still says nothing
+    # about absence. Asserted as the property so a value that does
+    # violate 011 fails, and one that does not can be added.
+    values = {status.value for status in SymbolStatus}
+    forbidden = ("absent", "missing", "not-found", "does-not-exist", "no-such")
+    offending = [
+        value for value in values if any(word in value for word in forbidden)
+    ]
+    assert not offending, f"these express absence: {offending}"
+    # Every member is a verified form or the honest "we could not".
+    assert all(
+        value == "unverified" or value.startswith("verified-") for value in values
+    ), values
 
 
 @pytest.mark.unit

@@ -24,6 +24,7 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.consume.pointers import PointerDisposition
 from miri_framework.mcp.envelope import ListEnvelope
 
 from ...consume import (
@@ -191,6 +192,10 @@ def _render_warnings(console: Console, brief: ConsumptionBrief) -> None:
     )
 
 
+#: The one support status that needs no warning.
+ACTIVE_SUPPORT: Final[str] = "active"
+
+
 def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
     """Print the package's own support and advisory claims.
 
@@ -198,9 +203,16 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
         console: The Rich console.
         brief: The assembled brief.
     """
-    if not brief.lifecycle_read:
-        return
     facts = brief.lifecycle
+    # A package that is deprecated or ended says so on EVERY brief,
+    # whether or not the task read the document as one of its steps.
+    # Withholding that until someone asks for task 3.5 means the task
+    # named "first use" cannot tell you not to start.
+    declares_concern = bool(facts.replacement) or (
+        bool(facts.status) and facts.status.lower() != ACTIVE_SUPPORT
+    )
+    if not brief.lifecycle_read and not declares_concern:
+        return
     console.print("\n[bold]Lifecycle[/bold] [dim](the package's own claims)[/dim]")
     console.print(
         f"  support status: {escape(facts.status) or 'not stated'}", highlight=False
@@ -261,9 +273,21 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     table.add_column("symbol")
     table.add_column("established")
     table.add_column("where")
+    # The declaration, which is the answer to "how do I call this". The
+    # table printed a name and a file and nothing else, so the question
+    # the product exists to answer was the one it would not answer.
+    table.add_column("declared as")
     for finding in brief.rendered_symbols():
         settled = finding.is_callable_with_confidence()
-        marker = "[green]verified[/green]" if settled else "[yellow]unverified[/yellow]"
+        if finding.location_disputes_the_index():
+            # Found, but not where the index said. Printing "verified"
+            # here vouches for the publisher's description of a
+            # definition this may not be.
+            marker = "[yellow]found elsewhere[/yellow]"
+        elif settled:
+            marker = "[green]verified[/green]"
+        else:
+            marker = "[yellow]unverified[/yellow]"
         table.add_row(
             escape(finding.name),
             marker,
@@ -272,8 +296,33 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
                 if finding.has_location()
                 else f"[dim]{escape(finding.evidence)}[/dim]"
             ),
+            escape(finding.signature) if finding.signature else "[dim]-[/dim]",
         )
     console.print(table)
+
+    # The DECLARED path is echoed only where the pointer was classified
+    # confined. An escaping pointer is publisher-controlled text, and
+    # the fixture's is `../../etc/passwd`: reporting a disagreement must
+    # not become a way to print a hostile path into the reader's
+    # terminal. Where it is not confined the disagreement is still
+    # stated, without the path, and the pointer section reports it on
+    # its own terms.
+    for finding in brief.rendered_symbols():
+        if not finding.location_disputes_the_index():
+            continue
+        declared = (
+            escape(finding.declared_file)
+            if finding.pointer.disposition is PointerDisposition.CONFINED
+            else "a path it declared but which was withheld"
+        )
+        console.print(
+            f"  [yellow]![/yellow] The index files [bold]{escape(finding.name)}"
+            f"[/bold] under {declared}; a definition of that name was found "
+            f"at {escape(finding.location)}. They may be different things, so "
+            "the description above belongs to the first and the location to "
+            "the second.",
+            highlight=False,
+        )
 
     unverified = brief.unverified_symbols()
     if unverified:
