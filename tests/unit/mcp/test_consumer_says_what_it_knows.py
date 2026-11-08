@@ -15,6 +15,12 @@ it, answering with something a reader takes for a fact.
 The principle this project states is that an honest gap beats a
 confident guess. Each of these broke it, and a reader trusts the
 accounting precisely because the rest of it looks rigorous.
+Several tests here consume THIS package's own metadata. That directory
+is a gitignored build artifact and is absent from a clean checkout, so
+they need the `own_agent_metadata` fixture; without it they pass
+locally, where someone has run a build, and fail on first push. The
+fixture's own docstring says exactly that, and four of these tests did
+it anyway.
 """
 
 from __future__ import annotations
@@ -182,7 +188,7 @@ class TestTheIndexSaysWhatItSearched:
         assert entry.method_names() == ()
         assert entry.matches("p", "Thing")
 
-    def test_the_envelope_still_emits_only_reserved_keys(self):
+    def test_the_envelope_still_emits_only_reserved_keys(self, own_agent_metadata):
         """Why the extent is NOT published, recorded as a test.
 
         A capped view says `truncated: true, cap: 25` and cannot
@@ -273,7 +279,9 @@ class TestTheBriefReportsTheCutItMade:
     (found by an independent review of 0.8.6).
     """
 
-    def test_a_filtered_view_over_the_brief_cap_reports_truncation(self):
+    def test_a_filtered_view_over_the_brief_cap_reports_truncation(
+        self, own_agent_metadata
+    ):
         """17 matches, 12 shown: truncated, at the cap that bit."""
         from click.testing import CliRunner
 
@@ -288,8 +296,14 @@ class TestTheBriefReportsTheCutItMade:
         # describes a bound that did not apply.
         assert brief["symbol_cap"] == len(brief["symbols"])
 
-    def test_a_small_result_is_not_called_truncated(self):
-        """The flag has to stay false when nothing was dropped."""
+    def test_a_small_result_is_not_called_truncated(self, own_agent_metadata):
+        """The flag has to stay false when nothing was dropped.
+
+        This passed on a clean checkout for the wrong reason: with no
+        `agent-metadata/` there is no index, so nothing is dropped and
+        the flag is false whatever the code does. `own_agent_metadata`
+        is what makes the assertion mean something.
+        """
         from click.testing import CliRunner
 
         from miri_py.cli.main import miri
@@ -353,7 +367,7 @@ class TestModuleScopeResolves:
 class TestTheResolveStepKeepsWhatCameBefore:
     """It assigned over the routing findings and kept the detail."""
 
-    def test_the_named_symbol_is_added_not_substituted(self):
+    def test_the_named_symbol_is_added_not_substituted(self, own_agent_metadata):
         """Step 3 said "12 settled" while one survived to output."""
         from click.testing import CliRunner
 
@@ -383,7 +397,7 @@ class TestTheBriefCarriesACallSignature:
     one call (found by an independent review of 0.8.6).
     """
 
-    def test_a_function_reports_how_it_is_called(self):
+    def test_a_function_reports_how_it_is_called(self, own_agent_metadata):
         """From the installed source, not from the index's claim."""
         from click.testing import CliRunner
 
@@ -438,7 +452,7 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
     other - reported as `verified-present`.
     """
 
-    def test_a_definition_found_elsewhere_says_so(self):
+    def test_a_definition_found_elsewhere_says_so(self, own_agent_metadata):
         """Two `ExternalTool` classes exist in this package."""
         from click.testing import CliRunner
 

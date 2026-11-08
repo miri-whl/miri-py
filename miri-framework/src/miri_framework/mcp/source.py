@@ -108,8 +108,7 @@ class _Definition(BaseModel):
             (
                 member
                 for member in node.body
-                if isinstance(member, ast.FunctionDef)
-                and member.name == CONSTRUCTOR
+                if isinstance(member, ast.FunctionDef) and member.name == CONSTRUCTOR
             ),
             None,
         )
@@ -393,9 +392,7 @@ def _attribute_names(member: ast.stmt) -> list[str]:
     if isinstance(member, ast.AnnAssign):
         return [member.target.id] if isinstance(member.target, ast.Name) else []
     if isinstance(member, ast.Assign):
-        return [
-            target.id for target in member.targets if isinstance(target, ast.Name)
-        ]
+        return [target.id for target in member.targets if isinstance(target, ast.Name)]
     return []
 
 

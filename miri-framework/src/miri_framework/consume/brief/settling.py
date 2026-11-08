@@ -54,9 +54,7 @@ def index_entry(provider: MetadataProvider, package: str, name: str) -> tuple[st
     return _error_handling_entry(provider, package, name), ""
 
 
-def _error_handling_entry(
-    provider: MetadataProvider, package: str, name: str
-) -> str:
+def _error_handling_entry(provider: MetadataProvider, package: str, name: str) -> str:
     """What the manifest says about one raised exception.
 
     Args:
@@ -87,12 +85,13 @@ def _error_handling_entry(
     when = described.get(WHEN_KEY)
     return when if isinstance(when, str) else ""
 
+
 def verify_symbol(
-provider: MetadataProvider,
-package: str,
-name: str,
-purpose: str,
-declared_file: str,
+    provider: MetadataProvider,
+    package: str,
+    name: str,
+    purpose: str,
+    declared_file: str,
 ) -> SymbolFinding:
     """Settle one symbol against the installed source.
 
@@ -135,13 +134,9 @@ declared_file: str,
         # section already reports it, on its own terms, and the
         # comparison is not attempted.
         safe_declared = (
-            declared_file
-            if pointer.disposition is PointerDisposition.CONFINED
-            else ""
+            declared_file if pointer.disposition is PointerDisposition.CONFINED else ""
         )
-        elsewhere = bool(safe_declared) and not found_at.startswith(
-            safe_declared
-        )
+        elsewhere = bool(safe_declared) and not found_at.startswith(safe_declared)
         return SymbolFinding(
             name=name,
             kind=resolution.kind or "",

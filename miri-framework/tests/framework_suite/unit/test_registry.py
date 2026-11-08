@@ -185,8 +185,9 @@ class TestDefinitionsIntegrity:
         assert provenance.commit_sha == manifest["checks_commit_sha"]
         assert provenance.standard_version == manifest["standard_version"]
         assert provenance.content_sha256 == manifest["content_sha256"]
-        assert provenance.checklist_version == (
-            miri_standard_checks.families()["MIRI-PY"]["checklist_version"]
+        assert (
+            provenance.checklist_version
+            == (miri_standard_checks.families()["MIRI-PY"]["checklist_version"])
         )
 
     def test_a_package_that_fails_its_own_digest_does_not_load(self, monkeypatch):
@@ -196,9 +197,7 @@ class TestDefinitionsIntegrity:
         from miri_framework.engine import families as families_module
 
         monkeypatch.setattr(miri_standard_checks, "verify_content", lambda: False)
-        with pytest.raises(
-            families_module.CheckRegistryError, match="content digest"
-        ):
+        with pytest.raises(families_module.CheckRegistryError, match="content digest"):
             families_module.family_source(families_module.CheckTarget.PYTHON_WHEEL)
 
 

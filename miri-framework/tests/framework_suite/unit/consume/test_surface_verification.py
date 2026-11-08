@@ -111,9 +111,7 @@ def test_the_status_vocabulary_cannot_express_absence() -> None:
     # violate 011 fails, and one that does not can be added.
     values = {status.value for status in SymbolStatus}
     forbidden = ("absent", "missing", "not-found", "does-not-exist", "no-such")
-    offending = [
-        value for value in values if any(word in value for word in forbidden)
-    ]
+    offending = [value for value in values if any(word in value for word in forbidden)]
     assert not offending, f"these express absence: {offending}"
     # Every member is a verified form or the honest "we could not".
     assert all(
