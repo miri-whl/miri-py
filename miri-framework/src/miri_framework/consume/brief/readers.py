@@ -17,6 +17,8 @@ something that will follow it is the same exposure as following it
 
 from __future__ import annotations
 
+from typing import Final
+
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from ...json_types import JsonObject
@@ -217,6 +219,45 @@ def _namespace_differs(purl: str, replacement: str) -> bool:
     if not replacement.startswith("pkg:") or not purl.startswith("pkg:"):
         return False
     return _coordinates(purl) != _coordinates(replacement)
+
+
+#: Markers that a pattern's prose carries a warning the structured
+#: `antipatterns[]` key does not. Deliberately few: this count is
+#: reported to a reader, so a loose match would trade one false
+#: statement for another.
+WARNING_MARKERS: Final[tuple[str, ...]] = ("\u26a0", "warning", "caution")
+
+
+def warning_prose_count(patterns: list[JsonValue]) -> int:
+    """How many patterns warn in prose rather than in `antipatterns[]`.
+
+    Reported because a count of zero structured warnings is not a
+    finding when the producer never used the structured key. An SDK with
+    21 of its 74 patterns warning in the description, including the sign
+    convention that silently inverts five statistics, was summarised as
+    `0 author warning(s)` — a performed step with a zero, which a reader
+    takes for "checked, none found" (reported against 0.8.6).
+
+    This is labelled prose everywhere it surfaces, never counted as a
+    declared antipattern, and never quoted: `MIRI-CONSUMER-040` governs
+    what may be repeated to a caller, and unstructured text is not it.
+
+    Args:
+        patterns: The usage-patterns entries, whole.
+
+    Returns:
+        How many entries carry a warning marker in their prose.
+    """
+    count = 0
+    for entry in patterns:
+        if not isinstance(entry, dict):
+            continue
+        prose = " ".join(
+            str(entry.get(field, "")) for field in ("description", "name")
+        ).lower()
+        if any(marker in prose for marker in WARNING_MARKERS):
+            count += 1
+    return count
 
 
 def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:

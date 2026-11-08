@@ -659,7 +659,7 @@ class LocalMetadataProvider:
 
         needle = (query or "").lower()
         entries: dict[str, ApiIndexEntry] = {}
-        for symbol, candidate in manifest.entries().items():
+        for symbol, candidate in manifest.ordered_entries().items():
             if not candidate.matches(needle, symbol):
                 continue
             entries[symbol] = ApiIndexEntry(
@@ -668,6 +668,14 @@ class LocalMetadataProvider:
                 signature=candidate.signature or None,
                 file=candidate.file or None,
             )
+        # NOTE: how many matched and how many the index holds cannot be
+        # published. §4.1 reserves the envelope's top-level keys and
+        # `reason` is "free text for humans; consumers MUST NOT branch
+        # on it", so there is no slot an agent may act on. A consumer
+        # team reported that `truncated: true, cap: 25` cannot
+        # distinguish 26 matches from 1,350, and that an empty view
+        # reads as absence though this operation never proves absence.
+        # Carried to the standards body rather than routed around.
         truncated = len(entries) > MAX_INDEX_ENTRIES
         if truncated:
             entries = dict(list(entries.items())[:MAX_INDEX_ENTRIES])

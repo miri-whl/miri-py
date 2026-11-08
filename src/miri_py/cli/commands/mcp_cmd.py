@@ -48,11 +48,16 @@ class McpDescriptor(BaseModel):
 def mcp(ctx: click.Context, log_path: Path | None) -> None:
     """🔌 Serve MIRI metadata to agents over MCP (stdio).
 
-    The first binding of the Discovery Contract: six read-only operations
-    (list, document, lifecycle, migration-guide, api-index, resolve) over
-    every installed package that ships agent-metadata/, each response
-    wrapped in the surface-owned envelope with structured
-    absence-vs-error signals. Read-only, import-free, executes nothing.
+    The first binding of the Discovery Contract: eight read-only
+    operations (list, document, lifecycle, migration-guide, api-index,
+    resolve, patterns, graph) over every installed package that ships
+    agent-metadata/, each response wrapped in the surface-owned envelope
+    with structured absence-vs-error signals. Read-only, import-free,
+    executes nothing.
+
+    Run `miri consume --list` to see which installed packages ship
+    metadata to serve, and `miri mcp --json` for the operation list this
+    build actually carries, which is the one that cannot go stale.
 
     With `--json` it describes the surface and exits without serving —
     stdio carries JSON-RPC once serving starts, so there is no other

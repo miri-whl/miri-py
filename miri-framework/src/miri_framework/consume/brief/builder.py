@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from pydantic import JsonValue
+
 from ...json_types import JsonObject
 from ...mcp.envelope import (
     AbsentEnvelope,
@@ -30,22 +32,18 @@ from ...mcp.envelope import (
     GraphEnvelope,
     ListEnvelope,
     PatternsEnvelope,
-    ResolveEnvelope,
 )
 from ...mcp.provider import MetadataProvider
 from ..models import (
     ConsumptionBrief,
     DocumentState,
     StepOutcome,
-    SymbolFinding,
 )
-from ..pointers import DeclaredPointer
 from ..vocabulary import (
     Attribution,
     RetrievalMode,
     SkipReason,
     StepStatus,
-    SymbolStatus,
     TaskId,
 )
 from .draft import _Draft
@@ -56,7 +54,9 @@ from .readers import (
     _read_test_patterns,
     _scan_directives,
     declared_patterns,
+    warning_prose_count,
 )
+from .settling import index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -123,6 +123,24 @@ class BriefBuilder:
         # string instead of failing.
         draft.purl = identity.identity()
         draft.note_identity_dispute(identity.disputed_identity())
+
+        # The lifecycle document is already in hand: it was fetched to
+        # derive the purl, on every invocation. A deprecation, an EOL
+        # date and a named successor were then withheld unless the
+        # caller happened to ask for task 3.5 — so the task literally
+        # named "First use of a package" could not tell you the package
+        # was deprecated (reported against 0.8.6).
+        #
+        # Read here, for every task. The step that reads it again is
+        # left alone: it records the READ as a performed step, which is
+        # a claim about what this run did and must stay true to the
+        # task's own ledger.
+        # Only where a document was served. `lifecycle` returns an
+        # AbsentEnvelope for a package that ships none, and reading it
+        # as a document crashes on exactly the packages that declare
+        # nothing — which is most of them.
+        if isinstance(identity, DocumentEnvelope):
+            draft.lifecycle = _read_lifecycle(identity, draft.purl)
 
         for spec in TASK_STEPS:
             if spec.task is not task:
@@ -317,7 +335,7 @@ class BriefBuilder:
             return self._performed(
                 spec,
                 RetrievalMode.DERIVED_VIEW,
-                f"{len(draft.antipatterns)} author warning(s)",
+                self._warning_detail(view.patterns, len(draft.antipatterns)),
             )
 
         envelope = self._fetch_document(draft, DOCUMENT_FALLBACKS[spec.action])
@@ -331,8 +349,34 @@ class BriefBuilder:
         return self._performed(
             spec,
             RetrievalMode.WHOLE_DOCUMENT,
-            f"{len(draft.antipatterns)} author warning(s)",
+            self._warning_detail(patterns, len(draft.antipatterns)),
         )
+
+    def _warning_detail(self, patterns: list[JsonValue], found: int) -> str:
+        """What the warning read established, without asserting a zero.
+
+        `len(antipatterns)` is a measurement only when the producer used
+        the structured key. Where they did not, "0 author warning(s)"
+        states that none exist, and a reader trusts it precisely because
+        the rest of this accounting is careful (reported against 0.8.6,
+        on an SDK whose warnings were all in prose).
+
+        Args:
+            patterns: The entries that were read.
+            found: How many structured antipatterns were declared.
+
+        Returns:
+            A detail line that says what was and was not found.
+        """
+        if found:
+            return f"{found} author warning(s)"
+        prose = warning_prose_count(patterns)
+        if prose:
+            return (
+                f"no structured antipatterns; {prose} pattern(s) warn in prose "
+                f"- read their descriptions"
+            )
+        return "no author warnings declared"
 
     def _step_graph(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
         """§3.2 `graph`: how symbols connect.
@@ -408,12 +452,20 @@ class BriefBuilder:
         Returns:
             The outcome.
         """
-        envelope = self._fetch_document(draft, "migration-guide.json")
-        if isinstance(envelope, AbsentEnvelope):
-            return self._skip(spec, SkipReason.ABSENT)
-        if isinstance(envelope, ErrorEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
-        return self._performed(spec, RetrievalMode.WHOLE_DOCUMENT)
+        # A migration guide answers this step best, because it is
+        # written for the upgrade. A changelog answers it too, and a
+        # package shipping 57 structured releases had this step report
+        # `absent` because only the first document was ever asked for
+        # (reported against 0.8.6). Both are schema-governed and both
+        # are gated by a MUST, so reading the second where the first is
+        # missing withholds nothing and invents nothing.
+        for document in ("migration-guide.json", "changelog.json"):
+            envelope = self._fetch_document(draft, document)
+            if isinstance(envelope, ErrorEnvelope):
+                return self._skip(spec, SkipReason.ERROR)
+            if not isinstance(envelope, AbsentEnvelope):
+                return self._performed(spec, RetrievalMode.WHOLE_DOCUMENT)
+        return self._skip(spec, SkipReason.ABSENT)
 
     def _step_test_patterns(
         self, spec: StepSpec, draft: _Draft, query: str
@@ -549,15 +601,28 @@ class BriefBuilder:
         if not isinstance(envelope, ApiIndexEnvelope):
             return self._skip(spec, SkipReason.ERROR)
         draft.note_identity_dispute(envelope.disputed_identity())
+        # TWO cuts apply, and only one of them used to be reported. The
+        # envelope caps at 25 and sets its own flag against that; this
+        # brief then keeps 12. So a query matching 17 entries showed 12
+        # rows and reported `symbols_truncated: false`, because the
+        # envelope had not truncated anything — and `symbols_truncated`
+        # is the only machine signal a consumer has, so an agent read
+        # the short list as the whole answer (reported against 0.8.6).
+        #
+        # What is recorded is the cut the reader is actually looking
+        # through: truncated if EITHER applied, and the tighter of the
+        # two caps, because a message naming the looser one describes a
+        # bound that did not bite.
+        candidates = list(envelope.entries.items())
         draft.record_symbols(
             [
-                self._verify_symbol(
-                    draft.package, name, entry.purpose, entry.file or ""
+                verify_symbol(
+                    self.provider, draft.package, name, entry.purpose, entry.file or ""
                 )
-                for name, entry in list(envelope.entries.items())[:MAX_VERIFIED_SYMBOLS]
+                for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]
             ],
-            truncated=envelope.truncated,
-            cap=envelope.cap,
+            truncated=envelope.truncated or len(candidates) > MAX_VERIFIED_SYMBOLS,
+            cap=min(envelope.cap, MAX_VERIFIED_SYMBOLS),
             filtered=bool(query),
         )
         return self._performed(
@@ -583,54 +648,28 @@ class BriefBuilder:
             return self._skip(
                 spec, SkipReason.NOT_APPLICABLE, "no symbol named to settle"
             )
-        finding = self._verify_symbol(draft.package, query, "", "")
-        draft.symbols = [finding]
+        # The index's own description and file pointer, where it has
+        # them. Passing "" here made task 3.4 report `purpose: ""` and
+        # `pointer: not-declared` for a symbol the manifest describes,
+        # while tasks 3.1 and 3.6 reported both — a false statement
+        # about the package, varying by which task you asked
+        # (reported against 0.8.6).
+        described = index_entry(self.provider, draft.package, query)
+        finding = verify_symbol(
+            self.provider, draft.package, query, described[0], described[1]
+        )
+        # Prepended, not assigned over. This was `draft.symbols =
+        # [finding]`, which threw away the routing step's findings while
+        # that step's own detail still read "12 entry(s) settled" — the
+        # brief contradicted itself in text and in --json, and the
+        # twelve were unrecoverable from the output (reported against
+        # 0.8.6). The named symbol goes first because it is what the
+        # caller asked about.
+        #
+        # De-duplicated by name: resolving a symbol the routing view
+        # already settled must not list it twice.
+        existing = [entry for entry in draft.symbols if entry.name != finding.name]
+        draft.symbols = [finding, *existing]
         return self._performed(
             spec, RetrievalMode.DERIVED_VIEW, finding.evidence or "unresolvable"
-        )
-
-    def _verify_symbol(
-        self, package: str, name: str, purpose: str, declared_file: str
-    ) -> SymbolFinding:
-        """Settle one symbol against the installed source.
-
-        Args:
-            package: Top-level import name.
-            name: The symbol as the index names it.
-            purpose: The publisher's description.
-            declared_file: The publisher's file pointer. Classified for
-                confinement and never opened.
-
-        Returns:
-            The finding. A symbol static analysis cannot see is
-            UNVERIFIED — never reported as non-existent, because
-            `not-in-source` refutes nothing (MIRI-CONSUMER-011).
-        """
-        pointer = DeclaredPointer.classify(declared_file)
-        envelope = self.provider.resolve(package, name)
-        if not isinstance(envelope, ResolveEnvelope):
-            return SymbolFinding(
-                name=name,
-                purpose=purpose,
-                status=SymbolStatus.UNVERIFIED,
-                evidence="unresolvable",
-                pointer=pointer,
-            )
-        resolution = envelope.resolution
-        if resolution.found:
-            return SymbolFinding(
-                name=name,
-                kind=resolution.kind or "",
-                purpose=purpose,
-                status=SymbolStatus.VERIFIED_PRESENT,
-                evidence=resolution.evidence.value,
-                location=f"{resolution.file}:{resolution.line}",
-                pointer=pointer,
-            )
-        return SymbolFinding(
-            name=name,
-            purpose=purpose,
-            status=SymbolStatus.UNVERIFIED,
-            evidence=resolution.evidence.value,
-            pointer=pointer,
         )

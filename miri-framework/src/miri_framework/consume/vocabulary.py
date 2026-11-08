@@ -145,12 +145,30 @@ class SymbolStatus(StrEnum):
     """
 
     VERIFIED_PRESENT = "verified-present"
+    #: A definition of that name exists, but NOT where the index said.
+    #:
+    #: Verification matched on the bare name and nothing compared the
+    #: file the index declared against the file the scan found. Two
+    #: unrelated classes sharing a name merged into one symbol, and an
+    #: agent was told a single type carried the attributes of one and
+    #: the methods of the other — reported as `verified-present`, which
+    #: reads as "the index was right" (found by an independent review
+    #: of 0.8.6).
+    #:
+    #: Existence IS established, so this is settled; what is not
+    #: established is that the publisher described THIS definition.
+    VERIFIED_ELSEWHERE = "verified-elsewhere"
     UNVERIFIED = "unverified"
 
     def is_settled(self) -> bool:
         """Whether existence was positively established.
 
         Returns:
-            True only for a confirming resolve result.
+            True for either confirming result. `verified-elsewhere`
+            found a definition; its doubt is about which one, not
+            whether one exists.
         """
-        return self is SymbolStatus.VERIFIED_PRESENT
+        return self in {
+            SymbolStatus.VERIFIED_PRESENT,
+            SymbolStatus.VERIFIED_ELSEWHERE,
+        }

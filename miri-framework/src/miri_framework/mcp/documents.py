@@ -17,11 +17,15 @@ positionally against the raw list.
 from __future__ import annotations
 
 import unicodedata
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..json_types import JsonObject
 from .envelope import MAX_GRAPH_NODES
+
+#: Where `quick_reference` names the package's entry points.
+PRIMARY_CLASSES_KEY: Final[str] = "primary_classes"
 
 
 class _RawIndexEntry(BaseModel):
@@ -36,6 +40,28 @@ class _RawIndexEntry(BaseModel):
     purpose: str = Field(default="")
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
+    #: The producer's method map for a class entry. Read so a search
+    #: can find a METHOD: an SDK declaring 3,899 of them under
+    #: `key_methods` answered `api-index {query: "create_device_alert"}`
+    #: with `entries: {}` and `truncated: false`, from which an agent
+    #: concludes the method does not exist (reported against 0.8.6).
+    #: Typed `JsonValue`, not `JsonObject`, and that is the whole point
+    #: of the slice: `JsonObject` REJECTS a non-dict, so a producer who
+    #: wrote `key_methods: "none"` would fail this entry's parse and the
+    #: tolerant fallback would drop it from the index entirely. The
+    #: docstring below says a single junk entry must not hide the good
+    #: ones beside it; a typed map here would have broken that.
+    key_methods: JsonValue | None = Field(default=None)
+
+    def method_names(self) -> tuple[str, ...]:
+        """The method names this entry declares, lowercased.
+
+        Returns:
+            The keys of `key_methods`, or empty when it declares none.
+        """
+        if not isinstance(self.key_methods, dict):
+            return ()
+        return tuple(str(name).lower() for name in self.key_methods)
 
     def matches(self, needle: str, symbol: str) -> bool:
         """Whether a search term finds this entry.
@@ -53,7 +79,11 @@ class _RawIndexEntry(BaseModel):
         """
         if not needle:
             return True
-        return needle in symbol.lower() or needle in self.purpose.lower()
+        if needle in symbol.lower() or needle in self.purpose.lower():
+            return True
+        # A method is part of the surface the entry declares, so a term
+        # naming one finds the class that carries it.
+        return any(needle in name for name in self.method_names())
 
 
 class _ManifestSlice(BaseModel):
@@ -73,6 +103,59 @@ class _ManifestSlice(BaseModel):
     """
 
     api_index: JsonObject | None = Field(default=None)
+    #: The publisher's own answer to "where do I start". Read so a
+    #: capped view can lead with it: the view is sorted, so a package
+    #: whose names begin with capitals showed twelve type definitions
+    #: and no entry point, while the manifest named three primary
+    #: classes nobody consulted (reported against 0.8.6).
+    #:
+    #: `JsonValue`, not a typed model: a malformed `quick_reference`
+    #: must read as no preference rather than failing the parse and
+    #: taking the whole index with it.
+    quick_reference: JsonValue | None = Field(default=None)
+
+    def ordered_entries(self) -> dict[str, _RawIndexEntry]:
+        """Every entry, with the publisher's entry points first.
+
+        The view this feeds is capped, and the entries arrive sorted,
+        so a package whose public names begin with capitals showed
+        twelve type definitions and no entry point at all while the
+        manifest named three primary classes nobody consulted
+        (reported against 0.8.6).
+
+        Ordering only. No key is added to the envelope, so this costs
+        the wire nothing and every caller of the operation gets it.
+
+        Returns:
+            The entries, preferred names first in the order declared,
+            then the rest as they were.
+        """
+        preferred = self.preferred_names()
+        return dict(
+            sorted(
+                self.entries().items(),
+                key=lambda pair: (
+                    preferred.index(pair[0])
+                    if pair[0] in preferred
+                    else len(preferred),
+                    pair[0],
+                ),
+            )
+        )
+
+    def preferred_names(self) -> tuple[str, ...]:
+        """The entry points the publisher recommends, in their order.
+
+        Returns:
+            The declared primary classes, or empty when none are
+            declared or the declaration is not a list of names.
+        """
+        if not isinstance(self.quick_reference, dict):
+            return ()
+        declared = self.quick_reference.get(PRIMARY_CLASSES_KEY)
+        if not isinstance(declared, list):
+            return ()
+        return tuple(name for name in declared if isinstance(name, str))
 
     def entries(self) -> dict[str, _RawIndexEntry]:
         """Every entry that parses, keyed by symbol, in sorted order.
