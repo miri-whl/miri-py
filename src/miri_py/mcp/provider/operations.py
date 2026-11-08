@@ -51,6 +51,7 @@ from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
 from miri_framework.mcp.source import _scan_source
 
 from ...core.generation.lifecycle import DocumentIdentity
+from .claims import signature_disputed
 from .constants import (
     _PACKAGE_PATTERN,
     _SYMBOL_PATTERN,
@@ -648,6 +649,11 @@ class LocalMetadataProvider:
             )
 
         needle = (query or "").lower()
+        # Scanned once for the whole view, not per entry. Only where
+        # the package is locatable: a surface that cannot read the
+        # source still serves the index, it just checks nothing.
+        root = self._package_root(package)
+        scan = _scan_source(root) if root is not None else None
         entries: dict[str, ApiIndexEntry] = {}
         for symbol, candidate in manifest.ordered_entries().items():
             if not candidate.matches(needle, symbol):
@@ -657,6 +663,9 @@ class LocalMetadataProvider:
                 purpose=candidate.purpose,
                 signature=candidate.signature or None,
                 file=candidate.file or None,
+                signature_disputed=signature_disputed(
+                    scan, symbol, candidate.signature or "", candidate.file or ""
+                ),
             )
         # NOTE: how many matched and how many the index holds cannot be
         # published. §4.1 reserves the envelope's top-level keys and

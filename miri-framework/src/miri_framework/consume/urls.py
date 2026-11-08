@@ -62,6 +62,15 @@ class UrlDisposition(StrEnum):
     REJECTED_ADDRESS = "rejected-address"
     REJECTED_CREDENTIALS = "rejected-credentials"
     MALFORMED = "malformed"
+    #: The publisher declared no URL here at all. Distinct from
+    #: MALFORMED, which says they declared something and it does not
+    #: parse. An absent `security_policy` came back `malformed`, which
+    #: reads as "the package got it wrong" about a package that simply
+    #: said nothing (reported as V6). The file-pointer vocabulary has
+    #: carried `not-declared` for this since it was written; this one
+    #: did not, because nothing had ever asked it about an empty
+    #: string.
+    NOT_DECLARED = "not-declared"
 
     def is_emittable(self) -> bool:
         """Whether the URL may appear in output at all.
@@ -90,6 +99,7 @@ _DISPOSITION_REASONS: dict[UrlDisposition, str] = {
     ),
     UrlDisposition.REJECTED_CREDENTIALS: "carries embedded credentials",
     UrlDisposition.MALFORMED: "is not a parsable URL",
+    UrlDisposition.NOT_DECLARED: "was not declared",
 }
 
 
@@ -125,6 +135,12 @@ class GuardedUrl(BaseModel):
         Returns:
             The guarded URL, carrying its disposition.
         """
+        # Nothing declared is not something declared badly. Checked
+        # before parsing, because `urlsplit("")` succeeds and then
+        # fails the netloc arm, which is how an absent key came to
+        # report as a publisher error.
+        if not raw.strip():
+            return cls(raw=raw, disposition=UrlDisposition.NOT_DECLARED)
         try:
             parts = urlsplit(raw.strip())
         except ValueError:
@@ -199,6 +215,11 @@ class GuardedUrl(BaseModel):
         """
         if self.disposition.is_emittable():
             return self.inert_text()
+        # "Withheld" is a statement about what this tool chose not to
+        # print. Nothing was withheld where the publisher declared
+        # nothing, and saying so would blame them for our silence.
+        if self.disposition is UrlDisposition.NOT_DECLARED:
+            return "none declared"
         return f"withheld ({self.disposition.explain()})"
 
 

@@ -427,6 +427,11 @@ class ConsumptionBrief(BaseModel):
     documents: list[DocumentState] = Field(default_factory=list)
     lifecycle: LifecycleFacts = Field(default_factory=LifecycleFacts)
     lifecycle_read: bool = Field(default=False)
+    #: Names of the usage patterns that mention the symbol asked
+    #: about, where one was. Names only: the author's code is read at
+    #: the source and reviewed before it is run, so it is pointed at
+    #: rather than reproduced.
+    patterns_naming_query: list[str] = Field(default_factory=list)
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)

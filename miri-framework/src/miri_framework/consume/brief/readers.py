@@ -17,6 +17,7 @@ something that will follow it is the same exposure as following it
 
 from __future__ import annotations
 
+import json
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
@@ -458,3 +459,48 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
         if isinstance(entry, dict)
         for published in [PublishedTestPattern.of(entry)]
     ]
+
+
+#: Pattern fields that name what a pattern is, for a pointer line. The
+#: code and the explanation are searched but never reproduced: the
+#: author's suggested code is read at the source and reviewed first.
+PATTERN_ID_KEY: Final[str] = "id"
+PATTERN_NAME_KEY: Final[str] = "name"
+
+
+def patterns_naming(patterns: list[JsonValue], symbol: str) -> tuple[str, ...]:
+    """Which declared patterns mention one symbol anywhere.
+
+    Task 3.4 asks "why did this call fail" about a named symbol, and
+    the author's answer is often a whole usage pattern rather than the
+    one line `error_handling` carries. Reading only `error_handling`
+    surfaced the meaning of an exception and not the pattern written
+    for it (reported as C6, second half).
+
+    Matched against the entry's whole serialised text, because a
+    pattern that only shows the symbol in its code is still the pattern
+    about that symbol. The §3.7 `query` filter deliberately does not
+    search code, so it cannot answer this.
+
+    Args:
+        patterns: The usage-patterns entries, whole.
+        symbol: The symbol asked about. A bare name matches a dotted
+            reference to it; an empty symbol matches nothing.
+
+    Returns:
+        The id or name of each pattern that mentions it, in order,
+        without repeats. Never the pattern's code.
+    """
+    bare = symbol.rpartition(".")[2]
+    if not bare:
+        return ()
+    found: list[str] = []
+    for entry in patterns:
+        if not isinstance(entry, dict):
+            continue
+        if bare not in json.dumps(entry, default=str):
+            continue
+        label = entry.get(PATTERN_NAME_KEY) or entry.get(PATTERN_ID_KEY)
+        if isinstance(label, str) and label and label not in found:
+            found.append(label)
+    return tuple(found)

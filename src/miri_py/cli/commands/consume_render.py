@@ -21,6 +21,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from miri_framework.consume.pointers import PointerDisposition
+from miri_framework.consume.urls import UrlDisposition
 
 from ...consume import ConsumptionBrief
 
@@ -158,7 +159,7 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
             "identity was rejected above.[/dim]"
         )
     else:
-        if facts.security_policy.raw:
+        if facts.security_policy.disposition is not UrlDisposition.NOT_DECLARED:
             console.print(
                 f"  security policy: {escape(facts.security_policy.report_line())}",
                 highlight=False,
@@ -311,9 +312,16 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     for finding in brief.rendered_symbols():
         if not finding.raised_when:
             continue
+        # The publisher's sentence, joined rather than wrapped. Their
+        # `when` text often already begins "Raised ...", and prefixing
+        # it produced "X is raised Raised explicitly by ..." (reported
+        # as V10). Their words are quoted whole; only our lead-in
+        # changes.
+        said = finding.raised_when.strip()
+        lead = "" if said[:6].lower() == "raised" else "is raised "
         console.print(
-            f"  [cyan]i[/cyan] [bold]{escape(finding.name)}[/bold] is raised "
-            f"{escape(finding.raised_when)}",
+            f"  [cyan]i[/cyan] [bold]{escape(finding.name)}[/bold] "
+            f"{lead}{escape(said)}",
             highlight=False,
         )
 
@@ -324,12 +332,30 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     for finding in brief.rendered_symbols():
         if not finding.signature_disputes_the_index():
             continue
+        # The source signature is NOT repeated here. It is printed in
+        # full a few lines above, and repeating it put 4.1KB into an
+        # 11.7KB brief on a package with 1,259 classes, one of whose
+        # signatures is about 3KB on its own (reported as V7). What
+        # this line has to add is the publisher's version and the fact
+        # that it is wrong.
         console.print(
             f"  [yellow]![/yellow] The index declares [bold]"
             f"{escape(finding.name)}[/bold] as "
-            f"{escape(finding.declared_signature)}; the installed source "
-            f"declares it as {escape(finding.signature)}. Write the call "
-            "against the source.",
+            f"{escape(finding.declared_signature)}, which is not what the "
+            "source declares. Write the call against the signature above.",
+            highlight=False,
+        )
+
+    # The author's fuller answer. `error_handling` gives one line about
+    # what an exception means; a usage pattern written for it shows the
+    # sequence around it. Pointed at by name and never reproduced, on
+    # the same terms as every other piece of author-supplied code here.
+    if brief.patterns_naming_query:
+        named = ", ".join(escape(name) for name in brief.patterns_naming_query)
+        console.print(
+            f"  [cyan]i[/cyan] The package ships usage pattern(s) mentioning "
+            f"this symbol: {named}. Read them at the source before running "
+            "anything they show.",
             highlight=False,
         )
 

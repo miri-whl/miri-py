@@ -76,6 +76,7 @@ class ConsumePayload(BaseModel):
     #: nothing", which is the same conflation `symbols_truncated`
     #: exists to prevent on the other section.
     lifecycle_read: bool = Field(default=False)
+    patterns_naming_query: list[str] = Field(default_factory=list)
     identity_disputed: bool = Field(default=False)
     directive_text_fields: list[str] = Field(default_factory=list)
     verdict: None = Field(default=None)
@@ -155,6 +156,7 @@ class ConsumePayload(BaseModel):
             test_patterns_run=brief.test_patterns_run(),
             lifecycle=brief.lifecycle,
             lifecycle_read=brief.lifecycle_read,
+            patterns_naming_query=brief.patterns_naming_query,
             identity_disputed=brief.identity_disputed,
             directive_text_fields=brief.directives.fields,
         )

@@ -372,6 +372,21 @@ class ApiIndexEntry(BaseModel):
         signature: Present only when the producer's api_index supplies
             it — genuinely optional on the wire, never synthesized.
         file: Same optionality as signature.
+        signature_disputed: Surface-owned. True when the producer gave
+            a signature, the installed source defines that symbol, and
+            the two disagree.
+
+            A boolean rather than our reconstruction: the schema says
+            of `signature` that "a surface MUST NOT synthesize one",
+            so the checked call cannot be relayed here and `resolve`
+            remains the operation that carries it. What this adds is
+            the one bit the index could not express, which is that the
+            claim beside it did not survive a check. An agent reading
+            only the index was given `Name()` for 286 symbols with
+            nothing marking it (reported as V9).
+
+            None, not False, when nothing was checked: absence of a
+            dispute is not evidence of agreement.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -380,6 +395,7 @@ class ApiIndexEntry(BaseModel):
     purpose: str = Field(default="")
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
+    signature_disputed: bool | None = Field(default=None)
 
 
 class ResolutionEvidence(StrEnum):

@@ -293,3 +293,153 @@ class TestOneBriefDoesNotRescanTheWorld:
             assert InstalledInventory.scan() is not first
         finally:
             sys.path.remove(monkeypatched)
+
+
+@pytest.mark.unit
+class TestTheFlagAgreesWithTheObjectBesideIt:
+    """V5: `lifecycle_read: false` next to a status read from the document.
+
+    The flag was set by the 3.5 read-step alone, while the facts are
+    read for every task. So tasks 3.1 and 3.3 denied having read a
+    document they had read: a reader trusting the flag threw away real
+    facts, and one trusting the object believed something the flag
+    denied.
+    """
+
+    def test_a_task_without_a_lifecycle_step_still_says_it_read_one(
+        self, own_agent_metadata
+    ) -> None:
+        """3.1 has no lifecycle read-step and still carries the status."""
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["--json", "consume", "greet_miri", "--task", "3.1"]
+        )
+        document = json.loads(result.stdout)
+
+        assert document["lifecycle"]["status"], "no status to be consistent about"
+        assert document["lifecycle_read"] is True
+
+    def test_the_terminal_prints_what_the_payload_carries(
+        self, own_agent_metadata
+    ) -> None:
+        """The same defect seen from the other side.
+
+        The renderer gates the whole Lifecycle section on this flag, so
+        3.1 printed nothing while `--json` carried a status.
+        """
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        runner = CliRunner(mix_stderr=False)
+        text = runner.invoke(miri, ["consume", "greet_miri", "--task", "3.1"])
+        machine = runner.invoke(
+            miri, ["--json", "consume", "greet_miri", "--task", "3.1"]
+        )
+
+        assert json.loads(machine.stdout)["lifecycle"]["status"] in text.stdout
+
+
+@pytest.mark.unit
+class TestNothingDeclaredIsNotSomethingBroken:
+    """V6: an absent `security_policy` reported as `malformed`.
+
+    The file-pointer vocabulary has carried `not-declared` since it was
+    written. The URL vocabulary did not, because nothing had ever
+    handed it an empty string until the lifecycle fields started being
+    printed. "The publisher declared nothing" and "the publisher
+    declared something broken" are different facts about the package.
+    """
+
+    def test_an_empty_url_is_not_declared(self) -> None:
+        """The reported case."""
+        from miri_framework.consume.urls import GuardedUrl, UrlDisposition
+
+        assert GuardedUrl.guard("").disposition is UrlDisposition.NOT_DECLARED
+        assert GuardedUrl.guard("   ").disposition is UrlDisposition.NOT_DECLARED
+
+    def test_something_unparsable_is_still_malformed(self) -> None:
+        """The control: the distinction has to stay a distinction."""
+        from miri_framework.consume.urls import GuardedUrl, UrlDisposition
+
+        assert GuardedUrl.guard("not a url").disposition is UrlDisposition.MALFORMED
+
+    def test_nothing_declared_is_not_reported_as_withheld(self) -> None:
+        """ "Withheld" is a claim about what we chose not to print."""
+        from miri_framework.consume.urls import GuardedUrl
+
+        assert GuardedUrl.guard("").report_line() == "none declared"
+        assert "withheld" in GuardedUrl.guard("not a url").report_line()
+
+
+@pytest.mark.unit
+class TestTheDisputeLineDoesNotRepeatTheSignature:
+    """V7: 4.1 KB of an 11.7 KB brief was one string printed twice."""
+
+    def test_the_source_signature_appears_once(self) -> None:
+        """It is printed in full a few lines above the dispute line."""
+        import io
+
+        from rich.console import Console
+
+        from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
+        from miri_py.cli.commands.consume_render import render_brief
+
+        signature = "Device(*, device_id: str, name: str = '', tags: list[str] = [])"
+        brief = ConsumptionBrief(
+            package="sdk",
+            symbols=[
+                SymbolFinding(
+                    name="Device",
+                    status="verified-present",
+                    location="models/device.py:12",
+                    signature=signature,
+                    declared_signature="Device()",
+                )
+            ],
+        )
+        out = io.StringIO()
+        render_brief(Console(file=out, width=200, no_color=True), brief)
+        rendered = out.getvalue()
+
+        assert rendered.count("device_id: str") == 1
+        assert "The index declares Device as Device()" in rendered
+
+
+@pytest.mark.unit
+class TestTheIndexSaysWhenItsClaimDidNotSurvive:
+    """V9: an agent reading only the MCP index saw `Name()` unflagged.
+
+    The schema says of `signature` that "a surface MUST NOT synthesize
+    one", so the checked call cannot be relayed in that field. A
+    surface-owned boolean synthesizes nothing and carries the one bit
+    the index could not express.
+    """
+
+    def test_the_flag_is_none_when_nothing_was_checked(self) -> None:
+        """Absence of a dispute is not evidence of agreement."""
+        from miri_py.mcp.provider.claims import signature_disputed
+
+        assert signature_disputed(None, "Thing", "Thing()", "") is None
+
+    def test_a_declared_signature_that_disagrees_is_flagged(self, tmp_path) -> None:
+        """The reported case, on a package whose source contradicts it."""
+        from miri_framework.mcp.source import _scan_source
+        from miri_py.mcp.provider.claims import signature_disputed
+
+        package = tmp_path / "pkg"
+        package.mkdir()
+        (package / "m.py").write_text(
+            "from pydantic import BaseModel\n\n\n"
+            "class Device(BaseModel):\n    device_id: str\n",
+            encoding="utf-8",
+        )
+        scan = _scan_source(package)
+
+        assert signature_disputed(scan, "Device", "Device()", "") is True
+        assert (
+            signature_disputed(scan, "Device", "Device(*, device_id: str)", "") is False
+        )

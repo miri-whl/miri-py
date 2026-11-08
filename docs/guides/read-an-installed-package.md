@@ -87,7 +87,7 @@ that exist.
 
 | `status` | What was established |
 |---|---|
-| `verified-present` | The index named it and the source defines it, in the file the index pointed at |
+| `verified-present` | The index named it and the source defines it. Where the index also gave a file, that is where it was found; module entries and others that declare no file are settled on the name alone |
 | `verified-elsewhere` | The source defines that name in a different file from the one the index named. They may be different things |
 | `unverified` | Static analysis did not find it. **This is not "absent"** |
 
@@ -115,7 +115,9 @@ guard found nothing against it: it parses, its scheme is allowed, it carries no
 credentials, and it does not point at a private, loopback, link-local or cloud-metadata
 address. Nothing resolved the hostname. `inert` therefore makes no claim about where
 the URL leads. The other values are `rejected-scheme`, `rejected-address`,
-`rejected-credentials` and `malformed`.
+`rejected-credentials`, `malformed` and `not-declared`. The last two are different
+facts: `malformed` means the publisher wrote something that does not parse, and
+`not-declared` means they wrote nothing here at all.
 
 !!! warning "`inert` was called `inert-safe` in 0.8.7 and earlier"
 
@@ -132,9 +134,9 @@ in which order.
 | `3.1` | First use: what is this package and what does it ship (the default) |
 | `3.2` | How do I do the thing I came for |
 | `3.3` | What changed between versions |
-| `3.4` | Why did this call fail |
+| `3.4` | Diagnosing a runtime failure |
 | `3.5` | Should I adopt or keep this dependency |
-| `3.6` | Does this symbol exist, and where |
+| `3.6` | Writing tests: the surface under test, and the doubles for it |
 
 ```bash
 miri consume greet_miri --task 3.5
@@ -143,6 +145,13 @@ miri consume greet_miri --task 3.6 --query Greeter
 
 With `--task 3.4` or `3.6`, `--query` names the single symbol to settle. With the
 others it narrows the routing view.
+
+A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
+path (`core.client`) or a module-qualified name (`core.client.Greeter`). A member
+inherited from outside the package, such as `YourModel.model_dump` on a Pydantic base,
+is not found: the scan reads this package's source and nothing else. §3.6.1 closes the
+evidence vocabulary to three values, so that case cannot yet be reported distinctly from
+a name that is simply absent.
 
 Task 3.4 is the one to reach for when you are holding a traceback. It looks the symbol
 up in the routing index and in the manifest's `error_handling` block, which is where a
@@ -183,15 +192,17 @@ miri consume greet_miri --query greet --json
 }
 ```
 
-The terminal and `--json` report the same facts. Four fields exist so a machine reader
+The terminal and `--json` report the same facts. Five fields exist so a machine reader
 can tell two different situations apart that look identical in the data:
 
 - `symbols_truncated` and `symbol_cap`: a short list may be the whole surface or the
   first twelve of two hundred. Two caps apply. The one reported is the tighter of them,
   because naming the looser describes a bound that did not bite.
 - `index_was_filtered`: whether `--query` narrowed what you are looking at.
-- `lifecycle_read`: whether the task read the lifecycle document at all. Reading it
-  and finding nothing is a different fact about the package.
+- `lifecycle_read`: whether the lifecycle facts beside it came from the package's
+  document. Reading it and finding nothing is a different fact from not reading it.
+- `patterns_naming_query`: the usage patterns that mention the symbol you asked about,
+  named rather than reproduced.
 
 `verdict` is always `null`, and it is present on purpose. A consumer that omitted the
 key could be mistaken for one that computed a verdict and found nothing.

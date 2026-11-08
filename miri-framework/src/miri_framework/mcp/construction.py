@@ -13,11 +13,13 @@ string of source.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from enum import StrEnum
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .fields import DeclaredField, declared_fields
 
 #: The method that gives a class its construction signature.
 CONSTRUCTOR: Final[str] = "__init__"
@@ -25,10 +27,6 @@ CONSTRUCTOR: Final[str] = "__init__"
 BOUND_PARAM: Final[str] = "self"
 #: The bare `*` opening a keyword-only parameter group.
 KEYWORD_ONLY_MARKER: Final[str] = "*"
-#: Class-body names that are never constructor parameters.
-NON_FIELD_NAMES: Final[frozenset[str]] = frozenset({"model_config"})
-#: The annotation prefix marking a class-level binding, not a field.
-CLASS_VAR_PREFIX: Final[str] = "ClassVar"
 #: Bases whose subclasses are constructed from their annotated fields,
 #: by keyword.
 KEYWORD_CONSTRUCTED_BASES: Final[frozenset[str]] = frozenset({"BaseModel"})
@@ -46,15 +44,6 @@ NOT_CONSTRUCTED_BASES: Final[frozenset[str]] = frozenset(
 )
 #: The decorator argument that makes those parameters keyword-only.
 KEYWORD_ONLY_ARGUMENT: Final[str] = "kw_only"
-#: The field declarators that wrap a default rather than being one.
-FIELD_DECLARATORS: Final[frozenset[str]] = frozenset({"Field", "field"})
-#: Their arguments that carry a default, and the one that defers it.
-DEFAULT_ARGUMENT: Final[str] = "default"
-DEFAULT_FACTORY_ARGUMENT: Final[str] = "default_factory"
-#: How much of a default is rendered before it stops being readable
-#: in a one-line call and starts being the field's documentation.
-MAX_DEFAULT_LENGTH: Final[int] = 32
-ELLIPSIS: Final[str] = "..."
 #: How deep a base-class chain is followed. A guard against a cycle in
 #: names rather than a real limit: ten is past any real hierarchy.
 MAX_INHERITANCE_DEPTH: Final[int] = 10
@@ -302,7 +291,7 @@ class _FieldConstruction(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    fields: tuple[str, ...] = Field(default=())
+    fields: tuple[DeclaredField, ...] = Field(default=())
     keyword_only: bool = Field(default=False)
     decorated: bool = Field(default=False)
 
@@ -332,7 +321,7 @@ def _field_construction(node: ast.ClassDef) -> _FieldConstruction:
         decorated = True
         keyword_only = keyword_only or _says_keyword_only(call)
     return _FieldConstruction(
-        fields=tuple(_declared_fields(node)),
+        fields=tuple(declared_fields(node)),
         keyword_only=keyword_only,
         decorated=decorated,
     )
@@ -355,81 +344,6 @@ def _says_keyword_only(call: ast.Call | None) -> bool:
         and keyword.value.value is True
         for keyword in call.keywords
     )
-
-
-def _declared_fields(node: ast.ClassDef) -> Iterator[str]:
-    """The constructor parameters one class body declares.
-
-    Only annotated assignments count, which is what both Pydantic and
-    `dataclasses` read. A `ClassVar`, a private name and the Pydantic
-    configuration block are declared the same way and are not fields.
-
-    Args:
-        node: The class definition.
-
-    Yields:
-        Each parameter as the source declares it, in order.
-    """
-    for member in node.body:
-        if not isinstance(member, ast.AnnAssign) or member.annotation is None:
-            continue
-        if not isinstance(member.target, ast.Name):
-            continue
-        name = member.target.id
-        if name.startswith("_") or name in NON_FIELD_NAMES:
-            continue
-        annotation = ast.unparse(member.annotation)
-        if annotation.startswith(CLASS_VAR_PREFIX):
-            continue
-        rendered = f"{name}: {annotation}"
-        default = _default_text(member.value)
-        if default:
-            rendered += f" = {default}"
-        yield rendered
-
-
-def _default_text(value: ast.expr | None) -> str:
-    """What a field's declared default is worth showing as.
-
-    `Field(...)` is a declarator, not a value: it wraps the default
-    alongside a description, a pattern and anything else the publisher
-    documented. Unparsed whole, one signature ran past five hundred
-    characters and the call it was meant to show was no longer legible
-    in it. What a caller needs from this position is whether the
-    parameter may be omitted, and with what.
-
-    Args:
-        value: The declared default, or None where there is none.
-
-    Returns:
-        The text to print after `= `, or "" for a required parameter.
-    """
-    if value is None:
-        return ""
-    if isinstance(value, ast.Call) and _base_name(value.func) in FIELD_DECLARATORS:
-        for keyword in value.keywords:
-            if keyword.arg == DEFAULT_ARGUMENT:
-                return _shortened(ast.unparse(keyword.value))
-            if keyword.arg == DEFAULT_FACTORY_ARGUMENT:
-                return _shortened(f"{ast.unparse(keyword.value)}()")
-        # `Field(...)` and a bare `Field()` both declare a parameter
-        # that must be passed, so neither renders a default.
-        return ""
-    return _shortened(ast.unparse(value))
-
-
-def _shortened(text: str) -> str:
-    """One default, cut to something a call can carry.
-
-    Args:
-        text: The unparsed default.
-
-    Returns:
-        The text, or its first characters and an ellipsis.
-    """
-    if len(text) <= MAX_DEFAULT_LENGTH:
-        return text
-    return text[:MAX_DEFAULT_LENGTH] + ELLIPSIS
 
 
 def _field_constructors(
@@ -456,16 +370,13 @@ def _field_constructors(
         )
         if not own.decorated and not keyword_only:
             continue
-        parameters: dict[str, str] = {}
+        parameters: dict[str, DeclaredField] = {}
         for source in [*reversed(ancestors), name]:
             for declared in _fields_of(source, file, construction):
-                parameters[declared.split(":", 1)[0].strip()] = declared
+                parameters[declared.name] = declared
         if not parameters:
             continue
-        inner = list(parameters.values())
-        if keyword_only:
-            inner.insert(0, KEYWORD_ONLY_MARKER)
-        rendered = f"{name}({', '.join(inner)})"
+        rendered = f"{name}({_rendered_parameters(parameters.values(), keyword_only)})"
         definitions[name] = [
             site.model_copy(update={"signature": rendered})
             if site.kind is DefinitionKind.CLASS
@@ -476,9 +387,44 @@ def _field_constructors(
         ]
 
 
+def _rendered_parameters(declared: Iterable[DeclaredField], keyword_only: bool) -> str:
+    """One class's parameters, ordered so the result is valid Python.
+
+    A parameter with no default may not follow one that has a default,
+    so the positional group is emitted first and anything keyword-only
+    goes after the bare `*`. attrs sets `kw_only` per FIELD, and
+    ignoring that produced `AuthenticatedClient(raise_on_unexpected_status:
+    bool = False, token: str, ...)`, which does not parse (reported as
+    V2).
+
+    Within each group the declaration order is kept, and a required
+    parameter is emitted before an optional one so the positional group
+    is callable as written.
+
+    Args:
+        declared: The parameters, base-first and de-duplicated.
+        keyword_only: Whether the class passes all of them by keyword.
+
+    Returns:
+        The text between the parentheses.
+    """
+    fields = list(declared)
+    if keyword_only:
+        return ", ".join([KEYWORD_ONLY_MARKER, *(f.rendered() for f in fields)])
+    positional = [f for f in fields if not f.keyword_only]
+    by_keyword = [f for f in fields if f.keyword_only]
+    ordered = [f for f in positional if not f.default]
+    ordered += [f for f in positional if f.default]
+    inner = [f.rendered() for f in ordered]
+    if by_keyword:
+        inner.append(KEYWORD_ONLY_MARKER)
+        inner += [f.rendered() for f in by_keyword]
+    return ", ".join(inner)
+
+
 def _fields_of(
     name: str, file: str, construction: dict[tuple[str, str], _FieldConstruction]
-) -> tuple[str, ...]:
+) -> tuple[DeclaredField, ...]:
     """One class's own declared fields, preferring the given file.
 
     Args:
@@ -562,13 +508,21 @@ def _inherit_members(
         definitions: Every parsed definition, modified in place.
         bases: Class name to the names of its declared bases.
     """
+    # Indexed by owner once, rather than rescanned per (subclass, base)
+    # pair. The inner loop used to walk every definition in the package
+    # for every ancestor of every class, which on a 1,860-module SDK
+    # was 4.1 of the 6.2 seconds one `consume` run took, all of it to
+    # settle twelve symbols (reported as V8).
+    members: dict[str, list[tuple[str, list[_Definition]]]] = {}
+    for qualified, sites in definitions.items():
+        owner, dot, suffix = qualified.partition(".")
+        if dot and sites:
+            members.setdefault(owner, []).append((suffix, sites))
+
     for subclass in bases:
         for base in _ancestors(subclass, bases):
-            prefix = f"{base}."
-            for qualified, sites in list(definitions.items()):
-                if not qualified.startswith(prefix) or not sites:
-                    continue
-                member = f"{subclass}.{qualified[len(prefix) :]}"
+            for suffix, sites in members.get(base, ()):
+                member = f"{subclass}.{suffix}"
                 if member in definitions:
                     continue
                 definitions[member] = [

@@ -300,8 +300,18 @@ def _scan_source(root: Path) -> _SourceScan:
             definitions.setdefault(dotted, []).append(
                 _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
             )
+        dotted_modules = _module_names(root.name, module.relative_to(root))
         for name, definition in _definitions_in(tree, relative):
             definitions.setdefault(name, []).append(definition)
+            # Also under the module path that holds it. A consumer
+            # reading an api-graph node or an import line asks for
+            # `models.terrain.TerrainScienceCell`, and the bare-name
+            # registration answered `not-in-source` — the same answer a
+            # name that does not exist gets, so "I do not accept that
+            # form" was indistinguishable from "it is not there"
+            # (reported as C12).
+            for dotted in dotted_modules:
+                definitions.setdefault(f"{dotted}.{name}", []).append(definition)
         for subclass, declared in _class_bases(tree):
             bases.setdefault(subclass, declared)
         for node in tree.body:
