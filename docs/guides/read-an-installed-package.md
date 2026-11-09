@@ -150,7 +150,13 @@ section, because silence would read as "the package has no such symbol", which t
 can never establish.
 
 A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
-path (`core.client`) or a module-qualified name (`core.client.Greeter`). A member
+path (`core.client`) or a module-qualified name (`core.client.Greeter`).
+
+Prefer the qualified form in a large package. A bare name that two modules define is
+answered for one of them, and the answer does not say the other exists: one typed SDK
+defines 17 public class names twice. Where the index gave a file pointer, that is the
+definition you get; otherwise it is the first found, with shipped `examples/` losing the
+tie. The qualified form is the only way to reach the second one. A member
 inherited from outside the package, such as `YourModel.model_dump` on a Pydantic base,
 is not found: the scan reads this package's source and nothing else. §3.6.1 closes the
 evidence vocabulary to three values, so that case cannot yet be reported distinctly from
