@@ -67,12 +67,15 @@ def resolve_base_sites(
 
     placed: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
     for (name, file), own in construction.items():
-        written = own.written_bases or own.bases
+        # Both lists come from the same `node.bases` and drop the same
+        # unnamed entries, so they are the same length. `strict=True`
+        # says so rather than letting a future divergence pair a base
+        # with the wrong written form and misplace it silently.
         sites = [
             _place(
                 text, resolved, file, construction, imports, module_files, defined_in
             )
-            for text, resolved in zip(written, own.bases, strict=False)
+            for text, resolved in zip(own.written_bases, own.bases, strict=True)
         ]
         placed[(name, file)] = tuple(sites)
     return placed
