@@ -22,7 +22,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import scan_cache
-from .bases import _class_bases
+from .bases import _class_bases, classes_in, nested_classes
 from .construction import (
     DefinitionKind,
     _ancestors,
@@ -156,6 +156,14 @@ def _definitions_in(tree: ast.Module, file: str) -> Iterator[tuple[str, _Definit
 
         yield node.name, _Definition.of_class(node, file)
         yield from _methods_of(node, file)
+        # Nested classes, under the name the source reaches them by.
+        # They were skipped entirely, so `Outer.Inner` resolved as
+        # `not-in-source` and a class extending it got the wrong
+        # constructor from a top-level namesake (reported as Z3).
+        for qualified, member in nested_classes(node):
+            yield qualified, _Definition.of_class(member, file)
+            for method, definition in _methods_of(member, file):
+                yield f"{qualified.rpartition('.')[0]}.{method}", definition
 
 
 class _SourceScan(BaseModel):
@@ -398,9 +406,8 @@ def _scan_source(root: Path) -> _SourceScan:
         imports[relative] = import_sources(tree, root.name, containing)
         for subclass, declared in _class_bases(tree, aliases):
             bases.setdefault(subclass, declared)
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                construction[(node.name, relative)] = _field_construction(node, aliases)
+        for name, node in classes_in(tree):
+            construction[(name, relative)] = _field_construction(node, aliases)
     base_sites = resolve_base_sites(construction, imports, module_files)
     _field_constructors(definitions, bases, construction, base_sites)
     # After the field pass and before the qualified aliases: a class

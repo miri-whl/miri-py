@@ -81,6 +81,7 @@ def resolve_base_sites(
                 module_files,
                 defined_in,
                 own.line,
+                name,
             )
             for text, resolved in zip(own.written_bases, own.bases, strict=True)
         ]
@@ -97,6 +98,7 @@ def _place(
     module_files: dict[str, str],
     defined_in: dict[str, list[str]],
     before: int = 0,
+    declaring: str = "",
 ) -> tuple[str, str]:
     """Which definition one base refers to.
 
@@ -118,6 +120,8 @@ def _place(
         defined_in: Class name to the files defining it.
         before: The declaring class's line. Bindings at or after it
             were not in scope.
+        declaring: The declaring class's own qualified name, so a
+            class nested in another can see its siblings.
 
     Returns:
         (name, file), with an empty file where it cannot be placed.
@@ -126,10 +130,32 @@ def _place(
     here = imports.get(file, {})
 
     if prefix:
+        # A nested class first, because the two readings of a dotted
+        # name are not distinguishable by spelling and the module
+        # reading answers for both. `Outer.Inner`, where `Outer` came
+        # from `base.py`, resolves that module and then takes the tail
+        # `Inner` from it: in a module that also defines a top-level
+        # `Inner`, that is a wrong constructor rather than a missing
+        # one.
+        nested = _nested_site(written, file, here, module_files, construction, before)
+        if nested is not None:
+            return nested
         origin = _module_file(prefix, here, module_files, before)
         if origin and (tail, origin) in construction:
             return (tail, origin)
         return _by_name(tail, file, construction, defined_in)
+
+    # A bare name inside a nested class sees the ENCLOSING class's
+    # namespace before the module's. `class Child(Sibling)` written
+    # inside `class Shell` binds `Shell.Sibling`, and that shadows a
+    # module-level `Sibling` entirely. Walked outwards, so a class
+    # three deep can still name something one level up.
+    owner = declaring.rpartition(".")[0]
+    while owner:
+        sibling = construction.get((f"{owner}.{written}", file))
+        if sibling is not None and sibling.line < before:
+            return (f"{owner}.{written}", file)
+        owner = owner.rpartition(".")[0]
 
     # A bare name. Both an import and a local class may bind it, so
     # take whichever the source wrote last above this line.
@@ -150,6 +176,52 @@ def _place(
     if declared_at:
         return (written, file)
     return _by_name(resolved, file, construction, defined_in)
+
+
+def _nested_site(
+    written: str,
+    file: str,
+    here: dict[str, list[tuple[int, str, str]]],
+    module_files: dict[str, str],
+    construction: dict[tuple[str, str], _FieldConstruction],
+    before: int,
+) -> tuple[str, str] | None:
+    """A dotted base naming a class inside another class.
+
+    Nested classes are registered under the name the source reaches
+    them by, `Outer.Inner`, so placing one is a lookup rather than a
+    walk. Two ways to reach it: the owner is defined in this same
+    file, or the owner was imported and the class lives beside it.
+
+    Args:
+        written: The base as the source wrote it, prefix intact.
+        file: The file whose class declares it.
+        here: This file's bindings.
+        module_files: Dotted module to the file holding it.
+        construction: (class name, file) to what its body declared.
+        before: The declaring class's line.
+
+    Returns:
+        (qualified name, file), or None when the prefix names no
+        class this scan registered.
+    """
+    if (written, file) in construction:
+        return (written, file)
+    head, _, rest = written.partition(".")
+    if not rest:
+        return None
+    _, module, source = _last_binding(here.get(head, ()), before)
+    origin = module_files.get(module, "") if module else ""
+    if not origin:
+        return None
+    # The owner under its SOURCE name, which is the key it is
+    # registered under: `from .base import Outer as O` writes
+    # `O.Inner` and the table holds `Outer.Inner` (the Z1 lesson,
+    # one scope in).
+    qualified = f"{source or head}.{rest}"
+    if (qualified, origin) in construction:
+        return (qualified, origin)
+    return None
 
 
 def _module_file(
