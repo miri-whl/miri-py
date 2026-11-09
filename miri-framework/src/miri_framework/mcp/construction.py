@@ -21,6 +21,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .bases import _base_name, _written_name
 from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
+from .imports import UNPLACEABLE, AliasTable
+from .sites import Site
+from .tables import DeclaredBases, DefinitionIndex
 
 #: The method that gives a class its construction signature.
 CONSTRUCTOR: Final[str] = "__init__"
@@ -372,7 +375,7 @@ class _FieldConstruction(BaseModel):
 
 
 def _field_construction(
-    node: ast.ClassDef, aliases: dict[str, str] | None = None
+    node: ast.ClassDef, aliases: AliasTable | None = None
 ) -> _FieldConstruction:
     """What one class body says about constructing it from its fields.
 
@@ -390,16 +393,16 @@ def _field_construction(
     """
     decorated = False
     keyword_only = False
-    resolved = aliases or {}
+    resolved = aliases or AliasTable()
     for decorator in node.decorator_list:
         call = decorator if isinstance(decorator, ast.Call) else None
         named = _base_name(call.func if call is not None else decorator)
-        if resolved.get(named, named) not in FIELD_CONSTRUCTED_DECORATORS:
+        if resolved.resolve(named) not in FIELD_CONSTRUCTED_DECORATORS:
             continue
         decorated = True
         keyword_only = keyword_only or _says_keyword_only(call)
     resolved_bases = tuple(
-        resolved.get(named, named)
+        resolved.resolve(named)
         for named in (_base_name(base) for base in node.bases)
         if named
     )
@@ -443,10 +446,10 @@ def _says_keyword_only(call: ast.Call | None) -> bool:
 
 def _ancestors(
     subclass: str,
-    bases: dict[str, tuple[str, ...]],
-    sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    bases: DeclaredBases,
+    sites: dict[Site, tuple[Site, ...]] | None = None,
     start_file: str = "",
-) -> list[tuple[str, str]]:
+) -> list[Site]:
     """Every class one class extends, nearest first.
 
     Walked per DEFINITION where `sites` placed the base in a file, and
@@ -475,16 +478,16 @@ def _ancestors(
         `MAX_INHERITANCE_DEPTH`.
     """
     placed = sites or {}
-    opening = placed.get((subclass, start_file))
+    opening = placed.get(Site(subclass, start_file))
     if opening is None:
-        opening = tuple((name, "") for name in bases.get(subclass, ()))
+        opening = tuple(Site(name, "") for name in bases.of(subclass))
 
-    seen: list[tuple[str, str]] = []
-    visited: set[tuple[str, str]] = set()
+    seen: list[Site] = []
+    visited: set[Site] = set()
     frontier = list(opening)
     depth = 0
     while frontier and depth < MAX_INHERITANCE_DEPTH:
-        following: list[tuple[str, str]] = []
+        following: list[Site] = []
         for name, file in frontier:
             # Both guards compare the DEFINITION, not the name. They
             # compared bare names, so `class Base(base.Base)` stopped
@@ -494,13 +497,13 @@ def _ancestors(
             # inherited fields and members, so they stopped there too,
             # and an ancestry passing through two classes of one name
             # kept only the first.
-            if (name, file) == (subclass, start_file) or (name, file) in visited:
+            if Site(name, file) in (Site(subclass, start_file), *visited):
                 continue
-            visited.add((name, file))
-            seen.append((name, file))
-            inherited = placed.get((name, file)) if file else None
+            visited.add(Site(name, file))
+            seen.append(Site(name, file))
+            inherited = placed.get(Site(name, file)) if file else None
             if inherited is None:
-                inherited = tuple((parent, "") for parent in bases.get(name, ()))
+                inherited = tuple(Site(parent, "") for parent in bases.of(name))
             following.extend(inherited)
         frontier = following
         depth += 1
@@ -508,10 +511,10 @@ def _ancestors(
 
 
 def _field_constructors(
-    definitions: dict[str, list[_Definition]],
-    bases: dict[str, tuple[str, ...]],
-    construction: dict[tuple[str, str], _FieldConstruction],
-    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    definitions: DefinitionIndex,
+    bases: DeclaredBases,
+    construction: dict[Site, _FieldConstruction],
+    base_sites: dict[Site, tuple[Site, ...]] | None = None,
 ) -> None:
     """Give each field-constructed class the signature it has.
 
@@ -531,6 +534,12 @@ def _field_constructors(
             ancestor in KEYWORD_CONSTRUCTED_BASES for ancestor, _ in ancestors
         )
         if not own.decorated and not keyword_only:
+            continue
+        if any(origin == UNPLACEABLE for _, origin in ancestors):
+            # A base we know is shadowed and cannot identify. Its
+            # fields come FIRST in the constructor, so rendering
+            # without them is a wrong signature rather than a short
+            # one (reported as AA1).
             continue
         parameters: dict[str, DeclaredField] = {}
         # The base's OWN file, not this class's. Looking its fields up
@@ -558,14 +567,17 @@ def _field_constructors(
             f"{name.rpartition('.')[2]}("
             f"{_rendered_parameters(parameters.values(), keyword_only, own.extra_allowed)})"
         )
-        definitions[name] = [
-            site.model_copy(update={"signature": rendered})
-            if site.kind is DefinitionKind.CLASS
-            and site.file == file
-            and not site.signature
-            else site
-            for site in definitions.get(name, [])
-        ]
+        definitions.replace(
+            name,
+            [
+                site.model_copy(update={"signature": rendered})
+                if site.kind is DefinitionKind.CLASS
+                and site.file == file
+                and not site.signature
+                else site
+                for site in definitions.of(name)
+            ],
+        )
 
 
 def _rendered_parameters(
@@ -615,7 +627,7 @@ def _rendered_parameters(
 
 
 def _fields_of(
-    name: str, file: str, construction: dict[tuple[str, str], _FieldConstruction]
+    name: str, file: str, construction: dict[Site, _FieldConstruction]
 ) -> tuple[DeclaredField, ...]:
     """One class's own declared fields, preferring the given file.
 
@@ -628,7 +640,7 @@ def _fields_of(
     Returns:
         Its fields, or () when nothing of that name was parsed.
     """
-    here = construction.get((name, file))
+    here = construction.get(Site(name, file))
     if here is not None:
         return here.fields
     for (other, _), declared in construction.items():

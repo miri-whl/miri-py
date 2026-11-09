@@ -39,6 +39,15 @@ from .inheritance import (
     _inherit_members,
     resolve_base_sites,
 )
+from .sites import Site
+from .tables import (
+    DeclaredBases,
+    DefinitionIndex,
+    ImportTable,
+    ModuleFiles,
+    ModuleImports,
+    ModulePaths,
+)
 
 # Re-exported: `DefinitionKind` crosses into the consumer side, which
 # reads it to tell an inherited member from a declared one, and the
@@ -275,7 +284,7 @@ class _SourceScan(BaseModel):
         # `Exception`; the member a caller asks about lives at the far
         # end of that chain, so stopping at the first hop answered
         # "no" for exactly the hierarchies this exists to describe.
-        reachable = _ancestors(owner, self.external_bases)
+        reachable = _ancestors(owner, DeclaredBases(self.external_bases))
         return any(not self.definitions.get(name) for name, _ in reachable)
 
     def is_ambiguous(self, symbol: str) -> bool:
@@ -363,13 +372,13 @@ def _scan_source(root: Path) -> _SourceScan:
         else:
             _SCANS[key] = scan
             return scan
-    definitions: dict[str, list[_Definition]] = {}
-    bases: dict[str, tuple[str, ...]] = {}
-    construction: dict[tuple[str, str], _FieldConstruction] = {}
-    qualified: list[tuple[str, str]] = []
-    module_paths: dict[str, tuple[str, ...]] = {}
-    imports: dict[str, dict[str, list[tuple[int, str, str]]]] = {}
-    module_files: dict[str, str] = {}
+    definitions = DefinitionIndex()
+    declared_bases: dict[str, tuple[str, ...]] = {}
+    construction: dict[Site, _FieldConstruction] = {}
+    qualified: list[Site] = []
+    paths_by_file: dict[str, tuple[str, ...]] = {}
+    per_file: dict[str, ModuleImports] = {}
+    files_by_module: dict[str, str] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
         if "__pycache__" in module.parts:
@@ -380,11 +389,11 @@ def _scan_source(root: Path) -> _SourceScan:
             unreadable = True
             continue
         relative = str(module.relative_to(root))
-        module_paths[relative] = _module_names(root.name, module.relative_to(root))
-        for dotted in module_paths[relative]:
-            module_files.setdefault(dotted, relative)
-            definitions.setdefault(dotted, []).append(
-                _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
+        paths_by_file[relative] = _module_names(root.name, module.relative_to(root))
+        for dotted in paths_by_file[relative]:
+            files_by_module.setdefault(dotted, relative)
+            definitions.add(
+                dotted, _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
             )
         for name, _ in _definitions_in(tree, relative):
             # Deferred, not registered here. A qualified name has to
@@ -395,31 +404,39 @@ def _scan_source(root: Path) -> _SourceScan:
             # `models.gateways.gateway.LegacyGatewayStats` resolved to
             # the right file and line with an empty signature, which is
             # the one thing the caller asked for (reported as W4).
-            qualified.append((relative, name))
+            # Site order, (name, file). This list held (file, name),
+            # the other way round from every other pair in the scan,
+            # which is the swap `Site` exists to make impossible.
+            qualified.append(Site(name, relative))
         for name, definition in _definitions_in(tree, relative):
-            definitions.setdefault(name, []).append(definition)
+            definitions.add(name, definition)
         aliases = import_aliases(tree)
         # The package parts CONTAINING this module, which is what a
         # single leading dot refers to. A generated SDK writes almost
         # every import that way.
         containing = module.relative_to(root).parts[:-1]
-        imports[relative] = import_sources(tree, root.name, containing)
+        per_file[relative] = ModuleImports(import_sources(tree, root.name, containing))
         for subclass, declared in _class_bases(tree, aliases):
-            bases.setdefault(subclass, declared)
+            declared_bases.setdefault(subclass, declared)
         for name, node in classes_in(tree):
-            construction[(name, relative)] = _field_construction(node, aliases)
-    base_sites = resolve_base_sites(construction, imports, module_files)
+            construction[Site(name, relative)] = _field_construction(node, aliases)
+    imports = ImportTable(per_file)
+    bases = DeclaredBases(declared_bases)
+    base_sites = resolve_base_sites(construction, imports, ModuleFiles(files_by_module))
     _field_constructors(definitions, bases, construction, base_sites)
     # After the field pass and before the qualified aliases: a class
     # may inherit its constructor from a base whose own constructor
     # the field pass just built.
     _inherit_constructors(definitions, bases, base_sites)
     _inherit_members(definitions, bases, base_sites)
-    _register_qualified(definitions, qualified, module_paths)
+    _register_qualified(definitions, qualified, ModulePaths(paths_by_file))
     scan = _SourceScan(
-        definitions={name: tuple(sites) for name, sites in definitions.items()},
+        definitions={name: tuple(sites) for name, sites in definitions.named()},
         unreadable=unreadable,
-        external_bases=bases,
+        # The raw mapping, because this field is SERIALISED into the
+        # scan cache. A wrapper here would change the cache format
+        # for a type that is never read as a table.
+        external_bases=declared_bases,
     )
     # Only this root's latest scan is kept. The entries are large, a
     # session reads a handful of packages, and an unbounded cache in a
@@ -432,9 +449,9 @@ def _scan_source(root: Path) -> _SourceScan:
 
 
 def _register_qualified(
-    definitions: dict[str, list[_Definition]],
-    qualified: list[tuple[str, str]],
-    module_paths: dict[str, tuple[str, ...]],
+    definitions: DefinitionIndex,
+    qualified: list[Site],
+    module_paths: ModulePaths,
 ) -> None:
     """File each definition under its module path as well as its name.
 
@@ -454,12 +471,12 @@ def _register_qualified(
         qualified: (file, name) for each definition, in scan order.
         module_paths: File to the dotted names that module answers to.
     """
-    for file, name in qualified:
-        sites = [site for site in definitions.get(name, ()) if site.file == file]
+    for name, file in qualified:
+        sites = [site for site in definitions.of(name) if site.file == file]
         if not sites:
             continue
-        for dotted in module_paths.get(file, ()):
-            definitions.setdefault(f"{dotted}.{name}", []).extend(sites)
+        for dotted in module_paths.of(file):
+            definitions.extend(f"{dotted}.{name}", sites)
 
 
 def _preferred_site(

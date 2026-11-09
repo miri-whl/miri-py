@@ -20,13 +20,24 @@ first.
 from __future__ import annotations
 
 from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
+from .imports import UNPLACEABLE, last_binding
+from .reexports import through_alternatives, through_module, through_star
+from .sites import Site
+from .tables import (
+    DeclaredBases,
+    DefinedIn,
+    DefinitionIndex,
+    ImportTable,
+    ModuleFiles,
+    ModuleImports,
+)
 
 
 def resolve_base_sites(
-    construction: dict[tuple[str, str], _FieldConstruction],
-    imports: dict[str, dict[str, list[tuple[int, str, str]]]],
-    module_files: dict[str, str],
-) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
+    construction: dict[Site, _FieldConstruction],
+    imports: ImportTable,
+    module_files: ModuleFiles,
+) -> dict[Site, tuple[Site, ...]]:
     """Each definition's bases, resolved to the files that define them.
 
     A bare-name table is all a package offers without reading its
@@ -61,11 +72,12 @@ def resolve_base_sites(
         (class name, file) to its bases as (name, file) pairs, with an
         empty file where the base could not be placed.
     """
-    defined_in: dict[str, list[str]] = {}
+    by_name: dict[str, list[str]] = {}
     for name, file in construction:
-        defined_in.setdefault(name, []).append(file)
+        by_name.setdefault(name, []).append(file)
+    defined_in = DefinedIn(by_name)
 
-    placed: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+    placed: dict[Site, tuple[Site, ...]] = {}
     for (name, file), own in construction.items():
         # Both lists come from the same `node.bases` and drop the same
         # unnamed entries, so they are the same length. `strict=True`
@@ -85,7 +97,7 @@ def resolve_base_sites(
             )
             for text, resolved in zip(own.written_bases, own.bases, strict=True)
         ]
-        placed[(name, file)] = tuple(sites)
+        placed[Site(name, file)] = tuple(sites)
     return placed
 
 
@@ -93,13 +105,13 @@ def _place(
     written: str,
     resolved: str,
     file: str,
-    construction: dict[tuple[str, str], _FieldConstruction],
-    imports: dict[str, dict[str, list[tuple[int, str, str]]]],
-    module_files: dict[str, str],
-    defined_in: dict[str, list[str]],
+    construction: dict[Site, _FieldConstruction],
+    imports: ImportTable,
+    module_files: ModuleFiles,
+    defined_in: DefinedIn,
     before: int = 0,
     declaring: str = "",
-) -> tuple[str, str]:
+) -> Site:
     """Which definition one base refers to.
 
     The name is resolved the way Python resolves it: whichever binding
@@ -127,7 +139,7 @@ def _place(
         (name, file), with an empty file where it cannot be placed.
     """
     prefix, _, tail = written.rpartition(".")
-    here = imports.get(file, {})
+    here = imports.of(file)
 
     if prefix:
         # A nested class first, because the two readings of a dotted
@@ -142,7 +154,13 @@ def _place(
             return nested
         origin = _module_file(prefix, here, module_files, before)
         if origin and (tail, origin) in construction:
-            return (tail, origin)
+            return Site(tail, origin)
+        if origin:
+            # The module may only re-export the name (reported as
+            # AA2), so follow its own import table before guessing.
+            through = through_module(tail, origin, imports, module_files, construction)
+            if through is not None:
+                return through
         return _by_name(tail, file, construction, defined_in)
 
     # A bare name inside a nested class sees the ENCLOSING class's
@@ -152,40 +170,70 @@ def _place(
     # three deep can still name something one level up.
     owner = declaring.rpartition(".")[0]
     while owner:
-        sibling = construction.get((f"{owner}.{written}", file))
+        sibling = construction.get(Site(f"{owner}.{written}", file))
         if sibling is not None and sibling.line < before:
-            return (f"{owner}.{written}", file)
+            return Site(f"{owner}.{written}", file)
         owner = owner.rpartition(".")[0]
 
     # A bare name. Both an import and a local class may bind it, so
     # take whichever the source wrote last above this line.
-    imported_at, module, _ = _last_binding(here.get(written, ()), before)
+    alternatives = here.at(written, before)
+    imported_at = alternatives[0].line if alternatives else 0
     # The LOCAL binding is of the WRITTEN name. `from .base import
     # Base as B` binds `B`, and a `class Base` in the same file binds
     # something else entirely, so treating the two as rival bindings
     # of one name handed the alias to the local class.
-    declared = construction.get((written, file))
+    declared = construction.get(Site(written, file))
     declared_at = (
         declared.line if declared is not None and declared.line < before else 0
     )
 
     if imported_at > declared_at:
-        origin = module_files.get(module, "")
-        if origin and (resolved, origin) in construction:
-            return (resolved, origin)
+        if any(binding.ambiguous for binding in alternatives):
+            # Bound here by a conditional this cannot settle, so the
+            # name IS shadowed and we still cannot say by what.
+            # Guessing by name would be a confident wrong answer
+            # (reported as AA1).
+            return Site(resolved, UNPLACEABLE)
+        placed = through_alternatives(
+            resolved, alternatives, imports, module_files, construction
+        )
+        if placed is not None:
+            return placed
     if declared_at:
-        return (written, file)
+        return Site(written, file)
+
+    if resolved != written:
+        # The written name is a module-level alias of another one, so
+        # the binding to follow is of the name at the end of the
+        # chain: `A = Base` then `class Other(A)` has no binding of
+        # `A` to read. A single link resolved only where the package
+        # defined the target once, through the bare-name fallback,
+        # which is luck rather than placement (reported as AA4).
+        aliased = through_alternatives(
+            resolved,
+            here.at(resolved, before),
+            imports,
+            module_files,
+            construction,
+        )
+        if aliased is not None:
+            return aliased
+
+    starred = through_star(resolved, here, imports, module_files, construction, before)
+    if starred is not None:
+        return starred
     return _by_name(resolved, file, construction, defined_in)
 
 
 def _nested_site(
     written: str,
     file: str,
-    here: dict[str, list[tuple[int, str, str]]],
-    module_files: dict[str, str],
-    construction: dict[tuple[str, str], _FieldConstruction],
+    here: ModuleImports,
+    module_files: ModuleFiles,
+    construction: dict[Site, _FieldConstruction],
     before: int,
-) -> tuple[str, str] | None:
+) -> Site | None:
     """A dotted base naming a class inside another class.
 
     Nested classes are registered under the name the source reaches
@@ -206,28 +254,41 @@ def _nested_site(
         class this scan registered.
     """
     if (written, file) in construction:
-        return (written, file)
+        return Site(written, file)
     head, _, rest = written.partition(".")
     if not rest:
         return None
-    _, module, source = _last_binding(here.get(head, ()), before)
-    origin = module_files.get(module, "") if module else ""
-    if not origin:
-        return None
-    # The owner under its SOURCE name, which is the key it is
-    # registered under: `from .base import Outer as O` writes
-    # `O.Inner` and the table holds `Outer.Inner` (the Z1 lesson,
-    # one scope in).
-    qualified = f"{source or head}.{rest}"
-    if (qualified, origin) in construction:
-        return (qualified, origin)
+
+    # The head may name a CLASS whose owner chain continues, or a
+    # MODULE the owner lives in, and nothing in the spelling says
+    # which. The class reading is tried first because it is the more
+    # specific: `from .base import Outer` writes `Outer.Inner`, and
+    # the table holds `Outer.Inner` under the owner's SOURCE name,
+    # so an aliased owner import resolves (the Z1 lesson, one scope
+    # in).
+    binding = last_binding(here.at(head, before), 0)
+    if binding.module:
+        origin = module_files.file_for(binding.module)
+        qualified = f"{binding.source or head}.{rest}"
+        if origin and (qualified, origin) in construction:
+            return Site(qualified, origin)
+
+    # The module reading. `from . import base` makes `base.Outer.Inner`
+    # the written form, where `base` is a module and the whole of
+    # `Outer.Inner` is the owner chain inside it. Resolving the head
+    # as a module needs the same candidate list `_module_file` uses,
+    # and reading `module_files[module]` directly missed it, so this
+    # spelling was never placed at all (reported as AA3).
+    origin = _module_file(head, here, module_files, before)
+    if origin and (rest, origin) in construction:
+        return Site(rest, origin)
     return None
 
 
 def _module_file(
     prefix: str,
-    here: dict[str, list[tuple[int, str, str]]],
-    module_files: dict[str, str],
+    here: ModuleImports,
+    module_files: ModuleFiles,
     before: int,
 ) -> str:
     """The file holding the module a dotted base is qualified by.
@@ -247,44 +308,30 @@ def _module_file(
     Returns:
         The file, or "" when the prefix names no module we parsed.
     """
-    _, imported, source = _last_binding(here.get(prefix, ()), before)
     candidates = []
-    if imported:
+    for binding in here.at(prefix, before):
+        if not binding.module:
+            continue
         # `from pkg import mod as m` makes the module `pkg.mod`, not
-        # `pkg.m`, so the name at the source is what to append.
-        candidates.append(f"{imported}.{source or prefix}")
-        candidates.append(imported)
+        # `pkg.m`, so the name at the source is what to append. Every
+        # alternative is offered, so a conditional import resolves to
+        # whichever module the package ships.
+        candidates.append(f"{binding.module}.{binding.source or prefix}")
+        candidates.append(binding.module)
     candidates.append(prefix)
     for candidate in candidates:
-        origin = module_files.get(candidate, "")
+        origin = module_files.file_for(candidate)
         if origin:
             return origin
     return ""
 
 
-def _last_binding(
-    bindings: tuple[tuple[int, str, str], ...] | list[tuple[int, str, str]],
-    before: int,
-) -> tuple[int, str, str]:
-    """The binding in scope at one line.
-
-    Args:
-        bindings: Every (line, module, source name) binding.
-        before: The line reading it. Zero means no limit.
-
-    Returns:
-        The binding, or (0, "", "") when none applies.
-    """
-    applicable = [entry for entry in bindings if not before or entry[0] < before]
-    return max(applicable, default=(0, "", ""))
-
-
 def _by_name(
     name: str,
     file: str,
-    construction: dict[tuple[str, str], _FieldConstruction],
-    defined_in: dict[str, list[str]],
-) -> tuple[str, str]:
+    construction: dict[Site, _FieldConstruction],
+    defined_in: DefinedIn,
+) -> Site:
     """Place a name with nothing but the package's definitions.
 
     Args:
@@ -297,15 +344,15 @@ def _by_name(
         (name, file), with an empty file where it is ambiguous.
     """
     if (name, file) in construction:
-        return (name, file)
-    candidates = defined_in.get(name, [])
-    return (name, candidates[0] if len(candidates) == 1 else "")
+        return Site(name, file)
+    candidates = defined_in.files.get(name, [])
+    return Site(name, candidates[0] if len(candidates) == 1 else "")
 
 
 def _inherit_constructors(
-    definitions: dict[str, list[_Definition]],
-    bases: dict[str, tuple[str, ...]],
-    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    definitions: DefinitionIndex,
+    bases: DeclaredBases,
+    base_sites: dict[Site, tuple[Site, ...]] | None = None,
 ) -> None:
     """Give a class the constructor it inherits from a base it declares.
 
@@ -341,7 +388,7 @@ def _inherit_constructors(
     for (subclass, file), declared in placed.items():
         sites = [
             site
-            for site in definitions.get(subclass, [])
+            for site in definitions.of(subclass)
             if site.kind is DefinitionKind.CLASS and site.file == file
         ]
         if not sites or any(site.signature for site in sites) or not declared:
@@ -349,21 +396,24 @@ def _inherit_constructors(
         inherited = _nearest_constructor(subclass, file, definitions, placed)
         if not inherited:
             continue
-        definitions[subclass] = [
-            site.model_copy(update={"signature": f"{subclass}{inherited}"})
-            if site.kind is DefinitionKind.CLASS
-            and site.file == file
-            and not site.signature
-            else site
-            for site in definitions.get(subclass, [])
-        ]
+        definitions.replace(
+            subclass,
+            [
+                site.model_copy(update={"signature": f"{subclass}{inherited}"})
+                if site.kind is DefinitionKind.CLASS
+                and site.file == file
+                and not site.signature
+                else site
+                for site in definitions.of(subclass)
+            ],
+        )
 
 
 def _nearest_constructor(
     subclass: str,
     file: str,
-    definitions: dict[str, list[_Definition]],
-    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]],
+    definitions: DefinitionIndex,
+    base_sites: dict[Site, tuple[Site, ...]],
 ) -> str:
     """The parameter list of the closest ancestor that declares one.
 
@@ -381,8 +431,13 @@ def _nearest_constructor(
         The text from the opening parenthesis onward, or "" when no
         ancestor in this package declares a constructor.
     """
-    for ancestor, origin in _ancestors(subclass, {}, base_sites, file):
-        for site in definitions.get(ancestor, ()):
+    for ancestor, origin in _ancestors(subclass, DeclaredBases(), base_sites, file):
+        if origin == UNPLACEABLE:
+            # The base is shadowed by a conditional we cannot settle.
+            # Reading any class of that name is exactly the guess
+            # this marker exists to refuse.
+            return ""
+        for site in definitions.of(ancestor):
             if site.kind is not DefinitionKind.CLASS or not site.signature:
                 continue
             if origin and site.file != origin:
@@ -392,9 +447,9 @@ def _nearest_constructor(
 
 
 def _inherit_members(
-    definitions: dict[str, list[_Definition]],
-    bases: dict[str, tuple[str, ...]],
-    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    definitions: DefinitionIndex,
+    bases: DeclaredBases,
+    base_sites: dict[Site, tuple[Site, ...]] | None = None,
 ) -> None:
     """Register each class's inherited members under its own name.
 
@@ -420,18 +475,21 @@ def _inherit_members(
     # was 4.1 of the 6.2 seconds one `consume` run took, all of it to
     # settle twelve symbols (reported as V8).
     members: dict[str, list[tuple[str, list[_Definition]]]] = {}
-    for qualified, sites in definitions.items():
+    for qualified, sites in definitions.named():
         owner, dot, suffix = qualified.partition(".")
         if dot and sites:
             members.setdefault(owner, []).append((suffix, sites))
 
-    for subclass in bases:
+    for subclass in bases.declared:
         for base, _ in _ancestors(subclass, bases, base_sites):
             for suffix, sites in members.get(base, ()):
                 member = f"{subclass}.{suffix}"
-                if member in definitions:
+                if definitions.holds(member):
                     continue
-                definitions[member] = [
-                    site.model_copy(update={"kind": site.kind.as_inherited()})
-                    for site in sites
-                ]
+                definitions.replace(
+                    member,
+                    [
+                        site.model_copy(update={"kind": site.kind.as_inherited()})
+                        for site in sites
+                    ],
+                )

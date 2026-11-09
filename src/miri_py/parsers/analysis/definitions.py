@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import ast
 
+from miri_framework.mcp.imports import AliasTable
+
 from .complexity import calculate_function_complexity
 from .nodes import (
     AnalyzedParameter,
@@ -41,7 +43,7 @@ Callable_ = ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def analyze_class(
-    node: ast.ClassDef, aliases: dict[str, str] | None = None
+    node: ast.ClassDef, aliases: AliasTable | None = None
 ) -> ClassAnalysis:
     """Analyze a class AST node with comprehensive information.
 
@@ -67,7 +69,7 @@ def analyze_class(
     Returns:
         Its analysis.
     """
-    resolved = aliases or {}
+    resolved = aliases or AliasTable()
 
     def named(expression: ast.expr) -> str:
         """One base or decorator under its imported name.
@@ -79,7 +81,7 @@ def analyze_class(
             The resolved dotted name.
         """
         written = dotted_name(expression)
-        return resolved.get(written, written)
+        return resolved.resolve(written)
 
     analysis = ClassAnalysis(
         name=node.name,

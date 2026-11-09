@@ -8,7 +8,7 @@ class hierarchies, function signatures, import dependencies, and code complexity
 import ast
 from pathlib import Path
 
-from miri_framework.mcp.imports import import_aliases
+from miri_framework.mcp.imports import AliasTable, import_aliases
 
 from .analysis import (
     AnnotatedVariable,
@@ -154,7 +154,7 @@ class MiriASTParser:
         node: ast.AST,
         analysis: FileAnalysis,
         decorators: set[str],
-        aliases: dict[str, str] | None = None,
+        aliases: AliasTable | None = None,
     ) -> None:
         """Record one top-level definition, import or assignment.
 

@@ -18,6 +18,8 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 
+from .imports import AliasTable
+
 
 def nested_classes(
     node: ast.ClassDef, prefix: str = ""
@@ -63,7 +65,7 @@ def classes_in(tree: ast.Module) -> Iterator[tuple[str, ast.ClassDef]]:
 
 
 def _class_bases(
-    tree: ast.Module, aliases: dict[str, str] | None = None
+    tree: ast.Module, aliases: AliasTable | None = None
 ) -> Iterator[tuple[str, tuple[str, ...]]]:
     """What each class in one module says it extends.
 
@@ -84,9 +86,9 @@ def _class_bases(
         # Through the import alias too: `from pydantic import BaseModel
         # as _Base` makes `_Base` the name at the use site, and the
         # keyword-constructed table knows only `BaseModel`.
-        resolved = aliases or {}
+        resolved = aliases or AliasTable()
         declared = tuple(
-            resolved.get(name, name)
+            resolved.resolve(name)
             for name in (_base_name(base) for base in node.bases)
             if name
         )
