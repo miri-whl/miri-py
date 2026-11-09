@@ -75,15 +75,19 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
             vulnerability_count=measured.vulnerabilities(),
             security_score=measured.score(),
             bandit_issues=measured.issues(),
-            dependency_vulnerabilities=[],  # TODO: Implement dependency analysis
+            # Not measured: no dependency advisory lookup runs here.
+            # Empty is what the field has always carried; the comment
+            # says so rather than implying a clean result.
+            dependency_vulnerabilities=[],
         )
 
-        # Performance metrics (basic implementation for now)
+        # Only the size is measured. `dependency_count=5` and
+        # `performance_score=85.0` were literals under a TODO and were
+        # published as though computed; they are left unset now, so an
+        # absent value says "not measured" rather than naming a number
+        # nobody calculated.
         performance_metrics = PerformanceMetrics(
-            package_size_mb=package_info.size_bytes / (1024 * 1024),  # ✅ REAL
-            import_time_ms=None,  # TODO: Implement import time measurement
-            dependency_count=5,  # TODO: Implement dependency counting
-            performance_score=85.0,  # TODO: Calculate based on real metrics
+            package_size_mb=package_info.size_bytes / (1024 * 1024),
         )
 
         result = BestPracticesResult(
@@ -91,7 +95,6 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
             score=0.0,
             security_assessment=security_assessment,
             performance_metrics=performance_metrics,
-            maintainability_score=80.0,  # TODO: Implement maintainability analysis
         )
 
         # Calculate overall score
