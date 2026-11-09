@@ -30,9 +30,10 @@ from .construction import (
     _field_construction,
     _field_constructors,
     _FieldConstruction,
-    _inherit_members,
+    import_aliases,
 )
 from .envelope import Resolution, ResolutionEvidence
+from .inheritance import _inherit_constructors, _inherit_members
 
 # Re-exported: `DefinitionKind` crosses into the consumer side, which
 # reads it to tell an inherited member from a declared one, and the
@@ -302,6 +303,8 @@ def _scan_source(root: Path) -> _SourceScan:
     definitions: dict[str, list[_Definition]] = {}
     bases: dict[str, tuple[str, ...]] = {}
     construction: dict[tuple[str, str], _FieldConstruction] = {}
+    qualified: list[tuple[str, str]] = []
+    module_paths: dict[str, tuple[str, ...]] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
         if "__pycache__" in module.parts:
@@ -312,29 +315,36 @@ def _scan_source(root: Path) -> _SourceScan:
             unreadable = True
             continue
         relative = str(module.relative_to(root))
-        for dotted in _module_names(root.name, module.relative_to(root)):
+        module_paths[relative] = _module_names(root.name, module.relative_to(root))
+        for dotted in module_paths[relative]:
             definitions.setdefault(dotted, []).append(
                 _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
             )
-        dotted_modules = _module_names(root.name, module.relative_to(root))
+        for name, _ in _definitions_in(tree, relative):
+            # Deferred, not registered here. A qualified name has to
+            # point at the FINAL definition, and the two passes below
+            # replace a class's record to attach its reconstructed
+            # constructor. Registered in the loop, the qualified form
+            # kept the record from before that, so
+            # `models.gateways.gateway.LegacyGatewayStats` resolved to
+            # the right file and line with an empty signature, which is
+            # the one thing the caller asked for (reported as W4).
+            qualified.append((relative, name))
         for name, definition in _definitions_in(tree, relative):
             definitions.setdefault(name, []).append(definition)
-            # Also under the module path that holds it. A consumer
-            # reading an api-graph node or an import line asks for
-            # `models.terrain.TerrainScienceCell`, and the bare-name
-            # registration answered `not-in-source` — the same answer a
-            # name that does not exist gets, so "I do not accept that
-            # form" was indistinguishable from "it is not there"
-            # (reported as C12).
-            for dotted in dotted_modules:
-                definitions.setdefault(f"{dotted}.{name}", []).append(definition)
-        for subclass, declared in _class_bases(tree):
+        aliases = import_aliases(tree)
+        for subclass, declared in _class_bases(tree, aliases):
             bases.setdefault(subclass, declared)
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
-                construction[(node.name, relative)] = _field_construction(node)
+                construction[(node.name, relative)] = _field_construction(node, aliases)
     _field_constructors(definitions, bases, construction)
+    # After the field pass and before the qualified aliases: a class
+    # may inherit its constructor from a base whose own constructor
+    # the field pass just built.
+    _inherit_constructors(definitions, bases)
     _inherit_members(definitions, bases)
+    _register_qualified(definitions, qualified, module_paths)
     scan = _SourceScan(
         definitions={name: tuple(sites) for name, sites in definitions.items()},
         unreadable=unreadable,
@@ -347,6 +357,37 @@ def _scan_source(root: Path) -> _SourceScan:
     _SCANS[key] = scan
     scan_cache.write(stored, scan.model_dump_json())
     return scan
+
+
+def _register_qualified(
+    definitions: dict[str, list[_Definition]],
+    qualified: list[tuple[str, str]],
+    module_paths: dict[str, tuple[str, ...]],
+) -> None:
+    """File each definition under its module path as well as its name.
+
+    A consumer reading an api-graph node or an import line asks for
+    `models.terrain.TerrainScienceCell`, and a bare-name registration
+    answered `not-in-source`, which is also what a name that does not
+    exist gets (reported as C12). The qualified form is also the only
+    way to reach the second of two classes sharing a name, which this
+    SDK has seventeen of.
+
+    Run after the derived passes so the qualified name points at the
+    record those passes produced rather than the one that existed
+    before them.
+
+    Args:
+        definitions: Every parsed definition, modified in place.
+        qualified: (file, name) for each definition, in scan order.
+        module_paths: File to the dotted names that module answers to.
+    """
+    for file, name in qualified:
+        sites = [site for site in definitions.get(name, ()) if site.file == file]
+        if not sites:
+            continue
+        for dotted in module_paths.get(file, ()):
+            definitions.setdefault(f"{dotted}.{name}", []).extend(sites)
 
 
 def _preferred_site(

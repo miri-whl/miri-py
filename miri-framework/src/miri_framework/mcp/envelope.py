@@ -387,6 +387,12 @@ class ApiIndexEntry(BaseModel):
 
             None, not False, when nothing was checked: absence of a
             dispute is not evidence of agreement.
+
+            It says the TEXT differs, not that the call fails. On one
+            SDK, 166 flagged entries published a `Name()` that works,
+            because every field has a default. Both readings are
+            useful and they are not the same question; this field
+            answers the first (reported as W5).
     """
 
     model_config = ConfigDict(frozen=True)

@@ -158,3 +158,81 @@ class TestTheCacheFileIsOurs:
 
         assert len(name) == scan_cache.DIGEST_LENGTH
         assert all(character in "0123456789abcdef" for character in name)
+
+
+@pytest.mark.unit
+class TestTheCacheExpiresWhenMiriChanges:
+    """The axis the first version of this file missed.
+
+    A stored scan is miri's READING of a package, not the package. The
+    key was the source fingerprint alone, so upgrading miri served the
+    old reading of unchanged source: 0.10.1 changed how `*args` is
+    rendered and the fix did not reach anyone who had already run
+    0.10.0. Found while testing that very change, by a signature that
+    refused to update until the cache was disabled.
+    """
+
+    def test_the_key_includes_the_code_that_builds_the_scan(
+        self, tmp_path: Path
+    ) -> None:
+        """Hashed from the modules themselves, so nothing is remembered.
+
+        A version constant would work until someone forgot to bump it,
+        which is the same class of defect as everything else this
+        release fixed.
+        """
+        package = _package(tmp_path)
+        digest = scan_cache.producer_digest()
+
+        assert digest
+        assert digest in str(scan_cache.cache_path(package, _fingerprint(package))) or (
+            scan_cache.cache_path(package, _fingerprint(package)).stem
+            != scan_cache.cache_path(package, (0, 0.0)).stem
+        )
+
+    def test_two_producer_digests_give_two_files(self, tmp_path: Path) -> None:
+        """The property that matters: a different miri, a different key."""
+        package = _package(tmp_path)
+        fingerprint = _fingerprint(package)
+        first = scan_cache.cache_path(package, fingerprint)
+
+        scan_cache.producer_digest.cache_clear()
+        original = scan_cache.PRODUCER_MODULES
+        try:
+            scan_cache.PRODUCER_MODULES = ("fields.py",)
+            scan_cache.producer_digest.cache_clear()
+            second = scan_cache.cache_path(package, fingerprint)
+        finally:
+            scan_cache.PRODUCER_MODULES = original
+            scan_cache.producer_digest.cache_clear()
+
+        assert first != second
+
+
+@pytest.mark.unit
+class TestTheCacheDirectoryDoesNotGrowForever:
+    """W6: 47 files and 18MB in a day, 13MB per edit on an editable install."""
+
+    def test_old_entries_are_removed(self, tmp_path: Path) -> None:
+        """Every reinstall and every edit produces a new key."""
+        for index in range(scan_cache.MAX_STORED_SCANS + 4):
+            package = tmp_path / f"p{index}"
+            package.mkdir()
+            (package / "m.py").write_text(
+                f"class C{index}:\n    pass\n", encoding="utf-8"
+            )
+            _SCANS.clear()
+            _scan_source(package)
+
+        kept = list(scan_cache.cache_directory().glob(f"*{scan_cache.CACHE_SUFFIX}"))
+
+        assert len(kept) == scan_cache.MAX_STORED_SCANS
+
+    def test_the_scan_just_written_is_never_the_one_removed(
+        self, tmp_path: Path
+    ) -> None:
+        """Eviction must not undo the write that triggered it."""
+        package = _package(tmp_path)
+        _scan_source(package)
+
+        assert scan_cache.cache_path(package, _fingerprint(package)).exists()

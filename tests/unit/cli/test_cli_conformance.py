@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 
 from miri_py._version import package_version
 from miri_py.cli.main import miri
@@ -582,9 +582,9 @@ class TestNoSilentRemovals:
         first_published = _first_published_release()
 
         for removal in REMOVALS:
-            predates_publication = (
-                first_published is None or removal.removed_in <= first_published
-            )
+            predates_publication = first_published is None or Version(
+                removal.removed_in
+            ) <= Version(first_published)
             assert predates_publication or removal.surface in deprecated_surfaces, (
                 f"{removal.surface} was removed in {removal.removed_in} without "
                 "ever being published as deprecated — a silent removal"
@@ -629,5 +629,16 @@ def _first_published_release() -> str | None:
         cwd=REPO_ROOT,
         check=False,
     )
-    versions = sorted(line.lstrip("v") for line in tags.stdout.split())
-    return versions[0] if versions else None
+    # Sorted as VERSIONS, not as text. Lexicographically "0.10.0"
+    # sorts before "0.8.0", so the first 0.10 tag made the earliest
+    # release look like the newest one and a removal from 0.7.0 read
+    # as postdating publication. Nothing about the repository changed;
+    # the version numbers simply reached two digits.
+    versions = [line.lstrip("v") for line in tags.stdout.split()]
+    parsed = []
+    for version in versions:
+        try:
+            parsed.append(Version(version))
+        except InvalidVersion:
+            continue
+    return str(min(parsed)) if parsed else None

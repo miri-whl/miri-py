@@ -210,6 +210,63 @@ class _Definition(BaseModel):
         )
 
 
+#: Characters a forward reference adds and a resolved annotation does
+#: not. `Union['Client', 'X']` and `Union[Client, X]` are one
+#: annotation written twice.
+QUOTE_CHARACTERS: Final[str] = "\"'"
+
+
+def signatures_agree(one: str, other: str) -> bool:
+    """Whether two renderings describe the same call.
+
+    Compared with forward-reference quoting removed. A producer that
+    resolves `Union["Client", "X"]` and a consumer that unparses the
+    source it was written in produce different text for one
+    annotation, and reporting that as a disagreement sent a reader to
+    check something that was never wrong (reported as W5, six of eight
+    disputes).
+
+    Nothing cleverer than quoting and spacing is normalised. Comparing
+    two annotation dialects properly would mean resolving names, and a
+    false "they agree" is worse here than a false "they differ".
+
+    Args:
+        one: A rendered signature.
+        other: The other.
+
+    Returns:
+        True when they differ only in quoting or spacing.
+    """
+    return _comparable(one) == _comparable(other)
+
+
+def _comparable(signature: str) -> str:
+    """One signature reduced to what a comparison should look at.
+
+    Args:
+        signature: The rendered text.
+
+    Returns:
+        It, without forward-reference quotes or spacing.
+    """
+    stripped = signature.translate({ord(mark): None for mark in QUOTE_CHARACTERS})
+    return "".join(stripped.split())
+
+
+def _annotated(argument: ast.arg) -> str:
+    """One parameter as `name: annotation`, or bare where there is none.
+
+    Args:
+        argument: The parameter node.
+
+    Returns:
+        The rendered parameter.
+    """
+    if argument.annotation is None:
+        return argument.arg
+    return f"{argument.arg}: {ast.unparse(argument.annotation)}"
+
+
 def _signature_of(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     kind: DefinitionKind = DefinitionKind.FUNCTION,
@@ -246,7 +303,11 @@ def _signature_of(
             text += f" = {ast.unparse(defaults[index - offset])}"
         rendered.append(text)
     if arguments.vararg is not None:
-        rendered.append(f"*{arguments.vararg.arg}")
+        # Annotated, like every other parameter. `*args` and `**kwargs`
+        # were rendered bare, so a producer publishing `*args: object`
+        # disagreed with our own reading of the same source and five
+        # entries reported a dispute that was not one (reported as W5).
+        rendered.append(f"*{_annotated(arguments.vararg)}")
     # Keyword-only parameters were not rendered at all, so a signature
     # dropped them silently and the call it showed raised TypeError on
     # the ones that are required — `ConditionAlertRefusedError(message:
@@ -269,7 +330,7 @@ def _signature_of(
             text += f" = {ast.unparse(fallback)}"
         rendered.append(text)
     if arguments.kwarg is not None:
-        rendered.append(f"**{arguments.kwarg.arg}")
+        rendered.append(f"**{_annotated(arguments.kwarg)}")
     returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
     return f"{node.name}({', '.join(rendered)}){returns}"
 
@@ -294,9 +355,49 @@ class _FieldConstruction(BaseModel):
     fields: tuple[DeclaredField, ...] = Field(default=())
     keyword_only: bool = Field(default=False)
     decorated: bool = Field(default=False)
+    #: This class's own declared bases. Carried per definition rather
+    #: than looked up by name, because a name may belong to more than
+    #: one class in a package.
+    bases: tuple[str, ...] = Field(default=())
 
 
-def _field_construction(node: ast.ClassDef) -> _FieldConstruction:
+def import_aliases(tree: ast.Module) -> dict[str, str]:
+    """What each imported name in one module was called at its source.
+
+    Decorators and bases were matched on the spelling at the use site,
+    so `@_attrs_define` was not recognised as attrs and 487 of one
+    SDK's 1,259 classes got no constructor at all, 305 of them with
+    required arguments (reported as W1). `openapi-python-client`
+    writes `from attrs import define as _attrs_define` on every model
+    it generates, so this is the normal shape of a generated SDK
+    rather than an unusual one.
+
+    `fields.py` already tolerated the same generator's
+    `field as _attrs_field`, by stripping underscores. That worked for
+    one name by luck. Resolving the import works for any alias.
+
+    Args:
+        tree: The parsed module.
+
+    Yields nothing; returns:
+        Local name to the name it was imported under, for the names
+        this module binds through an import.
+    """
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for imported in node.names:
+                aliases[imported.asname or imported.name] = imported.name
+        elif isinstance(node, ast.Import):
+            for imported in node.names:
+                if imported.asname:
+                    aliases[imported.asname] = imported.name.rpartition(".")[2]
+    return aliases
+
+
+def _field_construction(
+    node: ast.ClassDef, aliases: dict[str, str] | None = None
+) -> _FieldConstruction:
     """What one class body says about constructing it from its fields.
 
     A class with no explicit `__init__` is not a class with no
@@ -313,17 +414,24 @@ def _field_construction(node: ast.ClassDef) -> _FieldConstruction:
     """
     decorated = False
     keyword_only = False
+    resolved = aliases or {}
     for decorator in node.decorator_list:
         call = decorator if isinstance(decorator, ast.Call) else None
         named = _base_name(call.func if call is not None else decorator)
-        if named not in FIELD_CONSTRUCTED_DECORATORS:
+        if resolved.get(named, named) not in FIELD_CONSTRUCTED_DECORATORS:
             continue
         decorated = True
         keyword_only = keyword_only or _says_keyword_only(call)
+    resolved_bases = tuple(
+        resolved.get(named, named)
+        for named in (_base_name(base) for base in node.bases)
+        if named
+    )
     return _FieldConstruction(
         fields=tuple(declared_fields(node)),
         keyword_only=keyword_only,
         decorated=decorated,
+        bases=resolved_bases,
     )
 
 
@@ -346,6 +454,50 @@ def _says_keyword_only(call: ast.Call | None) -> bool:
     )
 
 
+def _ancestors(
+    subclass: str,
+    bases: dict[str, tuple[str, ...]],
+    declared: tuple[str, ...] | None = None,
+) -> list[str]:
+    """Every class one class extends, nearest first.
+
+    `bases` is keyed by bare name, which is all a static read of one
+    package can offer: two modules may define `ErrorResponse` and this
+    has no imports resolved to tell them apart. For the class being
+    asked about that is avoidable, because the caller knows which file
+    it came from, so `declared` carries that file's own base list.
+
+    Without it, one SDK's attrs `ErrorResponse` picked up `BaseModel`
+    from a Pydantic namesake in another module and was rendered
+    keyword-only when its parameters are positional (reported as W3).
+    Hops beyond the first stay name-keyed and stay ambiguous; saying so
+    is better than pretending the walk is precise.
+
+    Args:
+        subclass: Where to start.
+        bases: Class name to the names of its declared bases.
+        declared: The starting class's own bases, where the caller
+            knows which definition of the name it means.
+
+    Returns:
+        The ancestor names, without the class itself and without
+        repeats. A name cycle stops at `MAX_INHERITANCE_DEPTH`.
+    """
+    seen: list[str] = []
+    frontier = list(bases.get(subclass, ()) if declared is None else declared)
+    depth = 0
+    while frontier and depth < MAX_INHERITANCE_DEPTH:
+        following: list[str] = []
+        for name in frontier:
+            if name == subclass or name in seen:
+                continue
+            seen.append(name)
+            following.extend(bases.get(name, ()))
+        frontier = following
+        depth += 1
+    return seen
+
+
 def _field_constructors(
     definitions: dict[str, list[_Definition]],
     bases: dict[str, tuple[str, ...]],
@@ -364,7 +516,7 @@ def _field_constructors(
         construction: (class name, file) to what its body declared.
     """
     for (name, file), own in construction.items():
-        ancestors = _ancestors(name, bases)
+        ancestors = _ancestors(name, bases, own.bases)
         keyword_only = own.keyword_only or any(
             ancestor in KEYWORD_CONSTRUCTED_BASES for ancestor in ancestors
         )
@@ -445,7 +597,9 @@ def _fields_of(
     return ()
 
 
-def _class_bases(tree: ast.Module) -> Iterator[tuple[str, tuple[str, ...]]]:
+def _class_bases(
+    tree: ast.Module, aliases: dict[str, str] | None = None
+) -> Iterator[tuple[str, tuple[str, ...]]]:
     """What each top-level class in one module says it extends.
 
     Only the base's NAME is taken, never where it was imported from.
@@ -461,8 +615,14 @@ def _class_bases(tree: ast.Module) -> Iterator[tuple[str, tuple[str, ...]]]:
     for node in tree.body:
         if not isinstance(node, ast.ClassDef):
             continue
+        # Through the import alias too: `from pydantic import BaseModel
+        # as _Base` makes `_Base` the name at the use site, and the
+        # keyword-constructed table knows only `BaseModel`.
+        resolved = aliases or {}
         declared = tuple(
-            name for name in (_base_name(base) for base in node.bases) if name
+            resolved.get(name, name)
+            for name in (_base_name(base) for base in node.bases)
+            if name
         )
         if declared:
             yield node.name, declared
@@ -485,76 +645,6 @@ def _base_name(node: ast.expr) -> str:
     if isinstance(node, ast.Subscript):
         return _base_name(node.value)
     return ""
-
-
-def _inherit_members(
-    definitions: dict[str, list[_Definition]], bases: dict[str, tuple[str, ...]]
-) -> None:
-    """Register each class's inherited members under its own name.
-
-    A consumer asking about `Cell.landcover_class` is asking about a
-    field the class HAS, and whether the class body happens to declare
-    it is an implementation detail of the hierarchy. The scan read only
-    the body, so every inherited field answered `not-in-source` — the
-    same answer a name that does not exist gets — on exactly the
-    packages where inheritance carries the surface (reported against
-    0.8.7).
-
-    The registered file and line are the BASE's, truthfully: that is
-    where the member is written. The kind says it was inherited, so a
-    caller can tell that from a direct declaration.
-
-    Args:
-        definitions: Every parsed definition, modified in place.
-        bases: Class name to the names of its declared bases.
-    """
-    # Indexed by owner once, rather than rescanned per (subclass, base)
-    # pair. The inner loop used to walk every definition in the package
-    # for every ancestor of every class, which on a 1,860-module SDK
-    # was 4.1 of the 6.2 seconds one `consume` run took, all of it to
-    # settle twelve symbols (reported as V8).
-    members: dict[str, list[tuple[str, list[_Definition]]]] = {}
-    for qualified, sites in definitions.items():
-        owner, dot, suffix = qualified.partition(".")
-        if dot and sites:
-            members.setdefault(owner, []).append((suffix, sites))
-
-    for subclass in bases:
-        for base in _ancestors(subclass, bases):
-            for suffix, sites in members.get(base, ()):
-                member = f"{subclass}.{suffix}"
-                if member in definitions:
-                    continue
-                definitions[member] = [
-                    site.model_copy(update={"kind": site.kind.as_inherited()})
-                    for site in sites
-                ]
-
-
-def _ancestors(subclass: str, bases: dict[str, tuple[str, ...]]) -> list[str]:
-    """Every class one class extends, nearest first.
-
-    Args:
-        subclass: Where to start.
-        bases: Class name to the names of its declared bases.
-
-    Returns:
-        The ancestor names, without the class itself and without
-        repeats. A name cycle stops at `MAX_INHERITANCE_DEPTH`.
-    """
-    seen: list[str] = []
-    frontier = list(bases.get(subclass, ()))
-    depth = 0
-    while frontier and depth < MAX_INHERITANCE_DEPTH:
-        following: list[str] = []
-        for name in frontier:
-            if name == subclass or name in seen:
-                continue
-            seen.append(name)
-            following.extend(bases.get(name, ()))
-        frontier = following
-        depth += 1
-    return seen
 
 
 def _attribute_signature(name: str, member: ast.stmt) -> str:

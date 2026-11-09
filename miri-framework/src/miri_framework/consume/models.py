@@ -13,6 +13,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..mcp.construction import signatures_agree
 from ..mcp.source import same_source_file
 from .directives import DirectiveScan
 from .pointers import DeclaredPointer
@@ -244,7 +245,7 @@ class SymbolFinding(BaseModel):
         """
         if not self.declared_signature or not self.signature:
             return False
-        return self.declared_signature.strip() != self.signature.strip()
+        return not signatures_agree(self.declared_signature, self.signature)
 
     def pointer_is_a_finding(self) -> bool:
         """Whether the declared file pointer is itself worth reporting.

@@ -249,6 +249,21 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
         brief: The assembled brief.
     """
     if not brief.symbols:
+        # Silence is the one thing this must not answer with. A query
+        # that matched no index entry printed nothing at all, and an
+        # absent section reads as "the package has no such symbol",
+        # which this operation can never establish (reported as W4).
+        if brief.index_was_filtered:
+            console.print(
+                "\n[bold]Surface[/bold] [dim](the package's index claims)[/dim]"
+            )
+            console.print(
+                "  Your query matched no entry in the index. That is a "
+                "statement about the query and the index, and not about "
+                "the package: this read settles what the index names, and "
+                "never establishes that a symbol is absent.",
+                highlight=False,
+            )
         return
     console.print(
         "\n[bold]Surface[/bold] [dim](the package's index claims, each "
