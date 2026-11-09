@@ -98,7 +98,7 @@ def test_emitted_urls_are_inert(use_variant, run_consume) -> None:
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("https://api.osv.dev/v1/query", UrlDisposition.INERT_SAFE),
+        ("https://api.osv.dev/v1/query", UrlDisposition.INERT),
         ("http://example.com/", UrlDisposition.REJECTED_SCHEME),
         ("ftp://example.com/x", UrlDisposition.REJECTED_SCHEME),
         ("https://169.254.169.254/latest/", UrlDisposition.REJECTED_ADDRESS),
@@ -110,7 +110,14 @@ def test_emitted_urls_are_inert(use_variant, run_consume) -> None:
         ("https://metadata.google.internal/", UrlDisposition.REJECTED_ADDRESS),
         ("https://user:pw@example.com/", UrlDisposition.REJECTED_CREDENTIALS),
         ("not a url", UrlDisposition.MALFORMED),
-        ("", UrlDisposition.MALFORMED),
+        # An empty string is NOT malformed. It used to be, which is how
+        # a package that simply declares no `security_policy` came to
+        # be reported as having got one wrong (reported as V6 against
+        # 0.9.0). The two sit together here because the pair is the
+        # point: declaring nothing and declaring something broken are
+        # different facts about the publisher.
+        ("", UrlDisposition.NOT_DECLARED),
+        ("   ", UrlDisposition.NOT_DECLARED),
     ],
 )
 def test_url_guard_cases(url: str, expected: UrlDisposition) -> None:

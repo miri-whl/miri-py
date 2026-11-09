@@ -49,6 +49,7 @@ class _Draft:
         self.documents: list[DocumentState] = []
         self.lifecycle = LifecycleFacts()
         self.lifecycle_read = False
+        self.patterns_naming_query: list[str] = []
         self.symbols: list[SymbolFinding] = []
         self.symbols_truncated = False
         self.symbol_cap = 0
@@ -149,6 +150,7 @@ class _Draft:
             documents=self.documents,
             lifecycle=self.lifecycle,
             lifecycle_read=self.lifecycle_read,
+            patterns_naming_query=self.patterns_naming_query,
             symbols=self.symbols,
             symbols_truncated=self.symbols_truncated,
             symbol_cap=self.symbol_cap,

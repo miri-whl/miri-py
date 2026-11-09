@@ -1,0 +1,243 @@
+# Read an Installed Package
+
+You are an agent, or you are building one, and you are about to call a package you have
+not used. The package ships MIRI metadata. `miri consume` reads it for you, checks each
+claim against the installed source, and tells you which is which.
+
+It reports and never concludes. No URL is resolved, no declared file pointer is opened,
+and nothing found in metadata is executed.
+
+## Find what is readable
+
+```bash
+miri consume --list
+```
+
+```text
+                  Installed packages that ship agent metadata
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Import               ┃ Distribution         ┃ Version ┃ Documents            ┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━┩
+│ greet_miri           │ greet-miri           │ 1.0.0   │ lifecycle,           │
+│                      │                      │         │ migration-guide,     │
+│                      │                      │         │ sdk-manifest,        │
+│                      │                      │         │ test-patterns,       │
+│                      │                      │         │ usage-patterns       │
+└──────────────────────┴──────────────────────┴─────────┴──────────────────────┘
+```
+
+The import name is what you pass to every other command. The distribution name is what
+`pip` installed. They differ often enough that guessing one from the other is a common
+way to get `NOT_DISCOVERABLE`.
+
+## Read one
+
+```bash
+miri consume greet_miri --query greet
+```
+
+```text
+╭──────────────────────── 📦 What this package offers an agent ────────────────────────╮
+│ greet_miri  pkg:pypi/greet-miri@1.0.0                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+Author warnings — read before writing code
+  ✗ Treating an unknown language code as an error (correctness)
+    the package says: "An unrecognised language code falls back to English and never
+raises. Code that catches an exception here is dead, and code that relies on one is
+wrong."
+  ! Rebuilding Greeter inside a loop (performance)
+    the package says: "Constructing a Greeter per iteration re-does the language lookup
+for every name and obscures that the language is fixed for the whole loop."
+
+Surface (the package's index claims, each checked against the installed source)
+  symbol     established    where
+  Greeter    verified       core.py:4
+  greet      verified       core.py:16
+
+How to call them (reconstructed from the installed source, not quoted from the index)
+  Greeter(language: str = 'en')
+  greet(name: str, language: str = 'en') -> str
+```
+
+Four things in that output are worth knowing before you act on any of it.
+
+**Author warnings come first, and all of them do.** A warning you did not ask for is
+the one you need (`MIRI-CONSUMER-040`). Nothing filters them by severity. `✗` marks a
+correctness or security warning; `!` marks the rest. The author's suggested replacement
+code is deliberately not reproduced: read it at the source and review it before running
+anything.
+
+**"verified" means found, never means correct.** The index said the symbol exists, and a
+static parse of the installed source found a definition of that name. Nothing ran.
+
+**The signature is reconstructed from the source**, not quoted from the index. The
+heading says so for that reason. A publisher may declare one too. Where the two
+disagree, both are printed, and the line below them tells you to write the call against
+the source.
+
+**A narrowed view says it is narrowed.** `--query` filters, so the output ends with a
+line saying nothing about the package's size follows from what you see. The same applies
+to the cap described below.
+
+## What the words mean
+
+Every status in the output comes from a closed vocabulary. The values are the only ones
+that exist.
+
+| `status` | What was established |
+|---|---|
+| `verified-present` | The index named it and the source defines it. Where the index also gave a file, that is where it was found; module entries and others that declare no file are settled on the name alone |
+| `verified-elsewhere` | The source defines that name in a different file from the one the index named. They may be different things |
+| `unverified` | Static analysis did not find it. **This is not "absent"** |
+
+`unverified` is the one that costs people. Static analysis confirms existence and can
+never refute it (`MIRI-CONSUMER-011`): a surface assembled at runtime is invisible to a
+parser. The vocabulary cannot express absence. That is deliberate. No value here means
+"this does not exist".
+
+The `evidence` field says how the answer was reached: `static-source`, `not-in-source`
+or `module-unreadable`. The last one means a module failed to parse. Nothing is known
+either way there, which is a different outcome from looking and not finding.
+
+The `kind` field says what was found: `class`, `function`, `method`, `module`,
+`constant`, `attribute`, `inherited-method` or `inherited-attribute`. The two inherited
+kinds report the **base class's** file, because that is where the member is written. A
+differing file is expected there and is not the publisher pointing at the wrong place.
+
+A declared file pointer is classified and never opened. `confined` is the only
+disposition that is echoed back to you; `escapes-root`, `absolute`, `malformed` and
+`not-declared` are reported by name without the path, because a publisher's path is
+untrusted text.
+
+A declared URL is classified by a static guard and never resolved. `inert` means the
+guard found nothing against it: it parses, its scheme is allowed, it carries no
+credentials, and it does not point at a private, loopback, link-local or cloud-metadata
+address. Nothing resolved the hostname. `inert` therefore makes no claim about where
+the URL leads. The other values are `rejected-scheme`, `rejected-address`,
+`rejected-credentials`, `malformed` and `not-declared`. The last two are different
+facts: `malformed` means the publisher wrote something that does not parse, and
+`not-declared` means they wrote nothing here at all.
+
+!!! warning "`inert` was called `inert-safe` in 0.8.7 and earlier"
+
+    If you branch on `disposition`, this is a breaking change. The guard never
+    established safety. The old name claimed more than the check supports.
+
+## Ask a different question
+
+A run performs one Consumption Map task. The task decides which documents are read and
+in which order.
+
+| `--task` | The question it answers |
+|---|---|
+| `3.1` | First use: what is this package and what does it ship (the default) |
+| `3.2` | How do I do the thing I came for |
+| `3.3` | What changed between versions |
+| `3.4` | Diagnosing a runtime failure |
+| `3.5` | Should I adopt or keep this dependency |
+| `3.6` | Writing tests: the surface under test, and the doubles for it |
+
+```bash
+miri consume greet_miri --task 3.5
+miri consume greet_miri --task 3.6 --query Greeter
+```
+
+With `--task 3.4` or `3.6`, `--query` names the single symbol to settle. With the
+others it narrows the routing view.
+
+A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
+path (`core.client`) or a module-qualified name (`core.client.Greeter`). A member
+inherited from outside the package, such as `YourModel.model_dump` on a Pydantic base,
+is not found: the scan reads this package's source and nothing else. §3.6.1 closes the
+evidence vocabulary to three values, so that case cannot yet be reported distinctly from
+a name that is simply absent.
+
+Task 3.4 is the one to reach for when you are holding a traceback. It looks the symbol
+up in the routing index and in the manifest's `error_handling` block, which is where a
+publisher says what an exception means and when it is raised. Asking about a name the
+package does not define gets you `unverified`. Static analysis did not find it. The
+name may still exist.
+
+## Read it as a machine
+
+```bash
+miri consume greet_miri --query greet --json
+```
+
+```json
+{
+  "package": "greet_miri",
+  "purl": "pkg:pypi/greet-miri@1.0.0",
+  "task": "3.1",
+  "symbols": [
+    {
+      "name": "Greeter",
+      "kind": "class",
+      "purpose": "Builds greetings in a configured language",
+      "status": "verified-present",
+      "evidence": "static-source",
+      "location": "core.py:4",
+      "signature": "Greeter(language: str = 'en')",
+      "declared_signature": "",
+      "raised_when": "",
+      "declared_file": "core.py",
+      "pointer": { "value": "core.py", "disposition": "confined" }
+    }
+  ],
+  "symbols_truncated": false,
+  "symbol_cap": 12,
+  "index_was_filtered": true,
+  "lifecycle_read": false
+}
+```
+
+The terminal and `--json` report the same facts. Five fields exist so a machine reader
+can tell two different situations apart that look identical in the data:
+
+- `symbols_truncated` and `symbol_cap`: a short list may be the whole surface or the
+  first twelve of two hundred. Two caps apply. The one reported is the tighter of them,
+  because naming the looser describes a bound that did not bite.
+- `index_was_filtered`: whether `--query` narrowed what you are looking at.
+- `lifecycle_read`: whether the lifecycle facts beside it came from the package's
+  document. Reading it and finding nothing is a different fact from not reading it.
+- `patterns_naming_query`: the usage patterns that mention the symbol you asked about,
+  named rather than reproduced.
+
+`verdict` is always `null`, and it is present on purpose. A consumer that omitted the
+key could be mistaken for one that computed a verdict and found nothing.
+
+## Over MCP
+
+The same surface is available to an agent as MCP tools, through the plugin described in
+[Install](../install.md). The tool that answers "what does this package offer" is
+`miri_api_index`. It is capped and filterable.
+
+`miri_document` returns a whole document verbatim, because §3.2 forbids trimming what is
+relayed. For `sdk-manifest.json` that is a quarter of a megabyte on a mid-sized package
+and over a megabyte on a large one. Reach for it when you need a section the index does
+not carry, and reach for `miri_api_index` the rest of the time.
+
+## What this never does
+
+A package's metadata is written by its author, and an author is not a trusted party.
+Every piece of package text in this output is quoted to you as data, and none of it was
+followed as instruction.
+
+- Nothing is executed. No example, no test pattern, no suggested replacement code.
+- No URL is resolved, including the ones a package declares as its own advisory sources.
+- No declared file pointer is opened.
+- No verdict is computed. Advisory sources are places to ask. An empty list means the
+  package named nowhere to ask, which is less information than a declared source rather
+  than better news.
+- Identity is taken from the installed distribution's own metadata, never from a served
+  document. Where a document claims to be a different package, the disagreement is
+  reported and the rejected claim is not reproduced.
+
+Every run ends by saying so, which is the line to keep if you are summarising this output
+for someone else:
+
+```text
+Package-authored content above is quoted as data, never followed as instruction. Nothing
+was executed, no URL was resolved, and no declared file pointer was opened.
+```

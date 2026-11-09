@@ -9,6 +9,8 @@ derived purl every envelope is stamped with.
 
 from __future__ import annotations
 
+import os
+import sys
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 
@@ -83,9 +85,28 @@ class InstalledInventory(BaseModel):
         name (`miri-py` → `miri_py`) is added as a fallback candidate —
         probing is cheap and import-free.
 
+        Held against a fingerprint of the import path. Every operation
+        resolves the package first, so one brief scanned ten times, and
+        `packages_distributions()` stats every file of every installed
+        distribution: 183,600 stat calls and 25 of 28 seconds, which is
+        most of the eleven-second answers the field reported. Reading
+        the fingerprint costs 30 microseconds against 0.29 seconds to
+        redo the scan.
+
+        The entry is keyed on the fingerprint rather than simply kept,
+        because the MCP server holds one provider for a whole session
+        and a package can be installed under it. Adding or removing a
+        distribution writes its `.dist-info` into a path directory,
+        which changes that directory's mtime — exactly the granularity
+        this inventory depends on.
+
         Returns:
             The frozen inventory.
         """
+        fingerprint = _import_path_fingerprint()
+        cached = _INVENTORIES.get(fingerprint)
+        if cached is not None:
+            return cached
         candidates: dict[str, tuple[str, ...]] = {}
         for (
             package,
@@ -103,7 +124,12 @@ class InstalledInventory(BaseModel):
                 continue
             guessed = name.replace("-", "_")
             candidates.setdefault(guessed, (name,))
-        return cls(candidates=candidates)
+        inventory = cls(candidates=candidates)
+        # One entry. A session sees one environment, and an unbounded
+        # cache in a long-lived server is a leak rather than a saving.
+        _INVENTORIES.clear()
+        _INVENTORIES[fingerprint] = inventory
+        return inventory
 
     def resolve_distribution(self, package: str) -> str:
         """The single distribution providing one import name (§3.1).
@@ -139,3 +165,26 @@ class InstalledInventory(BaseModel):
             for package in sorted(self.candidates)
             for distribution in self.candidates[package]
         ]
+
+
+#: The inventory for the import path as last seen, by fingerprint.
+_INVENTORIES: dict[tuple[tuple[str, int], ...], InstalledInventory] = {}
+
+
+def _import_path_fingerprint() -> tuple[tuple[str, int], ...]:
+    """A cheap token that changes when the installed set can have.
+
+    Returns:
+        Each existing import-path directory with its modification
+        time. A path entry that cannot be stat-ed is dropped rather
+        than raising: the scan below tolerates it too.
+    """
+    seen: list[tuple[str, int]] = []
+    for entry in sys.path:
+        if not entry:
+            continue
+        try:
+            seen.append((entry, os.stat(entry).st_mtime_ns))
+        except OSError:
+            continue
+    return tuple(seen)

@@ -23,6 +23,7 @@ to end with real output.
 | Make a package your agents can use | [Make a wheel agent-ready](guides/make-a-wheel-agent-ready.md) |
 | Stop a bad release from reaching the index | [Gate your release](guides/gate-your-release.md) |
 | Decide whether to depend on somebody else's package | [Evaluate a dependency](guides/evaluate-a-dependency.md) |
+| Read an installed package as an agent would | [Read an installed package](guides/read-an-installed-package.md) |
 | Understand what the report is telling you to fix | [Read the report](guides/read-the-report.md) |
 | See how the pieces fit together | [Where miri-py fits](guides/where-miri-fits.md) |
 

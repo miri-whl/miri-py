@@ -47,6 +47,7 @@ from ..vocabulary import (
     TaskId,
 )
 from .draft import _Draft
+from .lifecycle_steps import LifecycleSteps
 from .readers import (
     _read_antipatterns,
     _read_lifecycle,
@@ -56,7 +57,13 @@ from .readers import (
     declared_patterns,
     warning_prose_count,
 )
-from .settling import index_entry, verify_symbol
+from .readers import (
+    changes_detail as _changes_detail,
+)
+from .readers import (
+    patterns_naming as _patterns_naming,
+)
+from .settling import IndexClaim, index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -69,7 +76,7 @@ from .steps import (
 StepHandler = Callable[["StepSpec", "_Draft", str], StepOutcome]
 
 
-class BriefBuilder:
+class BriefBuilder(LifecycleSteps):
     """Runs one Consumption Map task and reports what it established."""
 
     def __init__(self, provider: MetadataProvider) -> None:
@@ -141,6 +148,16 @@ class BriefBuilder:
         # nothing — which is most of them.
         if isinstance(identity, DocumentEnvelope):
             draft.lifecycle = _read_lifecycle(identity, draft.purl)
+            # The flag says the facts beside it came from the document,
+            # because that is the question a reader has and the only
+            # one it can answer. It used to be set by the 3.5 step
+            # alone, so tasks 3.1 and 3.3 reported `lifecycle_read:
+            # false` next to a status read from `lifecycle.json`: a
+            # reader trusting the flag threw away real facts, and one
+            # trusting the object believed something the flag denied
+            # (reported as V5). Which STEPS ran is a different
+            # question, and `steps` already answers it.
+            draft.lifecycle_read = True
 
         for spec in TASK_STEPS:
             if spec.task is not task:
@@ -311,9 +328,12 @@ class BriefBuilder:
         Args:
             spec: The step.
             draft: The accumulating brief.
-            query: Unused; antipatterns are never filtered out, because a
-                warning a caller did not ask for is exactly the one they
-                need (MIRI-CONSUMER-040).
+            query: The symbol asked about, where one was named. It
+                never filters: a warning a caller did not ask for is
+                exactly the one they need (MIRI-CONSUMER-040). It is
+                used only to ALSO point at the patterns that mention
+                that symbol, which is the author's fuller answer to
+                "why did this call fail" (reported as C6).
 
         Returns:
             The outcome. §3.7 `patterns` is preferred — it projects the
@@ -332,6 +352,7 @@ class BriefBuilder:
         if isinstance(view, PatternsEnvelope) and not view.truncated:
             draft.antipatterns = _read_antipatterns(view.patterns)
             draft.directives = _scan_directives(view.patterns)
+            draft.patterns_naming_query = list(_patterns_naming(view.patterns, query))
             return self._performed(
                 spec,
                 RetrievalMode.DERIVED_VIEW,
@@ -346,6 +367,7 @@ class BriefBuilder:
         patterns = declared_patterns(envelope)
         draft.antipatterns = _read_antipatterns(patterns)
         draft.directives = _scan_directives(patterns)
+        draft.patterns_naming_query = list(_patterns_naming(patterns, query))
         return self._performed(
             spec,
             RetrievalMode.WHOLE_DOCUMENT,
@@ -464,7 +486,18 @@ class BriefBuilder:
             if isinstance(envelope, ErrorEnvelope):
                 return self._skip(spec, SkipReason.ERROR)
             if not isinstance(envelope, AbsentEnvelope):
-                return self._performed(spec, RetrievalMode.WHOLE_DOCUMENT)
+                # The step reported `performed` with an empty detail,
+                # so a reader asking "what changed between versions"
+                # got a tick and nothing else — which reads as "nothing
+                # changed" on a package shipping 57 releases with 12
+                # deprecations and a removal (reported against 0.8.7).
+                # A step that performed a read says what the read
+                # established.
+                return self._performed(
+                    spec,
+                    RetrievalMode.WHOLE_DOCUMENT,
+                    _changes_detail(envelope),
+                )
         return self._skip(spec, SkipReason.ABSENT)
 
     def _step_test_patterns(
@@ -497,89 +530,6 @@ class BriefBuilder:
             f"{len(draft.test_doubles)} supported double(s), "
             f"{len(draft.test_patterns)} pattern(s) read and none run "
             f"({gated} would need a decision first)",
-        )
-
-    def _step_lifecycle(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
-        """§3.5 step 1 `lifecycle`: the package's stated support status.
-
-        Args:
-            spec: The step.
-            draft: The accumulating brief.
-            query: Unused.
-
-        Returns:
-            The outcome.
-        """
-        envelope = self.provider.lifecycle(draft.package)
-        if isinstance(envelope, AbsentEnvelope):
-            draft.record_document(
-                DocumentState(name="lifecycle.json", attribution=Attribution.ABSENT)
-            )
-            return self._skip(spec, SkipReason.ABSENT)
-        if not isinstance(envelope, DocumentEnvelope):
-            draft.record_document(
-                DocumentState(name="lifecycle.json", attribution=Attribution.UNREADABLE)
-            )
-            return self._skip(spec, SkipReason.ERROR)
-        draft.record_document(
-            DocumentState(name="lifecycle.json", attribution=Attribution.PACKAGE_CLAIMS)
-        )
-        draft.lifecycle = _read_lifecycle(envelope, draft.purl)
-        draft.lifecycle_read = True
-        return self._performed(
-            spec,
-            RetrievalMode.WHOLE_DOCUMENT,
-            draft.lifecycle.status or "no status stated",
-        )
-
-    def _step_advisory_sources(
-        self, spec: StepSpec, draft: _Draft, query: str
-    ) -> StepOutcome:
-        """§3.5 step 2: advisory sources as pointers, never as verdicts.
-
-        Args:
-            spec: The step.
-            draft: The accumulating brief.
-            query: Unused.
-
-        Returns:
-            The outcome. Depends on step 1 having read the document, so
-            an unread lifecycle makes this `not-applicable` rather than
-            a second, misleading `absent`.
-        """
-        if not draft.lifecycle_read:
-            return self._skip(spec, SkipReason.NOT_APPLICABLE)
-        if not draft.lifecycle.has_advisory_pointers():
-            return self._performed(
-                spec,
-                RetrievalMode.DERIVED_VIEW,
-                "no source declared — which is less information, not good news",
-            )
-        return self._performed(
-            spec,
-            RetrievalMode.DERIVED_VIEW,
-            f"{len(draft.lifecycle.advisory_sources)} pointer(s), none queried",
-        )
-
-    def _step_update_check(
-        self, spec: StepSpec, draft: _Draft, query: str
-    ) -> StepOutcome:
-        """§3.5 step 3: the pointer for checking for a newer version.
-
-        Args:
-            spec: The step.
-            draft: The accumulating brief.
-            query: Unused.
-
-        Returns:
-            The outcome.
-        """
-        if not draft.lifecycle_read:
-            return self._skip(spec, SkipReason.NOT_APPLICABLE)
-        if not draft.lifecycle.update_check:
-            return self._skip(spec, SkipReason.ABSENT)
-        return self._performed(
-            spec, RetrievalMode.DERIVED_VIEW, "pointer recorded, not resolved"
         )
 
     def _step_api_index(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
@@ -617,7 +567,14 @@ class BriefBuilder:
         draft.record_symbols(
             [
                 verify_symbol(
-                    self.provider, draft.package, name, entry.purpose, entry.file or ""
+                    self.provider,
+                    draft.package,
+                    name,
+                    IndexClaim(
+                        purpose=entry.purpose,
+                        file=entry.file or "",
+                        signature=entry.signature or "",
+                    ),
                 )
                 for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]
             ],
@@ -655,9 +612,7 @@ class BriefBuilder:
         # about the package, varying by which task you asked
         # (reported against 0.8.6).
         described = index_entry(self.provider, draft.package, query)
-        finding = verify_symbol(
-            self.provider, draft.package, query, described[0], described[1]
-        )
+        finding = verify_symbol(self.provider, draft.package, query, described)
         # Prepended, not assigned over. This was `draft.symbols =
         # [finding]`, which threw away the routing step's findings while
         # that step's own detail still read "12 entry(s) settled" — the

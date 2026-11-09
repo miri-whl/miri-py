@@ -13,6 +13,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..mcp.source import same_source_file
 from .directives import DirectiveScan
 from .pointers import DeclaredPointer
 from .urls import GuardedUrl
@@ -29,6 +30,8 @@ from .vocabulary import (
 # Antipattern severities that must be surfaced before any matching code
 # is offered (MIRI-CONSUMER-040).
 BLOCKING_SEVERITIES: Final[frozenset[str]] = frozenset({"correctness", "security"})
+#: What joins a file to a line number in a reported location.
+LOCATION_SEPARATOR: Final[str] = ":"
 
 
 class StepOutcome(BaseModel):
@@ -185,6 +188,15 @@ class SymbolFinding(BaseModel):
     #: offers still had to open the source (found by an independent
     #: review of 0.8.6).
     signature: str = Field(default="")
+    #: How the PUBLISHER says the symbol is called, where they say.
+    #: Kept apart from `signature`, which static analysis reconstructs
+    #: from the source: the table printed the reconstruction under a
+    #: heading reading "declared as", crediting the publisher for a
+    #: string miri had computed (reported against 0.8.7).
+    declared_signature: str = Field(default="")
+    #: What the manifest's `error_handling` says about when this is
+    #: raised, when the publisher describes it as an exception.
+    raised_when: str = Field(default="")
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name
@@ -200,12 +212,39 @@ class SymbolFinding(BaseModel):
         found another, and reporting the find as `verified` without
         naming the disagreement asserts more than was checked.
 
+        Compared as paths. This was a `startswith` against the whole
+        `file:line` location, so a declared `models/alerts` agreed with
+        a found `models/alerts_v2.py:9` on the strength of a shared
+        prefix, and a declared path written from a different root
+        disagreed with the file it names (reported against 0.8.7).
+
         Returns:
             True when both files are known and they differ.
         """
         if not self.declared_file or not self.location:
             return False
-        return not self.location.startswith(self.declared_file)
+        found, _, _ = self.location.rpartition(LOCATION_SEPARATOR)
+        return not same_source_file(self.declared_file, found or self.location)
+
+    def signature_disputes_the_index(self) -> bool:
+        """Whether the source disagrees with the index about the call.
+
+        The same check as `location_disputes_the_index`, applied to the
+        other claim both sides make. A publisher whose index says
+        `connect(host)` for a function the source declares as
+        `connect(host, *, timeout)` has described a call that does not
+        type-check, and an agent acting on the index alone writes it.
+
+        Compared literally, after trimming surrounding space. Anything
+        cleverer would have to parse two signature dialects, and a
+        false "they disagree" is worse than reporting both.
+
+        Returns:
+            True when both are known and they differ.
+        """
+        if not self.declared_signature or not self.signature:
+            return False
+        return self.declared_signature.strip() != self.signature.strip()
 
     def pointer_is_a_finding(self) -> bool:
         """Whether the declared file pointer is itself worth reporting.
@@ -340,7 +379,12 @@ class LifecycleFacts(BaseModel):
     replacement_namespace_differs: bool = Field(default=False)
     advisory_sources: list[GuardedUrl] = Field(default_factory=list)
     update_check: list[GuardedUrl] = Field(default_factory=list)
-    security_policy: str = Field(default="")
+    #: Through the guard, like every other publisher URL here. This was
+    #: a bare `str` and it was safe only because nothing printed it:
+    #: the moment the terminal did, a publisher-authored URL reached a
+    #: reader without the guard its two siblings go through — the arm
+    #: of MIRI-CONSUMER-031 the surrounding code is careful about.
+    security_policy: GuardedUrl = Field(default_factory=GuardedUrl)
 
     def advisory_pointers(self) -> tuple[GuardedUrl, ...]:
         """The declared advisory sources, as an immutable copy.
@@ -383,6 +427,11 @@ class ConsumptionBrief(BaseModel):
     documents: list[DocumentState] = Field(default_factory=list)
     lifecycle: LifecycleFacts = Field(default_factory=LifecycleFacts)
     lifecycle_read: bool = Field(default=False)
+    #: Names of the usage patterns that mention the symbol asked
+    #: about, where one was. Names only: the author's code is read at
+    #: the source and reviewed before it is run, so it is pointed at
+    #: rather than reproduced.
+    patterns_naming_query: list[str] = Field(default_factory=list)
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)
@@ -480,6 +529,22 @@ class ConsumptionBrief(BaseModel):
             for finding in self.symbols
             if not finding.is_callable_with_confidence()
         ]
+
+    def test_patterns_run(self) -> int:
+        """How many shipped test patterns this consumer executed.
+
+        Zero, and stated as a method rather than written into each
+        channel. The terminal printed the literal "none run" and the
+        machine payload a field defaulted to 0 and never assigned:
+        two independent spellings of one fact, which is how the two
+        channels come to disagree the moment either is implemented.
+        Reading a pattern is not executing it, and this consumer only
+        reads.
+
+        Returns:
+            The number run.
+        """
+        return 0
 
     def gated_test_patterns(self) -> list[TestPattern]:
         """Shipped patterns that could not run without a decision.

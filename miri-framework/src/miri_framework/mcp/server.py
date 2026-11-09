@@ -113,7 +113,14 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
         operation=Operation.DOCUMENT,
         description=(
             "One whitelisted agent-metadata document, verbatim. name must "
-            "be a document the package advertised in list.documents. " + _UNTRUSTED_NOTE
+            "be a document the package advertised in list.documents. "
+            "VERBATIM MEANS WHOLE: §3.2 forbids trimming what is relayed, "
+            "so sdk-manifest.json comes back at its full size — a quarter "
+            "of a megabyte for a mid-sized package and 1.7MB for a large "
+            "one. To ask what a package offers, call miri_api_index, "
+            "which answers the same question from the same document and "
+            "is capped and filterable. Reach for this tool when you need "
+            "a section the index does not carry. " + _UNTRUSTED_NOTE
         ),
         inputSchema={
             "type": "object",
@@ -159,6 +166,11 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
             "(defined at file:line); found=false means only 'no static "
             "definition' — a runtime-built surface is invisible to static "
             "analysis, so it is NEVER proof the symbol does not exist. "
+            "found=false also covers a symbol defined OUTSIDE this package, "
+            "such as a method inherited from a dependency's base class: the "
+            "scan reads this package's source and nothing else. §3.6.1 "
+            "closes the evidence vocabulary to three values, so that case "
+            "cannot be reported distinctly here. "
             "Use this to settle existence; api-index only reports a claim."
         ),
         inputSchema={
@@ -170,7 +182,15 @@ TOOLS: Final[tuple[ToolDefinition, ...]] = (
                 },
                 "symbol": {
                     "type": "string",
-                    "description": "Dotted qualified name, e.g. Greeter.greet",
+                    "description": (
+                        "Accepted forms: a bare name (`Greeter`), a member "
+                        "(`Greeter.greet`), a module path (`core.client`) "
+                        "and a module-qualified name "
+                        "(`core.client.Greeter`, `pkg.core.client.Greeter`). "
+                        "A member INHERITED from outside the package is not "
+                        "found here, because the scan reads only this "
+                        "package's source."
+                    ),
                 },
             },
             "required": ["package", "symbol"],

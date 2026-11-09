@@ -10,6 +10,7 @@ name alone; sections without evidence are omitted rather than invented.
 from __future__ import annotations
 
 import ast
+import builtins
 import contextlib
 from collections.abc import Iterable
 from pathlib import Path
@@ -137,6 +138,13 @@ class _EvidenceVisitor(ast.NodeVisitor):
         self.file_label = file_label
         self.environment_variables: dict[str, str] = {}
         self.raised_exceptions: dict[str, list[str]] = {}
+        #: What this file defines, so a raised name can be told from a
+        #: caught variable and from a factory function.
+        self.class_names: set[str] = set()
+        self.function_names: set[str] = set()
+        #: Names raised in CONSTRUCTED form, `raise Thing(...)`. A bare
+        #: `raise thing` re-raises something already in hand.
+        self.constructed: set[str] = set()
         self._scope: list[str] = []
 
     def _location(self) -> str:
@@ -178,6 +186,10 @@ class _EvidenceVisitor(ast.NodeVisitor):
         Args:
             node: The definition being entered.
         """
+        if isinstance(node, ast.ClassDef):
+            self.class_names.add(node.name)
+        else:
+            self.function_names.add(node.name)
         self._scope.append(node.name)
         self.generic_visit(node)
         self._scope.pop()
@@ -269,7 +281,17 @@ class _EvidenceVisitor(ast.NodeVisitor):
             name = exception.id
         if name:
             self.raised_exceptions.setdefault(name, []).append(self._location())
+            if isinstance(exception, ast.Call):
+                self.constructed.add(name)
         self.generic_visit(node)
+
+
+#: Exception names too general to be worth an `error_handling` entry.
+#: "Raised when something went wrong" is not a diagnosis.
+VAGUE_EXCEPTIONS: Final[frozenset[str]] = frozenset({"Exception", "BaseException"})
+#: What a conventional exception class is called, for a type this
+#: package does not define and Python does not ship.
+EXCEPTION_SUFFIXES: Final[tuple[str, ...]] = ("Error", "Exception", "Warning")
 
 
 def collect_source_evidence(
@@ -287,6 +309,9 @@ def collect_source_evidence(
     """
     environment_variables: dict[str, str] = {}
     raised_exceptions: dict[str, list[str]] = {}
+    defined_classes: set[str] = set()
+    defined_functions: set[str] = set()
+    constructed: set[str] = set()
     for path in source_files:
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -300,12 +325,78 @@ def collect_source_evidence(
         visitor.visit(tree)
         for name, description in visitor.environment_variables.items():
             environment_variables.setdefault(name, description)
+        defined_classes |= visitor.class_names
+        defined_functions |= visitor.function_names
+        constructed |= visitor.constructed
         for name, locations in visitor.raised_exceptions.items():
             raised_exceptions.setdefault(name, []).extend(locations)
     return SourceEvidence(
         environment_variables=environment_variables,
-        raised_exceptions=raised_exceptions,
+        raised_exceptions={
+            name: locations
+            for name, locations in raised_exceptions.items()
+            if _is_an_exception_class(
+                name, defined_classes, defined_functions, constructed
+            )
+        },
     )
+
+
+def _is_an_exception_class(
+    name: str,
+    defined_classes: set[str],
+    defined_functions: set[str],
+    constructed: set[str],
+) -> bool:
+    """Whether a raised name denotes an exception type.
+
+    `raise exc` and `raise MyError(...)` reduce to the same recorded
+    name, so every re-raise of a caught exception was published as
+    though the package defined a class by that name. One consumer's
+    `error_handling` held twenty keys of which seven were real; the
+    rest were `exc`, `error`, `refusal`, `converted`, `last_exception`,
+    `parse_error`, `enhanced_error` and `_error_for_status`. They
+    reported it against their own SDK's metadata, reasonably, because
+    nothing said it came from here.
+
+    Four rules, most specific first:
+
+    * A class this package defines is one, whatever the raise looks
+      like.
+    * A FUNCTION this package defines is not, which is what removes a
+      factory like `_error_for_status`.
+    * A name that is only ever raised bare is a variable already
+      holding an exception, not a type.
+    * Otherwise the name has to look like a type: a builtin exception
+      or a conventional exception name. `Exception` and `BaseException`
+      are excluded because they name no specific failure, and an entry
+      saying "raised when something went wrong" is not worth a key.
+
+    A class imported from a dependency is kept, because
+    `raise httpx.HTTPError(...)` is a real part of a caller's
+    contract even though this package does not define it.
+
+    Args:
+        name: The raised name.
+        defined_classes: Classes the package defines.
+        defined_functions: Functions the package defines.
+        constructed: Names raised as `raise Name(...)` somewhere.
+
+    Returns:
+        True when the name denotes an exception type.
+    """
+    if name in defined_classes:
+        return True
+    if name in defined_functions:
+        return False
+    if name not in constructed:
+        return False
+    if name in VAGUE_EXCEPTIONS:
+        return False
+    candidate = getattr(builtins, name, None)
+    if isinstance(candidate, type) and issubclass(candidate, BaseException):
+        return True
+    return name.endswith(EXCEPTION_SUFFIXES)
 
 
 class ManifestBuilder:

@@ -84,6 +84,11 @@ class AnalyzedDefinition(BaseModel):
     Attributes:
         docstring: The item's docstring, or None when undocumented.
         decorators: Dotted decorator names applied to it.
+        bases: For a class, the base names it declares. Modelled rather
+            than left to `extra` because the builder now reads it, and
+            an unmodelled extra is untyped on one arm of `ClassLike`
+            and typed on the other.
+        is_dataclass: Whether `@dataclass` built its constructor.
         parameters: Its parameters, in declaration order.
         return_type: The return annotation as text, or None.
         methods: For a class, its methods by name — each analyzed the
@@ -94,6 +99,8 @@ class AnalyzedDefinition(BaseModel):
 
     docstring: str | None = Field(default=None)
     decorators: list[str] = Field(default_factory=list)
+    bases: list[str] = Field(default_factory=list)
+    is_dataclass: bool = Field(default=False)
     parameters: list[ApiParameter] = Field(default_factory=list)
     return_type: str | None = Field(default=None)
     methods: dict[str, AnalyzedDefinition] = Field(default_factory=dict)
@@ -189,9 +196,25 @@ class ApiEntryBuilder(BaseModel):
 
         The schema's own example for this field is a class —
         `Greeter(language: str = 'en')` — so a class signature is its
-        constructor's, which is what a caller actually writes. A class
-        with no declared `__init__` renders `Name()`: it takes nothing,
-        which is a fact about it rather than an absence of information.
+        constructor's, which is what a caller actually writes.
+
+        A class with no declared `__init__` used to render `Name()`, on
+        the reasoning that taking nothing is a fact rather than an
+        absence of information. That is true of a plain class and false
+        of every Pydantic model and dataclass, which build a
+        constructor out of their annotated fields: `ValidationResult()`
+        raises ValidationError on seven missing arguments, and this
+        package shipped that claim for most of its own surface. A
+        consumer reading the manifest wrote the call the manifest
+        described and it did not run.
+
+        Nothing is claimed for those instead. The analysis records a
+        field's default as a parsed node, so `Field(default_factory=
+        list)` cannot be rendered back into a default faithfully, and
+        a signature listing the fields WITHOUT their defaults says
+        every optional parameter is required — a second false claim in
+        place of the first. `miri consume` reconstructs the call from
+        the installed source, where the defaults are still there.
 
         `__init__` is read from the raw analysis rather than the entry's
         `methods`, because `is_public_method` filters dunders out of the
@@ -204,10 +227,13 @@ class ApiEntryBuilder(BaseModel):
 
         Returns:
             The constructor signature, with no return annotation — a
-            constructor's `-> None` is noise to a caller — or None where
-            a default cannot be reproduced from the analysis.
+            constructor's `-> None` is noise to a caller — or None
+            where a default cannot be reproduced from the analysis, or
+            where the class builds its constructor from its fields.
         """
         constructor = class_info.methods.get(CONSTRUCTOR)
+        if constructor is None and _constructor_is_not_ours_to_write(class_info):
+            return None
         parameters = self.caller_parameters(constructor) if constructor else []
         return render_signature(name, parameters)
 
@@ -380,3 +406,54 @@ class ApiEntryBuilder(BaseModel):
                 else None
             ),
         )
+
+
+def _constructor_is_not_ours_to_write(class_info: ClassLike) -> bool:
+    """Whether `Name()` would be a claim this analysis cannot support.
+
+    Three kinds of class reach here with no `__init__` and are not
+    called with no arguments: one that builds a constructor from its
+    annotated fields, one that is never constructed at all, and one
+    that simply inherits a constructor from a base.
+
+    The last is the general case and it subsumes the other two, but
+    they are tested first and by name because they are what the field
+    reports were about, and because a reader of this code should see
+    why `Model()` and `NodeType()` are wrong answers rather than infer
+    it. Any declared base is then enough on its own: this analysis is
+    one file, the base may be declared in another, and a constructor
+    inherited from a class we cannot see is not a constructor we can
+    describe.
+
+    A class with no base and no `__init__` really is called with no
+    arguments, and still renders `Name()`.
+
+    The names are read from `miri_framework.mcp.construction`, which is
+    where the consumer side answers the same question. Two copies of
+    one fact that drifted apart is the defect this release spent most
+    of its effort on; this one stays single.
+
+    Args:
+        class_info: AST analysis of the class.
+
+    Returns:
+        True unless `Name()` is a call that was actually checked.
+    """
+    from miri_framework.mcp.construction import (
+        FIELD_CONSTRUCTED_DECORATORS,
+        KEYWORD_CONSTRUCTED_BASES,
+        NOT_CONSTRUCTED_BASES,
+    )
+
+    if class_info.is_dataclass:
+        return True
+    named = [
+        text.rsplit(".", 1)[-1].split("(")[0].lstrip("@")
+        for text in [*class_info.bases, *class_info.decorators]
+    ]
+    unwritable = (
+        KEYWORD_CONSTRUCTED_BASES | FIELD_CONSTRUCTED_DECORATORS | NOT_CONSTRUCTED_BASES
+    )
+    if any(name in unwritable for name in named):
+        return True
+    return bool(class_info.bases)

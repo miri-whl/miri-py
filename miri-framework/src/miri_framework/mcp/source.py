@@ -16,175 +16,90 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterator
-from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import scan_cache
+from .construction import (
+    DefinitionKind,
+    _attribute_signature,
+    _class_bases,
+    _Definition,
+    _field_construction,
+    _field_constructors,
+    _FieldConstruction,
+    _inherit_members,
+)
 from .envelope import Resolution, ResolutionEvidence
+
+# Re-exported: `DefinitionKind` crosses into the consumer side, which
+# reads it to tell an inherited member from a declared one, and the
+# dotted path it imports by is this module's.
+__all__ = ["DefinitionKind", "same_source_file"]
 
 #: The module whose name is its package, not itself.
 PACKAGE_INITIALISER: Final[str] = "__init__"
-#: The method that gives a class its construction signature.
-CONSTRUCTOR: Final[str] = "__init__"
-#: The bound parameter a constructor's signature does not show.
-BOUND_PARAM: Final[str] = "self"
+#: Top-level directories holding shipped sample code. A name defined
+#: both here and in the package proper is the same name twice, and the
+#: sample is not the one a consumer imports — so it loses the tie when
+#: nothing else says which site was meant.
+SAMPLE_DIRECTORIES: Final[frozenset[str]] = frozenset({"examples", "templates"})
+#: Path separators a publisher may have written.
+WINDOWS_SEPARATOR: Final[str] = "\\"
+POSIX_SEPARATOR: Final[str] = "/"
+#: Path components that name no directory.
+EMPTY_COMPONENTS: Final[frozenset[str]] = frozenset({"", ".", POSIX_SEPARATOR})
 
 
-class DefinitionKind(StrEnum):
-    """What a statically-located definition is.
-
-    A closed set, so an enum: `kind` reaches the caller inside a
-    `resolve` envelope, and a typo in a bare string would ship.
-    """
-
-    CLASS = "class"
-    FUNCTION = "function"
-    METHOD = "method"
-    #: A module. The index files these under their dotted path, and
-    #: nothing registered them, so every `type: module` entry a
-    #: publisher declared came back "the installed source defines no
-    #: such name" — while the same tool cited files from those very
-    #: modules in other answers. Worse, they landed in the same
-    #: `unverified` bucket as a genuine phantom symbol, so the signal
-    #: meant to catch a lying publisher was diluted by false positives
-    #: on this project's own package (reported against 0.8.6).
-    MODULE = "module"
-    #: A module-level binding: a constant, a sentinel, a configured
-    #: default. Distinguished from ATTRIBUTE so a consumer can tell a
-    #: name it imports from one it reads off an instance.
-    CONSTANT = "constant"
-    #: An annotated or assigned class attribute. Added because a field
-    #: that EXISTS answered `not-in-source`, the same answer a name that
-    #: does not exist gets, so a consumer could not tell "absent" from
-    #: "not supported". For a package of Pydantic models the fields are
-    #: the thing you came for (reported against 0.8.6).
-    ATTRIBUTE = "attribute"
-
-
-class _Definition(BaseModel):
-    """One statically-located definition.
-
-    Constructed by keyword through the two classmethods below rather
-    than positionally: `kind` and `file` are both strings sitting next
-    to each other, and a NamedTuple built at three separate call sites
-    accepts them in either order without complaint.
-
-    Attributes:
-        kind: What was defined.
-        file: Package-relative module path.
-        line: 1-indexed definition line.
-        signature: Reconstructed call signature, or None for a class —
-            a class has no single call signature to report.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: DefinitionKind = Field(default=DefinitionKind.FUNCTION)
-    file: str = Field(default="")
-    line: int = Field(default=0)
-    signature: str | None = Field(default=None)
-
-    @classmethod
-    def of_class(cls, node: ast.ClassDef, file: str) -> _Definition:
-        """The definition record for a class.
-
-        Args:
-            node: The class definition.
-            file: Package-relative module path.
-
-        Returns:
-            The record.
-        """
-        # A class's signature is how you CONSTRUCT it, which is the
-        # question an agent has when it asks about a class at all. This
-        # returned none, so every class in a brief read `-` under
-        # "declared as". Taken from `__init__` where the source writes
-        # one; left empty otherwise rather than inventing `Name()`,
-        # which is the producer-side claim that raises ValidationError
-        # on every Pydantic model that has required fields.
-        initialiser = next(
-            (
-                member
-                for member in node.body
-                if isinstance(member, ast.FunctionDef) and member.name == CONSTRUCTOR
-            ),
-            None,
-        )
-        signature = ""
-        if initialiser is not None:
-            rendered = (
-                _Definition.of_callable(
-                    initialiser, file, DefinitionKind.METHOD
-                ).signature
-                or ""
-            )
-            # `of_callable` names the function; a constructor is named
-            # for its class and drops the bound parameter.
-            inner = rendered.partition("(")[2]
-            parameters = inner.rsplit(")", 1)[0].split(", ")
-            kept = [part for part in parameters if part.split(":")[0] != BOUND_PARAM]
-            signature = f"{node.name}({', '.join(kept)})"
-        return cls(
-            kind=DefinitionKind.CLASS,
-            file=file,
-            line=node.lineno,
-            signature=signature,
-        )
-
-    @classmethod
-    def of_callable(
-        cls,
-        node: ast.FunctionDef | ast.AsyncFunctionDef,
-        file: str,
-        kind: DefinitionKind,
-    ) -> _Definition:
-        """The definition record for a function or method.
-
-        Args:
-            node: The definition.
-            file: Package-relative module path.
-            kind: FUNCTION at module level, METHOD inside a class.
-
-        Returns:
-            The record, signature included.
-        """
-        return cls(
-            kind=kind, file=file, line=node.lineno, signature=_signature_of(node)
-        )
-
-
-def _signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
-    """Reconstruct a readable call signature from the AST.
+def _components(path: str) -> tuple[str, ...]:
+    """One file path as its directory and file names.
 
     Args:
-        node: The function or method definition.
+        path: A path written by anyone, in either separator.
 
     Returns:
-        ``name(arg: ann = default, ...) -> ret``, annotations included
-        where the source carries them.
+        Its components, with nothing that names no directory.
     """
-    arguments = node.args
-    rendered: list[str] = []
-    positional = list(arguments.posonlyargs) + list(arguments.args)
-    defaults = list(arguments.defaults)
-    offset = len(positional) - len(defaults)
-    for index, argument in enumerate(positional):
-        if argument.arg in {"self", "cls"} and index == 0:
-            continue
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        if index >= offset:
-            text += f" = {ast.unparse(defaults[index - offset])}"
-        rendered.append(text)
-    if arguments.vararg is not None:
-        rendered.append(f"*{arguments.vararg.arg}")
-    if arguments.kwarg is not None:
-        rendered.append(f"**{arguments.kwarg.arg}")
-    returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
-    return f"{node.name}({', '.join(rendered)}){returns}"
+    normalised = path.replace(WINDOWS_SEPARATOR, POSIX_SEPARATOR)
+    return tuple(
+        part for part in PurePosixPath(normalised).parts if part not in EMPTY_COMPONENTS
+    )
+
+
+def same_source_file(declared: str, found: str) -> bool:
+    """Whether two module paths name the same file.
+
+    The index's pointer and the scan's path describe one file from
+    different roots: a publisher may write `src/pkg/alerts.py` or
+    `pkg/alerts.py` for what the scan, rooted at the installed package,
+    calls `alerts.py`. They agree when the shorter path's components
+    are a tail of the longer's.
+
+    Compared component by component, never as text. A string prefix
+    test reads `models/alerts` and `models/alerts_v2.py:9` as the same
+    file, which is how a real disagreement reports as agreement
+    (reported against 0.8.7).
+
+    A bare filename matching under any directory is deliberately
+    allowed. The caller uses this to decide whether to tell a consumer
+    the publisher's pointer is wrong, and an imprecise pointer is not
+    evidence of that.
+
+    Args:
+        declared: The publisher's file pointer.
+        found: The package-relative path the scan parsed.
+
+    Returns:
+        True when both name the same file, False when either is empty.
+    """
+    left = _components(declared)
+    right = _components(found)
+    if not left or not right:
+        return False
+    shorter, longer = sorted((left, right), key=len)
+    return longer[len(longer) - len(shorter) :] == shorter
 
 
 def _definitions_in(tree: ast.Module, file: str) -> Iterator[tuple[str, _Definition]]:
@@ -247,17 +162,23 @@ class _SourceScan(BaseModel):
     branch lives here now, so there is nowhere left to collapse it.
 
     Attributes:
-        definitions: Qualified name to definition, first occurrence
-            winning.
+        definitions: Qualified name to EVERY site defining it, in scan
+            order. Held as a list rather than one winner because a name
+            defined in two files is ordinary — this package has sixteen
+            — and keeping only the first meant the alphabetically
+            earliest file answered for all of them. A consumer then
+            read `verified-elsewhere` against a pointer that was right,
+            because the scan had compared it to a different definition
+            (reported against 0.8.7).
         unreadable: Whether any module failed to read or parse.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    definitions: dict[str, _Definition] = Field(default_factory=dict)
+    definitions: dict[str, tuple[_Definition, ...]] = Field(default_factory=dict)
     unreadable: bool = Field(default=False)
 
-    def resolve(self, symbol: str) -> Resolution:
+    def resolve(self, symbol: str, declared_file: str = "") -> Resolution:
         """What this scan can honestly say about one symbol.
 
         Three outcomes, and the middle one is the reason this is a
@@ -267,11 +188,17 @@ class _SourceScan(BaseModel):
 
         Args:
             symbol: The dotted qualified name.
+            declared_file: Where the publisher's index says the symbol
+                lives, when it says. Used only to choose among sites
+                this scan already parsed; never opened, and never
+                reported back. A pointer naming a file that defines the
+                symbol settles there, so a name defined in several
+                files resolves to the one that was meant.
 
         Returns:
             The resolution.
         """
-        hit = self.definitions.get(symbol)
+        hit = _preferred_site(self.definitions.get(symbol, ()), declared_file)
         if hit is not None:
             return Resolution(
                 found=True,
@@ -287,6 +214,59 @@ class _SourceScan(BaseModel):
             )
         return Resolution(found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE)
 
+    def is_ambiguous(self, symbol: str) -> bool:
+        """Whether several files define this name.
+
+        Exists so a caller can pay for a pointer lookup only where one
+        would change the answer. For a name defined once — nearly all
+        of them — reading the publisher's manifest to disambiguate
+        would be a megabyte of JSON parsed to confirm the obvious.
+
+        Args:
+            symbol: The dotted qualified name.
+
+        Returns:
+            True when the scan parsed more than one definition of it.
+        """
+        return len(self.definitions.get(symbol, ())) > 1
+
+
+#: Parsed scans, by package root and the fingerprint of its sources.
+#: Parsing is the expensive half of `resolve` by three orders of
+#: magnitude, and a brief resolves a dozen symbols from one package:
+#: twelve full parses of a 220-module package is sixteen seconds, which
+#: is most of the eleven-to-twelve-second answers the field reported
+#: (C14, against 0.8.7).
+_SCANS: dict[tuple[str, tuple[int, float]], _SourceScan] = {}
+
+
+def _fingerprint(root: Path) -> tuple[int, float]:
+    """A cheap token that changes when the package's source does.
+
+    Keyed on rather than cached blindly because the MCP server holds
+    one provider for a whole session, and a package can be reinstalled
+    under it. Stat-walking 220 modules costs five milliseconds against
+    the 1.35 seconds parsing them costs, so correctness here is nearly
+    free.
+
+    Args:
+        root: The installed package directory.
+
+    Returns:
+        (module count, newest modification time).
+    """
+    count = 0
+    newest = 0.0
+    for module in root.rglob("*.py"):
+        if "__pycache__" in module.parts:
+            continue
+        count += 1
+        try:
+            newest = max(newest, module.stat().st_mtime)
+        except OSError:
+            continue
+    return count, newest
+
 
 def _scan_source(root: Path) -> _SourceScan:
     """Every qualified name the package defines, by static parse.
@@ -300,7 +280,28 @@ def _scan_source(root: Path) -> _SourceScan:
     Returns:
         The scan.
     """
-    definitions: dict[str, _Definition] = {}
+    fingerprint = _fingerprint(root)
+    key = (str(root), fingerprint)
+    cached = _SCANS.get(key)
+    if cached is not None:
+        return cached
+    # Between processes, not just within one. The in-memory cache above
+    # makes a second call in one MCP session free and does nothing for
+    # the CLI, which parses the whole package to settle a dozen symbols
+    # and then exits (reported as V8).
+    stored = scan_cache.cache_path(root, fingerprint)
+    held = scan_cache.read(stored)
+    if held:
+        try:
+            scan = _SourceScan.model_validate_json(held)
+        except ValidationError:
+            scan = None
+        else:
+            _SCANS[key] = scan
+            return scan
+    definitions: dict[str, list[_Definition]] = {}
+    bases: dict[str, tuple[str, ...]] = {}
+    construction: dict[tuple[str, str], _FieldConstruction] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
         if "__pycache__" in module.parts:
@@ -312,13 +313,81 @@ def _scan_source(root: Path) -> _SourceScan:
             continue
         relative = str(module.relative_to(root))
         for dotted in _module_names(root.name, module.relative_to(root)):
-            definitions.setdefault(
-                dotted,
-                _Definition(kind=DefinitionKind.MODULE, file=relative, line=1),
+            definitions.setdefault(dotted, []).append(
+                _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
             )
+        dotted_modules = _module_names(root.name, module.relative_to(root))
         for name, definition in _definitions_in(tree, relative):
-            definitions.setdefault(name, definition)
-    return _SourceScan(definitions=definitions, unreadable=unreadable)
+            definitions.setdefault(name, []).append(definition)
+            # Also under the module path that holds it. A consumer
+            # reading an api-graph node or an import line asks for
+            # `models.terrain.TerrainScienceCell`, and the bare-name
+            # registration answered `not-in-source` — the same answer a
+            # name that does not exist gets, so "I do not accept that
+            # form" was indistinguishable from "it is not there"
+            # (reported as C12).
+            for dotted in dotted_modules:
+                definitions.setdefault(f"{dotted}.{name}", []).append(definition)
+        for subclass, declared in _class_bases(tree):
+            bases.setdefault(subclass, declared)
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                construction[(node.name, relative)] = _field_construction(node)
+    _field_constructors(definitions, bases, construction)
+    _inherit_members(definitions, bases)
+    scan = _SourceScan(
+        definitions={name: tuple(sites) for name, sites in definitions.items()},
+        unreadable=unreadable,
+    )
+    # Only this root's latest scan is kept. The entries are large, a
+    # session reads a handful of packages, and an unbounded cache in a
+    # long-lived server is a leak rather than an optimisation.
+    for previous in [entry for entry in _SCANS if entry[0] == key[0]]:
+        del _SCANS[previous]
+    _SCANS[key] = scan
+    scan_cache.write(stored, scan.model_dump_json())
+    return scan
+
+
+def _preferred_site(
+    sites: tuple[_Definition, ...], declared_file: str
+) -> _Definition | None:
+    """Which of several definitions of one name the caller meant.
+
+    Args:
+        sites: Every parsed definition of the name, in scan order.
+        declared_file: The publisher's pointer, or "" when there is
+            none.
+
+    Returns:
+        The chosen definition, or None when the name was not defined.
+    """
+    if not sites:
+        return None
+    for site in sites:
+        if declared_file and same_source_file(declared_file, site.file):
+            return site
+    # Nothing said which. Shipped sample code defines names that shadow
+    # the ones a consumer imports, and `examples/` sorts before most
+    # package directories, so first-in-scan-order handed the sample to
+    # every caller.
+    for site in sites:
+        if not _is_sample(site.file):
+            return site
+    return sites[0]
+
+
+def _is_sample(file: str) -> bool:
+    """Whether a path sits under a shipped sample directory.
+
+    Args:
+        file: A package-relative module path.
+
+    Returns:
+        True when its first component names sample code.
+    """
+    components = _components(file)
+    return bool(components) and components[0] in SAMPLE_DIRECTORIES
 
 
 def _module_names(package: str, relative: Path) -> tuple[str, ...]:
@@ -394,30 +463,3 @@ def _attribute_names(member: ast.stmt) -> list[str]:
     if isinstance(member, ast.Assign):
         return [target.id for target in member.targets if isinstance(target, ast.Name)]
     return []
-
-
-def _attribute_signature(name: str, member: ast.stmt) -> str:
-    """How the source declares one attribute.
-
-    The annotation is the answer to "what type is this field", which is
-    why the attribute is being asked for at all. Rendered from the AST,
-    so it is the declaration rather than a description of it.
-
-    Args:
-        name: The attribute's name.
-        member: The statement declaring it.
-
-    Returns:
-        The declaration, e.g. `coverage_class: str | None`.
-    """
-    if isinstance(member, ast.AnnAssign) and member.annotation is not None:
-        return f"{name}: {ast.unparse(member.annotation)}"
-    # A bare `X = Y` alias is worth spelling out: `ApiParameter` alone
-    # says nothing, `ApiParameter = AnalyzedParameter` says what it is.
-    # Only a name or dotted name is rendered, because an arbitrary
-    # expression could be any size and this goes in a one-line column.
-    if isinstance(member, ast.Assign) and isinstance(
-        member.value, ast.Name | ast.Attribute
-    ):
-        return f"{name} = {ast.unparse(member.value)}"
-    return name
