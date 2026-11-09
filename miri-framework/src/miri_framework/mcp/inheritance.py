@@ -29,16 +29,28 @@ def resolve_base_sites(
 ) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
     """Each definition's bases, resolved to the files that define them.
 
-    `bases` keyed by bare name is all a package offers without reading
-    its imports, and one SDK defines seventeen public class names in
-    more than one module. A name-keyed walk answers for whichever was
+    A bare-name table is all a package offers without reading its
+    imports, and one SDK defines seventeen public class names in more
+    than one module. A name-keyed walk answers for whichever was
     parsed first, so a class can be rendered against an ancestor it
-    does not have (reported as W3).
+    does not have.
 
-    Three ways a base is placed, most reliable first: the importing
-    file defines it itself; the file imports it from a named module;
-    or exactly one module in the package defines that name. Anything
-    else stays unplaced, and the walk falls back to the name.
+    Placed from the base AS WRITTEN, in this order:
+
+    1. `pkg.mod.Base` or `mod.Base`: the prefix names a module, so
+       resolve the prefix and take that module's definition. Reading
+       only the tail placed a dotted base in the importing file
+       whenever that file defined the same name, which is a wrong
+       constructor rather than a missing one (reported as Y1).
+    2. A local name the file imported: the import says which module,
+       so use it. This is checked BEFORE the importing file's own
+       definitions, because `from .base import Base as _B` followed by
+       `class Base(_B)` otherwise places the base as the subclass
+       itself (reported as Y2).
+    3. The importing file's own definition of that name.
+    4. The only module defining that name, where exactly one does.
+
+    Anything else stays unplaced and the walk falls back to the name.
 
     Args:
         construction: (class name, file) to what its body declared.
@@ -55,19 +67,63 @@ def resolve_base_sites(
 
     placed: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
     for (name, file), own in construction.items():
-        sites: list[tuple[str, str]] = []
-        for base in own.bases:
-            if (base, file) in construction:
-                sites.append((base, file))
-                continue
-            origin = module_files.get(imports.get(file, {}).get(base, ""), "")
-            if origin and (base, origin) in construction:
-                sites.append((base, origin))
-                continue
-            candidates = defined_in.get(base, [])
-            sites.append((base, candidates[0] if len(candidates) == 1 else ""))
+        written = own.written_bases or own.bases
+        sites = [
+            _place(
+                text, resolved, file, construction, imports, module_files, defined_in
+            )
+            for text, resolved in zip(written, own.bases, strict=False)
+        ]
         placed[(name, file)] = tuple(sites)
     return placed
+
+
+def _place(
+    written: str,
+    resolved: str,
+    file: str,
+    construction: dict[tuple[str, str], _FieldConstruction],
+    imports: dict[str, dict[str, str]],
+    module_files: dict[str, str],
+    defined_in: dict[str, list[str]],
+) -> tuple[str, str]:
+    """Which definition one base refers to.
+
+    Args:
+        written: The base as the source wrote it, prefix intact.
+        resolved: The same base with any import alias resolved.
+        file: The file whose class declares it.
+        construction: (class name, file) to what its body declared.
+        imports: File to local name to the module it came from.
+        module_files: Dotted module to the file holding it.
+        defined_in: Class name to the files defining it.
+
+    Returns:
+        (name, file), with an empty file where it cannot be placed.
+    """
+    local, _, tail = written.rpartition(".")
+    here = imports.get(file, {})
+
+    if local:
+        # A dotted base. The prefix is a module, reached either by its
+        # own import (`from . import base`) or written out in full
+        # (`fx.base.Base`).
+        module = here.get(local, local)
+        origin = module_files.get(module, "") or module_files.get(local, "")
+        if origin and (tail, origin) in construction:
+            return (tail, origin)
+
+    imported = here.get(written, "")
+    if imported:
+        origin = module_files.get(imported, "")
+        if origin and (resolved, origin) in construction:
+            return (resolved, origin)
+
+    if (resolved, file) in construction:
+        return (resolved, file)
+
+    candidates = defined_in.get(resolved, [])
+    return (resolved, candidates[0] if len(candidates) == 1 else "")
 
 
 def _inherit_constructors(

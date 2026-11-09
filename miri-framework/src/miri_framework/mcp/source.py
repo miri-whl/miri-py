@@ -22,11 +22,11 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import scan_cache
+from .bases import _class_bases
 from .construction import (
     DefinitionKind,
     _ancestors,
     _attribute_signature,
-    _class_bases,
     _Definition,
     _field_construction,
     _field_constructors,

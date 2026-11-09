@@ -13,12 +13,13 @@ string of source.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .bases import _base_name, _written_name
 from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
 
 #: The method that gives a class its construction signature.
@@ -359,6 +360,9 @@ class _FieldConstruction(BaseModel):
     #: than looked up by name, because a name may belong to more than
     #: one class in a package.
     bases: tuple[str, ...] = Field(default=())
+    #: The same bases as the source wrote them, dotted prefix and
+    #: local alias intact, which is what placing one needs.
+    written_bases: tuple[str, ...] = Field(default=())
     #: Whether the model takes keys it never declared.
     extra_allowed: bool = Field(default=False)
 
@@ -395,11 +399,20 @@ def _field_construction(
         for named in (_base_name(base) for base in node.bases)
         if named
     )
+    # The bases AS WRITTEN, before `_base_name` takes the tail and
+    # before an alias is resolved. `base.Base` and `_B` both reduce to
+    # `Base`, and placing a base needs what the source actually said:
+    # the module part says which `Base`, and the local name is the key
+    # the import table is written under (reported as Y1 and Y2).
+    written_bases = tuple(
+        text for text in (_written_name(base) for base in node.bases) if text
+    )
     return _FieldConstruction(
         fields=tuple(declared_fields(node)),
         keyword_only=keyword_only,
         decorated=decorated,
         bases=resolved_bases,
+        written_bases=written_bases,
         extra_allowed=allows_extra(node),
     )
 
@@ -462,15 +475,23 @@ def _ancestors(
         opening = tuple((name, "") for name in bases.get(subclass, ()))
 
     seen: list[tuple[str, str]] = []
-    visited: set[str] = set()
+    visited: set[tuple[str, str]] = set()
     frontier = list(opening)
     depth = 0
     while frontier and depth < MAX_INHERITANCE_DEPTH:
         following: list[tuple[str, str]] = []
         for name, file in frontier:
-            if name == subclass or name in visited:
+            # Both guards compare the DEFINITION, not the name. They
+            # compared bare names, so `class Base(base.Base)` stopped
+            # at the first step and reported nothing: a hand-written
+            # layer over generated code is usually written exactly
+            # that way (reported as Y2). The same walk collects
+            # inherited fields and members, so they stopped there too,
+            # and an ancestry passing through two classes of one name
+            # kept only the first.
+            if (name, file) == (subclass, start_file) or (name, file) in visited:
                 continue
-            visited.add(name)
+            visited.add((name, file))
             seen.append((name, file))
             inherited = placed.get((name, file)) if file else None
             if inherited is None:
@@ -602,56 +623,6 @@ def _fields_of(
         if other == name:
             return declared.fields
     return ()
-
-
-def _class_bases(
-    tree: ast.Module, aliases: dict[str, str] | None = None
-) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """What each top-level class in one module says it extends.
-
-    Only the base's NAME is taken, never where it was imported from.
-    This scan is keyed by bare qualified name throughout, so a base is
-    matched the same way every other symbol is.
-
-    Args:
-        tree: The parsed module.
-
-    Yields:
-        (class name, base names) for each class that declares one.
-    """
-    for node in tree.body:
-        if not isinstance(node, ast.ClassDef):
-            continue
-        # Through the import alias too: `from pydantic import BaseModel
-        # as _Base` makes `_Base` the name at the use site, and the
-        # keyword-constructed table knows only `BaseModel`.
-        resolved = aliases or {}
-        declared = tuple(
-            resolved.get(name, name)
-            for name in (_base_name(base) for base in node.bases)
-            if name
-        )
-        if declared:
-            yield node.name, declared
-
-
-def _base_name(node: ast.expr) -> str:
-    """The bare name one base-class expression refers to.
-
-    Args:
-        node: A single entry from a class's base list.
-
-    Returns:
-        `Base` for `Base`, `pkg.Base` and `Base[T]`; "" for anything
-        with no name to take, such as a keyword-built metaclass.
-    """
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        return node.attr
-    if isinstance(node, ast.Subscript):
-        return _base_name(node.value)
-    return ""
 
 
 def _attribute_signature(name: str, member: ast.stmt) -> str:
