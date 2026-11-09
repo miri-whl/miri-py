@@ -127,7 +127,7 @@ def _nearest_constructor(
         The text from the opening parenthesis onward, or "" when no
         ancestor in this package declares a constructor.
     """
-    for ancestor, _ in _ancestors(subclass, bases, None, base_sites):
+    for ancestor, _ in _ancestors(subclass, bases, base_sites):
         for site in definitions.get(ancestor, ()):
             if site.kind is DefinitionKind.CLASS and site.signature:
                 return site.signature[site.signature.index("(") :]
@@ -169,7 +169,7 @@ def _inherit_members(
             members.setdefault(owner, []).append((suffix, sites))
 
     for subclass in bases:
-        for base, _ in _ancestors(subclass, bases, None, base_sites):
+        for base, _ in _ancestors(subclass, bases, base_sites):
             for suffix, sites in members.get(base, ()):
                 member = f"{subclass}.{suffix}"
                 if member in definitions:
