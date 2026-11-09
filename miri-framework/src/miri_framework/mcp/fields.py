@@ -41,6 +41,11 @@ MODEL_CONFIG: Final[str] = "model_config"
 NAME_OPT_INS: Final[frozenset[str]] = frozenset(
     {"populate_by_name", "validate_by_name"}
 )
+#: The configuration that lets a model take keys it never declared.
+EXTRA_SETTING: Final[str] = "extra"
+EXTRA_ALLOW: Final[str] = "allow"
+#: What such a model's open keyword argument is rendered as.
+EXTRA_PARAMETER: Final[str] = "**data: Any"
 
 #: A call that wraps a default rather than being one. Matched on the
 #: name with leading underscores removed, because
@@ -105,6 +110,33 @@ class DeclaredField(BaseModel):
         """
         text = f"{self.name}: {self.annotation}" if self.annotation else self.name
         return f"{text} = {self.default}" if self.default else text
+
+
+def allows_extra(node: ast.ClassDef) -> bool:
+    """Whether the model accepts keys it does not declare.
+
+    A Pydantic model configured `extra="allow"` takes any keyword, and
+    `inspect.signature` reports `(**extra_data: Any)` for one with no
+    fields of its own. Rendering it as taking nothing would be a call
+    that silently loses everything passed to it.
+
+    Args:
+        node: The class definition.
+
+    Returns:
+        True where the class sets `extra="allow"` in `model_config`.
+    """
+    for member in node.body:
+        if _config_target(member) != MODEL_CONFIG:
+            continue
+        if not isinstance(member.value, ast.Call):
+            continue
+        for keyword in member.value.keywords:
+            if keyword.arg != EXTRA_SETTING:
+                continue
+            if isinstance(keyword.value, ast.Constant):
+                return keyword.value.value == EXTRA_ALLOW
+    return False
 
 
 def declared_fields(node: ast.ClassDef) -> Iterator[DeclaredField]:

@@ -40,23 +40,59 @@ from .results import (
 Callable_ = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-def analyze_class(node: ast.ClassDef) -> ClassAnalysis:
+def analyze_class(
+    node: ast.ClassDef, aliases: dict[str, str] | None = None
+) -> ClassAnalysis:
     """Analyze a class AST node with comprehensive information.
+
+    Bases and decorators are recorded under the name they were
+    IMPORTED as, not the name written at the use site.
+    `openapi-python-client` writes `from attrs import define as
+    _attrs_define` on every model it emits, and the generator compared
+    `_attrs_define` against a table holding `define`, so none of them
+    was a field-constructed class.
+
+    The consumer half of miri learned to resolve imports a release
+    earlier and the producer did not, so the two halves read one
+    shared table by two different rules and disagreed about 306
+    classes in one SDK (reported as X2). Resolved here, at the parse,
+    so everything downstream sees one answer.
 
     Args:
         node: The class definition.
+        aliases: Local name to the name it was imported under, for
+            this module. Omitted when the caller has not read the
+            module's imports, in which case the written names stand.
 
     Returns:
         Its analysis.
     """
+    resolved = aliases or {}
+
+    def named(expression: ast.expr) -> str:
+        """One base or decorator under its imported name.
+
+        Args:
+            expression: The base or decorator node.
+
+        Returns:
+            The resolved dotted name.
+        """
+        written = dotted_name(expression)
+        return resolved.get(written, written)
+
     analysis = ClassAnalysis(
         name=node.name,
         docstring=ast.get_docstring(node),
         line_number=node.lineno,
-        bases=[dotted_name(base) for base in node.bases],
-        decorators=[dotted_name(dec) for dec in node.decorator_list],
+        bases=[named(base) for base in node.bases],
+        decorators=[named(dec) for dec in node.decorator_list],
         is_abstract=is_abstract_class(node),
-        is_dataclass=has_decorator(node, "dataclass"),
+        is_dataclass=has_decorator(node, "dataclass")
+        or any(
+            name.rsplit(".", 1)[-1] == "dataclass"
+            for name in [named(dec) for dec in node.decorator_list]
+        ),
         metaclass=get_metaclass(node),
         type_parameters=type_parameters(node),
         method_resolution_order=analyze_method_resolution_order(node),

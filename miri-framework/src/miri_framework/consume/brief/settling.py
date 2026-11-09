@@ -60,6 +60,11 @@ class IndexClaim(BaseModel):
     #: only-if-absent lookup unreachable, so the answer to "when is
     #: this raised" was never read (reported against 0.8.7).
     raised_when: str = Field(default="")
+    #: Whether the ROUTING index carried this name at all. A symbol a
+    #: caller names with `--query` is settled the same way, and the
+    #: brief reported "the index claims X" about a name that came from
+    #: the caller (reported as X5).
+    indexed: bool = Field(default=False)
 
 
 def index_entry(provider: MetadataProvider, package: str, name: str) -> IndexClaim:
@@ -91,6 +96,7 @@ def index_entry(provider: MetadataProvider, package: str, name: str) -> IndexCla
             file=entry.file or "",
             signature=entry.signature or "",
             raised_when=raised_when,
+            indexed=True,
         )
     # Not in the routing index at all. The `error_handling` text is
     # then the only description the publisher wrote, so it stands as
@@ -159,6 +165,7 @@ def verify_symbol(
             status=SymbolStatus.UNVERIFIED,
             evidence="unresolvable",
             raised_when=claim.raised_when,
+            indexed=claim.indexed,
             pointer=pointer,
         )
     resolution = envelope.resolution
@@ -211,6 +218,8 @@ def verify_symbol(
             signature=resolution.signature or "",
             declared_signature=claim.signature,
             raised_when=claim.raised_when,
+            indexed=claim.indexed,
+            definitions=resolution.definitions or 0,
             declared_file=safe_declared,
             pointer=pointer,
         )
@@ -221,6 +230,8 @@ def verify_symbol(
         evidence=resolution.evidence.value,
         declared_signature=claim.signature,
         raised_when=claim.raised_when,
+        indexed=claim.indexed,
+        may_be_inherited=bool(resolution.may_be_inherited),
         pointer=pointer,
     )
 

@@ -153,12 +153,14 @@ A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), 
 path (`core.client`) or a module-qualified name (`core.client.Greeter`).
 
 Prefer the qualified form in a large package. A bare name that two modules define is
-answered for one of them, and the answer does not say the other exists: one typed SDK
-defines 17 public class names twice. Where the index gave a file pointer, that is the
-definition you get; otherwise it is the first found, with shipped `examples/` losing the
-tie. The qualified form is the only way to reach the second one. A member
-inherited from outside the package, such as `YourModel.model_dump` on a Pydantic base,
-is not found: the scan reads this package's source and nothing else. §3.6.1 closes the
+answered for one of them, and both channels now say so: `resolve` reports `definitions`
+and `miri consume` prints how many the source holds. Where the index gave a file
+pointer, that is the definition you get; otherwise it is the first found, with shipped
+`examples/` losing the tie. The qualified form is the only way to reach the second one.
+
+A member inherited from outside the package, such as `YourModel.model_dump` on a
+Pydantic base, is not found: the scan reads this package's source and nothing else.
+`may_be_inherited` tells you that is what happened rather than a typo. §3.6.1 closes the
 evidence vocabulary to three values, so that case cannot yet be reported distinctly from
 a name that is simply absent.
 
@@ -212,6 +214,9 @@ can tell two different situations apart that look identical in the data:
   document. Reading it and finding nothing is a different fact from not reading it.
 - `patterns_naming_query`: the usage patterns that mention the symbol you asked about,
   named rather than reproduced.
+- `indexed`, `definitions` and `may_be_inherited` on each symbol: whether the routing
+  index listed the name at all, how many definitions the source holds, and whether a
+  name the source does not define could still come from a base outside the package.
 
 `signature_disputed` on an `api_index` entry says the publisher's signature text
 differs from the one reconstructed from source. It does not say the published call

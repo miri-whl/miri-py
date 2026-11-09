@@ -190,23 +190,43 @@ class TestTheCacheExpiresWhenMiriChanges:
             != scan_cache.cache_path(package, (0, 0.0)).stem
         )
 
-    def test_two_producer_digests_give_two_files(self, tmp_path: Path) -> None:
-        """The property that matters: a different miri, a different key."""
-        package = _package(tmp_path)
-        fingerprint = _fingerprint(package)
-        first = scan_cache.cache_path(package, fingerprint)
+    @pytest.mark.parametrize(
+        "module",
+        ["source.py", "construction.py", "fields.py", "imports.py", "inheritance.py"],
+    )
+    def test_a_change_to_any_producing_module_changes_the_key(
+        self, tmp_path: Path, module: str
+    ) -> None:
+        """Every module in the package, not a list of four.
 
+        The first fix named the four modules that built a scan.
+        `imports.py` and `inheritance.py` arrived the same release and
+        nobody updated the list, so a change to either was served from
+        cache: the same defect wearing a different file name (reported
+        as X3). `inheritance.py` is where the next fix was going to
+        land, which is how the reporter found it.
+
+        Args:
+            tmp_path: Per-test directory.
+            module: The module to perturb.
+        """
+        here = Path(scan_cache.__file__).parent / module
         scan_cache.producer_digest.cache_clear()
-        original = scan_cache.PRODUCER_MODULES
+        before = scan_cache.producer_digest()
+        original = here.read_bytes()
         try:
-            scan_cache.PRODUCER_MODULES = ("fields.py",)
+            here.write_bytes(original + b"\n# probe\n")
             scan_cache.producer_digest.cache_clear()
-            second = scan_cache.cache_path(package, fingerprint)
+            after = scan_cache.producer_digest()
         finally:
-            scan_cache.PRODUCER_MODULES = original
+            here.write_bytes(original)
             scan_cache.producer_digest.cache_clear()
 
-        assert first != second
+        assert before and after != before
+
+    def test_the_digest_is_restored_by_the_test_above(self) -> None:
+        """A guard on the guard: those tests rewrite real files."""
+        assert scan_cache.producer_digest()
 
 
 @pytest.mark.unit

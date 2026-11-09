@@ -8,6 +8,8 @@ class hierarchies, function signatures, import dependencies, and code complexity
 import ast
 from pathlib import Path
 
+from miri_framework.mcp.imports import import_aliases
+
 from .analysis import (
     AnnotatedVariable,
     DirectoryAnalysis,
@@ -83,8 +85,14 @@ class MiriASTParser:
             # for output; a set is not JSON-serialisable and the field is
             # published.
             decorators: set[str] = set()
+            # Read before the definitions, so a class's bases and
+            # decorators are recorded under the names they were
+            # imported as. The framework owns this reading; the
+            # consumer half has used it since 0.10.1 and this half did
+            # not, which is how the two disagreed (reported as X2).
+            aliases = import_aliases(tree)
             for node in tree.body:
-                self._analyze_top_level_node(node, analysis, decorators)
+                self._analyze_top_level_node(node, analysis, decorators, aliases)
             analysis.decorators_used = sorted(decorators)
 
             if self.analyze_complexity:
@@ -142,7 +150,11 @@ class MiriASTParser:
         return file_path.stem
 
     def _analyze_top_level_node(
-        self, node: ast.AST, analysis: FileAnalysis, decorators: set[str]
+        self,
+        node: ast.AST,
+        analysis: FileAnalysis,
+        decorators: set[str],
+        aliases: dict[str, str] | None = None,
     ) -> None:
         """Record one top-level definition, import or assignment.
 
@@ -150,6 +162,9 @@ class MiriASTParser:
             node: The node to analyze.
             analysis: The analysis being filled in.
             decorators: Every decorator name seen so far, added to here.
+            aliases: Local name to the name it was imported under, so
+                a base or decorator is recorded under the name the
+                table knows rather than the local spelling.
         """
         if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
             # The class branch and the function branch were the same
@@ -159,7 +174,7 @@ class MiriASTParser:
                 return
             decorators.update(dotted_name(d) for d in node.decorator_list)
             if isinstance(node, ast.ClassDef):
-                analysis.classes[node.name] = analyze_class(node)
+                analysis.classes[node.name] = analyze_class(node, aliases)
                 return
             analysis.functions[node.name] = analyze_function(node)
             return

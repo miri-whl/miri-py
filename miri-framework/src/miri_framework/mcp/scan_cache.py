@@ -46,26 +46,25 @@ DISABLE_VARIABLE: Final[str] = "MIRI_NO_SCAN_CACHE"
 #: two packages do not collide, short enough to read in a directory
 #: listing.
 DIGEST_LENGTH: Final[int] = 32
-#: The modules that turn source into a scan. Their content is part of
-#: the key, so upgrading miri invalidates every stored scan.
+#: Every module beside this one is part of the cache key, so upgrading
+#: miri invalidates every stored scan.
 #:
 #: Keying on the package fingerprint alone was wrong in the way that
-#: matters most here: a scan is miri's reading of a package, not the
+#: matters most: a scan is miri's reading of a package, not the
 #: package. 0.10.1 changed how `*args` is rendered, and a 0.10.0 scan
-#: of unchanged source was served in preference to re-reading it, so
-#: the fix did not reach anyone who had already run the old version.
-#: Hashing the producing code means the cache expires exactly when the
-#: thing it caches changes, with no version constant to remember to
-#: bump.
+#: of unchanged source was served in preference to re-reading it.
+#:
+#: That was first fixed with a LIST of the four modules that built a
+#: scan. Two more arrived the same release, `imports.py` and
+#: `inheritance.py`, and nobody updated the list, so a change to
+#: either was served from cache: the original defect wearing a
+#: different file name (reported as X3). A list of what matters has to
+#: be maintained by whoever changes what matters, and the directory
+#: already knows.
+PRODUCER_SUFFIX: Final[str] = ".py"
 #: How many stored scans survive a write. A scan is megabytes, and a
 #: session reads a handful of packages.
 MAX_STORED_SCANS: Final[int] = 8
-PRODUCER_MODULES: Final[tuple[str, ...]] = (
-    "source.py",
-    "construction.py",
-    "fields.py",
-    "envelope.py",
-)
 
 
 @lru_cache(maxsize=1)
@@ -84,9 +83,10 @@ def producer_digest() -> str:
     """
     digest = hashlib.sha256()
     here = Path(__file__).parent
-    for name in PRODUCER_MODULES:
+    for module in sorted(here.glob(f"*{PRODUCER_SUFFIX}")):
         try:
-            digest.update((here / name).read_bytes())
+            digest.update(module.name.encode())
+            digest.update(module.read_bytes())
         except OSError:
             return ""
     return digest.hexdigest()[:DIGEST_LENGTH]
