@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 
+from miri_framework.mcp import reexports
 from miri_framework.mcp.imports import import_aliases
 from miri_framework.mcp.source import _SCANS, _scan_source
 
@@ -418,3 +419,75 @@ class TestTheAliasReaderHasTheSameScope:
         tree = ast.parse((package / "alias_scope.py").read_text(encoding="utf-8"))
 
         assert import_aliases(tree).resolve("Model") == "BaseModel"
+
+
+@pytest.mark.unit
+class TestAPackageMayReExportWithAStar:
+    """`__init__` re-exports by star, so there is no name to follow.
+
+    Its own package, because an `__init__` that ALSO names the import
+    shortcuts this path entirely. The first version of this test put
+    both forms in one `__init__`, passed, and covered nothing:
+    instrumenting showed the star fallback answering zero times.
+
+    That fallback is reached from the middle of a re-export chain and
+    was answering zero times across every fixture and this project's
+    own source, which is how a correct path and a dead one look the
+    same from the outside.
+    """
+
+    @pytest.fixture
+    def starred(self, tmp_path: Path) -> Path:
+        """A package whose `__init__` re-exports with a star only.
+
+        `alt.py` exists so the bare-name fallback has a wrong answer
+        available. Without it the test would pass through luck.
+
+        Args:
+            tmp_path: Per-test directory.
+
+        Returns:
+            The package directory.
+        """
+        root = tmp_path / "fx"
+        root.mkdir()
+        (root / "__init__.py").write_text("from .base import *\n", encoding="utf-8")
+        (root / "base.py").write_text(BASE, encoding="utf-8")
+        (root / "alt.py").write_text(ALT, encoding="utf-8")
+        (root / "user.py").write_text(
+            "from fx import Base\n\n\nclass Other(Base):\n    pass\n",
+            encoding="utf-8",
+        )
+        return root
+
+    def test_the_chain_crosses_the_star(self, starred: Path) -> None:
+        """`from fx import Base` reaches `base.py`, not `alt.py`.
+
+        Args:
+            starred: The star-re-exporting package.
+        """
+        scan = _scan_source(starred)
+
+        assert scan.resolve("user.Other").signature == ("Other(client, *, timeout = 1)")
+
+    def test_the_star_fallback_is_what_answers(self, starred: Path) -> None:
+        """Pins the cause, not just the result.
+
+        The assertion above would also pass if the bare-name fallback
+        happened to pick `base.py`, which is the luck this package's
+        three definitions exist to remove.
+        """
+        reached: list[int] = []
+        original = reexports._star_in
+
+        def counted(*args: object, **kwargs: object) -> object:
+            reached.append(1)
+            return original(*args, **kwargs)  # type: ignore[arg-type]
+
+        reexports._star_in = counted  # type: ignore[assignment]
+        try:
+            _scan_source(starred)
+        finally:
+            reexports._star_in = original  # type: ignore[assignment]
+
+        assert reached

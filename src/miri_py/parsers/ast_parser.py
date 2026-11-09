@@ -6,8 +6,10 @@ class hierarchies, function signatures, import dependencies, and code complexity
 """
 
 import ast
+from collections.abc import Iterator
 from pathlib import Path
 
+from miri_framework.mcp.bases import nested_classes
 from miri_framework.mcp.imports import AliasTable, import_aliases
 
 from .analysis import (
@@ -93,6 +95,20 @@ class MiriASTParser:
             aliases = import_aliases(tree)
             for node in tree.body:
                 self._analyze_top_level_node(node, analysis, decorators, aliases)
+            # Nested classes, through the SAME reader the consumer
+            # half uses. This walked `tree.body` while the consumer
+            # walked nested classes too, so the two halves disagreed
+            # about what counts as a class: a manifest left
+            # `Outer.Inner` out of `api_index` while `resolve` found
+            # it, and a consumer asking about it was told the index
+            # does not claim it. That is the X2 defect again, one
+            # shared fact read by two rules, so the fix is to share
+            # the reader rather than to copy the walk.
+            for qualified, nested in self._nested_classes(tree):
+                if not self._is_included(nested.name):
+                    continue
+                decorators.update(dotted_name(d) for d in nested.decorator_list)
+                analysis.classes[qualified] = analyze_class(nested, aliases)
             analysis.decorators_used = sorted(decorators)
 
             if self.analyze_complexity:
@@ -200,6 +216,23 @@ class MiriASTParser:
                     value=describe_value(node.value) if node.value else None,
                 ),
             )
+
+    def _nested_classes(self, tree: ast.Module) -> Iterator[tuple[str, ast.ClassDef]]:
+        """Every class defined inside another, qualified by its owner.
+
+        Delegates to the framework reader rather than repeating the
+        walk, which is the only thing that keeps the two halves from
+        drifting apart again.
+
+        Args:
+            tree: The parsed module.
+
+        Yields:
+            (qualified name, class) pairs, outermost first.
+        """
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                yield from nested_classes(node)
 
     def _is_included(self, name: str) -> bool:
         """Whether a definition's name passes the private-name filter.
