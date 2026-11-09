@@ -18,6 +18,7 @@ from pydantic import (
     field_validator,
 )
 
+from ..constants.measurement import UNMEASURED_DIMENSIONS
 from ..discovery_policy import WheelDiscoverySummary
 from ..integrations import ExternalToolResult
 from .results import (
@@ -293,20 +294,57 @@ class SecurityAssessment(BaseModel):
 
 
 class PerformanceMetrics(BaseModel):
-    """Performance assessment metrics."""
+    """Performance assessment metrics.
+
+    Only `package_size_mb` is measured. The other three were filled
+    with literals carrying a TODO and reported as though they had
+    been computed, so they are no longer set here at all: an absent
+    number says "not measured", and 85.0 said "measured, and this is
+    the answer".
+
+    Attributes:
+        package_size_mb: The wheel's size. Measured.
+        import_time_ms: Not measured; timing an import needs the
+            package executed.
+        dependency_count: Not measured; reading `Requires-Dist` off
+            the wheel would do it.
+        performance_score: Not measured.
+    """
 
     package_size_mb: float = Field(0.0, ge=0, description="Package size in MB")
     import_time_ms: float | None = Field(
-        None, ge=0, description="Import time in milliseconds"
+        None, ge=0, description="Import time in milliseconds (not measured)"
     )
-    dependency_count: int = Field(0, ge=0, description="Number of dependencies")
-    performance_score: float = Field(
-        100.0, ge=0, le=100, description="Performance score"
+    dependency_count: int | None = Field(
+        None, ge=0, description="Number of dependencies (not measured)"
+    )
+    performance_score: float | None = Field(
+        None, ge=0, le=100, description="Performance score (not measured)"
     )
 
 
 class BestPracticesResult(ValidationResult):
-    """Results from best practices validation (Layer 4)."""
+    """Results from best practices validation (Layer 4).
+
+    Scored over what is measured, which is the security scan alone.
+    The score used to be `security * 0.4 + 85.0 * 0.3 + 80.0 * 0.3`,
+    where both literals were hardcoded under a TODO. Sixty per cent
+    of this layer was therefore a constant: it could not fall below
+    49.5 or rise above 89.5 whatever the package was, and it reached
+    a reader as a measurement.
+
+    `unmeasured` names the missing dimensions instead of scoring
+    them, because a reader cannot tell an uncomputed number from a
+    computed one, and this project's whole argument to the standards
+    body is that those two deserve different trust.
+
+    Attributes:
+        security_assessment: The bandit scan. Measured.
+        performance_metrics: Package size, and three fields that are
+            not measured.
+        maintainability_score: Not measured.
+        unmeasured: The dimensions this layer does not cover.
+    """
 
     security_assessment: SecurityAssessment = Field(
         ..., description="Security analysis results"
@@ -314,18 +352,22 @@ class BestPracticesResult(ValidationResult):
     performance_metrics: PerformanceMetrics = Field(
         ..., description="Performance analysis results"
     )
-    maintainability_score: float = Field(
-        0.0, ge=0, le=100, description="Maintainability score"
+    maintainability_score: float | None = Field(
+        None, ge=0, le=100, description="Maintainability score (not measured)"
+    )
+    unmeasured: tuple[str, ...] = Field(
+        default=UNMEASURED_DIMENSIONS,
+        description="Dimensions this layer does not measure",
     )
 
     @property
     def overall_best_practices_score(self) -> float:
-        """Calculate overall best practices score."""
-        return (
-            self.security_assessment.security_score * 0.4
-            + self.performance_metrics.performance_score * 0.3
-            + self.maintainability_score * 0.3
-        )
+        """The score over the dimensions actually measured.
+
+        Returns:
+            The security score, which is the only one computed.
+        """
+        return self.security_assessment.security_score
 
 
 class ExternalToolsResult(ValidationResult):

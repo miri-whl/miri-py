@@ -6,10 +6,14 @@ used constants directly from this package.
 """
 
 # Import all submodules for qualified access
-from . import files, integrations, messages, scoring, validation
+from . import files, integrations, measurement, messages, scoring, validation
 from .files import (
     METADATA_FILENAME,
     PKG_INFO_FILENAME,
+)
+from .measurement import (
+    UNMEASURED_DIMENSIONS,
+    UNMEASURED_NOTE,
 )
 
 # Re-export commonly used constants

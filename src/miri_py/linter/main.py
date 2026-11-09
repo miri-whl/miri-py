@@ -538,7 +538,6 @@ class MIRILinter(PackageDetection):
             score=0.0,
             security_assessment=SecurityAssessment(),
             performance_metrics=PerformanceMetrics(),
-            maintainability_score=0.0,
         )
         best_practices_result.add_error(
             "Best practices validation skipped due to error"

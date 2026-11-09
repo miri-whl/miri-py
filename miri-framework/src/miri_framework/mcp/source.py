@@ -22,7 +22,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import scan_cache
-from .bases import _class_bases
+from .bases import _class_bases, classes_in, nested_classes
 from .construction import (
     DefinitionKind,
     _ancestors,
@@ -156,6 +156,14 @@ def _definitions_in(tree: ast.Module, file: str) -> Iterator[tuple[str, _Definit
 
         yield node.name, _Definition.of_class(node, file)
         yield from _methods_of(node, file)
+        # Nested classes, under the name the source reaches them by.
+        # They were skipped entirely, so `Outer.Inner` resolved as
+        # `not-in-source` and a class extending it got the wrong
+        # constructor from a top-level namesake (reported as Z3).
+        for qualified, member in nested_classes(node):
+            yield qualified, _Definition.of_class(member, file)
+            for method, definition in _methods_of(member, file):
+                yield f"{qualified.rpartition('.')[0]}.{method}", definition
 
 
 class _SourceScan(BaseModel):
@@ -351,7 +359,7 @@ def _scan_source(root: Path) -> _SourceScan:
         try:
             scan = _SourceScan.model_validate_json(held)
         except ValidationError:
-            scan = None
+            pass
         else:
             _SCANS[key] = scan
             return scan
@@ -360,7 +368,7 @@ def _scan_source(root: Path) -> _SourceScan:
     construction: dict[tuple[str, str], _FieldConstruction] = {}
     qualified: list[tuple[str, str]] = []
     module_paths: dict[str, tuple[str, ...]] = {}
-    imports: dict[str, dict[str, str]] = {}
+    imports: dict[str, dict[str, list[tuple[int, str, str]]]] = {}
     module_files: dict[str, str] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
@@ -394,13 +402,12 @@ def _scan_source(root: Path) -> _SourceScan:
         # The package parts CONTAINING this module, which is what a
         # single leading dot refers to. A generated SDK writes almost
         # every import that way.
-        held = module.relative_to(root).parts[:-1]
-        imports[relative] = import_sources(tree, root.name, held)
+        containing = module.relative_to(root).parts[:-1]
+        imports[relative] = import_sources(tree, root.name, containing)
         for subclass, declared in _class_bases(tree, aliases):
             bases.setdefault(subclass, declared)
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                construction[(node.name, relative)] = _field_construction(node, aliases)
+        for name, node in classes_in(tree):
+            construction[(name, relative)] = _field_construction(node, aliases)
     base_sites = resolve_base_sites(construction, imports, module_files)
     _field_constructors(definitions, bases, construction, base_sites)
     # After the field pass and before the qualified aliases: a class

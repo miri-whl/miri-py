@@ -19,10 +19,53 @@ import ast
 from collections.abc import Iterator
 
 
+def nested_classes(
+    node: ast.ClassDef, prefix: str = ""
+) -> Iterator[tuple[str, ast.ClassDef]]:
+    """Every class defined inside one class, qualified by its owner.
+
+    Args:
+        node: The owning class.
+        prefix: The owner's own qualifier, empty at the top level.
+
+    Yields:
+        (qualified name, class) pairs, outermost first.
+    """
+    owner = f"{prefix}.{node.name}" if prefix else node.name
+    for member in node.body:
+        if not isinstance(member, ast.ClassDef):
+            continue
+        yield f"{owner}.{member.name}", member
+        yield from nested_classes(member, owner)
+
+
+def classes_in(tree: ast.Module) -> Iterator[tuple[str, ast.ClassDef]]:
+    """Every class one module defines, nested ones included.
+
+    The scan walked `tree.body` and so never saw a nested class at
+    all. `class Sub(Outer.Inner)` therefore had no base to place, and
+    the fallback took the bare tail: in a module that also defines a
+    top-level `Inner`, the subclass was given the WRONG constructor
+    rather than none (reported as Z3, where the reporter's own
+    fixture had no namesake and so saw only the missing answer).
+
+    Args:
+        tree: The parsed module.
+
+    Yields:
+        (qualified name, class) pairs, in source order.
+    """
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        yield node.name, node
+        yield from nested_classes(node)
+
+
 def _class_bases(
     tree: ast.Module, aliases: dict[str, str] | None = None
 ) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """What each top-level class in one module says it extends.
+    """What each class in one module says it extends.
 
     Only the base's NAME is taken, never where it was imported from.
     This scan is keyed by bare qualified name throughout, so a base is
@@ -30,13 +73,14 @@ def _class_bases(
 
     Args:
         tree: The parsed module.
+        aliases: Local name to the name it was imported under.
 
     Yields:
-        (class name, base names) for each class that declares one.
+        (class name, base names) for each class that declares one. A
+        nested class is named by its owner, `Outer.Inner`, which is
+        the key `construction` holds it under.
     """
-    for node in tree.body:
-        if not isinstance(node, ast.ClassDef):
-            continue
+    for name, node in classes_in(tree):
         # Through the import alias too: `from pydantic import BaseModel
         # as _Base` makes `_Base` the name at the use site, and the
         # keyword-constructed table knows only `BaseModel`.
@@ -47,7 +91,7 @@ def _class_bases(
             if name
         )
         if declared:
-            yield node.name, declared
+            yield name, declared
 
 
 def _written_name(node: ast.expr) -> str:

@@ -20,6 +20,11 @@ POETRY := poetry
 # Directories
 SRC_DIR := src
 TEST_DIR := tests
+# Both source roots. The lint and type targets took `SRC_DIR` alone,
+# which stopped covering the tree when the framework was split out.
+ALL_SRC := src miri-framework/src
+# What the lint targets cover: both source roots and both test roots.
+LINT_PATHS := src miri-framework/src tests miri-framework/tests
 # The framework ships its own suite, and CI runs `pytest tests
 # miri-framework/tests`. `make test` covered only `tests/`, so a change
 # that broke the framework suite passed locally and failed in CI — which

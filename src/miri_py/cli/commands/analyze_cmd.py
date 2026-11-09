@@ -11,6 +11,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ...core.json_types import JsonObject
+from ...linter.constants.measurement import UNMEASURED_NOTE
 from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 from .analysis_report import AnalysisReport
@@ -324,7 +325,8 @@ def display_rich_analysis(
                 "[dim]A vendor metric, not a MIRI Standard score: it "
                 "averages external tool verdicts and can hide a "
                 "conformance failure. Run `miri score` for the "
-                "standard's two numbers.[/dim]"
+                f"standard's two numbers.\nIts miri entry is "
+                f"{UNMEASURED_NOTE}.[/dim]"
             ),
             title="📊 Analysis Summary (vendor metric)",
             border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
@@ -426,3 +428,4 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print(f"Average Score: {report.summary.average_score:.1f}/100")
     console.print(f"Overall Grade: {report.summary.overall_grade}")
     console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")
+    console.print(f"(miri entry: {UNMEASURED_NOTE})")

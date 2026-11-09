@@ -19,9 +19,9 @@ qa-quick: ## 🔍 Quick quality check (formatting, critical errors, type safety)
 qa-fix: ## 🔧 Auto-fix formatting and simple linting issues
 	@echo "🔧 Auto-fixing code quality issues..."
 	@echo "📝 Fixing code formatting..."
-	@poetry run ruff format $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff format $(LINT_PATHS)
 	@echo "🔧 Fixing simple linting issues..."
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --fix --select=F401,F841,I001 || true
+	@poetry run ruff check $(LINT_PATHS) --fix --select=F401,F841,I001 || true
 	@echo "✅ Auto-fix complete!"
 
 .PHONY: qa-src
@@ -76,17 +76,17 @@ miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
 .PHONY: ruff-check
 ruff-check: ## 🔧 Run Ruff linting with statistics
 	@echo "🔧 Running Ruff linting analysis..."
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --statistics
+	@poetry run ruff check $(LINT_PATHS) --statistics
 
 .PHONY: ruff-fix
 ruff-fix: ## 🔧 Auto-fix Ruff linting issues
 	@echo "🔧 Auto-fixing Ruff issues..."
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --fix
+	@poetry run ruff check $(LINT_PATHS) --fix
 
 .PHONY: mypy-check
 mypy-check: ## 🎯 Run MyPy type checking
 	@echo "🎯 Running MyPy type checking..."
-	@poetry run mypy $(SRC_DIR)
+	@poetry run mypy $(ALL_SRC)
 
 # `black` and `isort` are not declared in pyproject.toml and are not
 # installed, so black-check, black-fix, isort-check, isort-fix, qa-fix
@@ -99,29 +99,29 @@ mypy-check: ## 🎯 Run MyPy type checking
 .PHONY: format-check
 format-check: ## 📝 Check formatting (ruff)
 	@echo "📝 Checking formatting..."
-	@poetry run ruff format --check --diff $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff format --check --diff $(LINT_PATHS)
 
 .PHONY: format-fix
 format-fix: ## 📝 Auto-fix formatting (ruff)
 	@echo "📝 Auto-fixing formatting..."
-	@poetry run ruff format $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff format $(LINT_PATHS)
 
 .PHONY: imports-fix
 imports-fix: ## 📦 Auto-fix import sorting (ruff I rules)
 	@echo "📦 Sorting imports..."
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --select=I --fix
+	@poetry run ruff check $(LINT_PATHS) --select=I --fix
 
 .PHONY: black-check black-fix isort-check isort-fix
 black-check: format-check
 black-fix: format-fix
 isort-check: ## 📦 Check import sorting (ruff I rules)
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR) --select=I
+	@poetry run ruff check $(LINT_PATHS) --select=I
 isort-fix: imports-fix
 
 .PHONY: bandit-check
 bandit-check: ## 🔒 Run Bandit security analysis
 	@echo "🔒 Running Bandit security analysis..."
-	@poetry run bandit -r $(SRC_DIR) --severity-level medium
+	@poetry run bandit -r $(ALL_SRC) --severity-level medium
 
 # ===================================
 # Legacy Targets (maintained for compatibility)
@@ -139,12 +139,12 @@ format: format-fix imports-fix ## Format code and sort imports (ruff)
 .PHONY: type-check
 type-check: ## Run type checking with mypy
 	@echo "Running type checks..."
-	poetry run mypy $(SRC_DIR)
+	poetry run mypy $(ALL_SRC)
 
 .PHONY: style-check
 style-check: ## Run style checks (ruff)
 	@echo "Running style checks..."
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR)
+	@poetry run ruff check $(LINT_PATHS)
 
 # Same severity floor as bandit-check. Without one this reported 15 Low
 # findings and exited 2: B404/B603 on every `subprocess.run([...])` and
@@ -156,15 +156,15 @@ style-check: ## Run style checks (ruff)
 security-check: ## Run security checks with bandit
 	@echo "Running security checks..."
 	@mkdir -p $(TMP_DIR)
-	@poetry run bandit -r $(SRC_DIR) --severity-level medium \
+	@poetry run bandit -r $(ALL_SRC) --severity-level medium \
 	  -f json -o $(TMP_DIR)/security-report.json || true
-	@poetry run bandit -r $(SRC_DIR) --severity-level medium
+	@poetry run bandit -r $(ALL_SRC) --severity-level medium
 
 .PHONY: complexity-check
 complexity-check: ## Check code complexity
 	@echo "Checking code complexity..."
-	@poetry run radon cc $(SRC_DIR) --min B
-	@poetry run radon mi $(SRC_DIR) --min B
+	@poetry run radon cc $(ALL_SRC) --min B
+	@poetry run radon mi $(ALL_SRC) --min B
 
 # Every line here is `|| true`, because a linter finding issues must not
 # fail report generation. That makes a wrong flag invisible, which is how
@@ -175,9 +175,9 @@ complexity-check: ## Check code complexity
 lint-report: ## Generate comprehensive linting report
 	@echo "Generating linting report..."
 	@mkdir -p $(REPORTS_DIR)
-	@poetry run ruff check $(SRC_DIR) --output-format=json > $(REPORTS_DIR)/ruff.json || true
-	@poetry run mypy $(SRC_DIR) > $(REPORTS_DIR)/mypy.txt || true
-	@poetry run bandit -r $(SRC_DIR) -f json -o $(REPORTS_DIR)/bandit.json || true
+	@poetry run ruff check $(ALL_SRC) --output-format=json > $(REPORTS_DIR)/ruff.json || true
+	@poetry run mypy $(ALL_SRC) > $(REPORTS_DIR)/mypy.txt || true
+	@poetry run bandit -r $(ALL_SRC) -f json -o $(REPORTS_DIR)/bandit.json || true
 	@echo "📊 Reports written to $(REPORTS_DIR)/"
 
 .PHONY: pre-commit
@@ -194,9 +194,9 @@ pre-commit-update: ## Update pre-commit hooks
 .PHONY: quality-gate
 quality-gate: ## Run quality gate checks (for CI)
 	@echo "Running quality gate checks..."
-	@poetry run ruff format --check $(SRC_DIR) $(TEST_DIR)
-	@poetry run ruff check $(SRC_DIR) $(TEST_DIR)
-	@poetry run mypy $(SRC_DIR)
+	@poetry run ruff format --check $(LINT_PATHS)
+	@poetry run ruff check $(LINT_PATHS)
+	@poetry run mypy $(ALL_SRC)
 
 .PHONY: quality-report
 quality-report: ## Generate quality metrics report
@@ -209,7 +209,7 @@ quality-report: ## Generate quality metrics report
 	@find $(SRC_DIR) -name "*.py" | xargs wc -l | tail -1 >> $(REPORTS_DIR)/quality.md
 	@echo "" >> $(REPORTS_DIR)/quality.md
 	@echo "## Complexity Metrics" >> $(REPORTS_DIR)/quality.md
-	@poetry run radon cc $(SRC_DIR) --total-average >> $(REPORTS_DIR)/quality.md || true
+	@poetry run radon cc $(ALL_SRC) --total-average >> $(REPORTS_DIR)/quality.md || true
 	@echo "📊 Report written to $(REPORTS_DIR)/quality.md"
 
 # Setup linting tools

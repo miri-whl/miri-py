@@ -24,7 +24,7 @@ from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstru
 
 def resolve_base_sites(
     construction: dict[tuple[str, str], _FieldConstruction],
-    imports: dict[str, dict[str, str]],
+    imports: dict[str, dict[str, list[tuple[int, str, str]]]],
     module_files: dict[str, str],
 ) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
     """Each definition's bases, resolved to the files that define them.
@@ -73,7 +73,15 @@ def resolve_base_sites(
         # with the wrong written form and misplace it silently.
         sites = [
             _place(
-                text, resolved, file, construction, imports, module_files, defined_in
+                text,
+                resolved,
+                file,
+                construction,
+                imports,
+                module_files,
+                defined_in,
+                own.line,
+                name,
             )
             for text, resolved in zip(own.written_bases, own.bases, strict=True)
         ]
@@ -86,47 +94,212 @@ def _place(
     resolved: str,
     file: str,
     construction: dict[tuple[str, str], _FieldConstruction],
-    imports: dict[str, dict[str, str]],
+    imports: dict[str, dict[str, list[tuple[int, str, str]]]],
     module_files: dict[str, str],
     defined_in: dict[str, list[str]],
+    before: int = 0,
+    declaring: str = "",
 ) -> tuple[str, str]:
     """Which definition one base refers to.
+
+    The name is resolved the way Python resolves it: whichever binding
+    comes LAST before the class statement wins. A module that imports
+    a class and then rebinds the name to a subclass of it leaves the
+    subclass bound for everything below, and a fixed preference for
+    either imports or local definitions gets one of those two cases
+    wrong whichever way it is fixed (reported as Z2).
 
     Args:
         written: The base as the source wrote it, prefix intact.
         resolved: The same base with any import alias resolved.
         file: The file whose class declares it.
         construction: (class name, file) to what its body declared.
-        imports: File to local name to the module it came from.
+        imports: File to local name to its (line, module, source name)
+            bindings.
         module_files: Dotted module to the file holding it.
         defined_in: Class name to the files defining it.
+        before: The declaring class's line. Bindings at or after it
+            were not in scope.
+        declaring: The declaring class's own qualified name, so a
+            class nested in another can see its siblings.
 
     Returns:
         (name, file), with an empty file where it cannot be placed.
     """
-    local, _, tail = written.rpartition(".")
+    prefix, _, tail = written.rpartition(".")
     here = imports.get(file, {})
 
-    if local:
-        # A dotted base. The prefix is a module, reached either by its
-        # own import (`from . import base`) or written out in full
-        # (`fx.base.Base`).
-        module = here.get(local, local)
-        origin = module_files.get(module, "") or module_files.get(local, "")
+    if prefix:
+        # A nested class first, because the two readings of a dotted
+        # name are not distinguishable by spelling and the module
+        # reading answers for both. `Outer.Inner`, where `Outer` came
+        # from `base.py`, resolves that module and then takes the tail
+        # `Inner` from it: in a module that also defines a top-level
+        # `Inner`, that is a wrong constructor rather than a missing
+        # one.
+        nested = _nested_site(written, file, here, module_files, construction, before)
+        if nested is not None:
+            return nested
+        origin = _module_file(prefix, here, module_files, before)
         if origin and (tail, origin) in construction:
             return (tail, origin)
+        return _by_name(tail, file, construction, defined_in)
 
-    imported = here.get(written, "")
-    if imported:
-        origin = module_files.get(imported, "")
+    # A bare name inside a nested class sees the ENCLOSING class's
+    # namespace before the module's. `class Child(Sibling)` written
+    # inside `class Shell` binds `Shell.Sibling`, and that shadows a
+    # module-level `Sibling` entirely. Walked outwards, so a class
+    # three deep can still name something one level up.
+    owner = declaring.rpartition(".")[0]
+    while owner:
+        sibling = construction.get((f"{owner}.{written}", file))
+        if sibling is not None and sibling.line < before:
+            return (f"{owner}.{written}", file)
+        owner = owner.rpartition(".")[0]
+
+    # A bare name. Both an import and a local class may bind it, so
+    # take whichever the source wrote last above this line.
+    imported_at, module, _ = _last_binding(here.get(written, ()), before)
+    # The LOCAL binding is of the WRITTEN name. `from .base import
+    # Base as B` binds `B`, and a `class Base` in the same file binds
+    # something else entirely, so treating the two as rival bindings
+    # of one name handed the alias to the local class.
+    declared = construction.get((written, file))
+    declared_at = (
+        declared.line if declared is not None and declared.line < before else 0
+    )
+
+    if imported_at > declared_at:
+        origin = module_files.get(module, "")
         if origin and (resolved, origin) in construction:
             return (resolved, origin)
+    if declared_at:
+        return (written, file)
+    return _by_name(resolved, file, construction, defined_in)
 
-    if (resolved, file) in construction:
-        return (resolved, file)
 
-    candidates = defined_in.get(resolved, [])
-    return (resolved, candidates[0] if len(candidates) == 1 else "")
+def _nested_site(
+    written: str,
+    file: str,
+    here: dict[str, list[tuple[int, str, str]]],
+    module_files: dict[str, str],
+    construction: dict[tuple[str, str], _FieldConstruction],
+    before: int,
+) -> tuple[str, str] | None:
+    """A dotted base naming a class inside another class.
+
+    Nested classes are registered under the name the source reaches
+    them by, `Outer.Inner`, so placing one is a lookup rather than a
+    walk. Two ways to reach it: the owner is defined in this same
+    file, or the owner was imported and the class lives beside it.
+
+    Args:
+        written: The base as the source wrote it, prefix intact.
+        file: The file whose class declares it.
+        here: This file's bindings.
+        module_files: Dotted module to the file holding it.
+        construction: (class name, file) to what its body declared.
+        before: The declaring class's line.
+
+    Returns:
+        (qualified name, file), or None when the prefix names no
+        class this scan registered.
+    """
+    if (written, file) in construction:
+        return (written, file)
+    head, _, rest = written.partition(".")
+    if not rest:
+        return None
+    _, module, source = _last_binding(here.get(head, ()), before)
+    origin = module_files.get(module, "") if module else ""
+    if not origin:
+        return None
+    # The owner under its SOURCE name, which is the key it is
+    # registered under: `from .base import Outer as O` writes
+    # `O.Inner` and the table holds `Outer.Inner` (the Z1 lesson,
+    # one scope in).
+    qualified = f"{source or head}.{rest}"
+    if (qualified, origin) in construction:
+        return (qualified, origin)
+    return None
+
+
+def _module_file(
+    prefix: str,
+    here: dict[str, list[tuple[int, str, str]]],
+    module_files: dict[str, str],
+    before: int,
+) -> str:
+    """The file holding the module a dotted base is qualified by.
+
+    `from pkg import mod` records `mod` as coming from `pkg`, because
+    that is what the statement says. `mod` is usually the SUBMODULE
+    `pkg.mod` rather than a name inside `pkg`, and only the package's
+    module list can tell the two apart, so the submodule is tried
+    first (reported as Z1).
+
+    Args:
+        prefix: The dotted prefix, as written.
+        here: This file's bindings.
+        module_files: Dotted module to the file holding it.
+        before: The declaring class's line.
+
+    Returns:
+        The file, or "" when the prefix names no module we parsed.
+    """
+    _, imported, source = _last_binding(here.get(prefix, ()), before)
+    candidates = []
+    if imported:
+        # `from pkg import mod as m` makes the module `pkg.mod`, not
+        # `pkg.m`, so the name at the source is what to append.
+        candidates.append(f"{imported}.{source or prefix}")
+        candidates.append(imported)
+    candidates.append(prefix)
+    for candidate in candidates:
+        origin = module_files.get(candidate, "")
+        if origin:
+            return origin
+    return ""
+
+
+def _last_binding(
+    bindings: tuple[tuple[int, str, str], ...] | list[tuple[int, str, str]],
+    before: int,
+) -> tuple[int, str, str]:
+    """The binding in scope at one line.
+
+    Args:
+        bindings: Every (line, module, source name) binding.
+        before: The line reading it. Zero means no limit.
+
+    Returns:
+        The binding, or (0, "", "") when none applies.
+    """
+    applicable = [entry for entry in bindings if not before or entry[0] < before]
+    return max(applicable, default=(0, "", ""))
+
+
+def _by_name(
+    name: str,
+    file: str,
+    construction: dict[tuple[str, str], _FieldConstruction],
+    defined_in: dict[str, list[str]],
+) -> tuple[str, str]:
+    """Place a name with nothing but the package's definitions.
+
+    Args:
+        name: The class name.
+        file: The file referring to it.
+        construction: (class name, file) to what its body declared.
+        defined_in: Class name to the files defining it.
+
+    Returns:
+        (name, file), with an empty file where it is ambiguous.
+    """
+    if (name, file) in construction:
+        return (name, file)
+    candidates = defined_in.get(name, [])
+    return (name, candidates[0] if len(candidates) == 1 else "")
 
 
 def _inherit_constructors(

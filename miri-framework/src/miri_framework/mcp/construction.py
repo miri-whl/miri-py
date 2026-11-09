@@ -363,6 +363,10 @@ class _FieldConstruction(BaseModel):
     #: The same bases as the source wrote them, dotted prefix and
     #: local alias intact, which is what placing one needs.
     written_bases: tuple[str, ...] = Field(default=())
+    #: The line the `class` statement sits on. A name may be bound
+    #: more than once in a module, and Python uses whichever binding
+    #: comes last before this line.
+    line: int = Field(default=0)
     #: Whether the model takes keys it never declared.
     extra_allowed: bool = Field(default=False)
 
@@ -413,6 +417,7 @@ def _field_construction(
         decorated=decorated,
         bases=resolved_bases,
         written_bases=written_bases,
+        line=node.lineno,
         extra_allowed=allows_extra(node),
     )
 
@@ -542,8 +547,15 @@ def _field_constructors(
         # `signature_disputed` absent, which means "nothing compared",
         # so a reader could not tell "takes nothing" from "could not
         # tell" (reported as X4).
+        # The TAIL of the key, because a nested class is held under
+        # its owner, `Owner.Record`, and that is a lookup name rather
+        # than a call. Rendering it whole disagreed with `inspect`,
+        # disagreed with the nested classes that declare their own
+        # `__init__`, and did not parse: `def Owner.Record(...)` is
+        # not syntax, so it would have failed the check that every
+        # rendered signature parses.
         rendered = (
-            f"{name}("
+            f"{name.rpartition('.')[2]}("
             f"{_rendered_parameters(parameters.values(), keyword_only, own.extra_allowed)})"
         )
         definitions[name] = [
