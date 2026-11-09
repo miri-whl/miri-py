@@ -217,10 +217,16 @@ class _SourceScan(BaseModel):
                 file=hit.file,
                 line=hit.line,
                 signature=hit.signature,
-                # Only where there is something to report. One
-                # definition is the ordinary case and saying "1" on
-                # every answer is noise.
-                definitions=len(sites) if len(sites) > 1 else None,
+                # Always present on a resolved symbol, never omitted
+                # as a shorthand for one. It was omitted below two,
+                # on the reasoning that saying "1" everywhere is
+                # noise; the standards maintainers pointed out that
+                # this reproduces the mistake §4.1 calls out for
+                # `truncated`. An absent count means either "exactly
+                # one" or "this surface does not count definitions",
+                # and those warrant different trust, which is the
+                # argument this field exists to make.
+                definitions=len(sites),
             )
         if self.unreadable:
             return Resolution(

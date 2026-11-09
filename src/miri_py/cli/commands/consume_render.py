@@ -340,6 +340,21 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
             highlight=False,
         )
 
+    # How many definitions the name has, where it has more than one.
+    # `resolve` reports this and the brief did not, so the terminal
+    # answered for one of two classes without saying so (reported as
+    # X5).
+    for finding in brief.rendered_symbols():
+        if finding.definitions < 2:
+            continue
+        console.print(
+            f"  [yellow]![/yellow] The source holds {finding.definitions} "
+            f"definitions of [bold]{escape(finding.name)}[/bold]. This "
+            "answer is about one of them; ask again with a "
+            "module-qualified name to choose.",
+            highlight=False,
+        )
+
     # The other claim both sides make about one symbol. A publisher
     # whose index declares a call the source does not have has
     # described something an agent cannot write, and the table alone
@@ -376,12 +391,40 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
 
     unverified = brief.unverified_symbols()
     if unverified:
-        names = ", ".join(escape(finding.name) for finding in unverified)
-        console.print(
-            f"  [yellow]The index claims {names}, and the installed source "
-            "defines no such name.[/yellow]",
-            highlight=False,
-        )
+        # Attributed to whoever actually said it. A symbol the caller
+        # named with `--query` is settled the same way as an index
+        # entry, and this said "the index claims X" about a name the
+        # index had never heard of (reported as X5).
+        claimed = [finding for finding in unverified if finding.indexed]
+        asked = [finding for finding in unverified if not finding.indexed]
+        if claimed:
+            names = ", ".join(escape(finding.name) for finding in claimed)
+            console.print(
+                f"  [yellow]The index claims {names}, and the installed "
+                "source defines no such name.[/yellow]",
+                highlight=False,
+            )
+        if asked:
+            names = ", ".join(escape(finding.name) for finding in asked)
+            console.print(
+                f"  [yellow]You asked about {names}. The index does not "
+                "list it, and the installed source defines no such "
+                "name.[/yellow]",
+                highlight=False,
+            )
+        # What the surface could establish about where it might be.
+        # Without this a member inherited from a dependency reads
+        # exactly like a typo.
+        for finding in unverified:
+            if not finding.may_be_inherited:
+                continue
+            console.print(
+                f"  [cyan]i[/cyan] [bold]{escape(finding.name)}[/bold] names "
+                "a member of a class this package defines, and that class "
+                "inherits from a base outside the package. It may be "
+                "defined there; this read cannot see it.",
+                highlight=False,
+            )
         console.print(
             "  [dim]That leaves these unverified, which is not the same as "
             "absent: a surface assembled at runtime is invisible to static "

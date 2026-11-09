@@ -19,7 +19,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .fields import DeclaredField, declared_fields
+from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
 
 #: The method that gives a class its construction signature.
 CONSTRUCTOR: Final[str] = "__init__"
@@ -359,6 +359,8 @@ class _FieldConstruction(BaseModel):
     #: than looked up by name, because a name may belong to more than
     #: one class in a package.
     bases: tuple[str, ...] = Field(default=())
+    #: Whether the model takes keys it never declared.
+    extra_allowed: bool = Field(default=False)
 
 
 def _field_construction(
@@ -398,6 +400,7 @@ def _field_construction(
         keyword_only=keyword_only,
         decorated=decorated,
         bases=resolved_bases,
+        extra_allowed=allows_extra(node),
     )
 
 
@@ -510,9 +513,18 @@ def _field_constructors(
         for source, origin in lineage:
             for declared in _fields_of(source, origin or file, construction):
                 parameters[declared.name] = declared
-        if not parameters:
-            continue
-        rendered = f"{name}({_rendered_parameters(parameters.values(), keyword_only)})"
+        # A field-built class with nothing left to list takes nothing,
+        # and `Name()` is the right answer rather than silence. 128 of
+        # one SDK's classes are `openapi-python-client`'s "additional
+        # properties" models, whose only field is `init=False`. Their
+        # published `Name()` is correct, and withholding ours left
+        # `signature_disputed` absent, which means "nothing compared",
+        # so a reader could not tell "takes nothing" from "could not
+        # tell" (reported as X4).
+        rendered = (
+            f"{name}("
+            f"{_rendered_parameters(parameters.values(), keyword_only, own.extra_allowed)})"
+        )
         definitions[name] = [
             site.model_copy(update={"signature": rendered})
             if site.kind is DefinitionKind.CLASS
@@ -523,7 +535,11 @@ def _field_constructors(
         ]
 
 
-def _rendered_parameters(declared: Iterable[DeclaredField], keyword_only: bool) -> str:
+def _rendered_parameters(
+    declared: Iterable[DeclaredField],
+    keyword_only: bool,
+    extra_allowed: bool = False,
+) -> str:
     """One class's parameters, ordered so the result is valid Python.
 
     A parameter with no default may not follow one that has a default,
@@ -545,8 +561,15 @@ def _rendered_parameters(declared: Iterable[DeclaredField], keyword_only: bool) 
         The text between the parentheses.
     """
     fields = list(declared)
+    tail = [EXTRA_PARAMETER] if extra_allowed else []
+    if not fields:
+        # Never a bare `*`. A keyword-only class with nothing to list
+        # rendered `Name(*)`, which does not parse, and the sweep that
+        # checks every signature parses is exactly how that would be
+        # found.
+        return ", ".join(tail)
     if keyword_only:
-        return ", ".join([KEYWORD_ONLY_MARKER, *(f.rendered() for f in fields)])
+        return ", ".join([KEYWORD_ONLY_MARKER, *(f.rendered() for f in fields), *tail])
     positional = [f for f in fields if not f.keyword_only]
     by_keyword = [f for f in fields if f.keyword_only]
     ordered = [f for f in positional if not f.default]
@@ -555,7 +578,7 @@ def _rendered_parameters(declared: Iterable[DeclaredField], keyword_only: bool) 
     if by_keyword:
         inner.append(KEYWORD_ONLY_MARKER)
         inner += [f.rendered() for f in by_keyword]
-    return ", ".join(inner)
+    return ", ".join([*inner, *tail])
 
 
 def _fields_of(

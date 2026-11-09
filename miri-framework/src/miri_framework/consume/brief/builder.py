@@ -574,6 +574,12 @@ class BriefBuilder(LifecycleSteps):
                         purpose=entry.purpose,
                         file=entry.file or "",
                         signature=entry.signature or "",
+                        # These ARE the index, by construction. Built
+                        # here rather than through `index_entry`, so
+                        # the flag that says who made the claim had to
+                        # be set here too, and was not: every routing
+                        # entry read as "you asked about this".
+                        indexed=True,
                     ),
                 )
                 for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]

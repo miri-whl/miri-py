@@ -443,3 +443,70 @@ class TestTheIndexSaysWhenItsClaimDidNotSurvive:
         assert (
             signature_disputed(scan, "Device", "Device(*, device_id: str)", "") is False
         )
+
+
+@pytest.mark.unit
+class TestTheBriefAttributesAClaimToWhoeverMadeIt:
+    """X5: "The index claims X" about a name the caller supplied.
+
+    A symbol named with `--query` is settled the same way as an index
+    entry, and the unverified line said the index had claimed it. The
+    index had never heard of it.
+    """
+
+    def test_a_queried_name_is_not_attributed_to_the_index(
+        self, own_agent_metadata
+    ) -> None:
+        """The reported case."""
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["consume", "greet_miri", "--task", "3.4", "--query", "NoSuchThing"]
+        )
+
+        assert "You asked about NoSuchThing" in result.stdout
+        assert "The index claims NoSuchThing" not in result.stdout
+
+
+@pytest.mark.unit
+class TestTheBriefCarriesWhatResolveLearned:
+    """X5: `resolve` reported two facts the brief dropped."""
+
+    def test_an_ambiguous_name_says_how_many(self, own_agent_metadata) -> None:
+        """Two `ExternalTool` classes exist in this package.
+
+        `resolve` reported `definitions: 2` and the brief answered for
+        one of them without saying so.
+        """
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        result = CliRunner(mix_stderr=False).invoke(
+            miri, ["consume", "miri_py", "--task", "3.4", "--query", "ExternalTool"]
+        )
+
+        assert "2 definitions of" in result.stdout
+
+    def test_a_member_of_an_outside_base_says_so(self, own_agent_metadata) -> None:
+        """Without it, an inherited member reads exactly like a typo."""
+        from click.testing import CliRunner
+
+        from miri_py.cli.main import miri
+
+        arguments = [
+            "consume",
+            "miri_py",
+            "--task",
+            "3.4",
+            "--query",
+            "ValidationResult.model_dump",
+        ]
+        runner = CliRunner(mix_stderr=False)
+        text = runner.invoke(miri, arguments)
+        machine = runner.invoke(miri, ["--json", *arguments])
+
+        assert "inherits from a base outside the package" in text.stdout
+        assert json.loads(machine.stdout)["symbols"][0]["may_be_inherited"] is True

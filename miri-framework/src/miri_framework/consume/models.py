@@ -198,6 +198,15 @@ class SymbolFinding(BaseModel):
     #: What the manifest's `error_handling` says about when this is
     #: raised, when the publisher describes it as an exception.
     raised_when: str = Field(default="")
+    #: Whether the routing index carried this name. False for a symbol
+    #: the caller named that the index does not list.
+    indexed: bool = Field(default=False)
+    #: How many definitions of the name the source holds. More than
+    #: one means the answer is about one of several.
+    definitions: int = Field(default=0)
+    #: Whether a name the source does not define could still be
+    #: inherited from outside the package.
+    may_be_inherited: bool = Field(default=False)
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name

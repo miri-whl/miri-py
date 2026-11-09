@@ -285,7 +285,16 @@ class AnalysisSummary(BaseModel):
         tools_run: How many tools were attempted.
         tools_completed: How many produced a verdict.
         tools_failed: How many did not.
-        average_score: Mean of the scores that count.
+        average_score: Mean of the scores that count. A VENDOR
+            metric, not a MIRI Standard score. It blends external tool
+            verdicts with miri's own six-layer blend, and a MUST-level
+            conformance failure can disappear into it, which is the
+            whole reason the standard defines two scores with stated
+            meanings instead of one.
+
+            `miri score` is where the standard's numbers live. Nothing
+            here reaches `lint-report-v1`, and nothing should gate on
+            it.
         min_score: Lowest such score.
         max_score: Highest such score.
         overall_grade: The letter grade for the average.

@@ -435,7 +435,12 @@ class Resolution(BaseModel):
         line: 1-indexed definition line, when found.
         signature: Reconstructed call signature, when found.
         definitions: How many definitions of this name the scan parsed.
-            Surface-owned, and omitted for the ordinary case of one.
+            Surface-owned, and always present on a resolved symbol.
+
+            Never omitted as a shorthand for one. An absent count
+            means either "exactly one" or "this surface does not count
+            definitions", and those warrant different trust, which is
+            the whole argument for the field.
 
             A package may define a name twice; one typed SDK defines
             seventeen public class names in more than one module. The

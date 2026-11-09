@@ -93,44 +93,69 @@ def _inherit_constructors(
         definitions: Every parsed definition, modified in place.
         bases: Class name to the names of its declared bases.
     """
-    for subclass in bases:
-        sites = definitions.get(subclass, [])
-        if not sites or any(
-            site.kind is DefinitionKind.CLASS and site.signature for site in sites
-        ):
+    # Per DEFINITION, not per name. This walked bare names, skipped a
+    # name if ANY class of that name already had a signature, and then
+    # gave the result to every unsigned class of that name. Both halves
+    # were wrong once sibling classes could share a name:
+    #
+    # An SDK's `exceptions.ValidationError` was skipped because an
+    # unrelated attrs model of the same name had just gained one, so
+    # the exception a caller catches had no signature at all and
+    # `ValidationError()` reached the index unflagged. And two unsigned
+    # classes sharing a name both took the FIRST one's constructor,
+    # which is a wrong answer rather than a missing one (reported as
+    # X1, a regression from the W1 and W2 fixes).
+    placed = base_sites or {}
+    for (subclass, file), declared in placed.items():
+        sites = [
+            site
+            for site in definitions.get(subclass, [])
+            if site.kind is DefinitionKind.CLASS and site.file == file
+        ]
+        if not sites or any(site.signature for site in sites) or not declared:
             continue
-        inherited = _nearest_constructor(subclass, bases, definitions, base_sites)
+        inherited = _nearest_constructor(subclass, file, definitions, placed)
         if not inherited:
             continue
         definitions[subclass] = [
             site.model_copy(update={"signature": f"{subclass}{inherited}"})
-            if site.kind is DefinitionKind.CLASS and not site.signature
+            if site.kind is DefinitionKind.CLASS
+            and site.file == file
+            and not site.signature
             else site
-            for site in sites
+            for site in definitions.get(subclass, [])
         ]
 
 
 def _nearest_constructor(
     subclass: str,
-    bases: dict[str, tuple[str, ...]],
+    file: str,
     definitions: dict[str, list[_Definition]],
-    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]],
 ) -> str:
     """The parameter list of the closest ancestor that declares one.
 
+    Walked from one DEFINITION, and each ancestor is read at the file
+    the walk placed it in. Reading an ancestor by name alone is how a
+    class took its namesake's base's constructor.
+
     Args:
         subclass: Where to start.
-        bases: Class name to the names of its declared bases.
+        file: The file that definition lives in.
         definitions: Every parsed definition.
+        base_sites: (class name, file) to its bases as (name, file).
 
     Returns:
         The text from the opening parenthesis onward, or "" when no
         ancestor in this package declares a constructor.
     """
-    for ancestor, _ in _ancestors(subclass, bases, base_sites):
+    for ancestor, origin in _ancestors(subclass, {}, base_sites, file):
         for site in definitions.get(ancestor, ()):
-            if site.kind is DefinitionKind.CLASS and site.signature:
-                return site.signature[site.signature.index("(") :]
+            if site.kind is not DefinitionKind.CLASS or not site.signature:
+                continue
+            if origin and site.file != origin:
+                continue
+            return site.signature[site.signature.index("(") :]
     return ""
 
 

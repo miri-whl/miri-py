@@ -320,9 +320,13 @@ def display_rich_analysis(
                 f"Tools Completed: {summary.tools_completed}"
                 f"/{summary.tools_run}\n"
                 f"Score Range: {summary.min_score:.1f} - "
-                f"{summary.max_score:.1f}"
+                f"{summary.max_score:.1f}\n"
+                "[dim]A vendor metric, not a MIRI Standard score: it "
+                "averages external tool verdicts and can hide a "
+                "conformance failure. Run `miri score` for the "
+                "standard's two numbers.[/dim]"
             ),
-            title="📊 Analysis Summary",
+            title="📊 Analysis Summary (vendor metric)",
             border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
         )
     )
@@ -421,3 +425,4 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print("=" * 50)
     console.print(f"Average Score: {report.summary.average_score:.1f}/100")
     console.print(f"Overall Grade: {report.summary.overall_grade}")
+    console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")

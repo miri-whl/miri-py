@@ -329,11 +329,31 @@ class TestTheAnswerSaysWhatItDidNotSettle:
 
         assert scan.resolve("ErrorResponse").definitions == 2
 
-    def test_one_definition_reports_nothing(self, tmp_path: Path) -> None:
-        """Saying "1" on every answer is noise, not information."""
+    def test_one_definition_still_reports_one(self, tmp_path: Path) -> None:
+        """Never omitted as a shorthand for one.
+
+        It was, on the reasoning that saying "1" everywhere is noise.
+        The standards maintainers pointed out that this reproduces the
+        mistake §4.1 calls out for `truncated`: an absent count means
+        either "exactly one" or "this surface does not count
+        definitions", and those warrant different trust. That is the
+        argument the field exists to make, so omitting it undoes the
+        field.
+        """
         package = _written(tmp_path, {"m.py": "class Only:\n    pass\n"})
 
-        assert _scan_source(package).resolve("Only").definitions is None
+        assert _scan_source(package).resolve("Only").definitions == 1
+
+    def test_a_name_that_was_not_found_counts_nothing(self, tmp_path: Path) -> None:
+        """The count is about what was resolved, not about absence.
+
+        Reporting 0 for a name we did not find would be a claim about
+        the package rather than about the answer, and this surface
+        never establishes absence.
+        """
+        package = _written(tmp_path, {"m.py": "class Only:\n    pass\n"})
+
+        assert _scan_source(package).resolve("NoSuchThing").definitions is None
 
     def test_a_member_of_an_outside_base_may_still_exist(self, tmp_path: Path) -> None:
         """C12: `model_dump` is defined by `pydantic.BaseModel`.
