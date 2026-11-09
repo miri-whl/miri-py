@@ -112,9 +112,10 @@ class QualityAssessmentValidator(BaseValidator[QualityAssessmentResult]):
             is_valid=True,
             score=0.0,
             code_quality=code_quality,
-            documentation_quality=documentation_quality,  # ✅ REAL
-            readme_quality=80.0,  # TODO: Implement README analysis
-            example_code_quality=70.0,  # TODO: Implement example analysis
+            documentation_quality=documentation_quality,
+            # `readme_quality=80.0` and `example_code_quality=70.0`
+            # were literals under TODOs and were published as though
+            # measured. Left unset, so absent says "not measured".
         )
 
         # Calculate overall score
