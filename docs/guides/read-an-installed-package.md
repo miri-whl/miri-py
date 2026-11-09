@@ -143,11 +143,20 @@ miri consume greet_miri --task 3.5
 miri consume greet_miri --task 3.6 --query Greeter
 ```
 
-With `--task 3.4` or `3.6`, `--query` names the single symbol to settle. With the
-others it narrows the routing view.
+`--task 3.4` is the only task that settles a named symbol: it is the one whose steps
+include a `resolve`. On every other task, including `3.6`, `--query` narrows the routing
+view instead. A query that matches nothing there says so rather than printing an empty
+section, because silence would read as "the package has no such symbol", which this read
+can never establish.
 
 A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
-path (`core.client`) or a module-qualified name (`core.client.Greeter`). A member
+path (`core.client`) or a module-qualified name (`core.client.Greeter`).
+
+Prefer the qualified form in a large package. A bare name that two modules define is
+answered for one of them, and the answer does not say the other exists: one typed SDK
+defines 17 public class names twice. Where the index gave a file pointer, that is the
+definition you get; otherwise it is the first found, with shipped `examples/` losing the
+tie. The qualified form is the only way to reach the second one. A member
 inherited from outside the package, such as `YourModel.model_dump` on a Pydantic base,
 is not found: the scan reads this package's source and nothing else. §3.6.1 closes the
 evidence vocabulary to three values, so that case cannot yet be reported distinctly from
@@ -188,7 +197,7 @@ miri consume greet_miri --query greet --json
   "symbols_truncated": false,
   "symbol_cap": 12,
   "index_was_filtered": true,
-  "lifecycle_read": false
+  "lifecycle_read": true
 }
 ```
 
@@ -203,6 +212,11 @@ can tell two different situations apart that look identical in the data:
   document. Reading it and finding nothing is a different fact from not reading it.
 - `patterns_naming_query`: the usage patterns that mention the symbol you asked about,
   named rather than reproduced.
+
+`signature_disputed` on an `api_index` entry says the publisher's signature text
+differs from the one reconstructed from source. It does not say the published call
+fails: a class published as `Name()` whose fields all have defaults is flagged, and
+`Name()` still works. Both are worth knowing and they are different questions.
 
 `verdict` is always `null`, and it is present on purpose. A consumer that omitted the
 key could be mistaken for one that computed a verdict and found nothing.

@@ -387,6 +387,12 @@ class ApiIndexEntry(BaseModel):
 
             None, not False, when nothing was checked: absence of a
             dispute is not evidence of agreement.
+
+            It says the TEXT differs, not that the call fails. On one
+            SDK, 166 flagged entries published a `Name()` that works,
+            because every field has a default. Both readings are
+            useful and they are not the same question; this field
+            answers the first (reported as W5).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -428,6 +434,30 @@ class Resolution(BaseModel):
         file: Package-relative module path, when found.
         line: 1-indexed definition line, when found.
         signature: Reconstructed call signature, when found.
+        definitions: How many definitions of this name the scan parsed.
+            Surface-owned, and omitted for the ordinary case of one.
+
+            A package may define a name twice; one typed SDK defines
+            seventeen public class names in more than one module. The
+            answer was for one of them and said nothing about the
+            other, so "an answer that silently picks one reads as
+            complete" (reported as W3). More than one here means ask
+            again with a module-qualified name, which §3.6 accepts.
+        may_be_inherited: Whether a member that was NOT found could
+            still be inherited from outside this package.
+
+            True when the symbol names a member, its owner is defined
+            here, and the owner's ancestry reaches a base this scan did
+            not parse. `YourModel.model_dump` on a Pydantic base is the
+            ordinary case: it exists, and no amount of reading this
+            package's source will show it.
+
+            Both of these are FIELDS, deliberately, and neither touches
+            `evidence`. §3.6.1 closes that vocabulary, and a consumer
+            meeting an unknown value there must treat the response as
+            unprocessable, so adding one would break every peer. An
+            unknown field is ignorable. The ask to standardise both is
+            in `standards-contribution/`.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -438,6 +468,8 @@ class Resolution(BaseModel):
     file: str | None = Field(default=None)
     line: int | None = Field(default=None)
     signature: str | None = Field(default=None)
+    definitions: int | None = Field(default=None)
+    may_be_inherited: bool | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

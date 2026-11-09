@@ -24,15 +24,21 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from . import scan_cache
 from .construction import (
     DefinitionKind,
+    _ancestors,
     _attribute_signature,
     _class_bases,
     _Definition,
     _field_construction,
     _field_constructors,
     _FieldConstruction,
-    _inherit_members,
 )
 from .envelope import Resolution, ResolutionEvidence
+from .imports import import_aliases, import_sources
+from .inheritance import (
+    _inherit_constructors,
+    _inherit_members,
+    resolve_base_sites,
+)
 
 # Re-exported: `DefinitionKind` crosses into the consumer side, which
 # reads it to tell an inherited member from a declared one, and the
@@ -177,6 +183,9 @@ class _SourceScan(BaseModel):
 
     definitions: dict[str, tuple[_Definition, ...]] = Field(default_factory=dict)
     unreadable: bool = Field(default=False)
+    #: Class name to the bases it declares, kept so a missing member
+    #: can be told from one defined in a base this scan never read.
+    external_bases: dict[str, tuple[str, ...]] = Field(default_factory=dict)
 
     def resolve(self, symbol: str, declared_file: str = "") -> Resolution:
         """What this scan can honestly say about one symbol.
@@ -198,7 +207,8 @@ class _SourceScan(BaseModel):
         Returns:
             The resolution.
         """
-        hit = _preferred_site(self.definitions.get(symbol, ()), declared_file)
+        sites = self.definitions.get(symbol, ())
+        hit = _preferred_site(sites, declared_file)
         if hit is not None:
             return Resolution(
                 found=True,
@@ -207,12 +217,52 @@ class _SourceScan(BaseModel):
                 file=hit.file,
                 line=hit.line,
                 signature=hit.signature,
+                # Only where there is something to report. One
+                # definition is the ordinary case and saying "1" on
+                # every answer is noise.
+                definitions=len(sites) if len(sites) > 1 else None,
             )
         if self.unreadable:
             return Resolution(
                 found=False, evidence=ResolutionEvidence.MODULE_UNREADABLE
             )
-        return Resolution(found=False, evidence=ResolutionEvidence.NOT_IN_SOURCE)
+        return Resolution(
+            found=False,
+            evidence=ResolutionEvidence.NOT_IN_SOURCE,
+            may_be_inherited=self._may_be_inherited(symbol) or None,
+        )
+
+    def _may_be_inherited(self, symbol: str) -> bool:
+        """Whether a missing member could live outside this package.
+
+        `YourModel.model_dump` is defined by `pydantic.BaseModel`, and
+        no reading of this package's source will show it. That came
+        back `not-in-source`, which is also what a name nobody defined
+        anywhere gets, so a consumer could not tell "absent" from
+        "somewhere I cannot see" (reported as C12).
+
+        True needs three things: the symbol names a member, the owner
+        is defined here, and the owner reaches a base this scan never
+        parsed. All three are facts the scan already holds.
+
+        Args:
+            symbol: The dotted qualified name that was not found.
+
+        Returns:
+            True when the member may exist outside this package.
+        """
+        owner, dot, _ = symbol.rpartition(".")
+        if not dot or not owner:
+            return False
+        if not self.definitions.get(owner):
+            return False
+        # The whole ancestry, not the direct bases. `NotFoundError`
+        # extends the package's own error base, which extends
+        # `Exception`; the member a caller asks about lives at the far
+        # end of that chain, so stopping at the first hop answered
+        # "no" for exactly the hierarchies this exists to describe.
+        reachable = _ancestors(owner, self.external_bases)
+        return any(not self.definitions.get(name) for name, _ in reachable)
 
     def is_ambiguous(self, symbol: str) -> bool:
         """Whether several files define this name.
@@ -302,6 +352,10 @@ def _scan_source(root: Path) -> _SourceScan:
     definitions: dict[str, list[_Definition]] = {}
     bases: dict[str, tuple[str, ...]] = {}
     construction: dict[tuple[str, str], _FieldConstruction] = {}
+    qualified: list[tuple[str, str]] = []
+    module_paths: dict[str, tuple[str, ...]] = {}
+    imports: dict[str, dict[str, str]] = {}
+    module_files: dict[str, str] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
         if "__pycache__" in module.parts:
@@ -312,32 +366,47 @@ def _scan_source(root: Path) -> _SourceScan:
             unreadable = True
             continue
         relative = str(module.relative_to(root))
-        for dotted in _module_names(root.name, module.relative_to(root)):
+        module_paths[relative] = _module_names(root.name, module.relative_to(root))
+        for dotted in module_paths[relative]:
+            module_files.setdefault(dotted, relative)
             definitions.setdefault(dotted, []).append(
                 _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
             )
-        dotted_modules = _module_names(root.name, module.relative_to(root))
+        for name, _ in _definitions_in(tree, relative):
+            # Deferred, not registered here. A qualified name has to
+            # point at the FINAL definition, and the two passes below
+            # replace a class's record to attach its reconstructed
+            # constructor. Registered in the loop, the qualified form
+            # kept the record from before that, so
+            # `models.gateways.gateway.LegacyGatewayStats` resolved to
+            # the right file and line with an empty signature, which is
+            # the one thing the caller asked for (reported as W4).
+            qualified.append((relative, name))
         for name, definition in _definitions_in(tree, relative):
             definitions.setdefault(name, []).append(definition)
-            # Also under the module path that holds it. A consumer
-            # reading an api-graph node or an import line asks for
-            # `models.terrain.TerrainScienceCell`, and the bare-name
-            # registration answered `not-in-source` — the same answer a
-            # name that does not exist gets, so "I do not accept that
-            # form" was indistinguishable from "it is not there"
-            # (reported as C12).
-            for dotted in dotted_modules:
-                definitions.setdefault(f"{dotted}.{name}", []).append(definition)
-        for subclass, declared in _class_bases(tree):
+        aliases = import_aliases(tree)
+        # The package parts CONTAINING this module, which is what a
+        # single leading dot refers to. A generated SDK writes almost
+        # every import that way.
+        held = module.relative_to(root).parts[:-1]
+        imports[relative] = import_sources(tree, root.name, held)
+        for subclass, declared in _class_bases(tree, aliases):
             bases.setdefault(subclass, declared)
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
-                construction[(node.name, relative)] = _field_construction(node)
-    _field_constructors(definitions, bases, construction)
-    _inherit_members(definitions, bases)
+                construction[(node.name, relative)] = _field_construction(node, aliases)
+    base_sites = resolve_base_sites(construction, imports, module_files)
+    _field_constructors(definitions, bases, construction, base_sites)
+    # After the field pass and before the qualified aliases: a class
+    # may inherit its constructor from a base whose own constructor
+    # the field pass just built.
+    _inherit_constructors(definitions, bases, base_sites)
+    _inherit_members(definitions, bases, base_sites)
+    _register_qualified(definitions, qualified, module_paths)
     scan = _SourceScan(
         definitions={name: tuple(sites) for name, sites in definitions.items()},
         unreadable=unreadable,
+        external_bases=bases,
     )
     # Only this root's latest scan is kept. The entries are large, a
     # session reads a handful of packages, and an unbounded cache in a
@@ -347,6 +416,37 @@ def _scan_source(root: Path) -> _SourceScan:
     _SCANS[key] = scan
     scan_cache.write(stored, scan.model_dump_json())
     return scan
+
+
+def _register_qualified(
+    definitions: dict[str, list[_Definition]],
+    qualified: list[tuple[str, str]],
+    module_paths: dict[str, tuple[str, ...]],
+) -> None:
+    """File each definition under its module path as well as its name.
+
+    A consumer reading an api-graph node or an import line asks for
+    `models.terrain.TerrainScienceCell`, and a bare-name registration
+    answered `not-in-source`, which is also what a name that does not
+    exist gets (reported as C12). The qualified form is also the only
+    way to reach the second of two classes sharing a name, which this
+    SDK has seventeen of.
+
+    Run after the derived passes so the qualified name points at the
+    record those passes produced rather than the one that existed
+    before them.
+
+    Args:
+        definitions: Every parsed definition, modified in place.
+        qualified: (file, name) for each definition, in scan order.
+        module_paths: File to the dotted names that module answers to.
+    """
+    for file, name in qualified:
+        sites = [site for site in definitions.get(name, ()) if site.file == file]
+        if not sites:
+            continue
+        for dotted in module_paths.get(file, ()):
+            definitions.setdefault(f"{dotted}.{name}", []).extend(sites)
 
 
 def _preferred_site(

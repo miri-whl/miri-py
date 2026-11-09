@@ -10,6 +10,7 @@ used only to choose among definitions the scan already parsed.
 
 from __future__ import annotations
 
+from miri_framework.mcp.construction import signatures_agree
 from miri_framework.mcp.source import _SourceScan
 
 
@@ -35,4 +36,4 @@ def signature_disputed(
     resolution = scan.resolve(symbol, declared_file)
     if not resolution.found or not resolution.signature:
         return None
-    return bool(resolution.signature.strip() != declared.strip())
+    return not signatures_agree(resolution.signature, declared)

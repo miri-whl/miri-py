@@ -6,9 +6,11 @@ on:
   push:
     tags: ["v*"]
 
-# Creating a release and attaching assets needs write; nothing else does.
+# Creating a release and attaching assets needs write; reading the
+# tagged commit's check runs needs `checks: read`. Nothing else does.
 permissions:
   contents: write
+  checks: read
 
 jobs:
   release:
@@ -18,6 +20,51 @@ jobs:
       # Third-party actions are pinned to commit SHAs (tag comments track
       # the human-readable version) so a moved tag cannot change what runs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # CI must have passed on the exact commit this tag names, BEFORE
+      # anything is built. The checks below are real but partial: they
+      # verify the tag against the packaged version, build through
+      # `miri build --verify` and score the result. They do not run the
+      # test suite, mypy, the audits or the docs build.
+      #
+      # 0.9.0 shipped that way. The tag was pushed while `main` was
+      # still behind it, so `ci.yml` (which fires on push-to-main and
+      # pull_request) had never seen the commit, and a consumer team
+      # installed and tested the artifact before anyone noticed. The
+      # release gate cannot be a subset of the gate everything else
+      # goes through.
+      #
+      # Polled rather than read once: a tag pushed in the same breath
+      # as its branch can arrive before the branch's run is recorded.
+      # A missing run fails the release; it never passes by default.
+      - name: CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          workflow="Lint and test with coverage"
+          for attempt in $(seq 1 30); do
+            conclusion="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/commits/${COMMIT}/check-runs" \
+              --jq ".check_runs[] | select(.name == \"${workflow}\") | .conclusion" \
+              | head -1 || true)"
+            case "${conclusion}" in
+              success)
+                echo "CI passed on ${COMMIT}"
+                exit 0
+                ;;
+              failure|cancelled|timed_out|action_required)
+                echo "CI concluded '${conclusion}' on ${COMMIT}; refusing to release"
+                exit 1
+                ;;
+            esac
+            echo "waiting for CI on ${COMMIT} (attempt ${attempt}/30)"
+            sleep 20
+          done
+          echo "no completed '${workflow}' run for ${COMMIT}."
+          echo "Merge to main and let CI finish before tagging."
+          exit 1
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:

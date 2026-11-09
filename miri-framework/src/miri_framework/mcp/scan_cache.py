@@ -26,8 +26,10 @@ Three rules hold it together:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
@@ -44,6 +46,50 @@ DISABLE_VARIABLE: Final[str] = "MIRI_NO_SCAN_CACHE"
 #: two packages do not collide, short enough to read in a directory
 #: listing.
 DIGEST_LENGTH: Final[int] = 32
+#: The modules that turn source into a scan. Their content is part of
+#: the key, so upgrading miri invalidates every stored scan.
+#:
+#: Keying on the package fingerprint alone was wrong in the way that
+#: matters most here: a scan is miri's reading of a package, not the
+#: package. 0.10.1 changed how `*args` is rendered, and a 0.10.0 scan
+#: of unchanged source was served in preference to re-reading it, so
+#: the fix did not reach anyone who had already run the old version.
+#: Hashing the producing code means the cache expires exactly when the
+#: thing it caches changes, with no version constant to remember to
+#: bump.
+#: How many stored scans survive a write. A scan is megabytes, and a
+#: session reads a handful of packages.
+MAX_STORED_SCANS: Final[int] = 8
+PRODUCER_MODULES: Final[tuple[str, ...]] = (
+    "source.py",
+    "construction.py",
+    "fields.py",
+    "envelope.py",
+)
+
+
+@lru_cache(maxsize=1)
+def producer_digest() -> str:
+    """A digest of the code that builds a scan.
+
+    Read from disk rather than imported: `source.py` imports this
+    module, so importing it back would be circular. Cached for the
+    process, because the files cannot change under a running
+    interpreter in any way that should be honoured.
+
+    Returns:
+        A short hex digest, or "" when the modules cannot be read, in
+        which case the caller treats the cache as unusable rather than
+        risking a stale answer.
+    """
+    digest = hashlib.sha256()
+    here = Path(__file__).parent
+    for name in PRODUCER_MODULES:
+        try:
+            digest.update((here / name).read_bytes())
+        except OSError:
+            return ""
+    return digest.hexdigest()[:DIGEST_LENGTH]
 
 
 def cache_directory() -> Path:
@@ -73,7 +119,9 @@ def cache_path(root: Path, fingerprint: tuple[int, float]) -> Path:
         The file path. It is not created.
     """
     count, newest = fingerprint
-    material = f"{root.resolve()}\x00{count}\x00{newest!r}".encode()
+    material = (
+        f"{root.resolve()}\x00{count}\x00{newest!r}\x00{producer_digest()}".encode()
+    )
     digest = hashlib.sha256(material).hexdigest()[:DIGEST_LENGTH]
     return cache_directory() / f"{digest}{CACHE_SUFFIX}"
 
@@ -102,7 +150,7 @@ def read(path: Path) -> str:
         missing file, an unreadable one and a truncated one are the
         same answer: parse instead.
     """
-    if disabled():
+    if disabled() or not producer_digest():
         return ""
     try:
         return path.read_text(encoding="utf-8")
@@ -131,3 +179,35 @@ def write(path: Path, payload: str) -> None:
         staging.replace(path)
     except OSError:
         return
+    _evict(path)
+
+
+def _evict(keep: Path) -> None:
+    """Remove stored scans this directory no longer needs.
+
+    Every reinstall, new virtualenv and edit to an editable install
+    produces a new key, and nothing removed the old file. One SDK's
+    scan is 13MB, so a machine querying an editable install after each
+    edit grew by that much per edit; a reporter's cache reached 47
+    files and 18MB in a day (reported as W6).
+
+    Kept to a small number of recent files rather than one. A machine
+    reading several packages, or the same package from two
+    virtualenvs, should not make each run evict the other's work.
+
+    Args:
+        keep: The file just written, which is never removed.
+    """
+    try:
+        stored = sorted(
+            keep.parent.glob(f"*{CACHE_SUFFIX}"),
+            key=lambda entry: entry.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for stale in stored[MAX_STORED_SCANS:]:
+        if stale == keep:
+            continue
+        with contextlib.suppress(OSError):
+            stale.unlink()

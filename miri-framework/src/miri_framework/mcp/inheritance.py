@@ -1,0 +1,180 @@
+"""What a class gets from the classes it extends.
+
+Split out of `construction.py` for the 700-line cap. That module reads
+one class body; this works out what a class inherits from the others,
+which needs the whole package in view and therefore runs as a pass over
+the finished scan rather than during the parse.
+
+Two things are inherited here and they are separate questions. A
+constructor is inherited whole, from the nearest ancestor that declares
+one. A member is inherited one at a time, and reported against the
+base's file because that is where it is written.
+
+The walk is keyed by bare name, which is all a static read of one
+package can offer on its own. `resolve_base_sites` reads each file's
+imports first, so a hop is walked against the definition the source
+actually names rather than against whichever namesake was parsed
+first.
+"""
+
+from __future__ import annotations
+
+from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
+
+
+def resolve_base_sites(
+    construction: dict[tuple[str, str], _FieldConstruction],
+    imports: dict[str, dict[str, str]],
+    module_files: dict[str, str],
+) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
+    """Each definition's bases, resolved to the files that define them.
+
+    `bases` keyed by bare name is all a package offers without reading
+    its imports, and one SDK defines seventeen public class names in
+    more than one module. A name-keyed walk answers for whichever was
+    parsed first, so a class can be rendered against an ancestor it
+    does not have (reported as W3).
+
+    Three ways a base is placed, most reliable first: the importing
+    file defines it itself; the file imports it from a named module;
+    or exactly one module in the package defines that name. Anything
+    else stays unplaced, and the walk falls back to the name.
+
+    Args:
+        construction: (class name, file) to what its body declared.
+        imports: File to local name to the module it came from.
+        module_files: Dotted module to the file holding it.
+
+    Returns:
+        (class name, file) to its bases as (name, file) pairs, with an
+        empty file where the base could not be placed.
+    """
+    defined_in: dict[str, list[str]] = {}
+    for name, file in construction:
+        defined_in.setdefault(name, []).append(file)
+
+    placed: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+    for (name, file), own in construction.items():
+        sites: list[tuple[str, str]] = []
+        for base in own.bases:
+            if (base, file) in construction:
+                sites.append((base, file))
+                continue
+            origin = module_files.get(imports.get(file, {}).get(base, ""), "")
+            if origin and (base, origin) in construction:
+                sites.append((base, origin))
+                continue
+            candidates = defined_in.get(base, [])
+            sites.append((base, candidates[0] if len(candidates) == 1 else ""))
+        placed[(name, file)] = tuple(sites)
+    return placed
+
+
+def _inherit_constructors(
+    definitions: dict[str, list[_Definition]],
+    bases: dict[str, tuple[str, ...]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+) -> None:
+    """Give a class the constructor it inherits from a base it declares.
+
+    An inherited FIELD is followed, and an inherited `__init__` was
+    not, so a class whose base takes required arguments answered "how
+    do I call this" with nothing. One SDK had 49: 44 resource classes
+    inheriting `BaseResource(client)`, and five exceptions inheriting
+    their package's own error base. `NotFoundError` is the one a
+    caller catches most and an agent asks about most (reported as W2).
+
+    Only classes that still have no signature are touched, so an
+    explicit `__init__` and a field-built constructor both win. The
+    nearest ancestor that has one provides it, renamed to the
+    subclass, which is what a caller writes.
+
+    Args:
+        definitions: Every parsed definition, modified in place.
+        bases: Class name to the names of its declared bases.
+    """
+    for subclass in bases:
+        sites = definitions.get(subclass, [])
+        if not sites or any(
+            site.kind is DefinitionKind.CLASS and site.signature for site in sites
+        ):
+            continue
+        inherited = _nearest_constructor(subclass, bases, definitions, base_sites)
+        if not inherited:
+            continue
+        definitions[subclass] = [
+            site.model_copy(update={"signature": f"{subclass}{inherited}"})
+            if site.kind is DefinitionKind.CLASS and not site.signature
+            else site
+            for site in sites
+        ]
+
+
+def _nearest_constructor(
+    subclass: str,
+    bases: dict[str, tuple[str, ...]],
+    definitions: dict[str, list[_Definition]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+) -> str:
+    """The parameter list of the closest ancestor that declares one.
+
+    Args:
+        subclass: Where to start.
+        bases: Class name to the names of its declared bases.
+        definitions: Every parsed definition.
+
+    Returns:
+        The text from the opening parenthesis onward, or "" when no
+        ancestor in this package declares a constructor.
+    """
+    for ancestor, _ in _ancestors(subclass, bases, base_sites):
+        for site in definitions.get(ancestor, ()):
+            if site.kind is DefinitionKind.CLASS and site.signature:
+                return site.signature[site.signature.index("(") :]
+    return ""
+
+
+def _inherit_members(
+    definitions: dict[str, list[_Definition]],
+    bases: dict[str, tuple[str, ...]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+) -> None:
+    """Register each class's inherited members under its own name.
+
+    A consumer asking about `Cell.landcover_class` is asking about a
+    field the class HAS, and whether the class body happens to declare
+    it is an implementation detail of the hierarchy. The scan read only
+    the body, so every inherited field answered `not-in-source` — the
+    same answer a name that does not exist gets — on exactly the
+    packages where inheritance carries the surface (reported against
+    0.8.7).
+
+    The registered file and line are the BASE's, truthfully: that is
+    where the member is written. The kind says it was inherited, so a
+    caller can tell that from a direct declaration.
+
+    Args:
+        definitions: Every parsed definition, modified in place.
+        bases: Class name to the names of its declared bases.
+    """
+    # Indexed by owner once, rather than rescanned per (subclass, base)
+    # pair. The inner loop used to walk every definition in the package
+    # for every ancestor of every class, which on a 1,860-module SDK
+    # was 4.1 of the 6.2 seconds one `consume` run took, all of it to
+    # settle twelve symbols (reported as V8).
+    members: dict[str, list[tuple[str, list[_Definition]]]] = {}
+    for qualified, sites in definitions.items():
+        owner, dot, suffix = qualified.partition(".")
+        if dot and sites:
+            members.setdefault(owner, []).append((suffix, sites))
+
+    for subclass in bases:
+        for base, _ in _ancestors(subclass, bases, base_sites):
+            for suffix, sites in members.get(base, ()):
+                member = f"{subclass}.{suffix}"
+                if member in definitions:
+                    continue
+                definitions[member] = [
+                    site.model_copy(update={"kind": site.kind.as_inherited()})
+                    for site in sites
+                ]

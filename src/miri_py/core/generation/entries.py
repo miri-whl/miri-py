@@ -176,20 +176,36 @@ class ApiEntryBuilder(BaseModel):
             for decorator in info.decorators
         )
 
-    def caller_parameters(self, info: CallableLike) -> list[ApiParameter]:
+    def caller_parameters(
+        self, info: CallableLike, *, bound: bool = True
+    ) -> list[ApiParameter]:
         """An item's parameters as a caller sees them.
+
+        The binding parameter is dropped by POSITION, and only for a
+        method. This matched the NAME anywhere in the list, so a
+        module-level function whose first argument happens to be
+        called `cls` lost a real, required argument:
+        `attach_generated_interop(cls: Any)` was published as taking
+        nothing.
+
+        That is the same defect as N1, which was fixed in the consumer
+        half and left here, so the two halves of this tool disagreed
+        about one function in the package they were both reading
+        (reported as W5).
 
         Args:
             info: AST analysis of a function or method.
+            bound: Whether the callable is invoked on an instance or a
+                class. False for a module-level function, which has no
+                implicit first argument however it names one.
 
         Returns:
-            The parameter entries minus any self/cls binding parameter.
+            The parameter entries a caller passes.
         """
-        return [
-            parameter
-            for parameter in info.parameters
-            if parameter.name not in BINDING_PARAMETERS
-        ]
+        parameters = list(info.parameters)
+        if bound and parameters and parameters[0].name in BINDING_PARAMETERS:
+            return parameters[1:]
+        return parameters
 
     def constructor_signature(self, name: str, class_info: ClassLike) -> str | None:
         """A class's call signature: how a caller constructs it.
@@ -392,13 +408,15 @@ class ApiEntryBuilder(BaseModel):
             type=ApiComponentType.FUNCTION,
             purpose=self.purpose_of(func_info),
             file=self.source_path(source_file),
-            parameters=self.caller_parameters(func_info),
+            parameters=self.caller_parameters(func_info, bound=False),
             returns=func_info.return_type or RETURN_TYPE_UNKNOWN,
             # The RAW return annotation, not the defaulted one: `returns`
             # reads `Any` where the source is silent, and a signature
             # claiming `-> Any` would be an invention rather than a fact.
             signature=render_signature(
-                name, self.caller_parameters(func_info), func_info.return_type
+                name,
+                self.caller_parameters(func_info, bound=False),
+                func_info.return_type,
             ),
             complexity=(
                 self.complexity_of(func_info, ApiComponentType.FUNCTION)
