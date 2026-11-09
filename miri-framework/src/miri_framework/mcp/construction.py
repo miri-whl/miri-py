@@ -363,6 +363,10 @@ class _FieldConstruction(BaseModel):
     #: The same bases as the source wrote them, dotted prefix and
     #: local alias intact, which is what placing one needs.
     written_bases: tuple[str, ...] = Field(default=())
+    #: The line the `class` statement sits on. A name may be bound
+    #: more than once in a module, and Python uses whichever binding
+    #: comes last before this line.
+    line: int = Field(default=0)
     #: Whether the model takes keys it never declared.
     extra_allowed: bool = Field(default=False)
 
@@ -413,6 +417,7 @@ def _field_construction(
         decorated=decorated,
         bases=resolved_bases,
         written_bases=written_bases,
+        line=node.lineno,
         extra_allowed=allows_extra(node),
     )
 

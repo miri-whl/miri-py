@@ -197,10 +197,16 @@ def verify_symbol(
         # field in a healthy package, and calling that a disagreement
         # would make the signal useless on the packages where
         # inheritance carries the surface.
+        #
+        # A resolution carrying no file of its own is not a
+        # disagreement either. There is nothing to compare, and
+        # MIRI-CONSUMER-011 is explicit that static analysis never
+        # refutes the publisher.
         elsewhere = (
             bool(safe_declared)
-            and not _is_inherited(resolution.kind)
-            and not same_source_file(safe_declared, resolution.file)
+            and bool(resolution.file)
+            and not _is_inherited(resolution.kind or "")
+            and not same_source_file(safe_declared, resolution.file or "")
         )
         return SymbolFinding(
             name=name,

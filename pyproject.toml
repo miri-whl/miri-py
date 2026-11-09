@@ -4,7 +4,7 @@
 
 [project]
 name = "miri-py"
-version = "0.10.3"
+version = "0.10.4"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
 authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]

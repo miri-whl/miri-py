@@ -342,3 +342,174 @@ class TestADottedBaseChoosesAmongNamesakes:
         assert scan.resolve("picks.FromModels").signature == (
             "FromModels(loc: int, msg: str)"
         )
+
+
+LOCAL_NAMESAKE = """
+
+class Base:
+    def __init__(self, local_only):
+        self.local_only = local_only
+
+
+class Other({base}):
+    pass
+"""
+
+
+@pytest.mark.unit
+class TestABaseIsResolvedTheWayPythonResolvesIt:
+    """Z1 and Z2: which binding of a name was in scope.
+
+    Both come from the same question asked two ways. A module may
+    bind one name several times, through an import and through its
+    own `class` statement, and Python uses whichever binding comes
+    last before the statement that reads it. Preferring imports gets
+    a rebinding wrong; preferring local definitions gets an import
+    wrong. We shipped each of those in turn.
+    """
+
+    @pytest.mark.parametrize(
+        ("module", "statement", "base"),
+        [
+            ("f1", "from . import base", "base.Base"),
+            ("f2", "from . import base as b", "b.Base"),
+            ("f3", "from fx import base", "base.Base"),
+            ("f4", "import fx.base as base", "base.Base"),
+            ("f5", "import fx.base", "fx.base.Base"),
+            ("f6", "from .base import Base as B", "B"),
+        ],
+    )
+    def test_every_import_form_reaches_the_module(
+        self, tmp_path: Path, module: str, statement: str, base: str
+    ) -> None:
+        """Seven ways to name one module, one answer.
+
+        Each file also defines its own `Base`, so a form that loses
+        the module silently takes the local class instead. That is a
+        wrong constructor rather than a missing one.
+
+        Args:
+            tmp_path: Per-test directory.
+            module: The module to write.
+            statement: The import to write.
+            base: How the base is written.
+        """
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "base.py").write_text(
+            "class Base:\n"
+            "    def __init__(self, client, *, timeout=1):\n"
+            "        self.client = client\n",
+            encoding="utf-8",
+        )
+        (package / f"{module}.py").write_text(
+            statement + LOCAL_NAMESAKE.format(base=base), encoding="utf-8"
+        )
+
+        scan = _scan_source(package)
+
+        assert scan.resolve(f"{module}.Other").signature == (
+            "Other(client, *, timeout = 1)"
+        )
+
+    def test_a_rebinding_wins_below_the_line_that_makes_it(
+        self, tmp_path: Path
+    ) -> None:
+        """Z2, and a regression we introduced fixing Y2.
+
+        Importing a class and rebinding its name to a subclass is how
+        a hand-written layer over generated code is usually written.
+        Everything below the rebinding sees the subclass.
+        """
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "base.py").write_text(
+            "class Base:\n"
+            "    def __init__(self, client, *, timeout=1):\n"
+            "        self.client = client\n",
+            encoding="utf-8",
+        )
+        (package / "rebind.py").write_text(
+            "from .base import Base\n\n\n"
+            "class Base(Base):\n"
+            "    def __init__(self, local_only):\n"
+            "        super().__init__(local_only)\n\n\n"
+            "class Other(Base):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        scan = _scan_source(package)
+
+        assert scan.resolve("rebind.Other").signature == "Other(local_only)"
+
+    def test_an_import_below_a_class_of_the_same_name_still_wins(
+        self, tmp_path: Path
+    ) -> None:
+        """The other order, which is why neither fixed order works."""
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "base.py").write_text(
+            "class Base:\n"
+            "    def __init__(self, client, *, timeout=1):\n"
+            "        self.client = client\n",
+            encoding="utf-8",
+        )
+        (package / "reverse.py").write_text(
+            "class Base:\n"
+            "    def __init__(self, local_only):\n"
+            "        self.local_only = local_only\n\n\n"
+            "from .base import Base  # noqa: E402\n\n\n"
+            "class Other(Base):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        scan = _scan_source(package)
+
+        assert scan.resolve("reverse.Other").signature == (
+            "Other(client, *, timeout = 1)"
+        )
+
+
+@pytest.mark.unit
+class TestAModuleLevelAliasRenamesAClass:
+    """Z3: `Alias = Base` does what `as` does."""
+
+    def test_a_class_extending_an_alias_reports_the_call(self, tmp_path: Path) -> None:
+        """It reported nothing, which is a missing answer not a wrong one."""
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "base.py").write_text(
+            "class Base:\n"
+            "    def __init__(self, client, *, timeout=1):\n"
+            "        self.client = client\n",
+            encoding="utf-8",
+        )
+        (package / "aliased.py").write_text(
+            "from .base import Base\n\n\nAlias = Base\n\n\n"
+            "class Other(Alias):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        scan = _scan_source(package)
+
+        assert scan.resolve("aliased.Other").signature == (
+            "Other(client, *, timeout = 1)"
+        )
+
+    def test_an_assignment_inside_a_class_renames_nothing(self, tmp_path: Path) -> None:
+        """Only the module body binds a name a base can refer to."""
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "m.py").write_text(
+            "class Holder:\n    Alias = 3\n\n\nclass Alias:\n"
+            "    def __init__(self, own):\n        self.own = own\n\n\n"
+            "class Other(Alias):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        scan = _scan_source(package)
+
+        assert scan.resolve("Other").signature == "Other(own)"

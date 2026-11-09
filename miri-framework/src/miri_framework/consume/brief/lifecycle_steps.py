@@ -12,7 +12,10 @@ pointers out of the same file, recording them without resolving one.
 
 from __future__ import annotations
 
+from typing import Protocol
+
 from ...mcp.envelope import AbsentEnvelope, DocumentEnvelope
+from ...mcp.provider import MetadataProvider
 from ..models import DocumentState, StepOutcome
 from ..vocabulary import Attribution, RetrievalMode, SkipReason
 from .draft import _Draft
@@ -20,7 +23,32 @@ from .readers import _read_lifecycle
 from .steps import StepSpec
 
 
-class LifecycleSteps:
+class _Host(Protocol):
+    """What these steps need from the builder they are mixed into.
+
+    A mixin's `self` is whatever class took it in, so nothing checked
+    that the three members it reaches for exist, or that it called
+    them with the arguments they take. Stating the requirement here
+    puts the mixin back under the type checker without passing the
+    builder in and calling it something else.
+    """
+
+    provider: MetadataProvider
+
+    def _skip(
+        self, spec: StepSpec, reason: SkipReason, detail: str = ""
+    ) -> StepOutcome:
+        """Record a step that did not run."""
+        ...
+
+    def _performed(
+        self, spec: StepSpec, retrieval: RetrievalMode, detail: str = ""
+    ) -> StepOutcome:
+        """Record a step that ran."""
+        ...
+
+
+class LifecycleSteps(_Host, Protocol):
     """The `lifecycle`, `advisory_sources` and `update_check` steps."""
 
     def _step_lifecycle(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:

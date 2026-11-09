@@ -41,10 +41,16 @@ jobs:
 
       # Lint config lives in pyproject.toml (single source of truth);
       # the tracked style-debt ignores are documented there.
+      # `miri-framework/src` is named explicitly. Every gate here was
+      # scoped to `src/`, so the framework — which holds the MCP
+      # surface and the consume engine — was checked by nothing but
+      # its own tests for nine releases. The same shape as the scan
+      # cache's module list (X3): a scope written when one directory
+      # existed, never revisited when the second arrived.
       - name: Lint (ruff)
         run: |
-          poetry run ruff format --check src/
-          poetry run ruff check src/
+          poetry run ruff format --check src/ miri-framework/src/
+          poetry run ruff check src/ miri-framework/src/
 
       # Full suite with the coverage gate — moved here from pre-commit,
       # which now runs only fast unit tests. The mirror-integrity tests
@@ -181,7 +187,7 @@ jobs:
       - name: Types — mypy at or below its pinned ceiling
         run: |
           set +e
-          poetry run mypy src/miri_py > mypy.txt 2>&1
+          poetry run mypy src/miri_py miri-framework/src > mypy.txt 2>&1
           set -e
           poetry run python - <<'EOF'
           import re
@@ -189,6 +195,10 @@ jobs:
           # 26 -> 0 on 2026-09-19: the errors the old ceiling tolerated
           # were cross-package resolution artifacts; with both source
           # roots on mypy_path the tree checks clean.
+          #
+          # Holds at 0 with `miri-framework/src` added on 2026-11-09.
+          # That directory had 21 errors nobody could see, because no
+          # gate named it.
           CEILING = 0
 
           with open("mypy.txt", encoding="utf-8") as handle:

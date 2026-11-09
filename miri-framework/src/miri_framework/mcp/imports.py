@@ -17,14 +17,27 @@ import ast
 
 def import_sources(
     tree: ast.Module, package: str, parts: tuple[str, ...]
-) -> dict[str, str]:
-    """Which module each imported name in this file came from.
+) -> dict[str, list[tuple[int, str, str]]]:
+    """Where each imported name came from, and on which line.
 
     `import_aliases` answers what a name was called at its source;
-    this answers where it came from, which is what tells two classes
-    sharing a bare name apart. `from .models.error_response import
-    ErrorResponse` says exactly which `ErrorResponse` this file means,
-    and a package may define the name several times.
+    this answers which module it came from, which is what tells two
+    classes sharing a bare name apart.
+
+    The LINE matters because a name can be bound more than once.
+    Python uses whichever binding comes last before the statement that
+    reads it, so `from .base import Base` followed by
+    `class Base(Base)` leaves the local class bound for everything
+    below it. Reading the import table first and the file's own
+    definitions second gets that backwards, and reading them the other
+    way round gets the first case backwards (reported as Z2). Neither
+    fixed order is right; the order the source wrote them is.
+
+    Both forms of import are recorded. `import a.b` binds `a` (or its
+    alias), and `from a import b` binds `b`, which may be the
+    submodule `a.b` rather than a name inside `a`. The caller decides
+    which, because only it knows the package's module list (reported
+    as Z1).
 
     Relative imports are resolved against the importing module, since
     a generated SDK writes almost all of its imports that way.
@@ -38,18 +51,31 @@ def import_sources(
             module it is empty.
 
     Returns:
-        Local name to the dotted module that defines it, for the names
-        this file imports from a named module.
+        Local name to its bindings, each (line, dotted module, name
+        at the source), in source order. The third is "" where the
+        module is already complete, and otherwise is what the name
+        was called before any `as`: `from pkg import mod as m` has to
+        try `pkg.mod`, not `pkg.m`.
     """
-    sources: dict[str, str] = {}
+    sources: dict[str, list[tuple[int, str, str]]] = {}
     for node in ast.walk(tree):
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        origin = _absolute_module(node, package, parts)
-        if not origin:
-            continue
-        for imported in node.names:
-            sources[imported.asname or imported.name] = origin
+        if isinstance(node, ast.ImportFrom):
+            origin = _absolute_module(node, package, parts)
+            if not origin:
+                continue
+            for imported in node.names:
+                local = imported.asname or imported.name
+                sources.setdefault(local, []).append(
+                    (node.lineno, origin, imported.name)
+                )
+        elif isinstance(node, ast.Import):
+            for imported in node.names:
+                # `import a.b` binds `a`; `import a.b as c` binds `c`
+                # to the module `a.b` itself. Either way the module is
+                # complete, so there is no source name to append.
+                local = imported.asname or imported.name.partition(".")[0]
+                module = imported.name if imported.asname else local
+                sources.setdefault(local, []).append((node.lineno, module, ""))
     return sources
 
 
@@ -96,8 +122,8 @@ def import_aliases(tree: ast.Module) -> dict[str, str]:
         tree: The parsed module.
 
     Yields nothing; returns:
-        Local name to the name it was imported under, for the names
-        this module binds through an import.
+        Local name to the name it stands for, for the names this
+        module binds through an import or a module-level alias.
     """
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
@@ -108,4 +134,15 @@ def import_aliases(tree: ast.Module) -> dict[str, str]:
             for imported in node.names:
                 if imported.asname:
                     aliases[imported.asname] = imported.name.rpartition(".")[2]
+    # A module-level `Alias = Base` renames a class exactly as `as`
+    # does, and a class extending the alias had no signature at all
+    # (reported as Z3). Read from the module body rather than the
+    # walk: an assignment inside a function or a class renames
+    # nothing a base can refer to.
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if isinstance(target, ast.Name) and isinstance(node.value, ast.Name):
+            aliases.setdefault(target.id, node.value.id)
     return aliases

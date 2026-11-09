@@ -127,15 +127,14 @@ def allows_extra(node: ast.ClassDef) -> bool:
         True where the class sets `extra="allow"` in `model_config`.
     """
     for member in node.body:
-        if _config_target(member) != MODEL_CONFIG:
+        settings = _config_call(member)
+        if settings is None:
             continue
-        if not isinstance(member.value, ast.Call):
-            continue
-        for keyword in member.value.keywords:
+        for keyword in settings.keywords:
             if keyword.arg != EXTRA_SETTING:
                 continue
             if isinstance(keyword.value, ast.Constant):
-                return keyword.value.value == EXTRA_ALLOW
+                return bool(keyword.value.value == EXTRA_ALLOW)
     return False
 
 
@@ -288,33 +287,45 @@ def _accepts_field_names(node: ast.ClassDef) -> bool:
         True where the class sets one of the opt-ins to True.
     """
     for member in node.body:
-        target = _config_target(member)
-        if target != MODEL_CONFIG or not isinstance(member.value, ast.Call):
+        settings = _config_call(member)
+        if settings is None:
             continue
-        for keyword in member.value.keywords:
+        for keyword in settings.keywords:
             if keyword.arg in NAME_OPT_INS and _is_true(keyword.value):
                 return True
     return False
 
 
-def _config_target(member: ast.stmt) -> str:
-    """The single name one class-body assignment binds.
+def _config_call(member: ast.stmt) -> ast.Call | None:
+    """The `ConfigDict(...)` call one class-body statement assigns.
+
+    Both callers want the same thing: the statement binds
+    `model_config`, and what it binds is a call whose keywords they
+    read. Returning the name and leaving each caller to reach back
+    into the statement for its value split one fact across two reads,
+    and the second read was of a node the first had not established
+    the type of.
 
     Args:
         member: A statement from the class body.
 
     Returns:
-        The bound name, or "" for anything else.
+        The call assigned to `model_config`, or None for any other
+        statement.
     """
     if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
-        return member.target.id
-    if (
+        bound, assigned = member.target.id, member.value
+    elif (
         isinstance(member, ast.Assign)
         and len(member.targets) == 1
         and isinstance(member.targets[0], ast.Name)
     ):
-        return member.targets[0].id
-    return ""
+        bound, assigned = member.targets[0].id, member.value
+    else:
+        return None
+    if bound != MODEL_CONFIG or not isinstance(assigned, ast.Call):
+        return None
+    return assigned
 
 
 def _parameter_name(

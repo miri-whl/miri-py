@@ -351,7 +351,7 @@ def _scan_source(root: Path) -> _SourceScan:
         try:
             scan = _SourceScan.model_validate_json(held)
         except ValidationError:
-            scan = None
+            pass
         else:
             _SCANS[key] = scan
             return scan
@@ -360,7 +360,7 @@ def _scan_source(root: Path) -> _SourceScan:
     construction: dict[tuple[str, str], _FieldConstruction] = {}
     qualified: list[tuple[str, str]] = []
     module_paths: dict[str, tuple[str, ...]] = {}
-    imports: dict[str, dict[str, str]] = {}
+    imports: dict[str, dict[str, list[tuple[int, str, str]]]] = {}
     module_files: dict[str, str] = {}
     unreadable = False
     for module in sorted(root.rglob("*.py")):
@@ -394,8 +394,8 @@ def _scan_source(root: Path) -> _SourceScan:
         # The package parts CONTAINING this module, which is what a
         # single leading dot refers to. A generated SDK writes almost
         # every import that way.
-        held = module.relative_to(root).parts[:-1]
-        imports[relative] = import_sources(tree, root.name, held)
+        containing = module.relative_to(root).parts[:-1]
+        imports[relative] = import_sources(tree, root.name, containing)
         for subclass, declared in _class_bases(tree, aliases):
             bases.setdefault(subclass, declared)
         for node in tree.body:
