@@ -18,7 +18,15 @@ from pydantic import (
     field_validator,
 )
 
-from ..constants.measurement import UNMEASURED_DIMENSIONS
+from ..constants.measurement import (
+    UNMEASURED_DIMENSIONS,
+    UNMEASURED_QUALITY_DIMENSIONS,
+    WEIGHT_ANNOTATIONS,
+    WEIGHT_DOCSTRINGS,
+    WEIGHT_DOCUMENTATION,
+    WEIGHT_PEP8,
+    WEIGHT_TESTS,
+)
 from ..discovery_policy import WheelDiscoverySummary
 from ..integrations import ExternalToolResult
 from .results import (
@@ -189,29 +197,59 @@ class CodeQualityMetrics(BaseModel):
 
 
 class QualityAssessmentResult(ValidationResult):
-    """Results from SDK quality assessment (Layer 3)."""
+    """Results from SDK quality assessment (Layer 3).
+
+    Scored over the five dimensions it measures. `readme_quality` and
+    `example_code_quality` were `80.0` and `70.0`, hardcoded under
+    TODOs, weighted at 0.1 and 0.05: eleven and a half points of a
+    hundred were a constant and the layer could not score below them.
+    The same defect as `BestPracticesResult` at a smaller scale, and
+    fixed the same way.
+
+    Attributes:
+        code_quality: Five measured code metrics.
+        documentation_quality: Docstring coverage, used as a proxy.
+            Measured.
+        readme_quality: Not measured.
+        example_code_quality: Not measured.
+        unmeasured: The dimensions this layer does not cover.
+    """
 
     code_quality: CodeQualityMetrics = Field(..., description="Code quality metrics")
     documentation_quality: float = Field(
         0.0, ge=0, le=100, description="Documentation quality score"
     )
-    readme_quality: float = Field(0.0, ge=0, le=100, description="README quality score")
-    example_code_quality: float = Field(
-        0.0, ge=0, le=100, description="Example code quality score"
+    readme_quality: float | None = Field(
+        None, ge=0, le=100, description="README quality score (not measured)"
+    )
+    example_code_quality: float | None = Field(
+        None, ge=0, le=100, description="Example code quality score (not measured)"
+    )
+    unmeasured: tuple[str, ...] = Field(
+        default=UNMEASURED_QUALITY_DIMENSIONS,
+        description="Dimensions this layer does not measure",
     )
 
     @property
     def overall_quality_score(self) -> float:
-        """Calculate overall quality score."""
-        return (
-            self.code_quality.docstring_coverage * 0.2
-            + self.code_quality.type_annotation_coverage * 0.15
-            + self.code_quality.pep8_compliance * 0.15
-            + self.code_quality.test_coverage * 0.2
-            + self.documentation_quality * 0.15
-            + self.readme_quality * 0.1
-            + self.example_code_quality * 0.05
+        """The score over the dimensions actually measured.
+
+        Normalised by the measured weights rather than left to sum to
+        0.85, which would cap a flawless package at 85 and read as a
+        deduction nobody could account for.
+
+        Returns:
+            The weighted mean of the five measured dimensions.
+        """
+        measured = (
+            (self.code_quality.docstring_coverage, WEIGHT_DOCSTRINGS),
+            (self.code_quality.type_annotation_coverage, WEIGHT_ANNOTATIONS),
+            (self.code_quality.pep8_compliance, WEIGHT_PEP8),
+            (self.code_quality.test_coverage, WEIGHT_TESTS),
+            (self.documentation_quality, WEIGHT_DOCUMENTATION),
         )
+        total = sum(weight for _, weight in measured)
+        return sum(value * weight for value, weight in measured) / total
 
 
 class BanditSeverity(StrEnum):

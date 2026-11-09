@@ -23,10 +23,14 @@ import pytest
 from miri_py.linter.constants.measurement import (
     UNMEASURED_DIMENSIONS,
     UNMEASURED_NOTE,
+    UNMEASURED_QUALITY_DIMENSIONS,
+    UNMEASURED_QUALITY_NOTE,
 )
 from miri_py.linter.models.layers import (
     BestPracticesResult,
+    CodeQualityMetrics,
     PerformanceMetrics,
+    QualityAssessmentResult,
     SecurityAssessment,
 )
 
@@ -103,3 +107,66 @@ class TestTheGapIsNamedRatherThanScored:
         """It is printed wherever the blend is, so it has to say both."""
         for dimension in UNMEASURED_DIMENSIONS:
             assert dimension in UNMEASURED_NOTE
+
+
+def _quality(value: float) -> QualityAssessmentResult:
+    """One quality-layer result with every measured dimension equal.
+
+    Args:
+        value: What each measured dimension scored.
+
+    Returns:
+        The layer result.
+    """
+    return QualityAssessmentResult(
+        is_valid=True,
+        score=0.0,
+        code_quality=CodeQualityMetrics(
+            docstring_coverage=value,
+            type_annotation_coverage=value,
+            pep8_compliance=value,
+            test_coverage=value,
+        ),
+        documentation_quality=value,
+    )
+
+
+@pytest.mark.unit
+class TestTheQualityLayerScoresWhatItMeasured:
+    """The same defect one layer down, found by sweeping for more.
+
+    `readme_quality=80.0` and `example_code_quality=70.0` were
+    hardcoded under TODOs at weights of 0.1 and 0.05, so eleven and a
+    half points of a hundred were a constant.
+    """
+
+    def test_the_floor_is_gone(self) -> None:
+        """It could not score below 11.5 for any package."""
+        assert _quality(0.0).overall_quality_score == 0.0
+
+    def test_a_flawless_package_scores_full_marks(self) -> None:
+        """Dropping two weights without normalising would cap it at 85.
+
+        A ceiling of 85 reads as a deduction a reader cannot account
+        for, which is its own kind of dishonest number.
+        """
+        assert _quality(100.0).overall_quality_score == pytest.approx(100.0)
+
+    def test_the_score_is_the_mean_of_what_was_measured(self) -> None:
+        """Normalised over the measured weights, so it stays linear."""
+        assert _quality(50.0).overall_quality_score == pytest.approx(50.0)
+
+    @pytest.mark.parametrize("field", ["readme_quality", "example_code_quality"])
+    def test_no_unmeasured_dimension_carries_a_number(self, field: str) -> None:
+        """Each was a literal published as a measurement.
+
+        Args:
+            field: The field that must stay unset.
+        """
+        assert getattr(_quality(50.0), field) is None
+
+    def test_the_gap_is_named(self) -> None:
+        """A reader is told what the score leaves out."""
+        assert _quality(50.0).unmeasured == UNMEASURED_QUALITY_DIMENSIONS
+        for dimension in UNMEASURED_QUALITY_DIMENSIONS:
+            assert dimension.split()[0] in UNMEASURED_QUALITY_NOTE

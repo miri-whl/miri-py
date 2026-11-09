@@ -19,6 +19,7 @@ class, except the one that must refuse to answer.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import sys
 from pathlib import Path
@@ -26,6 +27,7 @@ from typing import Any
 
 import pytest
 
+from miri_framework.mcp.imports import import_aliases
 from miri_framework.mcp.source import _SCANS, _scan_source
 
 #: `base.Base` takes `(client, *, timeout=1)`; `alt.Base` takes
@@ -183,6 +185,24 @@ class Other(Outer.Inner):
 """,
 }
 
+#: The alias reader's own half of AA1, which stayed broken when the
+#: binding reader was fixed. A function-local alias of a name the
+#: module also aliases must not win.
+ALIAS_SCOPE = """
+from pydantic import BaseModel as Model
+
+
+def helper():
+    from enum import StrEnum as Model
+
+    return Model
+
+
+class Thing(Model):
+    name: str
+    count: int = 0
+"""
+
 #: A conditional nothing can settle. The base IS shadowed and we
 #: cannot say by what, so the only honest answer is none.
 UNSETTLEABLE = """
@@ -228,6 +248,7 @@ def package(tmp_path: Path) -> Path:
     for name, body in MODULES.items():
         (root / f"{name}.py").write_text(body, encoding="utf-8")
     (root / "unsettleable.py").write_text(UNSETTLEABLE, encoding="utf-8")
+    (root / "alias_scope.py").write_text(ALIAS_SCOPE, encoding="utf-8")
     return root
 
 
@@ -355,3 +376,45 @@ class TestAnAliasChainIsFollowed:
         assert scan.resolve("alias_chain.Other").signature.replace(" ", "") == _live(
             package, "alias_chain"
         )
+
+
+@pytest.mark.unit
+class TestTheAliasReaderHasTheSameScope:
+    """AA1's other half, in the function the report pointed at.
+
+    `import_aliases` read assignments from the module body and
+    imports from a full tree walk. Fixing the binding reader left
+    that walk in place, so a function-local alias still decided what
+    a module-level name stood for.
+
+    Both directions were wrong and the second was worse. A local
+    `StrEnum` alias made a Pydantic model stop being keyword-
+    constructed, which costs a signature. A local `BaseModel` alias
+    made a `StrEnum` render as `Thing()` when it takes `*values`,
+    which is a wrong answer rather than a missing one.
+    """
+
+    def test_a_function_local_alias_does_not_win(self, package: Path) -> None:
+        """The module-level alias is the one in scope for a base.
+
+        A Pydantic model, so the answer turns on whether `Model`
+        resolved to `BaseModel`: keyword-only if it did, nothing at
+        all if it resolved to the local `StrEnum` alias.
+        """
+        scan = _scan_source(package)
+
+        assert scan.resolve("alias_scope.Thing").signature == (
+            "Thing(*, name: str, count: int = 0)"
+        )
+
+    def test_the_alias_table_resolves_to_the_module_level_name(
+        self, package: Path
+    ) -> None:
+        """Measured on the table itself, so the cause is pinned.
+
+        The signature test above would also pass if the base reader
+        stopped using aliases at all.
+        """
+        tree = ast.parse((package / "alias_scope.py").read_text(encoding="utf-8"))
+
+        assert import_aliases(tree).resolve("Model") == "BaseModel"

@@ -528,8 +528,6 @@ class MIRILinter(PackageDetection):
             score=0.0,
             code_quality=CodeQualityMetrics(),
             documentation_quality=0.0,
-            readme_quality=0.0,
-            example_code_quality=0.0,
         )
         quality_result.add_error("Quality assessment skipped due to error")
 

@@ -370,26 +370,51 @@ def import_aliases(tree: ast.Module) -> AliasTable:
         module binds through an import or a module-level alias.
     """
     renames: dict[str, str] = {}
-    for node in ast.walk(tree):
+    # Module level only, through the same reader `import_sources`
+    # uses. This half of the function kept the full `ast.walk` when
+    # the other half was fixed, so a function-local alias still won:
+    # `from pydantic import BaseModel as Model` at module level and
+    # `from enum import StrEnum as Model` inside a function left
+    # `Model` standing for `StrEnum`, and the class stopped being
+    # read as keyword-constructed. The reverse order is worse: a
+    # local `BaseModel` alias rendered a `StrEnum` as `Thing()`
+    # where it takes `*values`. That is AA1 again, in the function
+    # the reporter named as already knowing better in half of
+    # itself.
+    #
+    # Later lines shadow earlier ones, and alternatives sharing a
+    # line keep the FIRST, which is the preferred branch of a
+    # `try`/`except` pair.
+    set_at: dict[str, int] = {}
+
+    def rename(local: str, source: str, line: int) -> None:
+        if local in set_at and set_at[local] >= line:
+            return
+        renames[local] = source
+        set_at[local] = line
+
+    for node, line, _ in _module_body(tree):
         if isinstance(node, ast.ImportFrom):
             for imported in node.names:
-                renames[imported.asname or imported.name] = imported.name
-        elif isinstance(node, ast.Import):
-            for imported in node.names:
-                if imported.asname:
-                    renames[imported.asname] = imported.name.rpartition(".")[2]
+                if imported.name == STAR_IMPORT:
+                    continue
+                rename(imported.asname or imported.name, imported.name, line)
+            continue
+        for imported in node.names:
+            if imported.asname:
+                rename(imported.asname, imported.name.rpartition(".")[2], line)
     # A module-level `Alias = Base` renames a class exactly as `as`
     # does, and a class extending the alias had no signature at all
     # (reported as Z3). Read from the module body rather than the
     # walk: an assignment inside a function or a class renames
     # nothing a base can refer to.
     assigned: dict[str, str] = {}
-    for node in tree.body:
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+    for statement in tree.body:
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
             continue
-        target = node.targets[0]
-        if isinstance(target, ast.Name) and isinstance(node.value, ast.Name):
-            assigned[target.id] = node.value.id
+        target = statement.targets[0]
+        if isinstance(target, ast.Name) and isinstance(statement.value, ast.Name):
+            assigned[target.id] = statement.value.id
     imported_as = AliasTable(renames)
     for name in assigned:
         renames.setdefault(name, _chased(name, assigned, imported_as))
