@@ -264,3 +264,122 @@ class TestEverySignatureParses:
         assert rendered
         for signature in rendered:
             ast.parse("def f" + signature[signature.index("(") :] + ": pass")
+
+
+@pytest.mark.unit
+class TestAnAmbiguousAncestorIsPlacedByItsImports:
+    """W3's deeper half: the hop that is not the first one.
+
+    Carrying the starting class's own bases fixed a class whose
+    PARENT was ambiguous. A class whose grandparent is ambiguous was
+    still walked by bare name, so it collected the fields of the wrong
+    definition. Each definition's bases are now placed against the
+    file that defines them: the importing file itself, the module its
+    import names, or the only module defining that name.
+    """
+
+    AMBIGUOUS = {
+        "models/base.py": (
+            "from attrs import define as _attrs_define\n\n\n"
+            "@_attrs_define\nclass Shared:\n    code: str\n"
+        ),
+        "utils/base.py": (
+            "from pydantic import BaseModel\n\n\n"
+            "class Shared(BaseModel):\n    detail: str = ''\n"
+        ),
+        "models/middle.py": "from .base import Shared\n\n\nclass Middle(Shared):\n    pass\n",
+        "utils/middle.py": "from .base import Shared\n\n\nclass Other(Shared):\n    pass\n",
+        "models/leaf.py": "from .middle import Middle\n\n\nclass Leaf(Middle):\n    pass\n",
+    }
+
+    def test_each_branch_inherits_from_its_own_namesake(self, tmp_path: Path) -> None:
+        """Two `Shared` classes, one attrs and one Pydantic.
+
+        Walked by name, `Other` took the attrs class's field and the
+        Pydantic class's keyword-only calling convention, which is a
+        constructor neither class has.
+        """
+        scan = _scan_source(_written(tmp_path, self.AMBIGUOUS))
+
+        assert scan.resolve("models.middle.Middle").signature == "Middle(code: str)"
+        assert scan.resolve("utils.middle.Other").signature == (
+            "Other(*, detail: str = '')"
+        )
+
+    def test_it_holds_two_hops_up(self, tmp_path: Path) -> None:
+        """`Leaf` reaches `Shared` through `Middle`."""
+        scan = _scan_source(_written(tmp_path, self.AMBIGUOUS))
+
+        assert scan.resolve("models.leaf.Leaf").signature == "Leaf(code: str)"
+
+
+@pytest.mark.unit
+class TestTheAnswerSaysWhatItDidNotSettle:
+    """Two facts the resolve payload could not previously carry.
+
+    Both are FIELDS, and neither touches `evidence`. §3.6.1 closes
+    that vocabulary, and a consumer meeting an unknown value there
+    must treat the response as unprocessable, so adding one would
+    break every peer. An unknown field is ignorable.
+    """
+
+    def test_an_ambiguous_name_reports_how_many_it_found(self, tmp_path: Path) -> None:
+        """W3: "an answer that silently picks one reads as complete"."""
+        scan = _scan_source(_written(tmp_path, TestTwoClassesMayShareAName.DUPLICATES))
+
+        assert scan.resolve("ErrorResponse").definitions == 2
+
+    def test_one_definition_reports_nothing(self, tmp_path: Path) -> None:
+        """Saying "1" on every answer is noise, not information."""
+        package = _written(tmp_path, {"m.py": "class Only:\n    pass\n"})
+
+        assert _scan_source(package).resolve("Only").definitions is None
+
+    def test_a_member_of_an_outside_base_may_still_exist(self, tmp_path: Path) -> None:
+        """C12: `model_dump` is defined by `pydantic.BaseModel`.
+
+        No reading of this package's source will show it, and
+        `not-in-source` is also what a name nobody defined anywhere
+        gets.
+        """
+        package = _written(
+            tmp_path,
+            {
+                "m.py": (
+                    "from pydantic import BaseModel\n\n\n"
+                    "class Cell(BaseModel):\n    name: str = ''\n"
+                )
+            },
+        )
+
+        assert _scan_source(package).resolve("Cell.model_dump").may_be_inherited
+
+    def test_it_reaches_through_the_whole_ancestry(self, tmp_path: Path) -> None:
+        """The package's own error base extends `Exception`.
+
+        Stopping at the direct bases answered "no" for exactly the
+        hierarchies this exists to describe.
+        """
+        package = _written(
+            tmp_path,
+            {
+                "m.py": (
+                    "class SDKError(Exception):\n    pass\n\n\n"
+                    "class NotFoundError(SDKError):\n    pass\n"
+                )
+            },
+        )
+
+        assert (
+            _scan_source(package)
+            .resolve("NotFoundError.with_traceback")
+            .may_be_inherited
+        )
+
+    def test_a_name_nobody_defines_claims_nothing(self, tmp_path: Path) -> None:
+        """The control, and the distinction the field exists to make."""
+        package = _written(tmp_path, {"m.py": "class Only:\n    pass\n"})
+        scan = _scan_source(package)
+
+        assert scan.resolve("NoSuchThing").may_be_inherited is None
+        assert scan.resolve("NoSuchOwner.member").may_be_inherited is None

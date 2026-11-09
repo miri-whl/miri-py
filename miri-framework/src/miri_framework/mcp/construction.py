@@ -361,40 +361,6 @@ class _FieldConstruction(BaseModel):
     bases: tuple[str, ...] = Field(default=())
 
 
-def import_aliases(tree: ast.Module) -> dict[str, str]:
-    """What each imported name in one module was called at its source.
-
-    Decorators and bases were matched on the spelling at the use site,
-    so `@_attrs_define` was not recognised as attrs and 487 of one
-    SDK's 1,259 classes got no constructor at all, 305 of them with
-    required arguments (reported as W1). `openapi-python-client`
-    writes `from attrs import define as _attrs_define` on every model
-    it generates, so this is the normal shape of a generated SDK
-    rather than an unusual one.
-
-    `fields.py` already tolerated the same generator's
-    `field as _attrs_field`, by stripping underscores. That worked for
-    one name by luck. Resolving the import works for any alias.
-
-    Args:
-        tree: The parsed module.
-
-    Yields nothing; returns:
-        Local name to the name it was imported under, for the names
-        this module binds through an import.
-    """
-    aliases: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            for imported in node.names:
-                aliases[imported.asname or imported.name] = imported.name
-        elif isinstance(node, ast.Import):
-            for imported in node.names:
-                if imported.asname:
-                    aliases[imported.asname] = imported.name.rpartition(".")[2]
-    return aliases
-
-
 def _field_construction(
     node: ast.ClassDef, aliases: dict[str, str] | None = None
 ) -> _FieldConstruction:
@@ -458,41 +424,54 @@ def _ancestors(
     subclass: str,
     bases: dict[str, tuple[str, ...]],
     declared: tuple[str, ...] | None = None,
-) -> list[str]:
+    sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+    start_file: str = "",
+) -> list[tuple[str, str]]:
     """Every class one class extends, nearest first.
 
-    `bases` is keyed by bare name, which is all a static read of one
-    package can offer: two modules may define `ErrorResponse` and this
-    has no imports resolved to tell them apart. For the class being
-    asked about that is avoidable, because the caller knows which file
-    it came from, so `declared` carries that file's own base list.
-
-    Without it, one SDK's attrs `ErrorResponse` picked up `BaseModel`
-    from a Pydantic namesake in another module and was rendered
-    keyword-only when its parameters are positional (reported as W3).
-    Hops beyond the first stay name-keyed and stay ambiguous; saying so
-    is better than pretending the walk is precise.
+    Walked per DEFINITION where `sites` placed the base in a file, and
+    per name where it could not. The fallback is the old behaviour and
+    is still the best available: without resolving imports there is
+    nothing to tell two same-named classes apart.
 
     Args:
         subclass: Where to start.
         bases: Class name to the names of its declared bases.
         declared: The starting class's own bases, where the caller
             knows which definition of the name it means.
+        sites: (class name, file) to its bases as (name, file) pairs.
+        start_file: The file the starting class is defined in.
 
     Returns:
-        The ancestor names, without the class itself and without
-        repeats. A name cycle stops at `MAX_INHERITANCE_DEPTH`.
+        Each ancestor as (name, file), nearest first, without the
+        class itself and without repeats. The file is "" where the
+        base could not be placed, and a caller that needs the right
+        definition of an ambiguous name must honour it: collecting a
+        base's FIELDS by name alone gave one SDK's class the fields of
+        its namesake's base. A name cycle stops at
+        `MAX_INHERITANCE_DEPTH`.
     """
-    seen: list[str] = []
-    frontier = list(bases.get(subclass, ()) if declared is None else declared)
+    placed = sites or {}
+    opening = placed.get((subclass, start_file))
+    if opening is None:
+        names = bases.get(subclass, ()) if declared is None else declared
+        opening = tuple((name, "") for name in names)
+
+    seen: list[tuple[str, str]] = []
+    visited: set[str] = set()
+    frontier = list(opening)
     depth = 0
     while frontier and depth < MAX_INHERITANCE_DEPTH:
-        following: list[str] = []
-        for name in frontier:
-            if name == subclass or name in seen:
+        following: list[tuple[str, str]] = []
+        for name, file in frontier:
+            if name == subclass or name in visited:
                 continue
-            seen.append(name)
-            following.extend(bases.get(name, ()))
+            visited.add(name)
+            seen.append((name, file))
+            inherited = placed.get((name, file)) if file else None
+            if inherited is None:
+                inherited = tuple((parent, "") for parent in bases.get(name, ()))
+            following.extend(inherited)
         frontier = following
         depth += 1
     return seen
@@ -502,6 +481,7 @@ def _field_constructors(
     definitions: dict[str, list[_Definition]],
     bases: dict[str, tuple[str, ...]],
     construction: dict[tuple[str, str], _FieldConstruction],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
 ) -> None:
     """Give each field-constructed class the signature it has.
 
@@ -516,15 +496,18 @@ def _field_constructors(
         construction: (class name, file) to what its body declared.
     """
     for (name, file), own in construction.items():
-        ancestors = _ancestors(name, bases, own.bases)
+        ancestors = _ancestors(name, bases, own.bases, base_sites, file)
         keyword_only = own.keyword_only or any(
-            ancestor in KEYWORD_CONSTRUCTED_BASES for ancestor in ancestors
+            ancestor in KEYWORD_CONSTRUCTED_BASES for ancestor, _ in ancestors
         )
         if not own.decorated and not keyword_only:
             continue
         parameters: dict[str, DeclaredField] = {}
-        for source in [*reversed(ancestors), name]:
-            for declared in _fields_of(source, file, construction):
+        # The base's OWN file, not this class's. Looking its fields up
+        # by name gave a class the fields of a namesake's base.
+        lineage = [*reversed(ancestors), (name, file)]
+        for source, origin in lineage:
+            for declared in _fields_of(source, origin or file, construction):
                 parameters[declared.name] = declared
         if not parameters:
             continue

@@ -11,17 +11,69 @@ one. A member is inherited one at a time, and reported against the
 base's file because that is where it is written.
 
 The walk is keyed by bare name, which is all a static read of one
-package can offer. Where the caller knows which definition of a name it
-means, it says so, and only the first hop is then exact.
+package can offer on its own. `resolve_base_sites` reads each file's
+imports first, so a hop is walked against the definition the source
+actually names rather than against whichever namesake was parsed
+first.
 """
 
 from __future__ import annotations
 
-from .construction import DefinitionKind, _ancestors, _Definition
+from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
+
+
+def resolve_base_sites(
+    construction: dict[tuple[str, str], _FieldConstruction],
+    imports: dict[str, dict[str, str]],
+    module_files: dict[str, str],
+) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
+    """Each definition's bases, resolved to the files that define them.
+
+    `bases` keyed by bare name is all a package offers without reading
+    its imports, and one SDK defines seventeen public class names in
+    more than one module. A name-keyed walk answers for whichever was
+    parsed first, so a class can be rendered against an ancestor it
+    does not have (reported as W3).
+
+    Three ways a base is placed, most reliable first: the importing
+    file defines it itself; the file imports it from a named module;
+    or exactly one module in the package defines that name. Anything
+    else stays unplaced, and the walk falls back to the name.
+
+    Args:
+        construction: (class name, file) to what its body declared.
+        imports: File to local name to the module it came from.
+        module_files: Dotted module to the file holding it.
+
+    Returns:
+        (class name, file) to its bases as (name, file) pairs, with an
+        empty file where the base could not be placed.
+    """
+    defined_in: dict[str, list[str]] = {}
+    for name, file in construction:
+        defined_in.setdefault(name, []).append(file)
+
+    placed: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+    for (name, file), own in construction.items():
+        sites: list[tuple[str, str]] = []
+        for base in own.bases:
+            if (base, file) in construction:
+                sites.append((base, file))
+                continue
+            origin = module_files.get(imports.get(file, {}).get(base, ""), "")
+            if origin and (base, origin) in construction:
+                sites.append((base, origin))
+                continue
+            candidates = defined_in.get(base, [])
+            sites.append((base, candidates[0] if len(candidates) == 1 else ""))
+        placed[(name, file)] = tuple(sites)
+    return placed
 
 
 def _inherit_constructors(
-    definitions: dict[str, list[_Definition]], bases: dict[str, tuple[str, ...]]
+    definitions: dict[str, list[_Definition]],
+    bases: dict[str, tuple[str, ...]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
 ) -> None:
     """Give a class the constructor it inherits from a base it declares.
 
@@ -47,7 +99,7 @@ def _inherit_constructors(
             site.kind is DefinitionKind.CLASS and site.signature for site in sites
         ):
             continue
-        inherited = _nearest_constructor(subclass, bases, definitions)
+        inherited = _nearest_constructor(subclass, bases, definitions, base_sites)
         if not inherited:
             continue
         definitions[subclass] = [
@@ -62,6 +114,7 @@ def _nearest_constructor(
     subclass: str,
     bases: dict[str, tuple[str, ...]],
     definitions: dict[str, list[_Definition]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
 ) -> str:
     """The parameter list of the closest ancestor that declares one.
 
@@ -74,7 +127,7 @@ def _nearest_constructor(
         The text from the opening parenthesis onward, or "" when no
         ancestor in this package declares a constructor.
     """
-    for ancestor in _ancestors(subclass, bases):
+    for ancestor, _ in _ancestors(subclass, bases, None, base_sites):
         for site in definitions.get(ancestor, ()):
             if site.kind is DefinitionKind.CLASS and site.signature:
                 return site.signature[site.signature.index("(") :]
@@ -82,7 +135,9 @@ def _nearest_constructor(
 
 
 def _inherit_members(
-    definitions: dict[str, list[_Definition]], bases: dict[str, tuple[str, ...]]
+    definitions: dict[str, list[_Definition]],
+    bases: dict[str, tuple[str, ...]],
+    base_sites: dict[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
 ) -> None:
     """Register each class's inherited members under its own name.
 
@@ -114,7 +169,7 @@ def _inherit_members(
             members.setdefault(owner, []).append((suffix, sites))
 
     for subclass in bases:
-        for base in _ancestors(subclass, bases):
+        for base, _ in _ancestors(subclass, bases, None, base_sites):
             for suffix, sites in members.get(base, ()):
                 member = f"{subclass}.{suffix}"
                 if member in definitions:
