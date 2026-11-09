@@ -160,7 +160,10 @@ pointer, that is the definition you get; otherwise it is the first found, with s
 
 A member inherited from outside the package, such as `YourModel.model_dump` on a
 Pydantic base, is not found: the scan reads this package's source and nothing else.
-`may_be_inherited` tells you that is what happened rather than a typo. §3.6.1 closes the
+`may_be_inherited` says the owner's ancestry leaves this package, so the member could be
+defined somewhere the scan cannot read. It does not rule out a misspelling: a member name
+that exists nowhere gets the same answer, and on one SDK a made-up name is `true` on 621
+of 1,259 classes. It tells you where to look, not what is there. §3.6.1 closes the
 evidence vocabulary to three values, so that case cannot yet be reported distinctly from
 a name that is simply absent.
 

@@ -192,3 +192,153 @@ class TestAFieldBuiltClassWithNothingToListSaysSo:
         for symbol in ("OnlyExcluded", "EmptyDataclass", "Mixed", "OpenModel"):
             signature = scan.resolve(symbol).signature
             ast.parse("def f" + signature[signature.index("(") :] + ": pass")
+
+
+BASE = """class Base:
+    def __init__(self, client, *, timeout=1):
+        self.client = client
+"""
+
+SHADOWING = """from . import base
+
+
+class Base:
+    def __init__(self, local_only):
+        self.local_only = local_only
+
+
+class Other(base.Base):
+    pass
+"""
+
+SELF_NAMED = """from .base import Base as _B
+
+
+class Base(_B):
+    pass
+"""
+
+
+@pytest.fixture
+def written_forms(tmp_path: Path):
+    """A package exercising how a base can be written.
+
+    Args:
+        tmp_path: Per-test directory.
+
+    Returns:
+        The scan.
+    """
+    package = tmp_path / "fx"
+    package.mkdir()
+    (package / "base.py").write_text(BASE, encoding="utf-8")
+    (package / "local.py").write_text(SHADOWING, encoding="utf-8")
+    (package / "wrap.py").write_text(SELF_NAMED, encoding="utf-8")
+    (package / "forms.py").write_text(
+        "from . import base\n"
+        "import fx.base\n"
+        "import fx.base as aliased\n"
+        "from fx import base as frombase\n"
+        "from .base import Base as _B\n\n\n"
+        "class ViaFromImport(base.Base):\n    pass\n\n\n"
+        "class ViaFullDotted(fx.base.Base):\n    pass\n\n\n"
+        "class ViaImportAs(aliased.Base):\n    pass\n\n\n"
+        "class ViaFromAs(frombase.Base):\n    pass\n\n\n"
+        "class ViaAlias(_B):\n    pass\n",
+        encoding="utf-8",
+    )
+    return _scan_source(package)
+
+
+@pytest.mark.unit
+class TestABaseIsPlacedByWhatTheSourceWrote:
+    """Y1 and Y2: the two ways a base lost its definition.
+
+    Bases were placed from the bare name, which is the one piece of
+    information that cannot tell two definitions apart. `base.Base`
+    and a local `Base` reduce to the same text, and so do `_B` and the
+    class it aliases.
+    """
+
+    def test_a_dotted_base_is_not_the_local_namesake(self, written_forms) -> None:
+        """Y1: a wrong constructor, not a missing one.
+
+        `local.py` defines its own `Base` and extends `base.Base`. The
+        dotted prefix was dropped, so the subclass took the local
+        class's constructor.
+        """
+        assert written_forms.resolve("local.Other").signature == (
+            "Other(client, *, timeout = 1)"
+        )
+
+    def test_the_local_namesake_keeps_its_own(self, written_forms) -> None:
+        """The control: placing one must not disturb the other."""
+        assert written_forms.resolve("local.Base").signature == "Base(local_only)"
+
+    def test_a_class_may_extend_its_own_name(self, written_forms) -> None:
+        """Y2: `class Foo(_generated.Foo)` is the usual wrapper shape.
+
+        The import table was consulted AFTER the importing file's own
+        definitions, so the base was placed as the subclass itself and
+        the walk stopped at the first step with nothing.
+        """
+        assert written_forms.resolve("wrap.Base").signature == (
+            "Base(client, *, timeout = 1)"
+        )
+
+    @pytest.mark.parametrize(
+        "symbol",
+        [
+            "forms.ViaFromImport",
+            "forms.ViaFullDotted",
+            "forms.ViaImportAs",
+            "forms.ViaFromAs",
+            "forms.ViaAlias",
+        ],
+    )
+    def test_every_written_form_reaches_the_same_base(
+        self, written_forms, symbol: str
+    ) -> None:
+        """Five spellings of one import, one answer.
+
+        Args:
+            written_forms: The scan.
+            symbol: The subclass to resolve.
+        """
+        assert written_forms.resolve(symbol).signature.endswith(
+            "(client, *, timeout = 1)"
+        )
+
+
+@pytest.mark.unit
+class TestADottedBaseChoosesAmongNamesakes:
+    """Y1's harder half: the prefix is the only thing that can choose."""
+
+    def test_each_dotted_base_reaches_its_own_module(self, tmp_path: Path) -> None:
+        """Two `Clash` classes, selected by the module written."""
+        package = tmp_path / "fx"
+        package.mkdir()
+        (package / "errors.py").write_text(
+            "class Clash:\n"
+            "    def __init__(self, message, original=None):\n        pass\n",
+            encoding="utf-8",
+        )
+        (package / "models.py").write_text(
+            "from attrs import define as _attrs_define\n\n\n"
+            "@_attrs_define\nclass Clash:\n    loc: int\n    msg: str\n",
+            encoding="utf-8",
+        )
+        (package / "picks.py").write_text(
+            "from . import errors, models\n\n\n"
+            "class FromErrors(errors.Clash):\n    pass\n\n\n"
+            "class FromModels(models.Clash):\n    pass\n",
+            encoding="utf-8",
+        )
+        scan = _scan_source(package)
+
+        assert scan.resolve("picks.FromErrors").signature == (
+            "FromErrors(message, original = None)"
+        )
+        assert scan.resolve("picks.FromModels").signature == (
+            "FromModels(loc: int, msg: str)"
+        )
