@@ -37,22 +37,23 @@ HANDSHAKE: tuple[str, ...] = (
 )
 
 
-def _spoken(project: Path) -> list[dict[str, object]]:
+def _spoken(project: Path, path: str = "") -> list[dict[str, object]]:
     """Every JSON-RPC reply the launcher sends for one project.
 
-    `PATH` is emptied so the resolution cannot fall through to a miri
-    installed elsewhere on the machine, which is the whole condition
-    being tested.
+    `PATH` is emptied by default so the resolution cannot fall
+    through to a miri installed elsewhere, which is the condition
+    being tested. One test sets it on purpose.
 
     Args:
         project: A project directory with no miri in it.
+        path: What to put on `PATH`, empty by default.
 
     Returns:
         The parsed replies, in order.
     """
     environment = dict(os.environ)
     environment["CLAUDE_PROJECT_DIR"] = str(project)
-    environment["PATH"] = ""
+    environment["PATH"] = path
     finished = subprocess.run(  # noqa: S603
         [sys.executable, str(LAUNCHER)],
         input="\n".join(HANDSHAKE) + "\n",
@@ -130,3 +131,56 @@ class TestTheAbsenceIsServedNotSignalled:
         answered = {reply.get("id") for reply in _spoken(tmp_path)}
 
         assert answered == {1, 2, 3}
+
+
+@pytest.mark.unit
+class TestAProjectIsServedFromItsOwnEnvironment:
+    """C10: the fallback answered about the wrong environment.
+
+    A miri reports on the packages installed beside it. In a project
+    whose virtualenv had no miri, the launcher ran one from `PATH`
+    that lived in its own environment. That one connected, listed its
+    own two packages, and answered PACKAGE_NOT_INSTALLED for an SDK
+    sitting in this project's virtualenv, which is false here.
+
+    Connecting to the wrong thing is worse than not connecting: the
+    first answer is confidently wrong and the second says so.
+    """
+
+    def test_a_path_miri_is_declined_when_the_project_has_a_venv(
+        self, tmp_path: Path
+    ) -> None:
+        """The absence is served even though a miri was found.
+
+        Args:
+            tmp_path: A project with a virtualenv and no miri in it.
+        """
+        (tmp_path / ".venv" / "bin").mkdir(parents=True)
+        decoy = tmp_path / "elsewhere"
+        decoy.mkdir()
+        (decoy / "miri").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        (decoy / "miri").chmod(0o755)
+
+        replies = _spoken(tmp_path, path=str(decoy))
+        result = replies[0]["result"]
+        assert isinstance(result, dict)
+
+        assert "not installed in this project" in str(result["instructions"])
+
+    def test_path_is_still_used_when_there_is_no_project_venv(
+        self, tmp_path: Path
+    ) -> None:
+        """Nothing to be wrong about, so the fallback is fine.
+
+        Args:
+            tmp_path: A project with no virtualenv at all.
+        """
+        decoy = tmp_path / "elsewhere"
+        decoy.mkdir()
+        (decoy / "miri").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        (decoy / "miri").chmod(0o755)
+
+        # The launcher execs the decoy, which exits 0 and says nothing,
+        # so no JSON-RPC reply comes back. That is the fallback being
+        # taken rather than refused.
+        assert _spoken(tmp_path, path=str(decoy)) == []

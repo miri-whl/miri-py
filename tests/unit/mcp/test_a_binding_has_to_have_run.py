@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from miri_framework.mcp import reexports
-from miri_framework.mcp.imports import import_aliases
+from miri_framework.mcp.aliases import import_aliases
 from miri_framework.mcp.source import _SCANS, _scan_source
 
 #: `base.Base` takes `(client, *, timeout=1)`; `alt.Base` takes

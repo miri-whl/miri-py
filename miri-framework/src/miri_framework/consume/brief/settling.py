@@ -60,6 +60,11 @@ class IndexClaim(BaseModel):
     #: only-if-absent lookup unreachable, so the answer to "when is
     #: this raised" was never read (reported against 0.8.7).
     raised_when: str = Field(default="")
+    #: Which declared member made this entry match a routing query.
+    #: A search for a method found the class carrying it and said
+    #: nothing about why, leaving the method name a guess, which is
+    #: what the reader was searching for (reported as C11).
+    matched_member: str = Field(default="")
     #: Whether the ROUTING index carried this name at all. A symbol a
     #: caller names with `--query` is settled the same way, and the
     #: brief reported "the index claims X" about a name that came from
@@ -159,6 +164,12 @@ def verify_symbol(
     pointer = DeclaredPointer.classify(declared_file)
     envelope = provider.resolve(package, name)
     if not isinstance(envelope, ResolveEnvelope):
+        # §3.0 says a symbol is a dotted name, so `resolve` rightly
+        # refuses "tenant alert". But `--query` is also how a reader
+        # searches, and refusing left them with nothing: the two-word
+        # query a person types first answered neither way (reported
+        # as C11). The index search the surface already offers is
+        # what that query wanted.
         return SymbolFinding(
             name=name,
             purpose=purpose,
@@ -166,6 +177,8 @@ def verify_symbol(
             evidence="unresolvable",
             raised_when=claim.raised_when,
             indexed=claim.indexed,
+            matched_member=claim.matched_member,
+            near_matches=_index_matches(provider, package, name),
             pointer=pointer,
         )
     resolution = envelope.resolution
@@ -226,6 +239,13 @@ def verify_symbol(
             raised_when=claim.raised_when,
             indexed=claim.indexed,
             definitions=resolution.definitions or 0,
+            matched_member=claim.matched_member,
+            # On the VERIFIED finding above all. Only the unverified
+            # one carried it, which is the opposite of when a reader
+            # needs it: a symbol that resolved is one they are about
+            # to call, and they still have to reach the object to
+            # call it on (reported as C9).
+            reached_by=tuple(resolution.reached_by or ()),
             declared_file=safe_declared,
             pointer=pointer,
         )
@@ -238,11 +258,37 @@ def verify_symbol(
         raised_when=claim.raised_when,
         indexed=claim.indexed,
         may_be_inherited=bool(resolution.may_be_inherited),
+        matched_member=claim.matched_member,
         member_owners=tuple(resolution.member_owners or ()),
         near_matches=tuple(resolution.near_matches or ()),
         reached_by=tuple(resolution.reached_by or ()),
         pointer=pointer,
     )
+
+
+#: How many index names a refused query is offered. Enough to
+#: choose from, few enough to read.
+INDEX_MATCH_CAP: Final[int] = 8
+
+
+def _index_matches(
+    provider: MetadataProvider, package: str, query: str
+) -> tuple[str, ...]:
+    """Names the publisher's index offers for a query `resolve` refused.
+
+    Args:
+        provider: The surface to search through.
+        package: The package being read.
+        query: What the caller asked for.
+
+    Returns:
+        Matching entry names, capped, or empty when the search is
+        unavailable or finds nothing.
+    """
+    envelope = provider.api_index(package, query)
+    if not isinstance(envelope, ApiIndexEnvelope):
+        return ()
+    return tuple(sorted(envelope.entries)[:INDEX_MATCH_CAP])
 
 
 def _is_inherited(kind: str) -> bool:

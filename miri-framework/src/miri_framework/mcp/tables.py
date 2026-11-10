@@ -102,6 +102,27 @@ class ModuleFiles:
     """
 
     files: dict[str, str] = field(default_factory=dict)
+    #: This package's own import name. A module under it is INTERNAL
+    #: whether or not the scan found a file for it, which is how a
+    #: `from .does_not_exist import X` is told from a genuinely
+    #: external import.
+    root: str = ""
+
+    def is_internal(self, dotted: str) -> bool:
+        """Whether a dotted module belongs to this package.
+
+        Args:
+            dotted: The module an import named.
+
+        Returns:
+            True when it is this package or lives under it. A module
+            this package should hold but does not is still internal:
+            it is a broken relative import, not somebody else's
+            library.
+        """
+        if not self.root or not dotted:
+            return False
+        return dotted == self.root or dotted.startswith(f"{self.root}.")
 
     def file_for(self, dotted: str) -> str:
         """The file one dotted module lives in.
@@ -303,3 +324,37 @@ class DefinitionIndex:
             (name, definitions) pairs.
         """
         return list(self.sites.items())
+
+
+@dataclass(frozen=True)
+class StarExports:
+    """What `from x import *` binds, by the file x lives in.
+
+    Nothing read `__all__`, so a star import placed any name the
+    other module merely DEFINED. A module exporting only `Unrelated`
+    still shadowed an explicit import of `Base` (reported as AC3).
+
+    Attributes:
+        exports: File to the names its `__all__` lists, or None where
+            it declares none. None is not the same as empty: no
+            `__all__` means the underscore rule, and an empty one
+            means the module exports nothing.
+    """
+
+    exports: dict[str, tuple[str, ...] | None] = field(default_factory=dict)
+
+    def binds(self, file: str, name: str) -> bool:
+        """Whether a star import of one file binds one name.
+
+        Args:
+            file: The module being star-imported.
+            name: The name in question.
+
+        Returns:
+            True when `__all__` lists it, or when there is no
+            `__all__` and the name is public.
+        """
+        listed = self.exports.get(file)
+        if listed is None:
+            return not name.startswith("_")
+        return name in listed

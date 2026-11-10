@@ -393,6 +393,15 @@ class ApiIndexEntry(BaseModel):
             because every field has a default. Both readings are
             useful and they are not the same question; this field
             answers the first (reported as W5).
+        matched_member: The member name that made this entry match a
+            query, when the query matched no part of the entry's own
+            name or purpose.
+
+            A search for `create_tenant_alert` finds `AlertResource`
+            because the entry declares that method, and the reader was
+            then shown a class with no indication of why. The method
+            name was still a guess, which is the thing they were
+            searching for (reported as C11).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -402,6 +411,7 @@ class ApiIndexEntry(BaseModel):
     signature: str | None = Field(default=None)
     file: str | None = Field(default=None)
     signature_disputed: bool | None = Field(default=None)
+    matched_member: str | None = Field(default=None)
 
 
 class ResolutionEvidence(StrEnum):

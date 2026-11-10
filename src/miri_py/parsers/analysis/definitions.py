@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import ast
 
-from miri_framework.mcp.imports import AliasTable
+from miri_framework.mcp.aliases import AliasTable
 
 from .complexity import calculate_function_complexity
 from .nodes import (

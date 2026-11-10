@@ -19,9 +19,15 @@ first.
 
 from __future__ import annotations
 
+from .aliases import AliasChain
 from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
-from .imports import UNPLACEABLE, AliasChain, last_binding
-from .reexports import through_alternatives, through_module, through_star
+from .imports import UNPLACEABLE, last_binding
+from .reexports import (
+    is_installed,
+    through_alternatives,
+    through_module,
+    through_star,
+)
 from .sites import Site
 from .tables import (
     DeclaredBases,
@@ -30,6 +36,7 @@ from .tables import (
     ImportTable,
     ModuleFiles,
     ModuleImports,
+    StarExports,
 )
 
 
@@ -37,6 +44,7 @@ def resolve_base_sites(
     construction: dict[Site, _FieldConstruction],
     imports: ImportTable,
     module_files: ModuleFiles,
+    star_exports: StarExports | None = None,
 ) -> dict[Site, tuple[Site, ...]]:
     """Each definition's bases, resolved to the files that define them.
 
@@ -67,6 +75,8 @@ def resolve_base_sites(
         construction: (class name, file) to what its body declared.
         imports: File to local name to the module it came from.
         module_files: Dotted module to the file holding it.
+        star_exports: What each module's `__all__` lists, so a
+            star import binds only what it exports (AC3).
 
     Returns:
         (class name, file) to its bases as (name, file) pairs, with an
@@ -95,6 +105,7 @@ def resolve_base_sites(
                 own.line,
                 name,
                 chain,
+                star_exports or StarExports(),
             )
             for text, resolved, chain in zip(
                 own.written_bases, own.bases, own.chained_bases, strict=True
@@ -115,6 +126,7 @@ def _place(
     before: int = 0,
     declaring: str = "",
     chain: AliasChain | None = None,
+    star_exports: StarExports | None = None,
 ) -> Site:
     """Which definition one base refers to.
 
@@ -138,6 +150,7 @@ def _place(
             were not in scope.
         declaring: The declaring class's own qualified name, so a
             class nested in another can see its siblings.
+        star_exports: What each module's `__all__` lists.
         chain: Where this base's module-level assignment chain ends,
             as a LOCAL name. `resolved` is the name at the source and
             is the wrong thing to look up in a local binding table
@@ -241,7 +254,13 @@ def _place(
 
     if starred_at and starred_at == latest:
         from_star = through_star(
-            resolved, here, imports, module_files, construction, before
+            resolved,
+            here,
+            imports,
+            module_files,
+            construction,
+            before,
+            star_exports or StarExports(),
         )
         if from_star is not None:
             return from_star
@@ -258,14 +277,23 @@ def _place(
         )
         if placed is not None:
             return placed
+        if any(
+            not module_files.is_internal(entry.module) and is_installed(entry.module)
+            for entry in alternatives
+        ):
+            # An alternative the environment can satisfy from OUTSIDE
+            # this package took the branch, so the base is external.
+            # Unplaced by ignorance rather than refused: the name is
+            # all we have, and matching it against the known bases is
+            # how a Pydantic model is recognised at all (reported as
+            # AC2).
+            return Site(resolved, "")
         if any(module_files.file_for(entry.module) for entry in alternatives):
             # The name came from a module this package SHIPS and the
             # chain broke somewhere inside it. Falling back by name
             # then takes a class out of a module this file never
             # imported, which is a confident wrong answer rather than
-            # a missing one (reported as AB3). An import from outside
-            # the package is different: there is nothing to follow and
-            # the fallback is the best available.
+            # a missing one (reported as AB3).
             return Site(resolved, UNPLACEABLE)
 
     if declared_at:
@@ -274,7 +302,15 @@ def _place(
     # Nothing above placed it, so every binding is tried once more in
     # whatever order still has an answer, then the bare name.
     for attempt in (
-        through_star(resolved, here, imports, module_files, construction, before),
+        through_star(
+            resolved,
+            here,
+            imports,
+            module_files,
+            construction,
+            before,
+            star_exports or StarExports(),
+        ),
         through_alternatives(
             resolved, alternatives, imports, module_files, construction
         ),

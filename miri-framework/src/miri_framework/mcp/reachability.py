@@ -70,20 +70,29 @@ def _edge(statement: ast.stmt) -> tuple[str, str] | None:
     Returns:
         (attribute name, constructed class), or None.
     """
-    if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+    # Annotated too. A type-checked SDK writes
+    # `self.typed: _TypedNamespace = _TypedNamespace(...)`, and one
+    # real client annotates 54 of its attributes: read as plain
+    # assignments only, it yielded 13 edges and the path started at a
+    # private namespace class. With annotations read it yields 59 and
+    # the path is the one a caller writes (reported as C9).
+    if isinstance(statement, ast.AnnAssign):
+        target: ast.expr | None = statement.target
+        value = statement.value
+    elif isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+        target, value = statement.targets[0], statement.value
+    else:
         return None
-    target = statement.targets[0]
-    if not isinstance(target, ast.Attribute):
+    if value is None or not isinstance(target, ast.Attribute):
         return None
     if not isinstance(target.value, ast.Name) or target.value.id != _SELF:
         return None
-    call = statement.value
-    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+    if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name):
         # A dotted constructor (`pkg.Cls(...)`) is deliberately not
         # read: the prefix would have to be placed the way a base is,
         # and a path stated from a guess is worse than none.
         return None
-    return target.attr, call.func.id
+    return target.attr, value.func.id
 
 
 def reach_paths(
@@ -119,7 +128,14 @@ def reach_paths(
             if made != target:
                 continue
             if owner not in constructed:
-                found.append(f"{owner.rpartition('.')[2].lower()}.{attribute}")
+                # The ROOT is named, not lowercased into a variable.
+                # `modularclient.typed.alerts` left a reader guessing
+                # what the first name was; `ModularClient().typed`
+                # says it (reported as C9). The reader still has to
+                # resolve the root to learn what its constructor
+                # takes, which is one more query and the ordinary
+                # flow.
+                found.append(f"{owner.rpartition('.')[2]}().{attribute}")
                 continue
             # Reached through something that is itself reached. Walk
             # outwards until a root, which is how `client.typed.alerts`

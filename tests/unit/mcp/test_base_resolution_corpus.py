@@ -1,9 +1,27 @@
-"""Every base-resolution case any consumer round has ever validated.
+"""The base-resolution cases we have been given, and what that misses.
 
-This file exists because of a process defect, not a code one. Across
-eight rounds every test we wrote came from a case the reporter had
-filed as BROKEN, and not one came from a case they had filed as
-WORKING. Their 0.10.4 report listed the rebound alias `X = Base;
+The first line of this file used to read "every base-resolution case
+any consumer round has ever validated". That was false, and it was
+false in the file built to stop false claims.
+
+What it holds is every case that appeared in a reporter's FAILING
+table. Their own suite has 107. Three regressions we shipped in
+0.10.6 were all among the 70 that are not here, and two of those
+three had appeared in their reports as PASSING: AC2 in a "what's
+fixed" table, and AC3 as a case that "would be right either way".
+That is the same gap one level in. We stopped copying the broken
+cases and started copying the broken-and-fixed ones, and a report
+still only tables what is broken.
+
+Their suggestion, which we have taken: a report is the wrong source.
+The test package is the right one, and they will send it with each
+round. Until it arrives this file is a best effort, and saying so is
+the point of this paragraph.
+
+
+The defect behind all of this is a process one. Across eight rounds
+every test we wrote came from a case the reporter had filed as
+BROKEN, and not one came from a case they had filed as WORKING. Their 0.10.4 report listed the rebound alias `X = Base;
 X = Alt` as right; we read that as good news and captured nothing, so
 rewriting alias chasing for AA4 was free to break it. It did, and they
 found it for us a round later, along with two more of the same kind.
@@ -216,6 +234,24 @@ CASES: Final[tuple[Case, ...]] = (
         "from .base import Base\nfrom .alt import *\n\n\n"
         "class Other(Base):\n    pass\n",
     ),
+    # --- AC1 to AC3: what 0.10.6 broke, all three confirmed working
+    # in an earlier round and none of them captured here ------------
+    Case(
+        "ac1_assignment_below_the_class",
+        "from .alt import Base as Alt\nfrom .base import Base\n\n"
+        "X = Base\n\n\nclass Other(X):\n    pass\n\n\nX = Alt\n",
+    ),
+    Case(
+        "ac2_optional_dependency",
+        "try:\n    from pydantic import BaseModel as Base\n"
+        "except ImportError:\n    from .alt import Base\n\n\n"
+        "class Other(Base):\n    count: int = 0\n",
+    ),
+    Case(
+        "ac3_star_respects_dunder_all",
+        "from .base import Base\nfrom .alt_all import *\n\n\n"
+        "class Other(Base):\n    pass\n",
+    ),
     # --- AA3 / AB4: a dotted base splits two ways -------------------
     Case(
         "aa3_module_then_nested",
@@ -287,7 +323,12 @@ def _live(corpus: Path, module: str) -> str:
     sys.path.insert(0, str(corpus.parent))
     try:
         imported = importlib.import_module(f"{corpus.name}.{module}")
-        return f"Other{inspect.signature(imported.Other)}".replace(" ", "")
+        # `-> None` is what `inspect` reports for a generated
+        # `__init__`, on a dataclass or a Pydantic model. It is a
+        # return annotation, not a parameter, and no caller writes it.
+        return f"Other{inspect.signature(imported.Other)}".replace(
+            " -> None", ""
+        ).replace(" ", "")
     finally:
         sys.path.remove(str(corpus.parent))
         for loaded in [key for key in sys.modules if key.startswith(corpus.name)]:

@@ -85,6 +85,30 @@ class _RawIndexEntry(BaseModel):
         # naming one finds the class that carries it.
         return any(needle in name for name in self.method_names())
 
+    def matched_member(self, needle: str, symbol: str) -> str | None:
+        """Which declared member made this entry match, if one did.
+
+        A reader searching for a method was shown the class carrying
+        it and nothing saying why, so the method name stayed a guess
+        (reported as C11).
+
+        Args:
+            needle: The lowercased search term.
+            symbol: The dotted name this entry is filed under.
+
+        Returns:
+            The member's name as the producer declared it, or None
+            when the entry matched on its own name or purpose.
+        """
+        if not needle or needle in symbol.lower() or needle in self.purpose.lower():
+            return None
+        if not isinstance(self.key_methods, dict):
+            return None
+        for declared in self.key_methods:
+            if needle in str(declared).lower():
+                return str(declared)
+        return None
+
 
 class _ManifestSlice(BaseModel):
     """The slice of sdk-manifest.json the api-index operation reads.

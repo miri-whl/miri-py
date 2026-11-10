@@ -82,3 +82,27 @@ class TestWePractiseIt:
 
         assert pointer is not None
         assert pointer.group(1).rstrip("`.") == SOURCE.name
+
+
+@pytest.mark.unit
+class TestTheImportNameStaysCopyable:
+    """C12: the one value a reader has to type back.
+
+    Rich first ellipsised `patitur_sdk_api_client` to
+    `patitur_sdk_api_cli…` (C5). Folding it instead split it over two
+    lines, which is still not a token anyone can copy, so the reporter
+    filed it again (C12). The documents column gives up the width now:
+    that one is a list, and a list reads fine wrapped.
+    """
+
+    def test_the_import_column_never_wraps(self) -> None:
+        """`no_wrap`, not `fold`, and not the default either."""
+        text = (SOURCE / "cli/commands/consume_cmd.py").read_text(encoding="utf-8")
+
+        assert 'add_column("Import", style="cyan", no_wrap=True)' in text
+
+    def test_the_documents_column_gives_up_the_width(self) -> None:
+        """Something has to wrap at 80 columns; it should be the list."""
+        text = (SOURCE / "cli/commands/consume_cmd.py").read_text(encoding="utf-8")
+
+        assert 'add_column("Documents", style="yellow", overflow="fold")' in text

@@ -213,18 +213,20 @@ def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
         return
 
     table = Table(title="Installed packages that ship agent metadata")
-    # Folded, never ellipsised. The import name is the one value a
-    # reader needs NEXT, to pass to `miri consume`, and Rich cut
-    # `patitur_sdk_api_client` to `patitur_sdk_api_cli…` on a narrow
-    # terminal: a name that has to be typed back is useless truncated
-    # (reported as C5 by a consuming agent).
-    table.add_column("Import", style="cyan", overflow="fold")
+    # Whole, never cut and never wrapped. The import name is the one
+    # value a reader needs NEXT, to pass to `miri consume`. Rich first
+    # ellipsised `patitur_sdk_api_client` to `patitur_sdk_api_cli…`,
+    # and folding it instead split it across two lines, which is still
+    # not a token anyone can copy (reported as C5, then C12). The
+    # documents column gives up its width instead: that one is a list,
+    # and a list reads fine wrapped.
+    table.add_column("Import", style="cyan", no_wrap=True)
     table.add_column("Distribution", style="green", overflow="fold")
     table.add_column("Version", style="dim")
     # The documents are NAMED, not counted. "4" tells a reader nothing
     # about whether the one they need is there, and which documents a
     # package ships is the whole question behind "can I consume this".
-    table.add_column("Documents", style="yellow")
+    table.add_column("Documents", style="yellow", overflow="fold")
     for row in rows:
         table.add_row(
             row.package,

@@ -17,10 +17,13 @@ is the same problem with the names left implicit.
 
 from __future__ import annotations
 
+import importlib.util
+
+from .aliases import MAX_ALIAS_DEPTH
 from .construction import _FieldConstruction
-from .imports import MAX_ALIAS_DEPTH, STAR_IMPORT, Binding
+from .imports import STAR_IMPORT, Binding
 from .sites import Site
-from .tables import ImportTable, ModuleFiles, ModuleImports
+from .tables import ImportTable, ModuleFiles, ModuleImports, StarExports
 
 
 def through_alternatives(
@@ -50,6 +53,26 @@ def through_alternatives(
     for binding in alternatives:
         origin = module_files.file_for(binding.module)
         if not origin:
+            if not module_files.is_internal(binding.module) and is_installed(
+                binding.module
+            ):
+                # An import from OUTSIDE this package that the
+                # environment can satisfy. Python took this branch, so
+                # the later alternatives did not run, and the base is
+                # external: unplaced here, and matched by name against
+                # the known bases instead.
+                #
+                # Falling through to a `.alt` fallback instead gave a
+                # Pydantic model its handler's constructor, which is
+                # the optional-dependency idiom answered backwards
+                # (reported as AC2).
+                #
+                # Internal modules are excluded first. A
+                # `from .does_not_exist import X` has this package as
+                # its top-level name, so the environment satisfies it
+                # trivially, and treating that as external made the
+                # handler lose a case it should win (AA1's control).
+                return None
             continue
         # The name at the SOURCE, which is what the target module
         # defines. `from .alt import Base as Alt` binds `Alt` here and
@@ -62,6 +85,32 @@ def through_alternatives(
         if through is not None:
             return through
     return None
+
+
+def is_installed(module: str) -> bool:
+    """Whether this environment can satisfy a module outside the package.
+
+    Checked on the TOP-LEVEL name only, which searches the path and
+    runs no package code: `find_spec("pydantic.main")` would import
+    `pydantic` to find its submodule, and §5 forbids this consumer
+    importing anything it reads.
+
+    Args:
+        module: The dotted module an import named.
+
+    Returns:
+        True when the top-level name resolves to something installed.
+    """
+    top = module.partition(".")[0]
+    if not top:
+        return False
+    try:
+        return importlib.util.find_spec(top) is not None
+    except (ImportError, ValueError):
+        # A namespace oddity or a module that raises on lookup. The
+        # honest answer is that we cannot say, and the caller then
+        # carries on to the next alternative.
+        return False
 
 
 def through_module(
@@ -128,6 +177,7 @@ def through_star(
     module_files: ModuleFiles,
     construction: dict[Site, _FieldConstruction],
     before: int,
+    star_exports: StarExports | None = None,
 ) -> Site | None:
     """Place a name brought in by `from x import *`.
 
@@ -150,10 +200,16 @@ def through_star(
         (name, file), or None when no star import supplies it.
     """
     stars = here.at(STAR_IMPORT, before)
+    exports = star_exports or StarExports()
     # Last star import first: a later one shadows an earlier one.
     for binding in reversed(stars):
         origin = module_files.file_for(binding.module)
         if not origin:
+            continue
+        if not exports.binds(origin, name):
+            # The module DEFINES it but does not export it, so the
+            # star never bound it here and an earlier explicit import
+            # still stands (reported as AC3).
             continue
         if (name, origin) in construction:
             return Site(name, origin)

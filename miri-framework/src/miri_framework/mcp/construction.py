@@ -19,9 +19,10 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .aliases import AliasChain, AliasTable
 from .bases import _base_name, _written_name
 from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
-from .imports import UNPLACEABLE, AliasChain, AliasTable
+from .imports import UNPLACEABLE
 from .sites import Site
 from .tables import DeclaredBases, DefinitionIndex
 
@@ -420,7 +421,9 @@ def _field_construction(
         text for text in (_written_name(base) for base in node.bases) if text
     )
     chained_bases = tuple(
-        resolved.chain_for(named) or AliasChain(named, 0)
+        # As of the class's own line: an assignment BELOW it rebinds
+        # nothing the class could have seen (reported as AC1).
+        resolved.chain_for(named, node.lineno) or AliasChain(named, 0)
         for named in (_base_name(base) for base in node.bases)
         if named
     )
