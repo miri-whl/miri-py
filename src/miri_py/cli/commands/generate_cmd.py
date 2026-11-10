@@ -7,6 +7,7 @@ from typing import Final
 
 import click
 from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
 from rich.panel import Panel
 
 from ...cli.generate import generate_command as original_generate
@@ -167,6 +168,7 @@ def generate(
         if not miri_ctx.quiet:
             if success:
                 console.print("✅ [green]Generation completed![/green]")
+                _offer_discoverability(console, planner)
             else:
                 console.print("❌ [red]Generation failed[/red]")
 
@@ -192,6 +194,46 @@ def generate(
 #: stamp just below it. Same allowance `cli/build.py` makes for
 #: wheels, and the same reason.
 _MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
+
+
+def _offer_discoverability(console: Console, planner: MetadataGenerator) -> None:
+    """Offer the one line that makes a wheel say it ships metadata.
+
+    An agent reading a package looks at the package docstring first,
+    then the wheel's metadata, then the README. None of them mentioned
+    MIRI, so a reader who had not been told miri existed never ran
+    `miri consume` at all and read the source as usual (reported as C5
+    by a consuming agent). `agent-metadata/README.md` is found too
+    late to fix that: it is inside the directory you have to know
+    about already.
+
+    Offered rather than applied. The package docstring and the
+    distribution's description are the publisher's own words, and
+    editing them without being asked is not this command's business.
+
+    Args:
+        console: Where to write.
+        planner: The generation planner, for the import name.
+    """
+    # `package_dir` is narrowed in the generator's constructor, which
+    # raises when no package directory is found, so there is nothing
+    # to guard against here.
+    import_name = planner.package_dir.name
+    line = f"This package ships agent metadata: run `miri consume {import_name}`"
+    console.print("\n[bold]Make it discoverable[/bold] [dim](optional, one line)[/dim]")
+    console.print(
+        "  An agent reads the package docstring and the distribution "
+        "description before it finds\n  `agent-metadata/`. Neither mentions "
+        "miri unless you say so. Add:",
+        highlight=False,
+    )
+    console.print(f"\n    [cyan]{line}[/cyan]\n")
+    console.print(
+        f"  to [bold]{import_name}/__init__.py[/bold]'s module docstring, and "
+        "to your long description\n  (the README your packaging metadata "
+        "points at). Both travel in the wheel.",
+        highlight=False,
+    )
 
 
 def _documents_on_disk(

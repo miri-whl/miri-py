@@ -181,6 +181,27 @@ A bare-name lookup searches module-level names, so a method is not *found* by on
 0.10.6 the output said the source defined no such name, which was false for every method
 in every package, and an agent that believed it left miri and ran `grep`.
 
+### Which interpreter a version test is settled against
+
+A package may bind a name conditionally:
+
+```python
+if sys.version_info >= (3, 11):
+    from .modern import Client
+else:
+    from .legacy import Client
+```
+
+That test is evaluated against **the interpreter running miri**, not the one your
+generated code will run on. For a read of an installed package that is the right
+answer: the package is installed for this interpreter, and it is this interpreter's
+binding that exists on disk. If you are generating code for a different Python, check
+the branch yourself.
+
+A conditional miri cannot settle, such as `sys.platform == "win32"` binding the same
+name in both branches, gets no answer at all rather than a guess. `TYPE_CHECKING` is
+settled, because it is false at run time by definition.
+
 ### How to reach what you are calling
 
 A signature says how to call something. It does not say how to get hold of the thing you
