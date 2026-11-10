@@ -93,6 +93,18 @@ except ImportError:
 class Other(Base):
     pass
 """,
+    # AC2 again: an external module the environment CANNOT satisfy.
+    # Python takes the handler, and so must we.
+    "ac2_missing.py": """
+try:
+    from definitely_not_installed_xyz import Thing as Base
+except ImportError:
+    from .alt import Base
+
+
+class Other(Base):
+    pass
+""",
     # AC3: the star's module defines `Base` but exports only `Unrelated`.
     "ac3.py": """
 from .base import Base
@@ -167,7 +179,7 @@ def _live(package: Path, module: str) -> str:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "module",
-    ["ac1", "ac2", "ac2_internal", "ac3", "ac3_private"],
+    ["ac1", "ac2", "ac2_internal", "ac2_missing", "ac3", "ac3_private"],
 )
 def test_the_binding_that_ran_is_the_one_that_answers(
     package: Path, module: str
