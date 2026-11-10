@@ -366,6 +366,21 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # whose index declares a call the source does not have has
     # described something an agent cannot write, and the table alone
     # would not show it: it prints one of the two signatures.
+    # How to reach the object, beside how to call it. A signature
+    # answers the second question only, and an agent that had the
+    # signature still did not know whether to write
+    # `client.typed.alerts` or `TypedAlertResource(client)`; it found
+    # the answer in the package's markdown changelog (reported as C3).
+    for finding in brief.rendered_symbols():
+        if not finding.reached_by:
+            continue
+        paths = ", ".join(escape(path) for path in finding.reached_by)
+        console.print(
+            f"  [cyan]i[/cyan] Reach [bold]{escape(finding.name)}[/bold] "
+            f"as: {paths}",
+            highlight=False,
+        )
+
     disputed = [
         finding
         for finding in brief.rendered_symbols()

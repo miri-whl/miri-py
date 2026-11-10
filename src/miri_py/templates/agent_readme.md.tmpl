@@ -5,6 +5,23 @@ from the package source. The JSON files in this `agent-metadata/` directory
 are machine-readable descriptions of the package; each declares its schema
 in a `$$schema` field.
 
+## Reading this package
+
+The import name is `${import_name}`. If you have miri installed, start here:
+
+```bash
+miri consume ${import_name}
+```
+
+That reports what this package offers an agent, says which of its claims it
+could check against the installed source, and names what it could not. Add
+`--task 3.2 --query NAME` when you are writing a call against a particular
+symbol.
+
+The distribution is named `${package_name}`, which is what you install; the
+import name above is what you pass to miri and write in an `import`
+statement. They are not always the same.
+
 ## Files in this directory
 
 | File | Contents |

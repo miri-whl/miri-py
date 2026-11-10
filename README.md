@@ -193,6 +193,10 @@ Every answer is attributed. A publisher's claim and a reconstruction from source
 never printed as one voice, nothing in the metadata is executed, no URL is resolved,
 and no file pointer a publisher declared is opened.
 
+The full cycle, what it touches, and the measured value are written up in
+[docs/assets/miri-consumer-cycle.pdf](docs/assets/miri-consumer-cycle.pdf) (four pages),
+and the guide is [Read an installed package](docs/guides/read-an-installed-package.md).
+
 ### Scoring model
 
 - **Conformance** — the earned share of the weight that was *assessed*, as a percentage, with a MUST gate: any MUST **failure** caps the score at 74 and makes the artifact non-conforming. Bands: Gold ≥ 90, Silver ≥ 75, Bronze ≥ 50, plus `undetermined`.

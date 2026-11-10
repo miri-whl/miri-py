@@ -216,6 +216,11 @@ class SymbolFinding(BaseModel):
     #: found. A dead end with no way forward is what an exact-name
     #: query gave a reader who did not know the spelling (C2).
     near_matches: tuple[str, ...] = Field(default=())
+    #: How a caller reaches the object this symbol belongs to. A
+    #: signature says how to call something, not how to get hold of
+    #: it, and those are different questions for an SDK that hangs
+    #: resources off attributes (reported as C3).
+    reached_by: tuple[str, ...] = Field(default=())
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name

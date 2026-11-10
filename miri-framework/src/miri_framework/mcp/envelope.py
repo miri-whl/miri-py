@@ -482,7 +482,18 @@ class Resolution(BaseModel):
             and no way forward, while the MCP `api_index` operation
             beside it searched (reported as C2).
 
-            All four of these are FIELDS, deliberately, and none
+        reached_by: How a caller gets hold of the thing this symbol
+            belongs to, as dotted attribute paths.
+
+            A signature says how to CALL something, not how to reach
+            it, and for an SDK that hangs resources off attributes
+            those are different questions. An agent that knew
+            `TypedAlertResource.create_tenant_alert` existed still did
+            not know whether to write `client.typed.alerts` or
+            `TypedAlertResource(client)`, and found the answer in the
+            package's markdown changelog (reported as C3).
+
+            All five of these are FIELDS, deliberately, and none
             touches `evidence`. §3.6.1 closes that vocabulary, and a
             consumer meeting an unknown value there must treat the
             response as unprocessable, so adding one would break every
@@ -502,6 +513,7 @@ class Resolution(BaseModel):
     may_be_inherited: bool | None = Field(default=None)
     member_owners: tuple[str, ...] | None = Field(default=None)
     near_matches: tuple[str, ...] | None = Field(default=None)
+    reached_by: tuple[str, ...] | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

@@ -7,6 +7,10 @@ claim against the installed source, and tells you which is which.
 It reports and never concludes. No URL is resolved, no declared file pointer is opened,
 and nothing found in metadata is executed.
 
+> A four-page walkthrough of this whole cycle, with what it
+> touches and the measured value, is at
+> [miri-consumer-cycle.pdf](../assets/miri-consumer-cycle.pdf).
+
 ## Find what is readable
 
 ```bash
@@ -157,6 +161,42 @@ establish.
 A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
 path (`core.client`) or a module-qualified name (`core.client.Greeter`).
 
+### You do not have to know the name
+
+`--query` searches when nothing matches exactly. It matches on every word, ignoring case
+and the separators you may have wrong, so `--query "tenant alert"` finds
+`TenantAlertCreate` and `AlertResource.create_tenant_alert`. Each distinct definition is
+named once, so a class filed under its bare name and three dotted forms gives you a
+single answer.
+
+Ask for a method by its bare name and you are told which classes declare it:
+
+```text
+i create_tenant_alert is declared as a member of: AlertResource.create_tenant_alert,
+  TypedAlertResource.create_tenant_alert. Ask again with one of those to get its
+  signature.
+```
+
+A bare-name lookup searches module-level names, so a method is not *found* by one. Until
+0.10.6 the output said the source defined no such name, which was false for every method
+in every package, and an agent that believed it left miri and ran `grep`.
+
+### How to reach what you are calling
+
+A signature says how to call something. It does not say how to get hold of the thing you
+are calling it on, and for an SDK that hangs resources off attributes those are
+different questions:
+
+```text
+i Reach TypedAlertResource.create_tenant_alert as: client.typed.alerts
+```
+
+Read from `__init__`: `self.alerts = AlertResource(self)` inside `Client` says a client
+reaches an alert resource as `.alerts`, and chained edges give `client.typed.alerts`.
+Only a direct constructor call counts. A resource built by a factory, behind a
+conditional or through a dict lookup gets no path, because one stated from a guess would
+be worse than none.
+
 Prefer the qualified form in a large package. A bare name that two modules define is
 answered for one of them, and both channels now say so: `resolve` reports `definitions`
 and `miri consume` prints how many the source holds. Where the index gave a file
@@ -177,6 +217,24 @@ up in the routing index and in the manifest's `error_handling` block, which is w
 publisher says what an exception means and when it is raised. Asking about a name the
 package does not define gets you `unverified`. Static analysis did not find it. The
 name may still exist.
+
+## What an upgrade changed
+
+Task `3.3` reads the migration guide and the changelog, and reports both the count and
+the newest releases' own items:
+
+```text
+What the newest releases say changed
+  0.8.6
+    added: Raw: client.alerts.create_tenant_alert(data)
+    added: Typed: client.typed.alerts.create_tenant_alert(data)
+```
+
+The items are relayed verbatim, which §3.2 requires. If a publisher's own extraction
+flattened each bullet to its label, you will see a list of labels: that is their
+document saying little, and seeing it is better than a count that hides it. miri does
+not generate `changelog.json`; `miri generate` writes the manifest, api-graph,
+lifecycle, migration guide and usage patterns, and the changelog is the publisher's own.
 
 ## Read it as a machine
 
