@@ -19,7 +19,14 @@ from __future__ import annotations
 import unicodedata
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    computed_field,
+)
 
 from ..json_types import JsonObject
 from .envelope import MAX_GRAPH_NODES
@@ -344,14 +351,34 @@ class _Neighbourhood(BaseModel):
             decided which edges to keep held the only typed view and
             threw it away before returning. Publisher fields stay
             intact: `_GraphEdge` allows extras.
-        truncated: Whether the node cap cut the answer short.
+        matched: How many nodes the walk reached before the cap
+            applied (§3.5.1). The walk used to break the moment it hit
+            the cap, so it never knew this number, and `truncated:
+            true, cap: 25` could not tell 26 reachable nodes from
+            1,300. Standard 0.9.0 makes the count required.
     """
 
     model_config = ConfigDict(frozen=True)
 
     nodes: tuple[_GraphNode, ...] = Field(default=())
     edges: tuple[_GraphEdge, ...] = Field(default=())
-    truncated: bool = Field(default=False)
+    matched: int = Field(default=0, ge=0)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def truncated(self) -> bool:
+        """Whether the node cap cut the answer short.
+
+        DERIVED, not stored. The standard's own words are that
+        `matched` exceeds `cap` exactly when `truncated` is true, and
+        that the schema cannot express it. A settable boolean beside
+        the count is a second place for the same fact to live, which
+        is the defect this package has spent ten rounds removing.
+
+        Returns:
+            True when the walk reached more nodes than the cap keeps.
+        """
+        return self.matched > MAX_GRAPH_NODES
 
     def names(self) -> frozenset[str]:
         """The names in this neighbourhood.
@@ -415,32 +442,36 @@ class _ApiGraphSlice(BaseModel):
         if start not in self.nodes:
             return _Neighbourhood()
 
+        # The whole walk, then the cap. Breaking at the cap meant the
+        # count of what was reachable was never known, so the envelope
+        # could say a view was cut without saying by how much
+        # (§3.5.1 at standard 0.9.0). The walk is bounded by the
+        # document's own node count either way, and that document is
+        # already parsed and in memory.
         adjacency = self.adjacency()
         reached: JsonObject = {}
         frontier = [start]
-        truncated = False
         for _ in range(max(depth, 0) + 1):
             next_frontier: list[str] = []
             for name in frontier:
                 if name in reached or name not in self.nodes:
                     continue
-                if len(reached) >= MAX_GRAPH_NODES:
-                    truncated = True
-                    break
                 reached[name] = self.nodes[name]
                 next_frontier.extend(sorted(adjacency.get(name, [])))
-            if truncated or not next_frontier:
+            if not next_frontier:
                 break
             frontier = next_frontier
 
-        kept = frozenset(reached)
+        # Breadth-first order is the answer's order (§3.8), so the cap
+        # keeps the nearest nodes rather than an arbitrary slice.
+        kept_names = list(reached)[:MAX_GRAPH_NODES]
+        kept = frozenset(kept_names)
         return _Neighbourhood(
             nodes=tuple(
-                _GraphNode(name=name, payload=payload)
-                for name, payload in reached.items()
+                _GraphNode(name=name, payload=reached[name]) for name in kept_names
             ),
             edges=tuple(edge for edge in self.typed_edges() if edge.connects(kept)),
-            truncated=truncated,
+            matched=len(reached),
         )
 
     def adjacency(self) -> dict[str, list[str]]:

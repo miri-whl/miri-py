@@ -257,23 +257,14 @@ class TestTheIndexSaysWhatItSearched:
         """
         from miri_py.mcp.provider.operations import LocalMetadataProvider
 
-        reserved = {
-            "schema_version",
-            "ok",
-            "present",
-            "package",
-            "purl",
-            "name",
-            "reason",
-            "truncated",
-            "cap",
-            "error",
-            "packages",
-            "document",
-            "entries",
-        }
+        # Imported, not restated. This was a second hand-written copy
+        # of the §4.1 key set, and the two drifted apart exactly as you
+        # would expect: `matched` was added to one of them at standard
+        # 0.9.0 and this one still refused it. One fact, one list.
+        from .test_surface_conformance import RESERVED_KEYS
+
         envelope = LocalMetadataProvider().api_index("miri_py", None)
-        assert set(envelope.to_wire()) <= reserved
+        assert set(envelope.to_wire()) <= RESERVED_KEYS
         assert envelope.truncated is True
 
 

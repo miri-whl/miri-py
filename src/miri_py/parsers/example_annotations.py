@@ -38,6 +38,13 @@ class ValueShape(StrEnum):
     LOWERCASED = "lowercased"
     LIST = "list"
     LIST_UNLESS_NONE = "list_unless_none"
+    #: A whole number, or nothing where the text is not one. `Order:`
+    #: is the only label where an absent value and a zero mean
+    #: different things, so an unparseable one must not become 0:
+    #: standard 0.9.0 says a pattern declaring no order sorts AFTER
+    #: every equal-complexity pattern that declares one, and 0 would
+    #: put it first.
+    WHOLE_NUMBER = "whole_number"
 
 
 # What separates a label from its value, and list items from each other.
@@ -102,6 +109,15 @@ class DocstringLabel:
                 return None
             return [part.strip() for part in text.split(LIST_SEPARATOR)]
 
+        if self.shape is ValueShape.WHOLE_NUMBER:
+            # A docstring is a foreign document, so a declared order is
+            # checked rather than passed along. Anything that is not a
+            # non-negative whole number is treated as undeclared, which
+            # leaves the field absent and the pattern sorting last
+            # among its equals. Publishing 0 instead would put a typo
+            # at the front of the learning path.
+            return int(text) if text.isdigit() else None
+
         return text
 
 
@@ -114,6 +130,10 @@ DOCSTRING_LABELS: Final[tuple[DocstringLabel, ...]] = (
     DocstringLabel("Estimated time", "estimated_time", ValueShape.TEXT),
     DocstringLabel("Prerequisites", "prerequisites", ValueShape.LIST_UNLESS_NONE),
     DocstringLabel("Related patterns", "related_patterns", ValueShape.LIST),
+    # Added by standard 0.9.0, at our own request: `complexity` was the
+    # only orderable fact a pattern carried, so every pattern at one
+    # level was tied and the tie went to the directory walk.
+    DocstringLabel("Order", "order", ValueShape.WHOLE_NUMBER),
 )
 
 
@@ -350,6 +370,12 @@ class ExampleAnnotations(BaseModel):
         estimated_time: How long it takes to work through.
         prerequisites: What a reader needs first.
         related_patterns: Other examples worth reading with it.
+        order: Where this example sits among those of EQUAL complexity
+            in a learning path, lower first. None where the docstring
+            declares none, and None is not zero: standard 0.9.0 says a
+            pattern declaring no order sorts after every
+            equal-complexity pattern that declares one, so the many who
+            say nothing cannot displace the few who do.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -363,6 +389,7 @@ class ExampleAnnotations(BaseModel):
     estimated_time: str = DEFAULT_ESTIMATED_TIME
     prerequisites: list[str] = Field(default_factory=list)
     related_patterns: list[str] = Field(default_factory=list)
+    order: int | None = Field(default=None, ge=0)
 
     def complexity_for(self, code: str) -> LearnerLevel:
         """The level to publish for this example.

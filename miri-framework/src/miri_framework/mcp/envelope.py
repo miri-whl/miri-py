@@ -14,7 +14,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field
 
 from ..json_types import JsonObject
 
@@ -380,11 +380,50 @@ class PackageRow(BaseModel):
         return self.package == package
 
 
-class ListEnvelope(ResponseEnvelope):
+class CappedEnvelope(ResponseEnvelope):
+    """A §3.5.1 response that selected items and then applied a cap.
+
+    Three facts travel together and only two of them were ever sent.
+    `cap` is the bound, `truncated` says whether anything was lost, and
+    `matched` says how much was selected before the cap applied. Without
+    the third, a consumer holding 25 of 26 and 25 of 1,300 reads the
+    same envelope, and an empty capped view cannot be told apart from
+    absence. We proposed the field for a consumer that was refetching
+    whole documents rather than risk the loss MIRI-CONSUMER-040 forbids,
+    and standard 0.9.0 added it as REQUIRED on every capped operation,
+    present even when nothing was cut.
+
+    `truncated` is DERIVED here rather than stored. The standard says
+    `matched` exceeds `cap` exactly when `truncated` is true, and that
+    draft-07 cannot express the relation, so it asks a linter to enforce
+    it. A settable boolean beside the count is a second home for one
+    fact, which is the defect this package has spent ten consumer
+    rounds removing. Deriving it means no caller can set the pair
+    inconsistently, because there is no pair to set.
+
+    Attributes:
+        cap: The bound this operation applies.
+        matched: How many items it selected before the cap.
+    """
+
+    cap: int = Field(default=0, ge=0)
+    matched: int = Field(default=0, ge=0)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def truncated(self) -> bool:
+        """Whether the cap cut the answer short.
+
+        Returns:
+            True when more was selected than the cap keeps.
+        """
+        return self.matched > self.cap
+
+
+class ListEnvelope(CappedEnvelope):
     """§3.1 `list`: wrapped, capped, identified."""
 
-    truncated: bool = Field(default=False)
-    cap: int = Field(default=MAX_LIST_ENTRIES)
+    cap: int = Field(default=MAX_LIST_ENTRIES, ge=0)
     packages: list[PackageRow] = Field(default_factory=list)
 
     def row_for(self, package: str) -> PackageRow | None:
@@ -477,7 +516,7 @@ class ResolveEnvelope(ResponseEnvelope):
     resolution: Resolution = Field(default_factory=Resolution)
 
 
-class ApiIndexEnvelope(ResponseEnvelope):
+class ApiIndexEnvelope(CappedEnvelope):
     """§3.5 `api-index`: presence only — capped, filtered, declared.
 
     Attributes:
@@ -490,8 +529,7 @@ class ApiIndexEnvelope(ResponseEnvelope):
     present: bool = Field(default=True)
     package: str = Field(default="")
     purl: str = Field(default="")
-    truncated: bool = Field(default=False)
-    cap: int = Field(default=MAX_INDEX_ENTRIES)
+    cap: int = Field(default=MAX_INDEX_ENTRIES, ge=0)
     entries: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     purl_mismatch: str | None = Field(default=None)
 
@@ -515,7 +553,7 @@ class ApiIndexEnvelope(ResponseEnvelope):
         return self.purl_mismatch or ""
 
 
-class PatternsEnvelope(ResponseEnvelope):
+class PatternsEnvelope(CappedEnvelope):
     """§3.7 `patterns`: a filtered view of the usage-patterns array.
 
     Each entry is carried **whole** — `explanation.key_points`,
@@ -528,8 +566,7 @@ class PatternsEnvelope(ResponseEnvelope):
     present: bool = Field(default=True)
     package: str = Field(default="")
     purl: str = Field(default="")
-    truncated: bool = Field(default=False)
-    cap: int = Field(default=MAX_PATTERN_ENTRIES)
+    cap: int = Field(default=MAX_PATTERN_ENTRIES, ge=0)
     patterns: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
 
@@ -550,7 +587,7 @@ class PatternsEnvelope(ResponseEnvelope):
         return self.purl_mismatch or ""
 
 
-class GraphEnvelope(ResponseEnvelope):
+class GraphEnvelope(CappedEnvelope):
     """§3.8 `graph`: the neighbourhood of one symbol.
 
     Ordered but **not continuable**. §3.8 is explicit that graph appears
@@ -568,8 +605,7 @@ class GraphEnvelope(ResponseEnvelope):
     package: str = Field(default="")
     purl: str = Field(default="")
     symbol: str = Field(default="")
-    truncated: bool = Field(default=False)
-    cap: int = Field(default=MAX_GRAPH_NODES)
+    cap: int = Field(default=MAX_GRAPH_NODES, ge=0)
     depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
     nodes: JsonObject = Field(default_factory=dict)
     edges: list[JsonValue] = Field(default_factory=list)

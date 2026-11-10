@@ -133,6 +133,29 @@ report's What-to-do column restates the contract.
 Write one example per real workflow. An example that exercises five symbols in a plausible sequence teaches more than
 five that each demonstrate one call.
 
+### Say which example comes first
+
+An example's docstring can declare labels that travel into
+`usage-patterns.json`. `Complexity:` places it on a learning path, and `Order:` places it among the examples
+of equal complexity on that path, lower first:
+
+```python
+"""First typed call: build a client and read a page of devices.
+
+Complexity: beginner
+Order: 0
+"""
+```
+
+Declare `Order:` on the few examples whose sequence matters and leave it off the rest. An example that declares
+none sorts after every equal-complexity example that declares one, so the many that say nothing cannot displace
+the few that do. An absent order is not zero, and a value that is not a whole number is read as absent rather
+than as zero, because a typo at the front of a beginner path is worse than no claim at all.
+
+Without `Order:`, examples of one complexity are published in sorted path order, which is stable across machines
+but says nothing about what to read first. The field arrived in the standard at 0.9.0, after our generator was
+found ordering learning paths by whatever the directory walk handed over.
+
 ## 4. Build with metadata embedded
 
 Your build backend decides what goes into the wheel. Declare `agent-metadata/` and the examples as package data.
@@ -166,7 +189,7 @@ gitignored, as it is when you generate at build time. The same applies to `_miri
 include drops it from the wheel, which fails MIRI-PY-036.
 
 Use `**` for anything you group into subdirectories. Poetry's `*` does not cross a directory separator, so
-`examples/*.py` takes the top level and leaves `examples/packets/packet_example.py` behind. This only bites when the
+`examples/*.py` takes the top level and leaves `examples/packets/packet_example.py` behind. This only matters when the
 directory is gitignored, which is the case this form exists for: with the files tracked, `packages` already carries
 every `.py` under the import package and the `include` entry changes nothing. We measured it both ways on
 poetry-core 1.9 with `examples/` gitignored, and `**/*.py` takes both levels, so one entry is enough.
@@ -231,7 +254,7 @@ the standard says that is the expected answer for an offline run. Six MUST check
     interpreter's grammar, so one older than your code drops modules from the manifest.
 
     A producer scoring a 1,350-module SDK found a plain `--execute` forfeiting MIRI-PY-015 for this reason, which
-    reads as a capability gap and is really a missing install.
+    reads as a capability gap and is in fact a missing install.
 - **MIRI-PY-030, 041 and 043 need the previous release.** A first release has none to give. miri-py cannot tell a
   first release from a previous wheel it was not handed, and these three stay unassessed until your second release.
   [Gate your release](gate-your-release.md) covers that release.

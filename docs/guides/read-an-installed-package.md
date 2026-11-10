@@ -342,6 +342,12 @@ can tell two different situations apart that look identical in the data:
 - `symbols_truncated` and `symbol_cap`: a short list may be the whole surface or the
   first twelve of two hundred. Two caps apply. The one reported is the tighter of them,
   because naming the looser describes a limit that never applied.
+- `matched` on a capped MCP response: how many items the operation selected before the
+  cap applied. `truncated` says whether anything was lost and `cap` says the bound; only
+  this says how much, so without it a reader holding 25 of 26 and 25 of 1,300 sees the
+  same answer. It is present even when nothing was cut, and `matched: 0` beside
+  `present: true` says the filter selected nothing from a document that exists, which is
+  not the document being absent. Required by the standard from 0.9.0, at our request.
 - `index_was_filtered`: whether `--query` narrowed what you are looking at.
 - `lifecycle_read`: whether the lifecycle facts beside it came from the package's
   document. Reading it and finding nothing is a different fact from not reading it.

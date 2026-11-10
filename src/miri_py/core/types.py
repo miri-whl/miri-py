@@ -185,6 +185,14 @@ class UsagePatternRecord(BaseModel):
         related_patterns: Ids of patterns worth reading next.
         prerequisites: What a reader needs first.
         estimated_time: How long it takes, as the pattern declares it.
+        order: Where it sits among patterns of EQUAL complexity in a
+            learning path, lower first. Added by the schema at standard
+            0.9.0 at our request, because `complexity` was the only
+            orderable fact a pattern carried and every pattern at one
+            level was tied. None where the author declares none, and
+            `exclude_none` then omits the key, which is the difference
+            the standard rests on: an absent order sorts AFTER every
+            declared one, so zero would mean the opposite.
         antipatterns: What not to do. Declared by the schema; this
             producer does not emit it.
     """
@@ -203,6 +211,7 @@ class UsagePatternRecord(BaseModel):
     related_patterns: list[str] | None = Field(default=None)
     prerequisites: list[str] | None = Field(default=None)
     estimated_time: str | None = Field(default=None)
+    order: int | None = Field(default=None, ge=0)
     antipatterns: list[JsonValue] | None = Field(default=None)
 
 

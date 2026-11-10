@@ -41,6 +41,9 @@ RESERVED_KEYS = {
     "packages",
     "document",
     "entries",
+    # §3.5.1, required on every capped operation from standard 0.9.0
+    # and present even when nothing was cut.
+    "matched",
     # The §4.1.1 identity pair, surface-owned and omitted when they
     # carry nothing. `purl_mismatch` was missing from this list from
     # the start: every envelope exercised here agreed with its derived
