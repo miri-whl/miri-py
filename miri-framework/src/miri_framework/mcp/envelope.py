@@ -457,12 +457,48 @@ class Resolution(BaseModel):
             ordinary case: it exists, and no amount of reading this
             package's source will show it.
 
-            Both of these are FIELDS, deliberately, and neither touches
-            `evidence`. §3.6.1 closes that vocabulary, and a consumer
-            meeting an unknown value there must treat the response as
-            unprocessable, so adding one would break every peer. An
-            unknown field is ignorable. The ask to standardise both is
-            in `standards-contribution/`.
+        member_owners: Classes declaring a member of this bare name,
+            when the name itself was not found at module level.
+
+            A bare-name lookup searches module-level names, so asking
+            for a METHOD answered `not-in-source`, which a reader is
+            told means the source defines no such name. For
+            `create_tenant_alert`, declared on two resource classes of
+            one SDK, that was false, and it is the sentence that ends
+            an agent's search (reported as C1 by a consuming agent).
+
+            Each owner is the shortest qualified name that reaches the
+            member, so a reader can ask again with one and get a
+            signature. Empty where the bare name really is absent,
+            which is the only case the old sentence described
+            correctly.
+
+        near_matches: Names that look like what was asked for, when
+            the name itself was not found and no member carries it
+            either.
+
+            `--query` answered an exact-name question only, so a
+            reader who did not know the spelling got "no such name"
+            and no way forward, while the MCP `api_index` operation
+            beside it searched (reported as C2).
+
+        reached_by: How a caller gets hold of the thing this symbol
+            belongs to, as dotted attribute paths.
+
+            A signature says how to CALL something, not how to reach
+            it, and for an SDK that hangs resources off attributes
+            those are different questions. An agent that knew
+            `TypedAlertResource.create_tenant_alert` existed still did
+            not know whether to write `client.typed.alerts` or
+            `TypedAlertResource(client)`, and found the answer in the
+            package's markdown changelog (reported as C3).
+
+            All five of these are FIELDS, deliberately, and none
+            touches `evidence`. §3.6.1 closes that vocabulary, and a
+            consumer meeting an unknown value there must treat the
+            response as unprocessable, so adding one would break every
+            peer. An unknown field is ignorable. The ask to standardise
+            them is in `standards-contribution/`.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -475,6 +511,9 @@ class Resolution(BaseModel):
     signature: str | None = Field(default=None)
     definitions: int | None = Field(default=None)
     may_be_inherited: bool | None = Field(default=None)
+    member_owners: tuple[str, ...] | None = Field(default=None)
+    near_matches: tuple[str, ...] | None = Field(default=None)
+    reached_by: tuple[str, ...] | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

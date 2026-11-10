@@ -39,6 +39,9 @@ from .inheritance import (
     _inherit_members,
     resolve_base_sites,
 )
+from .lookup import NEAR_MATCH_CAP, SEARCH_CAP, owners_of, search_names
+from .reachability import attribute_edges as read_attribute_edges
+from .reachability import reach_paths
 from .sites import Site
 from .tables import (
     DeclaredBases,
@@ -200,6 +203,12 @@ class _SourceScan(BaseModel):
 
     definitions: dict[str, tuple[_Definition, ...]] = Field(default_factory=dict)
     unreadable: bool = Field(default=False)
+    #: Owner class to the (attribute, constructed class) pairs its
+    #: `__init__` assigns, so a reader can be told HOW to reach a
+    #: resource and not just that it exists (reported as C3).
+    attribute_edges: dict[str, tuple[tuple[str, str], ...]] = Field(
+        default_factory=dict
+    )
     #: Class name to the bases it declares, kept so a missing member
     #: can be told from one defined in a base this scan never read.
     external_bases: dict[str, tuple[str, ...]] = Field(default_factory=dict)
@@ -244,6 +253,10 @@ class _SourceScan(BaseModel):
                 # and those warrant different trust, which is the
                 # argument this field exists to make.
                 definitions=len(sites),
+                # On a FOUND symbol above all: a reader who has the
+                # signature still needs to know how to reach the
+                # object to call it on (reported as C3).
+                reached_by=self.reach_for(symbol) or None,
             )
         if self.unreadable:
             return Resolution(
@@ -253,6 +266,22 @@ class _SourceScan(BaseModel):
             found=False,
             evidence=ResolutionEvidence.NOT_IN_SOURCE,
             may_be_inherited=self._may_be_inherited(symbol) or None,
+            # Who declares a member of this name, when the name itself
+            # is not at module level. The evidence stays
+            # `not-in-source`, which is true of the NAME; what was
+            # false was the sentence a reader was shown about it
+            # (reported as C1).
+            member_owners=self.owners_of(symbol) or None,
+            # Only where nothing else was found. A reader who got an
+            # owner has their answer; one who got neither needs a way
+            # forward rather than a dead end (reported as C2).
+            # How to reach the thing, beside what it is called.
+            reached_by=self.reach_for(symbol) or None,
+            near_matches=(
+                None
+                if self.owners_of(symbol)
+                else self.search(symbol, cap=NEAR_MATCH_CAP) or None
+            ),
         )
 
     def _may_be_inherited(self, symbol: str) -> bool:
@@ -302,6 +331,72 @@ class _SourceScan(BaseModel):
             True when the scan parsed more than one definition of it.
         """
         return len(self.definitions.get(symbol, ())) > 1
+
+    def owners_of(self, bare: str) -> tuple[str, ...]:
+        """Every class that declares a member of this bare name.
+
+        A lookup by bare name searches module-level names, so asking
+        for a METHOD got `not-in-source`, which a reader is told means
+        the source defines no such name. For `create_tenant_alert`,
+        declared on two resource classes of one SDK, that sentence was
+        false and it is the sentence that ends an agent's search
+        (reported as C1 by a consuming agent).
+
+        The evidence vocabulary is closed by §3.6.1, so this cannot
+        become a fourth value. It answers a different question
+        instead: not "is this name defined" but "who declares a member
+        called this", which is what the reader actually wanted.
+
+        Args:
+            bare: The member's own name, undotted.
+
+        Returns:
+            Each owner as the shortest qualified name that reaches the
+            member, in alphabetical order.
+        """
+        return owners_of(bare, self.definitions)
+
+    def reach_for(self, symbol: str) -> tuple[str, ...]:
+        """How a caller gets hold of the thing a symbol belongs to.
+
+        A signature says how to CALL something and not how to reach
+        it. For an SDK that hangs resources off attributes those are
+        different questions, and an agent that knew
+        `TypedAlertResource.create_tenant_alert` existed still did not
+        know to write `client.typed.alerts` (reported as C3).
+
+        Args:
+            symbol: A class, or a member of one.
+
+        Returns:
+            Dotted access paths, shortest first, empty where nothing
+            in the package constructs the owner.
+        """
+        owner = symbol.rpartition(".")[2]
+        for candidate in (symbol, owner, symbol.rpartition(".")[0]):
+            if not candidate:
+                continue
+            found = reach_paths(candidate.rpartition(".")[2], self.attribute_edges)
+            if found:
+                return found
+        return ()
+
+    def search(self, text: str, cap: int = SEARCH_CAP) -> tuple[str, ...]:
+        """Names that look like what the caller asked for.
+
+        `--query` answered an exact-name question only, so a reader
+        who did not already know the name got "no such name" and no
+        way forward, while the MCP `api_index` operation beside it
+        searched (reported as C2).
+
+        Args:
+            text: What the caller asked for.
+            cap: The most names to return.
+
+        Returns:
+            Matching names, shortest first.
+        """
+        return search_names(text, self.definitions, cap)
 
 
 #: Parsed scans, by package root and the fingerprint of its sources.
@@ -374,6 +469,7 @@ def _scan_source(root: Path) -> _SourceScan:
             return scan
     definitions = DefinitionIndex()
     declared_bases: dict[str, tuple[str, ...]] = {}
+    edges: dict[str, tuple[tuple[str, str], ...]] = {}
     construction: dict[Site, _FieldConstruction] = {}
     qualified: list[Site] = []
     paths_by_file: dict[str, tuple[str, ...]] = {}
@@ -416,6 +512,8 @@ def _scan_source(root: Path) -> _SourceScan:
         # every import that way.
         containing = module.relative_to(root).parts[:-1]
         per_file[relative] = ModuleImports(import_sources(tree, root.name, containing))
+        for owner, attribute, made in read_attribute_edges(tree):
+            edges[owner] = edges.get(owner, ()) + ((attribute, made),)
         for subclass, declared in _class_bases(tree, aliases):
             declared_bases.setdefault(subclass, declared)
         for name, node in classes_in(tree):
@@ -437,6 +535,7 @@ def _scan_source(root: Path) -> _SourceScan:
         # scan cache. A wrapper here would change the cache format
         # for a type that is never read as a table.
         external_bases=declared_bases,
+        attribute_edges=edges,
     )
     # Only this root's latest scan is kept. The entries are large, a
     # session reads a handful of packages, and an unbounded cache in a

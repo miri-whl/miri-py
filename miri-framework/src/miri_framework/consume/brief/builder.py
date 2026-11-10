@@ -63,6 +63,9 @@ from .readers import (
 from .readers import (
     patterns_naming as _patterns_naming,
 )
+from .readers import (
+    recent_changes as _recent_changes,
+)
 from .settling import IndexClaim, index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
@@ -493,6 +496,10 @@ class BriefBuilder(LifecycleSteps):
                 # deprecations and a removal (reported against 0.8.7).
                 # A step that performed a read says what the read
                 # established.
+                # The count AND the content. The count alone sent a
+                # reader to the markdown changelog to find what we
+                # had already fetched (reported as C4).
+                draft.recent_changes = _recent_changes(envelope)
                 return self._performed(
                     spec,
                     RetrievalMode.WHOLE_DOCUMENT,

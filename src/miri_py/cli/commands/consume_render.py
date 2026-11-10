@@ -13,6 +13,7 @@ several sections, and a reader who sees "advisory sources" without
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 
 from rich.console import Console
@@ -20,6 +21,7 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.consume.models import SymbolFinding
 from miri_framework.consume.pointers import PointerDisposition
 from miri_framework.consume.urls import UrlDisposition
 
@@ -215,6 +217,11 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
             console.print(f"    · {escape(url.report_line())}", highlight=False)
 
 
+#: From this many disagreements, one summary line replaces the
+#: per-symbol ones. Below it, naming each is still the useful thing.
+DISPUTE_SUMMARY_FLOOR: Final[int] = 3
+
+
 def _render_calls(console: Console, brief: ConsumptionBrief) -> None:
     """Print how to call each symbol, one to a line.
 
@@ -359,22 +366,58 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # whose index declares a call the source does not have has
     # described something an agent cannot write, and the table alone
     # would not show it: it prints one of the two signatures.
+    # How to reach the object, beside how to call it. A signature
+    # answers the second question only, and an agent that had the
+    # signature still did not know whether to write
+    # `client.typed.alerts` or `TypedAlertResource(client)`; it found
+    # the answer in the package's markdown changelog (reported as C3).
     for finding in brief.rendered_symbols():
-        if not finding.signature_disputes_the_index():
+        if not finding.reached_by:
             continue
-        # The source signature is NOT repeated here. It is printed in
-        # full a few lines above, and repeating it put 4.1KB into an
-        # 11.7KB brief on a package with 1,259 classes, one of whose
-        # signatures is about 3KB on its own (reported as V7). What
-        # this line has to add is the publisher's version and the fact
-        # that it is wrong.
+        paths = ", ".join(escape(path) for path in finding.reached_by)
         console.print(
-            f"  [yellow]![/yellow] The index declares [bold]"
-            f"{escape(finding.name)}[/bold] as "
-            f"{escape(finding.declared_signature)}, which is not what the "
-            "source declares. Write the call against the signature above.",
+            f"  [cyan]i[/cyan] Reach [bold]{escape(finding.name)}[/bold] "
+            f"as: {paths}",
             highlight=False,
         )
+
+    disputed = [
+        finding
+        for finding in brief.rendered_symbols()
+        if finding.signature_disputes_the_index()
+    ]
+    if len(disputed) >= DISPUTE_SUMMARY_FLOOR:
+        # One line, not one per symbol. Six of twelve symbols carried
+        # this warning on a stale index, with the same cause each
+        # time, and a reader reported trusting the rest of the output
+        # less for the noise (reported as C7). The per-symbol form
+        # below still runs where there are only a couple, because then
+        # naming them IS the useful thing.
+        names = ", ".join(escape(finding.name) for finding in disputed)
+        console.print(
+            f"  [yellow]![/yellow] This index disagrees with the source "
+            f"about how {len(disputed)} symbols are called: {names}. The "
+            "signatures shown above are reconstructed from the installed "
+            "source; write your calls against those. A regenerate with a "
+            "current miri clears this.",
+            highlight=False,
+        )
+    else:
+        for finding in disputed:
+            # The source signature is NOT repeated here. It is printed
+            # in full a few lines above, and repeating it put 4.1KB
+            # into an 11.7KB brief on a package with 1,259 classes, one
+            # of whose signatures is about 3KB on its own (reported as
+            # V7). What this line has to add is the publisher's version
+            # and the fact that it is wrong.
+            console.print(
+                f"  [yellow]![/yellow] The index declares [bold]"
+                f"{escape(finding.name)}[/bold] as "
+                f"{escape(finding.declared_signature)}, which is not what "
+                "the source declares. Write the call against the signature "
+                "above.",
+                highlight=False,
+            )
 
     # The author's fuller answer. `error_handling` gives one line about
     # what an exception means; a usage pattern written for it shows the
@@ -397,19 +440,49 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
         # index had never heard of (reported as X5).
         claimed = [finding for finding in unverified if finding.indexed]
         asked = [finding for finding in unverified if not finding.indexed]
+        # "Defines no such name" is only said where it is TRUE. A bare
+        # name searches module-level names, so for any method the
+        # sentence was false, and a consuming agent reported it as the
+        # one that ends a search: `create_tenant_alert` is declared on
+        # two classes of the SDK it was asked about (reported as C1).
         if claimed:
             names = ", ".join(escape(finding.name) for finding in claimed)
             console.print(
                 f"  [yellow]The index claims {names}, and the installed "
-                "source defines no such name.[/yellow]",
+                f"source has {_no_module_level(claimed)}.[/yellow]",
                 highlight=False,
             )
         if asked:
             names = ", ".join(escape(finding.name) for finding in asked)
             console.print(
                 f"  [yellow]You asked about {names}. The index does not "
-                "list it, and the installed source defines no such "
-                "name.[/yellow]",
+                f"list it, and the installed source has "
+                f"{_no_module_level(asked)}.[/yellow]",
+                highlight=False,
+            )
+        # A way forward rather than a dead end. An exact-name query
+        # answered "no such name" to a reader who did not know the
+        # spelling, while the MCP operation beside it searched
+        # (reported as C2).
+        for finding in unverified:
+            if finding.member_owners or not finding.near_matches:
+                continue
+            names = ", ".join(escape(name) for name in finding.near_matches)
+            console.print(
+                f"  [cyan]i[/cyan] Nothing is named "
+                f"[bold]{escape(finding.name)}[/bold]. These look close: "
+                f"{names}.",
+                highlight=False,
+            )
+        # Where to look instead, which is what the reader wanted.
+        for finding in unverified:
+            if not finding.member_owners:
+                continue
+            owners = ", ".join(escape(owner) for owner in finding.member_owners)
+            console.print(
+                f"  [cyan]i[/cyan] [bold]{escape(finding.name)}[/bold] is "
+                f"declared as a member of: {owners}. Ask again with one of "
+                "those to get its signature.",
                 highlight=False,
             )
         # What the surface could establish about where it might be.
@@ -526,6 +599,38 @@ def _render_test_patterns(console: Console, brief: ConsumptionBrief) -> None:
         )
 
 
+def _render_changes(console: Console, brief: ConsumptionBrief) -> None:
+    """The changelog's own words, not a count of them.
+
+    Its own renderer, and called from `render_brief` rather than from
+    the symbol section: what changed between versions has nothing to
+    do with whether a symbol was asked about, and nesting it there
+    meant it printed only when symbols did.
+
+    Args:
+        console: Where to write.
+        brief: The brief to render.
+    """
+    if brief.recent_changes:
+        # The changelog's own words. The step's detail counts the
+        # releases, which is the right summary and was the only thing
+        # shown, so a reader asking what changed went to the markdown
+        # changelog to find what we had already fetched (reported as
+        # C4). Relayed verbatim under §3.2: where a publisher's own
+        # extraction left only a bold label, that is what appears, and
+        # a reader can see it rather than having it hidden by a count.
+        console.print("\n[bold]What the newest releases say changed[/bold]")
+        shown = ""
+        for change in brief.recent_changes:
+            if change.version != shown:
+                shown = change.version
+                console.print(f"  [cyan]{escape(shown or 'unversioned')}[/cyan]")
+            console.print(
+                f"    {escape(change.section)}: {escape(change.summary)}",
+                highlight=False,
+            )
+
+
 def render_brief(console: Console, brief: ConsumptionBrief) -> None:
     """Print the whole brief for a human reader.
 
@@ -552,6 +657,7 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
         )
     _render_warnings(console, brief)
     _render_lifecycle(console, brief)
+    _render_changes(console, brief)
     _render_symbols(console, brief)
     _render_doubles(console, brief)
     _render_test_patterns(console, brief)
@@ -568,3 +674,18 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
             )
 
     console.print(f"\n[dim]{UNTRUSTED_NOTICE}[/dim]")
+
+
+def _no_module_level(findings: Sequence[SymbolFinding]) -> str:
+    """How to describe what the source does not have.
+
+    Args:
+        findings: The unverified findings being described.
+
+    Returns:
+        A phrase that is true of them: the stronger claim only where
+        no member of the name was found either.
+    """
+    if any(finding.member_owners for finding in findings):
+        return "no module-level definition of it"
+    return "no definition of it, at module level or as a member"

@@ -19,6 +19,7 @@ from ..models import (
     ConsumptionBrief,
     DocumentState,
     LifecycleFacts,
+    ReleaseChanges,
     StepOutcome,
     SymbolFinding,
     TestDouble,
@@ -59,6 +60,7 @@ class _Draft:
         self.test_patterns: list[TestPattern] = []
         self.directives = DirectiveScanner().result()
         self.identity_disputed = False
+        self.recent_changes: list[ReleaseChanges] = []
 
     def record_document(self, state: DocumentState) -> None:
         """Note what one document request answered with.
@@ -160,4 +162,5 @@ class _Draft:
             test_patterns=self.test_patterns,
             directives=self.directives,
             identity_disputed=self.identity_disputed,
+            recent_changes=self.recent_changes,
         )

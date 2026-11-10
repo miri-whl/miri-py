@@ -28,6 +28,7 @@ from ...consume import (
     GuardedUrl,
     LifecycleFacts,
     QuotedAntipattern,
+    ReleaseChanges,
     StepOutcome,
     SymbolFinding,
     TaskId,
@@ -59,6 +60,10 @@ class ConsumePayload(BaseModel):
     symbol_cap: int = Field(default=0)
     index_was_filtered: bool = Field(default=False)
     antipatterns: list[QuotedAntipattern] = Field(default_factory=list)
+    #: The newest releases' own items, so `--json` carries the same
+    #: facts the terminal shows (reported as #16, and as C4 for the
+    #: content being absent from both).
+    recent_changes: list[ReleaseChanges] = Field(default_factory=list)
     test_doubles: list[TestDouble] = Field(default_factory=list)
     test_patterns: list[TestPattern] = Field(default_factory=list)
     test_patterns_run: int = Field(default=0)
@@ -151,6 +156,7 @@ class ConsumePayload(BaseModel):
             symbol_cap=brief.symbol_cap,
             index_was_filtered=brief.index_was_filtered,
             antipatterns=brief.quotable_antipatterns(),
+            recent_changes=brief.recent_changes,
             test_doubles=brief.test_doubles,
             test_patterns=brief.test_patterns,
             test_patterns_run=brief.test_patterns_run(),
@@ -207,8 +213,13 @@ def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
         return
 
     table = Table(title="Installed packages that ship agent metadata")
-    table.add_column("Import", style="cyan")
-    table.add_column("Distribution", style="green")
+    # Folded, never ellipsised. The import name is the one value a
+    # reader needs NEXT, to pass to `miri consume`, and Rich cut
+    # `patitur_sdk_api_client` to `patitur_sdk_api_cli…` on a narrow
+    # terminal: a name that has to be typed back is useless truncated
+    # (reported as C5 by a consuming agent).
+    table.add_column("Import", style="cyan", overflow="fold")
+    table.add_column("Distribution", style="green", overflow="fold")
     table.add_column("Version", style="dim")
     # The documents are NAMED, not counted. "4" tells a reader nothing
     # about whether the one they need is there, and which documents a
@@ -241,7 +252,14 @@ def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
     "--task",
     type=click.Choice([task.value for task in TaskId]),
     default=TaskId.FIRST_USE.value,
-    help="Which Consumption Map task to run (§3.1–§3.6).",
+    # Named, not numbered. A bare "§3.1-§3.6" meant nothing to a
+    # reader who had not read the Consumption Map, and an agent
+    # reported picking the wrong task because of it (reported as C5).
+    help=(
+        "Which task to run: 3.1 first use, 3.2 writing a new call, "
+        "3.3 upgrading, 3.4 diagnosing a failure, 3.5 security review, "
+        "3.6 writing tests."
+    ),
 )
 @click.option(
     "--query",

@@ -238,6 +238,9 @@ def verify_symbol(
         raised_when=claim.raised_when,
         indexed=claim.indexed,
         may_be_inherited=bool(resolution.may_be_inherited),
+        member_owners=tuple(resolution.member_owners or ()),
+        near_matches=tuple(resolution.near_matches or ()),
+        reached_by=tuple(resolution.reached_by or ()),
         pointer=pointer,
     )
 

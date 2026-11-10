@@ -6,6 +6,8 @@ create, validate, and maintain MIRI-compliant Python packages.
 
 The MIRI Standard enables autonomous agents to instantly understand package
 capabilities through structured metadata, examples, and documentation.
+
+This package ships agent metadata: run `miri consume miri_py`.
 """
 
 from ._version import package_version

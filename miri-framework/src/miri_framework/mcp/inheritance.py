@@ -20,7 +20,7 @@ first.
 from __future__ import annotations
 
 from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
-from .imports import UNPLACEABLE, last_binding
+from .imports import UNPLACEABLE, AliasChain, last_binding
 from .reexports import through_alternatives, through_module, through_star
 from .sites import Site
 from .tables import (
@@ -94,8 +94,11 @@ def resolve_base_sites(
                 defined_in,
                 own.line,
                 name,
+                chain,
             )
-            for text, resolved in zip(own.written_bases, own.bases, strict=True)
+            for text, resolved, chain in zip(
+                own.written_bases, own.bases, own.chained_bases, strict=True
+            )
         ]
         placed[Site(name, file)] = tuple(sites)
     return placed
@@ -111,6 +114,7 @@ def _place(
     defined_in: DefinedIn,
     before: int = 0,
     declaring: str = "",
+    chain: AliasChain | None = None,
 ) -> Site:
     """Which definition one base refers to.
 
@@ -134,6 +138,10 @@ def _place(
             were not in scope.
         declaring: The declaring class's own qualified name, so a
             class nested in another can see its siblings.
+        chain: Where this base's module-level assignment chain ends,
+            as a LOCAL name. `resolved` is the name at the source and
+            is the wrong thing to look up in a local binding table
+            (reported as AB1).
 
     Returns:
         (name, file), with an empty file where it cannot be placed.
@@ -177,6 +185,14 @@ def _place(
 
     # A bare name. Both an import and a local class may bind it, so
     # take whichever the source wrote last above this line.
+    # Four ways a module-level name can be bound, and Python uses
+    # whichever the source wrote LAST: a class statement here, an
+    # import, a module-level assignment, and a star import. Each was
+    # tried in a fixed order instead, so a later binding lost to an
+    # earlier one of a different kind: an assignment lost to the
+    # import it replaced, and a star import lost to the explicit one
+    # above it (reported as AB6, with AB1 the same mistake for the
+    # assignment case).
     alternatives = here.at(written, before)
     imported_at = alternatives[0].line if alternatives else 0
     # The LOCAL binding is of the WRITTEN name. `from .base import
@@ -187,8 +203,50 @@ def _place(
     declared_at = (
         declared.line if declared is not None and declared.line < before else 0
     )
+    chain_at = chain.line if chain is not None and chain.local != written else 0
+    stars = here.stars(before)
+    starred_at = stars[0].line if stars else 0
+    latest = max(imported_at, declared_at, chain_at, starred_at)
 
-    if imported_at > declared_at:
+    if chain is not None and chain_at and chain_at == latest:
+        # A module-level assignment chain, followed by its LOCAL
+        # endpoint. `A = Base` then `class Other(A)` has no binding of
+        # `A` to read, and following the SOURCE name instead finds
+        # whatever this file happens to bind by that name, which in a
+        # package defining it twice is the wrong module's class
+        # (reported as AB1).
+        if "." in chain.local:
+            # A dotted endpoint, `X = alt.Base`, is the same shape as
+            # a base written `alt.Base`: the prefix says which module
+            # and so which `Base`. Placed by the same reader, rather
+            # than looked up as though `alt.Base` were a bound name.
+            nested = _nested_site(
+                chain.local, file, here, module_files, construction, before
+            )
+            if nested is not None:
+                return nested
+            prefix, _, tail = chain.local.rpartition(".")
+            origin = _module_file(prefix, here, module_files, before)
+            if origin and Site(tail, origin) in construction:
+                return Site(tail, origin)
+        aliased = through_alternatives(
+            chain.local,
+            here.at(chain.local, before),
+            imports,
+            module_files,
+            construction,
+        )
+        if aliased is not None:
+            return aliased
+
+    if starred_at and starred_at == latest:
+        from_star = through_star(
+            resolved, here, imports, module_files, construction, before
+        )
+        if from_star is not None:
+            return from_star
+
+    if imported_at and imported_at == latest:
         if any(binding.ambiguous for binding in alternatives):
             # Bound here by a conditional this cannot settle, so the
             # name IS shadowed and we still cannot say by what.
@@ -200,29 +258,29 @@ def _place(
         )
         if placed is not None:
             return placed
+        if any(module_files.file_for(entry.module) for entry in alternatives):
+            # The name came from a module this package SHIPS and the
+            # chain broke somewhere inside it. Falling back by name
+            # then takes a class out of a module this file never
+            # imported, which is a confident wrong answer rather than
+            # a missing one (reported as AB3). An import from outside
+            # the package is different: there is nothing to follow and
+            # the fallback is the best available.
+            return Site(resolved, UNPLACEABLE)
+
     if declared_at:
         return Site(written, file)
 
-    if resolved != written:
-        # The written name is a module-level alias of another one, so
-        # the binding to follow is of the name at the end of the
-        # chain: `A = Base` then `class Other(A)` has no binding of
-        # `A` to read. A single link resolved only where the package
-        # defined the target once, through the bare-name fallback,
-        # which is luck rather than placement (reported as AA4).
-        aliased = through_alternatives(
-            resolved,
-            here.at(resolved, before),
-            imports,
-            module_files,
-            construction,
-        )
-        if aliased is not None:
-            return aliased
-
-    starred = through_star(resolved, here, imports, module_files, construction, before)
-    if starred is not None:
-        return starred
+    # Nothing above placed it, so every binding is tried once more in
+    # whatever order still has an answer, then the bare name.
+    for attempt in (
+        through_star(resolved, here, imports, module_files, construction, before),
+        through_alternatives(
+            resolved, alternatives, imports, module_files, construction
+        ),
+    ):
+        if attempt is not None:
+            return attempt
     return _by_name(resolved, file, construction, defined_in)
 
 
@@ -255,9 +313,10 @@ def _nested_site(
     """
     if (written, file) in construction:
         return Site(written, file)
-    head, _, rest = written.partition(".")
-    if not rest:
+    parts = written.split(".")
+    if len(parts) < 2:
         return None
+    head, rest = parts[0], ".".join(parts[1:])
 
     # The head may name a CLASS whose owner chain continues, or a
     # MODULE the owner lives in, and nothing in the spelling says
@@ -279,9 +338,20 @@ def _nested_site(
     # as a module needs the same candidate list `_module_file` uses,
     # and reading `module_files[module]` directly missed it, so this
     # spelling was never placed at all (reported as AA3).
-    origin = _module_file(head, here, module_files, before)
-    if origin and (rest, origin) in construction:
-        return Site(rest, origin)
+    #
+    # The module part may be ANY number of names, so every split is
+    # tried rather than just the first: `import fx.base` writes
+    # `fx.base.Outer.Inner`, where the module is two names and the
+    # owner chain is the other two. Taking only the first name left
+    # that spelling unplaced, and with a local namesake it answered
+    # with the wrong class (reported as AB4). Longest module first,
+    # because a module path is the more specific reading.
+    for cut in range(len(parts) - 1, 0, -1):
+        prefix = ".".join(parts[:cut])
+        owner = ".".join(parts[cut:])
+        origin = _module_file(prefix, here, module_files, before)
+        if origin and (owner, origin) in construction:
+            return Site(owner, origin)
     return None
 
 
