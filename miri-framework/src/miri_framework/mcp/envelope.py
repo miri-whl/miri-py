@@ -14,7 +14,13 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, computed_field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    computed_field,
+)
 
 from ..json_types import JsonObject
 
@@ -405,6 +411,17 @@ class CappedEnvelope(ResponseEnvelope):
         cap: The bound this operation applies.
         matched: How many items it selected before the cap.
     """
+
+    # Pydantic's own refusal, rather than a validator of ours. Deriving
+    # the boolean makes it unsettable, and the default config IGNORES an
+    # unknown keyword, so `truncated=True` became a silent no-op. Three
+    # callers were relying on it: the published wire-format example,
+    # which then advertised a served page reporting no matches; the
+    # MIRI-CONSUMER-040 test whose whole job is to force truncation; and
+    # the recorded surface that four of the consume suites answer from.
+    # None of them failed. A grep found one of the three, because the
+    # other two pass expressions rather than literals.
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     cap: int = Field(default=0, ge=0)
     matched: int = Field(default=0, ge=0)

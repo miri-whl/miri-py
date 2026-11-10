@@ -187,13 +187,23 @@ def test_a_truncated_patterns_view_falls_back_to_the_whole_document(
             **kwargs: Ignored filters.
 
         Returns:
-            The same view, flagged truncated and one entry short.
+            The same view, over its cap and one entry short.
+
+        Note:
+            Truncation is forced through `matched`, not through
+            `truncated`. From standard 0.9.0 a capped operation reports
+            how many it selected (§3.5.1), and `truncated` is DERIVED
+            from that against `cap` so the two cannot disagree. Which
+            means `model_copy(update={"truncated": True})` is a silent
+            no-op: a property wins over the instance dict, so this stub
+            went on returning an untruncated view and the fallback it
+            exists to prove never fired.
         """
         view = real(self, package, *args, **kwargs)
         if not isinstance(view, PatternsEnvelope):
             return view
         return view.model_copy(
-            update={"truncated": True, "patterns": view.patterns[:1]}
+            update={"matched": view.cap + 1, "patterns": view.patterns[:1]}
         )
 
     monkeypatch.setattr(RecordedSurface, "patterns", _truncated)

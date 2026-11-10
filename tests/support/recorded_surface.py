@@ -219,7 +219,7 @@ class RecordedSurface:
                 )
             )
         return ListEnvelope(
-            truncated=len(rows) > MAX_LIST_ENTRIES,
+            matched=len(rows),
             cap=MAX_LIST_ENTRIES,
             packages=rows[:MAX_LIST_ENTRIES],
         )
@@ -338,13 +338,13 @@ class RecordedSurface:
                 signature=raw.get("signature") or None,
                 file=raw.get("file") or None,
             )
-        truncated = len(entries) > MAX_INDEX_ENTRIES
-        if truncated:
+        selected = len(entries)
+        if selected > MAX_INDEX_ENTRIES:
             entries = dict(list(entries.items())[:MAX_INDEX_ENTRIES])
         return ApiIndexEnvelope(
             package=package,
             purl=self.recording.purl,
-            truncated=truncated,
+            matched=selected,
             cap=MAX_INDEX_ENTRIES,
             entries=entries,
             purl_mismatch=self.recording.purl_mismatch or None,
@@ -415,11 +415,10 @@ class RecordedSurface:
             matched.append(entry)
 
         matched.sort(key=lambda entry: str(entry.get("id", "")).casefold())
-        truncated = len(matched) > MAX_PATTERN_ENTRIES
         return PatternsEnvelope(
             package=package,
             purl=self.recording.purl,
-            truncated=truncated,
+            matched=len(matched),
             cap=MAX_PATTERN_ENTRIES,
             patterns=matched[:MAX_PATTERN_ENTRIES],
             purl_mismatch=self.recording.purl_mismatch or None,
@@ -487,35 +486,37 @@ class RecordedSurface:
             neighbours.setdefault(target, []).append(source)
 
         hops = DEFAULT_GRAPH_DEPTH if depth is None else depth
+        # The whole walk, then the cap, which is what the real surface
+        # does. Breaking at the cap meant the reachable count was never
+        # known, and §3.5.1 requires it from standard 0.9.0.
         reached: dict[str, Any] = {}
-        truncated = False
         frontier = [symbol] if symbol in nodes else []
         for _ in range(max(hops, 0) + 1):
             nxt: list[str] = []
             for name in frontier:
                 if name in reached or name not in nodes:
                     continue
-                if len(reached) >= MAX_GRAPH_NODES:
-                    truncated = True
-                    break
                 reached[name] = nodes[name]
                 nxt.extend(sorted(neighbours.get(name, [])))
-            if truncated or not nxt:
+            if not nxt:
                 break
             frontier = nxt
 
+        # Breadth-first order is the answer's order, so the cap keeps
+        # the nearest nodes. `matched` reports the whole walk.
+        kept = {name: reached[name] for name in list(reached)[:MAX_GRAPH_NODES]}
         return GraphEnvelope(
             package=package,
             purl=self.recording.purl,
             symbol=symbol,
-            truncated=truncated,
+            matched=len(reached),
             cap=MAX_GRAPH_NODES,
             depth=hops,
-            nodes=reached,
+            nodes=kept,
             edges=[
                 {"from": source, "to": target}
                 for source, target in pairs
-                if source in reached and target in reached
+                if source in kept and target in kept
             ],
             purl_mismatch=self.recording.purl_mismatch or None,
         )

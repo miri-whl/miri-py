@@ -27,6 +27,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from pydantic import ValidationError
 
 from miri_framework.mcp.envelope import (
     ApiIndexEnvelope,
@@ -89,6 +90,22 @@ class TestTruncatedCannotDisagreeWithTheCount:
 
         assert "truncated" not in type(envelope).model_fields
         assert envelope.to_wire()["truncated"] is True
+
+    def test_supplying_the_boolean_is_refused(self) -> None:
+        """A silent no-op is worse than a failure here.
+
+        By default Pydantic ignores an unknown keyword, so
+        `truncated=True` did nothing and said nothing. Three callers
+        were relying on it: the published wire-format example, which
+        then advertised a served page reporting no matches; the
+        MIRI-CONSUMER-040 test whose entire job was to force
+        truncation; and the recorded surface four consume suites answer
+        from. None of them failed, and a grep found only one, because
+        the other two pass expressions rather than literals. The model
+        forbids extras now, so the next one fails here.
+        """
+        with pytest.raises(ValidationError, match="[Ee]xtra"):
+            ApiIndexEnvelope(truncated=True)  # type: ignore[call-arg]
 
     def test_every_capped_envelope_carries_the_count(self) -> None:
         """All four capped operations, not three of them."""
@@ -162,12 +179,35 @@ class TestTheSurfaceSatisfiesTheSchema:
         """The walk used to break AT the cap, so it never knew.
 
         Reporting a count it had stopped collecting would have been a
-        guess, so the walk now completes within the depth and the cap
+        guess, so the walk completes within the depth and the cap
         applies afterwards.
-        """
-        wire = LocalMetadataProvider().graph("miri_py", "ApiEntryBuilder").to_wire()
 
-        assert wire["matched"] >= len(wire["nodes"])
+        Built from a constructed document rather than from this
+        package's own metadata. That metadata is generated at build
+        time and `miri generate` does not write an api-graph, so the
+        first version of this test passed or failed by build order, and
+        it could never reach the cap: miri's own graph is far smaller
+        than fifty nodes.
+        """
+        from miri_framework.mcp.documents import _ApiGraphSlice
+        from miri_framework.mcp.envelope import MAX_GRAPH_NODES
+
+        reachable = MAX_GRAPH_NODES + 20
+        graph = _ApiGraphSlice.model_validate(
+            {
+                "nodes": {f"N{index}": {"kind": "class"} for index in range(reachable)},
+                "edges": [
+                    {"from": "N0", "to": f"N{index}", "relationship": "uses"}
+                    for index in range(1, reachable)
+                ],
+            }
+        )
+
+        walked = graph.neighbourhood("N0", 1)
+
+        assert walked.matched == reachable
+        assert len(walked.nodes) == MAX_GRAPH_NODES
+        assert walked.truncated is True
 
 
 @pytest.mark.unit

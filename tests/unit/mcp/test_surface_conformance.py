@@ -510,7 +510,10 @@ class TestEnvelopeSerializationAgrees:
         )
 
         envelopes = (
-            ListEnvelope(package="p"),
+            # No `package`: a listing answers about every installed
+            # package, so this envelope declares none. The argument was
+            # silently dropped until `CappedEnvelope` forbade extras.
+            ListEnvelope(),
             AbsentEnvelope(package="p", name="x", reason="r"),
             ErrorEnvelope.from_code(DiscoveryErrorCode.INVALID_INPUT, package="p"),
             DocumentEnvelope(package="p", name="x"),
