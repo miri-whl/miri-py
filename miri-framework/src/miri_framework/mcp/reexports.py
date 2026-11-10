@@ -51,9 +51,14 @@ def through_alternatives(
         origin = module_files.file_for(binding.module)
         if not origin:
             continue
-        if (name, origin) in construction:
-            return Site(name, origin)
-        through = through_module(name, origin, imports, module_files, construction)
+        # The name at the SOURCE, which is what the target module
+        # defines. `from .alt import Base as Alt` binds `Alt` here and
+        # the class is `Base` there, so following the local spelling
+        # finds nothing.
+        wanted = binding.source or name
+        if (wanted, origin) in construction:
+            return Site(wanted, origin)
+        through = through_module(wanted, origin, imports, module_files, construction)
         if through is not None:
             return through
     return None
@@ -87,22 +92,32 @@ def through_module(
     """
     seen = {origin}
     current = origin
+    # The name CHANGES as the chain is followed. `from ._impl import
+    # _Client as Client` in an `__init__` publishes `Client` and the
+    # class is `_Client` one module along, so carrying the first
+    # spelling the whole way looks for a name that module never
+    # defines (reported as AB3). This is the same lesson as Z1, two
+    # scopes out: the name at the source is what the next module
+    # holds.
+    wanted = name
     for _ in range(MAX_ALIAS_DEPTH):
-        onward = imports.of(current).at(name)
         reached = ""
-        for binding in onward:
+        renamed = wanted
+        for binding in imports.of(current).at(wanted):
             candidate = module_files.file_for(binding.module)
             if candidate and candidate not in seen:
                 reached = candidate
+                renamed = binding.source or wanted
                 break
         if not reached:
             # Nothing re-exports it onward; try the star imports of
             # the module we are standing in.
-            return _star_in(name, current, imports, module_files, construction, seen)
-        if (name, reached) in construction:
-            return Site(name, reached)
+            return _star_in(wanted, current, imports, module_files, construction, seen)
+        if (renamed, reached) in construction:
+            return Site(renamed, reached)
         seen.add(reached)
         current = reached
+        wanted = renamed
     return None
 
 

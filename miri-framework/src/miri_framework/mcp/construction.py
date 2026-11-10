@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .bases import _base_name, _written_name
 from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
-from .imports import UNPLACEABLE, AliasTable
+from .imports import UNPLACEABLE, AliasChain, AliasTable
 from .sites import Site
 from .tables import DeclaredBases, DefinitionIndex
 
@@ -366,6 +366,11 @@ class _FieldConstruction(BaseModel):
     #: The same bases as the source wrote them, dotted prefix and
     #: local alias intact, which is what placing one needs.
     written_bases: tuple[str, ...] = Field(default=())
+    #: Where each base's module-level assignment chain ends, in the
+    #: same order as `bases`. The LOCAL name, which is what the
+    #: binding table is keyed by, as distinct from the source name in
+    #: `bases` (reported as AB1).
+    chained_bases: tuple[AliasChain, ...] = Field(default=())
     #: The line the `class` statement sits on. A name may be bound
     #: more than once in a module, and Python uses whichever binding
     #: comes last before this line.
@@ -414,12 +419,18 @@ def _field_construction(
     written_bases = tuple(
         text for text in (_written_name(base) for base in node.bases) if text
     )
+    chained_bases = tuple(
+        resolved.chain_for(named) or AliasChain(named, 0)
+        for named in (_base_name(base) for base in node.bases)
+        if named
+    )
     return _FieldConstruction(
         fields=tuple(declared_fields(node)),
         keyword_only=keyword_only,
         decorated=decorated,
         bases=resolved_bases,
         written_bases=written_bases,
+        chained_bases=chained_bases,
         line=node.lineno,
         extra_allowed=allows_extra(node),
     )

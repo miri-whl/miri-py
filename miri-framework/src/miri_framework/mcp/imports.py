@@ -52,6 +52,32 @@ VERSION_INFO_NAME: Final[str] = "version_info"
 UNPLACEABLE: Final[str] = "\x00unplaceable"
 
 
+class AliasChain(NamedTuple):
+    """Where a module-level assignment chain ends, and on which line.
+
+    `X = Alt` after `from .alt import Base as Alt` has two answers and
+    they are not interchangeable. `resolve` gives `Base`, the name at
+    the SOURCE, which is what matches a base against the
+    keyword-constructed table. This gives `Alt`, the name in THIS
+    file, which is what the binding table is keyed by.
+
+    Returning the source name for both is reported as AB1: `Base` was
+    then looked up as a local binding, found this file's own
+    `from .base import Base`, and answered with the wrong module's
+    class. A name at its source and a name in this file were mixed
+    together, which is the mixup `_chased` already warned about and
+    then committed.
+
+    Attributes:
+        local: The last name in the chain that this file binds.
+        line: The assignment's line, so an import of the same name
+            can be told whether it came before or after.
+    """
+
+    local: str
+    line: int
+
+
 class Binding(NamedTuple):
     """One binding of one name, and how sure we are of it.
 
@@ -215,14 +241,30 @@ def _collect(
             found.append((node, line or node.lineno, ambiguous))
             continue
         if isinstance(node, ast.Try):
-            # Alternatives at the try's line: body first, then each
-            # handler, so a missing optional module falls through.
+            # Alternatives at the try's line: the body FIRST, then
+            # `else`, then each handler, so a missing optional module
+            # falls through to the handler.
+            #
+            # `else` runs only when the body raised nothing, so it
+            # belongs with the body and ahead of the handlers. Queued
+            # after them it lost to a handler whose module happened to
+            # ship (reported as AB2).
             _collect(node.body, found, node.lineno, ambiguous)
+            _collect(node.orelse, found, node.lineno, ambiguous)
             for handler in node.handlers:
                 _collect(handler.body, found, node.lineno, ambiguous)
-            _collect(node.orelse, found, node.lineno, ambiguous)
             # `finally` always runs, so it binds at its own lines.
             _collect(node.finalbody, found, line, ambiguous)
+            continue
+        if isinstance(node, ast.With | ast.AsyncWith):
+            # A module-level `with` body DOES run at import, and
+            # `with contextlib.suppress(ImportError):` is the standard
+            # library's own spelling of an optional import. The
+            # comment below used to claim a `with` does not bind at
+            # module level, which was a claim made without checking
+            # (reported as AB2). Its imports bind at their own lines,
+            # because the body runs in order like any other.
+            _collect(node.body, found, line, ambiguous)
             continue
         if isinstance(node, ast.If):
             taken = _branch_taken(node.test)
@@ -238,8 +280,11 @@ def _collect(
                 _collect(node.body, found, node.lineno, ambiguous or unknown)
                 _collect(node.orelse, found, node.lineno, ambiguous or unknown)
             continue
-        # Anything else — a function, a class, a loop, a `with` — does
+        # Anything else — a function, a class, a comprehension — does
         # not bind at module level, or does not bind at import time.
+        # A loop or a `match` would, but neither is a place anyone
+        # puts an import, and guessing how many times a loop runs is
+        # not something this can settle.
 
 
 def _branch_taken(test: ast.expr) -> bool | None:
@@ -409,16 +454,72 @@ def import_aliases(tree: ast.Module) -> AliasTable:
     # walk: an assignment inside a function or a class renames
     # nothing a base can refer to.
     assigned: dict[str, str] = {}
+    lines: dict[str, int] = {}
     for statement in tree.body:
         if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
             continue
         target = statement.targets[0]
-        if isinstance(target, ast.Name) and isinstance(statement.value, ast.Name):
-            assigned[target.id] = statement.value.id
+        if not isinstance(target, ast.Name):
+            continue
+        # A plain name, or a dotted one: `X = alt.Base` names a class
+        # through a module and is as much an alias as `X = Base`
+        # (reported as AB6). The dotted form is kept whole, because
+        # the prefix is what says WHICH `Base`, exactly as it does for
+        # a base written that way.
+        named = _assigned_name(statement.value)
+        if named:
+            # Later assignments shadow earlier ones, so no setdefault:
+            # `X = Base` then `X = Alt` leaves `X` naming `Alt`.
+            assigned[target.id] = named
+            lines[target.id] = statement.lineno
     imported_as = AliasTable(renames)
+    chains = {
+        name: AliasChain(_local_end(name, assigned), lines[name]) for name in assigned
+    }
     for name in assigned:
         renames.setdefault(name, _chased(name, assigned, imported_as))
-    return AliasTable(renames)
+    return AliasTable(renames, chains)
+
+
+def _assigned_name(value: ast.expr) -> str:
+    """One assignment's right-hand side, when it names something.
+
+    Args:
+        value: The assigned expression.
+
+    Returns:
+        The dotted name, or "" for anything that is not one.
+    """
+    if isinstance(value, ast.Name):
+        return value.id
+    if isinstance(value, ast.Attribute):
+        prefix = _assigned_name(value.value)
+        return f"{prefix}.{value.attr}" if prefix else ""
+    return ""
+
+
+def _local_end(name: str, assigned: dict[str, str]) -> str:
+    """The last name in an assignment chain that this file binds.
+
+    Stops BEFORE resolving through the import table, which is the
+    whole difference from `_chased` (reported as AB1).
+
+    Args:
+        name: The alias to follow.
+        assigned: Module-level name-to-name assignments.
+
+    Returns:
+        The final local name, or the last link reached when the chain
+        loops or runs too deep.
+    """
+    seen = {name}
+    current = assigned[name]
+    for _ in range(MAX_ALIAS_DEPTH):
+        if current not in assigned or current in seen:
+            break
+        seen.add(current)
+        current = assigned[current]
+    return current
 
 
 def _chased(name: str, assigned: dict[str, str], imported_as: AliasTable) -> str:
@@ -506,6 +607,22 @@ class AliasTable:
     """
 
     names: dict[str, str] = field(default_factory=dict)
+    #: Module-level assignment chains, by the name they start at.
+    #: Separate from `names` because the two answer different
+    #: questions and one of them was answering both (AB1).
+    chains: dict[str, AliasChain] = field(default_factory=dict)
+
+    def chain_for(self, name: str) -> AliasChain | None:
+        """Where a module-level assignment chain starting here ends.
+
+        Args:
+            name: The name at the use site.
+
+        Returns:
+            The chain's local endpoint and line, or None when this
+            name is not assigned at module level.
+        """
+        return self.chains.get(name)
 
     def resolve(self, name: str) -> str:
         """The name one local spelling stands for.
