@@ -227,3 +227,53 @@ class TestAPatternCanDeclareItsPlace:
         ]
 
         assert [p.id for p in _in_declared_order(patterns)] == ["b", "a"]
+
+
+@pytest.mark.unit
+class TestTheExamplesTeachAValidEnvelope:
+    """The wire-format examples are documentation, so they are checked.
+
+    `read_wire_envelopes.py` exists to show a reader what a §4 response
+    looks like. It passed `truncated=False` beside one entry, and when
+    `truncated` became derived that argument was silently ignored, so
+    the example went on claiming to show a served page while reporting
+    `matched: 0`. Nothing caught it, because nothing validated the
+    examples against the schema they illustrate. A wrong example is
+    worse than no example: a reader copies it.
+    """
+
+    def test_every_published_example_validates(
+        self, envelope_schema: dict[str, object]
+    ) -> None:
+        """Each envelope the examples build passes the schema.
+
+        Named rather than discovered. Walking the module with `vars`
+        and `getattr` would be the probing this project forbids, and
+        it also picks up `classify` and `main`, which build nothing.
+
+        Args:
+            envelope_schema: The vendored schema.
+        """
+        from miri_framework.examples.read_wire_envelopes import (
+            absent,
+            failed,
+            served,
+        )
+        from miri_framework.mcp.envelope import DiscoveryErrorCode
+
+        built = [served(), absent(), failed(DiscoveryErrorCode.PACKAGE_NOT_INSTALLED)]
+
+        for envelope in built:
+            jsonschema.validate(envelope.to_wire(), envelope_schema)
+
+    def test_the_served_page_counts_what_it_carries(self) -> None:
+        """A served page reporting `matched: 0` beside an entry is the
+        inconsistency the count exists to prevent, and an example is
+        the last place it should appear.
+        """
+        from miri_framework.examples.read_wire_envelopes import served
+
+        wire = served().to_wire()
+
+        assert wire["matched"] >= len(wire["entries"])
+        assert wire["matched"] > 0

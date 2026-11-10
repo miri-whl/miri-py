@@ -629,6 +629,11 @@ class BriefBuilder(LifecycleSteps):
             truncated=envelope.truncated or len(candidates) > MAX_VERIFIED_SYMBOLS,
             cap=min(envelope.cap, MAX_VERIFIED_SYMBOLS),
             filtered=bool(query),
+            # The surface's own count, carried rather than recomputed.
+            # `len(candidates)` is what SURVIVED the surface's cap, so
+            # deriving the number here would report 25 of 25 where the
+            # index matched 481 (§3.5.1).
+            matched=envelope.matched,
         )
         return self._performed(
             spec,

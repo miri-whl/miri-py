@@ -59,6 +59,9 @@ class ConsumePayload(BaseModel):
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)
+    #: How many entries matched before any cap, so `--json` can tell
+    #: twelve from twelve of four hundred and eighty one (§3.5.1).
+    symbols_matched: int = Field(default=0)
     index_was_filtered: bool = Field(default=False)
     antipatterns: list[QuotedAntipattern] = Field(default_factory=list)
     #: The newest releases' own items, so `--json` carries the same
@@ -161,6 +164,7 @@ class ConsumePayload(BaseModel):
             documents=brief.documents,
             symbols=brief.symbols,
             symbols_truncated=brief.symbols_truncated,
+            symbols_matched=brief.symbols_matched,
             symbol_cap=brief.symbol_cap,
             index_was_filtered=brief.index_was_filtered,
             antipatterns=brief.quotable_antipatterns(),

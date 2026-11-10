@@ -339,9 +339,13 @@ miri consume greet_miri --query greet --json
 The terminal and `--json` report the same facts. Five fields exist so a machine reader
 can tell two different situations apart that look identical in the data:
 
-- `symbols_truncated` and `symbol_cap`: a short list may be the whole surface or the
-  first twelve of two hundred. Two caps apply. The one reported is the tighter of them,
-  because naming the looser describes a limit that never applied.
+- `symbols_truncated`, `symbol_cap` and `symbols_matched`: a short list may be the whole
+  surface or the first twelve of two hundred. Two caps apply, and the one reported is the
+  tighter of them, because naming the looser describes a limit that never applied.
+  `symbols_matched` is how many entries matched before any cap, so the terminal can say
+  "cut at the cap of 12; 12 of 482 shown" rather than leaving you to guess the
+  denominator. A surface older than standard 0.9.0 reports no count, and then the bound
+  alone is what you get.
 - `matched` on a capped MCP response: how many items the operation selected before the
   cap applied. `truncated` says whether anything was lost and `cap` says the bound; only
   this says how much, so without it a reader holding 25 of 26 and 25 of 1,300 sees the

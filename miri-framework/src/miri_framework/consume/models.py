@@ -457,6 +457,13 @@ class ConsumptionBrief(BaseModel):
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)
+    #: How many index entries matched before any cap applied. The
+    #: surface learned this at standard 0.9.0 (§3.5.1, `matched`) and
+    #: this layer threw it away, so the brief still said "12, and there
+    #: are more" where it could say "12 of 481". That is the same
+    #: conflation `matched` exists to end, one layer up from where it
+    #: was fixed.
+    symbols_matched: int = Field(default=0)
     index_was_filtered: bool = Field(default=False)
     antipatterns: list[Antipattern] = Field(default_factory=list)
     test_doubles: list[TestDouble] = Field(default_factory=list)
@@ -644,6 +651,16 @@ class ConsumptionBrief(BaseModel):
             that one.
         """
         if self.symbols_truncated:
+            # The count, where the surface gave one. "Cut at the cap of
+            # 12" leaves a reader unable to tell 13 entries from 482,
+            # which is the whole reason §3.5.1 requires `matched`. A
+            # surface older than standard 0.9.0 reports no count, and
+            # then the bound alone is still the honest answer.
+            if self.symbols_matched > len(self.symbols):
+                return (
+                    f"cut at the cap of {self.symbol_cap}; "
+                    f"{len(self.symbols)} of {self.symbols_matched} shown"
+                )
             return f"cut at the cap of {self.symbol_cap}"
         if self.index_was_filtered:
             return "narrowed by your query"
