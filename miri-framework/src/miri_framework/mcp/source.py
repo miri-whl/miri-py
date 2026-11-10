@@ -39,6 +39,7 @@ from .inheritance import (
     _inherit_members,
     resolve_base_sites,
 )
+from .lookup import NEAR_MATCH_CAP, SEARCH_CAP, owners_of, search_names
 from .sites import Site
 from .tables import (
     DeclaredBases,
@@ -259,6 +260,14 @@ class _SourceScan(BaseModel):
             # false was the sentence a reader was shown about it
             # (reported as C1).
             member_owners=self.owners_of(symbol) or None,
+            # Only where nothing else was found. A reader who got an
+            # owner has their answer; one who got neither needs a way
+            # forward rather than a dead end (reported as C2).
+            near_matches=(
+                None
+                if self.owners_of(symbol)
+                else self.search(symbol, cap=NEAR_MATCH_CAP) or None
+            ),
         )
 
     def _may_be_inherited(self, symbol: str) -> bool:
@@ -329,24 +338,26 @@ class _SourceScan(BaseModel):
 
         Returns:
             Each owner as the shortest qualified name that reaches the
-            member, in alphabetical order. One definition registered
-            under several spellings is reported once.
+            member, in alphabetical order.
         """
-        if "." in bare or not bare:
-            return ()
-        suffix = f".{bare}"
-        shortest: dict[tuple[str, int], str] = {}
-        for name, sites in self.definitions.items():
-            if not name.endswith(suffix):
-                continue
-            for site in sites:
-                # Keyed by the DEFINITION, so `AlertResource.create`
-                # and `resources.alerts.AlertResource.create` are one
-                # answer rather than two.
-                at = (site.file, site.line)
-                if at not in shortest or len(name) < len(shortest[at]):
-                    shortest[at] = name
-        return tuple(sorted(set(shortest.values())))
+        return owners_of(bare, self.definitions)
+
+    def search(self, text: str, cap: int = SEARCH_CAP) -> tuple[str, ...]:
+        """Names that look like what the caller asked for.
+
+        `--query` answered an exact-name question only, so a reader
+        who did not already know the name got "no such name" and no
+        way forward, while the MCP `api_index` operation beside it
+        searched (reported as C2).
+
+        Args:
+            text: What the caller asked for.
+            cap: The most names to return.
+
+        Returns:
+            Matching names, shortest first.
+        """
+        return search_names(text, self.definitions, cap)
 
 
 #: Parsed scans, by package root and the fingerprint of its sources.

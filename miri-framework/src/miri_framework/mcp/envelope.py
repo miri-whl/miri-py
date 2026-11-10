@@ -473,7 +473,16 @@ class Resolution(BaseModel):
             which is the only case the old sentence described
             correctly.
 
-            All three of these are FIELDS, deliberately, and none
+        near_matches: Names that look like what was asked for, when
+            the name itself was not found and no member carries it
+            either.
+
+            `--query` answered an exact-name question only, so a
+            reader who did not know the spelling got "no such name"
+            and no way forward, while the MCP `api_index` operation
+            beside it searched (reported as C2).
+
+            All four of these are FIELDS, deliberately, and none
             touches `evidence`. §3.6.1 closes that vocabulary, and a
             consumer meeting an unknown value there must treat the
             response as unprocessable, so adding one would break every
@@ -492,6 +501,7 @@ class Resolution(BaseModel):
     definitions: int | None = Field(default=None)
     may_be_inherited: bool | None = Field(default=None)
     member_owners: tuple[str, ...] | None = Field(default=None)
+    near_matches: tuple[str, ...] | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

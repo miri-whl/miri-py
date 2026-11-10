@@ -217,6 +217,11 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
             console.print(f"    · {escape(url.report_line())}", highlight=False)
 
 
+#: From this many disagreements, one summary line replaces the
+#: per-symbol ones. Below it, naming each is still the useful thing.
+DISPUTE_SUMMARY_FLOOR: Final[int] = 3
+
+
 def _render_calls(console: Console, brief: ConsumptionBrief) -> None:
     """Print how to call each symbol, one to a line.
 
@@ -361,22 +366,43 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # whose index declares a call the source does not have has
     # described something an agent cannot write, and the table alone
     # would not show it: it prints one of the two signatures.
-    for finding in brief.rendered_symbols():
-        if not finding.signature_disputes_the_index():
-            continue
-        # The source signature is NOT repeated here. It is printed in
-        # full a few lines above, and repeating it put 4.1KB into an
-        # 11.7KB brief on a package with 1,259 classes, one of whose
-        # signatures is about 3KB on its own (reported as V7). What
-        # this line has to add is the publisher's version and the fact
-        # that it is wrong.
+    disputed = [
+        finding
+        for finding in brief.rendered_symbols()
+        if finding.signature_disputes_the_index()
+    ]
+    if len(disputed) >= DISPUTE_SUMMARY_FLOOR:
+        # One line, not one per symbol. Six of twelve symbols carried
+        # this warning on a stale index, with the same cause each
+        # time, and a reader reported trusting the rest of the output
+        # less for the noise (reported as C7). The per-symbol form
+        # below still runs where there are only a couple, because then
+        # naming them IS the useful thing.
+        names = ", ".join(escape(finding.name) for finding in disputed)
         console.print(
-            f"  [yellow]![/yellow] The index declares [bold]"
-            f"{escape(finding.name)}[/bold] as "
-            f"{escape(finding.declared_signature)}, which is not what the "
-            "source declares. Write the call against the signature above.",
+            f"  [yellow]![/yellow] This index disagrees with the source "
+            f"about how {len(disputed)} symbols are called: {names}. The "
+            "signatures shown above are reconstructed from the installed "
+            "source; write your calls against those. A regenerate with a "
+            "current miri clears this.",
             highlight=False,
         )
+    else:
+        for finding in disputed:
+            # The source signature is NOT repeated here. It is printed
+            # in full a few lines above, and repeating it put 4.1KB
+            # into an 11.7KB brief on a package with 1,259 classes, one
+            # of whose signatures is about 3KB on its own (reported as
+            # V7). What this line has to add is the publisher's version
+            # and the fact that it is wrong.
+            console.print(
+                f"  [yellow]![/yellow] The index declares [bold]"
+                f"{escape(finding.name)}[/bold] as "
+                f"{escape(finding.declared_signature)}, which is not what "
+                "the source declares. Write the call against the signature "
+                "above.",
+                highlight=False,
+            )
 
     # The author's fuller answer. `error_handling` gives one line about
     # what an exception means; a usage pattern written for it shows the
@@ -417,6 +443,20 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
                 f"  [yellow]You asked about {names}. The index does not "
                 f"list it, and the installed source has "
                 f"{_no_module_level(asked)}.[/yellow]",
+                highlight=False,
+            )
+        # A way forward rather than a dead end. An exact-name query
+        # answered "no such name" to a reader who did not know the
+        # spelling, while the MCP operation beside it searched
+        # (reported as C2).
+        for finding in unverified:
+            if finding.member_owners or not finding.near_matches:
+                continue
+            names = ", ".join(escape(name) for name in finding.near_matches)
+            console.print(
+                f"  [cyan]i[/cyan] Nothing is named "
+                f"[bold]{escape(finding.name)}[/bold]. These look close: "
+                f"{names}.",
                 highlight=False,
             )
         # Where to look instead, which is what the reader wanted.

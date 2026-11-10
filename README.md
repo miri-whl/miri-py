@@ -143,7 +143,10 @@ everywhere. See [plugins/miri/README.md](plugins/miri/README.md).
 ## 🚀 Quick Start
 
 ```bash
-# Score a wheel against the MIRI Standard checklist (the primary command)
+# Read an installed package the way an agent would (the consumer side)
+miri consume patitur_sdk_api_client --task 3.2 --query TenantAlertCreate
+
+# Score a wheel against the MIRI Standard checklist (the producer side)
 miri score dist/pkg-1.0.0-py3-none-any.whl
 
 # Machine-readable lint-report-v1 JSON
@@ -157,6 +160,38 @@ miri score pkg.whl --network --execute
 ```
 
 `miri score` exits `0` for a conforming wheel and `1` otherwise, making it a drop-in CI gate. Every report pins the checklist version and the check-definitions commit SHA, so no score is ever detached from the standard text that produced it.
+
+### Reading a package, as an agent
+
+The two halves of miri answer different questions. `miri score` asks whether a wheel
+you are publishing meets the standard. `miri consume` asks what an installed package
+can tell you, and it is the half an agent writing code against that package uses.
+
+```bash
+miri consume --list                       # which installed packages ship metadata
+miri consume PKG                          # task 3.1: what this package offers
+miri consume PKG --task 3.2 --query NAME  # writing a new call
+miri consume PKG --task 3.3               # what the newest releases changed
+miri consume PKG --task 3.4 --query NAME  # diagnosing a failure
+```
+
+Pick the task by why you are asking; `3.2`, `3.3` and `3.4` each settle a named
+symbol. `--query` takes a bare name, a member (`Client.send`), or a module-qualified
+one, and searches when nothing matches exactly, so you do not have to know the
+spelling first.
+
+What it answers with:
+
+- **How to call something**, reconstructed from the installed source rather than taken
+  from the publisher's manifest. Where the two disagree it says so and tells you which
+  to write against.
+- **Who declares a member**, when you ask for a method by its bare name.
+- **What the newest releases changed**, in the changelog's own words.
+- **Which of its claims it could not confirm**, named rather than omitted.
+
+Every answer is attributed. A publisher's claim and a reconstruction from source are
+never printed as one voice, nothing in the metadata is executed, no URL is resolved,
+and no file pointer a publisher declared is opened.
 
 ### Scoring model
 

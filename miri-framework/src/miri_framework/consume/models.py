@@ -212,6 +212,10 @@ class SymbolFinding(BaseModel):
     #: to look instead of being told the source has no such name,
     #: which was false for any method (reported as C1).
     member_owners: tuple[str, ...] = Field(default=())
+    #: Names that look like what was asked for, when nothing was
+    #: found. A dead end with no way forward is what an exact-name
+    #: query gave a reader who did not know the spelling (C2).
+    near_matches: tuple[str, ...] = Field(default=())
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name
