@@ -13,6 +13,7 @@ several sections, and a reader who sees "advisory sources" without
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 
 from rich.console import Console
@@ -20,6 +21,7 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.consume.models import SymbolFinding
 from miri_framework.consume.pointers import PointerDisposition
 from miri_framework.consume.urls import UrlDisposition
 
@@ -397,19 +399,35 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
         # index had never heard of (reported as X5).
         claimed = [finding for finding in unverified if finding.indexed]
         asked = [finding for finding in unverified if not finding.indexed]
+        # "Defines no such name" is only said where it is TRUE. A bare
+        # name searches module-level names, so for any method the
+        # sentence was false, and a consuming agent reported it as the
+        # one that ends a search: `create_tenant_alert` is declared on
+        # two classes of the SDK it was asked about (reported as C1).
         if claimed:
             names = ", ".join(escape(finding.name) for finding in claimed)
             console.print(
                 f"  [yellow]The index claims {names}, and the installed "
-                "source defines no such name.[/yellow]",
+                f"source has {_no_module_level(claimed)}.[/yellow]",
                 highlight=False,
             )
         if asked:
             names = ", ".join(escape(finding.name) for finding in asked)
             console.print(
                 f"  [yellow]You asked about {names}. The index does not "
-                "list it, and the installed source defines no such "
-                "name.[/yellow]",
+                f"list it, and the installed source has "
+                f"{_no_module_level(asked)}.[/yellow]",
+                highlight=False,
+            )
+        # Where to look instead, which is what the reader wanted.
+        for finding in unverified:
+            if not finding.member_owners:
+                continue
+            owners = ", ".join(escape(owner) for owner in finding.member_owners)
+            console.print(
+                f"  [cyan]i[/cyan] [bold]{escape(finding.name)}[/bold] is "
+                f"declared as a member of: {owners}. Ask again with one of "
+                "those to get its signature.",
                 highlight=False,
             )
         # What the surface could establish about where it might be.
@@ -526,6 +544,38 @@ def _render_test_patterns(console: Console, brief: ConsumptionBrief) -> None:
         )
 
 
+def _render_changes(console: Console, brief: ConsumptionBrief) -> None:
+    """The changelog's own words, not a count of them.
+
+    Its own renderer, and called from `render_brief` rather than from
+    the symbol section: what changed between versions has nothing to
+    do with whether a symbol was asked about, and nesting it there
+    meant it printed only when symbols did.
+
+    Args:
+        console: Where to write.
+        brief: The brief to render.
+    """
+    if brief.recent_changes:
+        # The changelog's own words. The step's detail counts the
+        # releases, which is the right summary and was the only thing
+        # shown, so a reader asking what changed went to the markdown
+        # changelog to find what we had already fetched (reported as
+        # C4). Relayed verbatim under §3.2: where a publisher's own
+        # extraction left only a bold label, that is what appears, and
+        # a reader can see it rather than having it hidden by a count.
+        console.print("\n[bold]What the newest releases say changed[/bold]")
+        shown = ""
+        for change in brief.recent_changes:
+            if change.version != shown:
+                shown = change.version
+                console.print(f"  [cyan]{escape(shown or 'unversioned')}[/cyan]")
+            console.print(
+                f"    {escape(change.section)}: {escape(change.summary)}",
+                highlight=False,
+            )
+
+
 def render_brief(console: Console, brief: ConsumptionBrief) -> None:
     """Print the whole brief for a human reader.
 
@@ -552,6 +602,7 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
         )
     _render_warnings(console, brief)
     _render_lifecycle(console, brief)
+    _render_changes(console, brief)
     _render_symbols(console, brief)
     _render_doubles(console, brief)
     _render_test_patterns(console, brief)
@@ -568,3 +619,18 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
             )
 
     console.print(f"\n[dim]{UNTRUSTED_NOTICE}[/dim]")
+
+
+def _no_module_level(findings: Sequence[SymbolFinding]) -> str:
+    """How to describe what the source does not have.
+
+    Args:
+        findings: The unverified findings being described.
+
+    Returns:
+        A phrase that is true of them: the stronger claim only where
+        no member of the name was found either.
+    """
+    if any(finding.member_owners for finding in findings):
+        return "no module-level definition of it"
+    return "no definition of it, at module level or as a member"

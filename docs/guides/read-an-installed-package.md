@@ -143,11 +143,16 @@ miri consume greet_miri --task 3.5
 miri consume greet_miri --task 3.6 --query Greeter
 ```
 
-`--task 3.4` is the only task that settles a named symbol: it is the one whose steps
-include a `resolve`. On every other task, including `3.6`, `--query` narrows the routing
-view instead. A query that matches nothing there says so rather than printing an empty
-section, because silence would read as "the package has no such symbol", which this read
-can never establish.
+Three tasks settle a named symbol, because three have a `resolve` among their steps:
+`3.2` when you are writing a new call, `3.3` when you are checking what an upgrade
+changed, and `3.4` when you are diagnosing a failure. Pick the one that matches why you
+are asking. An earlier version of this guide said `3.4` was the only one, which sent a
+reader to a diagnosis task to write new code.
+
+On the other tasks, including `3.6`, `--query` narrows the routing view instead. A query
+that matches nothing there says so rather than printing an empty section, because
+silence would read as "the package has no such symbol", which this read can never
+establish.
 
 A symbol may be written as a bare name (`Greeter`), a member (`Greeter.greet`), a module
 path (`core.client`) or a module-qualified name (`core.client.Greeter`).

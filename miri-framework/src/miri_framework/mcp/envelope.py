@@ -457,12 +457,28 @@ class Resolution(BaseModel):
             ordinary case: it exists, and no amount of reading this
             package's source will show it.
 
-            Both of these are FIELDS, deliberately, and neither touches
-            `evidence`. §3.6.1 closes that vocabulary, and a consumer
-            meeting an unknown value there must treat the response as
-            unprocessable, so adding one would break every peer. An
-            unknown field is ignorable. The ask to standardise both is
-            in `standards-contribution/`.
+        member_owners: Classes declaring a member of this bare name,
+            when the name itself was not found at module level.
+
+            A bare-name lookup searches module-level names, so asking
+            for a METHOD answered `not-in-source`, which a reader is
+            told means the source defines no such name. For
+            `create_tenant_alert`, declared on two resource classes of
+            one SDK, that was false, and it is the sentence that ends
+            an agent's search (reported as C1 by a consuming agent).
+
+            Each owner is the shortest qualified name that reaches the
+            member, so a reader can ask again with one and get a
+            signature. Empty where the bare name really is absent,
+            which is the only case the old sentence described
+            correctly.
+
+            All three of these are FIELDS, deliberately, and none
+            touches `evidence`. §3.6.1 closes that vocabulary, and a
+            consumer meeting an unknown value there must treat the
+            response as unprocessable, so adding one would break every
+            peer. An unknown field is ignorable. The ask to standardise
+            them is in `standards-contribution/`.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -475,6 +491,7 @@ class Resolution(BaseModel):
     signature: str | None = Field(default=None)
     definitions: int | None = Field(default=None)
     may_be_inherited: bool | None = Field(default=None)
+    member_owners: tuple[str, ...] | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

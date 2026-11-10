@@ -28,6 +28,7 @@ from ..directives import DirectiveScan, DirectiveScanner
 from ..models import (
     Antipattern,
     LifecycleFacts,
+    ReleaseChanges,
     TestDouble,
     TestPattern,
 )
@@ -342,6 +343,104 @@ def changes_detail(envelope: DocumentEnvelope) -> str:
         f"{len(releases)} release{plural}; {breaking} deprecation(s) or "
         f"removal(s) to read before upgrading"
     )
+
+
+#: How many of the newest releases task 3.3 relays, and how many
+#: items from each. A changelog may hold hundreds; a reader asking
+#: what changed wants the recent ones, and §4.1's `truncated` is how
+#: a cut view says it was cut.
+RECENT_RELEASES: Final[int] = 3
+ITEMS_PER_RELEASE: Final[int] = 8
+
+#: A release's own version, and the keys an item may carry its text
+#: under. Named because a literal in index position fails silently:
+#: the key is absent, and the item reads as having no summary.
+RELEASE_VERSION_KEY: Final[str] = "version"
+ITEM_TEXT_KEYS: Final[tuple[str, ...]] = ("summary", "description", "title")
+
+#: The lists a release may carry, in the order a reader cares about.
+CHANGE_SECTIONS: Final[tuple[str, ...]] = (
+    "added",
+    "changed",
+    "deprecated",
+    "removed",
+    "fixed",
+)
+
+
+def recent_changes(envelope: DocumentEnvelope) -> list[ReleaseChanges]:
+    """The newest releases' own items, not a count of them.
+
+    `changes_detail` reports how many releases a changelog holds and
+    how many deprecations they carry. That is the right summary and
+    it was the ONLY thing reported, so a reader asking what changed
+    was told "57 releases; 13 deprecations or removals to read" and
+    went to read the markdown changelog themselves, which is where
+    they found their answer (reported as C4).
+
+    Relayed verbatim under §3.2. A publisher whose own extraction
+    flattened each bullet to its bold label therefore shows up here
+    as a list of labels, which is their document saying little and
+    is something a reader can see. A count hid it.
+
+    Args:
+        envelope: The served changelog.
+
+    Returns:
+        Items from the newest releases, in document order, empty for
+        anything that is not a changelog.
+    """
+    document = envelope.document
+    if not isinstance(document, dict):
+        return []
+    releases = document.get(RELEASES_KEY)
+    if not isinstance(releases, list):
+        return []
+    found: list[ReleaseChanges] = []
+    for release in releases[:RECENT_RELEASES]:
+        if not isinstance(release, dict):
+            continue
+        version = release.get(RELEASE_VERSION_KEY)
+        taken = 0
+        for section in CHANGE_SECTIONS:
+            entries = release.get(section)
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if taken >= ITEMS_PER_RELEASE:
+                    break
+                summary = _item_summary(entry)
+                if not summary:
+                    continue
+                found.append(
+                    ReleaseChanges(
+                        version=version if isinstance(version, str) else "",
+                        section=section,
+                        summary=summary,
+                    )
+                )
+                taken += 1
+    return found
+
+
+def _item_summary(entry: JsonValue) -> str:
+    """One change item's text, however the document shapes it.
+
+    Args:
+        entry: A changelog item.
+
+    Returns:
+        Its summary, or "" when it carries none.
+    """
+    if isinstance(entry, str):
+        return entry
+    if not isinstance(entry, dict):
+        return ""
+    for key in ITEM_TEXT_KEYS:
+        value = entry.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
 
 
 def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:

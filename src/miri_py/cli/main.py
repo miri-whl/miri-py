@@ -57,13 +57,15 @@ def miri(
 
     \b
     Quick Start:
-        miri --help              # Show this help
+        miri consume PACKAGE     # Read an installed package, as an agent
         miri score dist/pkg-1.0.0-py3-none-any.whl   # Score one built wheel
         miri analyze-code ./pkg  # Analyze code quality
         miri doctor              # Check system health
+        miri --help              # Show this help
 
     \b
     Categories:
+        📖 Consumption:   consume
         🔍 Validation:    score, validate, check, conformance
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
@@ -161,6 +163,11 @@ def show_enhanced_help(console: Console) -> None:
     # Quick start examples
     console.print("\n[bold cyan]Quick Start Examples:[/bold cyan]")
     examples = [
+        # First, because a reader of a package is a consumer and this
+        # help was written entirely for producers: an agent reported
+        # never finding `consume` because it appears only in the full
+        # command list (reported as C5).
+        ("miri consume PACKAGE", "Read an installed package, as an agent"),
         ("miri score dist/pkg-1.0.0-py3-none-any.whl", "Score one built wheel"),
         ("miri analyze-code ./src", "Analyze code quality with multiple tools"),
         ("miri doctor", "Check MIRI system health"),

@@ -253,6 +253,12 @@ class _SourceScan(BaseModel):
             found=False,
             evidence=ResolutionEvidence.NOT_IN_SOURCE,
             may_be_inherited=self._may_be_inherited(symbol) or None,
+            # Who declares a member of this name, when the name itself
+            # is not at module level. The evidence stays
+            # `not-in-source`, which is true of the NAME; what was
+            # false was the sentence a reader was shown about it
+            # (reported as C1).
+            member_owners=self.owners_of(symbol) or None,
         )
 
     def _may_be_inherited(self, symbol: str) -> bool:
@@ -302,6 +308,45 @@ class _SourceScan(BaseModel):
             True when the scan parsed more than one definition of it.
         """
         return len(self.definitions.get(symbol, ())) > 1
+
+    def owners_of(self, bare: str) -> tuple[str, ...]:
+        """Every class that declares a member of this bare name.
+
+        A lookup by bare name searches module-level names, so asking
+        for a METHOD got `not-in-source`, which a reader is told means
+        the source defines no such name. For `create_tenant_alert`,
+        declared on two resource classes of one SDK, that sentence was
+        false and it is the sentence that ends an agent's search
+        (reported as C1 by a consuming agent).
+
+        The evidence vocabulary is closed by §3.6.1, so this cannot
+        become a fourth value. It answers a different question
+        instead: not "is this name defined" but "who declares a member
+        called this", which is what the reader actually wanted.
+
+        Args:
+            bare: The member's own name, undotted.
+
+        Returns:
+            Each owner as the shortest qualified name that reaches the
+            member, in alphabetical order. One definition registered
+            under several spellings is reported once.
+        """
+        if "." in bare or not bare:
+            return ()
+        suffix = f".{bare}"
+        shortest: dict[tuple[str, int], str] = {}
+        for name, sites in self.definitions.items():
+            if not name.endswith(suffix):
+                continue
+            for site in sites:
+                # Keyed by the DEFINITION, so `AlertResource.create`
+                # and `resources.alerts.AlertResource.create` are one
+                # answer rather than two.
+                at = (site.file, site.line)
+                if at not in shortest or len(name) < len(shortest[at]):
+                    shortest[at] = name
+        return tuple(sorted(set(shortest.values())))
 
 
 #: Parsed scans, by package root and the fingerprint of its sources.

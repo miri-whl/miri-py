@@ -207,6 +207,11 @@ class SymbolFinding(BaseModel):
     #: Whether a name the source does not define could still be
     #: inherited from outside the package.
     may_be_inherited: bool = Field(default=False)
+    #: Classes declaring a member of this bare name, when the name was
+    #: not found at module level. Carried so the reader is told where
+    #: to look instead of being told the source has no such name,
+    #: which was false for any method (reported as C1).
+    member_owners: tuple[str, ...] = Field(default=())
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name
@@ -420,6 +425,33 @@ class LifecycleFacts(BaseModel):
         return bool(self.advisory_sources)
 
 
+class ReleaseChanges(BaseModel):
+    """What one release says it changed, as the publisher wrote it.
+
+    The changelog step reported counts and nothing else: "57
+    releases; 13 deprecations or removals to read". A reader asking
+    what changed got a number and went to read the markdown
+    changelog themselves, which is where they found the answer
+    (reported as C4 by a consuming agent).
+
+    Relayed verbatim under §3.2, which is also why a publisher whose
+    extraction flattened each bullet to its bold label shows up here
+    as a list of labels. That is their document saying little, which
+    a reader can see and act on; a count hid it.
+
+    Attributes:
+        version: The release, as the document names it.
+        section: Which list the item came from (added, changed, …).
+        summary: The item, as written.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    version: str = Field(default="")
+    section: str = Field(default="")
+    summary: str = Field(default="")
+
+
 class ConsumptionBrief(BaseModel):
     """Everything the consumer established about one package.
 
@@ -450,6 +482,9 @@ class ConsumptionBrief(BaseModel):
     test_doubles: list[TestDouble] = Field(default_factory=list)
     test_patterns: list[TestPattern] = Field(default_factory=list)
     directives: DirectiveScan = Field(default_factory=DirectiveScan)
+    #: The newest releases' own items, so a reader asking what changed
+    #: is told rather than counted (reported as C4).
+    recent_changes: list[ReleaseChanges] = Field(default_factory=list)
     identity_disputed: bool = Field(default=False)
     error: str = Field(default="")
 
