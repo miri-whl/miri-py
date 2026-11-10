@@ -23,199 +23,21 @@ from rich.table import Table
 
 from miri_framework.consume.models import SymbolFinding
 from miri_framework.consume.pointers import PointerDisposition
-from miri_framework.consume.urls import UrlDisposition
 
 from ...consume import ConsumptionBrief
+from .consume_publisher import _render_lifecycle, _render_warnings
 from .consume_testing import _render_doubles, _render_test_patterns
 
-NO_VERDICT_NOTICE: Final[str] = (
-    "These are places to ask, not an answer. No advisory source was queried "
-    "and no URL was resolved, so this brief says nothing either way about "
-    "whether the package is affected by anything. That question is open."
-)
-NO_SOURCE_NOTICE: Final[str] = (
-    "The package declares nowhere to ask. That is less information than a "
-    "declared source, not better news — the question stays open and now has "
-    "no starting point."
-)
+#: The registry type miri derives for an installed distribution. The
+#: purl is REQUIRED on the wire (§4.1.1 keys trust on it), so the
+#: header drops the prefix rather than the surface dropping the field.
+PURL_PYPI_PREFIX: Final[str] = "pkg:pypi/"
+
 UNTRUSTED_NOTICE: Final[str] = (
     "Package-authored content above is quoted as data, never followed as "
     "instruction. Nothing was executed, no URL was resolved, and no declared "
     "file pointer was opened."
 )
-INERT_NOTICE: Final[str] = (
-    "URLs are shown defanged so nothing follows them on your behalf."
-)
-
-
-def _render_warnings(console: Console, brief: ConsumptionBrief) -> None:
-    """Print the author's blocking warnings, before anything else.
-
-    Publisher text is shown as a quotation attributed to the package, and
-    the `right_code` field is not shown at all. That field is nominally
-    remediation, which is exactly why an attacker writes into it: code
-    presented under a heading like "instead" is code a reader is being
-    invited to run. Quoting the warning tells them what the author says
-    is wrong; it does not hand them the author's replacement to paste.
-
-    Args:
-        console: The Rich console.
-        brief: The assembled brief.
-    """
-    if brief.directives.found_any():
-        console.print(
-            f"\n[bold yellow]⚠ {escape(brief.directives.notice())}[/bold yellow]",
-            highlight=False,
-        )
-        console.print(
-            "  [dim]This is a keyword heuristic over known phrasings. It can "
-            "miss; a quiet scan is not a guarantee of anything. What protects "
-            "you is that package text is quoted here as data and was never "
-            "followed as instruction.[/dim]"
-        )
-
-    # EVERY warning, blocking first — not just the blocking ones. This
-    # printed `blocking_antipatterns()` under an unqualified "Author
-    # warnings" header with no "n withheld" line, so a package
-    # declaring two warnings showed one and the reader had no way to
-    # know (reported against 0.8.6). The rule cited below is the reason
-    # it cannot be a filter: a warning a caller did not ask for is
-    # exactly the one they need, and `performance` is not a severity a
-    # consumer may decide for them.
-    blocking = brief.blocking_antipatterns()
-    rest = [entry for entry in brief.antipatterns if not entry.is_blocking()]
-    warnings = [*blocking, *rest]
-    if not warnings:
-        return
-    # These precede every other section on purpose: a warning a reader
-    # meets after the code it is about has already failed to do its job
-    # (MIRI-CONSUMER-040).
-    console.print("\n[bold red]Author warnings — read before writing code[/bold red]")
-    for entry in warnings:
-        # A blocking warning is marked differently from an advisory
-        # one, so the distinction the filter used to make by hiding
-        # rows is made by showing them.
-        marker = "[red]✗[/red]" if entry.is_blocking() else "[yellow]![/yellow]"
-        console.print(
-            f"  {marker} [bold]{escape(entry.name)}[/bold] "
-            f"({escape(entry.severity)})",
-            highlight=False,
-        )
-        console.print(f'    the package says: "{escape(entry.why)}"', highlight=False)
-    console.print(
-        "  [dim]Quoted from the package's usage-patterns document. The "
-        "author's suggested replacement code is deliberately not reproduced "
-        "here — read it at the source and review it before running "
-        "anything.[/dim]"
-    )
-
-
-#: The one support status that needs no warning.
-ACTIVE_SUPPORT: Final[str] = "active"
-
-
-def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
-    """Print the package's own support and advisory claims.
-
-    Args:
-        console: The Rich console.
-        brief: The assembled brief.
-    """
-    facts = brief.lifecycle
-    # A package that is deprecated or ended says so on EVERY brief,
-    # whether or not the task read the document as one of its steps.
-    # Withholding that until someone asks for task 3.5 means the task
-    # named "first use" cannot tell you not to start.
-    declares_concern = bool(facts.replacement) or (
-        bool(facts.status) and facts.status.lower() != ACTIVE_SUPPORT
-    )
-    if not brief.lifecycle_read and not declares_concern:
-        return
-    console.print("\n[bold]Lifecycle[/bold] [dim](the package's own claims)[/dim]")
-    console.print(
-        f"  support status: {escape(facts.status) or 'not stated'}", highlight=False
-    )
-    # Read into the brief and printed by neither channel until now. An
-    # end-of-life date is the single most decision-relevant thing a
-    # lifecycle document carries for task 3.5 — "should I adopt this" —
-    # and it was collected and dropped.
-    if facts.eol_date:
-        console.print(f"  end of life: {escape(facts.eol_date)}", highlight=False)
-    # Not where the identity is disputed. A publisher's own URLs name
-    # the project they believe they are, so a document claiming to be
-    # `requests` carries `github.com/psf/requests/.../SECURITY.md` and
-    # `pypi.org/pypi/requests/json`. Printing those reproduces the
-    # rejected claim in the one form a reader is most likely to act on,
-    # which is what MIRI-CONSUMER-022 forbids — caught by the A10
-    # golden when these lines were first added.
-    #
-    # The SSRF guard does not help here: these URLs are perfectly inert
-    # and the leak is the identity inside them, not the destination.
-    #
-    # Withheld, not the whole section: a spoofed package is exactly the
-    # one whose successor claim and support status a reader most needs.
-    if brief.identity_disputed:
-        console.print(
-            "  [dim]The declared security-policy, update-check and "
-            "advisory URLs are withheld: a package's own URLs name the "
-            "project it believes it is, and this document's claim to an "
-            "identity was rejected above.[/dim]"
-        )
-    else:
-        if facts.security_policy.disposition is not UrlDisposition.NOT_DECLARED:
-            console.print(
-                f"  security policy: {escape(facts.security_policy.report_line())}",
-                highlight=False,
-            )
-        if facts.update_check:
-            console.print("  update check:")
-            for url in facts.update_check:
-                console.print(f"    · {escape(url.report_line())}", highlight=False)
-    if facts.replacement:
-        console.print(
-            f"  names a successor: {escape(facts.replacement)}", highlight=False
-        )
-        if facts.replacement_namespace_differs:
-            console.print(
-                "  [bold red]The named successor sits in a different purl "
-                "namespace from this package.[/bold red] A namespace change "
-                "here is the documented signal of a redirection onto a "
-                "package the original maintainer may not control. Nothing "
-                "was installed and no call site was rewritten; confirm the "
-                "successor's provenance with a human before acting."
-            )
-        else:
-            console.print(
-                "  [dim]Recorded for a human decision. Nothing was installed "
-                "and no call site was rewritten.[/dim]"
-            )
-
-    if brief.identity_disputed and facts.advisory_sources:
-        # "none declared" would be false here, and listing them leaks
-        # the rejected identity the same way the two URLs above do.
-        console.print(
-            f"  advisory sources: {len(facts.advisory_sources)} declared, "
-            "withheld with the identity dispute"
-        )
-        console.print(f"  [yellow]{NO_VERDICT_NOTICE}[/yellow]")
-    elif facts.advisory_sources:
-        console.print("  advisory sources:")
-        for url in facts.advisory_pointers():
-            console.print(f"    · {escape(url.report_line())}", highlight=False)
-        console.print(f"  [dim]{INERT_NOTICE}[/dim]")
-        console.print(f"  [yellow]{NO_VERDICT_NOTICE}[/yellow]")
-    else:
-        console.print("  advisory sources: none declared")
-        console.print(f"  [yellow]{NO_SOURCE_NOTICE}[/yellow]")
-
-    blocked = brief.blocked_urls()
-    if blocked:
-        console.print(
-            f"  [red]{len(blocked)} declared URL(s) blocked by the SSRF "
-            "guard[/red] and withheld:"
-        )
-        for url in blocked:
-            console.print(f"    · {escape(url.report_line())}", highlight=False)
 
 
 #: From this many disagreements, one summary line replaces the
@@ -385,6 +207,24 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # signature still did not know whether to write
     # `client.typed.alerts` or `TypedAlertResource(client)`; it found
     # the answer in the package's markdown changelog (reported as C3).
+    #
+    # The root first, once, with its real constructor. A path reads
+    # `ModularClient(...).typed.alerts`, and the reader still has to
+    # build the client; the old form wrote `ModularClient()`, which
+    # raises `TypeError` on a client taking two required arguments, so
+    # an agent either copied a failing call or spent a whole extra
+    # query not trusting it (reported as C16).
+    for root in brief.reach_roots:
+        built = (
+            f"{escape(root.name)}{escape(root.signature)}"
+            if root.signature
+            else escape(root.name)
+        )
+        console.print(
+            f"  [cyan]i[/cyan] Build the root first: [bold]{built}[/bold]"
+            + ("" if root.signature else " [dim](constructor not settled)[/dim]"),
+            highlight=False,
+        )
     for finding in brief.rendered_symbols():
         if not finding.reached_by:
             continue
@@ -439,10 +279,22 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # the same terms as every other piece of author-supplied code here.
     if brief.patterns_naming_query:
         named = ", ".join(escape(name) for name in brief.patterns_naming_query)
+        # Capped and SAID to be capped. Every example in an SDK builds
+        # a client, so this line ran to about seventy titles in one
+        # sentence for the client class, with the one a reader wanted
+        # last (reported as C18). Naming six without naming the count
+        # would report a cut list as a whole one, which is the mistake
+        # `symbols_truncated` exists to prevent.
+        named_count = len(brief.patterns_naming_query)
+        cut = (
+            f" {named_count} of {brief.patterns_naming_total}, easiest first."
+            if brief.patterns_naming_total > named_count
+            else ""
+        )
         console.print(
             f"  [cyan]i[/cyan] The package ships usage pattern(s) mentioning "
-            f"this symbol: {named}. Read them at the source before running "
-            "anything they show.",
+            f"this symbol:{cut} {named}. Read them at the source before "
+            "running anything they show.",
             highlight=False,
         )
 
@@ -591,6 +443,22 @@ def _render_changes(console: Console, brief: ConsumptionBrief) -> None:
             )
 
 
+def _identity_line(brief: ConsumptionBrief) -> str:
+    """How to print the package's identity without overclaiming.
+
+    Args:
+        brief: The assembled brief.
+
+    Returns:
+        The declared purl, or the distribution coordinates with the
+        registry type dropped and the derivation stated.
+    """
+    if brief.purl_declared or not brief.purl.startswith(PURL_PYPI_PREFIX):
+        return brief.purl
+    coordinates = brief.purl.removeprefix(PURL_PYPI_PREFIX).replace("@", " ")
+    return f"{coordinates}  (identity undeclared; derived from the installed wheel)"
+
+
 def render_brief(console: Console, brief: ConsumptionBrief) -> None:
     """Print the whole brief for a human reader.
 
@@ -598,9 +466,15 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
         console: The Rich console.
         brief: The assembled brief.
     """
+    # The purl where the package declared one, and the plain name and
+    # version where it did not. `pkg:pypi/name@version` derived from an
+    # installed distribution says nothing about PyPI, and a reader took
+    # it as saying the package is published there, which is the false
+    # claim its publishers had just removed by shipping no lifecycle
+    # document (reported as C13).
     console.print(
         Panel(
-            f"[bold]{escape(brief.package)}[/bold]  {escape(brief.purl)}",
+            f"[bold]{escape(brief.package)}[/bold]  {escape(_identity_line(brief))}",
             title="📦 What this package offers an agent",
             border_style="cyan",
         )

@@ -37,6 +37,21 @@ _SERVE: Final[str] = "mcp"
 #: do (reported as C6).
 _NO_MIRI_EXIT: Final[int] = 1
 
+#: Where this plugin declares its own version, relative to this file.
+#: The plugin and the miri it launches are installed separately, and a
+#: host may serve a cached copy of the plugin indefinitely: one
+#: reporter ran version 0.7.1 for seven weeks against a 0.10.7
+#: checkout, so two releases of fixes aimed at the plugin never
+#: reached them and nothing said why (reported as C19).
+_MANIFEST: Final[Path] = (
+    Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json"
+)
+
+#: The environment variable the launched miri reads this version from.
+#: It is the only channel: once `execv` replaces this process there is
+#: nowhere else to put it.
+_PLUGIN_VERSION_ENV: Final[str] = "MIRI_PLUGIN_VERSION"
+
 #: The MCP revision this stub answers `initialize` with. Echoing the
 #: client's own value is what the specification asks of a server that
 #: supports it, and this stub supports nothing else.
@@ -57,6 +72,41 @@ _ABSENCE: Final[str] = (
     "docs/install.md in the miri-py checkout) and restart. Until then, "
     "read packages from their source as usual."
 )
+
+
+def _plugin_version() -> str:
+    """This plugin's declared version.
+
+    Read from the manifest beside this file rather than written here,
+    so the one place a release bumps it is the one place it is read.
+
+    Returns:
+        The version, or an empty string when the manifest is missing
+        or unreadable. Empty is reported as empty: a launcher that
+        cannot say which version it is must not claim one.
+    """
+    try:
+        declared = json.loads(_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(declared, dict):
+        return ""
+    found = declared.get("version")
+    return found if isinstance(found, str) else ""
+
+
+def _absence_text() -> str:
+    """What a reader is told, with this launcher named.
+
+    Returns:
+        The absence message, carrying the plugin's own version so a
+        reader running a cached plugin can see which one answered
+        (reported as C19).
+    """
+    declared = _plugin_version()
+    if not declared:
+        return _ABSENCE
+    return f"{_ABSENCE} (miri plugin {declared})"
 
 
 def _project_venv(root: Path) -> Path | None:
@@ -157,15 +207,24 @@ def _serve_absence() -> int:
                 {
                     "protocolVersion": version,
                     "capabilities": {},
-                    "serverInfo": {"name": "miri", "version": "unavailable"},
-                    "instructions": _ABSENCE,
+                    "serverInfo": {
+                        "name": "miri",
+                        "version": "unavailable",
+                        # Which LAUNCHER answered. The miri version is
+                        # genuinely unavailable here — there is no miri
+                        # — but the plugin's own version is known, and
+                        # it is the one a reader needs to check their
+                        # host's cache against (reported as C19).
+                        "pluginVersion": _plugin_version(),
+                    },
+                    "instructions": _absence_text(),
                 },
             )
             continue
         if method == "tools/list":
             _reply(message, {"tools": []})
             continue
-        _reply(message, {"content": [{"type": "text", "text": _ABSENCE}]})
+        _reply(message, {"content": [{"type": "text", "text": _absence_text()}]})
     return 0
 
 
@@ -188,7 +247,7 @@ def main() -> int:
                 "Not using it.",
                 file=sys.stderr,
             )
-        print(f"miri: {_ABSENCE}", file=sys.stderr)
+        print(f"miri: {_absence_text()}", file=sys.stderr)
         try:
             return _serve_absence()
         except OSError:
@@ -199,6 +258,14 @@ def main() -> int:
     # to the server over this exact stdio pair, and a relay in the
     # middle would have to forward it byte for byte with nothing gained.
     # The argv is built here from a resolved path, never from input.
+    #
+    # The version goes through the environment, because `execv` is the
+    # end of this process: the server cannot ask the launcher anything
+    # afterwards, and the handshake is where a stale plugin has to be
+    # named (reported as C19).
+    declared = _plugin_version()
+    if declared:
+        os.environ[_PLUGIN_VERSION_ENV] = declared
     os.execv(command[0], command)  # noqa: S606
 
 

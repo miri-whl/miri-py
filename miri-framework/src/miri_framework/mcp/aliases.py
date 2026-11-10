@@ -27,6 +27,10 @@ MAX_ALIAS_DEPTH: Final[int] = 16
 #: The name a module declares its star-export list under.
 DUNDER_ALL: Final[str] = "__all__"
 
+#: The two list methods a module uses to grow its `__all__`.
+ALL_EXTEND: Final[str] = "extend"
+ALL_APPEND: Final[str] = "append"
+
 
 class AliasChain(NamedTuple):
     """Where a module-level assignment chain ends, and on which line.
@@ -54,50 +58,123 @@ class AliasChain(NamedTuple):
     line: int
 
 
-def exported_names(tree: ast.Module) -> frozenset[str] | None:
-    """What `from this import *` binds, when the module says.
+class StarExport(NamedTuple):
+    """What `from a module import *` binds, as far as we can tell.
 
-    A star import binds the names in `__all__` when the module
-    declares one, and otherwise every name not starting with an
-    underscore. Nothing here read `__all__`, so a star placed any
-    name the other module merely DEFINED: a module exporting only
-    `Unrelated` still shadowed an explicit import of `Base`
-    (reported as AC3).
+    Three outcomes, and the middle one was missing. A module may
+    declare no `__all__`, in which case a star binds every name not
+    beginning with an underscore. It may declare one we can read. Or
+    it may declare one built in a way a static read cannot follow,
+    and that case is NOT the first: Python will use the list, so
+    applying the underscore rule is a confident answer from a rule
+    that does not apply (reported as AD3).
+
+    Attributes:
+        names: The exported names, or None where the module declares
+            no `__all__`.
+        readable: False when it declares one we could not fold. The
+            caller must then place nothing, as it does for a branch
+            it cannot settle.
+    """
+
+    names: frozenset[str] | None = None
+    readable: bool = True
+
+
+def exported_names(tree: ast.Module) -> StarExport:
+    """What `from this import *` binds, folded in source order.
+
+    Python uses `__all__` as it stands at the END of the module, so
+    every statement touching it has to be folded in order. Reading
+    only the first assignment got four cases wrong at once: a list
+    extended with `+=` read as unextended (AD2), one built by
+    concatenation fell back to a rule that does not apply (AD3), and
+    a reassigned list kept its first value where Python keeps its
+    last (AD4).
 
     Args:
         tree: The parsed module.
 
     Returns:
-        The exported names, or None where the module declares no
-        `__all__` and the underscore rule applies instead.
+        What a star from this module binds.
     """
+    names: set[str] | None = None
     for statement in tree.body:
-        # The value is captured in the branch that narrowed the
-        # statement, not read back afterwards: reading it afterwards
-        # is a node whose type nothing established.
-        if isinstance(statement, ast.Assign):
-            targets: list[ast.expr] = list(statement.targets)
-            value: ast.expr | None = statement.value
-        elif isinstance(statement, ast.AnnAssign):
-            targets, value = [statement.target], statement.value
-        else:
+        touches, value, extending = _touches_all(statement)
+        if not touches:
             continue
-        if not any(
+        if names is None:
+            names = set()
+        listed = _literal_strings(value)
+        if listed is None:
+            # A value we cannot fold. The module HAS an `__all__`, so
+            # the underscore rule is not what Python will use.
+            return StarExport(names=None, readable=False)
+        names = (names | listed) if extending else set(listed)
+    return StarExport(names=None if names is None else frozenset(names))
+
+
+def _touches_all(statement: ast.stmt) -> tuple[bool, ast.expr | None, bool]:
+    """Whether one statement writes `__all__`, and how.
+
+    Args:
+        statement: A module-level statement.
+
+    Returns:
+        (touches it, the value written, whether it extends rather
+        than replaces).
+    """
+    if isinstance(statement, ast.Assign):
+        named = any(
             isinstance(target, ast.Name) and target.id == DUNDER_ALL
-            for target in targets
-        ):
-            continue
-        if not isinstance(value, ast.List | ast.Tuple):
-            # Built by concatenation or a comprehension. We cannot say
-            # what it holds, and guessing would be worse than applying
-            # the underscore rule.
-            return None
-        return frozenset(
-            element.value
-            for element in value.elts
-            if isinstance(element, ast.Constant) and isinstance(element.value, str)
+            for target in statement.targets
         )
-    return None
+        return named, statement.value, False
+    if isinstance(statement, ast.AnnAssign):
+        named = isinstance(statement.target, ast.Name) and (
+            statement.target.id == DUNDER_ALL
+        )
+        return named, statement.value, False
+    if isinstance(statement, ast.AugAssign):
+        named = isinstance(statement.target, ast.Name) and (
+            statement.target.id == DUNDER_ALL
+        )
+        return named, statement.value, True
+    if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+        return False, None, False
+    # `__all__.extend([...])` and `__all__.append("x")`.
+    call = statement.value
+    if not isinstance(call.func, ast.Attribute):
+        return False, None, False
+    owner = call.func.value
+    if not isinstance(owner, ast.Name) or owner.id != DUNDER_ALL:
+        return False, None, False
+    if call.func.attr == ALL_EXTEND and len(call.args) == 1:
+        return True, call.args[0], True
+    if call.func.attr == ALL_APPEND and len(call.args) == 1:
+        return True, ast.List(elts=[call.args[0]]), True
+    # Some other method on `__all__`. We cannot fold it.
+    return True, None, True
+
+
+def _literal_strings(value: ast.expr | None) -> set[str] | None:
+    """The strings a literal list or tuple holds.
+
+    Args:
+        value: The written value.
+
+    Returns:
+        The strings, or None when the value is not a literal sequence
+        of them.
+    """
+    if not isinstance(value, ast.List | ast.Tuple):
+        return None
+    found: set[str] = set()
+    for element in value.elts:
+        if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
+            return None
+        found.add(element.value)
+    return found
 
 
 def import_aliases(tree: ast.Module) -> AliasTable:
@@ -163,17 +240,21 @@ def import_aliases(tree: ast.Module) -> AliasTable:
     # nothing a base can refer to.
     assigned: dict[str, list[tuple[int, str]]] = {}
     for statement in tree.body:
-        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
-            continue
-        target = statement.targets[0]
-        if not isinstance(target, ast.Name):
+        # `X = Alt` and `X: type = Alt` are the same statement with an
+        # annotation on it, and taking only the first kind left the
+        # annotated form naming nothing, so a class extending it had
+        # no constructor (reported as AD6). `exported_names` above
+        # reads both forms of a write to `__all__`; this reader was
+        # one statement kind short of the same list.
+        target, value = _assigned_target(statement)
+        if target is None or value is None:
             continue
         # A plain name, or a dotted one: `X = alt.Base` names a class
         # through a module and is as much an alias as `X = Base`
         # (reported as AB6). The dotted form is kept whole, because
         # the prefix is what says WHICH `Base`, exactly as it does for
         # a base written that way.
-        named = _assigned_name(statement.value)
+        named = _assigned_name(value)
         if named:
             # Later assignments shadow earlier ones, so no setdefault:
             # `X = Base` then `X = Alt` leaves `X` naming `Alt`.
@@ -184,10 +265,38 @@ def import_aliases(tree: ast.Module) -> AliasTable:
             # late.
             assigned.setdefault(target.id, []).append((statement.lineno, named))
     imported_as = AliasTable(renames)
+    # The import-only renames, kept apart before the assignment
+    # chains are folded in. A caller that knows WHICH LINE is asking
+    # follows the chain itself and then needs this map and not the
+    # folded one, because the folded one already chose a write
+    # (reported as AD7).
+    direct = dict(renames)
     last = {name: writes[-1][1] for name, writes in assigned.items()}
     for name in assigned:
         renames.setdefault(name, _chased(name, last, imported_as))
-    return AliasTable(renames, assigned)
+    return AliasTable(renames, assigned, direct)
+
+
+def _assigned_target(statement: ast.stmt) -> tuple[ast.Name | None, ast.expr | None]:
+    """The single name one module-level statement assigns, and to what.
+
+    Args:
+        statement: A module-level statement.
+
+    Returns:
+        (the assigned name, the value), or (None, None) when the
+        statement is not a single-name assignment. An `AnnAssign`
+        with no value is a declaration and binds nothing.
+    """
+    if isinstance(statement, ast.Assign):
+        if len(statement.targets) != 1:
+            return None, None
+        target = statement.targets[0]
+        return (target if isinstance(target, ast.Name) else None), statement.value
+    if isinstance(statement, ast.AnnAssign) and statement.value is not None:
+        target = statement.target
+        return (target if isinstance(target, ast.Name) else None), statement.value
+    return None, None
 
 
 def _assigned_name(value: ast.expr) -> str:
@@ -278,6 +387,11 @@ class AliasTable:
     #: Separate from `names` because the two answer different
     #: questions and one of them was answering both (AB1).
     chains: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
+    #: What this module\'s IMPORTS rename, without the assignment
+    #: chains folded in. `names` has them folded at their last write,
+    #: which is the answer for a reader with no line to go on and the
+    #: wrong one for a reader that has one (AD7).
+    direct: dict[str, str] = field(default_factory=dict)
 
     def chain_for(self, name: str, before: int = 0) -> AliasChain | None:
         """Where a module-level assignment chain ends, as of one line.
@@ -327,11 +441,20 @@ class AliasTable:
         ]
         return max(writes, default=None)
 
-    def resolve(self, name: str) -> str:
-        """The name one local spelling stands for.
+    def resolve(self, name: str, before: int = 0) -> str:
+        """The name one local spelling stands for, as of one line.
+
+        `M = BaseModel`, a class extending `M`, then `M = Alt` below
+        it. Placing the base already read the write in force at the
+        class\'s line, while this read the last write in the file, so
+        the same base was placed in `alt.py` and named `Base` there
+        (reported as AD7). The two answers came from adjacent lines of
+        one function. Pass the reading line and they cannot disagree.
 
         Args:
             name: The spelling at the use site.
+            before: The line reading it. Zero means no limit, which is
+                what a caller with no line to go on passes.
 
         Returns:
             The source name, or the spelling itself when this module
@@ -339,4 +462,17 @@ class AliasTable:
             every caller wants: `@_attrs_define` resolves to `define`
             and a plain `BaseModel` resolves to itself.
         """
+        if not before:
+            return self.names.get(name, name)
+        imports = self.direct or self.names
+        chain = self.chain_for(name, before)
+        if chain is not None:
+            return imports.get(chain.local, chain.local)
+        if name in self.chains:
+            # Assigned in this module, but not above the reading line,
+            # so no assignment applies and only an import can rename
+            # it. Falling back to `names` here would hand back a write
+            # from below, which is the defect this parameter exists
+            # for.
+            return imports.get(name, name)
         return self.names.get(name, name)

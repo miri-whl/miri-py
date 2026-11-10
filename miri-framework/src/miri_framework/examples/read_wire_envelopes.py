@@ -61,7 +61,8 @@ def served() -> ApiIndexEnvelope:
     would otherwise spend an agent's entire context on one answer.
 
     Returns:
-        The envelope, carrying one entry and saying whether more remain.
+        The envelope, carrying one entry and saying how many the
+        operation selected before its cap applied.
     """
     return ApiIndexEnvelope(
         package=PACKAGE,
@@ -72,7 +73,12 @@ def served() -> ApiIndexEnvelope:
                 purpose="The one entry point; everything else hangs off it.",
             )
         },
-        truncated=False,
+        # The COUNT, which §3.5.1 requires from standard 0.9.0 even when
+        # nothing was cut. `truncated` is derived from it against `cap`,
+        # so there is no boolean to pass and no way for the two to
+        # disagree. This example passed `truncated=False` beside one
+        # entry, which a reader would have copied.
+        matched=1,
         # The identity is derived from the installed distribution, never
         # taken from the manifest's claim about itself. When the two
         # disagree the rejected claim travels with the response, because

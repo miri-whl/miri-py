@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from .aliases import StarExport
 from .imports import STAR_IMPORT, Binding, bindings_at
 
 if TYPE_CHECKING:
@@ -56,15 +57,28 @@ class ModuleImports:
         return bindings_at(self.bindings.get(name, ()), before)
 
     def stars(self, before: int = 0) -> tuple[Binding, ...]:
-        """The star imports in scope at a line.
+        """Every star import in scope at a line, in source order.
+
+        Read with its own rule, not `at`\'s. Bindings filed under one
+        name are RIVALS, so `at` keeps the last line\'s and discards
+        what an earlier line bound. Stars are not rivals: a module
+        writing `from .real import *` and then `from .hidden import *`
+        runs both, and each binds the names the other does not export.
+        Reading the bucket with the rival rule threw the first star
+        away, so a name only the first one exported was looked for in
+        the second (reported as AD1). The same bucket, two questions,
+        for the fifth time.
 
         Args:
             before: The line reading them. Zero means no limit.
 
         Returns:
-            The bindings, in source order.
+            Every applicable binding, earliest first. A caller wanting
+            shadowing order reverses it, because a later star wins a
+            name both of them export.
         """
-        return bindings_at(self.bindings.get(STAR_IMPORT, ()), before)
+        stars = self.bindings.get(STAR_IMPORT, ())
+        return tuple(entry for entry in stars if not before or entry.line < before)
 
 
 @dataclass(frozen=True)
@@ -341,9 +355,9 @@ class StarExports:
             means the module exports nothing.
     """
 
-    exports: dict[str, tuple[str, ...] | None] = field(default_factory=dict)
+    exports: dict[str, StarExport] = field(default_factory=dict)
 
-    def binds(self, file: str, name: str) -> bool:
+    def binds(self, file: str, name: str) -> bool | None:
         """Whether a star import of one file binds one name.
 
         Args:
@@ -351,10 +365,16 @@ class StarExports:
             name: The name in question.
 
         Returns:
-            True when `__all__` lists it, or when there is no
-            `__all__` and the name is public.
+            True when `__all__` lists it or there is no `__all__` and
+            the name is public; False when it is excluded; None when
+            the module declares an `__all__` we could not fold, which
+            is not the same as having none (reported as AD3).
         """
-        listed = self.exports.get(file)
-        if listed is None:
+        export = self.exports.get(file)
+        if export is None:
             return not name.startswith("_")
-        return name in listed
+        if not export.readable:
+            return None
+        if export.names is None:
+            return not name.startswith("_")
+        return name in export.names

@@ -18,7 +18,7 @@ something that will follow it is the same exposure as following it
 from __future__ import annotations
 
 import json
-from typing import Final
+from typing import Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
@@ -566,8 +566,39 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
 PATTERN_ID_KEY: Final[str] = "id"
 PATTERN_NAME_KEY: Final[str] = "name"
 
+#: The key a pattern declares its learner level under.
+PATTERN_COMPLEXITY_KEY: Final[str] = "complexity"
 
-def patterns_naming(patterns: list[JsonValue], symbol: str) -> tuple[str, ...]:
+#: Learner levels, easiest first. A reader asking about a symbol wants
+#: the pattern that introduces it, not the one that stresses it.
+PATTERN_LEVELS: Final[tuple[str, ...]] = ("beginner", "intermediate", "advanced")
+
+#: The most patterns one line names. For `ModularClient`, every
+#: example in the package builds a client, so the line ran to about 70
+#: titles in one sentence and the one a reader wanted came last
+#: (reported as C18). The surface listing is capped at 12 for the same
+#: reason; a line nobody reads to the end states nothing.
+MAX_NAMED_PATTERNS: Final[int] = 6
+
+
+class NamedPatterns(NamedTuple):
+    """Which patterns name a symbol, and how many there were.
+
+    The names alone would say "six patterns mention this", and the
+    truth may be "six of seventy". That is the conflation
+    `symbols_truncated` exists to prevent one section up, and capping
+    the line (C18) would have reintroduced it here.
+
+    Attributes:
+        names: The labels, easiest first, capped.
+        total: How many patterns matched before the cap.
+    """
+
+    names: tuple[str, ...] = ()
+    total: int = 0
+
+
+def patterns_naming(patterns: list[JsonValue], symbol: str) -> NamedPatterns:
     """Which declared patterns mention one symbol anywhere.
 
     Task 3.4 asks "why did this call fail" about a named symbol, and
@@ -587,19 +618,52 @@ def patterns_naming(patterns: list[JsonValue], symbol: str) -> tuple[str, ...]:
             reference to it; an empty symbol matches nothing.
 
     Returns:
-        The id or name of each pattern that mentions it, in order,
-        without repeats. Never the pattern's code.
+        The id or name of each matching pattern, easiest first and
+        capped at `MAX_NAMED_PATTERNS`, with the count before the cap.
+        Never the pattern's code.
     """
     bare = symbol.rpartition(".")[2]
     if not bare:
-        return ()
-    found: list[str] = []
-    for entry in patterns:
+        return NamedPatterns()
+    found: list[tuple[int, int, str]] = []
+    seen: set[str] = set()
+    for position, entry in enumerate(patterns):
         if not isinstance(entry, dict):
             continue
         if bare not in json.dumps(entry, default=str):
             continue
         label = entry.get(PATTERN_NAME_KEY) or entry.get(PATTERN_ID_KEY)
-        if isinstance(label, str) and label and label not in found:
-            found.append(label)
-    return tuple(found)
+        if not isinstance(label, str) or not label or label in seen:
+            continue
+        seen.add(label)
+        found.append((_pattern_level(entry), position, label))
+    # Easiest first, then the order the author declared. Sorted rather
+    # than truncated in place: capping an unsorted list keeps whichever
+    # patterns the filesystem happened to walk first, which for one SDK
+    # put "First typed call" last of about seventy (reported as C18).
+    found.sort()
+    return NamedPatterns(
+        names=tuple(label for _, _, label in found[:MAX_NAMED_PATTERNS]),
+        total=len(found),
+    )
+
+
+def _pattern_level(entry: JsonObject) -> int:
+    """How advanced one pattern says it is.
+
+    Args:
+        entry: The pattern entry, as the document carries it.
+
+    Returns:
+        Its index in `PATTERN_LEVELS`, or one past the end when it
+        declares nothing we recognise. An undeclared level sorts last
+        rather than first: a pattern that says it is for beginners is
+        the only one we can offer as one.
+    """
+    declared = entry.get(PATTERN_COMPLEXITY_KEY)
+    if not isinstance(declared, str):
+        return len(PATTERN_LEVELS)
+    lowered = declared.lower()
+    if lowered not in PATTERN_LEVELS:
+        return len(PATTERN_LEVELS)
+    return PATTERN_LEVELS.index(lowered)

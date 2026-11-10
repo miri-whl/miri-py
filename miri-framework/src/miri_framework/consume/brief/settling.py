@@ -17,8 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...mcp.envelope import ApiIndexEnvelope, DocumentEnvelope, ResolveEnvelope
 from ...mcp.provider import MetadataProvider
+from ...mcp.reachability import ROOT_CALL
 from ...mcp.source import DefinitionKind, same_source_file
-from ..models import SymbolFinding
+from ..models import ReachRoot, SymbolFinding
 from ..pointers import DeclaredPointer, PointerDisposition
 from ..vocabulary import SymbolStatus
 
@@ -307,3 +308,45 @@ def _is_inherited(kind: str) -> bool:
         return DefinitionKind(kind).is_inherited()
     except ValueError:
         return False
+
+
+def reach_roots(
+    provider: MetadataProvider, package: str, symbols: list[SymbolFinding]
+) -> list[ReachRoot]:
+    """The classes this brief\'s reach paths start from, with their
+    constructors.
+
+    Every path in a brief begins at the same handful of roots, so the
+    root is named once rather than on each line. The constructor comes
+    from the same `resolve` that settled every other symbol, which is
+    the point: the information was already in the package and a reader
+    had to ask for it in a separate query, after not trusting the
+    `Name()` the path showed them (reported as C16).
+
+    Args:
+        provider: The metadata surface, asked the ordinary way.
+        package: Top-level import name.
+        symbols: The findings whose paths name the roots.
+
+    Returns:
+        One entry per distinct root, in the order the paths name them.
+        A root whose constructor does not settle is still listed, with
+        an empty signature, because a reader needs to know the path
+        starts somewhere they have to work out.
+    """
+    wanted: list[str] = []
+    for finding in symbols:
+        for path in finding.reached_by:
+            root = path.partition(ROOT_CALL)[0]
+            if root and root not in wanted:
+                wanted.append(root)
+    roots: list[ReachRoot] = []
+    for name in wanted:
+        envelope = provider.resolve(package, name)
+        signature = (
+            envelope.resolution.signature or ""
+            if isinstance(envelope, ResolveEnvelope)
+            else ""
+        )
+        roots.append(ReachRoot(name=name, signature=signature))
+    return roots

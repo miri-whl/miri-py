@@ -44,6 +44,41 @@ class ExtractedPattern(BaseModel):
     category: str = Field(default=DEFAULT_CATEGORY)
     complexity: LearnerLevel = Field(default=LearnerLevel.BEGINNER)
     estimated_time: str = Field(default="")
+    #: Read, not merely passed through. `extra="allow"` would carry it
+    #: to the document untouched, but §4.2.1 says the published
+    #: `learning_paths[*].patterns` array MUST be consistent with the
+    #: orders its patterns declare, and only this builder writes that
+    #: array.
+    order: int | None = Field(default=None, ge=0)
+
+
+def _in_declared_order(patterns: list[ExtractedPattern]) -> list[ExtractedPattern]:
+    """Patterns of one complexity level, in the order they declare.
+
+    §4.2.1: the published `learning_paths[*].patterns` array must be
+    consistent with the `order` its patterns declare. Lower first, and
+    a pattern declaring none sorts AFTER every one that does, so the
+    majority who say nothing cannot displace the few who do. An absent
+    order is not zero.
+
+    Ordering only happens WITHIN a level, because `complexity` already
+    answers the coarse question and two fields deciding one order is
+    how they come to disagree.
+
+    Args:
+        patterns: Patterns sharing one complexity level, in the order
+            the extractor found them.
+
+    Returns:
+        The same patterns, reordered. Python's sort is stable, so
+        patterns that declare nothing keep the extractor's order, which
+        is itself the sorted directory walk rather than the filesystem's
+        (reported as C15).
+    """
+    return sorted(
+        patterns,
+        key=lambda pattern: (pattern.order is None, pattern.order or 0),
+    )
 
 
 class PatternCategory(BaseModel):
@@ -203,7 +238,7 @@ class PatternsBuilder:
             Learning paths keyed by path id; only non-empty paths appear.
         """
         by_complexity = {
-            level: [p for p in patterns if p.complexity == level]
+            level: _in_declared_order([p for p in patterns if p.complexity == level])
             for level in LearnerLevel
         }
         beginner = by_complexity[LearnerLevel.BEGINNER]

@@ -13,7 +13,7 @@ Provides detailed analysis, validation, and metadata generation.
 
 import ast
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Final, TypeAlias
 
@@ -55,6 +55,26 @@ from .example_scanning import (
 # the alias so the mapping is a declared boundary rather than an
 # inline one — see `core/json_types.py`.
 PatternRecord: TypeAlias = JsonObject
+
+
+def _in_order(found: Iterable[Path]) -> list[Path]:
+    """One directory walk, in an order that does not depend on the disk.
+
+    `rglob` yields in directory order, and extraction order is what
+    the learning paths and the category listing keep. So the beginner
+    path\'s first pattern was whatever the filesystem happened to hand
+    over first: on one SDK "First typed call" landed fourth on the
+    author\'s machine and could land anywhere on CI, which also made
+    two builds of one tree differ (reported as C15).
+
+    Args:
+        found: Paths from a glob.
+
+    Returns:
+        The same paths, sorted. Sorted on the path rather than the
+        name, so a file\'s directory still groups its siblings.
+    """
+    return sorted(found)
 
 
 class MarkdownContext(BaseModel):
@@ -185,12 +205,12 @@ class ExampleExtractor(PatternExtraction):
             include_docs: Whether to extract examples from documentation files
 
         Returns:
-            The patterns found in source files and the metadata found in
-            documentation, in discovery order.
+            The patterns found in source files and the metadata found
+            in documentation, in sorted path order.
         """
         examples: list[PatternRecord | ExampleMetadata] = []
 
-        for source in directory.rglob(PYTHON_GLOB):
+        for source in _in_order(directory.rglob(PYTHON_GLOB)):
             if source.name == PACKAGE_INIT_FILENAME:
                 continue
             if not include_tests and _looks_like_a_test(source):
@@ -200,12 +220,12 @@ class ExampleExtractor(PatternExtraction):
         if not include_docs:
             return examples
 
-        for document in directory.rglob(MARKDOWN_GLOB):
+        for document in _in_order(directory.rglob(MARKDOWN_GLOB)):
             examples.extend(
                 self._read_examples(self.extract_from_documentation, document)
             )
 
-        for readme in directory.glob(README_GLOB):
+        for readme in _in_order(directory.glob(README_GLOB)):
             if readme.suffix.lower() in README_EXTENSIONS:
                 examples.extend(
                     self._read_examples(self.extract_from_documentation, readme)

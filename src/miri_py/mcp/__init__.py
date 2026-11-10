@@ -12,6 +12,7 @@ from pathlib import Path
 
 from miri_framework.mcp.server import serve as _serve
 
+from .._version import package_version
 from .provider import LocalMetadataProvider, MetadataProvider
 
 
@@ -24,7 +25,9 @@ def serve(log_path: Path | None = None) -> None:
     Args:
         log_path: Invocation-log destination; None disables logging.
     """
-    _serve(LocalMetadataProvider(), log_path)
+    # The version too, so the handshake can name a stale plugin
+    # launcher beside the miri it started (reported as C19).
+    _serve(LocalMetadataProvider(), log_path, package_version())
 
 
 __all__ = ["LocalMetadataProvider", "MetadataProvider", "serve"]

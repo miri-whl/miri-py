@@ -21,7 +21,7 @@ import importlib.util
 
 from .aliases import MAX_ALIAS_DEPTH
 from .construction import _FieldConstruction
-from .imports import STAR_IMPORT, Binding
+from .imports import Binding
 from .sites import Site
 from .tables import ImportTable, ModuleFiles, ModuleImports, StarExports
 
@@ -32,6 +32,7 @@ def through_alternatives(
     imports: ImportTable,
     module_files: ModuleFiles,
     construction: dict[Site, _FieldConstruction],
+    star_exports: StarExports | None = None,
 ) -> Site | None:
     """Place a name against each binding of it in turn.
 
@@ -46,6 +47,8 @@ def through_alternatives(
         imports: File to local name to its bindings.
         module_files: Dotted module to the file holding it.
         construction: (class name, file) to what its body declared.
+        star_exports: Each module's `__all__`, for a chain that ends
+            at a star import.
 
     Returns:
         (name, file), or None when no alternative places it.
@@ -81,7 +84,9 @@ def through_alternatives(
         wanted = binding.source or name
         if (wanted, origin) in construction:
             return Site(wanted, origin)
-        through = through_module(wanted, origin, imports, module_files, construction)
+        through = through_module(
+            wanted, origin, imports, module_files, construction, star_exports
+        )
         if through is not None:
             return through
     return None
@@ -119,6 +124,7 @@ def through_module(
     imports: ImportTable,
     module_files: ModuleFiles,
     construction: dict[Site, _FieldConstruction],
+    star_exports: StarExports | None = None,
 ) -> Site | None:
     """Follow a name through modules that only re-export it.
 
@@ -135,6 +141,9 @@ def through_module(
         imports: File to local name to its bindings.
         module_files: Dotted module to the file holding it.
         construction: (class name, file) to what its body declared.
+        star_exports: Each module's `__all__`. A chain that ends at a
+            star import has to ask what that star actually binds, the
+            same question `through_star` asks (reported as AD1).
 
     Returns:
         (name, file) where the chain ends at a definition, or None.
@@ -161,7 +170,15 @@ def through_module(
         if not reached:
             # Nothing re-exports it onward; try the star imports of
             # the module we are standing in.
-            return _star_in(wanted, current, imports, module_files, construction, seen)
+            return _star_in(
+                wanted,
+                current,
+                imports,
+                module_files,
+                construction,
+                seen,
+                star_exports or StarExports(),
+            )
         if (renamed, reached) in construction:
             return Site(renamed, reached)
         seen.add(reached)
@@ -199,21 +216,33 @@ def through_star(
     Returns:
         (name, file), or None when no star import supplies it.
     """
-    stars = here.at(STAR_IMPORT, before)
+    stars = here.stars(before)
     exports = star_exports or StarExports()
     # Last star import first: a later one shadows an earlier one.
     for binding in reversed(stars):
         origin = module_files.file_for(binding.module)
         if not origin:
             continue
-        if not exports.binds(origin, name):
+        bound = exports.binds(origin, name)
+        if bound is None:
+            # An `__all__` we could not fold. It places NOTHING: the
+            # star is passed over, exactly as one that lists other
+            # names is. The old reader fell back to the underscore
+            # rule here, which is the rule Python does not use once a
+            # module declares an `__all__`, so a public name the list
+            # left out arrived with a confident wrong constructor
+            # (reported as AD3).
+            continue
+        if not bound:
             # The module DEFINES it but does not export it, so the
             # star never bound it here and an earlier explicit import
             # still stands (reported as AC3).
             continue
         if (name, origin) in construction:
             return Site(name, origin)
-        through = through_module(name, origin, imports, module_files, construction)
+        through = through_module(
+            name, origin, imports, module_files, construction, exports
+        )
         if through is not None:
             return through
     return None
@@ -226,6 +255,7 @@ def _star_in(
     module_files: ModuleFiles,
     construction: dict[Site, _FieldConstruction],
     seen: set[str],
+    exports: StarExports,
 ) -> Site | None:
     """One module's star imports, while following a re-export chain.
 
@@ -240,13 +270,23 @@ def _star_in(
         module_files: Dotted module to the file holding it.
         construction: (class name, file) to what its body declared.
         seen: Files already visited, so a cycle terminates.
+        exports: Each module's `__all__`.
 
     Returns:
         (name, file), or None.
     """
-    for binding in reversed(imports.of(file).at(STAR_IMPORT)):
+    for binding in reversed(imports.of(file).stars()):
         origin = module_files.file_for(binding.module)
         if not origin or origin in seen:
+            continue
+        # The SAME question the other star path asks. This one did not
+        # ask it, so a package re-exporting through
+        # `from .base import *` published whatever that module defined,
+        # `__all__` or no `__all__` (reported as AD1). One fact read by
+        # two rules, for the fifth time.
+        bound = exports.binds(origin, name)
+        if not bound:
+            # False or unknown. Either way this star does not place it.
             continue
         if (name, origin) in construction:
             return Site(name, origin)

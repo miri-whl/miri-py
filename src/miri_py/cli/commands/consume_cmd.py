@@ -28,6 +28,7 @@ from ...consume import (
     GuardedUrl,
     LifecycleFacts,
     QuotedAntipattern,
+    ReachRoot,
     ReleaseChanges,
     StepOutcome,
     SymbolFinding,
@@ -58,12 +59,19 @@ class ConsumePayload(BaseModel):
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)
+    #: How many entries matched before any cap, so `--json` can tell
+    #: twelve from twelve of four hundred and eighty one (§3.5.1).
+    symbols_matched: int = Field(default=0)
     index_was_filtered: bool = Field(default=False)
     antipatterns: list[QuotedAntipattern] = Field(default_factory=list)
     #: The newest releases' own items, so `--json` carries the same
     #: facts the terminal shows (reported as #16, and as C4 for the
     #: content being absent from both).
     recent_changes: list[ReleaseChanges] = Field(default_factory=list)
+    #: The classes the reach paths start from, with their own
+    #: constructors, so `--json` carries what the terminal shows
+    #: (reported as C16).
+    reach_roots: list[ReachRoot] = Field(default_factory=list)
     test_doubles: list[TestDouble] = Field(default_factory=list)
     test_patterns: list[TestPattern] = Field(default_factory=list)
     test_patterns_run: int = Field(default=0)
@@ -82,6 +90,9 @@ class ConsumePayload(BaseModel):
     #: exists to prevent on the other section.
     lifecycle_read: bool = Field(default=False)
     patterns_naming_query: list[str] = Field(default_factory=list)
+    #: How many matched before the cap, so `--json` can tell six
+    #: patterns from six of seventy (reported as C18).
+    patterns_naming_total: int = Field(default=0)
     identity_disputed: bool = Field(default=False)
     directive_text_fields: list[str] = Field(default_factory=list)
     verdict: None = Field(default=None)
@@ -153,16 +164,19 @@ class ConsumePayload(BaseModel):
             documents=brief.documents,
             symbols=brief.symbols,
             symbols_truncated=brief.symbols_truncated,
+            symbols_matched=brief.symbols_matched,
             symbol_cap=brief.symbol_cap,
             index_was_filtered=brief.index_was_filtered,
             antipatterns=brief.quotable_antipatterns(),
             recent_changes=brief.recent_changes,
+            reach_roots=brief.reach_roots,
             test_doubles=brief.test_doubles,
             test_patterns=brief.test_patterns,
             test_patterns_run=brief.test_patterns_run(),
             lifecycle=brief.lifecycle,
             lifecycle_read=brief.lifecycle_read,
             patterns_naming_query=brief.patterns_naming_query,
+            patterns_naming_total=brief.patterns_naming_total,
             identity_disputed=brief.identity_disputed,
             directive_text_fields=brief.directives.fields,
         )
@@ -221,8 +235,13 @@ def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
     # documents column gives up its width instead: that one is a list,
     # and a list reads fine wrapped.
     table.add_column("Import", style="cyan", no_wrap=True)
-    table.add_column("Distribution", style="green", overflow="fold")
-    table.add_column("Version", style="dim")
+    # Whole too. This one is what a reader passes to `pip install`, and
+    # at 80 columns it folded to `patitur-sdk-api-cli` / `ent`, which is
+    # the same defect as the import column one column over (reported as
+    # C5, C12, then C12 again). Two names a reader has to copy; only one
+    # of them had been protected.
+    table.add_column("Distribution", style="green", no_wrap=True)
+    table.add_column("Version", style="dim", no_wrap=True)
     # The documents are NAMED, not counted. "4" tells a reader nothing
     # about whether the one they need is there, and which documents a
     # package ships is the whole question behind "can I consume this".

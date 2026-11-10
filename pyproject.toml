@@ -4,7 +4,7 @@
 
 [project]
 name = "miri-py"
-version = "0.10.7"
+version = "0.11.0"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
 authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
@@ -50,7 +50,7 @@ dependencies = [
     # holding only the runtime dependencies, which is what every user
     # gets.
     "build>=1.2,<2",
-    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.8.0/miri_standard_checks-0.8.0-py3-none-any.whl#sha256=4a850d4c6702e301c3578f58374e6367110c5f2e1a211d3021e90a3606b0eae7",
+    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.9.0/miri_standard_checks-0.9.0-py3-none-any.whl#sha256=a59426834bbb8771ac7a29cce33c2ba9acfb0cdd5bcc6fb29c3164d9de76a5a6",
 ]
 
 [project.scripts]
@@ -399,7 +399,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.8.0"
+version = "0.9.0"
 
 [tool.miri.agent-metadata]
 generate = true

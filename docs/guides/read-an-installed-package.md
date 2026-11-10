@@ -109,6 +109,27 @@ The `kind` field says what was found: `class`, `function`, `method`, `module`,
 kinds report the **base class's** file, because that is where the member is written. A
 differing file is expected there and is not the publisher pointing at the wrong place.
 
+### What the header says the package is
+
+The line beside the import name is the package's identity, and it has two forms. Where a
+served document declares one, you get the purl it declared. Where nothing declares one,
+you get the distribution name and version with no registry type, and a note that the
+identity is underived:
+
+```text
+patitur-sdk-api-client 0.11.8  (identity undeclared; derived from the installed wheel)
+```
+
+The distinction matters because `pkg:pypi/name@version` reads as "this is published on
+PyPI", and for a package shipping no lifecycle document nothing in the wheel says that.
+miri derives the coordinates from the installed distribution's own metadata, which is a
+different claim. A private wheel that never went near an index used to read as though it
+had.
+
+The machine channel keeps the purl either way, because §4.1.1 keys trust on the derived
+value. It carries `purl_declared` beside it, present as `true` or absent. Absent means
+derived, which is also what an older miri meant by emitting nothing there.
+
 A declared file pointer is classified and never opened. `confined` is the only
 disposition that is echoed back to you; `escapes-root`, `absolute`, `malformed` and
 `not-declared` are reported by name without the path, because a publisher's path is
@@ -169,7 +190,7 @@ and the separators you may have wrong, so `--query "tenant alert"` finds
 named once, so a class filed under its bare name and three dotted forms gives you a
 single answer.
 
-Names whose own last part carries what you typed come first, so searching for a method
+Names whose own last part carries your query come first, so searching for a method
 surfaces the method rather than the fields of a model whose name resembles it. Dunders
 come last.
 
@@ -219,17 +240,25 @@ are calling it on, and for an SDK that hangs resources off attributes those are
 different questions:
 
 ```text
-i Reach TypedAlertResource.create_tenant_alert as: client.typed.alerts
+i Build the root first: ModularClient(base_url: str, api_key: str, timeout: float = 30.0)
+i Reach TypedAlertResource.create_tenant_alert as: ModularClient(...).typed.alerts
 ```
 
 Read from `__init__`: `self.alerts = AlertResource(self)` inside `ModularClient` says
 that client reaches an alert resource as `.alerts`, and chained edges give
-`ModularClient().typed.alerts`. An annotated assignment counts too, so a type-checked
-SDK writing `self.typed: TypedNamespace = TypedNamespace(self)` is read the same way.
+`ModularClient(...).typed.alerts`. An annotated assignment counts too, so a
+type-checked SDK writing `self.typed: TypedNamespace = TypedNamespace(self)` is read
+the same way.
 
-The root names its class rather than being lowercased into a variable, so you can see
-what the first name is. You still have to resolve that class to learn what its
-constructor takes.
+The root names its class, so you can see what the first name is, and it is written
+`ModularClient(...)` rather than `ModularClient()`. The ellipsis is deliberate: a
+client taking required arguments does not construct with no arguments, and the brief
+names the root once above the paths with the constructor it resolved. Those roots are
+in `--json` under `reach_roots`.
+
+A path through a private attribute is left out. `BaseResource()._url_builder` is not a
+supported way in, and a path you are not meant to use invites code that breaks on the
+next release. A class with no public path to it gets no path at all.
 
 Only a direct constructor call counts. A resource built by a factory, behind a
 conditional or through a dict lookup gets no path, because one stated from a guess would
@@ -248,7 +277,7 @@ defined somewhere the scan cannot read. It does not rule out a misspelling: a me
 that exists nowhere gets the same answer, and on one SDK a made-up name is `true` on 621
 of 1,259 classes. It tells you where to look, not what is there. §3.6.1 closes the
 evidence vocabulary to three values, so that case cannot yet be reported distinctly from
-a name that is simply absent.
+a name that is absent.
 
 Task 3.4 is the one to reach for when you are holding a traceback. It looks the symbol
 up in the routing index and in the manifest's `error_handling` block, which is where a
@@ -310,17 +339,31 @@ miri consume greet_miri --query greet --json
 The terminal and `--json` report the same facts. Five fields exist so a machine reader
 can tell two different situations apart that look identical in the data:
 
-- `symbols_truncated` and `symbol_cap`: a short list may be the whole surface or the
-  first twelve of two hundred. Two caps apply. The one reported is the tighter of them,
-  because naming the looser describes a bound that did not bite.
+- `symbols_truncated`, `symbol_cap` and `symbols_matched`: a short list may be the whole
+  surface or the first twelve of two hundred. Two caps apply, and the one reported is the
+  tighter of them, because naming the looser describes a limit that never applied.
+  `symbols_matched` is how many entries matched before any cap, so the terminal can say
+  "cut at the cap of 12; 12 of 482 shown" rather than leaving you to guess the
+  denominator. A surface older than standard 0.9.0 reports no count, and then the bound
+  alone is what you get.
+- `matched` on a capped MCP response: how many items the operation selected before the
+  cap applied. `truncated` says whether anything was lost and `cap` says the bound; only
+  this says how much, so without it a reader holding 25 of 26 and 25 of 1,300 sees the
+  same answer. It is present even when nothing was cut, and `matched: 0` beside
+  `present: true` says the filter selected nothing from a document that exists, which is
+  not the document being absent. Required by the standard from 0.9.0, at our request.
 - `index_was_filtered`: whether `--query` narrowed what you are looking at.
 - `lifecycle_read`: whether the lifecycle facts beside it came from the package's
   document. Reading it and finding nothing is a different fact from not reading it.
-- `patterns_naming_query`: the usage patterns that mention the symbol you asked about,
-  named rather than reproduced.
+- `patterns_naming_query` and `patterns_naming_total`: the usage patterns that mention
+  the symbol you asked about, named rather than reproduced. The list is capped at six and
+  ordered easiest first, because for a client class every example in a package tends to
+  match: one SDK produced about seventy titles in a single sentence with the useful one
+  last. The total says how many matched before the cap. Six patterns and six of
+  seventy are not the same answer.
 - `indexed`, `definitions` and `may_be_inherited` on each symbol: whether the routing
-  index listed the name at all, how many definitions the source holds, and whether a
-  name the source does not define could still come from a base outside the package.
+  index listed the name at all, how many definitions the source holds, and, for a name
+  the source does not define, whether a base outside the package could still supply it.
 
 `signature_disputed` on an `api_index` entry says the publisher's signature text
 differs from the one reconstructed from source. It does not say the published call
@@ -340,6 +383,22 @@ The same surface is available to an agent as MCP tools, through the plugin descr
 relayed. For `sdk-manifest.json` that is a quarter of a megabyte on a mid-sized package
 and over a megabyte on a large one. Reach for it when you need a section the index does
 not carry, and reach for `miri_api_index` the rest of the time.
+
+### Which miri answered, and which plugin started it
+
+The handshake names both. `serverInfo` carries `miriVersion` for the miri serving your
+packages and `pluginVersion` for the launcher that started it. `pluginMismatch` is set
+when the two differ.
+
+They are installed separately and they drift. A host may cache the plugin and never
+refresh it. One reporter ran a plugin seven weeks older than their checkout, so two
+releases of fixes aimed at the plugin never reached them, and nothing said why. Where the
+two disagree, the mismatch is stated in `instructions` as well. That is the field a host
+shows its agent; `serverInfo` is a block nobody reads.
+
+To refresh a cached plugin, reinstall it from the marketplace in your host. A miri
+started directly reports an empty `pluginVersion` and no mismatch, because there is no
+launcher to disagree with.
 
 ## What this never does
 

@@ -41,6 +41,16 @@ RESERVED_KEYS = {
     "packages",
     "document",
     "entries",
+    # §3.5.1, required on every capped operation from standard 0.9.0
+    # and present even when nothing was cut.
+    "matched",
+    # The §4.1.1 identity pair, surface-owned and omitted when they
+    # carry nothing. `purl_mismatch` was missing from this list from
+    # the start: every envelope exercised here agreed with its derived
+    # purl, so the key was never emitted and the gap stayed invisible
+    # until `purl_declared` landed beside it (C13).
+    "purl_mismatch",
+    "purl_declared",
 }
 
 
@@ -500,7 +510,10 @@ class TestEnvelopeSerializationAgrees:
         )
 
         envelopes = (
-            ListEnvelope(package="p"),
+            # No `package`: a listing answers about every installed
+            # package, so this envelope declares none. The argument was
+            # silently dropped until `CappedEnvelope` forbade extras.
+            ListEnvelope(),
             AbsentEnvelope(package="p", name="x", reason="r"),
             ErrorEnvelope.from_code(DiscoveryErrorCode.INVALID_INPUT, package="p"),
             DocumentEnvelope(package="p", name="x"),

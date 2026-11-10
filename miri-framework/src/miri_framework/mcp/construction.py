@@ -403,12 +403,16 @@ def _field_construction(
     for decorator in node.decorator_list:
         call = decorator if isinstance(decorator, ast.Call) else None
         named = _base_name(call.func if call is not None else decorator)
-        if resolved.resolve(named) not in FIELD_CONSTRUCTED_DECORATORS:
+        if resolved.resolve(named, node.lineno) not in FIELD_CONSTRUCTED_DECORATORS:
             continue
         decorated = True
         keyword_only = keyword_only or _says_keyword_only(call)
+    # As of the class's line, like `chained_bases` below. These two
+    # tuples are built four lines apart from the same bases and read
+    # the same module-level assignments, and only one of them knew
+    # about the line (reported as AD7).
     resolved_bases = tuple(
-        resolved.resolve(named)
+        resolved.resolve(named, node.lineno)
         for named in (_base_name(base) for base in node.bases)
         if named
     )

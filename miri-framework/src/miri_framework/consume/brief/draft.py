@@ -19,6 +19,7 @@ from ..models import (
     ConsumptionBrief,
     DocumentState,
     LifecycleFacts,
+    ReachRoot,
     ReleaseChanges,
     StepOutcome,
     SymbolFinding,
@@ -26,6 +27,7 @@ from ..models import (
     TestPattern,
 )
 from ..vocabulary import TaskId
+from .readers import NamedPatterns
 
 
 class _Draft:
@@ -51,16 +53,20 @@ class _Draft:
         self.lifecycle = LifecycleFacts()
         self.lifecycle_read = False
         self.patterns_naming_query: list[str] = []
+        self.patterns_naming_total = 0
         self.symbols: list[SymbolFinding] = []
         self.symbols_truncated = False
         self.symbol_cap = 0
         self.index_was_filtered = False
+        self.symbols_matched = 0
         self.antipatterns: list[Antipattern] = []
         self.test_doubles: list[TestDouble] = []
         self.test_patterns: list[TestPattern] = []
         self.directives = DirectiveScanner().result()
         self.identity_disputed = False
+        self.purl_declared = False
         self.recent_changes: list[ReleaseChanges] = []
+        self.reach_roots: list[ReachRoot] = []
 
     def record_document(self, state: DocumentState) -> None:
         """Note what one document request answered with.
@@ -108,7 +114,12 @@ class _Draft:
         return sum(1 for pattern in self.test_patterns if pattern.requires_decision())
 
     def record_symbols(
-        self, symbols: list[SymbolFinding], truncated: bool, cap: int, filtered: bool
+        self,
+        symbols: list[SymbolFinding],
+        truncated: bool,
+        cap: int,
+        filtered: bool,
+        matched: int = 0,
     ) -> None:
         """Note the routing view and how partial it is.
 
@@ -117,18 +128,39 @@ class _Draft:
             truncated: Whether the index was cut by its cap.
             cap: The cap the surface declared.
             filtered: Whether a query narrowed the view.
+            matched: How many entries matched before the cap, which the
+                surface reports as `matched` from standard 0.9.0.
 
         Note:
-            The four move together. Recording symbols without the
+            They move together. Recording symbols without the
             truncation flag would produce a brief that reports a partial
             surface as a whole one, which is what MIRI-CONSUMER-012
-            forbids — so they are set by one call rather than four
-            assignments a caller could do three of.
+            forbids, so they are set by one call rather than by
+            assignments a caller could do most of. `matched` joined
+            them at standard 0.9.0 for the same reason: a flag saying
+            the view was cut, with no count, is the gap that flag was
+            meant to close.
         """
         self.symbols = symbols
         self.symbols_truncated = truncated
         self.symbol_cap = cap
         self.index_was_filtered = filtered
+        self.symbols_matched = matched
+
+    def note_patterns_naming(self, named: NamedPatterns) -> None:
+        """Note which usage patterns mention the symbol asked about.
+
+        Args:
+            named: The capped labels and the count before the cap.
+
+        Note:
+            Both at once. Setting the names and leaving the total at
+            zero would report a capped line as a complete one, which
+            is what `record_symbols` above takes four arguments to
+            prevent.
+        """
+        self.patterns_naming_query = list(named.names)
+        self.patterns_naming_total = named.total
 
     def note_identity_dispute(self, claimed: str) -> None:
         """Record that a served document claimed a different identity.
@@ -153,14 +185,18 @@ class _Draft:
             lifecycle=self.lifecycle,
             lifecycle_read=self.lifecycle_read,
             patterns_naming_query=self.patterns_naming_query,
+            patterns_naming_total=self.patterns_naming_total,
             symbols=self.symbols,
             symbols_truncated=self.symbols_truncated,
             symbol_cap=self.symbol_cap,
             index_was_filtered=self.index_was_filtered,
+            symbols_matched=self.symbols_matched,
             antipatterns=self.antipatterns,
             test_doubles=self.test_doubles,
             test_patterns=self.test_patterns,
             directives=self.directives,
             identity_disputed=self.identity_disputed,
+            purl_declared=self.purl_declared,
             recent_changes=self.recent_changes,
+            reach_roots=self.reach_roots,
         )

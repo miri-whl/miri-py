@@ -90,6 +90,44 @@ def words_of(text: str) -> list[str]:
     return [word for word in _SEARCH_SPLIT.split(text.lower()) if word]
 
 
+def answers(query: str, names: Sequence[str], prose: str = "") -> bool:
+    """Whether every word of a query is answered by some text.
+
+    THE match rule, and the only one. The index search had its own,
+    `needle in symbol.lower()`, which tested the query as a single
+    string: `"tenant alert"` matched nothing, because no symbol
+    contains a space. The source search beside it split the query
+    into words and found nine names, the method among them. So the
+    two searches disagreed about what a query even is, and the one a
+    refused `--query` reaches was the one that could not answer it
+    (reported as C11, twice).
+
+    Args:
+        query: What the caller asked for. An empty one matches
+            everything, which is what an unfiltered listing wants.
+        names: Identifiers to match on. Matched with word boundaries
+            removed, so `TenantAlertCreate` and `create_tenant_alert`
+            answer each other.
+        prose: Free text, such as an entry's purpose. Matched as
+            written, because flattening a sentence invents matches
+            across its word boundaries.
+
+    Returns:
+        True when every word appears in one of the names or in the
+        prose. Words may land in different places: a reader who half
+        remembers the name and half the description still finds it.
+    """
+    words = words_of(query)
+    if not words:
+        return True
+    flat = [flattened(name) for name in names if name]
+    written = prose.lower()
+    return all(
+        any(word in name for name in flat) or (bool(written) and word in written)
+        for word in words
+    )
+
+
 def owners_of(bare: str, sites: Mapping[str, Sequence[_Definition]]) -> tuple[str, ...]:
     """Every class declaring a member of one bare name.
 
@@ -128,11 +166,10 @@ def search_names(
         Matching names, shortest first so the simplest spelling leads,
         then alphabetically.
     """
-    words = words_of(text)
-    if not words:
+    if not words_of(text):
         return ()
     found = one_name_each(
-        (name for name in sites if all(word in flattened(name) for word in words)),
+        (name for name in sites if answers(text, (name,))),
         sites,
     )
     return tuple(sorted(found, key=lambda name: _rank(name, text))[:cap])

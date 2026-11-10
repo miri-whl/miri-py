@@ -225,8 +225,8 @@ setup-lint: ## Install the pre-commit hooks
 # The released checks package this mirror is vendored from. The digest is
 # the one published in that release's SHA256SUMS; the sync refuses a wheel
 # that does not match it, so bumping the standard means changing both.
-CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.8.0/miri_standard_checks-0.8.0-py3-none-any.whl
-CHECKS_WHEEL_SHA256 ?= 4a850d4c6702e301c3578f58374e6367110c5f2e1a211d3021e90a3606b0eae7
+CHECKS_WHEEL_URL ?= https://github.com/miri-whl/miri-standard/releases/download/0.9.0/miri_standard_checks-0.9.0-py3-none-any.whl
+CHECKS_WHEEL_SHA256 ?= a59426834bbb8771ac7a29cce33c2ba9acfb0cdd5bcc6fb29c3164d9de76a5a6
 
 .PHONY: sync-checks
 sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (from the released wheel)

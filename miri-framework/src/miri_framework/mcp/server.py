@@ -490,15 +490,25 @@ class InvocationLog:
 class MiriContextServer:
     """The request handler: one instance per stdio session."""
 
-    def __init__(self, provider: MetadataProvider, log: InvocationLog) -> None:
+    def __init__(
+        self,
+        provider: MetadataProvider,
+        log: InvocationLog,
+        miri_version: str = "",
+    ) -> None:
         """Wire the handler to its provider and invocation log.
 
         Args:
             provider: Metadata lookup over the installed environment.
             log: Invocation log for discovery measurement.
+            miri_version: The serving family's version, reported at
+                handshake and compared with the plugin launcher's
+                (reported as C19). Injected, because this package
+                never imports the family that uses it.
         """
         self.provider = provider
         self.log = log
+        self.miri_version = miri_version
         self.session_id = uuid.uuid4().hex
 
     def _dispatch(self, tool: ToolDefinition, arguments: ToolArguments) -> Envelope:
@@ -551,7 +561,7 @@ class MiriContextServer:
         Returns:
             The JSON-ready result object.
         """
-        return InitializeResult().as_document()
+        return InitializeResult.of(self.miri_version).as_document()
 
     def handle(self, message: JsonObject) -> JsonObject | None:
         """Handle one JSON-RPC message (the transport boundary).
@@ -634,7 +644,11 @@ def _protocol_error(
     ).to_wire()
 
 
-def serve(provider: MetadataProvider, log_path: Path | None = None) -> None:
+def serve(
+    provider: MetadataProvider,
+    log_path: Path | None = None,
+    miri_version: str = "",
+) -> None:
     """Run the stdio server until stdin closes.
 
     The provider is injected: the wire layer is family-agnostic, and
@@ -644,8 +658,10 @@ def serve(provider: MetadataProvider, log_path: Path | None = None) -> None:
     Args:
         provider: The family's metadata source.
         log_path: Invocation-log destination; None disables logging.
+        miri_version: The family's version, for the handshake and the
+            plugin comparison (C19).
     """
-    handler = MiriContextServer(provider, InvocationLog(log_path))
+    handler = MiriContextServer(provider, InvocationLog(log_path), miri_version)
     for line in sys.stdin:
         line = line.strip()
         if not line:

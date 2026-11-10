@@ -67,7 +67,7 @@ from .readers import (
 from .readers import (
     recent_changes as _recent_changes,
 )
-from .settling import IndexClaim, index_entry, verify_symbol
+from .settling import IndexClaim, index_entry, reach_roots, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -157,6 +157,7 @@ class BriefBuilder(LifecycleSteps):
         # which also means a renamed field degrades to a silent empty
         # string instead of failing.
         draft.purl = identity.identity()
+        draft.purl_declared = identity.identity_was_declared()
         draft.note_identity_dispute(identity.disputed_identity())
 
         # The lifecycle document is already in hand: it was fetched to
@@ -191,6 +192,10 @@ class BriefBuilder(LifecycleSteps):
             if spec.task is not task:
                 continue
             draft.record_step(self._run_step(spec, draft, query))
+        # After every step, because any of them may have produced a
+        # path, and once rather than per finding: every resource in an
+        # SDK hangs off the same client (reported as C16).
+        draft.reach_roots = reach_roots(self.provider, draft.package, draft.symbols)
         return draft.freeze()
 
     def _run_step(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
@@ -380,7 +385,7 @@ class BriefBuilder(LifecycleSteps):
         if isinstance(view, PatternsEnvelope) and not view.truncated:
             draft.antipatterns = _read_antipatterns(view.patterns)
             draft.directives = _scan_directives(view.patterns)
-            draft.patterns_naming_query = list(_patterns_naming(view.patterns, query))
+            draft.note_patterns_naming(_patterns_naming(view.patterns, query))
             return self._performed(
                 spec,
                 RetrievalMode.DERIVED_VIEW,
@@ -395,7 +400,7 @@ class BriefBuilder(LifecycleSteps):
         patterns = declared_patterns(envelope)
         draft.antipatterns = _read_antipatterns(patterns)
         draft.directives = _scan_directives(patterns)
-        draft.patterns_naming_query = list(_patterns_naming(patterns, query))
+        draft.note_patterns_naming(_patterns_naming(patterns, query))
         return self._performed(
             spec,
             RetrievalMode.WHOLE_DOCUMENT,
@@ -624,6 +629,11 @@ class BriefBuilder(LifecycleSteps):
             truncated=envelope.truncated or len(candidates) > MAX_VERIFIED_SYMBOLS,
             cap=min(envelope.cap, MAX_VERIFIED_SYMBOLS),
             filtered=bool(query),
+            # The surface's own count, carried rather than recomputed.
+            # `len(candidates)` is what SURVIVED the surface's cap, so
+            # deriving the number here would report 25 of 25 where the
+            # index matched 481 (§3.5.1).
+            matched=envelope.matched,
         )
         return self._performed(
             spec,

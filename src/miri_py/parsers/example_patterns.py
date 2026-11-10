@@ -210,6 +210,7 @@ class PatternExtraction(ABC):
                 related_patterns=metadata.related_patterns,
                 prerequisites=metadata.prerequisites,
                 estimated_time=metadata.estimated_time,
+                order=metadata.order,
             )
 
             # `complexity_analysis` is not one of the schema's named
