@@ -116,16 +116,19 @@ class TestTheReachPathIsRead:
         """One hop, with the root named rather than lowercased.
 
         `modularclient.typed.alerts` left a reader guessing what the
-        first name was (reported as C9).
+        first name was (reported as C9). `Client()` then read as a
+        complete call and raised `TypeError` on a client with required
+        arguments, so the root is written `Client(...)`: an instance,
+        not a call (reported as C16).
         """
         assert _scan_source(package).resolve("AlertResource").reached_by == (
-            "Client().alerts",
+            "Client(...).alerts",
         )
 
     def test_a_resource_behind_a_namespace(self, package: Path) -> None:
         """Two hops, which is the reporter's own case."""
         assert _scan_source(package).resolve("TypedAlertResource").reached_by == (
-            "Client().typed.alerts",
+            "Client(...).typed.alerts",
         )
 
     def test_a_member_carries_its_owner_s_path(self, package: Path) -> None:
@@ -138,7 +141,7 @@ class TestTheReachPathIsRead:
             "TypedAlertResource.create_tenant_alert"
         )
 
-        assert resolved.reached_by == ("Client().typed.alerts",)
+        assert resolved.reached_by == ("Client(...).typed.alerts",)
         assert resolved.signature == "create_tenant_alert(alert_data)"
 
     def test_the_root_itself_has_no_path(self, package: Path) -> None:

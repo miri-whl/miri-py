@@ -92,6 +92,7 @@
         },
         "parameters": [],
         "purpose": "A widget.",
+        "signature": "Widget(size: int = 0)",
         "type": "class"
       },
       "build": {

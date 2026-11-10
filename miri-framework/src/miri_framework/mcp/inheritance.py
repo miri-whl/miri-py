@@ -179,7 +179,14 @@ def _place(
         if origin:
             # The module may only re-export the name (reported as
             # AA2), so follow its own import table before guessing.
-            through = through_module(tail, origin, imports, module_files, construction)
+            through = through_module(
+                tail,
+                origin,
+                imports,
+                module_files,
+                construction,
+                star_exports or StarExports(),
+            )
             if through is not None:
                 return through
         return _by_name(tail, file, construction, defined_in)
@@ -248,6 +255,7 @@ def _place(
             imports,
             module_files,
             construction,
+            star_exports or StarExports(),
         )
         if aliased is not None:
             return aliased
@@ -273,7 +281,12 @@ def _place(
             # (reported as AA1).
             return Site(resolved, UNPLACEABLE)
         placed = through_alternatives(
-            resolved, alternatives, imports, module_files, construction
+            resolved,
+            alternatives,
+            imports,
+            module_files,
+            construction,
+            star_exports or StarExports(),
         )
         if placed is not None:
             return placed
@@ -312,7 +325,12 @@ def _place(
             star_exports or StarExports(),
         ),
         through_alternatives(
-            resolved, alternatives, imports, module_files, construction
+            resolved,
+            alternatives,
+            imports,
+            module_files,
+            construction,
+            star_exports or StarExports(),
         ),
     ):
         if attempt is not None:

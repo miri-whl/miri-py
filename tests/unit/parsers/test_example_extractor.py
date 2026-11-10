@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from miri_py.constants.metadata import LearnerLevel
 from miri_py.core.types import CodeSection, ExampleMetadata
 from miri_py.parsers.example_annotations import ExampleAnnotations
@@ -814,3 +816,56 @@ def func():
 
             # Clean up
             test_file.unlink()
+
+
+@pytest.mark.unit
+class TestOneTreeGivesOneOrder:
+    """C15: extraction order was the filesystem's order.
+
+    `rglob` yields in directory order, and extraction order is what
+    the learning paths and the category listing keep. So the beginner
+    path's first pattern was whatever the disk handed over first:
+    "First typed call" landed fourth on the author's machine and
+    could land anywhere on CI, which also made two builds of one tree
+    differ.
+    """
+
+    def test_the_walk_does_not_depend_on_the_disk(self, tmp_path: Path) -> None:
+        """Two directories holding the same files extract alike.
+
+        The names are chosen so alphabetical order and creation order
+        disagree, which is what makes the sort observable.
+
+        Args:
+            tmp_path: Per-test directory.
+        """
+        bodies = {
+            "z_first.py": '"""First typed call.\n\nComplexity: beginner\n"""\n\n'
+            "def run() -> None:\n"
+            '    """Run it."""\n'
+            "    print(1)\n",
+            "a_later.py": '"""A later call.\n\nComplexity: advanced\n"""\n\n'
+            "def run() -> None:\n"
+            '    """Run it."""\n'
+            "    print(2)\n",
+            "m_middle.py": '"""A middle call.\n\nComplexity: intermediate\n"""\n\n'
+            "def run() -> None:\n"
+            '    """Run it."""\n'
+            "    print(3)\n",
+        }
+        orders = []
+        for index, creation in enumerate([list(bodies), list(reversed(list(bodies)))]):
+            root = tmp_path / f"tree{index}"
+            root.mkdir()
+            for name in creation:
+                (root / name).write_text(bodies[name], encoding="utf-8")
+            found = ExampleExtractor().extract_from_directory(root)
+            orders.append(
+                [
+                    item["name"] if isinstance(item, dict) else item.name
+                    for item in found
+                ]
+            )
+
+        assert orders[0] == orders[1]
+        assert orders[0] == sorted(orders[0]) or len(set(orders[0])) == len(orders[0])

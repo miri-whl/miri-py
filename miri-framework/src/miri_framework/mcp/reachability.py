@@ -33,6 +33,15 @@ from .bases import classes_in
 #: writes.
 MAX_REACH_DEPTH: Final[int] = 6
 
+#: How the root of a path is written. Not `()`, which is a complete
+#: call and was read as one: `ModularClient()` raises `TypeError`,
+#: because that client takes `base_url` and `api_key` with no
+#: defaults. An agent copying the line wrote the failing call that
+#: W1 to AA4 spent four rounds removing from signatures (reported as
+#: C16). The ellipsis says "an instance of this, built somehow", and
+#: the brief names the constructor beside it.
+ROOT_CALL: Final[str] = "(...)"
+
 #: The receiver whose attributes form a reach path.
 _SELF: Final[str] = "self"
 
@@ -103,8 +112,8 @@ def reach_paths(
     """Every attribute path that reaches one class from a root.
 
     A root is a class nothing else constructs, which for an SDK is its
-    client. The path is rendered from the root's own name lowercased,
-    so a reader can paste it: `client.typed.alerts`.
+    client. The root is written as `Client(...)`, which says "an
+    instance of this" without claiming its constructor takes nothing.
 
     Args:
         target: The class to reach.
@@ -116,7 +125,8 @@ def reach_paths(
 
     Returns:
         Dotted paths, shortest first, empty when nothing constructs
-        the target, or when every chain to it loops or runs too deep.
+        the target, when every chain to it loops or runs too deep, or
+        when every chain passes through a private attribute (C17).
     """
     if target in seen or len(seen) >= MAX_REACH_DEPTH:
         return ()
@@ -127,15 +137,21 @@ def reach_paths(
         for attribute, made in pairs:
             if made != target:
                 continue
+            if attribute.startswith("_"):
+                # A private attribute is not a way in. 14 of the 73
+                # paths one SDK produced went through one, such as
+                # `BaseResource()._url_builder`, and a path a reader
+                # is not meant to use invites code that breaks on the
+                # next release (reported as C17). The class is still
+                # resolved and still carries its signature; what it
+                # loses is a route nobody supports.
+                continue
             if owner not in constructed:
                 # The ROOT is named, not lowercased into a variable.
                 # `modularclient.typed.alerts` left a reader guessing
-                # what the first name was; `ModularClient().typed`
-                # says it (reported as C9). The reader still has to
-                # resolve the root to learn what its constructor
-                # takes, which is one more query and the ordinary
-                # flow.
-                found.append(f"{owner.rpartition('.')[2]}().{attribute}")
+                # what the first name was; `ModularClient(...).typed`
+                # says it (reported as C9).
+                found.append(f"{owner.rpartition('.')[2]}{ROOT_CALL}.{attribute}")
                 continue
             # Reached through something that is itself reached. Walk
             # outwards until a root, which is how `client.typed.alerts`

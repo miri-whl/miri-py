@@ -18,6 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..json_types import JsonObject
 
+# Re-exported deliberately, in the redundant-alias form that says so:
+# both moved to `resolution.py` for the 700-line cap, and a dozen
+# modules name them here.
+from .resolution import Resolution as Resolution
+from .resolution import ResolutionEvidence as ResolutionEvidence
+
 # The envelope's own wire version (§4.1) — stamped by the surface,
 # independent of the transport protocol and of any payload version.
 ENVELOPE_SCHEMA_VERSION: Final[str] = "1"
@@ -185,6 +191,24 @@ class ResponseEnvelope(BaseModel):
         """
         return ""
 
+    def identity_was_declared(self) -> bool:
+        """Whether the package itself declared the identity (§4.1.1).
+
+        The envelope's `purl` is derived and always present, and
+        nothing said where it came from. For a package shipping no
+        lifecycle document, `pkg:pypi/name@version` is built from the
+        installed distribution alone: nothing in that wheel says PyPI,
+        and a reader took the purl as evidence it was published there
+        (reported as C13). Agreement and silence had the same
+        signature, because only a DISAGREEMENT was reported.
+
+        Returns:
+            True when a served document claimed an identity, agreeing
+            or not. False means the purl is derived and undeclared,
+            which is not a claim that the package is anywhere.
+        """
+        return False
+
 
 # The one field name this module reads back out of its own serialised
 # form. Taken from the model so a rename moves both.
@@ -281,6 +305,26 @@ class DocumentEnvelope(ResponseEnvelope):
     name: str = Field(default="")
     document: JsonValue = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
+    #: Whether the document declared an identity at all, agreeing or
+    #: not. Surface-owned, like `purl_mismatch`, and separate from it
+    #: because a document that agrees and a document that says nothing
+    #: both leave `purl_mismatch` null (reported as C13).
+    #:
+    #: `True` or ABSENT, never `False`, which is the §4.1 shape
+    #: `purl_mismatch` beside it already has: a key present with a
+    #: falsy value says something different from a key that is not
+    #: there, and an older miri emitted nothing here while deriving
+    #: the purl exactly as this does, so absent reads the same from
+    #: both.
+    purl_declared: bool | None = Field(default=None)
+
+    def identity_was_declared(self) -> bool:
+        """Whether this document claimed an identity of its own.
+
+        Returns:
+            True when it did, whether or not it agreed.
+        """
+        return bool(self.purl_declared)
 
     def identity_is_disputed(self) -> bool:
         """Whether the document claims a different package than it is.
@@ -412,118 +456,6 @@ class ApiIndexEntry(BaseModel):
     file: str | None = Field(default=None)
     signature_disputed: bool | None = Field(default=None)
     matched_member: str | None = Field(default=None)
-
-
-class ResolutionEvidence(StrEnum):
-    """How a `resolve` answer was arrived at (§3.6.1).
-
-    A CLOSED set. A consumer receiving a value outside it must treat the
-    response as unprocessable rather than guessing which known value it
-    most resembles — that guess is the failure the section exists to
-    prevent.
-    """
-
-    STATIC_SOURCE = "static-source"
-    NOT_IN_SOURCE = "not-in-source"
-    MODULE_UNREADABLE = "module-unreadable"
-
-
-class Resolution(BaseModel):
-    """The `resolve` payload: what the installed SOURCE actually contains.
-
-    The evidence is asymmetric and the shape must not obscure it:
-    ``found: true`` is strong (defined at file/line); ``found: false`` is
-    weak, meaning only "not defined statically" — a surface built at
-    runtime via ``__getattr__``, ``setattr``, or a metaclass is invisible
-    to static analysis by construction.
-
-    Attributes:
-        found: True only when a static definition was located.
-        evidence: Which of the three closed outcomes applies.
-        kind: class / function / method, when found.
-        file: Package-relative module path, when found.
-        line: 1-indexed definition line, when found.
-        signature: Reconstructed call signature, when found.
-        definitions: How many definitions of this name the scan parsed.
-            Surface-owned, and always present on a resolved symbol.
-
-            Never omitted as a shorthand for one. An absent count
-            means either "exactly one" or "this surface does not count
-            definitions", and those warrant different trust, which is
-            the whole argument for the field.
-
-            A package may define a name twice; one typed SDK defines
-            seventeen public class names in more than one module. The
-            answer was for one of them and said nothing about the
-            other, so "an answer that silently picks one reads as
-            complete" (reported as W3). More than one here means ask
-            again with a module-qualified name, which §3.6 accepts.
-        may_be_inherited: Whether a member that was NOT found could
-            still be inherited from outside this package.
-
-            True when the symbol names a member, its owner is defined
-            here, and the owner's ancestry reaches a base this scan did
-            not parse. `YourModel.model_dump` on a Pydantic base is the
-            ordinary case: it exists, and no amount of reading this
-            package's source will show it.
-
-        member_owners: Classes declaring a member of this bare name,
-            when the name itself was not found at module level.
-
-            A bare-name lookup searches module-level names, so asking
-            for a METHOD answered `not-in-source`, which a reader is
-            told means the source defines no such name. For
-            `create_tenant_alert`, declared on two resource classes of
-            one SDK, that was false, and it is the sentence that ends
-            an agent's search (reported as C1 by a consuming agent).
-
-            Each owner is the shortest qualified name that reaches the
-            member, so a reader can ask again with one and get a
-            signature. Empty where the bare name really is absent,
-            which is the only case the old sentence described
-            correctly.
-
-        near_matches: Names that look like what was asked for, when
-            the name itself was not found and no member carries it
-            either.
-
-            `--query` answered an exact-name question only, so a
-            reader who did not know the spelling got "no such name"
-            and no way forward, while the MCP `api_index` operation
-            beside it searched (reported as C2).
-
-        reached_by: How a caller gets hold of the thing this symbol
-            belongs to, as dotted attribute paths.
-
-            A signature says how to CALL something, not how to reach
-            it, and for an SDK that hangs resources off attributes
-            those are different questions. An agent that knew
-            `TypedAlertResource.create_tenant_alert` existed still did
-            not know whether to write `client.typed.alerts` or
-            `TypedAlertResource(client)`, and found the answer in the
-            package's markdown changelog (reported as C3).
-
-            All five of these are FIELDS, deliberately, and none
-            touches `evidence`. §3.6.1 closes that vocabulary, and a
-            consumer meeting an unknown value there must treat the
-            response as unprocessable, so adding one would break every
-            peer. An unknown field is ignorable. The ask to standardise
-            them is in `standards-contribution/`.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    found: bool = Field(default=False)
-    evidence: ResolutionEvidence = Field(default=ResolutionEvidence.NOT_IN_SOURCE)
-    kind: str | None = Field(default=None)
-    file: str | None = Field(default=None)
-    line: int | None = Field(default=None)
-    signature: str | None = Field(default=None)
-    definitions: int | None = Field(default=None)
-    may_be_inherited: bool | None = Field(default=None)
-    member_owners: tuple[str, ...] | None = Field(default=None)
-    near_matches: tuple[str, ...] | None = Field(default=None)
-    reached_by: tuple[str, ...] | None = Field(default=None)
 
 
 class ResolveEnvelope(ResponseEnvelope):

@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..json_types import JsonObject
 from .envelope import MAX_GRAPH_NODES
+from .lookup import answers
 
 #: Where `quick_reference` names the package's entry points.
 PRIMARY_CLASSES_KEY: Final[str] = "primary_classes"
@@ -66,24 +67,22 @@ class _RawIndexEntry(BaseModel):
     def matches(self, needle: str, symbol: str) -> bool:
         """Whether a search term finds this entry.
 
-        The predicate was spelled at the call site as three clauses
-        over two objects.
+        Through `answers`, which is also what the source search uses.
+        This had its own rule and tested the query whole, so a
+        two-word query reached the one search that could not answer
+        it (reported as C11).
 
         Args:
-            needle: The lowercased search term; an empty one matches
-                everything.
+            needle: The search term; an empty one matches everything.
             symbol: The dotted name this entry is filed under.
 
         Returns:
-            True when the term appears in the symbol or the purpose.
+            True when every word of the term appears in the symbol,
+            one of its declared methods, or the purpose.
         """
-        if not needle:
-            return True
-        if needle in symbol.lower() or needle in self.purpose.lower():
-            return True
-        # A method is part of the surface the entry declares, so a term
-        # naming one finds the class that carries it.
-        return any(needle in name for name in self.method_names())
+        # A method is part of the surface the entry declares, so a
+        # term naming one finds the class that carries it.
+        return answers(needle, (symbol, *self.method_names()), self.purpose)
 
     def matched_member(self, needle: str, symbol: str) -> str | None:
         """Which declared member made this entry match, if one did.
@@ -100,12 +99,12 @@ class _RawIndexEntry(BaseModel):
             The member's name as the producer declared it, or None
             when the entry matched on its own name or purpose.
         """
-        if not needle or needle in symbol.lower() or needle in self.purpose.lower():
+        if not needle or answers(needle, (symbol,), self.purpose):
             return None
         if not isinstance(self.key_methods, dict):
             return None
         for declared in self.key_methods:
-            if needle in str(declared).lower():
+            if answers(needle, (str(declared),)):
                 return str(declared)
         return None
 

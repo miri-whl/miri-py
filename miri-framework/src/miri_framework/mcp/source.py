@@ -21,7 +21,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import scan_cache
-from .aliases import exported_names, import_aliases
+from .aliases import StarExport, exported_names, import_aliases
 from .bases import _class_bases, classes_in
 from .construction import (
     DefinitionKind,
@@ -149,7 +149,7 @@ class _SourceScan(BaseModel):
     #: Package-relative file to what `from it import *` binds: the
     #: names in its `__all__`, or None where it declares none and the
     #: underscore rule applies (reported as AC3).
-    star_exports: dict[str, tuple[str, ...] | None] = Field(default_factory=dict)
+    star_exports: dict[str, StarExport] = Field(default_factory=dict)
     #: Owner class to the (attribute, constructed class) pairs its
     #: `__init__` assigns, so a reader can be told HOW to reach a
     #: resource and not just that it exists (reported as C3).
@@ -417,7 +417,7 @@ def _scan_source(root: Path) -> _SourceScan:
     definitions = DefinitionIndex()
     declared_bases: dict[str, tuple[str, ...]] = {}
     edges: dict[str, tuple[tuple[str, str], ...]] = {}
-    star_exports: dict[str, tuple[str, ...] | None] = {}
+    star_exports: dict[str, StarExport] = {}
     construction: dict[Site, _FieldConstruction] = {}
     qualified: list[Site] = []
     paths_by_file: dict[str, tuple[str, ...]] = {}
@@ -460,8 +460,7 @@ def _scan_source(root: Path) -> _SourceScan:
         # every import that way.
         containing = module.relative_to(root).parts[:-1]
         per_file[relative] = ModuleImports(import_sources(tree, root.name, containing))
-        exported = exported_names(tree)
-        star_exports[relative] = None if exported is None else tuple(sorted(exported))
+        star_exports[relative] = exported_names(tree)
         for owner, attribute, made in read_attribute_edges(tree):
             edges[owner] = edges.get(owner, ()) + ((attribute, made),)
         for subclass, declared in _class_bases(tree, aliases):

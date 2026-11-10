@@ -179,6 +179,56 @@ class TestTheIndexSaysWhatItSearched:
         assert entry.matches("device_alert", "AlertResource")
         assert not entry.matches("nothing_like_this", "AlertResource")
 
+    def test_a_two_word_query_reaches_the_index_search(self):
+        """C11: the two searches disagreed about what a query is.
+
+        `--query "tenant alert"` is refused by the symbol grammar, so
+        it falls through to the index search, which tested the whole
+        string: no symbol contains a space, so nothing matched. The
+        source search beside it split the query into words and found
+        nine names, the method among them. One matcher now, used by
+        both.
+        """
+        from miri_framework.mcp.documents import _RawIndexEntry
+
+        entry = _RawIndexEntry.model_validate(
+            {
+                "type": "class",
+                "purpose": "Alerts",
+                "key_methods": {"create_tenant_alert": {}},
+            }
+        )
+
+        assert entry.matches("tenant alert", "models.TenantAlertCreate")
+        assert entry.matches("tenant-alert", "models.TenantAlertCreate")
+        assert entry.matches("Tenant Alert", "models.TenantAlertCreate")
+        assert not entry.matches("tenant widget", "models.TenantAlertCreate")
+
+    def test_both_searches_answer_one_query_the_same_way(self):
+        """The two halves of C11, asked side by side.
+
+        The source search's own docstring gives this example, and it
+        worked there the whole time. What failed was that a refused
+        `--query` reached the other one.
+        """
+        from miri_framework.mcp.documents import _RawIndexEntry
+        from miri_framework.mcp.lookup import answers
+
+        entry = _RawIndexEntry.model_validate({"type": "class", "purpose": ""})
+
+        assert entry.matches("tenant alert", "AlertResource.create_tenant_alert")
+        assert answers("tenant alert", ("AlertResource.create_tenant_alert",))
+
+    def test_a_word_may_come_from_the_purpose(self):
+        """A reader half remembering the name and half the description."""
+        from miri_framework.mcp.documents import _RawIndexEntry
+
+        entry = _RawIndexEntry.model_validate(
+            {"type": "class", "purpose": "Creates alerts for a tenant"}
+        )
+
+        assert entry.matches("tenant alert", "Thing")
+
     def test_a_malformed_method_map_is_tolerated(self):
         """A junk key must not fail the entry beside it."""
         from miri_framework.mcp.documents import _RawIndexEntry

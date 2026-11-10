@@ -88,7 +88,9 @@ def _class_bases(
         # keyword-constructed table knows only `BaseModel`.
         resolved = aliases or AliasTable()
         declared = tuple(
-            resolved.resolve(name)
+            # As of the class's own line, so an assignment below it
+            # cannot rename a base it never saw (reported as AD7).
+            resolved.resolve(name, node.lineno)
             for name in (_base_name(base) for base in node.bases)
             if name
         )

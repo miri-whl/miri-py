@@ -18,6 +18,8 @@ from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from miri_framework.mcp.source import _scan_source
+
 from ...parsers.analysis.results import ClassAnalysis, FunctionAnalysis
 from ..api_index import (
     ApiComponentType,
@@ -56,6 +58,12 @@ PUBLIC_DUNDERS: Final[frozenset[str]] = frozenset({"__init__", "__call__"})
 BINDING_PARAMETERS: Final[frozenset[str]] = frozenset({"self", "cls"})
 #: The method whose parameters a class signature is built from.
 CONSTRUCTOR: Final[str] = "__init__"
+
+#: The tail the consumer's reader puts on a constructor it rebuilt from
+#: a field-constructed class. The index's own signatures are written
+#: without it, so it is stripped rather than letting one field carry
+#: two spellings (C14).
+CONSTRUCTOR_RETURN: Final[str] = " -> None"
 
 RETURN_TYPE_UNKNOWN: Final[str] = "Any"
 
@@ -207,7 +215,9 @@ class ApiEntryBuilder(BaseModel):
             return parameters[1:]
         return parameters
 
-    def constructor_signature(self, name: str, class_info: ClassLike) -> str | None:
+    def constructor_signature(
+        self, name: str, class_info: ClassLike, source_file: Path | None = None
+    ) -> str | None:
         """A class's call signature: how a caller constructs it.
 
         The schema's own example for this field is a class —
@@ -224,13 +234,23 @@ class ApiEntryBuilder(BaseModel):
         consumer reading the manifest wrote the call the manifest
         described and it did not run.
 
-        Nothing is claimed for those instead. The analysis records a
-        field's default as a parsed node, so `Field(default_factory=
-        list)` cannot be rendered back into a default faithfully, and
-        a signature listing the fields WITHOUT their defaults says
-        every optional parameter is required — a second false claim in
-        place of the first. `miri consume` reconstructs the call from
-        the installed source, where the defaults are still there.
+        So the consumer's own reader answers for those. The analysis
+        records a field's default as a parsed node, so
+        `Field(default_factory=list)` cannot be rendered back into a
+        default faithfully from it, and a signature listing the fields
+        WITHOUT their defaults says every optional parameter is
+        required — a second false claim in place of the first.
+        `miri consume` reconstructs the call from the same installed
+        source, defaults intact, and this now asks it.
+
+        Declining left 90 of one SDK's 1,288 class entries carrying a
+        signature while `consume` printed the constructor for all of
+        them from the same tree, so a reader of `sdk-manifest.json`
+        without miri got nothing the tool beside it already knew
+        (reported as C14). Producer and consumer reading one fact by
+        two rules is the defect this codebase has now paid for six
+        times; the fix each time is the shared reader, not a second
+        implementation.
 
         `__init__` is read from the raw analysis rather than the entry's
         `methods`, because `is_public_method` filters dunders out of the
@@ -240,18 +260,51 @@ class ApiEntryBuilder(BaseModel):
         Args:
             name: The class's name.
             class_info: AST analysis of the class.
+            source_file: The file it was found in, which tells the
+                consumer's reader WHICH class of that name to settle.
+                None skips the fallback, which is what a caller with no
+                file to offer gets.
 
         Returns:
             The constructor signature, with no return annotation — a
             constructor's `-> None` is noise to a caller — or None
-            where a default cannot be reproduced from the analysis, or
-            where the class builds its constructor from its fields.
+            where neither reader settles one.
         """
         constructor = class_info.methods.get(CONSTRUCTOR)
         if constructor is None and _constructor_is_not_ours_to_write(class_info):
-            return None
+            return self._reconstructed(name, source_file)
         parameters = self.caller_parameters(constructor) if constructor else []
-        return render_signature(name, parameters)
+        return render_signature(name, parameters) or self._reconstructed(
+            name, source_file
+        )
+
+    def _reconstructed(self, name: str, source_file: Path | None) -> str | None:
+        """The constructor as the consumer's reader rebuilds it.
+
+        The one reader, used by both halves. `miri consume` resolves a
+        class to its full call including inherited and field-built
+        constructors, which is the half the producer could not render
+        from its own analysis (reported as C14).
+
+        Args:
+            name: The class's name.
+            source_file: The file declaring it, used to pick between
+                same-named classes in different modules.
+
+        Returns:
+            The signature, or None where the reader settles none. A
+            `-> None` tail is dropped, because the index's other
+            signatures are constructors without one and two spellings
+            of one fact is how they come to disagree.
+        """
+        if source_file is None or self.package_dir == PACKAGE_DIR_UNKNOWN:
+            return None
+        resolved = _scan_source(self.package_dir).resolve(
+            name, self.source_path(source_file)
+        )
+        if not resolved.found or not resolved.signature:
+            return None
+        return resolved.signature.removesuffix(CONSTRUCTOR_RETURN) or None
 
     def purpose_of(self, info: DefinitionLike) -> str:
         """The first line of an analyzed item's docstring.
@@ -378,7 +431,7 @@ class ApiEntryBuilder(BaseModel):
             purpose=self.purpose_of(class_info),
             file=self.source_path(source_file),
             methods=methods,
-            signature=self.constructor_signature(name, class_info),
+            signature=self.constructor_signature(name, class_info, source_file),
             complexity=(
                 self.complexity_of(class_info, ApiComponentType.CLASS)
                 if include_complexity

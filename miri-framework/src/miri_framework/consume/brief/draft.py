@@ -19,6 +19,7 @@ from ..models import (
     ConsumptionBrief,
     DocumentState,
     LifecycleFacts,
+    ReachRoot,
     ReleaseChanges,
     StepOutcome,
     SymbolFinding,
@@ -26,6 +27,7 @@ from ..models import (
     TestPattern,
 )
 from ..vocabulary import TaskId
+from .readers import NamedPatterns
 
 
 class _Draft:
@@ -51,6 +53,7 @@ class _Draft:
         self.lifecycle = LifecycleFacts()
         self.lifecycle_read = False
         self.patterns_naming_query: list[str] = []
+        self.patterns_naming_total = 0
         self.symbols: list[SymbolFinding] = []
         self.symbols_truncated = False
         self.symbol_cap = 0
@@ -60,7 +63,9 @@ class _Draft:
         self.test_patterns: list[TestPattern] = []
         self.directives = DirectiveScanner().result()
         self.identity_disputed = False
+        self.purl_declared = False
         self.recent_changes: list[ReleaseChanges] = []
+        self.reach_roots: list[ReachRoot] = []
 
     def record_document(self, state: DocumentState) -> None:
         """Note what one document request answered with.
@@ -130,6 +135,21 @@ class _Draft:
         self.symbol_cap = cap
         self.index_was_filtered = filtered
 
+    def note_patterns_naming(self, named: NamedPatterns) -> None:
+        """Note which usage patterns mention the symbol asked about.
+
+        Args:
+            named: The capped labels and the count before the cap.
+
+        Note:
+            Both at once. Setting the names and leaving the total at
+            zero would report a capped line as a complete one, which
+            is what `record_symbols` above takes four arguments to
+            prevent.
+        """
+        self.patterns_naming_query = list(named.names)
+        self.patterns_naming_total = named.total
+
     def note_identity_dispute(self, claimed: str) -> None:
         """Record that a served document claimed a different identity.
 
@@ -153,6 +173,7 @@ class _Draft:
             lifecycle=self.lifecycle,
             lifecycle_read=self.lifecycle_read,
             patterns_naming_query=self.patterns_naming_query,
+            patterns_naming_total=self.patterns_naming_total,
             symbols=self.symbols,
             symbols_truncated=self.symbols_truncated,
             symbol_cap=self.symbol_cap,
@@ -162,5 +183,7 @@ class _Draft:
             test_patterns=self.test_patterns,
             directives=self.directives,
             identity_disputed=self.identity_disputed,
+            purl_declared=self.purl_declared,
             recent_changes=self.recent_changes,
+            reach_roots=self.reach_roots,
         )

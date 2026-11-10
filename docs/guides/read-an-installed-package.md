@@ -219,17 +219,26 @@ are calling it on, and for an SDK that hangs resources off attributes those are
 different questions:
 
 ```text
-i Reach TypedAlertResource.create_tenant_alert as: client.typed.alerts
+i Build the root first: ModularClient(base_url: str, api_key: str, timeout: float = 30.0)
+i Reach TypedAlertResource.create_tenant_alert as: ModularClient(...).typed.alerts
 ```
 
 Read from `__init__`: `self.alerts = AlertResource(self)` inside `ModularClient` says
 that client reaches an alert resource as `.alerts`, and chained edges give
-`ModularClient().typed.alerts`. An annotated assignment counts too, so a type-checked
-SDK writing `self.typed: TypedNamespace = TypedNamespace(self)` is read the same way.
+`ModularClient(...).typed.alerts`. An annotated assignment counts too, so a
+type-checked SDK writing `self.typed: TypedNamespace = TypedNamespace(self)` is read
+the same way.
 
-The root names its class rather than being lowercased into a variable, so you can see
-what the first name is. You still have to resolve that class to learn what its
-constructor takes.
+The root names its class, so you can see what the first name is, and it is written
+`ModularClient(...)` rather than `ModularClient()`. The ellipsis is deliberate: a
+client taking required arguments does not construct with no arguments, and the brief
+names the root once above the paths with the constructor it resolved. Those roots are
+in `--json` under `reach_roots`.
+
+A path through a private attribute is left out. `BaseResource()._url_builder` is not a
+supported way in, and a path you are not meant to use invites code that breaks on the
+next release. Where every path to a class runs through an underscore attribute, miri
+reports none.
 
 Only a direct constructor call counts. A resource built by a factory, behind a
 conditional or through a dict lookup gets no path, because one stated from a guess would

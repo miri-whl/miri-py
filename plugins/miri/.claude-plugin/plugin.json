@@ -5,7 +5,7 @@
     "name": "miri-whl",
     "url": "https://github.com/miri-whl/miri-py"
   },
-  "version": "0.10.7",
+  "version": "0.10.8",
   "homepage": "https://github.com/miri-whl/miri-py",
   "license": "MIT",
   "keywords": [

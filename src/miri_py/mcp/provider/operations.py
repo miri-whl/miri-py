@@ -271,6 +271,13 @@ class LocalMetadataProvider:
             name=name,
             document=payload,
             purl_mismatch=self._claimed_purl(payload, resolved.purl),
+            # Whether it claimed one AT ALL, which `purl_mismatch`
+            # cannot say: a document agreeing with the derived purl
+            # and a document saying nothing both leave it null, so a
+            # purl derived from an installed distribution alone read
+            # as a declared PyPI identity (reported as C13).
+            # True or omitted, never False: see the field's own note.
+            purl_declared=bool(DocumentIdentity.claimed_purl(payload)) or None,
         )
 
     @staticmethod

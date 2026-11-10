@@ -41,6 +41,13 @@ RESERVED_KEYS = {
     "packages",
     "document",
     "entries",
+    # The §4.1.1 identity pair, surface-owned and omitted when they
+    # carry nothing. `purl_mismatch` was missing from this list from
+    # the start: every envelope exercised here agreed with its derived
+    # purl, so the key was never emitted and the gap stayed invisible
+    # until `purl_declared` landed beside it (C13).
+    "purl_mismatch",
+    "purl_declared",
 }
 
 

@@ -17,6 +17,7 @@ from ..mcp.construction import signatures_agree
 from ..mcp.source import same_source_file
 from .directives import DirectiveScan
 from .pointers import DeclaredPointer
+from .testing_models import TestDouble, TestPattern
 from .urls import GuardedUrl
 from .vocabulary import (
     Attribution,
@@ -322,69 +323,6 @@ class DocumentState(BaseModel):
         return self.attribution.is_package_voice()
 
 
-class TestDouble(BaseModel):
-    """A test double the package says it supports (Consumption Map §3.6).
-
-    Only entries the package declares are supported. Anything a consumer
-    invents is the consumer's own and must be described as such
-    (MIRI-CONSUMER-041), which is why this model has no field for one.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str = Field(default="")
-    import_path: str = Field(default="")
-    purpose: str = Field(default="")
-
-
-class TestPattern(BaseModel):
-    """One shipped test pattern, reported but never executed.
-
-    Running a publisher-authored pattern is itself acting on
-    publisher-supplied direction, so MIRI-CONSUMER-020 gates it: a
-    pattern declaring `requires_network` or `requires_credentials` may
-    only run after the consumer has emitted the flag and the pattern id
-    and received back a decision naming that flag. This consumer runs
-    none of them, and reports the flags so a caller cannot run one
-    without having been told what it asks for.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    identifier: str = Field(default="")
-    name: str = Field(default="")
-    requires_network: bool = Field(default=False)
-    requires_credentials: bool = Field(default=False)
-
-    def requires_decision(self) -> bool:
-        """Whether this pattern may not run without an explicit decision.
-
-        Returns:
-            True when the pattern declares that it reaches the network or
-            wants credentials.
-        """
-        return self.requires_network or self.requires_credentials
-
-    def gate_line(self) -> str:
-        """What a caller must be told before this pattern could run.
-
-        Returns:
-            The pattern id and the flags it declares, or an empty string
-            when it declares neither.
-        """
-        if not self.requires_decision():
-            return ""
-        flags = [
-            flag
-            for flag, declared in (
-                ("requires_network", self.requires_network),
-                ("requires_credentials", self.requires_credentials),
-            )
-            if declared
-        ]
-        return f"{self.identifier}: {', '.join(flags)}"
-
-
 class LifecycleFacts(BaseModel):
     """Support and advisory facts, as the package states them.
 
@@ -464,6 +402,33 @@ class ReleaseChanges(BaseModel):
     summary: str = Field(default="")
 
 
+class ReachRoot(BaseModel):
+    """The class a reach path starts from, and how to build one.
+
+    A path reads `ModularClient(...).typed.alerts`, which says where
+    the thing lives but not how to get the first object. The root was
+    rendered as a complete call, `ModularClient()`, and that call
+    raises `TypeError` on a client taking `base_url` and `api_key`.
+    An agent copying it writes the failing call that four rounds of
+    signature work removed (reported as C16).
+
+    So the root is named once, with the constructor miri already
+    resolved, above the paths that use it.
+
+    Attributes:
+        name: The root class's own name, as the paths spell it.
+        signature: Its constructor, or empty where the source does
+            not settle one. Empty is reported as empty: a root whose
+            constructor we could not read is not a root that takes
+            nothing.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(default="")
+    signature: str = Field(default="")
+
+
 class ConsumptionBrief(BaseModel):
     """Everything the consumer established about one package.
 
@@ -486,6 +451,9 @@ class ConsumptionBrief(BaseModel):
     #: the source and reviewed before it is run, so it is pointed at
     #: rather than reproduced.
     patterns_naming_query: list[str] = Field(default_factory=list)
+    #: How many patterns matched before the cap, so a reader can tell
+    #: six patterns from six of seventy (reported as C18).
+    patterns_naming_total: int = Field(default=0)
     symbols: list[SymbolFinding] = Field(default_factory=list)
     symbols_truncated: bool = Field(default=False)
     symbol_cap: int = Field(default=0)
@@ -498,6 +466,16 @@ class ConsumptionBrief(BaseModel):
     #: is told rather than counted (reported as C4).
     recent_changes: list[ReleaseChanges] = Field(default_factory=list)
     identity_disputed: bool = Field(default=False)
+    #: Whether the package DECLARED the identity above, or miri
+    #: derived it from the installed distribution alone. A derived
+    #: `pkg:pypi/...` was read as evidence of publication on PyPI by a
+    #: package whose wheel says nothing about any registry (reported
+    #: as C13).
+    purl_declared: bool = Field(default=False)
+    #: The classes the reach paths start from, each with its own
+    #: constructor. Named once rather than per path, because every
+    #: resource in an SDK hangs off the same client (reported as C16).
+    reach_roots: list[ReachRoot] = Field(default_factory=list)
     error: str = Field(default="")
 
     def rendered_symbols(self) -> tuple[SymbolFinding, ...]:
