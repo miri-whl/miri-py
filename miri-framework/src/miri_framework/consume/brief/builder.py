@@ -38,6 +38,7 @@ from ..models import (
     ConsumptionBrief,
     DocumentState,
     StepOutcome,
+    SymbolFinding,
 )
 from ..vocabulary import (
     Attribution,
@@ -77,6 +78,30 @@ from .steps import (
 
 # One read-step handler: it performs the step and reports the outcome.
 StepHandler = Callable[["StepSpec", "_Draft", str], StepOutcome]
+
+
+def _settled(finding: SymbolFinding) -> str:
+    """What the resolve step established, in its own words.
+
+    The step reported `finding.evidence` verbatim, so a lookup that
+    found the declaring classes still printed "not-in-source" two
+    lines under the answer naming them. Both statements are true of
+    the NAME and reading them together reads as a contradiction
+    (reported as C12, alongside the table row above it).
+
+    Args:
+        finding: What the step settled.
+
+    Returns:
+        A short line saying what was established.
+    """
+    if finding.member_owners:
+        owners = len(finding.member_owners)
+        plural = "" if owners == 1 else "es"
+        return f"no module-level definition; declared on {owners} class{plural}"
+    if finding.near_matches:
+        return "no definition of that name; near matches offered"
+    return finding.evidence or "unresolvable"
 
 
 class BriefBuilder(LifecycleSteps):
@@ -643,6 +668,4 @@ class BriefBuilder(LifecycleSteps):
         # already settled must not list it twice.
         existing = [entry for entry in draft.symbols if entry.name != finding.name]
         draft.symbols = [finding, *existing]
-        return self._performed(
-            spec, RetrievalMode.DERIVED_VIEW, finding.evidence or "unresolvable"
-        )
+        return self._performed(spec, RetrievalMode.DERIVED_VIEW, _settled(finding))
