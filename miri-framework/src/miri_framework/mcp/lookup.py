@@ -135,4 +135,27 @@ def search_names(
         (name for name in sites if all(word in flattened(name) for word in words)),
         sites,
     )
-    return tuple(sorted(found, key=lambda name: (len(name), name))[:cap])
+    return tuple(sorted(found, key=lambda name: _rank(name, text))[:cap])
+
+
+def _rank(name: str, query: str) -> tuple[int, int, int, str]:
+    """How well one name answers a query, best first.
+
+    Sorted by length alone, a model's own fields outranked the method
+    being looked for: `tenant_alert` returned `TenantAlert.id` and
+    `TenantAlert.age`, and cut `create_tenant_alert` off the end of a
+    capped list (reported as C11). Length is the last thing that
+    matters here, not the first.
+
+    Args:
+        name: The qualified name.
+        query: What the caller asked for.
+
+    Returns:
+        A sort key: whether the name's own last part carries the
+        query, whether it is a dunder, then length and spelling.
+    """
+    last = name.rpartition(".")[2]
+    carries = 0 if flattened(query) in flattened(last) else 1
+    dunder = 1 if last.startswith("__") and last.endswith("__") else 0
+    return (carries, dunder, len(name), name)

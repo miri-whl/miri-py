@@ -216,3 +216,43 @@ class TestTheWordingOnlyClaimsWhatWasEstablished:
         shown = _rendered(brief)
 
         assert "no definition of it, at module level or as a member" in shown
+
+
+@pytest.mark.unit
+class TestASearchRanksWhatWasAskedFor:
+    """C11: a model's own fields crowded out the method.
+
+    `tenant_alert` returned `TenantAlert.id` and `TenantAlert.age` and
+    cut `create_tenant_alert` off the end of a capped list, because
+    the sort was by length and a field name is short. Length is the
+    last thing that matters, not the first.
+    """
+
+    def test_a_member_carrying_the_query_outranks_a_shorter_name(
+        self, package: Path
+    ) -> None:
+        """Both owners make a capped list now."""
+        found = _scan_source(package).search("create_tenant_alert")
+
+        assert found[:2] == (
+            "AlertResource.create_tenant_alert",
+            "TypedAlertResource.create_tenant_alert",
+        )
+
+    def test_a_dunder_is_demoted(self, package: Path) -> None:
+        """`__init__` took slots a reader cannot use."""
+        found = _scan_source(package).search("create_tenant_alert")
+
+        assert not any(name.endswith("__init__") for name in found[:2])
+
+    def test_a_two_word_query_still_matches(self, package: Path) -> None:
+        """The query a person types first.
+
+        The scan always handled it. What refused was the symbol
+        grammar one layer up, since §3.0 says a symbol is a dotted
+        name and "tenant alert" is not one.
+        """
+        assert _scan_source(package).search("tenant alert") == (
+            "AlertResource.create_tenant_alert",
+            "TypedAlertResource.create_tenant_alert",
+        )

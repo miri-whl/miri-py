@@ -49,19 +49,49 @@ _PROTOCOL_FALLBACK: Final[str] = "2025-06-18"
 #: index would point them at a package nobody here controls. A test
 #: enforces that across the tree, and it caught this very string.
 _ABSENCE: Final[str] = (
-    "miri is not installed in this project, so no package metadata can "
-    "be served here. Install it into this project's virtualenv from the "
-    "repository (see docs/install.md in the miri-py checkout) and "
-    "restart, or add it to this project's development dependencies the "
-    "same way. Until then, read packages from their source as usual."
+    "miri is not installed in this project's virtualenv, so no package "
+    "metadata can be served here. A miri reports on the packages "
+    "installed beside it, so one from another environment would answer "
+    "about that environment's packages and not this project's. Install "
+    "it into this project's virtualenv from the repository (see "
+    "docs/install.md in the miri-py checkout) and restart. Until then, "
+    "read packages from their source as usual."
 )
 
 
-def _server_command() -> list[str] | None:
-    """The argv that serves MIRI metadata for this project.
+def _project_venv(root: Path) -> Path | None:
+    """This project's virtualenv, if it has one.
+
+    Args:
+        root: The project directory.
 
     Returns:
-        The full argv, or None when this project has no miri.
+        The venv directory, or None.
+    """
+    for venv in _VENV_DIRECTORIES:
+        for bindir in _BIN_DIRECTORIES:
+            if (root / venv / bindir).is_dir():
+                return root / venv
+    return None
+
+
+def _server_command() -> list[str] | None:
+    """The argv that serves MIRI metadata for THIS project.
+
+    A miri serves the packages installed alongside it, so one from
+    another environment answers about that environment. The launcher
+    used to fall back to `PATH`, and in a project whose venv had no
+    miri it ran an old tool installed elsewhere: that one connected,
+    listed its own two packages, and answered PACKAGE_NOT_INSTALLED
+    for the SDK sitting in this project's venv, which is false here
+    (reported as C10).
+
+    So a project with a virtualenv is served from that virtualenv or
+    not at all. `PATH` is used only where there is no project
+    environment to be wrong about.
+
+    Returns:
+        The full argv, or None when this project has no usable miri.
     """
     declared = os.environ.get(_PROJECT_ENV, "")
     root = Path(declared).resolve() if declared else Path.cwd()
@@ -70,6 +100,10 @@ def _server_command() -> list[str] | None:
         candidate = root / venv / bindir / name
         if candidate.exists():
             return [str(candidate), _SERVE]
+    if _project_venv(root) is not None:
+        # There IS an environment here and it has no miri. Serving
+        # from somewhere else would answer about the wrong packages.
+        return None
     console = shutil.which(_CONSOLE_SCRIPT)
     return [console, _SERVE] if console is not None else None
 
@@ -144,6 +178,16 @@ def main() -> int:
     """
     command = _server_command()
     if command is None:
+        elsewhere = shutil.which(_CONSOLE_SCRIPT)
+        if elsewhere:
+            # Name the one we declined, so the reader is not left
+            # wondering why a miri they can see is not being used.
+            print(
+                f"miri: found a miri at {elsewhere}, which runs outside "
+                "this project's environment and cannot see its packages. "
+                "Not using it.",
+                file=sys.stderr,
+            )
         print(f"miri: {_ABSENCE}", file=sys.stderr)
         try:
             return _serve_absence()

@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 
-from .imports import AliasTable
+from .aliases import AliasTable
 
 
 def nested_classes(

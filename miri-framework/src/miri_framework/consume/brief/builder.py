@@ -587,6 +587,11 @@ class BriefBuilder(LifecycleSteps):
                         # be set here too, and was not: every routing
                         # entry read as "you asked about this".
                         indexed=True,
+                        # Why this entry matched, when it was not the
+                        # entry's own name. A reader searching for a
+                        # method was shown the class and left to guess
+                        # the method (reported as C11).
+                        matched_member=entry.matched_member or "",
                     ),
                 )
                 for name, entry in candidates[:MAX_VERIFIED_SYMBOLS]

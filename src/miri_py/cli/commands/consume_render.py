@@ -26,6 +26,7 @@ from miri_framework.consume.pointers import PointerDisposition
 from miri_framework.consume.urls import UrlDisposition
 
 from ...consume import ConsumptionBrief
+from .consume_testing import _render_doubles, _render_test_patterns
 
 NO_VERDICT_NOTICE: Final[str] = (
     "These are places to ask, not an answer. No advisory source was queried "
@@ -289,17 +290,30 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
             marker = "[yellow]found elsewhere[/yellow]"
         elif settled:
             marker = "[green]verified[/green]"
+        elif finding.member_owners:
+            # The bare name IS unverified and the evidence IS
+            # not-in-source, both true of the name. Printing them in
+            # the row directly above the line naming the classes that
+            # declare it read as a contradiction (reported as C12).
+            # The row says what was found; the sentence below says
+            # where.
+            marker = "[cyan]declared on a class[/cyan]"
         else:
             marker = "[yellow]unverified[/yellow]"
-        table.add_row(
-            escape(finding.name),
-            marker,
-            (
-                escape(finding.location)
-                if finding.has_location()
-                else f"[dim]{escape(finding.evidence)}[/dim]"
-            ),
+        detail = (
+            escape(finding.location)
+            if finding.has_location()
+            else f"[dim]{escape(finding.evidence)}[/dim]"
         )
+        if finding.member_owners and not finding.has_location():
+            detail = "[dim]ask with one of the names below[/dim]"
+        shown = escape(finding.name)
+        if finding.matched_member:
+            # Why this row is here. A search for a method listed the
+            # classes carrying it and said nothing about which member
+            # matched, so the method name stayed a guess (C11).
+            shown = f"{shown} [dim](matched {escape(finding.matched_member)})[/dim]"
+        table.add_row(shown, marker, detail)
     console.print(table)
     _render_calls(console, brief)
 
@@ -543,60 +557,6 @@ def _render_steps(console: Console, brief: ConsumptionBrief) -> None:
         console.print(f"  {marker} {escape(step.report_line())}", highlight=False)
         if step.detail and not step.is_skipped():
             console.print(f"       [dim]{escape(step.detail)}[/dim]", highlight=False)
-
-
-def _render_doubles(console: Console, brief: ConsumptionBrief) -> None:
-    """Print the test doubles the package says it supports.
-
-    Args:
-        console: The Rich console.
-        brief: The assembled brief.
-    """
-    if not brief.test_doubles:
-        if brief.test_patterns:
-            console.print(
-                "\n[bold]Supported test doubles[/bold]: none declared. "
-                "[dim]Any double used here would be this consumer's own "
-                "invention, not the package's — and none was invented.[/dim]"
-            )
-        return
-    console.print(
-        "\n[bold]Supported test doubles[/bold] [dim](the package's list; "
-        "anything not here would be your own invention)[/dim]"
-    )
-    for double in brief.supported_doubles():
-        location = f" — {escape(double.import_path)}" if double.import_path else ""
-        console.print(f"  · {escape(double.name)}{location}", highlight=False)
-
-
-def _render_test_patterns(console: Console, brief: ConsumptionBrief) -> None:
-    """Print the shipped test patterns and the gate on running them.
-
-    Args:
-        console: The Rich console.
-        brief: The assembled brief.
-    """
-    if not brief.test_patterns:
-        return
-    console.print(
-        f"\n[bold]Test patterns[/bold] [dim]({len(brief.test_patterns)} shipped, "
-        f"{brief.test_patterns_run()} run)[/dim]"
-    )
-    gated = brief.gated_test_patterns()
-    if gated:
-        console.print(
-            "  [yellow]These declare that they reach the network or want "
-            "credentials. Running one is acting on publisher-supplied "
-            "direction, so it needs your decision naming the flag "
-            "first:[/yellow]"
-        )
-        for pattern in gated:
-            console.print(f"    · {escape(pattern.gate_line())}", highlight=False)
-    else:
-        console.print(
-            "  [dim]None declares network or credential access. They were "
-            "still not run — reading a pattern is not executing it.[/dim]"
-        )
 
 
 def _render_changes(console: Console, brief: ConsumptionBrief) -> None:

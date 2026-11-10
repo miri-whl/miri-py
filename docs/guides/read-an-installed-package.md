@@ -169,6 +169,16 @@ and the separators you may have wrong, so `--query "tenant alert"` finds
 named once, so a class filed under its bare name and three dotted forms gives you a
 single answer.
 
+Names whose own last part carries what you typed come first, so searching for a method
+surfaces the method rather than the fields of a model whose name resembles it. Dunders
+come last.
+
+A routing result says why it matched when the reason is not its own name:
+
+```text
+TypedAlertResource (matched create_tenant_alert)    verified    resources/typed.py:12
+```
+
 Ask for a method by its bare name and you are told which classes declare it:
 
 ```text
@@ -212,8 +222,15 @@ different questions:
 i Reach TypedAlertResource.create_tenant_alert as: client.typed.alerts
 ```
 
-Read from `__init__`: `self.alerts = AlertResource(self)` inside `Client` says a client
-reaches an alert resource as `.alerts`, and chained edges give `client.typed.alerts`.
+Read from `__init__`: `self.alerts = AlertResource(self)` inside `ModularClient` says
+that client reaches an alert resource as `.alerts`, and chained edges give
+`ModularClient().typed.alerts`. An annotated assignment counts too, so a type-checked
+SDK writing `self.typed: TypedNamespace = TypedNamespace(self)` is read the same way.
+
+The root names its class rather than being lowercased into a variable, so you can see
+what the first name is. You still have to resolve that class to learn what its
+constructor takes.
+
 Only a direct constructor call counts. A resource built by a factory, behind a
 conditional or through a dict lookup gets no path, because one stated from a guess would
 be worse than none.

@@ -38,5 +38,19 @@ class Thing:
         self.unrelated = unrelated
 """,
     "inner.py": "from .alt import Base\n",
+    # A module that DEFINES `Base` but does not export it, so a star
+    # import of it binds `Unrelated` only (AC3).
+    "alt_all.py": """
+__all__ = ["Unrelated"]
+
+
+class Base:
+    def __init__(self, alt_all_only):
+        self.alt_all_only = alt_all_only
+
+
+class Unrelated:
+    pass
+""",
     "pkg2/__init__.py": "from ..alt import Base as Thing\n",
 }

@@ -666,6 +666,7 @@ class LocalMetadataProvider:
                 signature_disputed=signature_disputed(
                     scan, symbol, candidate.signature or "", candidate.file or ""
                 ),
+                matched_member=candidate.matched_member(needle, symbol),
             )
         # NOTE: how many matched and how many the index holds cannot be
         # published. §4.1 reserves the envelope's top-level keys and

@@ -221,6 +221,9 @@ class SymbolFinding(BaseModel):
     #: it, and those are different questions for an SDK that hangs
     #: resources off attributes (reported as C3).
     reached_by: tuple[str, ...] = Field(default=())
+    #: Which declared member made this entry match a routing query
+    #: (reported as C11).
+    matched_member: str = Field(default="")
     #: Where the INDEX said this lives, against which `location` is
     #: where it was actually found. Both were already in hand and were
     #: never compared, so two unrelated classes sharing a bare name

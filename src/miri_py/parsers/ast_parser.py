@@ -9,8 +9,8 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
+from miri_framework.mcp.aliases import AliasTable, import_aliases
 from miri_framework.mcp.bases import nested_classes
-from miri_framework.mcp.imports import AliasTable, import_aliases
 
 from .analysis import (
     AnnotatedVariable,
