@@ -37,6 +37,10 @@ pytestmark = [
             "scripts/build_fixture_wheels.py --install"
         ),
     ),
+    # Spawns the CLI as a child process: integration work
+    # that lived under `unit/`. The fast gate skips it; CI runs
+    # the whole suite with no marker filter.
+    pytest.mark.slow,
 ]
 
 FAMILY = "consumer"
