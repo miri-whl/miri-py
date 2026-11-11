@@ -104,10 +104,20 @@ The `evidence` field says how the answer was reached: `static-source`, `not-in-s
 or `module-unreadable`. The last one means a module failed to parse. Nothing is known
 either way there, which is a different outcome from looking and not finding.
 
-The `kind` field says what was found: `class`, `function`, `method`, `module`,
-`constant`, `attribute`, `inherited-method` or `inherited-attribute`. The two inherited
-kinds report the **base class's** file, because that is where the member is written. A
-differing file is expected there and is not the publisher pointing at the wrong place.
+Two fields say what was found, and the split matters if you read the machine channel.
+`kind` carries only the values §3.6.1 defines: `class`, `function`, `method`, `module`
+and `constant`. `member_kind` carries what miri read, which is those five plus
+`attribute`, `inherited-method` and `inherited-attribute`.
+
+Where the standard's vocabulary cannot name the answer, `kind` is **absent** and
+`member_kind` holds it. A reader that knows only the standard sees a value it understands
+or no key at all, never a word it cannot interpret. A reader that wants the precise answer
+reads `member_kind`. We emitted the extra three in `kind` for four releases, which made
+every resolve of a class attribute fail the standard's own schema.
+
+The two inherited kinds report the **base class's** file, because that is where the member
+is written. A differing file is expected there and is not the publisher pointing at the
+wrong place.
 
 ### What the header says the package is
 
@@ -260,9 +270,23 @@ A path through a private attribute is left out. `BaseResource()._url_builder` is
 supported way in, and a path you are not meant to use invites code that breaks on the
 next release. A class with no public path to it gets no path at all.
 
+A member declared on a mixin reaches you through the classes that inherit it. A mixin is
+never constructed, which is the point of one, so asking for
+`DeviceHealthOpsMixin.put_activity_profile_batch` used to give the signature and no route.
+The classes that declare the mixin as a base are reachable, and their paths reach the
+inherited member too, so the answer is `ModularClient(...).analytics_engine`. One level
+only: a mixin of a mixin is reported honestly rather than guessed through.
+
 Only a direct constructor call counts. A resource built by a factory, behind a
 conditional or through a dict lookup gets no path, because one stated from a guess would
 be worse than none.
+
+A field's bounds travel with it. `device_id: int = Field(ge=1)` declares a limit in the
+call rather than the annotation, and rendering the annotation alone showed `int` for a
+field that refuses zero. Constraints from `Field(...)` are folded in as
+`Annotated[int, Ge(ge=1)]`, which is what `inspect.signature` reports, so a field written
+with an inline `Annotated[...]` and one written with `Field(...)` now give the same
+answer. `gt`, `ge`, `lt`, `le`, `min_length`, `max_length` and `multiple_of` are carried.
 
 Prefer the qualified form in a large package. A bare name that two modules define is
 answered for one of them, and both channels now say so: `resolve` reports `definitions`
@@ -346,6 +370,10 @@ can tell two different situations apart that look identical in the data:
   "cut at the cap of 12; 12 of 482 shown" rather than leaving you to guess the
   denominator. A surface older than standard 0.9.0 reports no count, and then the bound
   alone is what you get.
+- `near_matches` and `near_matches_total`: the index names offered when a query could
+  not be settled, ranked so a name carrying every word of your query comes before one
+  that matched on its description, and capped at eight with the count beside it. Sorting
+  them alphabetically dropped every `Tenant*` entry for a query of "tenant alert".
 - `matched` on a capped MCP response: how many items the operation selected before the
   cap applied. `truncated` says whether anything was lost and `cap` says the bound; only
   this says how much, so without it a reader holding 25 of 26 and 25 of 1,300 sees the

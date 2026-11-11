@@ -38,19 +38,19 @@ and installs the git hooks.
     PEP 695 `type` alias, and the modules containing one are **dropped from the manifest** with a warning on
     stderr and no entry in the results table.
 
-    Installing with a tool that picks its own interpreter is where this bites:
+    Installing with a tool that picks its own interpreter is where this goes wrong:
 
     ```bash
-    uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@v0.11.0"
+    uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@v0.11.1"
     ```
 
     Prefer the release wheel where you can verify it. Each release attaches the wheel and a
     `SHA256SUMS` file, and a build from a git tag gives you nothing to check against:
 
     ```bash
-    gh release download v0.11.0 --repo miri-whl/miri-py
+    gh release download v0.11.1 --repo miri-whl/miri-py
     shasum -a 256 -c SHA256SUMS
-    pip install miri_py-0.11.0-py3-none-any.whl
+    pip install miri_py-0.11.1-py3-none-any.whl
     ```
 
     Without `--python`, `uv` may choose an older interpreter than your package targets. The symptom is a
@@ -59,12 +59,23 @@ and installs the git hooks.
 Check that it landed:
 
 ```bash
-poetry run miri version    # miri 0.11.0
+poetry run miri version    # miri 0.11.1
 poetry run miri doctor     # 34 checks; System Status: HEALTHY
 ```
 
 Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can
 find, and where the check definitions are being read from.
+
+### Installing beside your own tools
+
+miri is meant to live in the environment it reports on, so its runtime pins are kept loose enough to let it. It
+declares `rich`, `click`, `jinja2`, `jsonschema`, `pydantic`, `pyyaml` and `packaging`, each admitting the current
+major.
+
+Two pins used to make that impossible. `pathspec` was capped below `0.12` and imported nowhere, which locked miri out
+of any project whose mypy or yamllint needed a newer one; it is no longer declared. `rich` was capped below 14, which
+locked it out of projects already on 14. If a resolver still refuses, `miri doctor` names the versions it found, and a
+pin that keeps miri out of an environment that wants it is a bug worth reporting.
 
 ## miri-standard-checks
 
