@@ -172,10 +172,10 @@ def search_names(
         (name for name in sites if answers(text, (name,))),
         sites,
     )
-    return tuple(sorted(found, key=lambda name: _rank(name, text))[:cap])
+    return tuple(sorted(found, key=lambda name: rank_for(name, text))[:cap])
 
 
-def _rank(name: str, query: str) -> tuple[int, int, int, str]:
+def rank_for(name: str, query: str) -> tuple[int, int, int, str]:
     """How well one name answers a query, best first.
 
     Sorted by length alone, a model's own fields outranked the method

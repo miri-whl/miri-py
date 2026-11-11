@@ -215,11 +215,16 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
     # an agent either copied a failing call or spent a whole extra
     # query not trusting it (reported as C16).
     for root in brief.reach_roots:
-        built = (
-            f"{escape(root.name)}{escape(root.signature)}"
-            if root.signature
-            else escape(root.name)
-        )
+        # The signature ALREADY begins with the class name, because it
+        # is a constructor: `ModularClient(base_url: str, ...)`. Pasting
+        # the name in front of it printed
+        # `ModularClientModularClient(...)`, which is not a call anyone
+        # can copy, and C16 exists so that it is (reported as C20).
+        #
+        # This shipped because the feature was checked on the machine
+        # channel and the example in the guide was written by hand, so
+        # the one line a human reads was never rendered.
+        built = escape(root.signature or root.name)
         console.print(
             f"  [cyan]i[/cyan] Build the root first: [bold]{built}[/bold]"
             + ("" if root.signature else " [dim](constructor not settled)[/dim]"),
@@ -334,9 +339,20 @@ def _render_symbols(console: Console, brief: ConsumptionBrief) -> None:
             if finding.member_owners or not finding.near_matches:
                 continue
             names = ", ".join(escape(name) for name in finding.near_matches)
+            # The denominator, when the list was cut. Eight names with
+            # no count let a reader take them for the whole answer, and
+            # for "tenant alert" the sixteen matches included five
+            # `Tenant*` entries that fell off the end (reported as
+            # C21). Ranked before the cut, and said to be cut.
+            offered_count = len(finding.near_matches)
+            cut = (
+                f" {offered_count} of {finding.near_matches_total}, closest first:"
+                if finding.near_matches_total > offered_count
+                else ":"
+            )
             console.print(
                 f"  [cyan]i[/cyan] Nothing is named "
-                f"[bold]{escape(finding.name)}[/bold]. These look close: "
+                f"[bold]{escape(finding.name)}[/bold]. These look close{cut} "
                 f"{names}.",
                 highlight=False,
             )

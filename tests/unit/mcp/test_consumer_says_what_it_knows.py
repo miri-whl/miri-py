@@ -471,8 +471,22 @@ class TestTheBriefCarriesACallSignature:
         found = _scan_source(package).resolve("Greeter")
         assert found.signature == "Greeter(language: str = 'en')"
 
-    def test_a_class_without_one_invents_nothing(self, tmp_path: Path):
-        """`Name()` is the producer-side claim that raises."""
+    def test_a_class_that_takes_nothing_says_so(self, tmp_path: Path):
+        """`Name()` is a FACT for a class that can build no other call.
+
+        This asserted the opposite, on the reasoning that "`Name()` is
+        the producer-side claim that raises". It does raise for a
+        Pydantic model or a dataclass with required fields, which is
+        W1. It does not raise here: `Frozen` declares no `__init__`,
+        no base and no decorator, so nothing can generate a
+        constructor and `inspect.signature` reports `()`. Withholding
+        it left 39 correct signatures unreported on one SDK while the
+        producer index published them (reported as C24).
+
+        An annotation in the body does not change that. On a class
+        with no base and no decorator, `field: int = 0` is a class
+        attribute, not a parameter.
+        """
         from miri_framework.mcp.source import _scan_source
 
         package = tmp_path / "pkg"
@@ -480,7 +494,27 @@ class TestTheBriefCarriesACallSignature:
         (package / "core.py").write_text(
             "class Frozen:\n    field: int = 0\n", encoding="utf-8"
         )
-        assert not _scan_source(package).resolve("Frozen").signature
+        assert _scan_source(package).resolve("Frozen").signature == "Frozen()"
+
+    def test_a_class_that_could_generate_one_still_invents_nothing(
+        self, tmp_path: Path
+    ):
+        """W1's guard, kept where it actually applies.
+
+        A base or a decorator can build a constructor out of annotated
+        fields, and `Name()` would then be the call that raises. The
+        test above used to cover both cases with one rule and so
+        over-reached; this is the half that rule was written for.
+        """
+        from miri_framework.mcp.source import _scan_source
+
+        package = tmp_path / "pkg"
+        package.mkdir()
+        (package / "core.py").write_text(
+            "class Outside(Unseen):\n    field: int = 0\n", encoding="utf-8"
+        )
+
+        assert not _scan_source(package).resolve("Outside").signature
 
 
 @pytest.mark.unit
@@ -800,16 +834,19 @@ class TestHowDoICallThisIsAnswerable:
 
         assert _scan_source(package).resolve("Alert").signature == "Alert(name: str)"
 
-    def test_a_plain_class_invents_nothing(self, tmp_path: Path):
+    def test_a_plain_class_reports_the_empty_call(self, tmp_path: Path):
         """Annotations in a class body are not always a constructor.
 
-        A class that is neither a model nor a dataclass is constructed
-        however its `__init__` says, and it has none here. A dash is
-        the honest answer.
+        They are not parameters here, and that is the point: with no
+        base and no decorator there is nothing to build a constructor
+        from, so the class takes nothing and `Bare()` is what
+        `inspect` reports. A dash was the over-cautious answer, and it
+        withheld what the producer's own index published (reported as
+        C24).
         """
         package = self._model(tmp_path, "class Bare:\n    registry: dict = {}\n")
 
-        assert not _scan_source(package).resolve("Bare").signature
+        assert _scan_source(package).resolve("Bare").signature == "Bare()"
 
     def test_configuration_and_class_vars_are_not_parameters(self, tmp_path: Path):
         """Declared the same way as a field, and passed to nothing."""

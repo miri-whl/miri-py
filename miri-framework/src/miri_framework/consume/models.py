@@ -217,6 +217,11 @@ class SymbolFinding(BaseModel):
     #: found. A dead end with no way forward is what an exact-name
     #: query gave a reader who did not know the spelling (C2).
     near_matches: tuple[str, ...] = Field(default=())
+    #: How many index entries matched before the cap. Offering eight
+    #: names with no denominator is the same conflation `matched`
+    #: exists to end, and this was the third layer it was dropped at
+    #: (reported as C21).
+    near_matches_total: int = Field(default=0)
     #: How a caller reaches the object this symbol belongs to. A
     #: signature says how to call something, not how to get hold of
     #: it, and those are different questions for an SDK that hangs

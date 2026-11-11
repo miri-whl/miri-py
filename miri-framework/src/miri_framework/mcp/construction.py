@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterable
-from enum import StrEnum
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,15 +22,22 @@ from .aliases import AliasChain, AliasTable
 from .bases import _base_name, _written_name
 from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
 from .imports import UNPLACEABLE
+
+# Re-exported in the redundant-alias form: these moved down to
+# `signatures.py` for the 700-line cap and a dozen modules name
+# them here.
+from .signatures import BOUND_PARAM as BOUND_PARAM
+from .signatures import KEYWORD_ONLY_MARKER as KEYWORD_ONLY_MARKER
+from .signatures import DefinitionKind as DefinitionKind
+from .signatures import _signature_of
+from .signatures import signatures_agree as signatures_agree
 from .sites import Site
 from .tables import DeclaredBases, DefinitionIndex
 
 #: The method that gives a class its construction signature.
 CONSTRUCTOR: Final[str] = "__init__"
 #: The bound parameter a constructor's signature does not show.
-BOUND_PARAM: Final[str] = "self"
 #: The bare `*` opening a keyword-only parameter group.
-KEYWORD_ONLY_MARKER: Final[str] = "*"
 #: Bases whose subclasses are constructed from their annotated fields,
 #: by keyword.
 KEYWORD_CONSTRUCTED_BASES: Final[frozenset[str]] = frozenset({"BaseModel"})
@@ -52,72 +58,6 @@ KEYWORD_ONLY_ARGUMENT: Final[str] = "kw_only"
 #: How deep a base-class chain is followed. A guard against a cycle in
 #: names rather than a real limit: ten is past any real hierarchy.
 MAX_INHERITANCE_DEPTH: Final[int] = 10
-
-
-class DefinitionKind(StrEnum):
-    """What a statically-located definition is.
-
-    A closed set, so an enum: `kind` reaches the caller inside a
-    `resolve` envelope, and a typo in a bare string would ship.
-    """
-
-    CLASS = "class"
-    FUNCTION = "function"
-    METHOD = "method"
-    #: A module. The index files these under their dotted path, and
-    #: nothing registered them, so every `type: module` entry a
-    #: publisher declared came back "the installed source defines no
-    #: such name" — while the same tool cited files from those very
-    #: modules in other answers. Worse, they landed in the same
-    #: `unverified` bucket as a genuine phantom symbol, so the signal
-    #: meant to catch a lying publisher was diluted by false positives
-    #: on this project's own package (reported against 0.8.6).
-    MODULE = "module"
-    #: A module-level binding: a constant, a sentinel, a configured
-    #: default. Distinguished from ATTRIBUTE so a consumer can tell a
-    #: name it imports from one it reads off an instance.
-    CONSTANT = "constant"
-    #: A member a class gets from a base rather than declaring. Kept
-    #: distinct from the direct kinds so a consumer can see that the
-    #: file and line point at the BASE, which is also why the caller
-    #: must not read the differing file as the publisher pointing at
-    #: the wrong place. Every inherited field came back "the installed
-    #: source defines no such name" until these existed, because the
-    #: scan only ever looked in the class's own body (reported against
-    #: 0.8.7).
-    INHERITED_METHOD = "inherited-method"
-    INHERITED_ATTRIBUTE = "inherited-attribute"
-    #: An annotated or assigned class attribute. Added because a field
-    #: that EXISTS answered `not-in-source`, the same answer a name that
-    #: does not exist gets, so a consumer could not tell "absent" from
-    #: "not supported". For a package of Pydantic models the fields are
-    #: the thing you came for (reported against 0.8.6).
-    ATTRIBUTE = "attribute"
-
-    def as_inherited(self) -> DefinitionKind:
-        """The same kind, seen from a subclass that inherits it.
-
-        Returns:
-            The inherited counterpart, or this kind unchanged where
-            there is none — a nested class a subclass inherits is
-            still a class, declared where it is declared.
-        """
-        if self is DefinitionKind.METHOD:
-            return DefinitionKind.INHERITED_METHOD
-        if self is DefinitionKind.ATTRIBUTE:
-            return DefinitionKind.INHERITED_ATTRIBUTE
-        return self
-
-    def is_inherited(self) -> bool:
-        """Whether this kind was reached through a base class.
-
-        Returns:
-            True for the inherited counterparts.
-        """
-        return self in (
-            DefinitionKind.INHERITED_METHOD,
-            DefinitionKind.INHERITED_ATTRIBUTE,
-        )
 
 
 class _Definition(BaseModel):
@@ -142,6 +82,15 @@ class _Definition(BaseModel):
     file: str = Field(default="")
     line: int = Field(default=0)
     signature: str | None = Field(default=None)
+    #: True only where `signature` is the synthesised no-argument FACT
+    #: for a class that declares no constructor and cannot inherit or
+    #: generate one. It answers "how do I construct this" and must NOT
+    #: answer "what does this base contribute to a subclass": a plain
+    #: class is transparent for constructor lookup, so `Mixed(NoInit,
+    #: Base)` takes `Base`\'s constructor and not `NoInit`\'s emptiness.
+    #: Reported as C24; the consumer\'s own suite caught the first fix
+    #: stopping the inheritance walk at `NoInit`.
+    takes_nothing: bool = Field(default=False)
 
     @classmethod
     def of_class(cls, node: ast.ClassDef, file: str) -> _Definition:
@@ -170,6 +119,21 @@ class _Definition(BaseModel):
             None,
         )
         signature = ""
+        empty_by_fact = initialiser is None and _takes_nothing(node)
+        if empty_by_fact:
+            # `Name()` is a FACT here, not the producer's old guess. A
+            # class with no `__init__`, no bases and no
+            # field-constructing decorator has nothing that could build
+            # a constructor, so it takes nothing and `inspect` agrees.
+            #
+            # Leaving it empty withheld 39 correct signatures on one
+            # SDK while the producer's index published them, so the two
+            # halves disagreed about the same class in the other
+            # direction from C14 (reported as C24). The W1 rule still
+            # holds for every class this does not cover: a Pydantic
+            # model, a dataclass or anything with a base gets no
+            # invented call.
+            signature = f"{node.name}()"
         if initialiser is not None:
             rendered = (
                 _Definition.of_callable(
@@ -188,6 +152,7 @@ class _Definition(BaseModel):
             file=file,
             line=node.lineno,
             signature=signature,
+            takes_nothing=empty_by_fact,
         )
 
     @classmethod
@@ -218,128 +183,6 @@ class _Definition(BaseModel):
 #: Characters a forward reference adds and a resolved annotation does
 #: not. `Union['Client', 'X']` and `Union[Client, X]` are one
 #: annotation written twice.
-QUOTE_CHARACTERS: Final[str] = "\"'"
-
-
-def signatures_agree(one: str, other: str) -> bool:
-    """Whether two renderings describe the same call.
-
-    Compared with forward-reference quoting removed. A producer that
-    resolves `Union["Client", "X"]` and a consumer that unparses the
-    source it was written in produce different text for one
-    annotation, and reporting that as a disagreement sent a reader to
-    check something that was never wrong (reported as W5, six of eight
-    disputes).
-
-    Nothing cleverer than quoting and spacing is normalised. Comparing
-    two annotation dialects properly would mean resolving names, and a
-    false "they agree" is worse here than a false "they differ".
-
-    Args:
-        one: A rendered signature.
-        other: The other.
-
-    Returns:
-        True when they differ only in quoting or spacing.
-    """
-    return _comparable(one) == _comparable(other)
-
-
-def _comparable(signature: str) -> str:
-    """One signature reduced to what a comparison should look at.
-
-    Args:
-        signature: The rendered text.
-
-    Returns:
-        It, without forward-reference quotes or spacing.
-    """
-    stripped = signature.translate({ord(mark): None for mark in QUOTE_CHARACTERS})
-    return "".join(stripped.split())
-
-
-def _annotated(argument: ast.arg) -> str:
-    """One parameter as `name: annotation`, or bare where there is none.
-
-    Args:
-        argument: The parameter node.
-
-    Returns:
-        The rendered parameter.
-    """
-    if argument.annotation is None:
-        return argument.arg
-    return f"{argument.arg}: {ast.unparse(argument.annotation)}"
-
-
-def _signature_of(
-    node: ast.FunctionDef | ast.AsyncFunctionDef,
-    kind: DefinitionKind = DefinitionKind.FUNCTION,
-) -> str:
-    """Reconstruct a readable call signature from the AST.
-
-    Args:
-        node: The function or method definition.
-        kind: What is being defined. A METHOD drops its bound first
-            parameter; a FUNCTION keeps every one it declares.
-
-    Returns:
-        ``name(arg: ann = default, ...) -> ret``, annotations included
-        where the source carries them, keyword-only group included.
-    """
-    arguments = node.args
-    rendered: list[str] = []
-    positional = list(arguments.posonlyargs) + list(arguments.args)
-    defaults = list(arguments.defaults)
-    offset = len(positional) - len(defaults)
-    for index, argument in enumerate(positional):
-        # The bound parameter is dropped for a METHOD only. This read
-        # the NAME, so a module-level function whose first parameter
-        # happens to be called `cls` lost a real, required argument:
-        # `attach_generated_interop(cls: Any)` rendered as `()`
-        # (reported against 0.8.7). What makes a parameter implicit is
-        # where the function is defined, not what it is called.
-        if index == 0 and kind is DefinitionKind.METHOD:
-            continue
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        if index >= offset:
-            text += f" = {ast.unparse(defaults[index - offset])}"
-        rendered.append(text)
-    if arguments.vararg is not None:
-        # Annotated, like every other parameter. `*args` and `**kwargs`
-        # were rendered bare, so a producer publishing `*args: object`
-        # disagreed with our own reading of the same source and five
-        # entries reported a dispute that was not one (reported as W5).
-        rendered.append(f"*{_annotated(arguments.vararg)}")
-    # Keyword-only parameters were not rendered at all, so a signature
-    # dropped them silently and the call it showed raised TypeError on
-    # the ones that are required — `ConditionAlertRefusedError(message:
-    # str)` for a constructor that demands `*, alert_id: int`. That is
-    # the same invented-form-that-raises defect this reconstruction was
-    # written to remove, in the half it did not cover.
-    if arguments.kwonlyargs and arguments.vararg is None:
-        # The bare `*` that opens the keyword-only group. Without it the
-        # rendering is not the declaration that was written.
-        rendered.append(KEYWORD_ONLY_MARKER)
-    for argument, fallback in zip(
-        arguments.kwonlyargs, arguments.kw_defaults, strict=True
-    ):
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        # `kw_defaults` carries None for a keyword-only parameter with
-        # no default, which is a required one.
-        if fallback is not None:
-            text += f" = {ast.unparse(fallback)}"
-        rendered.append(text)
-    if arguments.kwarg is not None:
-        rendered.append(f"**{_annotated(arguments.kwarg)}")
-    returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
-    return f"{node.name}({', '.join(rendered)}){returns}"
-
-
 class _FieldConstruction(BaseModel):
     """How one class builds its constructor out of its own fields.
 
@@ -378,6 +221,28 @@ class _FieldConstruction(BaseModel):
     line: int = Field(default=0)
     #: Whether the model takes keys it never declared.
     extra_allowed: bool = Field(default=False)
+
+
+def _takes_nothing(node: ast.ClassDef) -> bool:
+    """Whether a class provably constructs with no arguments.
+
+    Three conditions, all local to the class statement. No base, so
+    nothing it inherits can declare an `__init__` or build one from
+    annotations. No decorator, so neither `dataclass` nor `attrs` is
+    generating one. The caller has already established there is no
+    `__init__` in the body.
+
+    An annotated attribute does NOT disqualify it: on a class with no
+    base and no decorator, `x: int` is a class annotation and not a
+    constructor parameter.
+
+    Args:
+        node: The class definition.
+
+    Returns:
+        True when `Name()` is a fact about this class.
+    """
+    return not node.bases and not node.keywords and not node.decorator_list
 
 
 def _field_construction(
