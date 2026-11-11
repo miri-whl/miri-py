@@ -49,6 +49,7 @@ from ..vocabulary import (
 )
 from .draft import _Draft
 from .lifecycle_steps import LifecycleSteps
+from .published import PublishedLifecycle
 from .readers import (
     _read_antipatterns,
     _read_lifecycle,
@@ -157,8 +158,20 @@ class BriefBuilder(LifecycleSteps):
         # which also means a renamed field degrades to a silent empty
         # string instead of failing.
         draft.purl = identity.identity()
-        draft.purl_declared = identity.identity_was_declared()
         draft.note_identity_dispute(identity.disputed_identity())
+        # Derived HERE, not carried on the wire. §4.1's reserved key
+        # table is exhaustive ("these are the only keys that may
+        # appear at a response's top level") and does not list a
+        # `purl_declared`, so emitting one violated MIRI-SURFACE-003.
+        # The fact needs no new key: this brief already holds the
+        # document the purl would have been claimed in, and reads it
+        # through the slice it already parses for the lifecycle facts
+        # below (reported as C13; the unreserved key was found by
+        # auditing our own conformance afterwards).
+        if isinstance(identity, DocumentEnvelope):
+            draft.purl_declared = PublishedLifecycle.of(
+                identity.document
+            ).declares_an_identity()
 
         # The lifecycle document is already in hand: it was fetched to
         # derive the purl, on every invocation. A deprecation, an EOL

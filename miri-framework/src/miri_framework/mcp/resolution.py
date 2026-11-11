@@ -43,7 +43,12 @@ class Resolution(BaseModel):
     Attributes:
         found: True only when a static definition was located.
         evidence: Which of the three closed outcomes applies.
-        kind: class / function / method, when found.
+        kind: class / function / method, when found, and only where
+            §3.6.1's closed vocabulary can name it. Omitted for a
+            class attribute or an inherited member; `member_kind`
+            carries those.
+        member_kind: The precise kind, always, including the three
+            values the standard's enum does not define.
         file: Package-relative module path, when found.
         line: 1-indexed definition line, when found.
         signature: Reconstructed call signature, when found.
@@ -119,6 +124,19 @@ class Resolution(BaseModel):
     found: bool = Field(default=False)
     evidence: ResolutionEvidence = Field(default=ResolutionEvidence.NOT_IN_SOURCE)
     kind: str | None = Field(default=None)
+    #: The precise kind, including the three this package reads that
+    #: §3.6.1's `kind` vocabulary cannot name: `attribute`,
+    #: `inherited-method` and `inherited-attribute`. C1 asked for class
+    #: attributes to resolve and we answered by adding values to a
+    #: CLOSED enum, which is the one thing our own vocabulary-limits
+    #: proposal argued a surface must not do: a new value breaks every
+    #: peer that has not shipped it, while a new field is ignorable.
+    #:
+    #: So `kind` carries only the standard five and is omitted where
+    #: none applies, and this carries the real answer. A peer reading
+    #: `kind` alone sees a value it understands or nothing, never a
+    #: word it cannot interpret.
+    member_kind: str | None = Field(default=None)
     file: str | None = Field(default=None)
     line: int | None = Field(default=None)
     signature: str | None = Field(default=None)

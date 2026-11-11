@@ -65,7 +65,7 @@ class TestAttributesResolve:
         real = scan.resolve("Cell.coverage_class")
         assert real.found is True
         assert real.evidence is ResolutionEvidence.STATIC_SOURCE
-        assert real.kind == "attribute"
+        assert real.member_kind == "attribute"
 
         absent = scan.resolve("Cell.no_such_field")
         assert absent.found is False
@@ -83,7 +83,7 @@ class TestAttributesResolve:
         )
         scan = _scan_source(package)
         assert scan.resolve("Client.send").kind == "method"
-        assert scan.resolve("Client.base").kind == "attribute"
+        assert scan.resolve("Client.base").member_kind == "attribute"
 
 
 @pytest.mark.unit
@@ -702,20 +702,20 @@ class TestAClassIsAskedAboutWhatItHas:
         found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.landcover")
 
         assert found.file == "base.py"
-        assert found.kind == "inherited-attribute"
+        assert found.member_kind == "inherited-attribute"
 
     def test_an_inherited_method_resolves_too(self, tmp_path: Path):
         """Methods inherit by the same rule, and read the same way."""
         found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.describe")
 
-        assert found.kind == "inherited-method"
+        assert found.member_kind == "inherited-method"
         assert found.signature == "describe(verbose: bool = False) -> str"
 
     def test_the_class_s_own_field_is_not_called_inherited(self, tmp_path: Path):
         """The control: the distinction has to be a distinction."""
         found = _scan_source(self._hierarchy(tmp_path)).resolve("ScienceCell.ndvi")
 
-        assert found.kind == "attribute"
+        assert found.member_kind == "attribute"
         assert found.file == "science.py"
 
     def test_an_inherited_member_is_never_a_pointer_disagreement(self, tmp_path: Path):

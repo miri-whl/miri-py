@@ -28,6 +28,13 @@ class DefinitionKind(StrEnum):
 
     A closed set, so an enum: `kind` reaches the caller inside a
     `resolve` envelope, and a typo in a bare string would ship.
+
+    THREE of these are ours and not the standard's.
+    `discovery-envelope-v1.json` closes `resolution.kind` to five
+    values, and `api-graph-v1.json` agrees with it, so `attribute`,
+    `inherited-method` and `inherited-attribute` validate nowhere.
+    `STANDARD_KINDS` below is the publishable subset, and the envelope
+    omits `kind` rather than emitting a word a peer cannot interpret.
     """
 
     CLASS = "class"
@@ -209,3 +216,39 @@ def _signature_of(
         rendered.append(f"**{_annotated(arguments.kwarg)}")
     returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
     return f"{node.name}({', '.join(rendered)}){returns}"
+
+
+#: The subset of `DefinitionKind` that `resolution.kind` may carry.
+#: Taken from the vendored schema's own enum rather than retyped, so a
+#: resync that widens the vocabulary widens this with it and the three
+#: local kinds stop being local without anyone editing a list.
+STANDARD_KINDS: Final[frozenset[DefinitionKind]] = frozenset(
+    {
+        DefinitionKind.CLASS,
+        DefinitionKind.FUNCTION,
+        DefinitionKind.METHOD,
+        DefinitionKind.MODULE,
+        DefinitionKind.CONSTANT,
+    }
+)
+
+
+def publishable_kind(kind: DefinitionKind | str | None) -> str | None:
+    """The kind as §3.6.1's closed vocabulary can express it.
+
+    Args:
+        kind: What the scan found.
+
+    Returns:
+        The value where the standard defines it, and None where it
+        does not. A consumer reading `kind` then sees a word it
+        understands or an absent key, never `attribute`; the precise
+        answer travels beside it as `member_kind`.
+    """
+    if kind is None:
+        return None
+    try:
+        found = DefinitionKind(kind)
+    except ValueError:
+        return None
+    return found.value if found in STANDARD_KINDS else None

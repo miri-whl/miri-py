@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Final
 
 import pytest
 
+from miri_framework.mcp.envelope import ResolveEnvelope
 from miri_py.mcp.envelope import (
     ENVELOPE_SCHEMA_VERSION,
     MAX_INDEX_ENTRIES,
@@ -25,33 +27,35 @@ from miri_py.mcp.server import InvocationLog, MiriContextServer
 
 from .conftest import golden
 
-# The envelope's reserved top-level keys (§4.1). A surface emits these and
-# nothing else at the top level.
-RESERVED_KEYS = {
-    "schema_version",
-    "ok",
-    "present",
-    "package",
-    "purl",
-    "name",
-    "reason",
-    "truncated",
-    "cap",
-    "error",
-    "packages",
-    "document",
-    "entries",
-    # §3.5.1, required on every capped operation from standard 0.9.0
-    # and present even when nothing was cut.
-    "matched",
-    # The §4.1.1 identity pair, surface-owned and omitted when they
-    # carry nothing. `purl_mismatch` was missing from this list from
-    # the start: every envelope exercised here agreed with its derived
-    # purl, so the key was never emitted and the gap stayed invisible
-    # until `purl_declared` landed beside it (C13).
-    "purl_mismatch",
-    "purl_declared",
-}
+# The envelope's reserved top-level keys (§4.1), read from the vendored
+# schema rather than typed out here.
+#
+# This was a hand-written list, and a hand-written copy of an external
+# rule drifts toward whatever the implementation does. It was missing
+# `purl_mismatch` from the day it was written, `matched` broke it at
+# standard 0.9.0, and when `purl_declared` failed it the list was
+# widened to admit the key instead of the key being questioned — which
+# taught the test to certify a MIRI-SURFACE-003 violation. Deriving it
+# means the only way to widen it is to resync the standard.
+#
+# `purl_mismatch` is added by hand and that is deliberate: §4.1's table
+# reserves it ("the publisher-claimed value the surface rejected") and
+# the schema does not declare it as a root property, so the prose and
+# the schema disagree. The gap is upstream, it is filed, and this names
+# it rather than hiding it.
+_SCHEMA: Final[Path] = (
+    Path(__file__).resolve().parents[3]
+    / "src/miri_py/schemas/discovery-envelope-v1.json"
+)
+
+#: Reserved by §4.1's prose table but absent from the schema's root
+#: properties. One entry, named so it cannot grow quietly.
+PROSE_ONLY_KEYS: Final[frozenset[str]] = frozenset({"purl_mismatch"})
+
+RESERVED_KEYS = (
+    frozenset(json.loads(_SCHEMA.read_text(encoding="utf-8")).get("properties", {}))
+    | PROSE_ONLY_KEYS
+)
 
 
 @pytest.fixture()
@@ -117,6 +121,65 @@ class TestEnvelopeIntegrity:
             provider.lifecycle("no_such_pkg"),
         ):
             assert set(envelope.to_wire()) <= RESERVED_KEYS
+
+
+@pytest.mark.unit
+class TestKindStaysInsideItsVocabulary:
+    """§3.6.1 closes `resolution.kind`. We read more than it can name.
+
+    Carries NO `conformance` marker, deliberately. No check in the
+    standard verifies that a `resolve` response validates against
+    `discovery-envelope-v1`, which is why an undefined `kind` shipped
+    for four releases with every gate green. Claiming a marker we
+    cannot justify would be the same kind of false statement. The
+    missing check is written up for the standard body instead.
+
+    C1 asked for class attributes to resolve, and we answered by adding
+    `attribute`, `inherited-method` and `inherited-attribute` to a
+    CLOSED enum. Every resolve of a class attribute then failed the
+    standard's own schema, which we did not notice for four releases
+    because the validation we ran covered the capped operations and not
+    `resolve`.
+
+    Our own proposal had already drawn the line: a new FIELD is
+    ignorable by a peer, a new VALUE breaks every peer that has not
+    shipped it. So `kind` carries the publishable five, `member_kind`
+    carries the real answer, and this holds that line.
+    """
+
+    def test_no_resolution_emits_an_unpublishable_kind(self) -> None:
+        """Every kind we can read, checked against the schema's enum."""
+        from miri_framework.mcp.signatures import (
+            DefinitionKind,
+            publishable_kind,
+        )
+
+        allowed = set(
+            json.loads(_SCHEMA.read_text(encoding="utf-8"))["definitions"][
+                "resolution"
+            ]["properties"]["kind"]["enum"]
+        )
+
+        for kind in DefinitionKind:
+            published = publishable_kind(kind)
+            assert published is None or published in allowed, (
+                f"{kind.value!r} would be emitted as {published!r}, which "
+                f"§3.6.1 does not define"
+            )
+
+    def test_the_precise_kind_still_reaches_a_reader(self) -> None:
+        """Omitting `kind` must not lose the answer.
+
+        The point of the split is that nothing is withheld: a consumer
+        that understands the richer field gets `attribute`, and one
+        that reads only the standard's `kind` gets an absent key rather
+        than a word it cannot interpret.
+        """
+        resolved = MetadataProvider().resolve("miri_py", "ApiEntryBuilder.package_dir")
+
+        assert isinstance(resolved, ResolveEnvelope)
+        assert resolved.resolution.kind is None
+        assert resolved.resolution.member_kind == "attribute"
 
 
 class TestAbsenceAndError:

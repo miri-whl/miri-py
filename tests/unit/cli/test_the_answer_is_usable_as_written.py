@@ -198,15 +198,36 @@ class TestAnUndeclaredIdentityIsNotAPyPIClaim:
         """The conflation that made C13 invisible.
 
         `purl_mismatch` is null for a document that agrees AND for one
-        that says nothing, so the brief could not tell a declared
-        identity from a derived one.
-        """
-        agreed = DocumentEnvelope(purl="pkg:pypi/thing@1.0.0", purl_declared=True)
-        silent = DocumentEnvelope(purl="pkg:pypi/thing@1.0.0")
+        that says nothing, so nothing could tell a declared identity
+        from a derived one.
 
-        assert agreed.identity_was_declared() is True
-        assert silent.identity_was_declared() is False
-        assert "purl_declared" not in silent.to_wire()
+        Read from the DOCUMENT, not from a new envelope key. The first
+        fix carried a `purl_declared` at the envelope's top level,
+        which §4.1's exhaustive table does not reserve, so it violated
+        MIRI-SURFACE-003 for a fact the brief could already derive
+        from the document it holds.
+        """
+        from miri_framework.consume.brief.published import PublishedLifecycle
+
+        agreed = PublishedLifecycle.of({"identity": {"purl": "pkg:pypi/thing@1.0.0"}})
+        silent = PublishedLifecycle.of({"support": {"status": "active"}})
+        malformed = PublishedLifecycle.of({"identity": {"purl": "   "}})
+
+        assert agreed.declares_an_identity() is True
+        assert silent.declares_an_identity() is False
+        assert malformed.declares_an_identity() is False
+
+    def test_the_envelope_carries_no_key_for_it(self) -> None:
+        """§4.1's table is exhaustive, so the fact travels elsewhere.
+
+        Asserted rather than assumed: the first fix for C13 added this
+        key, our own reserved-key test was widened to admit it, and
+        the violation was only found by auditing against the standard
+        afterwards.
+        """
+        wire = DocumentEnvelope(purl="pkg:pypi/thing@1.0.0").to_wire()
+
+        assert "purl_declared" not in wire
 
 
 @pytest.mark.unit

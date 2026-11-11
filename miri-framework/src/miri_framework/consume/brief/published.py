@@ -24,7 +24,7 @@ nothing — not that the consumer should fail.
 
 from __future__ import annotations
 
-from typing import Self
+from typing import Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
@@ -96,6 +96,13 @@ class PublishedSupport(PublishedModel):
     security_policy: str = ""
 
 
+#: The key a lifecycle document declares its own purl under. Named
+#: rather than written at the lookup: a literal in index position
+#: fails silently, so a renamed field in the schema would read as "no
+#: identity declared" and quietly reinstate the C13 claim.
+IDENTITY_PURL_KEY: Final[str] = "purl"
+
+
 class PublishedLifecycle(PublishedModel):
     """A lifecycle document, as the consumer reads it.
 
@@ -105,11 +112,41 @@ class PublishedLifecycle(PublishedModel):
             JSON because the field admits a list, a single object or a
             bare string, and `urls()` flattens all three.
         update_check: Where it publishes update information, same shape.
+        identity: What the document claims it IS. Read only to know
+            whether a claim was made at all: the envelope's `purl` is
+            derived from the installed distribution and the claim is
+            never trusted over it (§4.1.1).
     """
 
     support: PublishedSupport = Field(default_factory=PublishedSupport)
     advisory_sources: JsonValue = None
     update_check: JsonValue = None
+    identity: JsonValue = None
+
+    def declares_an_identity(self) -> bool:
+        """Whether the document claims a purl of its own.
+
+        A derived `pkg:pypi/name@version` is built from the installed
+        distribution alone, and nothing in a wheel says PyPI. A reader
+        took it as evidence of publication there, which was the claim
+        its publishers had just removed by shipping no lifecycle
+        document (reported as C13).
+
+        The surface cannot tell the brief this: §4.1's reserved key
+        table is exhaustive and lists no such key, so carrying one
+        violated MIRI-SURFACE-003. The brief holds the document
+        anyway, so it reads the claim here.
+
+        Returns:
+            True when the document declares an `identity.purl`,
+            whether or not it agrees with the derived value. Agreement
+            and silence are different facts, and `purl_mismatch`
+            reports only disagreement.
+        """
+        if not isinstance(self.identity, dict):
+            return False
+        claimed = self.identity.get(IDENTITY_PURL_KEY)
+        return isinstance(claimed, str) and bool(claimed.strip())
 
     def advisory_urls(self) -> list[str]:
         """Every advisory URL the package declares.
