@@ -8,9 +8,14 @@ fixtures: ## Build and install the consumption fixture wheels (consumer-family r
 test: test-unit test-integration ## Run all tests
 
 .PHONY: test-unit
-test-unit: ## Run unit tests (fast: excludes slow-marked tests; no coverage)
-	@echo "Running unit tests (fast)..."
-	poetry run pytest $(UNIT_TEST_DIR) $(FRAMEWORK_TEST_DIR) -m "not slow" --tb=short -p no:cacheprovider
+# `-n auto` is on the FAST gate only. The unit suite shares nothing
+# across tests, so it parallelises cleanly and runs in about a third of
+# the time. The full suite does not: several integration tests build
+# into one `dist/`, so running them in parallel makes them race over a
+# directory rather than over anything they assert.
+test-unit: ## Run unit tests (fast: excludes slow-marked tests; parallel; no coverage)
+	@echo "Running unit tests (fast, parallel)..."
+	poetry run pytest $(UNIT_TEST_DIR) $(FRAMEWORK_TEST_DIR) -m "not slow" -n auto --tb=short -p no:cacheprovider
 
 .PHONY: test-unit-all
 test-unit-all: ## Run ALL unit tests incl. slow, with coverage (~4 min)

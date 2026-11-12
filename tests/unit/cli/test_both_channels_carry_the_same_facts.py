@@ -243,6 +243,16 @@ class TestOneBriefDoesNotRescanTheWorld:
         Counted at `packages_distributions`, the expensive call inside
         the scan, so the test measures the work rather than the method
         that happens to wrap it today.
+
+        The import-path fingerprint is pinned for the duration. The
+        cache keys on the mtime of every `sys.path` directory, and
+        under `-n auto` a sibling worker writing a `__pycache__` entry
+        into one of this repo's own directories invalidates it between
+        two operations of ONE brief, which counted two scans and failed
+        a test whose subject is the builder. Whether the cache notices
+        a changed environment is a different claim, and
+        `test_a_changed_import_path_is_noticed` below is the test that
+        makes it.
         """
         from importlib import metadata as importlib_metadata
 
@@ -252,6 +262,9 @@ class TestOneBriefDoesNotRescanTheWorld:
         from miri_py.mcp.provider import inventory as inventory_module
 
         inventory_module._INVENTORIES.clear()
+        monkeypatch.setattr(
+            inventory_module, "_import_path_fingerprint", lambda: (("pinned", 0),)
+        )
         calls = 0
         original = importlib_metadata.packages_distributions
 

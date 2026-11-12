@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..constants.metadata import (
     LearnerLevel,
@@ -54,6 +54,15 @@ LIST_SEPARATOR: Final[str] = ","
 # `Prerequisites: none` declares that there are none, which is not the
 # same as declaring one prerequisite called "none".
 NONE_LITERAL: Final[str] = "none"
+
+#: What marks a line as belonging to the block it sits under rather
+#: than opening the next one.
+INDENTS: Final[frozenset[str]] = frozenset({" ", "\t"})
+
+#: An optional field an author left undeclared. Dropped from the
+#: published object, because the schema forbids unknown keys and an
+#: empty string is not the same as an absent one.
+EMPTY_FIELD: Final[str] = ""
 
 
 @dataclass(frozen=True)
@@ -149,6 +158,11 @@ _NUMBERED_STEP: Final[re.Pattern[str]] = re.compile(
 # into two points, so they take the shape Steps already had.
 STEPS_HEADING: Final[str] = "steps:"
 KEY_POINTS_HEADING: Final[str] = "key points:"
+#: The negative half of usage guidance, which standard 0.9.0 leaves
+#: optional on the producer and MUST-surfaced on the consumer
+#: (MIRI-CONSUMER-040). An entry is a bullet plus its own `key: value`
+#: lines, because `wrong_code` is code and does not fit one bullet.
+ANTIPATTERNS_HEADING: Final[str] = "antipatterns:"
 BULLET: Final[str] = "-"
 
 #: Headings that end the description, the way a label does. Without
@@ -160,6 +174,7 @@ DESCRIPTION_ENDINGS: Final[tuple[str, ...]] = (
     USAGE_HEADING,
     STEPS_HEADING,
     KEY_POINTS_HEADING,
+    ANTIPATTERNS_HEADING,
 )
 
 # What each kind of node contributes to an example's complexity score.
@@ -250,6 +265,161 @@ def key_points_in(docstring: str) -> list[str]:
         Each point, in order.
     """
     return bulleted_under(docstring, KEY_POINTS_HEADING)
+
+
+class AntipatternSeverity(StrEnum):
+    """The kind of harm an antipattern does.
+
+    `usage-patterns-v1.json` closes this set. A consumer MUST surface
+    `correctness` and `security` before emitting matching code
+    (MIRI-CONSUMER-040); the other two are advisory.
+    """
+
+    CORRECTNESS = "correctness"
+    SECURITY = "security"
+    PERFORMANCE = "performance"
+    STYLE = "style"
+
+
+class DeclaredAntipattern(BaseModel):
+    """One known-wrong usage an example declares about its own surface.
+
+    The schema requires `name` and `why` and forbids unknown keys, so
+    this is validated rather than passed along. A docstring is a
+    foreign document, and the same reasoning that checks `Order:`
+    applies here: an entry that does not carry both required fields is
+    dropped, because publishing a half-written warning is worse than
+    publishing none.
+
+    Attributes:
+        name: Short name for the mistake.
+        why: What goes wrong, as a failure mode.
+        wrong_code: The incorrect usage, as code.
+        right_code: The corrected usage, as code.
+        severity: The kind of harm.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(default="")
+    why: str = Field(default="")
+    wrong_code: str = Field(default="")
+    right_code: str = Field(default="")
+    severity: AntipatternSeverity = Field(default=AntipatternSeverity.CORRECTNESS)
+
+    def is_publishable(self) -> bool:
+        """Whether both fields the schema requires are present.
+
+        Returns:
+            True when `name` and `why` both carry text.
+        """
+        return bool(self.name.strip()) and bool(self.why.strip())
+
+    def as_document(self) -> JsonObject:
+        """This antipattern as the schema spells it.
+
+        Returns:
+            The object, with the optional code fields omitted rather
+            than emitted empty. `additionalProperties` is false and an
+            empty string is not an absent key.
+        """
+        # Dumped rather than spelled out: the model IS the schema's
+        # shape, and writing the five keys again here would be a
+        # second statement of it that drifts the first time the schema
+        # gains a field. An unset code field dumps as empty and is the
+        # only thing dropped; `name` and `why` are guaranteed by
+        # `is_publishable` and `severity` always carries a value.
+        return {
+            key: value
+            for key, value in self.model_dump(mode="json").items()
+            if value != EMPTY_FIELD
+        }
+
+
+#: The keys an antipattern entry may declare, and nothing else. A line
+#: naming anything outside this ends the block, so one heading's list
+#: cannot run into the next heading's.
+_ANTIPATTERN_KEYS: Final[frozenset[str]] = frozenset(DeclaredAntipattern.model_fields)
+
+
+def antipatterns_in(docstring: str) -> list[JsonObject]:
+    """Known-wrong usages declared under an `Antipatterns:` heading.
+
+    Each entry opens with a bullet carrying its first `key: value`, and
+    continues on unbulleted `key: value` lines::
+
+        Antipatterns:
+        - name: Gating on the percentage
+          severity: correctness
+          wrong_code: if report.scores.conformance >= 90: ship()
+          why: An unassessed MUST reads as 100%.
+
+    Args:
+        docstring: The module docstring.
+
+    Returns:
+        One object per publishable entry, in declaration order. An
+        entry missing `name` or `why`, or naming a key the schema does
+        not define, is dropped rather than published.
+    """
+    collected: list[dict[str, str]] = []
+    started = False
+    last_field = ""
+
+    for raw_line in docstring.split("\n"):
+        line = raw_line.strip()
+
+        if line.lower().startswith(ANTIPATTERNS_HEADING):
+            started = True
+            continue
+        if not started:
+            continue
+        if not line:
+            continue
+
+        # INDENTATION says where the block ends, and the KEY says
+        # whether the entry is well formed. Reading the key for both
+        # answered them with one fact: a misspelled field inside an
+        # entry was indistinguishable from the next heading, so the
+        # entry published with the typo silently dropped. The first
+        # version of this function did exactly that, and the test
+        # below is what found it.
+        opens_entry = line.startswith(BULLET)
+        if not opens_entry and raw_line[:1] not in INDENTS:
+            break
+
+        text = line.removeprefix(BULLET).strip() if opens_entry else line
+        key, separator, value = text.partition(LABEL_SEPARATOR)
+        field = key.strip().lower().replace(" ", "_")
+
+        if opens_entry or not collected:
+            collected.append({})
+        if not separator:
+            # A wrapped line continues the field it follows. A `why`
+            # worth reading is longer than one docstring line, and
+            # truncating it at the wrap would publish half a warning.
+            if last_field:
+                collected[-1][last_field] = f"{collected[-1][last_field]} {text}"
+            continue
+        # An unknown field is kept rather than skipped, so `extra=
+        # "forbid"` below refuses the whole entry. A key the schema
+        # does not define is a typo in a warning a reader will be
+        # shown verbatim.
+        collected[-1][field] = value.strip()
+        last_field = field
+
+    found: list[JsonObject] = []
+    for entry in collected:
+        try:
+            declared = DeclaredAntipattern.model_validate(entry)
+        except ValidationError:
+            # An unknown severity, most likely. The set is closed and a
+            # value outside it fails the document's own schema, so the
+            # entry is dropped rather than published with a guess.
+            continue
+        if declared.is_publishable():
+            found.append(declared.as_document())
+    return found
 
 
 def complexity_weight(node: ast.AST) -> int:
