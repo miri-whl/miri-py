@@ -50,7 +50,13 @@ NAME_OPT_INS: Final[frozenset[str]] = frozenset(
 EXTRA_SETTING: Final[str] = "extra"
 EXTRA_ALLOW: Final[str] = "allow"
 #: What such a model's open keyword argument is rendered as.
-EXTRA_PARAMETER: Final[str] = "**data: Any"
+#: Spelled as Pydantic spells it. `inspect.signature` on a model with
+#: `extra="allow"` renders `**extra_data`, and we rendered `**data`,
+#: so every such class disagreed with the live object over a name no
+#: caller types. The name is not part of the call, but the oracle
+#: every consumer round is scored against is `inspect`, and matching
+#: it exactly costs one constant.
+EXTRA_PARAMETER: Final[str] = "**extra_data: Any"
 
 #: A call that wraps a default rather than being one. Matched on the
 #: name with leading underscores removed, because

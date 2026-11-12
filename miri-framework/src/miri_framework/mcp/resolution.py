@@ -115,8 +115,17 @@ class Resolution(BaseModel):
             touches `evidence`. §3.6.1 closes that vocabulary, and a
             consumer meeting an unknown value there must treat the
             response as unprocessable, so adding one would break every
-            peer. An unknown field is ignorable. The ask to standardise
-            them is in `standards-contribution/`.
+            peer. An unknown field is ignorable.
+
+            `may_be_inherited` and `definitions` were standardised at
+            standard 0.9.0. The rest are OURS ALONE, and this comment
+            used to claim the ask for them was filed when it was not:
+            the only documents naming them were letters to the
+            consuming team. The ask is now in
+            `standards-contribution/no-check-validates-a-response.md`,
+            which also asks for the two choices a second implementation
+            would make differently: how a reach root is spelled, and
+            whether a private attribute may appear in a path.
     """
 
     model_config = ConfigDict(frozen=True)

@@ -118,6 +118,17 @@ class _Definition(BaseModel):
             ),
             None,
         )
+        if _is_an_enum(node):
+            # An enum's `__init__` says how its MEMBERS are defined,
+            # never how the class is called: `EnumClass(x)` looks a
+            # value up. We published `LearningPathKind(key, title,
+            # description)` for a three-value enum, and calling it that
+            # way raises ValueError. That is the W1 defect — a
+            # published call that does not work — in the one shape
+            # nobody had checked, and an agent copies what the brief
+            # shows. Nothing is claimed instead.
+            return cls(kind=DefinitionKind.CLASS, file=file, line=node.lineno)
+
         signature = ""
         empty_by_fact = initialiser is None and _takes_nothing(node)
         if empty_by_fact:
@@ -221,6 +232,22 @@ class _FieldConstruction(BaseModel):
     line: int = Field(default=0)
     #: Whether the model takes keys it never declared.
     extra_allowed: bool = Field(default=False)
+
+
+def _is_an_enum(node: ast.ClassDef) -> bool:
+    """Whether a class is an enum, so its `__init__` is not its call.
+
+    Args:
+        node: The class definition.
+
+    Returns:
+        True when any declared base names an enum type. Read from the
+        base's last dotted part, so `enum.StrEnum` counts.
+    """
+    return any(
+        _base_name(base).rpartition(".")[2] in NOT_CONSTRUCTED_BASES
+        for base in node.bases
+    )
 
 
 def _takes_nothing(node: ast.ClassDef) -> bool:
