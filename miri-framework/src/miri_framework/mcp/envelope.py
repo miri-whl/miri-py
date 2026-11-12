@@ -197,24 +197,6 @@ class ResponseEnvelope(BaseModel):
         """
         return ""
 
-    def identity_was_declared(self) -> bool:
-        """Whether the package itself declared the identity (§4.1.1).
-
-        The envelope's `purl` is derived and always present, and
-        nothing said where it came from. For a package shipping no
-        lifecycle document, `pkg:pypi/name@version` is built from the
-        installed distribution alone: nothing in that wheel says PyPI,
-        and a reader took the purl as evidence it was published there
-        (reported as C13). Agreement and silence had the same
-        signature, because only a DISAGREEMENT was reported.
-
-        Returns:
-            True when a served document claimed an identity, agreeing
-            or not. False means the purl is derived and undeclared,
-            which is not a claim that the package is anywhere.
-        """
-        return False
-
 
 # The one field name this module reads back out of its own serialised
 # form. Taken from the model so a rename moves both.
@@ -311,26 +293,6 @@ class DocumentEnvelope(ResponseEnvelope):
     name: str = Field(default="")
     document: JsonValue = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
-    #: Whether the document declared an identity at all, agreeing or
-    #: not. Surface-owned, like `purl_mismatch`, and separate from it
-    #: because a document that agrees and a document that says nothing
-    #: both leave `purl_mismatch` null (reported as C13).
-    #:
-    #: `True` or ABSENT, never `False`, which is the §4.1 shape
-    #: `purl_mismatch` beside it already has: a key present with a
-    #: falsy value says something different from a key that is not
-    #: there, and an older miri emitted nothing here while deriving
-    #: the purl exactly as this does, so absent reads the same from
-    #: both.
-    purl_declared: bool | None = Field(default=None)
-
-    def identity_was_declared(self) -> bool:
-        """Whether this document claimed an identity of its own.
-
-        Returns:
-            True when it did, whether or not it agreed.
-        """
-        return bool(self.purl_declared)
 
     def identity_is_disputed(self) -> bool:
         """Whether the document claims a different package than it is.

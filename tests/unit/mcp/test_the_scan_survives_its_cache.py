@@ -130,7 +130,10 @@ class TestTheCacheNeverAnswersForAChangedPackage:
         # The derived passes have to survive serialisation too: the
         # inherited members and the reconstructed constructor are
         # computed after parsing, not stored alongside the raw AST.
-        assert restored.resolve("Child.shared").kind == "inherited-attribute"
+        # `member_kind`: §3.6.1's `kind` cannot name an inherited
+        # attribute, so the envelope omits `kind` and carries the
+        # precise answer beside it.
+        assert restored.resolve("Child.shared").member_kind == "inherited-attribute"
         assert restored.resolve("Child").signature == parsed.resolve("Child").signature
 
 

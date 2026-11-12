@@ -32,6 +32,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 #: Class-body names that are never constructor parameters.
 NON_FIELD_NAMES: Final[frozenset[str]] = frozenset({"model_config"})
+#: How an annotation carrying constraints opens. Checked as a prefix
+#: so a field already written `Annotated[...]` is not nested inside a
+#: second one.
+ANNOTATED_PREFIX: Final[str] = "Annotated["
+
 #: The annotation prefix marking a class-level binding, not a field.
 CLASS_VAR_PREFIX: Final[str] = "ClassVar"
 #: The Pydantic configuration block, read for the alias opt-ins.
@@ -45,7 +50,13 @@ NAME_OPT_INS: Final[frozenset[str]] = frozenset(
 EXTRA_SETTING: Final[str] = "extra"
 EXTRA_ALLOW: Final[str] = "allow"
 #: What such a model's open keyword argument is rendered as.
-EXTRA_PARAMETER: Final[str] = "**data: Any"
+#: Spelled as Pydantic spells it. `inspect.signature` on a model with
+#: `extra="allow"` renders `**extra_data`, and we rendered `**data`,
+#: so every such class disagreed with the live object over a name no
+#: caller types. The name is not part of the call, but the oracle
+#: every consumer round is scored against is `inspect`, and matching
+#: it exactly costs one constant.
+EXTRA_PARAMETER: Final[str] = "**extra_data: Any"
 
 #: A call that wraps a default rather than being one. Matched on the
 #: name with leading underscores removed, because
@@ -168,10 +179,62 @@ def declared_fields(node: ast.ClassDef) -> Iterator[DeclaredField]:
             continue
         yield DeclaredField(
             name=_parameter_name(attribute, declarator, accepts_names),
-            annotation=annotation,
+            annotation=_constrained(annotation, declarator),
             default=_default_text(member.value),
             keyword_only=_is_keyword_only(declarator),
         )
+
+
+#: The constraint keywords a field declarator accepts, mapped to the
+#: `annotated_types` class the runtime wraps them in. A bound is a
+#: value the call REFUSES, and an agent writes from what the brief
+#: shows: a `gap_p95_s: float | None` that silently rejects 0 is the
+#: kind of call C16 exists to stop us printing (reported as C22).
+#:
+#: Rendered the way `inspect.signature` renders it, because that is
+#: the oracle every consumer round has compared us against, and an
+#: inline `Annotated[...]` in the source already reaches the output
+#: in exactly this spelling. Two routes to one fact, one rendering.
+CONSTRAINT_CLASSES: Final[dict[str, str]] = {
+    "gt": "Gt",
+    "ge": "Ge",
+    "lt": "Lt",
+    "le": "Le",
+    "min_length": "MinLen",
+    "max_length": "MaxLen",
+    "multiple_of": "MultipleOf",
+}
+
+
+def _constrained(annotation: str, declarator: ast.Call | None) -> str:
+    """The annotation with any declarator constraints folded in.
+
+    `device_id: int = Field(ge=1)` declares a bound that lives in the
+    CALL, not the annotation, so rendering the annotation verbatim
+    dropped it. An inline `Annotated[int, Ge(ge=1)]` was already
+    carried through, so the same field written two ways produced two
+    different answers.
+
+    Args:
+        annotation: The declared type, as written.
+        declarator: The `Field(...)` call, where there is one.
+
+    Returns:
+        `Annotated[T, Ge(ge=1)]` where the declarator carries bounds,
+        and the annotation untouched where it does not. An annotation
+        that is already `Annotated[...]` is left alone rather than
+        nested, since the source said it directly.
+    """
+    if declarator is None or annotation.startswith(ANNOTATED_PREFIX):
+        return annotation
+    bounds = [
+        f"{CONSTRAINT_CLASSES[keyword.arg]}({keyword.arg}={ast.unparse(keyword.value)})"
+        for keyword in declarator.keywords
+        if keyword.arg in CONSTRAINT_CLASSES
+    ]
+    if not bounds:
+        return annotation
+    return f"{ANNOTATED_PREFIX}{annotation}, {', '.join(bounds)}]"
 
 
 def _declarator(value: ast.expr | None) -> ast.Call | None:

@@ -564,6 +564,13 @@ def _nearest_constructor(
         for site in definitions.of(ancestor):
             if site.kind is not DefinitionKind.CLASS or not site.signature:
                 continue
+            if site.takes_nothing:
+                # A plain base declares no constructor, so Python keeps
+                # walking the MRO. Treating its `Name()` as an answer
+                # made `Mixed(NoInit, Base)` take nothing where it
+                # takes `Base`\'s arguments (C24, caught by the
+                # consumer's own suite).
+                continue
             if origin and site.file != origin:
                 continue
             return site.signature[site.signature.index("(") :]

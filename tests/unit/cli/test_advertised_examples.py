@@ -14,6 +14,16 @@ import pytest
 
 from miri_py.cli.main import miri
 
+#: These exercise the real product end to end: scoring a built wheel
+#: with every vendored check, or spawning the CLI as a child process.
+#: They are integration tests that happened to live under `unit/`, and
+#: seven such files were 112 seconds of a 134-second "unit" run while
+#: the other ~2,900 tests took 22. Marked `slow` so the fast gate
+#: skips them; CI runs the whole suite with no marker filter, so
+#: nothing loses coverage.
+pytestmark = [pytest.mark.slow]
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CLI_DIR = PROJECT_ROOT / "src/miri_py/cli"
 

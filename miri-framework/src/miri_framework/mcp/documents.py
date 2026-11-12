@@ -231,7 +231,8 @@ class _PatternFields(BaseModel):
         Args:
             category: Exact category match, or None to not filter.
             complexity: Exact complexity match, or None to not filter.
-            needle: Lowercased substring, or empty to not filter.
+            needle: What the caller asked for, or empty to not filter.
+                Read by `answers`, the one match rule.
 
         Returns:
             True when all supplied filters match — they compose, so an
@@ -241,17 +242,23 @@ class _PatternFields(BaseModel):
             return False
         if complexity is not None and self.complexity != complexity:
             return False
-        if not needle:
-            return True
         # §3.7 fixes which fields `query` searches, and `code` is
-        # deliberately not among them: a substring hit inside an
-        # implementation would surface a pattern whose description never
-        # claims the thing the caller asked about. This tuple was also
-        # written out as a module constant that nothing read — two
-        # statements of one rule, which is how they drift apart.
-        return any(
-            needle in field.lower() for field in (self.id, self.name, self.description)
-        )
+        # deliberately not among them: a hit inside an implementation
+        # would surface a pattern whose description never claims the
+        # thing the caller asked about. This tuple was also written out
+        # as a module constant that nothing read — two statements of one
+        # rule, which is how they drift apart.
+        #
+        # The matching itself is `answers` and not a substring test.
+        # C11 reported that `"tenant alert"` found nothing because no
+        # identifier contains a space; the fix reached the index and the
+        # source search and never reached here, so `patterns` went on
+        # answering nothing to words the operation beside it answered.
+        # An id is an identifier and is matched with its boundaries
+        # removed; a name and a description are prose and are matched as
+        # written, because flattening a sentence invents matches across
+        # its word boundaries.
+        return answers(needle, (self.id,), f"{self.name}\n{self.description}")
 
     def sort_key(self) -> str:
         """Ordering key for this pattern (§3.7).

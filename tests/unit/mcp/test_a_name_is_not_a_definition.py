@@ -152,7 +152,11 @@ class TestAFieldBuiltClassWithNothingToListSaysSo:
             ("OnlyExcluded", "OnlyExcluded()"),
             ("EmptyDataclass", "EmptyDataclass()"),
             ("Mixed", "Mixed(x: int)"),
-            ("OpenModel", "OpenModel(**data: Any)"),
+            # `**extra_data`, which is how Pydantic itself renders an
+            # `extra="allow"` model under `inspect.signature`. We
+            # rendered `**data`, so every such class disagreed with the
+            # live object over a name no caller types.
+            ("OpenModel", "OpenModel(**extra_data: Any)"),
         ],
     )
     def test_it_reports_the_call(

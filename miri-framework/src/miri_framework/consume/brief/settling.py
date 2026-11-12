@@ -11,11 +11,12 @@ needs anything else the builder carries.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...mcp.envelope import ApiIndexEnvelope, DocumentEnvelope, ResolveEnvelope
+from ...mcp.lookup import answers, rank_for
 from ...mcp.provider import MetadataProvider
 from ...mcp.reachability import ROOT_CALL
 from ...mcp.source import DefinitionKind, same_source_file
@@ -171,6 +172,7 @@ def verify_symbol(
         # query a person types first answered neither way (reported
         # as C11). The index search the surface already offers is
         # what that query wanted.
+        offered = _index_matches(provider, package, name)
         return SymbolFinding(
             name=name,
             purpose=purpose,
@@ -179,7 +181,8 @@ def verify_symbol(
             raised_when=claim.raised_when,
             indexed=claim.indexed,
             matched_member=claim.matched_member,
-            near_matches=_index_matches(provider, package, name),
+            near_matches=offered.names,
+            near_matches_total=offered.total,
             pointer=pointer,
         )
     resolution = envelope.resolution
@@ -219,12 +222,17 @@ def verify_symbol(
         elsewhere = (
             bool(safe_declared)
             and bool(resolution.file)
-            and not _is_inherited(resolution.kind or "")
+            and not _is_inherited(resolution.member_kind or "")
             and not same_source_file(safe_declared, resolution.file or "")
         )
         return SymbolFinding(
             name=name,
-            kind=resolution.kind or "",
+            # The PRECISE kind, not the publishable one. `kind` is
+            # omitted where §3.6.1's vocabulary cannot name the answer,
+            # so reading it here would report a class attribute as
+            # having no kind at all. This consumer ships beside the
+            # surface and understands the richer field.
+            kind=resolution.member_kind or resolution.kind or "",
             purpose=purpose,
             status=(
                 SymbolStatus.VERIFIED_ELSEWHERE
@@ -272,9 +280,19 @@ def verify_symbol(
 INDEX_MATCH_CAP: Final[int] = 8
 
 
-def _index_matches(
-    provider: MetadataProvider, package: str, query: str
-) -> tuple[str, ...]:
+class NearMatches(NamedTuple):
+    """Index names offered for a query `resolve` refused, and how many.
+
+    Attributes:
+        names: The best matches, capped.
+        total: How many the surface matched before any cap.
+    """
+
+    names: tuple[str, ...] = ()
+    total: int = 0
+
+
+def _index_matches(provider: MetadataProvider, package: str, query: str) -> NearMatches:
     """Names the publisher's index offers for a query `resolve` refused.
 
     Args:
@@ -283,13 +301,30 @@ def _index_matches(
         query: What the caller asked for.
 
     Returns:
-        Matching entry names, capped, or empty when the search is
-        unavailable or finds nothing.
+        The best matching entry names, capped, with how many matched
+        before the cap. Empty when the search is unavailable or finds
+        nothing.
     """
     envelope = provider.api_index(package, query)
     if not isinstance(envelope, ApiIndexEnvelope):
-        return ()
-    return tuple(sorted(envelope.entries)[:INDEX_MATCH_CAP])
+        return NearMatches()
+    # RANKED, then cut. Sorting alphabetically and taking the first
+    # eight dropped every `Tenant*` entry for a query of "tenant
+    # alert", because `A` sorts before `T` and nothing had ranked them
+    # (reported as C21). An entry whose own NAME carries every word of
+    # the query comes before one that matched on its purpose.
+    ranked = sorted(
+        envelope.entries,
+        key=lambda name: (
+            0 if answers(query, (name,)) else 1,
+            rank_for(name, query),
+        ),
+    )
+    # The count travels too. This is the third place `matched` was
+    # added to the envelope and dropped one layer up: once at the
+    # brief's symbol list, once here. A capped list with no
+    # denominator is the conflation §3.5.1 exists to end.
+    return NearMatches(names=tuple(ranked[:INDEX_MATCH_CAP]), total=envelope.matched)
 
 
 def _is_inherited(kind: str) -> bool:

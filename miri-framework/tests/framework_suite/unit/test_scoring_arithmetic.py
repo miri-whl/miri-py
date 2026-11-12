@@ -24,6 +24,16 @@ from miri_framework.engine.runner import LinterCapabilities
 from miri_framework.reporting.report import build_report
 from miri_framework.scoring import conformance_score
 
+#: These exercise the real product end to end: scoring a built wheel
+#: with every vendored check, or spawning the CLI as a child process.
+#: They are integration tests that happened to live under `unit/`, and
+#: seven such files were 112 seconds of a 134-second "unit" run while
+#: the other ~2,900 tests took 22. Marked `slow` so the fast gate
+#: skips them; CI runs the whole suite with no marker filter, so
+#: nothing loses coverage.
+pytestmark = [pytest.mark.slow]
+
+
 POSTURES = {
     "offline": LinterCapabilities(),
     "network": LinterCapabilities(network=True),

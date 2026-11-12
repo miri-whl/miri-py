@@ -24,7 +24,7 @@ from miri_framework.engine.findings import OutcomeStatus
 from miri_framework.engine.rules import get_family_rules, load_rules
 from miri_framework.engine.runner import run_family_checks
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.slow]
 
 FAMILY = "cli"
 

@@ -28,6 +28,17 @@ Key points:
 - The discovery API is the supported way in — never import a package's private modules to learn its shape.
 - A document that is absent is a real answer, not an error.
 - Metadata is the author's claim, so verify anything you act on.
+Antipatterns:
+- name: Importing private modules to learn a package's shape
+  severity: security
+  wrong_code: from some_sdk._internal.client import _Client
+  right_code: index = some_sdk.get_agent_metadata()["sdk-manifest.json"]["api_index"]
+  why: Importing runs the package, and §5 of the Discovery Contract requires discovery to locate metadata without importing or executing it. The discovery API answers the same question without running anything.
+- name: Reading an absent document as a failure
+  severity: correctness
+  wrong_code: manifest = documents["sdk-manifest.json"]
+  right_code: manifest = documents.get("sdk-manifest.json")
+  why: A package that ships no manifest is a real answer rather than an error, and KeyError turns it into a fault the caller has to handle as one.
 """
 
 import sys

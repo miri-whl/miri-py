@@ -270,6 +270,16 @@ class ApiEntryBuilder(BaseModel):
             constructor's `-> None` is noise to a caller — or None
             where neither reader settles one.
         """
+        if _declares_an_enum_base(class_info):
+            # An enum's `__init__` defines its MEMBERS; the class is
+            # called to look a value up. We published
+            # `LearningPathKind(key, title, description)` and calling
+            # it that way raises ValueError, which is the W1 defect in
+            # the one shape nobody checked. The consumer's reader
+            # declines these too; both halves have to, because this
+            # one renders `__init__` directly and never reaches the
+            # reader (reported by our own index-versus-object check).
+            return None
         constructor = class_info.methods.get(CONSTRUCTOR)
         if constructor is None and _constructor_is_not_ours_to_write(class_info):
             return self._reconstructed(name, source_file)
@@ -477,6 +487,23 @@ class ApiEntryBuilder(BaseModel):
                 else None
             ),
         )
+
+
+def _declares_an_enum_base(class_info: ClassLike) -> bool:
+    """Whether a class is an enum, so its `__init__` is not its call.
+
+    Args:
+        class_info: AST analysis of the class.
+
+    Returns:
+        True when any declared base names an enum type.
+    """
+    from miri_framework.mcp.construction import NOT_CONSTRUCTED_BASES
+
+    return any(
+        text.rsplit(".", 1)[-1].split("(")[0] in NOT_CONSTRUCTED_BASES
+        for text in class_info.bases
+    )
 
 
 def _constructor_is_not_ours_to_write(class_info: ClassLike) -> bool:

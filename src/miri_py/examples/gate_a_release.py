@@ -26,6 +26,17 @@ Key points:
 - 100% of a small denominator is not a pass — read the verdict.
 - UNDETERMINED means a MUST was never assessed; it blocks a release.
 - Raise capabilities (--network, --execute) to settle an undetermined run rather than lowering the bar.
+Antipatterns:
+- name: Gating on the percentage instead of the verdict
+  severity: correctness
+  wrong_code: if report.scores.conformance >= 90: ship()
+  right_code: if report.scores.conformance_detail.is_conforming: ship()
+  why: A run that could not assess a MUST returns UNDETERMINED and still reads as 100%, so the number alone ships a wheel whose obligation was never checked.
+- name: Reporting a score without its denominator
+  severity: correctness
+  wrong_code: print(f"conformance: {report.scores.conformance}%")
+  right_code: print(f"{c.score}% of {c.effective_denominator}")
+  why: The percentage is a share of the weight that was assessed, so 100% of 48 and 100% of 12 are one number over different evidence and are not comparable.
 """
 
 import sys

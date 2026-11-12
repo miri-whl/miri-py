@@ -27,7 +27,7 @@ from ..core.types import (
     ExamplePattern,
     UsagePatternRecord,
 )
-from .example_annotations import ExampleAnnotations, key_points_in
+from .example_annotations import ExampleAnnotations, antipatterns_in, key_points_in
 
 # What the extractor hands on: `UsagePatternRecord` flattened, plus
 # the `complexity_analysis` the schema permits without naming.
@@ -207,6 +207,10 @@ class PatternExtraction(ABC):
                     "key_points": key_points_in(docstring or ""),
                 },
                 variations=[],
+                # Author-declared, never inferred: the schema says so
+                # and MIRI-CONSUMER-040's rationale is that these are
+                # the guidance least recoverable from a signature.
+                antipatterns=antipatterns_in(docstring or "") or None,
                 related_patterns=metadata.related_patterns,
                 prerequisites=metadata.prerequisites,
                 estimated_time=metadata.estimated_time,

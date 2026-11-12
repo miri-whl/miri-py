@@ -43,7 +43,12 @@ class Resolution(BaseModel):
     Attributes:
         found: True only when a static definition was located.
         evidence: Which of the three closed outcomes applies.
-        kind: class / function / method, when found.
+        kind: class / function / method, when found, and only where
+            §3.6.1's closed vocabulary can name it. Omitted for a
+            class attribute or an inherited member; `member_kind`
+            carries those.
+        member_kind: The precise kind, always, including the three
+            values the standard's enum does not define.
         file: Package-relative module path, when found.
         line: 1-indexed definition line, when found.
         signature: Reconstructed call signature, when found.
@@ -110,8 +115,17 @@ class Resolution(BaseModel):
             touches `evidence`. §3.6.1 closes that vocabulary, and a
             consumer meeting an unknown value there must treat the
             response as unprocessable, so adding one would break every
-            peer. An unknown field is ignorable. The ask to standardise
-            them is in `standards-contribution/`.
+            peer. An unknown field is ignorable.
+
+            `may_be_inherited` and `definitions` were standardised at
+            standard 0.9.0. The rest are OURS ALONE, and this comment
+            used to claim the ask for them was filed when it was not:
+            the only documents naming them were letters to the
+            consuming team. The ask is now in
+            `standards-contribution/no-check-validates-a-response.md`,
+            which also asks for the two choices a second implementation
+            would make differently: how a reach root is spelled, and
+            whether a private attribute may appear in a path.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -119,6 +133,19 @@ class Resolution(BaseModel):
     found: bool = Field(default=False)
     evidence: ResolutionEvidence = Field(default=ResolutionEvidence.NOT_IN_SOURCE)
     kind: str | None = Field(default=None)
+    #: The precise kind, including the three this package reads that
+    #: §3.6.1's `kind` vocabulary cannot name: `attribute`,
+    #: `inherited-method` and `inherited-attribute`. C1 asked for class
+    #: attributes to resolve and we answered by adding values to a
+    #: CLOSED enum, which is the one thing our own vocabulary-limits
+    #: proposal argued a surface must not do: a new value breaks every
+    #: peer that has not shipped it, while a new field is ignorable.
+    #:
+    #: So `kind` carries only the standard five and is omitted where
+    #: none applies, and this carries the real answer. A peer reading
+    #: `kind` alone sees a value it understands or nothing, never a
+    #: word it cannot interpret.
+    member_kind: str | None = Field(default=None)
     file: str | None = Field(default=None)
     line: int | None = Field(default=None)
     signature: str | None = Field(default=None)

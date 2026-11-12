@@ -41,6 +41,7 @@ from .inheritance import (
 from .lookup import NEAR_MATCH_CAP, SEARCH_CAP, owners_of, search_names
 from .reachability import attribute_edges as read_attribute_edges
 from .reachability import reach_paths
+from .signatures import publishable_kind
 from .sites import Site
 from .tables import (
     DeclaredBases,
@@ -186,7 +187,13 @@ class _SourceScan(BaseModel):
             return Resolution(
                 found=True,
                 evidence=ResolutionEvidence.STATIC_SOURCE,
-                kind=hit.kind,
+                # Split at the boundary: `kind` carries only what
+                # §3.6.1's closed vocabulary defines, and `member_kind`
+                # carries the real answer. Emitting `attribute` into a
+                # five-value enum made every resolve of a class
+                # attribute fail the standard's own schema.
+                kind=publishable_kind(hit.kind),
+                member_kind=hit.kind,
                 file=hit.file,
                 line=hit.line,
                 signature=hit.signature,
@@ -326,7 +333,37 @@ class _SourceScan(BaseModel):
             found = reach_paths(candidate.rpartition(".")[2], self.attribute_edges)
             if found:
                 return found
-        return ()
+        # Nothing constructs the owner, which is the normal shape for a
+        # MIXIN: it exists to be inherited. A reader asking about
+        # `DeviceHealthOpsMixin.put_activity_profile_batch` got the
+        # method's signature and no route to it, and had to spend a
+        # fourth query guessing which resource class mixes it in
+        # (reported as C23). The classes that inherit it ARE reachable,
+        # and their paths reach the method too.
+        return self._reached_through_subclasses(symbol.rpartition(".")[0] or owner)
+
+    def _reached_through_subclasses(self, owner: str) -> tuple[str, ...]:
+        """Paths to the classes that inherit from an unconstructed owner.
+
+        Args:
+            owner: The declaring class, typically a mixin.
+
+        Returns:
+            Dotted paths, shortest first, for every class in this
+            package that declares `owner` as a base and is itself
+            reachable. Empty when none is.
+        """
+        if not owner:
+            return ()
+        found: set[str] = set()
+        for subclass, bases in self.external_bases.items():
+            if owner not in bases:
+                continue
+            # The subclass's own route, which reaches the inherited
+            # member as well. One level only: a mixin of a mixin is a
+            # shape to report honestly rather than to guess through.
+            found.update(reach_paths(subclass, self.attribute_edges))
+        return tuple(sorted(found, key=lambda path: (path.count("."), path)))
 
     def search(self, text: str, cap: int = SEARCH_CAP) -> tuple[str, ...]:
         """Names that look like what the caller asked for.

@@ -31,6 +31,17 @@ Key points:
 - A bare wheel scores badly on purpose — that is the shape of the work ahead.
 - The exit code says whether the EXAMPLE ran, never whether the wheel conformed.
 - Print the denominator: 100% of 48 and 100% of 57 are different evidence.
+Antipatterns:
+- name: Reading the report as a document instead of a model
+  severity: correctness
+  wrong_code: health = report["scores"]["health"]["score"]
+  right_code: health = report.scores.health
+  why: `health` is a float, so subscripting it raises TypeError at run time with nothing to catch a mistake in any of the four keys. This example shipped that bug.
+- name: Taking the process exit code as the wheel's verdict
+  severity: correctness
+  wrong_code: conformed = subprocess.run(["python", "-m", "miri_py.examples.quickstart"]).returncode == 0
+  right_code: conformed = score_wheel(wheel).scores.conformance_detail.is_conforming
+  why: The exit code says whether the example ran. A non-conforming subject is a normal outcome and exits zero, so this reads every scored wheel as a pass.
 """
 
 import sys
