@@ -37,6 +37,7 @@ from miri_framework.mcp.envelope import (
     ResolveEnvelope,
 )
 from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
+from miri_framework.mcp.lookup import answers
 from miri_framework.mcp.source import _scan_source
 
 from ...core.generation.lifecycle import DocumentIdentity
@@ -160,9 +161,10 @@ class LocalMetadataProvider(DerivedViews):
         """§3.1 `list`: installed packages that ship agent metadata.
 
         Args:
-            query: Optional case-insensitive substring filter on the
-                package name. Matched as a literal substring, never as a
-                pattern (§3.0).
+            query: Optional filter on the package name, read by
+                `answers`. Case and the separators a reader is unsure
+                of are ignored, so `miri py` finds `miri_py`. Never a
+                regular expression or a glob (§3.0).
             cursor: A continuation token. This surface is stateless, so
                 any cursor is rejected (§3.5.1).
 
@@ -176,7 +178,10 @@ class LocalMetadataProvider(DerivedViews):
         needle = (query or "").lower()
         rows: list[PackageRow] = []
         for package, distribution_name in self._inventory().pairs():
-            if needle and needle not in package.lower():
+            # `answers`, not a substring test: three operations take a
+            # `query` and a caller who half-remembers a name should not
+            # get three different answers to one word.
+            if not answers(needle, (package,)):
                 continue
             try:
                 directory = self._metadata_dir(package)
