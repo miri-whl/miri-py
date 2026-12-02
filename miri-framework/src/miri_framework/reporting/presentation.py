@@ -26,6 +26,9 @@ from ..constants import (
     BRONZE_THRESHOLD,
     GOLD_THRESHOLD,
     PERFECT_THRESHOLD,
+    PROGRESS_BRONZE_THRESHOLD,
+    PROGRESS_GOLD_THRESHOLD,
+    PROGRESS_SILVER_THRESHOLD,
     SILVER_THRESHOLD,
 )
 from .lint_report import FirstMove as FirstMove
@@ -94,6 +97,36 @@ class SectionTier(StrEnum):
         for tier in cls:
             if percent >= tier.threshold:
                 return tier
+        return cls.CRITICAL
+
+    @classmethod
+    def for_progress(cls, percent: float) -> SectionTier:
+        """The tier a lens's progress toward its own target falls in.
+
+        A second ladder on the same vocabulary, because the two scales
+        measure different things. `for_percent` reads a share of what
+        was available, so 100 is everything earned and `PERFECT` means
+        it. A lens saturates at its own target, so a lens that merely
+        met its 30% coverage target also arrives at 100 — scored on the
+        section ladder it would come out `perfect`, and most bars in the
+        report would read as flawless.
+
+        `PERFECT` is therefore unreachable here: meeting a target is
+        `GOLD`, and the top tier stays reserved for the scale where it
+        means something.
+
+        Args:
+            percent: Progress toward the lens's target, 0-100.
+
+        Returns:
+            The tier, from the progress thresholds.
+        """
+        if percent >= PROGRESS_GOLD_THRESHOLD:
+            return cls.GOLD
+        if percent >= PROGRESS_SILVER_THRESHOLD:
+            return cls.SILVER
+        if percent >= PROGRESS_BRONZE_THRESHOLD:
+            return cls.BRONZE
         return cls.CRITICAL
 
 
@@ -213,6 +246,32 @@ class SectionBar(PresentationModel):
     percent: float = 0.0
     tier: SectionTier = SectionTier.CRITICAL
     skipped: int = 0
+
+
+class SubstanceBar(PresentationModel):
+    """One coverage lens's bar in the substance graph.
+
+    Was a `dict[str, str | int]` built from a literal, and the only
+    untyped thing handed to the report template — every other row it
+    renders is a model on this page. The template reads `bar.tier` and
+    writes it straight into a CSS class, so a renamed key would have
+    produced a bar with no colour rather than an error, and the tier
+    came from a nested function with the five class names and three
+    bare thresholds written out a fourth time.
+
+    Attributes:
+        label: What the lens measures, as the row's heading.
+        value: The measurement, already formatted with its target.
+        percent: Progress toward that target, 0-100, rounded for the
+            bar's width.
+        tier: Which tier that progress falls in, on the progress ladder
+            rather than the section one — see `SectionTier.for_progress`.
+    """
+
+    label: str = ""
+    value: str = ""
+    percent: int = 0
+    tier: SectionTier = SectionTier.CRITICAL
 
 
 class CategoryTable(PresentationModel):

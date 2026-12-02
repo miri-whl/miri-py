@@ -42,6 +42,29 @@ ALIAS_HOMES = frozenset(
 )
 RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
 
+# The three spellings above are substring-matched, which is why a fourth
+# shape walked past this gate for as long as it existed: a str-keyed
+# dict whose value is a union of plain scalars. `dict[str, str | int]`
+# is not "some mapping of strings to strings" — a union in the value
+# position means the keys are not interchangeable, which is a record
+# with its field names written as strings. The report template was
+# handed a `list[dict[str, str | int]]` of label/value/percent/tier and
+# read it by dot access beside five typed models doing the same job.
+#
+# A union of model types is left alone: `dict[str, FileAnalysis |
+# FailedAnalysis]` is a genuine mapping whose values happen to have two
+# shapes. The signal is scalars, so only these count as leaves.
+SCALARS = frozenset({"str", "int", "float", "bool", "bytes", "None", "complex"})
+
+# `@model_serializer` returns are exempt, and not as a special case:
+# this file's own docstring names serialised output as one of the three
+# honest boundaries. Pydantic requires that method to return a mapping,
+# and the one in `parsers/analysis/nodes.py` annotates it
+# `dict[str, str | bool]` because that is exactly what the model's three
+# fields serialise to. Replacing it with an alias would lose precision
+# to satisfy a gate that was meant to protect precision.
+SERIALIZER_DECORATORS = frozenset({"model_serializer", "field_serializer"})
+
 
 @dataclass(frozen=True)
 class Site:
@@ -52,6 +75,96 @@ class Site:
     text: str
 
 
+def _union_leaves(node: ast.expr) -> list[str]:
+    """Every member of a union annotation, flattened.
+
+    Args:
+        node: The value side of a `dict[str, ...]` annotation.
+
+    Returns:
+        The union's members as source text, or a single-item list when
+        the annotation is not a union.
+    """
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _union_leaves(node.left) + _union_leaves(node.right)
+    if isinstance(node, ast.Subscript) and ast.unparse(node.value).endswith("Union"):
+        inner = node.slice
+        parts = inner.elts if isinstance(inner, ast.Tuple) else [inner]
+        return [leaf for part in parts for leaf in _union_leaves(part)]
+    return [ast.unparse(node)]
+
+
+def _is_scalar_record(annotation: ast.expr) -> bool:
+    """Whether this annotates a str-keyed dict of unioned scalars.
+
+    Args:
+        annotation: Any annotation node.
+
+    Returns:
+        True for `dict[str, <scalar> | <scalar>]` at any nesting depth,
+        which is a record with its field names spelled as strings.
+    """
+    for node in ast.walk(annotation):
+        if not isinstance(node, ast.Subscript):
+            continue
+        if ast.unparse(node.value) not in {"dict", "Dict"}:
+            continue
+        if not isinstance(node.slice, ast.Tuple) or len(node.slice.elts) != 2:
+            continue
+        key, value = node.slice.elts
+        if ast.unparse(key) != "str":
+            continue
+        leaves = _union_leaves(value)
+        if len(leaves) > 1 and all(leaf in SCALARS for leaf in leaves):
+            return True
+    return False
+
+
+def _serializers(tree: ast.Module) -> set[int]:
+    """Line numbers of functions Pydantic calls to serialise a model.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The `lineno` of every decorated serializer, so its return
+        annotation and its locals can be skipped.
+    """
+    # `getattr`, because `ast.walk` yields nodes with no position of
+    # their own — `ast.arguments` and the operator singletons among them.
+    return {
+        line
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and any(
+            _decorator_name(d) in SERIALIZER_DECORATORS for d in node.decorator_list
+        )
+        for child in ast.walk(node)
+        if (line := getattr(child, "lineno", None)) is not None
+    }
+
+
+def _decorator_name(decorator: ast.expr) -> str:
+    """A decorator's bare name, however it is written.
+
+    `@model_serializer`, `@model_serializer(mode="wrap")` and
+    `@pydantic.model_serializer` all name the same thing, and the
+    middle form is the one that matters: unparsing it yields
+    `model_serializer(mode='wrap')`, so matching the text against a
+    set of names silently never fires.
+
+    Args:
+        decorator: The decorator expression.
+
+    Returns:
+        Its final attribute name, with any call arguments dropped.
+    """
+    node = decorator.func if isinstance(decorator, ast.Call) else decorator
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
 def _sites() -> list[Site]:
     """Every raw mapping annotation outside the alias modules."""
     found: list[Site] = []
@@ -59,6 +172,7 @@ def _sites() -> list[Site]:
         if path in ALIAS_HOMES:
             continue
         tree = ast.parse(path.read_text())
+        serialising = _serializers(tree)
         rel = str(path.relative_to(path.parts[0] + "/" + path.parts[1]))
         for node in ast.walk(tree):
             annotation = None
@@ -85,7 +199,11 @@ def _sites() -> list[Site]:
             if annotation is None:
                 continue
             text = ast.unparse(annotation)
-            if any(raw in text for raw in RAW):
+            if (
+                any(raw in text for raw in RAW)
+                or node.lineno not in serialising
+                and _is_scalar_record(annotation)
+            ):
                 found.append(Site(rel, node.lineno, text[:60]))
     return found
 
