@@ -14,6 +14,7 @@ an artifact.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import Final
@@ -54,6 +55,20 @@ ADVISORY_TYPE_OSV: Final[str] = "osv"
 UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
 PYPI_JSON_URL_TEMPLATE: Final[str] = "https://pypi.org/pypi/{name}/json"
 
+#: Any purl, not only a PyPI one. `lifecycle-v1.json` constrains
+#: `identity.purl` with `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, so a package
+#: distributed outside a Python index may name its own type. This
+#: builder hard-coded `pkg:pypi/` for every artifact it ever wrote,
+#: including the private ones `[tool.miri.lifecycle]` was added to stop
+#: overclaiming for: a team shipping release assets could declare the
+#: registry, the advisory sources and the update check truthfully, and
+#: still had a PyPI purl asserted on its behalf in the one field every
+#: advisory lookup joins on. Two consumers reported it independently.
+PURL_ANY_TYPE_PATTERN: Final[str] = r"^pkg:([a-z][a-z0-9.+-]*)/(.+)@(.+)$"
+
+#: `pkg:pypi/<name>@<version>`, the default when nothing is declared.
+PURL_PYPI_TEMPLATE: Final[str] = "pkg:pypi/{name}@{version}"
+
 # The vocabulary lives on `SupportStatus`, which the schema pins.
 SUPPORT_STATUS_ACTIVE: Final[str] = SupportStatus.ACTIVE.value
 
@@ -77,6 +92,56 @@ DOCUMENT_KEY_ORDER: Final[tuple[str, ...]] = (
     "support",
     "vex",
 )
+
+
+def _coherent_purl(declared: str | None, normalized: str, version: str) -> str:
+    """The purl to write, defaulted or checked.
+
+    A declared purl may name any type the schema's pattern admits, which
+    is how a package distributed outside a Python index says what it is.
+    What it may not do is disagree with the distribution it describes:
+    MIRI-PY-019 clauses 1 and 2 compare the purl's name and version
+    against METADATA whatever the type is, so a purl that fails them
+    here would ship and fail the linter afterwards. Refusing at build
+    time reports it where it can still be fixed.
+
+    The name compared is the last path segment, because a purl type with
+    a namespace (`pkg:github/acme/thing@1.0`) carries the distribution
+    name only in its final component.
+
+    Args:
+        declared: The purl from `[tool.miri.lifecycle]`, when set.
+        normalized: The PEP 503 normalized distribution name.
+        version: The release version.
+
+    Returns:
+        The declared purl, or the PyPI default when none was declared.
+
+    Raises:
+        LifecycleBuildError: When a declared purl is malformed or names
+            another distribution or version.
+    """
+    if not declared:
+        return PURL_PYPI_TEMPLATE.format(name=normalized, version=version)
+    match = re.match(PURL_ANY_TYPE_PATTERN, declared.strip())
+    if match is None:
+        raise LifecycleBuildError(
+            f"[tool.miri.lifecycle] purl {declared!r} is not a purl with a "
+            "version: expected pkg:<type>/<name>@<version>"
+        )
+    _, path, declared_version = match.group(1), match.group(2), match.group(3)
+    name = path.rsplit("/", 1)[-1]
+    if normalize_name(name) != normalized:
+        raise LifecycleBuildError(
+            f"[tool.miri.lifecycle] purl names {name!r}, but this "
+            f"distribution is {normalized!r}"
+        )
+    if declared_version != version:
+        raise LifecycleBuildError(
+            f"[tool.miri.lifecycle] purl pins version {declared_version!r}, "
+            f"but this release is {version!r}"
+        )
+    return declared.strip()
 
 
 class IdentityBlock(BaseModel):
@@ -211,6 +276,7 @@ class LifecycleBuilder:
         package_name: str,
         version: str,
         distribution: str = DISTRIBUTION_OPEN_SOURCE,
+        purl: str | None = None,
         registry: str | None = None,
         source_repository: str | None = None,
         advisory_sources: Sequence[AdvisorySource | Mapping[str, JsonValue]]
@@ -226,6 +292,12 @@ class LifecycleBuilder:
             version: The release version the purl pins.
             distribution: "open-source" (defaults injected per spec §4.1) or
                 "private" (registry and advisory_sources must be supplied).
+            purl: The package URL to declare. Defaults to
+                `pkg:pypi/<normalized>@<version>`. A package distributed
+                outside a Python index declares its own type here; the
+                name and version components must still agree with the
+                distribution, because MIRI-PY-019 clauses 1 and 2 hold
+                whatever the type is.
             registry: Index URL the artifact is published to; defaults to
                 PyPI for open-source distribution.
             source_repository: Source repository URL, when known.
@@ -242,7 +314,8 @@ class LifecycleBuilder:
 
         Raises:
             LifecycleBuildError: When required private-distribution values
-                are missing or the result fails schema validation.
+                are missing, a declared purl does not cohere with the
+                distribution, or the result fails schema validation.
         """
         normalized = normalize_name(package_name)
         if distribution == DISTRIBUTION_OPEN_SOURCE:
@@ -276,7 +349,7 @@ class LifecycleBuilder:
         try:
             draft = LifecycleDraft(
                 identity=IdentityBlock.of(
-                    purl=f"pkg:pypi/{normalized}@{version}",
+                    purl=_coherent_purl(purl, normalized, version),
                     distribution=distribution,
                     registry=registry or "",
                     source_repository=source_repository or "",

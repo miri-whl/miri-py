@@ -150,7 +150,17 @@ FIELD_KEY_METHODS: Final[str] = "key_methods"
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
-PURL_PYPI_PATTERN: Final[str] = r"^pkg:pypi/([^@\s]+)@([^\s]+)$"
+#: Every purl the lifecycle schema admits, captured as
+#: (type, path, version). `lifecycle-v1.json` constrains `identity.purl`
+#: with `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, so the type is open and only
+#: MIRI-PY-019 clause 4 narrows it, and only for a wheel distributed
+#: through a Python index. The old pattern pinned `pkg:pypi` here and
+#: reported anything else as failing a schema rule the schema does not
+#: state.
+PURL_ANY_TYPE_PATTERN: Final[str] = r"^pkg:([a-z][a-z0-9.+-]*)/(.+)@(.+)$"
+
+#: The type a Python index serves.
+PURL_TYPE_PYPI: Final[str] = "pypi"
 
 
 class AdvisorySourceType(StrEnum):
@@ -217,7 +227,20 @@ class AdvisorySourceType(StrEnum):
 ADVISORY_SOURCE_TYPES: Final[frozenset[str]] = AdvisorySourceType.values()
 ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
 PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
-UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset({"pypi-json", "pep700-index"})
+#: How a consumer learns a newer version exists. The two the lifecycle
+#: schema admits, named rather than spelled inline, because MIRI-PY-023
+#: clause 2 asks a different question of each.
+UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
+UPDATE_CHECK_TYPE_PEP700_INDEX: Final[str] = "pep700-index"
+UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset(
+    {UPDATE_CHECK_TYPE_PYPI_JSON, UPDATE_CHECK_TYPE_PEP700_INDEX}
+)
+
+#: `https://<index>/pypi/<name>/json`, the shape clause 2 names for the
+#: PyPI JSON API, matched against the path alone so any mirror serving
+#: the same API satisfies it.
+PYPI_JSON_PATH_PATTERN: Final[str] = r"^/pypi/[^/]+/json/?$"
+PYPI_JSON_PREFIX: Final[str] = "pypi"
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 
 #: The verdict a conditional document's governing check reached, as the

@@ -41,6 +41,11 @@ from .json_types import JsonObject
 REPOSITORY_URL_KEYS: Final[tuple[str, ...]] = ("repository", "source", "code")
 SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
 
+#: The trove classifier a distribution carries when no index may accept
+#: it. Compared lower-cased, because a classifier is matched exactly by
+#: PyPI but written by hand here.
+CLASSIFIER_PRIVATE: Final[str] = "private :: do not upload"
+
 # Where each identity table sits in the file, for a report that has to
 # say where it read a version from.
 PROJECT_TABLE_PATH: Final[str] = "project"
@@ -93,6 +98,11 @@ class ProjectTable(BaseModel):
             carried as `object` and re-checked at every read.
         scripts: `[project.scripts]`, mapping a console-script name to
             its `module:function` target.
+        classifiers: The declared trove classifiers. Read for one of
+            them: `Private :: Do Not Upload` is how a distribution says
+            an index must refuse it, and it is the only machine-readable
+            statement of that a project makes without adopting anything
+            of ours.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
@@ -102,6 +112,7 @@ class ProjectTable(BaseModel):
     description: str | None = Field(default=None)
     urls: dict[str, str] = Field(default_factory=dict)
     scripts: dict[str, str] = Field(default_factory=dict)
+    classifiers: tuple[str, ...] = Field(default=())
 
     def declares_identity(self) -> bool:
         """Whether this table names both a package and a version.
@@ -111,6 +122,17 @@ class ProjectTable(BaseModel):
             the point the original loop broke at.
         """
         return bool(self.name and self.version)
+
+    def forbids_upload(self) -> bool:
+        """Whether this table says no index may accept the distribution.
+
+        Returns:
+            True when the classifiers carry `Private :: Do Not Upload`.
+        """
+        return any(
+            classifier.strip().lower() == CLASSIFIER_PRIVATE
+            for classifier in self.classifiers
+        )
 
     def repository_url(self) -> str | None:
         """The repository this table points at.
@@ -167,6 +189,11 @@ class LifecycleTable(BaseModel):
     Attributes:
         distribution: "open-source" or "private". Private suppresses
             the public defaults instead of asserting them.
+        purl: The package URL to declare. The builder hard-coded
+            `pkg:pypi/` for every artifact, so the one field this table
+            exists to stop overclaiming in was the one it could not
+            reach: a package shipped as release assets still asserted a
+            PyPI purl. Left unset, the PyPI default still applies.
         registry: The index the artifact is actually published to.
         advisory_sources: Where vulnerabilities for it are published.
         update_check: How a consumer learns a newer version exists.
@@ -176,6 +203,7 @@ class LifecycleTable(BaseModel):
     model_config = ConfigDict(frozen=True, extra="allow")
 
     distribution: str | None = Field(default=None)
+    purl: str | None = Field(default=None)
     registry: str | None = Field(default=None)
     advisory_sources: tuple[JsonObject, ...] | None = Field(default=None)
     update_check: JsonObject | None = Field(default=None)
@@ -255,6 +283,7 @@ class PyprojectDocument(BaseModel):
     project: ProjectTable | None = Field(default=None)
     poetry: ProjectTable | None = Field(default=None)
     miri: MiriTable | None = Field(default=None)
+
     package_data: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     malformed: tuple[str, ...] = Field(default=())
 

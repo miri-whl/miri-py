@@ -365,7 +365,7 @@ jobs:
       # how the conformance map attributes a test to a check, so
       # neither can drop it.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 286
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 272
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

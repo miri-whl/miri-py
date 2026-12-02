@@ -180,6 +180,7 @@ class DocumentGeneration:
             source_repository=package_info.repository,
             support=support.to_wire(),
             distribution=lifecycle.distribution or DISTRIBUTION_OPEN_SOURCE,
+            purl=lifecycle.purl,
             registry=lifecycle.registry,
             advisory_sources=lifecycle.advisory_sources,
             update_check=lifecycle.update_check,
