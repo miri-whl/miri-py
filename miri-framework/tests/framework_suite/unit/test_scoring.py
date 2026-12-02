@@ -439,3 +439,59 @@ class TestSectionTier:
         colours = {tier.color for tier in SectionTier}
         assert len(colours) == len(SectionTier)
         assert all(colour.startswith("#") for colour in colours)
+
+
+@pytest.mark.unit
+class TestProgressLadder:
+    """The substance lenses score on a second ladder, deliberately.
+
+    `for_percent` reads a share of what was available. A lens reads
+    progress toward its own target and saturates there, so a lens that
+    merely met its 30% coverage target also arrives at 100 — on the
+    section ladder that is `perfect`, the top tier, and most bars in the
+    report would read as flawless.
+
+    These thresholds were bare 0.9 / 0.5 / 0.25 literals inside a nested
+    function in `pdf_summary`, the fourth place this vocabulary's
+    cutoffs had been written down. `SectionTier` exists because of the
+    first three.
+    """
+
+    def test_the_two_ladders_disagree_and_that_is_the_point(self):
+        """70% is silver as progress and bronze as a share.
+
+        Pinned because the two are easy to conflate, and conflating
+        them is what a refactor toward "one tier function" would do.
+        """
+        assert SectionTier.for_progress(70.0) is SectionTier.SILVER
+        assert SectionTier.for_percent(70.0) is SectionTier.BRONZE
+
+    def test_meeting_a_target_is_gold_not_perfect(self):
+        """The top tier stays on the scale where it means something."""
+        assert SectionTier.for_progress(100.0) is SectionTier.GOLD
+        assert SectionTier.PERFECT not in {
+            SectionTier.for_progress(percent) for percent in range(0, 101)
+        }
+
+    def test_the_progress_cutoffs(self):
+        """90 / 50 / 25, which is what the nested function used."""
+        for_progress = SectionTier.for_progress
+        assert for_progress(90.0) is SectionTier.GOLD
+        assert for_progress(89.9) is SectionTier.SILVER
+        assert for_progress(50.0) is SectionTier.SILVER
+        assert for_progress(49.9) is SectionTier.BRONZE
+        assert for_progress(25.0) is SectionTier.BRONZE
+        assert for_progress(24.9) is SectionTier.CRITICAL
+
+    def test_a_bar_takes_its_tier_from_the_unrounded_value(self):
+        """89.6% displays as 90 and must not be drawn as gold.
+
+        The replaced code picked the tier from the raw fraction and
+        rounded only for the bar's width, as `_section_bar` does. Taking
+        the tier from the rounded number promotes a lens a tier at four
+        cutoffs.
+        """
+        fraction = 0.896
+
+        assert round(fraction * 100) == 90
+        assert SectionTier.for_progress(fraction * 100) is SectionTier.SILVER

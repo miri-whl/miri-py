@@ -23,3 +23,6 @@ from miri_framework.reporting.presentation import (
 from miri_framework.reporting.presentation import SectionBar as SectionBar
 from miri_framework.reporting.presentation import SectionTier as SectionTier
 from miri_framework.reporting.presentation import SkipSummary as SkipSummary
+from miri_framework.reporting.presentation import (
+    SubstanceBar as SubstanceBar,
+)

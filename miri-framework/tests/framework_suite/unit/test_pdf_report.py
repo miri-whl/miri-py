@@ -44,6 +44,37 @@ def silver_report(tmp_path: Path, registry: CheckRegistry) -> LintReport:
     return build_lint_report(outcomes, registry, "example-pkg", "1.2.0")
 
 
+def _measured_report() -> LintReport:
+    """A report whose substance lenses were measured and maxed out.
+
+    Every lens is at or past its target, which is the case that
+    distinguishes the two tier ladders: on the section ladder these
+    would all read `perfect`.
+
+    Returns:
+        The report.
+    """
+    from miri_framework.reporting.substance_models import SubstanceMetrics
+
+    return LintReport.model_validate(
+        {
+            "scores": {
+                "substance": SubstanceMetrics(
+                    api_symbols=10,
+                    symbols_exercised=10,
+                    example_coverage=1.0,
+                    symbols_mentioned=10,
+                    docs_coverage=1.0,
+                    purposes_fraction=1.0,
+                    docstrings_documented=10,
+                    docstrings_total=10,
+                    patterns_naming_real=5,
+                ).model_dump(),
+            }
+        }
+    )
+
+
 @pytest.mark.unit
 class TestPresentationRows:
     """The renderer shapes report data without recomputing anything."""
@@ -91,6 +122,44 @@ class TestPresentationRows:
         assert len(bars) == len(report.sections)
         assert all(0.0 <= bar.percent <= 100.0 for bar in bars)
         assert all(bar.tier is SectionTier.for_percent(bar.percent) for bar in bars)
+
+    def test_substance_bars_are_models_not_dicts(self):
+        """The lens rows were the one untyped thing the template read.
+
+        A `list[dict[str, str | int]]` built from a literal, read by dot
+        access beside five typed models doing the same job — so a
+        renamed key would have produced a bar with no CSS class rather
+        than an error.
+
+        Measured metrics are attached directly rather than scored off a
+        wheel: the shaping is what is under test, and a report with no
+        substance yields no bars at all.
+        """
+        from miri_framework.reporting.pdf_summary import _substance_bars
+        from miri_framework.reporting.presentation import SubstanceBar
+
+        bars = _substance_bars(_measured_report())
+
+        assert bars
+        assert all(isinstance(bar, SubstanceBar) for bar in bars)
+        assert all(isinstance(bar.tier, SectionTier) for bar in bars)
+        assert all(0 <= bar.percent <= 100 for bar in bars)
+        assert all(bar.label and bar.value for bar in bars)
+
+    def test_a_lens_bar_never_claims_the_top_tier(self):
+        """Saturating at a target is not the same as perfection.
+
+        A lens caps at its own target, so a lens that merely met its
+        target arrives at 100. On the section ladder that is the tier
+        reserved for everything-earned, and this report's lenses are
+        deliberately maxed out to prove the bars do not claim it.
+        """
+        from miri_framework.reporting.pdf_summary import _substance_bars
+
+        bars = _substance_bars(_measured_report())
+
+        assert any(bar.percent == 100 for bar in bars)
+        assert all(bar.tier is not SectionTier.PERFECT for bar in bars)
 
 
 @pytest.mark.unit

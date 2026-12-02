@@ -48,6 +48,7 @@ from .lint_report import (
     SubstanceMetrics,
     WireStatus,
 )
+from .triage import failed_ids, first_move
 
 # Violation density is published to four decimal places.
 DENSITY_PRECISION: Final[int] = 4
@@ -313,7 +314,7 @@ def build_lint_report(
         update={"profile": profile, "method": method or HEALTH_METHOD_WEIGHTED_LINEAR}
     )
 
-    return LintReport(
+    report = LintReport(
         # schema_version is the standard's spelling; the
         # schema requires nothing else — no duplicate report_version.
         schema_version=REPORT_VERSION,
@@ -390,6 +391,13 @@ def build_lint_report(
             _report_outcome(outcome, registry.get(outcome.check_id))
             for outcome in outcomes
         ],
+    )
+    # Attached after construction because the triage reads the finished
+    # report. Done here rather than in each renderer so every channel —
+    # terminal, JSON, PDF, HTML — reads one answer; the PDF computing
+    # its own was how the terminal came to have none.
+    return report.model_copy(
+        update={"first_move": first_move(report, registry, failed_ids(report))}
     )
 
 

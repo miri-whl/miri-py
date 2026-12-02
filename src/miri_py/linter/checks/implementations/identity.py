@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from typing import Final
 from urllib.parse import urlparse
 
 from pydantic import JsonValue
@@ -22,8 +23,13 @@ from ..constants import (
     PROJECT_PAGE_SEGMENTS,
     PUBLIC_INDEX_HOSTS,
     PUBLIC_OSV_HOST,
-    PURL_PYPI_PATTERN,
+    PURL_ANY_TYPE_PATTERN,
+    PURL_TYPE_PYPI,
+    PYPI_JSON_PATH_PATTERN,
+    PYPI_JSON_PREFIX,
     REGISTRY_PLACEHOLDERS,
+    UPDATE_CHECK_TYPE_PEP700_INDEX,
+    UPDATE_CHECK_TYPE_PYPI_JSON,
     UPDATE_CHECK_TYPES,
     AdvisorySourceType,
 )
@@ -35,6 +41,9 @@ from ._shared import (
     _lifecycle_document,
     _single_violation,
 )
+
+#: Compiled once; clause 2 runs per wheel, not per violation.
+_PYPI_JSON_URL: Final[re.Pattern[str]] = re.compile(PYPI_JSON_PATH_PATTERN)
 
 
 def check_purl_coherence(
@@ -55,13 +64,26 @@ def check_purl_coherence(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
     purl = document.identity.purl
-    match = re.match(PURL_PYPI_PATTERN, purl)
+    match = re.match(PURL_ANY_TYPE_PATTERN, purl)
     if match is None:
         return _single_violation(
-            definition, context, [f"purl {purl!r} is not a valid pkg:pypi purl"]
+            definition,
+            context,
+            [
+                f"purl {purl!r} is not a versioned purl "
+                "(expected pkg:<type>/<name>@<version>)"
+            ],
         )
-    purl_name, purl_version = match.group(1), match.group(2)
+    purl_type, purl_path, purl_version = (
+        match.group(1),
+        match.group(2),
+        match.group(3),
+    )
+    # A purl type may carry a namespace (`pkg:github/acme/thing@1.0`);
+    # the distribution name is the last component.
+    purl_name = purl_path.rsplit("/", 1)[-1]
     problems: list[str] = []
+    problems.extend(_purl_type_problems(purl_type, purl, document.identity.registry))
     declared_name = context.declared_name or ""
     if normalize_name(purl_name) != normalize_name(declared_name):
         problems.append(
@@ -75,6 +97,60 @@ def check_purl_coherence(
     if problems:
         return _single_violation(definition, context, problems)
     return CheckOutcome.passed(definition)
+
+
+def _purl_type_problems(purl_type: str, purl: str, registry: str) -> list[str]:
+    """Clause 4 only, and only where its condition holds.
+
+    The clause reads "the purl type is not `pkg:pypi` **for a wheel
+    distributed through a Python index**", and that condition was never
+    implemented: any type but `pypi` was refused, with a message saying
+    the purl was "not a valid pkg:pypi purl". The schema says otherwise.
+    `lifecycle-v1.json` constrains `identity.purl` with
+    `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, which admits every purl type, so the
+    message named a rule the document it cited does not contain. Clause
+    3 of the same check repeats that misreading in prose; clause 4 is
+    the one with the condition, and the condition is the point.
+
+    The channel is `identity.registry`, judged by the same shape test
+    MIRI-PY-020 clause 4 uses. A registry that is index-shaped is a
+    Python index and its purl type must be `pypi`, so dependency
+    confusion is still caught exactly where it can happen. A registry
+    that is not index-shaped already fails 020, and piling a second
+    MUST on the same declaration reported one defect twice.
+
+    Args:
+        purl_type: The purl's type component.
+        purl: The whole purl, for the message.
+        registry: The declared registry URL.
+
+    Returns:
+        One message when the clause fires, else empty.
+    """
+    if purl_type == PURL_TYPE_PYPI:
+        return []
+    if not _is_index_shaped(registry):
+        return []
+    return [
+        f"purl {purl!r} is type {purl_type!r}, but identity.registry "
+        f"{registry!r} is a Python index, which serves pkg:pypi"
+    ]
+
+
+def _is_index_shaped(registry: str) -> bool:
+    """Whether a registry URL looks like an index rather than a page.
+
+    Args:
+        registry: The declared registry URL.
+
+    Returns:
+        True when the URL is absolute and carries no project-page
+        segment. An unset registry is not an index.
+    """
+    if not registry or not _is_wellformed_url(registry):
+        return False
+    path = (urlparse(registry).path or "").lower()
+    return not any(segment in path for segment in PROJECT_PAGE_SEGMENTS)
 
 
 def check_distribution_registry(
@@ -286,7 +362,24 @@ def check_private_source_rule(
 def check_update_check(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
-    """MIRI-PY-023: update_check type and URL are valid.
+    """MIRI-PY-023: update_check names an endpoint that answers the question.
+
+    This implemented clause 1 of three. Clause 2 asks whether the URL is
+    a queryable index endpoint and clause 3 whether the project name in
+    it matches the purl, and neither was written, so
+    `{"type": "pep700-index", "url": ".../releases"}` passed: the type
+    is in the enum and the URL parses. A releases page answers nobody's
+    "what is the latest version" query, and a declaration that cannot be
+    queried is the same false clean bill MIRI-PY-022 exists to prevent,
+    one field over.
+
+    That is the defect class the standards team named for us: a check
+    testing the form of a thing without testing that the thing occurs.
+    MIRI-PY-020's own docstring records the identical fix, made after
+    the same release page passed the same way.
+
+    No clause consults the network. Whether a URL is shaped like an
+    index endpoint is a property of the URL.
 
     Args:
         context: The wheel under analysis.
@@ -310,9 +403,112 @@ def check_update_check(
     url = update_check.url
     if not _is_wellformed_url(url):
         problems.append(f"update_check.url {url!r} is not a well-formed URL")
+    elif check_type in UPDATE_CHECK_TYPES:
+        problems.extend(
+            _update_endpoint_problems(check_type, url, document.identity.purl)
+        )
     if problems:
         return _single_violation(definition, context, problems)
     return CheckOutcome.passed(definition)
+
+
+def _update_endpoint_problems(check_type: str, url: str, purl: str) -> list[str]:
+    """Clauses 2 and 3: the URL answers the currency question.
+
+    Args:
+        check_type: The declared update-check type.
+        url: The declared URL, already known to be well formed.
+        purl: `identity.purl`, for the name clause.
+
+    Returns:
+        One message per clause that fires; empty when the endpoint is
+        shaped like one that serves a version for this project.
+    """
+    path = (urlparse(url).path or "").lower()
+    problems: list[str] = []
+
+    # Clause 2. A page a person reads is not an endpoint a tool queries,
+    # and the segments that mark one are the same ones MIRI-PY-020
+    # judges a registry by.
+    page = next((seg for seg in PROJECT_PAGE_SEGMENTS if seg in path), "")
+    if page:
+        problems.append(
+            f"update_check.url {url!r} points at a project page ({page!r}), "
+            "not a queryable index endpoint"
+        )
+    elif check_type == UPDATE_CHECK_TYPE_PYPI_JSON and not _PYPI_JSON_URL.match(path):
+        problems.append(
+            f"update_check.url {url!r} is not a PyPI JSON endpoint "
+            "(https://<index>/pypi/<name>/json)"
+        )
+    elif check_type == UPDATE_CHECK_TYPE_PEP700_INDEX and not _names_a_project(path):
+        problems.append(
+            f"update_check.url {url!r} is an index root, not a simple-index "
+            "project URL"
+        )
+
+    # Clause 3. The endpoint must name the project the purl names;
+    # otherwise currency is read off somebody else's release history.
+    if problems:
+        return problems
+    embedded = _project_in_endpoint(path)
+    declared = _purl_project(purl)
+    if embedded and declared and normalize_name(embedded) != normalize_name(declared):
+        problems.append(
+            f"update_check.url names project {embedded!r}, but identity.purl "
+            f"names {declared!r}"
+        )
+    return problems
+
+
+def _names_a_project(path: str) -> bool:
+    """Whether a simple-index path reaches a project rather than the root.
+
+    `https://index.example/simple/` serves the project list and answers
+    no question about one project's versions, so clause 2 refuses it.
+
+    Args:
+        path: The URL path, lower-cased.
+
+    Returns:
+        True when the path carries a project segment.
+    """
+    return len([segment for segment in path.split("/") if segment]) >= 2
+
+
+def _project_in_endpoint(path: str) -> str:
+    """The project name an update endpoint embeds, when it has one.
+
+    Args:
+        path: The URL path, lower-cased.
+
+    Returns:
+        The project segment, or an empty string when the shape carries
+        none to compare.
+    """
+    segments = [segment for segment in path.split("/") if segment]
+    if not segments:
+        return ""
+    if segments[0] == PYPI_JSON_PREFIX and len(segments) >= 2:
+        return segments[1]
+    # A PEP 691/700 simple-index project URL ends in the project.
+    return segments[-1]
+
+
+def _purl_project(purl: str) -> str:
+    """The distribution name a purl carries.
+
+    Args:
+        purl: The declared package URL.
+
+    Returns:
+        The last path component before the version, or an empty string
+        when the purl does not parse.
+    """
+    match = re.match(PURL_ANY_TYPE_PATTERN, purl)
+    if match is None:
+        return ""
+    return match.group(2).rsplit("/", 1)[-1]
 
 
 def check_sbom_presence(

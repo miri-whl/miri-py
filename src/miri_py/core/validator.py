@@ -529,7 +529,7 @@ class MiriValidator(ValidationReporting):
             for field in document.missing_miri_fields(REQUIRED_MIRI_FIELDS)
         ]
 
-        return errors, _package_data_warnings(document)
+        return errors, _package_data_warnings(document) + _lifecycle_warnings(document)
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
         """The package directory this project contains.
@@ -618,6 +618,31 @@ class MiriValidator(ValidationReporting):
             )
 
         return self.schema_loader.validate_file(file_path, schema_name)
+
+
+def _lifecycle_warnings(document: PyprojectDocument) -> list[str]:
+    """What the lifecycle tables wrote that nothing will read.
+
+    An unrecognised key is accepted and ignored, which for `purl` means
+    the PyPI default is written as though the producer had declared
+    nothing — the one outcome that table exists to prevent. Misspelling
+    `lifecycle` itself does that to every field at once. Validation is
+    where a producer finds out before the build does.
+
+    Args:
+        document: The project's pyproject.
+
+    Returns:
+        The warnings, empty when every declared key is recognised.
+    """
+    if document.miri is None:
+        return []
+    lifecycle = document.miri.lifecycle
+    return [
+        key.message()
+        for key in document.miri.unknown_keys()
+        + (lifecycle.unknown_keys() if lifecycle is not None else ())
+    ]
 
 
 def _package_data_warnings(document: PyprojectDocument) -> list[str]:

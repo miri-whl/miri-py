@@ -552,6 +552,52 @@ class ReportComparison(ReportModel):
     newly_owed: list[str] = Field(default_factory=list)
 
 
+class FirstMoveGroup(ReportModel):
+    """One root cause, what it clears, and how to clear it.
+
+    The fix copy rides the group so the terminal, the JSON and the PDF
+    read the same answer. It used to be looked up and localized per
+    renderer, which is why only the renderer that did it — the PDF —
+    had any.
+
+    Attributes:
+        root: The check to fix first.
+        name: Its name.
+        clears: The cascade children that re-evaluate once it passes.
+        suggested_fix: The one-line fix, localized to this artifact.
+        steps: The concrete remediation steps, localized. Every step,
+            because they are alternatives for different situations:
+            MIRI-PY-020's first step declares the public PyPI index and
+            its second is the private case, so publishing one would
+            assert a channel that is not this artifact's.
+    """
+
+    root: str = ""
+    name: str = ""
+    clears: list[str] = Field(default_factory=list)
+    suggested_fix: str = ""
+    steps: list[str] = Field(default_factory=list)
+
+
+class FirstMove(ReportModel):
+    """The root-cause triage banner.
+
+    Attributes:
+        total: How many MUST checks failed.
+        groups: The root causes, most-clearing first.
+        command: The one command that regenerates the missing metadata
+            artifacts, or empty when no root is one of them.
+        layout_note: The step BEFORE the command when teaching content
+            ships somewhere pip installs detached — generating metadata
+            only helps once the content is where agents can read it.
+    """
+
+    total: int = 0
+    groups: list[FirstMoveGroup] = Field(default_factory=list)
+    command: str = ""
+    layout_note: str = ""
+
+
 class LintReport(ReportModel):
     """A lint-report-v1 document.
 
@@ -590,3 +636,9 @@ class LintReport(ReportModel):
     #: Absent rather than empty when there is nothing to say.
     warnings: list[str] | None = None
     comparison: ReportComparison | None = None
+    #: 0.11.2: the root-cause triage, which reached the PDF only.
+    #: Same reason `warnings` was added one release earlier: the
+    #: remedy existed and a machine reading the report behaved as
+    #: though there were none. Absent rather than empty when the
+    #: artifact has no MUST failures.
+    first_move: FirstMove | None = None

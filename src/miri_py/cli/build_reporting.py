@@ -38,14 +38,31 @@ def _declares_private(plan: BuildPlan) -> bool:
     at it is the same class of defect as `lifecycle.json` asserting a
     PyPI registry nobody declared.
 
+    Two statements count, because the first one did not reach the teams
+    this was written for. `[tool.miri.lifecycle] distribution` is ours,
+    and a team that ships no `lifecycle.json` has no reason to have
+    written it, so the panel went on naming PyPI at exactly the
+    projects that cannot use it. `Private :: Do Not Upload` is the
+    classifier a distribution already carries to make an index refuse
+    it, costs an adopter nothing, and says the same thing. Reported by
+    a second consumer team against 0.11.1.
+
     Args:
         plan: The build plan, which carries the project path.
 
     Returns:
-        True when the project declares a private distribution.
+        True when the project declares a private distribution by
+        either statement.
     """
     document = PyprojectDocument.read(Path(plan.project_path))
-    if document is None or document.miri is None:
+    if document is None:
+        return False
+    if any(
+        table is not None and table.forbids_upload()
+        for table in (document.project, document.poetry)
+    ):
+        return True
+    if document.miri is None:
         return False
     lifecycle = document.miri.lifecycle
     return bool(lifecycle and lifecycle.distribution == PRIVATE_DISTRIBUTION)

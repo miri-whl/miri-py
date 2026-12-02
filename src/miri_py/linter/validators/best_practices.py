@@ -64,11 +64,10 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
         self.logger.info("Running security analysis...")
         security_result = self.security_analyzer.analyze(package_path)
 
-        # `AnalysisResult.metrics` is a dict because it is the published
-        # boundary — see `analyzers/findings/__init__`. This is the
-        # consumer side of that boundary, so it parses once into the
-        # model the analyzer built, rather than reading three string keys
-        # back out of a document it already had typed.
+        # `AnalysisResult.metrics` carries the analyzer's typed document,
+        # so this reads a named field rather than three string keys out
+        # of something it already had typed. The helper exists for the
+        # run that produced nothing, which is the only case left.
         measured = _security_metrics(security_result)
 
         security_assessment = SecurityAssessment(

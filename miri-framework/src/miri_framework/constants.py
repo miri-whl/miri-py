@@ -36,6 +36,23 @@ SILVER_THRESHOLD: Final[int] = 75
 
 BRONZE_THRESHOLD: Final[int] = 50
 
+# The substance lenses run on a second ladder, and it is deliberately
+# not the one above. A section bar shows a share of what was available,
+# so 100 means everything was earned. A lens bar shows progress toward
+# that lens's own target and saturates there, so a lens that merely met
+# its 30% coverage target arrives at 100 — on the section ladder that
+# would paint it `perfect`, the top tier, and nearly every bar in the
+# report would read as flawless.
+#
+# These lived as bare 0.9 / 0.5 / 0.25 literals inside a nested
+# function, which is the fourth place this vocabulary's thresholds have
+# been written down. `SectionTier` exists because of the first three.
+PROGRESS_GOLD_THRESHOLD: Final[int] = 90
+
+PROGRESS_SILVER_THRESHOLD: Final[int] = 50
+
+PROGRESS_BRONZE_THRESHOLD: Final[int] = 25
+
 HEALTH_METHOD_WEIGHTED_LINEAR: Final[str] = "weighted_linear"
 
 HEALTH_PROFILES: Final[dict[str, dict[str, float]]] = {

@@ -12,10 +12,19 @@ from tests.unit.linter.checks.test_implementations import (
     outcome_map,
 )
 
-#: Named once: a check id spelled at each call site couples the test
-#: to the committee's vocabulary by spelling, which the check-id
-#: audit holds down.
+#: Named once each: a check id spelled at every call site couples the
+#: test to the committee's vocabulary by spelling, which the check-id
+#: audit holds down. `REGISTRY_CHECK` was the only one named that way
+#: and the other seven went on being spelled inline, twenty-two
+#: spellings for eight checks; these are the rest of them.
+CHECK_LIFECYCLE_VALID = "MIRI-PY-018"
+CHECK_PURL = "MIRI-PY-019"
 REGISTRY_CHECK = "MIRI-PY-020"
+CHECK_ADVISORY_SOURCES = "MIRI-PY-021"
+CHECK_PRIVATE_SOURCE = "MIRI-PY-022"
+CHECK_UPDATE = "MIRI-PY-023"
+CHECK_SBOM_PRESENT = "MIRI-PY-024"
+CHECK_SBOM_PURLS = "MIRI-PY-025"
 
 VALID_LIFECYCLE = {
     "$schema": "https://miri-whl.github.io/schemas/lifecycle-v1.json",
@@ -66,25 +75,26 @@ class TestConformingLifecycle:
         """018-023 all pass; 024/025 skip with full weight (pure Python)."""
         outcomes = outcome_map(lifecycle_wheel(tmp_path), registry)
         for check_id in [
-            "MIRI-PY-018",
-            "MIRI-PY-019",
-            "MIRI-PY-020",
-            "MIRI-PY-021",
-            "MIRI-PY-022",
-            "MIRI-PY-023",
+            CHECK_LIFECYCLE_VALID,
+            CHECK_PURL,
+            REGISTRY_CHECK,
+            CHECK_ADVISORY_SOURCES,
+            CHECK_PRIVATE_SOURCE,
+            CHECK_UPDATE,
         ]:
             assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
         assert (
-            outcomes["MIRI-PY-024"].skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+            outcomes[CHECK_SBOM_PRESENT].skip_reason
+            is SkipReason.CONDITION_NOT_APPLICABLE
         )
-        assert outcomes["MIRI-PY-024"].counts_full_weight is True
+        assert outcomes[CHECK_SBOM_PRESENT].counts_full_weight is True
 
     def test_missing_lifecycle_fails_the_block(
         self, tmp_path: Path, registry: CheckRegistry
     ):
         """Without lifecycle.json, 018-023 all fail (it is required data)."""
         outcomes = outcome_map(build_wheel(tmp_path), registry)
-        for check_id in ["MIRI-PY-018", "MIRI-PY-019", "MIRI-PY-023"]:
+        for check_id in [CHECK_LIFECYCLE_VALID, CHECK_PURL, CHECK_UPDATE]:
             assert outcomes[check_id].status is OutcomeStatus.FAILED, check_id
 
 
@@ -98,7 +108,7 @@ class TestPurlCoherence:
             tmp_path,
             lambda d: d["identity"].update(purl="pkg:pypi/example-pkg@1.1.0"),
         )
-        outcome = outcome_map(wheel, registry)["MIRI-PY-019"]
+        outcome = outcome_map(wheel, registry)[CHECK_PURL]
         assert outcome.status is OutcomeStatus.FAILED
         assert "1.1.0" in outcome.violations[0].message
 
@@ -108,9 +118,7 @@ class TestPurlCoherence:
             tmp_path,
             lambda d: d["identity"].update(purl="pkg:pypi/other-pkg@1.2.0"),
         )
-        assert (
-            outcome_map(wheel, registry)["MIRI-PY-019"].status is OutcomeStatus.FAILED
-        )
+        assert outcome_map(wheel, registry)[CHECK_PURL].status is OutcomeStatus.FAILED
 
     def test_normalized_name_variants_cohere(
         self, tmp_path: Path, registry: CheckRegistry
@@ -120,9 +128,7 @@ class TestPurlCoherence:
             tmp_path,
             lambda d: d["identity"].update(purl="pkg:pypi/Example.Pkg@1.2.0"),
         )
-        assert (
-            outcome_map(wheel, registry)["MIRI-PY-019"].status is OutcomeStatus.PASSED
-        )
+        assert outcome_map(wheel, registry)[CHECK_PURL].status is OutcomeStatus.PASSED
 
 
 @pytest.mark.unit
@@ -213,7 +219,8 @@ class TestSourceDeclarations:
             ),
         )
         assert (
-            outcome_map(wheel, registry)["MIRI-PY-021"].status is OutcomeStatus.FAILED
+            outcome_map(wheel, registry)[CHECK_ADVISORY_SOURCES].status
+            is OutcomeStatus.FAILED
         )
 
     def test_private_relying_on_public_osv_fails(
@@ -226,7 +233,7 @@ class TestSourceDeclarations:
             document["identity"]["registry"] = "https://pypi.internal.example/simple/"
 
         wheel = lifecycle_wheel(tmp_path, mutate)
-        outcome = outcome_map(wheel, registry)["MIRI-PY-022"]
+        outcome = outcome_map(wheel, registry)[CHECK_PRIVATE_SOURCE]
         assert outcome.status is OutcomeStatus.FAILED
         assert "public OSV" in outcome.violations[0].message
 
@@ -252,7 +259,8 @@ class TestSourceDeclarations:
 
         wheel = lifecycle_wheel(tmp_path, mutate)
         assert (
-            outcome_map(wheel, registry)["MIRI-PY-022"].status is OutcomeStatus.PASSED
+            outcome_map(wheel, registry)[CHECK_PRIVATE_SOURCE].status
+            is OutcomeStatus.PASSED
         )
 
     def test_update_check_project_page_fails(
@@ -265,9 +273,7 @@ class TestSourceDeclarations:
                 update_check={"type": "homepage", "url": "https://example.com"}
             ),
         )
-        assert (
-            outcome_map(wheel, registry)["MIRI-PY-023"].status is OutcomeStatus.FAILED
-        )
+        assert outcome_map(wheel, registry)[CHECK_UPDATE].status is OutcomeStatus.FAILED
 
 
 @pytest.mark.unit
@@ -286,7 +292,8 @@ class TestSbomChecks:
             },
         )
         assert (
-            outcome_map(wheel, registry)["MIRI-PY-024"].status is OutcomeStatus.FAILED
+            outcome_map(wheel, registry)[CHECK_SBOM_PRESENT].status
+            is OutcomeStatus.FAILED
         )
 
     def test_binary_wheel_with_sbom_passes_and_purls_checked(
@@ -317,8 +324,8 @@ class TestSbomChecks:
             },
         )
         outcomes = outcome_map(wheel, registry)
-        assert outcomes["MIRI-PY-024"].status is OutcomeStatus.PASSED
-        outcome_025 = outcomes["MIRI-PY-025"]
+        assert outcomes[CHECK_SBOM_PRESENT].status is OutcomeStatus.PASSED
+        outcome_025 = outcomes[CHECK_SBOM_PURLS]
         assert outcome_025.status is OutcomeStatus.FAILED
         assert len(outcome_025.violations) == 1
         assert "not-a-purl" in outcome_025.violations[0].message

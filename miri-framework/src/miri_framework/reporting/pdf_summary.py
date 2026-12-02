@@ -15,9 +15,11 @@ from typing import Final
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
 from .lint_report import LintReport, ReportSection, WireStatus
-from .presentation import SectionBar, SectionTier
+from .presentation import SectionBar, SectionTier, SubstanceBar
 
 BAR_PRECISION: Final[int] = 1
+#: A fraction as a percentage.
+_FULL_BAR: Final[float] = 100.0
 #: `CheckLevel.initial` for a MUST check.
 LEVEL_MUST_INITIAL: Final[str] = "M"
 
@@ -46,7 +48,7 @@ def _against(measured: float, target: float) -> float:
     return min(measured / target, 1.0)
 
 
-def _substance_bars(report: LintReport) -> list[dict[str, str | int]]:
+def _substance_bars(report: LintReport) -> list[SubstanceBar]:
     """The substance lens bars, shaped for the template.
 
     Args:
@@ -102,22 +104,17 @@ def _substance_bars(report: LintReport) -> list[dict[str, str | int]]:
         ),
     ]
 
-    def tier(fraction: float) -> str:
-        if fraction >= 0.9:
-            return "gold"
-        if fraction >= 0.5:
-            return "silver"
-        if fraction >= 0.25:
-            return "bronze"
-        return "critical"
-
     return [
-        {
-            "label": label,
-            "value": value,
-            "percent": round(fraction * 100),
-            "tier": tier(fraction),
-        }
+        SubstanceBar(
+            label=label,
+            value=value,
+            # Rounded for the bar's width, and the tier taken from the
+            # unrounded value, as `_section_bar` does for the same
+            # reason: 89.6% rounds to 90 and must not therefore be
+            # drawn in the tier that 90 earns.
+            percent=round(fraction * _FULL_BAR),
+            tier=SectionTier.for_progress(fraction * _FULL_BAR),
+        )
         for label, value, fraction in rows
     ]
 

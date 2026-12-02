@@ -40,6 +40,7 @@ from .presentation import PresentationModel as PresentationModel
 from .presentation import SectionBar as SectionBar
 from .presentation import SectionTier as SectionTier
 from .presentation import SkipSummary as SkipSummary
+from .presentation import SubstanceBar as SubstanceBar
 from .report import DENSITY_PRECISION as DENSITY_PRECISION
 from .report import LINTER_NAME as LINTER_NAME
 from .report import REPORT_VERSION as REPORT_VERSION

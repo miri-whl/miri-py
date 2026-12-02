@@ -12,9 +12,11 @@ computes a number the report does not already carry.
 
 from __future__ import annotations
 
+import textwrap
 from typing import Final
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -90,6 +92,119 @@ def render_summary(
 
 _SECTION_BAR_WIDTH: Final[int] = 24
 _FULL_BAR: Final[float] = 100.0
+
+
+#: How many cascade children to name before summarising the rest. Nine
+#: numeric ids and their separators fit an indented 80-column line; past
+#: that the list is evidence of scale rather than something a reader
+#: reads item by item.
+_CLEARS_NAMED: Final[int] = 9
+
+#: Floor for wrapping fix steps. A very narrow terminal would
+#: otherwise wrap every step to one word per line.
+_MIN_WRAP_WIDTH: Final[int] = 48
+
+
+def _cleared_ids(clears: list[str]) -> str:
+    """The cascade children a root clears, as a readable list.
+
+    Args:
+        clears: Their full check ids.
+
+    Returns:
+        A count and the numeric suffixes, the tail summarised when there
+        are more than fit on one line.
+    """
+    numbers = [item.rsplit("-", 1)[-1] for item in clears]
+    shown = ", ".join(numbers[:_CLEARS_NAMED])
+    remaining = len(numbers) - _CLEARS_NAMED
+    if remaining > 0:
+        shown = f"{shown} +{remaining} more"
+    return f"{len(numbers)}: {shown}"
+
+
+#: Indents for a fix step and its wrapped continuation.
+_STEP_BULLET: Final[str] = "     • "
+_STEP_HANGING: Final[str] = "       "
+
+
+def _fix_steps(console: Console, steps: list[str]) -> list[str]:
+    """One check's remediation steps, wrapped and escaped for Rich.
+
+    Escaped because the steps are the only place the output names the
+    TOML tables a producer has to edit, and Rich reads `[project]` and
+    `[tool.miri.lifecycle]` as style markup and prints **nothing** in
+    their place. Unescaped, the one instruction a blocked producer came
+    for is the one word the renderer deletes.
+
+    Wrapped here rather than by Rich so a continuation line lines up
+    under its own bullet instead of under the step before it.
+
+    Args:
+        console: The console, for its width.
+        steps: The definition's remediation steps, as written upstream.
+
+    Returns:
+        Ready-to-print lines, empty when there are no steps.
+    """
+    width = max(console.width, _MIN_WRAP_WIDTH)
+    lines: list[str] = []
+    for step in steps:
+        wrapped = textwrap.wrap(
+            step,
+            width=width,
+            initial_indent=_STEP_BULLET,
+            subsequent_indent=_STEP_HANGING,
+        )
+        lines.extend(escape(line) for line in wrapped)
+    return lines
+
+
+def render_first_move(console: Console, report: LintReport) -> None:
+    """What to fix first, and what fixing it clears.
+
+    The conformance twin of `render_work_order`. A wheel with no
+    `agent-metadata/` fails thirteen MUST checks, and this command
+    printed thirteen rows of `✗ fail  lifecycle.json` and no
+    instruction — while the definitions carrying `suggested_fix`, and
+    the prerequisite chain that collapses those thirteen into one root,
+    were already loaded in memory. The remedy reached the PDF only, so
+    the producers who most needed it were the ones who never generated
+    a PDF. Two consumer teams reported the lifecycle checks as
+    unsatisfiable in one month, having read the output that says which
+    checks failed and nothing about what to declare.
+
+    Cascade children are named but not instructed. Twelve of those
+    thirteen clear themselves once their prerequisite passes, and
+    issuing twelve more fix lines would misreport the size of the job.
+
+    Args:
+        console: The Rich console to print to.
+        report: The lint-report-v1 document, which carries the triage.
+    """
+    move = report.first_move
+    if move is None:
+        return
+    roots = len(move.groups)
+    console.print(
+        f"\n[bold]First move — {move.total} MUST failure(s), "
+        f"{roots} root cause(s)[/bold]"
+    )
+    if move.layout_note:
+        console.print(f"  [yellow]{escape(move.layout_note)}[/yellow]")
+    for position, group in enumerate(move.groups, 1):
+        console.print(f"  {position}. [red]{group.root}[/red] — {escape(group.name)}")
+        if group.suggested_fix:
+            console.print(f"     {escape(group.suggested_fix)}")
+        if group.clears:
+            # On its own line, and numeric. Appended to the name it ran
+            # past 80 columns and Rich broke it mid-list, so the ids
+            # wrapped as "020,\n021," and read as two separate facts.
+            console.print(f"     [dim]clears {_cleared_ids(group.clears)}[/dim]")
+        for line in _fix_steps(console, group.steps):
+            console.print(f"[dim]{line}[/dim]")
+    if move.command:
+        console.print(f"  [bold]Then run:[/bold] {move.command}")
 
 
 def render_movement(console: Console, report: LintReport) -> None:

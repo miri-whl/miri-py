@@ -174,12 +174,21 @@ class DocumentGeneration:
         from ...builders.lifecycle_builder import DISTRIBUTION_OPEN_SOURCE
 
         lifecycle = self._lifecycle_config()
+        # A key either table does not define is accepted and ignored, so
+        # a producer who misspelled `purl` — or the `lifecycle` table
+        # itself — gets the PyPI defaults written back at them in
+        # silence. Said here as well as at validation because this is
+        # the moment the false claim reaches the file, and `miri build`
+        # does not have to have validated first.
+        for unknown in self._lifecycle_misspellings():
+            print(f"Warning: {unknown}", file=sys.stderr)
         document = self.lifecycle_builder.build(
             package_name=package_info.name,
             version=package_info.version,
             source_repository=package_info.repository,
             support=support.to_wire(),
             distribution=lifecycle.distribution or DISTRIBUTION_OPEN_SOURCE,
+            purl=lifecycle.purl,
             registry=lifecycle.registry,
             advisory_sources=lifecycle.advisory_sources,
             update_check=lifecycle.update_check,
@@ -188,6 +197,22 @@ class DocumentGeneration:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
         atomic_write_json(output_path, document)
+
+    def _lifecycle_misspellings(self) -> tuple[str, ...]:
+        """Keys the lifecycle tables accepted but will not read.
+
+        Returns:
+            One message per key, empty when every key is recognised.
+        """
+        document = PyprojectDocument.read(self.project_path)
+        if document is None or document.miri is None:
+            return ()
+        lifecycle = document.miri.lifecycle
+        return tuple(
+            key.message()
+            for key in document.miri.unknown_keys()
+            + (lifecycle.unknown_keys() if lifecycle is not None else ())
+        )
 
     def _lifecycle_config(self) -> LifecycleTable:
         """What `[tool.miri.lifecycle]` declares.
