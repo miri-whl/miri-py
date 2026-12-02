@@ -21,9 +21,11 @@ owns them, and repeated in the same shape for annotation coverage, the
 severity-weighted security score, the complexity bands and PEP 8
 compliance.
 
-`AnalysisResult.metrics` is a dict because it is the published boundary,
-so each model here carries an `as_metrics()` that reproduces exactly the
-keys its family published before.
+Each model here carries an `as_metrics()` returning the typed document
+its family publishes. It once returned a dict, on the reasoning that
+`AnalysisResult.metrics` was the published boundary; it is not one — the
+boundary is `MetricsDocument.as_document()`, a layer further out — so
+the document now travels intact and a reader reaches a named field.
 
 One module per analyzer; the names are re-exported here so the analyzers
 import from one place.

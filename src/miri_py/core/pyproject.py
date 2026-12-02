@@ -27,6 +27,7 @@ in `malformed`, so one bad table does not cost the file.
 
 from __future__ import annotations
 
+import difflib
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -46,6 +47,19 @@ SECURITY_URL_KEYS: Final[tuple[str, ...]] = ("security",)
 #: PyPI but written by hand here.
 CLASSIFIER_PRIVATE: Final[str] = "private :: do not upload"
 
+#: How alike an unknown key and a real one must be before we name the
+#: real one as the likely intent. `difflib`'s own default is 0.6, which
+#: pairs `vex` with `registry`; at this ratio a near miss is a
+#: transposition, a case change or a character or two, which is what a
+#: typo looks like, and anything further apart is reported as simply
+#: unrecognised rather than guessed at.
+NEAR_MISS_RATIO: Final[float] = 0.72
+
+#: Suggest one correction, not a ranked list. A key is misspelled in one
+#: way, and offering three candidates reads as a tool that does not know
+#: either.
+NEAR_MISS_LIMIT: Final[int] = 1
+
 # Where each identity table sits in the file, for a report that has to
 # say where it read a version from.
 PROJECT_TABLE_PATH: Final[str] = "project"
@@ -57,6 +71,7 @@ _PROJECT: Final[str] = "project"
 _TOOL: Final[str] = "tool"
 _POETRY: Final[str] = "poetry"
 _MIRI: Final[str] = "miri"
+_LIFECYCLE: Final[str] = "lifecycle"
 _SETUPTOOLS: Final[str] = "setuptools"
 _PACKAGE_DATA: Final[str] = "package-data"
 
@@ -166,6 +181,86 @@ class DeclaredVersion(BaseModel):
     location: str = Field(default="")
 
 
+class UnknownKey(BaseModel):
+    """A key one of our tables accepted but does not read.
+
+    Both tables accept unknown keys, and nothing read them, so a
+    producer who wrote `Purl` got silence and a `pkg:pypi/...` purl in
+    their `lifecycle.json`. That is `[tool.miri.lifecycle]`'s own
+    failure mode arriving one keystroke over: it exists so a producer
+    can stop asserting PyPI defaults nobody declared, and a swallowed
+    key reinstates exactly those defaults while the producer believes
+    they have said otherwise. Misspelling the table name — `lifecyle` —
+    is the same defect one level up and strictly worse, because the
+    whole table goes missing rather than one field of it.
+
+    Reported rather than refused. A key the standard adds before we
+    support it is also unknown here, and failing the build of a producer
+    who declared it early would punish the same honesty this table is
+    for. See `standards-contribution/lifecycle-outside-a-registry.md`.
+
+    Attributes:
+        table: The dotted table the key was written in, for the message.
+        name: The key as the file spelled it.
+        did_you_mean: The defined key it most likely meant, or empty
+            when nothing is close enough to guess at.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    table: str = Field(default="")
+    name: str = Field(default="")
+    did_you_mean: str = Field(default="")
+
+    def message(self) -> str:
+        """What to tell the person who wrote it.
+
+        Returns:
+            One sentence naming the key, and the correction when there
+            is one worth offering.
+        """
+        where = f"[{self.table}] {self.name} is not a key miri reads"
+        if not self.did_you_mean:
+            return f"{where} and was ignored"
+        return f"{where} and was ignored: did you mean {self.did_you_mean}?"
+
+
+def _unknown_keys(
+    model: BaseModel, table: str, *, near_misses_only: bool
+) -> tuple[UnknownKey, ...]:
+    """The keys a table accepted without defining them.
+
+    Args:
+        model: The parsed table.
+        table: Its dotted path, for the message.
+        near_misses_only: True to report only keys that look like a
+            misspelling of a defined one. `[tool.miri]` is a user's
+            config table where a foreign key is legitimate, so only a
+            near miss there is evidence of a mistake; every key of
+            `[tool.miri.lifecycle]` is fixed by the lifecycle spec, so
+            anything unrecognised in it is worth saying.
+
+    Returns:
+        One record per reportable key, in the order the file wrote them.
+    """
+    defined = list(type(model).model_fields)
+    found = []
+    for written in model.model_extra or {}:
+        near = difflib.get_close_matches(
+            written.lower(), defined, n=NEAR_MISS_LIMIT, cutoff=NEAR_MISS_RATIO
+        )
+        if near_misses_only and not near:
+            continue
+        found.append(
+            UnknownKey(
+                table=table,
+                name=written,
+                did_you_mean=next(iter(near), ""),
+            )
+        )
+    return tuple(found)
+
+
 class LifecycleTable(BaseModel):
     """The `[tool.miri.lifecycle]` table.
 
@@ -200,6 +295,12 @@ class LifecycleTable(BaseModel):
         vex: URL of a VEX document, when one exists.
     """
 
+    # `extra="allow"` is load-bearing rather than lax: `ignore` drops an
+    # unknown key before `model_extra` sees it, and `unknown_keys` could
+    # then not report the misspelling that `forbid` would have refused
+    # outright. Accepting the key and naming it is what lets a typo be
+    # caught without failing a producer who declared a standard key we
+    # do not support yet.
     model_config = ConfigDict(frozen=True, extra="allow")
 
     distribution: str | None = Field(default=None)
@@ -208,6 +309,19 @@ class LifecycleTable(BaseModel):
     advisory_sources: tuple[JsonObject, ...] | None = Field(default=None)
     update_check: JsonObject | None = Field(default=None)
     vex: str | None = Field(default=None)
+
+    def unknown_keys(self) -> tuple[UnknownKey, ...]:
+        """The keys this table accepted but does not define.
+
+        Every key here is fixed by the Lifecycle and Security Metadata
+        specification, so anything unrecognised is reported whether or
+        not it resembles one of ours.
+
+        Returns:
+            One record per unrecognised key, in the order the file wrote
+            them, each carrying the defined key it most likely meant.
+        """
+        return _unknown_keys(self, f"tool.{_MIRI}.{_LIFECYCLE}", near_misses_only=False)
 
 
 class MiriTable(BaseModel):
@@ -242,6 +356,21 @@ class MiriTable(BaseModel):
     #: flood `api_index` and a schema rename reads as a removed public
     #: interface.
     exclude: tuple[str, ...] = Field(default=())
+
+    def unknown_keys(self) -> tuple[UnknownKey, ...]:
+        """Keys here that look like a misspelling of one we read.
+
+        Only near misses, because `extra="allow"` on this table is
+        deliberate — a key we do not read must not cost a producer their
+        file — so an unrecognised key is not by itself evidence of
+        anything. `lifecyle` is: it silently drops the whole lifecycle
+        table and reinstates every PyPI default the producer wrote it to
+        replace.
+
+        Returns:
+            One record per near miss, in the order the file wrote them.
+        """
+        return _unknown_keys(self, f"tool.{_MIRI}", near_misses_only=True)
 
     def declares(self, field: str) -> bool:
         """Whether the file actually wrote this field.

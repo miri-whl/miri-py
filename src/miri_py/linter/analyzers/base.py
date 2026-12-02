@@ -57,7 +57,7 @@ MAX_REPORTED_ISSUES: Final[int] = 20
 MetricsT = TypeVar("MetricsT", bound="MetricsDocument")
 
 
-@dataclass
+@dataclass(frozen=True)
 class AnalysisResult(Generic[MetricsT]):
     """One analyzer's run, carrying the document it published.
 

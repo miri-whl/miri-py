@@ -3,7 +3,7 @@
 import logging
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -164,17 +164,35 @@ def _identity_from_directory_name(dist_info_dir: Path) -> tuple[str, str] | None
     return match.group("name"), match.group("version")
 
 
-@dataclass
+@dataclass(frozen=True)
 class WheelDiscoveryResult:
-    """Result of wheel discovery operation."""
+    """Result of wheel discovery operation.
+
+    Frozen, and `source` names its enum. The field was `str | None` with
+    `# a WheelSource value` beside it, while `WheelSource` is declared
+    in this same module — so the one thing that knew the set was a
+    comment, and the three producers below were trusted to spell its
+    members right by hand.
+
+    Attributes:
+        wheel_path: Where the wheel is, when one was found.
+        source: How it was obtained.
+        package_name: The distribution being looked for.
+        package_version: The version being looked for.
+        error: Why discovery failed, when it did.
+        cleanup_needed: Whether the caller must delete a temporary file.
+        dist_info_missing: Whether the installed distribution had no
+            `.dist-info` directory, which the console flags.
+        dist_info_path: That directory, when it was found.
+    """
 
     wheel_path: Path | None = None
-    source: str | None = None  # a `WheelSource` value
+    source: WheelSource | None = None
     package_name: str | None = None
     package_version: str | None = None
     error: str | None = None
     cleanup_needed: bool = False
-    dist_info_missing: bool = False  # RED FLAG: No .dist-info found
+    dist_info_missing: bool = False
     dist_info_path: Path | None = None
 
     def summary(self) -> WheelDiscoverySummary:
@@ -274,10 +292,14 @@ class WheelDiscoveryEngine:
 
         # Strategy 3: Download if requested
         if download_if_missing:
-            result = self._download_wheel(package_name, package_version, cache_dir)
-            result.dist_info_missing = dist_info_missing
-            result.dist_info_path = dist_info_path
-            return result
+            # The download knows nothing about the dist-info probe that
+            # ran before it, so what it found is carried over rather
+            # than patched in afterwards.
+            return replace(
+                self._download_wheel(package_name, package_version, cache_dir),
+                dist_info_missing=dist_info_missing,
+                dist_info_path=dist_info_path,
+            )
 
         return WheelDiscoveryResult(
             package_name=package_name,
