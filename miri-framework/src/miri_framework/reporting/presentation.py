@@ -28,6 +28,8 @@ from ..constants import (
     PERFECT_THRESHOLD,
     SILVER_THRESHOLD,
 )
+from .lint_report import FirstMove as FirstMove
+from .lint_report import FirstMoveGroup as FirstMoveGroup
 from .lint_report import ReportViolation, WireStatus
 
 # A tier at the bottom of the scale takes everything left over.
@@ -230,39 +232,6 @@ class CategoryTable(PresentationModel):
     category: str = ""
     rows: list[CheckRow] = Field(default_factory=list)
     section: SectionBar | None = None
-
-
-class FirstMoveGroup(PresentationModel):
-    """One root cause and the failures it clears.
-
-    Attributes:
-        root: The check to fix first.
-        name: Its name.
-        clears: The cascade children that re-evaluate once it passes.
-    """
-
-    root: str = ""
-    name: str = ""
-    clears: list[str] = Field(default_factory=list)
-
-
-class FirstMove(PresentationModel):
-    """The root-cause triage banner.
-
-    Attributes:
-        total: How many MUST checks failed.
-        groups: The root causes, most-clearing first.
-        command: The one command that regenerates the missing metadata
-            artifacts, or empty when no root is one of them.
-        layout_note: The step BEFORE the command when teaching content
-            ships somewhere pip installs detached — generating metadata
-            only helps once the content is where agents can read it.
-    """
-
-    total: int = 0
-    groups: list[FirstMoveGroup] = Field(default_factory=list)
-    command: str = ""
-    layout_note: str = ""
 
 
 class EnvironmentalSkip(PresentationModel):

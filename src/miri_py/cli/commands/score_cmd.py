@@ -59,6 +59,7 @@ from ..output import (
 from ..previous_release import previous_release_warning
 from .score_render import (
     render_checks_table,
+    render_first_move,
     render_movement,
     render_sections,
     render_substance,
@@ -443,6 +444,8 @@ def score(
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
         render_summary(console, report, registry)
+        # Straight after the verdict: see `render_first_move`.
+        render_first_move(console, report)
         render_movement(console, report)
         render_sections(console, report)
         render_checks_table(console, registry, outcomes)
