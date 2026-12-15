@@ -298,6 +298,12 @@ class AnalysisSummary(BaseModel):
         min_score: Lowest such score.
         max_score: Highest such score.
         overall_grade: The letter grade for the average.
+
+    The four score fields are absent when no tool produced a score. They
+    were `0.0` and `F`, so a run where every tool was missing printed
+    "Average Score: 0.0/100 (F)" and "Score Range: 0.0 - 0.0": a failing
+    grade for something nobody measured, beside a per-tool table already
+    marking each row as not run.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -305,10 +311,10 @@ class AnalysisSummary(BaseModel):
     tools_run: int = Field(default=0, ge=0)
     tools_completed: int = Field(default=0, ge=0)
     tools_failed: int = Field(default=0, ge=0)
-    average_score: float = Field(default=0.0)
-    min_score: float = Field(default=0.0)
-    max_score: float = Field(default=0.0)
-    overall_grade: str = Field(default=GRADE_F)
+    average_score: float | None = Field(default=None)
+    min_score: float | None = Field(default=None)
+    max_score: float | None = Field(default=None)
+    overall_grade: str | None = Field(default=None)
 
     @classmethod
     def of(cls, tool_results: dict[str, ToolReport]) -> AnalysisSummary:
@@ -318,7 +324,8 @@ class AnalysisSummary(BaseModel):
             tool_results: Each tool's entry, by tool name.
 
         Returns:
-            The summary.
+            The summary, with no score or grade when no tool produced a
+            score.
         """
         completed = [r for r in tool_results.values() if r.completed()]
         scores = [
@@ -326,16 +333,15 @@ class AnalysisSummary(BaseModel):
             for report in tool_results.values()
             if report.counts_toward_the_average() and report.score is not None
         ]
-        average = sum(scores) / len(scores) if scores else 0.0
-
+        average = sum(scores) / len(scores) if scores else None
         return cls(
             tools_run=len(tool_results),
             tools_completed=len(completed),
             tools_failed=len(tool_results) - len(completed),
             average_score=average,
-            min_score=min(scores) if scores else 0.0,
-            max_score=max(scores) if scores else 0.0,
-            overall_grade=grade_for(average),
+            min_score=min(scores, default=None),
+            max_score=max(scores, default=None),
+            overall_grade=None if average is None else grade_for(average),
         )
 
 

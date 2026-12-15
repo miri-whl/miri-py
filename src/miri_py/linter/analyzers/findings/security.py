@@ -159,15 +159,38 @@ class BanditFindings(BaseModel):
         """
         return len(self.issues)
 
-    def security_score(self) -> float:
+    @property
+    def ran(self) -> bool:
+        """Whether bandit ran to completion.
+
+        `unavailable` and `failed` are told apart from a clean scan only
+        by the reason they carry; their `issues` list is empty either
+        way, and the counts beside it are tallies of that list.
+
+        Returns:
+            False when this result carries a reason it produced nothing.
+        """
+        return not (self.note or self.error)
+
+    def security_score(self) -> float | None:
         """The score these findings earn.
 
         The three per-severity costs, the floor and the perfect score
         were bare numbers in one expression at the call site.
 
+        A run that never happened earns nothing. It earned 100: a
+        missing or crashed bandit has no issues, and no issues was a
+        perfect score, so the best-practices layer, whose score is this
+        number, graded a source tree nobody scanned 100 while a wheel
+        nobody scanned got the assumed 95. Absent sends the reader to
+        that same assumed score.
+
         Returns:
-            The score, floored at zero. No findings is a perfect score.
+            The score, floored at zero, or None when bandit did not run.
+            No findings from a completed run is a perfect score.
         """
+        if not self.ran:
+            return UNMEASURED
         if not self.issues:
             return PERFECT_PERCENTAGE
         penalty = (
@@ -182,14 +205,15 @@ class BanditFindings(BaseModel):
 
         Returns:
             The details document, carrying `note` or `error` only when
-            one applies.
+            one applies, and no count when bandit did not run.
         """
+        ran = self.ran
         return (
             BanditDetails(
-                issues_count=self.issues_count,
-                high_severity=self.high_severity,
-                medium_severity=self.medium_severity,
-                low_severity=self.low_severity,
+                issues_count=self.issues_count if ran else UNMEASURED,
+                high_severity=self.high_severity if ran else UNMEASURED,
+                medium_severity=self.medium_severity if ran else UNMEASURED,
+                low_severity=self.low_severity if ran else UNMEASURED,
                 issues=[issue.model_dump(mode="json") for issue in self.issues],
             )
             .with_note(self.note)
@@ -204,12 +228,17 @@ class BanditFindings(BaseModel):
         read both.
 
         Returns:
-            The metrics document.
+            The metrics document. When bandit did not run, the score
+            and both counts are null and `bandit_details` says why.
         """
+        score = self.security_score()
+        count = self.issues_count if self.ran else UNMEASURED
         return SecurityMetrics(
-            security_score=round(self.security_score(), REPORTED_PRECISION),
-            vulnerability_count=self.issues_count,
-            total_vulnerabilities=self.issues_count,
+            security_score=(
+                UNMEASURED if score is None else round(score, REPORTED_PRECISION)
+            ),
+            vulnerability_count=count,
+            total_vulnerabilities=count,
             bandit_issues=[issue.model_dump(mode="json") for issue in self.issues],
             bandit_details=self.as_details(),
         )
