@@ -445,26 +445,68 @@ class ExternalToolsResult(ValidationResult):
     tools_passed: int = Field(0, description="Number of tools that passed")
     tools_failed: int = Field(0, description="Number of tools that failed")
 
-    def update_tool_counts(self) -> None:
-        """Update tool count summaries based on results."""
-        tool_results = [
+    def tool_results(self) -> tuple[ExternalToolResult, ...]:
+        """The four tools' records, skipping any not recorded.
+
+        The four-field list was written out here and again in the
+        validator's score.
+
+        Returns:
+            The recorded results, in report order.
+        """
+        recorded = (
             self.check_wheel_contents_result,
             self.twine_check_result,
             self.pydistcheck_result,
             self.pyroma_result,
-        ]
+        )
+        return tuple(result for result in recorded if result is not None)
 
-        self.tools_available = 0
-        self.tools_passed = 0
-        self.tools_failed = 0
+    def verdicts(self) -> tuple[ExternalToolResult, ...]:
+        """The tools that ran and reached a verdict.
 
-        for result in tool_results:
-            if result is not None and result.available:
-                self.tools_available += 1
-                if result.passed:
-                    self.tools_passed += 1
-                else:
-                    self.tools_failed += 1
+        Returns:
+            Those records. A tool that is missing, refused the artifact,
+            timed out or could not be launched is not among them.
+        """
+        return tuple(result for result in self.tool_results() if result.ran())
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verdicts_returned(self) -> int:
+        """How many tools reached a verdict; published beside `score`.
+
+        Zero says `score` measured nothing, which the required float
+        cannot say by itself.
+
+        Returns:
+            The count.
+        """
+        return len(self.verdicts())
+
+    def measured(self) -> bool:
+        """Whether any tool reached a verdict.
+
+        The layer scored 0.0 when none did, and the blend counted that
+        at full weight: with none of the four tools installed, or on a
+        source directory, which they cannot check, the base score lost
+        up to 15 points for a check nobody ran.
+
+        Returns:
+            True when at least one tool returned a verdict.
+        """
+        return bool(self.verdicts())
+
+    def update_tool_counts(self) -> None:
+        """Update tool count summaries based on results.
+
+        `tools_failed` counts rejections only. A tool that was available
+        but reached no verdict counted as failed here, which is the
+        defect `ExternalToolResult.timed_out` describes.
+        """
+        self.tools_available = sum(1 for r in self.tool_results() if r.available)
+        self.tools_passed = sum(1 for r in self.tool_results() if r.succeeded())
+        self.tools_failed = sum(1 for r in self.tool_results() if r.failed())
 
     @property
     def external_tools_passed(self) -> int:

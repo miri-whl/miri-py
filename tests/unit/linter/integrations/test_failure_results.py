@@ -101,7 +101,12 @@ class TestEveryIntegrationAgrees:
         module: str,
         artifact: Path,
     ) -> None:
-        """All four say the same thing, because one place says it."""
+        """All four say the same thing, because one place says it.
+
+        No verdict, not a rejection: this pinned `passed is False`,
+        which scored a tool that ran out of time as one that failed
+        the wheel.
+        """
         result = _run_with(
             monkeypatch,
             integration,
@@ -109,7 +114,9 @@ class TestEveryIntegrationAgrees:
             artifact,
             subprocess.TimeoutExpired(cmd="x", timeout=1),
         )
-        assert result.passed is False
+        assert result.passed is None
+        assert result.available is True
+        assert not result.ran()
         assert result.reason == REASON_TIMED_OUT
         assert result.error == REASON_TIMED_OUT
         assert len(result.issues) == 1
@@ -126,9 +133,10 @@ class TestEveryIntegrationAgrees:
         module: str,
         artifact: Path,
     ) -> None:
-        """The other half of the same duplication."""
+        """The other half of the same duplication, also with no verdict."""
         result = _run_with(monkeypatch, integration, module, artifact, OSError("boom"))
-        assert result.passed is False
+        assert result.passed is None
+        assert not result.ran()
         assert result.reason == "boom"
         assert result.error == "boom"
         assert result.issues == ["Tool execution failed: boom"]

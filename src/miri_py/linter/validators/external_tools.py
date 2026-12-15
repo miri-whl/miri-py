@@ -7,6 +7,7 @@ from the StandardWHL validator which focuses on MIRI-specific wheel content.
 
 import logging
 from pathlib import Path
+from typing import Final
 
 # The linter's PackageInfo, not core.models' -- they share a name and
 # not a shape. This file read `.package_type`, which only the linter's
@@ -22,6 +23,14 @@ from ..layers import ValidationLayer
 from ..models.layers import ExternalToolsResult
 from ..models.results import PackageInfo
 from .base import BaseValidator
+
+# Points one finding from a tool that rejected the wheel costs. Was a bare
+# `2` applied to every warning on the layer, which included the line
+# saying pyroma cannot read wheels, so every wheel paid it.
+ISSUE_PENALTY_POINTS: Final[float] = 2.0
+
+# The layer's score scale.
+LAYER_SCORE_MAX: Final[float] = 100.0
 
 
 class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
@@ -211,7 +220,9 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
 
         if not recorded.passed:
             if not recorded.available:
-                result.add_warning("Pyroma validation not available for wheel files")
+                # Said "not available for wheel files" whatever the cause,
+                # including pyroma simply not being installed.
+                result.add_warning(f"Pyroma did not run: {recorded.reason}")
             else:
                 result.add_warning("Package quality issues found (pyroma)")
         self._warn_issues(result, recorded, "Metadata quality")
@@ -227,64 +238,55 @@ class ExternalToolsValidator(BaseValidator[ExternalToolsResult]):
         }.get(package_info.package_type, package_info.package_type)
 
         reason = f"External tools only work with wheel files, not {package_type_name}"
-        suggestion = f"For external tool validation, use: miri lint /path/to/{package_info.name}.whl"
+        # `miri lint`, named here, was removed in 0.7.0. `analyze-code`
+        # is what runs these four tools against a wheel now.
+        suggestion = (
+            "For external tool validation, use: "
+            f"miri analyze-code /path/to/{package_info.name}.whl"
+        )
 
-        for tool_name in [
-            "check_wheel_contents",
-            "twine_check",
-            "pydistcheck",
-            "pyroma",
-        ]:
-            setattr(
-                result,
-                f"{tool_name}_result",
-                {
-                    "passed": None,
-                    "available": False,
-                    "reason": reason,
-                    "suggestion": suggestion,
-                    "issues": [],
-                },
-            )
+        # These were dicts `setattr` into fields typed
+        # `ExternalToolResult | None`. Pydantic does not validate on
+        # assignment here, so the fields held dicts and anything reading
+        # `.available` off them raised.
+        skipped = ExternalToolResult(
+            passed=None, available=False, reason=reason, suggestion=suggestion
+        )
+        result.check_wheel_contents_result = skipped
+        result.twine_check_result = skipped
+        result.pydistcheck_result = skipped
+        result.pyroma_result = skipped
 
         result.add_warning(f"External tools validation skipped for {package_type_name}")
 
     def _calculate_external_tools_score(self, result: ExternalToolsResult) -> float:
         """Calculate overall external tools score.
 
+        Over the tools that reached a verdict, not the ones that were
+        installed: a tool that timed out or could not be launched used
+        to count as one that rejected the wheel. With no verdict at all
+        the score is 0.0 and means nothing, which `result.measured()`
+        says and `LinterReport.base_score` honours by leaving the layer
+        out of the blend.
+
         Args:
             result: External tools validation result
 
         Returns:
-            Score from 0-100 based on tool results
+            Score from 0-100: the pass rate, less a penalty per finding
+            from a tool that rejected the wheel.
         """
-        # Get all tool results
-        tool_results = [
-            result.check_wheel_contents_result,
-            result.twine_check_result,
-            result.pydistcheck_result,
-            result.pyroma_result,
-        ]
+        verdicts = result.verdicts()
+        if not verdicts:
+            return 0.0
 
-        # Count available and passing tools
-        available_tools = 0
-        passed_tools = 0
+        passed = sum(1 for verdict in verdicts if verdict.succeeded())
+        pass_rate = passed / len(verdicts) * LAYER_SCORE_MAX
 
-        for tool_result in tool_results:
-            if tool_result is not None and tool_result.available:
-                available_tools += 1
-                if tool_result.passed:
-                    passed_tools += 1
+        # Counted from the rejecting tools' own findings rather than from
+        # `result.warnings`, which also carries lines about tools that
+        # never ran.
+        findings = sum(len(verdict.issues) for verdict in verdicts if verdict.failed())
+        penalised = pass_rate - findings * ISSUE_PENALTY_POINTS
 
-        # Calculate base score from tool pass rate
-        if available_tools > 0:
-            base_score = (passed_tools / available_tools) * 100
-        else:
-            # No tools available - score based on package type
-            base_score = 0.0
-
-        # Apply warning penalties (minor issues don't affect score much)
-        warning_penalty = len(result.warnings) * 2  # 2 points per warning
-        final_score = max(0.0, base_score - warning_penalty)
-
-        return min(100.0, final_score)
+        return min(LAYER_SCORE_MAX, max(0.0, penalised))

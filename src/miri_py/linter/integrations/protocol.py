@@ -153,10 +153,15 @@ class ToolOutcome(BaseModel):
         """
         if not result.available:
             return cls(status=ToolStatus.UNAVAILABLE, error=result.error)
+        # Available but no verdict: it timed out or could not be read.
+        # This fell through to COMPLETED with `bool(None)` as the
+        # verdict, so the report scored a tool that never finished 0.
+        if not result.ran():
+            return cls(status=ToolStatus.ERROR, error=result.error or result.reason)
 
         return cls(
             status=ToolStatus.COMPLETED,
-            score=cls._score_from(result, passed=bool(result.passed)),
+            score=cls._score_from(result, passed=result.succeeded()),
             issues=list(result.issues),
             error=result.error,
         )
@@ -328,14 +333,19 @@ class ExternalToolResult(BaseModel):
         the sentence, and a sentence spelled four times is four chances
         for three of them to stop matching.
 
+        `passed` is None: the tool was available and reached no verdict,
+        which is what None means on this model. It was False, so a tool
+        that ran out of time counted as one that rejected the package,
+        in the layer's pass rate and as a zero in `analyze-code`.
+
         Args:
             timeout_seconds: The limit that was exceeded.
 
         Returns:
-            The record.
+            The record, carrying no verdict.
         """
         return cls(
-            passed=False,
+            passed=None,
             reason=REASON_TIMED_OUT,
             error=REASON_TIMED_OUT,
             issues=[f"Validation timed out after {timeout_seconds} seconds"],
@@ -345,18 +355,19 @@ class ExternalToolResult(BaseModel):
     def execution_failed(cls, error: BaseException | str) -> ExternalToolResult:
         """The result for a tool that could not be run at all.
 
-        The other half of the same four-way duplication.
+        The other half of the same four-way duplication. No verdict,
+        for the reason `timed_out` gives.
 
         Args:
             error: What went wrong launching or reading the tool.
 
         Returns:
             The record, with the same text in `reason` and `error` the
-            four hand-built copies used.
+            four hand-built copies used, and no verdict.
         """
         detail = str(error)
         return cls(
-            passed=False,
+            passed=None,
             reason=detail,
             error=detail,
             issues=[f"Tool execution failed: {detail}"],
