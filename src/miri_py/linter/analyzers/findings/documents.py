@@ -231,13 +231,21 @@ class SecurityMetrics(MetricsDocument):
             else ASSUMED_SECURE_SCORE
         )
 
-    def vulnerabilities(self) -> int:
-        """How many findings there were.
+    def vulnerabilities(self) -> int | None:
+        """How many findings there were, when anyone looked.
+
+        `or 0` stood here, so "nobody scanned this" and "scanned, found
+        nothing" were the same answer, and the docstring said so without
+        anyone reading what it meant. `score()` directly above is
+        careful about the same distinction on the same document.
+
+        Absent rather than zero, because no default is honest for a
+        count: zero is itself a measurement.
 
         Returns:
-            The count, or zero when nothing was measured.
+            The count, or None when nothing was measured.
         """
-        return self.vulnerability_count or 0
+        return self.vulnerability_count
 
     def issues(self) -> list[BanditIssue]:
         """The findings themselves, as models.

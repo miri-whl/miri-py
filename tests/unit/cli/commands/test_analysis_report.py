@@ -28,6 +28,7 @@ from miri_py.cli.commands.analysis_report import (
     grade_for,
     report_for,
 )
+from miri_py.cli.commands.analyze_cmd import SCORE_NOT_RUN, _reported_score
 from miri_py.linter.integrations import ToolOutcome, ToolStatus
 
 
@@ -155,3 +156,42 @@ def test_the_summary_of_an_empty_run_is_well_formed() -> None:
 
     assert summary.tools_run == 0
     assert summary.average_score == 0.0
+
+
+@pytest.mark.unit
+class TestAScoreColumnDoesNotInventAZero:
+    """The reader half of the rule the model above already follows.
+
+    `ToolReport.score` is documented as "absent when the tool did not
+    run", and the entry builder is tested right above to keep it absent.
+    Both readers then rendered `result.score or 0.0`, so a tool that
+    genuinely scored zero and a tool that never started printed the same
+    number, beside a status column that already said which had happened.
+    """
+
+    def test_a_score_that_was_never_taken_is_marked(self) -> None:
+        """Absent renders as the mark, not as a number."""
+        assert _reported_score(None, 1) == SCORE_NOT_RUN
+
+    def test_a_real_zero_still_prints_as_zero(self) -> None:
+        """The distinction only matters if zero survives it."""
+        assert _reported_score(0.0, 1) == "0.0"
+
+    def test_the_mark_is_not_a_number(self) -> None:
+        """Whatever the mark is, it must not read as a score.
+
+        Pinned so a later change to something like `0` or `0.0` has to
+        come past this test and say why.
+        """
+        with pytest.raises(ValueError):
+            float(SCORE_NOT_RUN)
+
+    @pytest.mark.parametrize(("score", "places"), [(90.0, 1), (12.345, 2), (100.0, 0)])
+    def test_precision_is_honoured(self, score: float, places: int) -> None:
+        """A score that exists formats as before.
+
+        Args:
+            score: The score under test.
+            places: Decimal places requested.
+        """
+        assert _reported_score(score, places) == f"{score:.{places}f}"

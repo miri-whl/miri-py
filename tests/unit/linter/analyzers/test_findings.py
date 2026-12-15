@@ -214,6 +214,35 @@ class TestBanditFindings:
             == WHEEL_ASSUMED_SECURITY_SCORE
         )
 
+    def test_a_wheel_claims_no_count_at_all(self) -> None:
+        """Nobody scanned it, so it must not report zero findings.
+
+        `not_measurable()` is the wheel path: there is no source to
+        scan. It published `vulnerability_count=0`, which every
+        consumer reads as "no vulnerabilities found", and the layer
+        above logged exactly that. `security_score` on this same
+        document is careful to name its assumption; the count beside it
+        asserted a measurement nobody took.
+
+        The field is `int | None` and always was. The producer filled
+        in a number rather than leaving it absent.
+        """
+        document = BanditFindings.not_measurable().as_document()
+
+        assert document.get("vulnerability_count") is None
+        assert document.get("total_vulnerabilities") is None
+
+    def test_no_python_files_really_is_zero(self) -> None:
+        """The control, and the distinction this turns on.
+
+        A package with no Python files genuinely has no findings, so
+        zero is a measurement there and must stay one. Only the wheel
+        path is unmeasured.
+        """
+        document = BanditFindings.no_files().as_document()
+
+        assert document["vulnerability_count"] == 0
+
     def test_details_carry_a_note_only_when_there_is_one(self) -> None:
         """A completed run publishes no `note` or `error` key."""
         assert "note" not in BanditFindings(issues=[{}]).as_details().as_document()

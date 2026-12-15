@@ -435,11 +435,10 @@ class LinterReport(BaseModel):
         ):
             suggestions.append("📝 Add docstrings to improve API documentation")
 
-        # Low priority: Best practices
-        if (
-            self.best_practices_result.security_assessment.vulnerability_count
-            > NO_VULNERABILITIES
-        ):
+        # Low priority: Best practices. `is not None` first, because an
+        # unscanned wheel now carries no count and `None > 0` raises.
+        found = self.best_practices_result.security_assessment.vulnerability_count
+        if found is not None and found > NO_VULNERABILITIES:
             suggestions.append("🔒 Address security vulnerabilities")
 
         return suggestions[:MAX_SUGGESTIONS]

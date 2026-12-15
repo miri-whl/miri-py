@@ -233,13 +233,20 @@ class BanditFindings(BaseModel):
     def not_measurable() -> SecurityMetrics:
         """Metrics for a wheel, whose source cannot be scanned.
 
+        The counts are left absent, which is what `int | None` on them
+        is for. They were published as `0`, and every consumer reads
+        that as "no vulnerabilities found": the layer above logged
+        `Vulnerabilities Found: 0` for a wheel nobody scanned, and the
+        suggestion list stayed quiet because `0 > 0` is false. The
+        score on this same document names its assumption; the counts
+        beside it asserted a measurement no one took.
+
         Returns:
-            The metrics document, carrying the assumed score.
+            The metrics document, carrying the assumed score and no
+            count.
         """
         return SecurityMetrics(
             security_score=WHEEL_ASSUMED_SECURITY_SCORE,
-            vulnerability_count=0,
-            total_vulnerabilities=0,
             bandit_issues=[],
             wheel_analysis=True,
             note=NOTE_SECURITY_LIMITED,

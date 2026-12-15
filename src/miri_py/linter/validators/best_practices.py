@@ -6,6 +6,7 @@ security, performance, and maintainability standards.
 
 import logging
 from pathlib import Path
+from typing import Final
 
 from pydantic import ValidationError
 
@@ -20,6 +21,10 @@ from ..models.layers import (
 )
 from ..models.results import PackageInfo
 from .base import BaseValidator
+
+#: What a log line says in place of a count nobody took. A
+#: number here is a claim; this is the absence of one.
+NOT_MEASURED: Final[str] = "not measured"
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +108,14 @@ class BestPracticesValidator(BaseValidator[BestPracticesResult]):
             f"Best practices validation complete. Score: {result.score:.1f}/100"
         )
         self.logger.info(f"  - Security Score: {measured.score():.1f}/100")
-        self.logger.info(f"  - Vulnerabilities Found: {measured.vulnerabilities()}")
+        # The same rule the performance metrics above follow: an absent
+        # value says "not measured" rather than naming a number nobody
+        # calculated. This line read `Vulnerabilities Found: 0` for a
+        # wheel whose source was never scanned.
+        found = measured.vulnerabilities()
+        self.logger.info(
+            f"  - Vulnerabilities Found: " f"{NOT_MEASURED if found is None else found}"
+        )
 
         return result
 

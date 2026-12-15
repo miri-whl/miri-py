@@ -7,6 +7,7 @@ CLI command and the analyzer it drives.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from enum import StrEnum
@@ -216,219 +217,202 @@ class CodeQualityAnalyzer:
             self.console.print(f"✅ {tool}: {result.status}")
         return result
 
-    def _run_pylint(self, package_path: Path, timeout: int) -> ToolReport:
-        """Run pylint analysis."""
-        import json
+    @staticmethod
+    def _shell_out(
+        cmd: list[str], timeout: int
+    ) -> subprocess.CompletedProcess[str] | ToolReport:
+        """Run one external tool, and nothing else.
 
+        Each runner wrapped its whole body in `except Exception` and
+        answered `ToolStatus.ERROR`, so a bug in **our** parsing of a
+        tool's output was reported as that tool having failed: a
+        malformed regex group or a rejected model read as "pylint
+        errored". The three outcomes a shell-out actually has are named
+        here, and the parsing moved out from under them.
+
+        `_run_one` remains the single never-raise contract for whatever
+        the parsing still raises, which is where a defect of ours
+        belongs: it prints the error under `--verbose` instead of
+        attributing it to the tool.
+
+        Args:
+            cmd: The command and its arguments.
+            timeout: Seconds the tool is given.
+
+        Returns:
+            The completed process, or the report that says why there
+            is none.
+        """
         try:
-            cmd = ["pylint", str(package_path), "--output-format=json", "--score=yes"]
-
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
-
-            # Parse pylint output
-            if result.stdout:
-                try:
-                    messages = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    messages = []
-            else:
-                messages = []
-
-            # Extract score from stderr (pylint outputs score there)
-            score = 0.0
-            if result.stderr:
-                import re
-
-                score_match = re.search(
-                    r"Your code has been rated at ([\d.]+)/10", result.stderr
-                )
-                if score_match:
-                    score = float(score_match.group(1)) * 10  # Convert to 0-100 scale
-
-            return PylintReport(
-                status=ToolStatus.COMPLETED,
-                score=score,
-                messages=messages,
-                message_count=len(messages),
-                exit_code=result.returncode,
-            )
-
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return ToolReport(status=ToolStatus.TIMEOUT)
         except FileNotFoundError:
             return ToolReport(status=ToolStatus.UNAVAILABLE)
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        except (OSError, subprocess.SubprocessError) as error:
+            # The one named set of what `subprocess.run` raises, in one
+            # place, rather than a bare `Exception` per runner.
+            return ToolReport(status=ToolStatus.ERROR, error=str(error))
+
+    def _run_pylint(self, package_path: Path, timeout: int) -> ToolReport:
+        """Run pylint analysis."""
+        cmd = ["pylint", str(package_path), "--output-format=json", "--score=yes"]
+        result = self._shell_out(cmd, timeout)
+        if isinstance(result, ToolReport):
+            return result
+
+        # Parse pylint output
+        if result.stdout:
+            try:
+                messages = json.loads(result.stdout)
+            except json.JSONDecodeError:
+                messages = []
+        else:
+            messages = []
+
+        # Extract score from stderr (pylint outputs score there)
+        score = 0.0
+        if result.stderr:
+            score_match = re.search(
+                r"Your code has been rated at ([\d.]+)/10", result.stderr
+            )
+            if score_match:
+                score = float(score_match.group(1)) * 10  # Convert to 0-100 scale
+
+        return PylintReport(
+            status=ToolStatus.COMPLETED,
+            score=score,
+            messages=messages,
+            message_count=len(messages),
+            exit_code=result.returncode,
+        )
 
     def _run_mypy(self, package_path: Path, timeout: int) -> ToolReport:
         """Run mypy type checking."""
 
-        try:
-            cmd = ["mypy", str(package_path), "--no-error-summary"]
+        cmd = ["mypy", str(package_path), "--no-error-summary"]
+        result = self._shell_out(cmd, timeout)
+        if isinstance(result, ToolReport):
+            return result
 
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
+        # Count errors and warnings
+        lines = result.stdout.split("\n") if result.stdout else []
+        error_count = len([line for line in lines if line.strip() and "error:" in line])
 
-            # Count errors and warnings
-            lines = result.stdout.split("\n") if result.stdout else []
-            error_count = len(
-                [line for line in lines if line.strip() and "error:" in line]
-            )
+        # Simple scoring: fewer errors = higher score
+        max_errors = 50  # Arbitrary threshold
+        score = max(0, 100 - (error_count / max_errors * 100))
 
-            # Simple scoring: fewer errors = higher score
-            max_errors = 50  # Arbitrary threshold
-            score = max(0, 100 - (error_count / max_errors * 100))
-
-            return MypyReport(
-                status=ToolStatus.COMPLETED,
-                score=score,
-                error_count=error_count,
-                output=result.stdout,
-                exit_code=result.returncode,
-            )
-
-        except subprocess.TimeoutExpired:
-            return ToolReport(status=ToolStatus.TIMEOUT)
-        except FileNotFoundError:
-            return ToolReport(status=ToolStatus.UNAVAILABLE)
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        return MypyReport(
+            status=ToolStatus.COMPLETED,
+            score=score,
+            error_count=error_count,
+            output=result.stdout,
+            exit_code=result.returncode,
+        )
 
     def _run_ruff(self, package_path: Path, timeout: int) -> ToolReport:
         """Run ruff linting."""
-        import json
+        cmd = ["ruff", "check", str(package_path), "--format=json"]
+        result = self._shell_out(cmd, timeout)
+        if isinstance(result, ToolReport):
+            return result
 
-        try:
-            cmd = ["ruff", "check", str(package_path), "--format=json"]
+        # Parse ruff JSON output
+        violations = []
+        if result.stdout:
+            try:
+                violations = json.loads(result.stdout)
+            except json.JSONDecodeError:
+                violations = []
 
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
+        # Simple scoring based on violation count
+        violation_count = len(violations)
+        max_violations = 100  # Arbitrary threshold
+        score = max(0, 100 - (violation_count / max_violations * 100))
 
-            # Parse ruff JSON output
-            violations = []
-            if result.stdout:
-                try:
-                    violations = json.loads(result.stdout)
-                except json.JSONDecodeError:
-                    violations = []
-
-            # Simple scoring based on violation count
-            violation_count = len(violations)
-            max_violations = 100  # Arbitrary threshold
-            score = max(0, 100 - (violation_count / max_violations * 100))
-
-            return RuffReport(
-                status=ToolStatus.COMPLETED,
-                score=score,
-                violation_count=violation_count,
-                violations=violations,
-                exit_code=result.returncode,
-            )
-
-        except subprocess.TimeoutExpired:
-            return ToolReport(status=ToolStatus.TIMEOUT)
-        except FileNotFoundError:
-            return ToolReport(status=ToolStatus.UNAVAILABLE)
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        return RuffReport(
+            status=ToolStatus.COMPLETED,
+            score=score,
+            violation_count=violation_count,
+            violations=violations,
+            exit_code=result.returncode,
+        )
 
     def _run_bandit(self, package_path: Path, timeout: int) -> ToolReport:
         """Run bandit security analysis."""
 
-        try:
-            cmd = ["bandit", "-r", str(package_path), "-f", "json"]
+        cmd = ["bandit", "-r", str(package_path), "-f", "json"]
+        result = self._shell_out(cmd, timeout)
+        if isinstance(result, ToolReport):
+            return result
 
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
+        # This counted `r.get("issue_severity") == "HIGH"` off raw
+        # dicts while the security analyzer counted the same stdout
+        # through `BanditSeverity`, whose members are lowercase. Two
+        # readers of one document, each with its own vocabulary, and
+        # only one of them would survive bandit changing its casing.
+        # `raw_results` keeps bandit's entries verbatim for the
+        # payload, which republishes them untouched.
+        output = _bandit_output(result.stdout)
+        high_severity = output.count(BanditSeverity.HIGH)
+        medium_severity = output.count(BanditSeverity.MEDIUM)
 
-            # This counted `r.get("issue_severity") == "HIGH"` off raw
-            # dicts while the security analyzer counted the same stdout
-            # through `BanditSeverity`, whose members are lowercase. Two
-            # readers of one document, each with its own vocabulary, and
-            # only one of them would survive bandit changing its casing.
-            # `raw_results` keeps bandit's entries verbatim for the
-            # payload, which republishes them untouched.
-            output = _bandit_output(result.stdout)
-            high_severity = output.count(BanditSeverity.HIGH)
-            medium_severity = output.count(BanditSeverity.MEDIUM)
+        score = max(
+            0,
+            PERFECT_SCORE
+            - (
+                high_severity * BANDIT_HIGH_PENALTY
+                + medium_severity * BANDIT_MEDIUM_PENALTY
+            ),
+        )
 
-            score = max(
-                0,
-                PERFECT_SCORE
-                - (
-                    high_severity * BANDIT_HIGH_PENALTY
-                    + medium_severity * BANDIT_MEDIUM_PENALTY
-                ),
-            )
-
-            return BanditReport(
-                status=ToolStatus.COMPLETED,
-                score=score,
-                total_issues=len(output.results),
-                high_severity=high_severity,
-                medium_severity=medium_severity,
-                results=output.raw_results,
-                exit_code=result.returncode,
-            )
-
-        except subprocess.TimeoutExpired:
-            return ToolReport(status=ToolStatus.TIMEOUT)
-        except FileNotFoundError:
-            return ToolReport(status=ToolStatus.UNAVAILABLE)
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        return BanditReport(
+            status=ToolStatus.COMPLETED,
+            score=score,
+            total_issues=len(output.results),
+            high_severity=high_severity,
+            medium_severity=medium_severity,
+            results=output.raw_results,
+            exit_code=result.returncode,
+        )
 
     def _run_radon(self, package_path: Path, timeout: int) -> ToolReport:
         """Run radon complexity analysis."""
 
-        try:
-            result = subprocess.run(
-                [RADON_COMMAND, RADON_SUBCOMMAND, str(package_path), RADON_JSON_FLAG],
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
+        cmd = [RADON_COMMAND, RADON_SUBCOMMAND, str(package_path), RADON_JSON_FLAG]
+        result = self._shell_out(cmd, timeout)
+        if isinstance(result, ToolReport):
+            return result
 
-            complexity_data = _parse_json_object(result.stdout)
-            scores = [
-                score
-                for file_data in complexity_data.values()
-                if isinstance(file_data, list)
-                for item in file_data
-                if isinstance(item, dict)
-                and isinstance(score := item.get(FIELD_COMPLEXITY), int | float)
-                and not isinstance(score, bool)
-            ]
+        complexity_data = _parse_json_object(result.stdout)
+        scores = [
+            score
+            for file_data in complexity_data.values()
+            if isinstance(file_data, list)
+            for item in file_data
+            if isinstance(item, dict)
+            and isinstance(score := item.get(FIELD_COMPLEXITY), int | float)
+            and not isinstance(score, bool)
+        ]
 
-            function_count = len(scores)
-            avg_complexity = sum(scores) / function_count if function_count else 0.0
+        function_count = len(scores)
+        avg_complexity = sum(scores) / function_count if function_count else 0.0
 
-            # Lower complexity earns a higher score.
-            score = max(
-                NO_SCORE,
-                PERFECT_SCORE - (avg_complexity * COMPLEXITY_PENALTY_PER_POINT),
-            )
+        # Lower complexity earns a higher score.
+        score = max(
+            NO_SCORE,
+            PERFECT_SCORE - (avg_complexity * COMPLEXITY_PENALTY_PER_POINT),
+        )
 
-            return RadonReport(
-                status=ToolStatus.COMPLETED,
-                score=score,
-                average_complexity=avg_complexity,
-                function_count=function_count,
-                complexity_data=complexity_data,
-                exit_code=result.returncode,
-            )
-
-        except subprocess.TimeoutExpired:
-            return ToolReport(status=ToolStatus.TIMEOUT)
-        except FileNotFoundError:
-            return ToolReport(status=ToolStatus.UNAVAILABLE)
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        return RadonReport(
+            status=ToolStatus.COMPLETED,
+            score=score,
+            average_complexity=avg_complexity,
+            function_count=function_count,
+            complexity_data=complexity_data,
+            exit_code=result.returncode,
+        )
 
     def _run_check_wheel_contents(self, package_path: Path, timeout: int) -> ToolReport:
         """Run check-wheel-contents against the package.
@@ -482,22 +466,25 @@ class CodeQualityAnalyzer:
 
     def _run_miri_analysis(self, package_path: Path) -> ToolReport:
         """Run MIRI-specific analysis."""
+        from ...linter.main import MIRILinter
+
+        # Only the lint run is guarded. Building the report from its
+        # result is ours, and a rejected field here is not "the linter
+        # failed": it reaches `_run_one`, which names the error under
+        # `--verbose` instead of attributing it to the tool.
         try:
-            from ...linter.main import MIRILinter
+            result = MIRILinter().lint_package(package_path, profile="standard")
+        except Exception as error:
+            return ToolReport(status=ToolStatus.ERROR, error=str(error))
 
-            linter = MIRILinter()
-            result = linter.lint_package(package_path, profile="standard")
-
-            return MiriReport(
-                status=ToolStatus.COMPLETED,
-                score=result.overall_score,
-                is_valid=result.is_valid,
-                errors=result.errors,
-                warnings=result.warnings,
-                suggestions=result.suggestions,
-            )
-        except Exception as e:
-            return ToolReport(status=ToolStatus.ERROR, error=str(e))
+        return MiriReport(
+            status=ToolStatus.COMPLETED,
+            score=result.overall_score,
+            is_valid=result.is_valid,
+            errors=result.errors,
+            warnings=result.warnings,
+            suggestions=result.suggestions,
+        )
 
 
 def _bandit_output(stdout: str) -> BanditOutput:

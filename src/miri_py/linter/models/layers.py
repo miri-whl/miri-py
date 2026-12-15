@@ -317,8 +317,12 @@ class BanditIssue(BaseModel):
 class SecurityAssessment(BaseModel):
     """Security assessment results."""
 
-    vulnerability_count: int = Field(
-        0, ge=0, description="Number of vulnerabilities found"
+    #: Absent when no scan ran. It defaulted to `0` with a description
+    #: reading "Number of vulnerabilities found", so an unscanned wheel
+    #: and a clean one answered the same, and the suggestion list below
+    #: stayed quiet either way because `0 > 0` is false.
+    vulnerability_count: int | None = Field(
+        None, ge=0, description="Vulnerabilities found, or null when no scan ran"
     )
     security_score: float = Field(
         100.0, ge=0, le=100, description="Security score (higher is better)"

@@ -385,6 +385,29 @@ GOOD_SUMMARY_SCORE: Final[float] = 70.0
 
 UNKNOWN_ERROR: Final[str] = "Unknown error"
 DETAIL_PRECISION: Final[int] = 1
+CONSOLE_PRECISION: Final[int] = 1
+
+#: What a score column shows for a tool that did not run. `ToolReport.score`
+#: is documented as "absent when the tool did not run", and both readers
+#: rendered it `0.0` — a tool that genuinely scored zero and one that never
+#: started printed the same number, next to a status column that already
+#: said which had happened.
+SCORE_NOT_RUN: Final[str] = "-"
+
+
+def _reported_score(score: float | None, precision: int) -> str:
+    """One tool's score, or the mark for not having run.
+
+    Args:
+        score: The score, absent when the tool did not run.
+        precision: Decimal places for a score that exists.
+
+    Returns:
+        The formatted score, or `SCORE_NOT_RUN`.
+    """
+    if score is None:
+        return SCORE_NOT_RUN
+    return f"{score:.{precision}f}"
 
 
 def save_csv_analysis(report: AnalysisReport, output_path: Path) -> None:
@@ -408,7 +431,7 @@ def save_csv_analysis(report: AnalysisReport, output_path: Path) -> None:
                 [
                     tool,
                     result.status,
-                    f"{result.score or 0.0:.{DETAIL_PRECISION}f}",
+                    _reported_score(result.score, DETAIL_PRECISION),
                     result.detail(),
                 ]
             )
@@ -425,7 +448,8 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print("=" * 50)
 
     for tool, result in report.tool_results.items():
-        console.print(f"{tool:20} | {result.status:10} | {result.score or 0.0:6.1f}")
+        shown = _reported_score(result.score, CONSOLE_PRECISION)
+        console.print(f"{tool:20} | {result.status:10} | {shown:>6}")
 
     console.print("=" * 50)
     console.print(f"Average Score: {report.summary.average_score:.1f}/100")
