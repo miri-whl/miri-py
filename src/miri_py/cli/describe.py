@@ -36,17 +36,28 @@ from .deprecations import RECORD
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
 PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
 
-# Machine-readable safety annotations (MIRI-CLI-040/041): flags that run
-# artifact code with the caller's privileges, flags that modify the
-# project, and commands whose primary action writes files. Emitted only
-# once the vendored cli-describe-v1 schema declares the fields (it is
-# additionalProperties:false today) — feature-detected at build time so
-# the upstream schema change lights them up with no code change here.
-DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset({"--execute"})
-MUTATING_FLAGS: Final[frozenset[str]] = frozenset({"--fix-auto"})
-MUTATING_COMMANDS: Final[frozenset[str]] = frozenset(
-    {"init", "generate", "build", "upgrade-metadata"}
+# Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
+# against the vendored cli-describe-v1 schema so an upstream change lights
+# them up with no code change here. An MCP server derives its tool
+# annotations from these, so each set says what the code does, not less.
+#
+# Destructive flags run artifact code (`--execute`) or overwrite data:
+# `--force` overwrites existing scaffold files, and `--attest` rewrites
+# the built wheel in place (core/wheel_enhancer.py).
+DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
+    {"--execute", "--force", "--attest"}
 )
+# `build` runs the project's own build backend on every run, which is
+# untrusted code whatever the flags say.
+DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset({"build"})
+# Mutating flags write a file the command would not otherwise write:
+# `--output` on score, analyze-code and validate, and `mcp --log`.
+MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
+    {"--fix-auto", "--force", "--attest", "--output", "--log"}
+)
+# `upgrade-metadata` is not here: it is a deprecated stub that writes
+# nothing (it answers NOT_IMPLEMENTED), so calling it mutating overstated it.
+MUTATING_COMMANDS: Final[frozenset[str]] = frozenset({"init", "generate", "build"})
 
 #: The historical private spelling, still what the tests exercise.
 _declares_safety_fields = declares_safety_fields
@@ -56,6 +67,7 @@ CONFIG: Final[DescribeConfig] = DescribeConfig(
     update_check=UpdateCheckPointer(url=PYPI_JSON_URL),
     advisory_sources=(AdvisorySource(),),
     destructive_flags=DESTRUCTIVE_FLAGS,
+    destructive_commands=DESTRUCTIVE_COMMANDS,
     mutating_flags=MUTATING_FLAGS,
     mutating_commands=MUTATING_COMMANDS,
     version_provider=VersionManager.get_version,

@@ -35,7 +35,9 @@ pytestmark = [pytest.mark.slow]
 
 
 # Commands `--describe` marks mutating; every one must offer a preview.
-MUTATING_COMMANDS = ("init", "generate", "build", "upgrade-metadata")
+# `upgrade-metadata` left the list in 0.12.0: it is a deprecated stub that
+# writes nothing, so marking it mutating overstated it.
+MUTATING_COMMANDS = ("init", "generate", "build")
 
 
 @pytest.fixture()

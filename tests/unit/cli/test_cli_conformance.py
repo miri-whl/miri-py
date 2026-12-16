@@ -140,31 +140,65 @@ class TestMachineOutputDiscipline:
 class TestDeprecationChannel:
     """MIRI-CLI-034: a grace-period warning is never stdout's business."""
 
-    @pytest.mark.conformance("MIRI-CLI-034")
-    def test_the_condition_does_not_currently_apply(self):
-        """MIRI-CLI-034 is conditional and has no subject right now.
+    # Each deprecated surface, invoked the way a caller would, with the
+    # replacement its warning must name. `lint` was the subject until
+    # 0.7.0 removed it; 0.12.0 deprecated these two.
+    INVOCATIONS = (
+        pytest.param(("upgrade-metadata", "{tmp}"), "generate", id="upgrade-metadata"),
+        pytest.param(("doctor", "--fix"), "doctor", id="doctor --fix"),
+    )
 
-        Every clause begins "invoking a surface whose lifecycle.status
-        is deprecated". `lint` was that surface and 0.7.0 removed it, as
-        promised, leaving nothing deprecated — so the condition cannot
-        fire rather than firing and passing.
+    def test_every_deprecation_is_exercised_here(self) -> None:
+        """A new deprecation must join the invocations below.
 
-        This asserts the absence rather than asserting the behaviour
-        against no subject. A test that quantified over an empty
-        DEPRECATIONS would report coverage it does not have, which is
-        the vacuous-pass shape this project has twice asked the
-        committee to close. It fails the day a surface is deprecated
-        again, which is when the behavioural assertions below must come
-        back: the warning belongs on stderr only, and help text may
-        still describe the deprecation.
+        Quantifying over DEPRECATIONS alone would pass vacuously the day
+        the list empties, and silently skip a surface added without an
+        invocation. Naming them keeps both visible.
         """
         from miri_py.cli.deprecations import DEPRECATIONS
 
-        assert DEPRECATIONS == (), (
-            "a surface is deprecated again — restore the stderr-channel "
-            "and help-text assertions this test replaced (see git history "
-            "for 0.6.0, which exercised them against `lint`)"
-        )
+        exercised = {
+            " ".join(param.values[0]).replace(" {tmp}", "")
+            for param in self.INVOCATIONS
+        }
+        assert {entry.surface for entry in DEPRECATIONS} == exercised
+
+    @pytest.mark.conformance("MIRI-CLI-034")
+    @pytest.mark.parametrize(("argv", "replacement"), INVOCATIONS)
+    def test_deprecation_warning_stays_off_stdout(
+        self, tmp_path: Path, argv: tuple[str, ...], replacement: str
+    ) -> None:
+        """Invoking a deprecated surface warns on stderr only.
+
+        On stdout the warning would corrupt a machine consumer's parse of
+        the very output it came to read. Help TEXT may describe a surface
+        as deprecated (031/038 want it discoverable); it is the runtime
+        WARNING that must not touch stdout.
+
+        Args:
+            tmp_path: pytest's per-test temporary directory.
+            argv: The invocation, with ``{tmp}`` standing for a folder.
+            replacement: The surface the warning must point to.
+        """
+        args = [part.replace("{tmp}", str(tmp_path)) for part in argv]
+        completed = _run("--json", *args)
+
+        hint = f"use `miri {replacement}`"
+        assert hint not in completed.stdout
+        assert hint in completed.stderr
+        json.loads(completed.stdout)  # the warning left stdout parseable
+
+    def test_help_text_may_still_describe_the_deprecation(self, runner) -> None:
+        """Documentation is not a warning; the surface stays discoverable.
+
+        Unmarked on purpose: MIRI-CLI-034 only permits help text to say
+        so, and the test above already pins the clause it requires.
+        """
+        command = runner.invoke(miri, ["upgrade-metadata", "--help"])
+        flag = runner.invoke(miri, ["doctor", "--help"])
+
+        assert "DEPRECATED" in command.stdout
+        assert "Deprecated" in flag.stdout
 
 
 class TestIdentityAndIntrospection:

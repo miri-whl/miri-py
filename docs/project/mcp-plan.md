@@ -41,7 +41,7 @@ phase 0.12.0 plan in the memory bank.
 - The producer server would be a second server, `miri serve`, beside the consumer's `miri mcp`.
   The two answer different questions: one works on the project you are building, the other
   reads the packages you have installed.
-- The work comes in four slices. Slice 0 records the contract and clears the dead surfaces.
+- The work comes in four slices. Slice 0 records the contract and deprecates the dead surfaces.
   Slice 1 builds the service layer and serves the read-only tools. Slice 2 adds the tools that
   write or run code, each behind a confirm token. Slice 3 teaches the agent.
 
@@ -215,8 +215,10 @@ Those recordings then prove each later slice.
 advertises two surfaces that do nothing: `doctor --fix` and `upgrade-metadata`. The plugin's
 marketplace entry advertises a stale version as well, 0.7.2.
 
-**Build.** `--describe` marks `build` and `init --force` for what they do, and both dead
-surfaces are deleted. The plugin version test reads the marketplace entry too.
+**Build.** `--describe` marks `build` and `init --force` for what they do. Both dead surfaces
+are deprecated in 0.12.0 and removed in 0.13.0, because each shipped in a release and
+MIRI-CLI-037 forbids removing a released surface without a deprecation first. The plugin
+version test reads the marketplace entry too.
 
 ### G3 · No one path (Slice 1, F1 and F2)
 
@@ -278,7 +280,7 @@ comes after Slice 3.*
 
 | Slice | Phase 0.12.0 tasks | Done when |
 |---|---|---|
-| 0 | S0, and the audit's F3 to F5 | Every read command's `--json` matches its recording; `--describe` marks `build` and `init --force`; the dead surfaces are gone |
+| 0 | S0, and the audit's F3 to F5 | Every read command's `--json` matches its recording; `--describe` marks `build` and `init --force`; both dead surfaces are deprecated |
 | 1 | S1, S2, S4, M1 to M3, and F6 and F7 | The recordings still match; the layer test fails on a bad import; each read tool equals its command's `--json` |
 | 2 | S3, M4 to M7 | Each refusal in figure 6 has a test; a build outlives its call; a path outside the project is refused |
 | 3 | K1 to K3, D1 to D3 | Freshness tests hold the skill and the plugin to the tool table; a hand check from Claude Code works |

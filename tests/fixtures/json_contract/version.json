@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "version"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "version",
+    "name": "miri",
+    "version": "<PACKAGE_VERSION>"
+  }
+}

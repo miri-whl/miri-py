@@ -11,6 +11,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 from click.testing import CliRunner
+from packaging.version import Version
 
 from miri_py.cli.main import miri
 
@@ -78,7 +79,8 @@ class TestChangelog:
         versions = [release["version"] for release in payload["releases"]]
         assert versions, "a --since before the newest release returns some"
         assert "0.1.0" not in versions, "--since is exclusive of its argument"
-        assert versions == sorted(versions), "releases come newest last"
+        # Compared as versions: as strings, 0.12.0 sorts before 0.2.0.
+        assert versions == sorted(versions, key=Version), "releases come newest last"
 
     @pytest.mark.conformance("MIRI-CLI-032", "MIRI-CLI-036")
     def test_deprecations_are_structured(self, runner):

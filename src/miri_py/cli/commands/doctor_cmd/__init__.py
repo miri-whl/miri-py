@@ -22,6 +22,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
+from ...deprecations import deprecation_warning
 from ...main import MIRIContext
 from ...output import ErrorCode, emit_error, emit_success, json_output_option
 from .catalog import (
@@ -79,19 +80,15 @@ PROBES = (
 class SystemDiagnostics:
     """Runs every probe and renders what they found."""
 
-    def __init__(
-        self, console: Console, verbose: bool = False, fix: bool = False
-    ) -> None:
+    def __init__(self, console: Console, verbose: bool = False) -> None:
         """Initialize system diagnostics.
 
         Args:
             console: The Rich console diagnostics report to.
             verbose: Whether to show detailed diagnostic information.
-            fix: Whether to attempt automatic repairs.
         """
         self.console = console
         self.verbose = verbose
-        self.fix = fix
 
     def run_full_check(self) -> DiagnosticResult:
         """Run every probe against this machine.
@@ -114,7 +111,12 @@ class SystemDiagnostics:
 
 
 @click.command("doctor")
-@click.option("--fix", is_flag=True, help="Attempt to fix common issues automatically")
+@click.option(
+    "--fix",
+    is_flag=True,
+    help="Deprecated: it never repaired anything. The report lists each "
+    "problem with what to do about it.",
+)
 @click.option(
     "--verbose", "-v", is_flag=True, help="Show detailed diagnostic information"
 )
@@ -150,7 +152,6 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
     Examples:
         miri doctor                    # Run basic health check
         miri doctor --verbose          # Detailed diagnostics
-        miri doctor --fix              # Attempt to fix issues
     """
     miri_ctx = MIRIContext.of(ctx)
     # In JSON mode stdout is the payload channel, so any incidental Rich
@@ -168,7 +169,9 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         )
 
     # Initialize diagnostics
-    diagnostics = SystemDiagnostics(console, verbose or miri_ctx.verbose, fix)
+    if fix:
+        click.echo(deprecation_warning("doctor --fix"), err=True)
+    diagnostics = SystemDiagnostics(console, verbose or miri_ctx.verbose)
 
     # Run comprehensive health check
     with Progress(
@@ -184,7 +187,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
             progress.update(task, description="✅ Diagnostics complete")
         except Exception as e:
             progress.update(task, description="❌ Diagnostics failed")
-            if miri_ctx.verbose:
+            if diagnostics.verbose:
                 console.print_exception()
             if miri_ctx.json_output:
                 emit_error(ErrorCode.DIAGNOSTICS_FAILED, str(e))
@@ -211,9 +214,5 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         console.print("✅ [green]MIRI system is healthy![/green]")
     else:
         console.print("❌ [red]Issues found. See details above.[/red]")
-        if not fix:
-            console.print(
-                "💡 [yellow]Run with --fix to attempt automatic repairs[/yellow]"
-            )
 
     return results.is_healthy

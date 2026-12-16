@@ -1,0 +1,121 @@
+{
+  "argv": [
+    "changelog"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "changelog",
+    "releases": [
+      {
+        "version": "0.1.0",
+        "added": [
+          "init",
+          "validate",
+          "lint",
+          "generate",
+          "check",
+          "build",
+          "serve"
+        ],
+        "changed": [],
+        "deprecated": [],
+        "removed": []
+      },
+      {
+        "version": "0.2.0",
+        "added": [
+          "score",
+          "analyze-code",
+          "doctor",
+          "version",
+          "upgrade-metadata",
+          "check-update",
+          "changelog",
+          "--describe",
+          "--json (root and per-command)",
+          "score --execute confirmation gate (--yes to skip)"
+        ],
+        "changed": [
+          "--version prints a single parseable line",
+          "JSON payloads carry schema_version and ok; failures emit structured error envelopes with stable error.code values",
+          "lint-report-v1: flattened scores (conformance/health numbers, grade, profile), outcome ids and pass/fail statuses"
+        ],
+        "deprecated": [
+          {
+            "surface": "lint",
+            "deprecated_since": "0.2.0",
+            "removed_in": "0.7.0",
+            "replacement": "score"
+          }
+        ],
+        "removed": [
+          "serve (never implemented)",
+          "compare-agents (was an advertised stub)",
+          "quality-report (was an advertised stub)"
+        ]
+      },
+      {
+        "version": "0.6.0",
+        "added": [
+          "conformance (run a standard check family against this CLI)",
+          "consume (read an installed package as an agent would)",
+          "trigger (answer one Agent Integration Contract event)",
+          "mcp (serve metadata over MCP, stdio)",
+          "build --attest (MIRI-CONFORMANCE.json bound to wheel contents)",
+          "build --verify (end the build on a MUST failure)",
+          "build --api-graph",
+          "score --previous-release, --compare-to, --network",
+          "score --format pdf"
+        ],
+        "changed": [
+          "the tool's version now tracks the standard's: 0.6.0 implements MIRI Standard 0.6.0",
+          "checks are the committee's vendored definitions at a pinned commit, loaded through a rule engine rather than hardcoded",
+          "three verdicts: conforming / non-conforming / undetermined, with the assessed denominator reported beside the percentage",
+          "the examples-runnable check executes examples as __main__ with a clean argv; it previously passed on a clean import"
+        ],
+        "deprecated": [],
+        "removed": []
+      },
+      {
+        "version": "0.7.0",
+        "added": [],
+        "changed": [
+          "checks are vendored from the standard's released wheel, verified against its published sha256, rather than from a commit; the pin is read off the wheel's own manifest",
+          "standard 0.7.0: migration-guide.json must report a measured delta rather than an all-zeros document",
+          "scoring-v2 supersedes scoring-v1 — tier weight is renormalised over the tiers a check declares"
+        ],
+        "deprecated": [],
+        "removed": [
+          "lint (deprecated in 0.2.0, superseded by `score`) — the MIRILinter library it drove remains importable"
+        ]
+      },
+      {
+        "version": "0.12.0",
+        "added": [],
+        "changed": [
+          "--describe marks build destructive (it runs the project's build backend), and init --force and build --attest destructive (each overwrites files)",
+          "--describe marks --output on score, analyze-code and validate, and mcp --log, as mutating; upgrade-metadata is no longer marked mutating, because it writes nothing",
+          "doctor --verbose prints the traceback when diagnostics fail; it was accepted and ignored before"
+        ],
+        "deprecated": [
+          {
+            "surface": "upgrade-metadata",
+            "deprecated_since": "0.12.0",
+            "removed_in": "0.13.0",
+            "replacement": "generate"
+          },
+          {
+            "surface": "doctor --fix",
+            "deprecated_since": "0.12.0",
+            "removed_in": "0.13.0",
+            "replacement": "doctor"
+          }
+        ],
+        "removed": []
+      }
+    ]
+  }
+}

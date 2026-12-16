@@ -1,0 +1,22 @@
+{
+  "argv": [
+    "check",
+    "{project}"
+  ],
+  "mode": "exact",
+  "exit_code": 1,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "check",
+    "package_path": "<TMP>/proj",
+    "is_compliant": false,
+    "compliance_level": "none",
+    "errors": [
+      "No MIRI configuration found",
+      "Missing examples directory",
+      "Missing quickstart.py example"
+    ],
+    "warnings": []
+  }
+}

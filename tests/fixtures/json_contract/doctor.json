@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "doctor"
+  ],
+  "mode": "shape",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "str",
+    "ok": "bool",
+    "command": "str",
+    "is_healthy": "bool",
+    "checks": "dict",
+    "issues": "list",
+    "fixes_applied": "list",
+    "recommendations": "list"
+  }
+}

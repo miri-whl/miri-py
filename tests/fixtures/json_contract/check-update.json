@@ -1,0 +1,19 @@
+{
+  "argv": [
+    "check-update"
+  ],
+  "mode": "shape",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "str",
+    "ok": "bool",
+    "command": "str",
+    "current": "str",
+    "latest": "str",
+    "update_available": "NoneType",
+    "urgency": "str",
+    "advisories": "list",
+    "manifest": "str",
+    "install_hint": "str"
+  }
+}

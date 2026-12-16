@@ -137,8 +137,9 @@ exist.
 `--dry-run` and `--target-version`, and its code answers `NOT_IMPLEMENTED` with a
 non-zero exit whatever it is given (`cli/commands/upgrade_cmd.py:65`). Its docstring
 says it keeps its name only until it is implemented or retired, and `miri generate`
-already rewrites every metadata document from source. Under this repo's rule for dead
-code, both go unless someone means to build them, and neither becomes a tool.
+already rewrites every metadata document from source. Neither surface becomes a tool.
+Both shipped in a release, and MIRI-CLI-037 forbids removing a released surface without a
+deprecation first, so each is deprecated in 0.12.0 and removed in 0.13.0.
 
 ### F5. The marketplace entry is stuck at 0.7.2
 

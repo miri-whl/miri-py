@@ -83,7 +83,8 @@ class DescribeFlag(BaseModel):
     Attributes:
         lifecycle: Present only when something about the flag is
             retiring. Emitted as an absent key otherwise, never null.
-        destructive: The flag runs artifact code with the caller's privileges.
+        destructive: The flag runs artifact code with the caller's
+            privileges, or overwrites data.
         mutating: The flag makes the command modify project files.
     """
 
@@ -100,7 +101,8 @@ class DescribeCommand(BaseModel):
     """One command of the described surface (schema definition command).
 
     Attributes:
-        destructive: Some flag of the command runs artifact code.
+        destructive: The command runs untrusted code or overwrites data,
+            on every run or through one of its flags.
         mutating: The command's primary action writes project files.
     """
 
@@ -353,9 +355,15 @@ class DescribeConfig(BaseModel):
         purl_template: The product purl with a ``{version}`` slot.
         update_check: Where a consumer checks for a newer release.
         advisory_sources: The declared advisory sources.
-        destructive_flags: Flags that run artifact code with the
-            caller's privileges (MIRI-CLI-040/041).
-        mutating_flags: Flags that make a command modify the project.
+        destructive_flags: Flags that make a command destructive: they
+            run artifact code with the caller's privileges or overwrite
+            data (MIRI-CLI-040).
+        destructive_commands: Commands that are destructive on every
+            run, whatever their flags: a build runs the project's own
+            backend code. A command is also destructive when any of its
+            flags is.
+        mutating_flags: Flags that make a command write files
+            (MIRI-CLI-041).
         mutating_commands: Commands whose primary action writes files.
         version_provider: The same version source `--version` reads
             (MIRI-CLI-017 coherence).
@@ -369,6 +377,7 @@ class DescribeConfig(BaseModel):
         default_factory=lambda: (AdvisorySource(),)
     )
     destructive_flags: frozenset[str] = Field(default=frozenset())
+    destructive_commands: frozenset[str] = Field(default=frozenset())
     mutating_flags: frozenset[str] = Field(default=frozenset())
     mutating_commands: frozenset[str] = Field(default=frozenset())
     version_provider: Callable[[], str] = Field(default=lambda: "unknown")
@@ -414,7 +423,8 @@ def build_describe_document(
                 description=command.get_short_help_str(limit=120),
                 flags=flags,
                 lifecycle=lifecycle,
-                destructive=any(flag.destructive for flag in flags),
+                destructive=name in config.destructive_commands
+                or any(flag.destructive for flag in flags),
                 mutating=name in config.mutating_commands,
             )
         )

@@ -269,7 +269,7 @@ def slices() -> str:
         (
             "Slice 0",
             "the contract",
-            ["--json recorded,", "--describe right,", "dead surfaces gone"],
+            ["--json recorded,", "--describe right,", "two stubs deprecated"],
         ),
         (
             "Slice 1",

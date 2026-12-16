@@ -19,10 +19,32 @@ from miri_framework.cli.deprecations import (  # noqa: F401
     SurfaceKind,
 )
 
-# Nothing is currently deprecated: `lint` was the last entry and 0.7.0
-# is the release that removed it, as promised. A surface belongs here
-# only while it still works and its removal is still ahead.
-DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = ()
+# A surface belongs here only while it is still advertised and its
+# removal is still ahead. Both entries below are advertised surfaces that
+# do nothing, found by the MCP readiness audit (F4). Each shipped in a
+# published release, so MIRI-CLI-037 forbids dropping it outright: it is
+# deprecated in 0.12.0 and goes in 0.13.0, one minor release later
+# (MIRI-CLI-035).
+DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
+    # A stub since 0.2.0: it answers NOT_IMPLEMENTED whatever it is given.
+    # `generate` already rewrites every metadata document from source.
+    DeprecatedSurface(
+        surface="upgrade-metadata",
+        deprecated_since="0.12.0",
+        removed_in="0.13.0",
+        replacement="generate",
+    ),
+    # `doctor --fix` was stored and never read: it repaired nothing. The
+    # report already lists each problem with what to do about it.
+    DeprecatedSurface(
+        surface="doctor --fix",
+        deprecated_since="0.12.0",
+        removed_in="0.13.0",
+        replacement="doctor",
+        kind=SurfaceKind.FLAG,
+        carrier="--fix",
+    ),
+)
 
 # Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all
 # three were advertised stubs that never did the thing they named, which
@@ -140,3 +162,31 @@ def command_deprecations() -> tuple[DeprecatedSurface, ...]:
         command lifecycle block.
     """
     return RECORD.command_deprecations()
+
+
+def deprecation_warning(surface: str) -> str:
+    """The stderr line a deprecated surface prints when someone uses it.
+
+    Built from the record, so the warning, `--describe` and `changelog`
+    state one set of dates and one replacement. It goes to stderr, never
+    stdout, so it cannot corrupt a `--json` payload (MIRI-CLI-011).
+
+    Args:
+        surface: The surface as the record names it, such as
+            ``"upgrade-metadata"`` or ``"doctor --fix"``.
+
+    Returns:
+        The warning line.
+
+    Raises:
+        KeyError: When the surface has no deprecation record, which is a
+            programming error: only a recorded surface may warn.
+    """
+    record = RECORD.deprecation_for(surface)
+    if record is None:
+        raise KeyError(surface)
+    return (
+        f"warning: `miri {record.surface}` is deprecated since "
+        f"{record.deprecated_since} and is removed in {record.removed_in}; "
+        f"use `miri {record.replacement}` instead."
+    )

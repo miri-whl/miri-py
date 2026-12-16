@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "validate",
+    "{project}"
+  ],
+  "mode": "exact",
+  "exit_code": 1,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "validate",
+    "scope": "full project",
+    "is_compliant": false,
+    "compliance_level": "none",
+    "errors": [
+      "No MIRI configuration found in pyproject.toml"
+    ],
+    "warnings": [],
+    "suggestions": [
+      "Run 'miri init' to initialize MIRI Standard"
+    ],
+    "summary": {
+      "error_count": 1,
+      "warning_count": 0,
+      "suggestion_count": 1
+    }
+  }
+}

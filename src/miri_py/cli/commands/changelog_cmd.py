@@ -103,6 +103,20 @@ RELEASES: tuple[Release, ...] = (
             "MIRILinter library it drove remains importable",
         ],
     ),
+    Release(
+        version="0.12.0",
+        changed=[
+            "--describe marks build destructive (it runs the project's "
+            "build backend), and init --force and build --attest "
+            "destructive (each overwrites files)",
+            "--describe marks --output on score, analyze-code and "
+            "validate, and mcp --log, as mutating; upgrade-metadata is "
+            "no longer marked mutating, because it writes nothing",
+            "doctor --verbose prints the traceback when diagnostics fail; "
+            "it was accepted and ignored before",
+        ],
+        deprecated=list(deprecations_in("0.12.0")),
+    ),
 )
 
 

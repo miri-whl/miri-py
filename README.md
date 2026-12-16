@@ -252,7 +252,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri check PATH` | Quick compliance check |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
+| `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.13.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
@@ -279,8 +279,8 @@ miri score package.whl --json         # same as --format json (lint-report-v1)
 ```
 
 `--json` works on every command, including `generate`, `build`, `mcp`,
-`analyze-code`, and `conformance`. Mutating commands (`init`, `generate`,
-`build`, `upgrade-metadata`) also accept:
+`analyze-code`, and `conformance`. Mutating commands (`init`, `generate` and
+`build`) also accept:
 
 - **`--dry-run`** — reports the plan the real run executes, and writes nothing.
   Preview and run read the same plan, so the preview cannot promise work the
