@@ -29,6 +29,8 @@ nav:
   - Internals:
     - Architecture: project/architecture.md
     - Directory structure: project/directory-structure.md
+    - MCP readiness audit: project/mcp-readiness-audit.md
+    - "MCP plan: install to clean-up": project/mcp-plan.md
     - Validation pre-registration (draft): validation/kill-or-validate-preregistration.md
 
 theme:

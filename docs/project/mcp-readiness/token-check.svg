@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 500" width="700" height="500" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="500" fill="#ffffff"/>
+  <defs>
+    <marker id="tk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker>
+    <marker id="tka" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker>
+  </defs>
+  <rect x="25" y="10" width="300" height="40" rx="7" fill="#f5f5f7" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="175" y="35" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="middle" font-family="Menlo,Consolas,monospace">build(..., token)</text>
+  <path d="M175,50 V80" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <rect x="25" y="82" width="300" height="45" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="175" y="105" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Another gated run going?</text>
+  <path d="M175,127 V164" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="183" y="147" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <path d="M325,104.5 H398" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="335" y="98.5" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">yes</text>
+  <rect x="25" y="166" width="300" height="64" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="175" y="189" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Signed by this server, for this</text>
+  <text x="175" y="208" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">tool, under ten minutes ago?</text>
+  <path d="M175,230 V260" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="183" y="250" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">yes</text>
+  <path d="M325,198.0 H398" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="335" y="192.0" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="25" y="262" width="300" height="64" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="175" y="285" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Same arguments, and the</text>
+  <text x="175" y="304" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">same plan?</text>
+  <path d="M175,326 V356" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="183" y="346" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">yes</text>
+  <path d="M325,294.0 H398" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="335" y="288.0" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="25" y="358" width="300" height="45" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="175" y="381" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Used before?</text>
+  <path d="M175,403 V434" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="183" y="423" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <path d="M325,380.5 H398" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#tk)"/>
+  <text x="335" y="374.5" font-size="12.5" font-weight="600" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">yes</text>
+  <rect x="400" y="70" width="288" height="70" rx="7" fill="#fbeed6" stroke="#e2c38f" stroke-width="1.3"/>
+  <text x="414" y="96" font-size="14.5" font-weight="700" fill="#8f540a" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">BUSY, retryable</text>
+  <text x="414" y="118" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">try later; the token still works</text>
+  <rect x="400" y="160" width="288" height="236" rx="7" fill="#fbeeee" stroke="#e0b4b1" stroke-width="1.3"/>
+  <text x="414" y="186" font-size="14.5" font-weight="700" fill="#a82c27" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">CONFIRMATION_REQUIRED</text>
+  <text x="414" y="210" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">call plan_build again, show</text>
+  <text x="414" y="229" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">the person what it would</text>
+  <text x="414" y="248" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">touch, and ask again.</text>
+  <text x="414" y="267" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="414" y="286" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Nothing has been written</text>
+  <text x="414" y="305" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">or run at this point.</text>
+  <rect x="25" y="438" width="300" height="50" rx="7" fill="#eef7f1" stroke="#9fcfb1" stroke-width="1.3"/>
+  <text x="175" y="468" font-size="14.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Start it; answer its run id</text>
+</svg>
