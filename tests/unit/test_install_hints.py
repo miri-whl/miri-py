@@ -128,7 +128,7 @@ class TestComposedHints:
 
     def test_the_upgrade_hint_names_a_source_we_control(self):
         """What `check-update --json` hands an agent must work."""
-        from miri_py.cli.commands.update_cmd import install_hint
+        from miri_py.service.update import install_hint
 
         for hint in (install_hint("0.9.0"), install_hint("")):
             assert not FROM_AN_INDEX.search(hint), hint
@@ -142,7 +142,7 @@ class TestComposedHints:
         which is neither the version `latest` reports nor one anybody
         shipped (reported against 0.8.5).
         """
-        from miri_py.cli.commands.update_cmd import install_hint
+        from miri_py.service.update import install_hint
 
         known = install_hint("0.9.0")
         assert "@v0.9.0" in known
@@ -150,7 +150,7 @@ class TestComposedHints:
 
     def test_an_unreachable_manifest_names_no_version(self):
         """With no `latest`, a guessed tag would be an invention."""
-        from miri_py.cli.commands.update_cmd import install_hint
+        from miri_py.service.update import install_hint
 
         unknown = install_hint("")
         assert "/releases" in unknown

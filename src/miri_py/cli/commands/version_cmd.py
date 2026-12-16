@@ -8,9 +8,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from miri_framework.cli.distribution import VersionPayload
-
-from ...core.version_manager import VersionManager
+from ...service.version import version_info
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
@@ -47,14 +45,11 @@ def version(ctx: click.Context, detailed: bool) -> bool:
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
 
-    # Get MIRI version
-    try:
-        miri_version = VersionManager.get_version()
-    except Exception:
-        miri_version = "unknown"
+    payload = version_info()
+    miri_version = payload.version
 
     if miri_ctx.json_output:
-        emit_success(VersionPayload(version=miri_version))
+        emit_success(payload)
         return True
 
     if not detailed:

@@ -83,8 +83,8 @@ class TestOnlyOnePlace:
         exemption.
         """
         historical = {
-            "src/miri_py/cli/deprecations.py",
-            "src/miri_py/cli/commands/changelog_cmd.py",
+            "src/miri_py/service/deprecations.py",
+            "src/miri_py/service/changelog.py",
             # These cite the STANDARD's version, not this package's, in
             # check definitions they build inline. The two numbers are
             # the same from 0.6.0 onward — the tool now tracks the

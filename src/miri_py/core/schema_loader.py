@@ -6,6 +6,7 @@ error reporting, version management, and integration with Pydantic models.
 """
 
 import json
+import logging
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -35,6 +36,8 @@ from ..constants.metadata import (
 from ..constants.validation import ComplianceLevel
 from .json_types import JsonDocument, JsonObject
 from .models import SchemaValidationContext, ValidationResult
+
+logger = logging.getLogger(__name__)
 
 # What a schema that declares neither is described as. These were
 # three literals inside the dict `get_schema_info` returned.
@@ -403,17 +406,17 @@ class SchemaLoader:
 
             # Ensure we have a dictionary
             if not isinstance(schema_data, dict):
-                print(f"Schema {resolved_name} is not a valid JSON object")
+                logger.warning("Schema %s is not a valid JSON object", resolved_name)
                 return None
 
             self._schema_cache[resolved_name] = schema_data
             return schema_data
 
         except json.JSONDecodeError as e:
-            print(f"Invalid JSON in schema {resolved_name}: {e}")
+            logger.warning("Invalid JSON in schema %s: %s", resolved_name, e)
             return None
         except Exception as e:
-            print(f"Error loading schema {resolved_name}: {e}")
+            logger.warning("Error loading schema %s: %s", resolved_name, e)
             return None
 
     def get_validator(self, schema_name: str) -> Draft7Validator | None:
@@ -442,7 +445,7 @@ class SchemaLoader:
             self._validator_cache[resolved_name] = validator
             return validator
         except Exception as e:
-            print(f"Error creating validator for {resolved_name}: {e}")
+            logger.warning("Error creating validator for %s: %s", resolved_name, e)
             return None
 
     def validate_data(self, data: JsonDocument, schema_name: str) -> ValidationResult:

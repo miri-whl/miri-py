@@ -1,27 +1,16 @@
-"""MIRI check command - Quick health check."""
+"""MIRI check command - Quick health check.
+
+The check lives in `miri_py.service.check`; this command renders it.
+"""
 
 from pathlib import Path
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
 from rich.panel import Panel
 
-from ...core.validator import MiriValidator
+from ...service.check import quick_check
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
-
-
-class CheckPayload(BaseModel):
-    """Machine payload for `miri check`."""
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="check")
-    package_path: str = Field(default="")
-    is_compliant: bool = Field(default=False)
-    compliance_level: str = Field(default="none")
-    errors: list[str] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
 
 
 @click.command("check")
@@ -51,37 +40,24 @@ def check(ctx: click.Context, package_path: Path) -> bool:
             )
         )
 
-    validator = MiriValidator()
-    result = validator.quick_check(package_path.resolve())
+    payload = quick_check(package_path)
 
     if miri_ctx.json_output:
-        emit_success(
-            CheckPayload(
-                package_path=str(package_path),
-                is_compliant=result.is_compliant,
-                compliance_level=str(result.compliance_level),
-                errors=list(result.errors),
-                warnings=list(result.warnings),
-            )
-        )
+        emit_success(payload)
     elif not miri_ctx.quiet:
         status = (
             "✅ [green]COMPLIANT[/green]"
-            if result.is_compliant
+            if payload.is_compliant
             else "❌ [red]NON-COMPLIANT[/red]"
         )
         console.print(
-            f"{status}  Compliance level: [bold]{result.compliance_level}[/bold]"
+            f"{status}  Compliance level: [bold]{payload.compliance_level}[/bold]"
         )
-        # Left as two loops rather than routed through
-        # `result.message_groups()`: a quick check deliberately shows
-        # errors and warnings only, and suggestions would be noise here.
-        # Using the grouping method and then filtering it back down would
-        # re-decide outside the owner which groups exist, which is the
-        # thing the method exists to stop.
-        for error in result.error_messages():
+        # A quick check deliberately shows errors and warnings only;
+        # suggestions would be noise here.
+        for error in payload.errors:
             console.print(f"  [red]✗[/red] {error}")
-        for warning in result.warning_messages():
+        for warning in payload.warnings:
             console.print(f"  [yellow]⚠[/yellow] {warning}")
 
-    ctx.exit(0 if result.is_compliant else 1)
+    ctx.exit(0 if payload.is_compliant else 1)

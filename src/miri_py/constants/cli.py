@@ -52,3 +52,8 @@ class InitTemplate(StrEnum):
 # runs must consent explicitly; a stderr warning is not consent).
 ENV_MIRI_EXECUTE: Final[str] = "MIRI_EXECUTE"
 ENV_FLAG_ENABLED: Final[str] = "1"
+
+
+# The release manifest `--describe` declares under update_check and
+# `check-update` reads: this distribution's PyPI JSON document.
+PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"

@@ -14,7 +14,7 @@ from miri_py.core.models import ValidationResult
 class TestCLIFunctions:
     """Test cases for CLI functions."""
 
-    @patch("miri_py.cli.validate.MiriValidator")
+    @patch("miri_py.service.validate.MiriValidator")
     def test_validate_command_basic(self, mock_validator_class):
         """Test basic validate command function."""
         # Mock the validator
@@ -32,7 +32,7 @@ class TestCLIFunctions:
         mock_validator.validate_project.assert_called_once()
         assert result == 0
 
-    @patch("miri_py.cli.validate.MiriValidator")
+    @patch("miri_py.service.validate.MiriValidator")
     def test_validate_command_with_errors(self, mock_validator_class):
         """Test validate command with validation errors."""
         # Mock the validator with errors
@@ -53,7 +53,7 @@ class TestCLIFunctions:
         mock_validator.validate_project.assert_called_once()
         assert result == 1
 
-    @patch("miri_py.cli.validate.MiriValidator")
+    @patch("miri_py.service.validate.MiriValidator")
     def test_validate_command_strict_mode(self, mock_validator_class):
         """Test validate command in strict mode."""
         # Mock the validator
@@ -172,7 +172,7 @@ class TestCLIFunctions:
         # Should handle error and return error code
         assert result == 1
 
-    @patch("miri_py.cli.validate.MiriValidator")
+    @patch("miri_py.service.validate.MiriValidator")
     def test_validate_command_json_output(self, mock_validator_class):
         """Test validate command with JSON output."""
         # Mock the validator

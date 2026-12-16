@@ -155,7 +155,7 @@ class TestDeprecationChannel:
         the list empties, and silently skip a surface added without an
         invocation. Naming them keeps both visible.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         exercised = {
             " ".join(param.values[0]).replace(" {tmp}", "")
@@ -367,7 +367,7 @@ class TestRemovedSurfaces:
     @pytest.mark.conformance("MIRI-CLI-033")
     def test_removed_surface_yields_a_structured_error(self):
         """An agent working from an older --describe learns what happened."""
-        from miri_py.cli.deprecations import REMOVALS
+        from miri_py.service.deprecations import REMOVALS
 
         for record in REMOVALS:
             completed = _run("--json", record.surface)
@@ -543,7 +543,7 @@ class TestNoSilentRemovals:
         was advertised in a published release and is gone now must have
         been deprecated first.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         baseline = json.loads(
             (
@@ -620,7 +620,7 @@ class TestNoSilentRemovals:
         coherent if it predates the first published release, or if the
         surface was deprecated before it went.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS, REMOVALS
+        from miri_py.service.deprecations import DEPRECATIONS, REMOVALS
 
         deprecated_surfaces = {entry.surface for entry in DEPRECATIONS}
         first_published = _first_published_release()
@@ -643,7 +643,7 @@ class TestNoSilentRemovals:
         Consumers planned against that date; the check that catches the
         removal is 037, and this is where the drift starts.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         current = json.loads(_run("--describe").stdout)["identity"]["version"]
         advertised = {

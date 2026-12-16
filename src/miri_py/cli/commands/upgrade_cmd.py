@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from ...linter.checks import get_registry
-from ..deprecations import deprecation_warning
+from ...service.deprecations import deprecation_warning
 from ..output import (
     ErrorCode,
     emit_error,

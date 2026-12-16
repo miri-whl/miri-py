@@ -12,6 +12,7 @@ Provides detailed analysis, validation, and metadata generation.
 """
 
 import ast
+import logging
 import re
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -44,6 +45,8 @@ from .example_scanning import (
     _looks_like_a_test,
     _runs_something,
 )
+
+logger = logging.getLogger(__name__)
 
 # One extracted pattern as the builders consume it: a JSON document
 # whose exact keys vary by extractor. `ExamplePattern` does not describe
@@ -255,7 +258,7 @@ class ExampleExtractor(PatternExtraction):
         except Exception as error:
             # Broad: a source file may fail to parse in any number of
             # ways, and one bad file must not stop the sweep.
-            print(f"Warning: Could not extract from {path}: {error}")
+            logger.warning("Could not extract from %s: %s", path, error)
             return []
 
     def extract_from_python_file(self, file_path: Path) -> list[ExampleMetadata]:
@@ -271,7 +274,7 @@ class ExampleExtractor(PatternExtraction):
             content = file_path.read_text(encoding="utf-8")
             tree = ast.parse(content, filename=str(file_path))
         except (OSError, UnicodeDecodeError, SyntaxError) as error:
-            print(f"Error extracting from {file_path}: {error}")
+            logger.warning("Error extracting from %s: %s", file_path, error)
             return []
 
         examples: list[ExampleMetadata] = [
@@ -385,7 +388,7 @@ class ExampleExtractor(PatternExtraction):
                 examples.append(example)
 
         except Exception as e:
-            print(f"Error extracting from documentation {doc_path}: {e}")
+            logger.warning("Error extracting from documentation %s: %s", doc_path, e)
 
         return examples
 

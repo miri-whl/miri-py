@@ -399,6 +399,27 @@ def emit_success(payload: BaseModel) -> None:
     click.echo(json.dumps(document, indent=2, ensure_ascii=False))
 
 
+def build_error_envelope(error: MachineError) -> JsonObject:
+    """Wrap an error object in the failure envelope without printing it.
+
+    The CLI prints this document and exits; the MCP server returns the
+    same document as a tool result, so both fronts publish one shape
+    (MIRI-CLI-013).
+
+    Args:
+        error: The `error` object to publish.
+
+    Returns:
+        The failure envelope: the schema_version stamp, `ok: false` and
+        the error object.
+    """
+    return {
+        ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
+        ENVELOPE_FIELD_OK: False,
+        ENVELOPE_FIELD_ERROR: error.to_wire(),
+    }
+
+
 def emit_error(
     code: ErrorCode,
     message: str,
@@ -438,10 +459,6 @@ def emit_error(
         ),
         details=details or {},
     )
-    document = {
-        ENVELOPE_FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
-        ENVELOPE_FIELD_OK: False,
-        ENVELOPE_FIELD_ERROR: error.to_wire(),
-    }
+    document = build_error_envelope(error)
     click.echo(json.dumps(document, indent=2, ensure_ascii=False, default=str))
     sys.exit(exit_code)

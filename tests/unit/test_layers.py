@@ -1,0 +1,293 @@
+"""The one-path layering: two thin fronts over one service layer.
+
+The CLI (`miri_py.cli`) and the MCP server (`miri_py.server`) are fronts.
+Both call `miri_py.service`, which calls the domain packages (parsers,
+builders, linter, core, ...). An edge the other way is how the two fronts
+drift apart: a server that imports a CLI helper inherits its prints and
+exits, and a domain module that imports the CLI cannot run without it.
+
+The rules, read off each module's imports with `ast` so nothing is
+imported to check them:
+
+- a front never imports the other front;
+- the service layer imports neither front;
+- a domain package imports no front and no service;
+- `miri_py/__main__.py` is the process entry point and may import the CLI.
+"""
+
+import ast
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+PACKAGE: Final[str] = "miri_py"
+SOURCE_ROOT: Final[Path] = Path(__file__).resolve().parents[2] / "src" / PACKAGE
+ENTRY_MODULE: Final[str] = f"{PACKAGE}.__main__"
+
+
+class Layer(StrEnum):
+    """Where a module sits in the one-path design."""
+
+    CLI = "cli"
+    SERVER = "server"
+    SERVICE = "service"
+    DOMAIN = "domain"
+    ENTRY = "entry"
+
+
+# The layers each layer may not import. The entry point is absent: it
+# wires the process together and may import anything.
+FORBIDDEN: Final[dict[Layer, frozenset[Layer]]] = {
+    Layer.CLI: frozenset({Layer.SERVER}),
+    Layer.SERVER: frozenset({Layer.CLI}),
+    Layer.SERVICE: frozenset({Layer.CLI, Layer.SERVER}),
+    Layer.DOMAIN: frozenset({Layer.CLI, Layer.SERVER, Layer.SERVICE}),
+}
+
+LAYER_PACKAGES: Final[dict[str, Layer]] = {
+    "cli": Layer.CLI,
+    "server": Layer.SERVER,
+    "service": Layer.SERVICE,
+}
+
+
+@dataclass(frozen=True)
+class Violation:
+    """One import that crosses the layers the wrong way.
+
+    Attributes:
+        module: The importing module's dotted name.
+        line: The line of the import statement.
+        target: The dotted name it imports.
+        source_layer: The importing module's layer.
+        target_layer: The imported module's layer.
+    """
+
+    module: str
+    line: int
+    target: str
+    source_layer: Layer
+    target_layer: Layer
+
+    def __str__(self) -> str:
+        """One readable line for the assertion message.
+
+        Returns:
+            The importing module, its line, and the edge it breaks.
+        """
+        return (
+            f"{self.module}:{self.line} imports {self.target} "
+            f"({self.source_layer} -> {self.target_layer})"
+        )
+
+
+def layer_of(module: str) -> Layer | None:
+    """The layer a dotted module name belongs to.
+
+    Args:
+        module: A dotted module name.
+
+    Returns:
+        Its layer, or None when it lies outside this package.
+    """
+    parts = module.split(".")
+    if parts[0] != PACKAGE:
+        return None
+    if module == ENTRY_MODULE:
+        return Layer.ENTRY
+    if len(parts) > 1 and parts[1] in LAYER_PACKAGES:
+        return LAYER_PACKAGES[parts[1]]
+    return Layer.DOMAIN
+
+
+def module_name(path: Path, root: Path) -> str:
+    """The dotted name of a source file under the package root.
+
+    Args:
+        path: A `.py` file under `root`.
+        root: The package directory.
+
+    Returns:
+        The module's dotted name; a package's `__init__` names the package.
+    """
+    parts = [PACKAGE, *path.relative_to(root).with_suffix("").parts]
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def resolve_from(module: str, is_package: bool, node: ast.ImportFrom) -> str:
+    """The absolute module a `from ... import` statement reads from.
+
+    Args:
+        module: The importing module's dotted name.
+        is_package: Whether the importing file is a package `__init__`.
+        node: The import statement.
+
+    Returns:
+        The absolute dotted name of the module imported from.
+    """
+    if node.level == 0:
+        return node.module or ""
+    anchor = module.split(".")
+    # A package's `.` is the package itself; a module's `.` is its parent.
+    drop = node.level - 1 if is_package else node.level
+    base = anchor[: len(anchor) - drop]
+    return ".".join([*base, node.module] if node.module else base)
+
+
+def imported_names(
+    module: str, is_package: bool, tree: ast.Module
+) -> list[tuple[int, str]]:
+    """Every module a source file imports, with the line it does so.
+
+    A `from pkg import name` yields `pkg.name` as well as `pkg`, so
+    `from miri_py import cli` is seen as importing the CLI.
+
+    Args:
+        module: The file's dotted name.
+        is_package: Whether the file is a package `__init__`.
+        tree: The file's parsed source.
+
+    Returns:
+        (line, dotted name) for each import target.
+    """
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.extend((node.lineno, alias.name) for alias in node.names)
+            continue
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        source = resolve_from(module, is_package, node)
+        found.append((node.lineno, source))
+        found.extend((node.lineno, f"{source}.{alias.name}") for alias in node.names)
+    return found
+
+
+def layer_violations(root: Path) -> list[Violation]:
+    """Every import under a package root that breaks the layer rules.
+
+    Args:
+        root: The `miri_py` package directory to scan.
+
+    Returns:
+        The violations, in file order; empty when the layers hold.
+    """
+    violations: list[Violation] = []
+    for path in sorted(root.rglob("*.py")):
+        module = module_name(path, root)
+        source_layer = layer_of(module)
+        if source_layer is None or source_layer not in FORBIDDEN:
+            continue
+        forbidden = FORBIDDEN[source_layer]
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        is_package = path.name == "__init__.py"
+        # One report per statement and layer: `from ..cli.output import a`
+        # names both `cli.output` and `cli.output.a`.
+        seen: set[tuple[int, Layer]] = set()
+        for line, target in imported_names(module, is_package, tree):
+            target_layer = layer_of(target)
+            if target_layer not in forbidden or (line, target_layer) in seen:
+                continue
+            seen.add((line, target_layer))
+            violations.append(
+                Violation(module, line, target, source_layer, target_layer)
+            )
+    return violations
+
+
+def _write(root: Path, relative: str, source: str) -> None:
+    """Write one module into a scratch package tree.
+
+    Args:
+        root: The scratch `miri_py` directory.
+        relative: The file's path under it.
+        source: The file's text.
+    """
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source, encoding="utf-8")
+
+
+class TestTheSourceTree:
+    """The real package keeps its layers."""
+
+    def test_no_import_crosses_the_layers(self) -> None:
+        """Nothing under src/miri_py imports against the one-path rules."""
+        violations = layer_violations(SOURCE_ROOT)
+
+        assert not violations, "\n".join(str(v) for v in violations)
+
+    def test_the_scan_sees_the_fronts(self) -> None:
+        """The scan reads the CLI and the service layer, so a pass means something."""
+        layers = {
+            layer_of(module_name(path, SOURCE_ROOT))
+            for path in SOURCE_ROOT.rglob("*.py")
+        }
+
+        assert {Layer.CLI, Layer.SERVICE, Layer.DOMAIN, Layer.ENTRY} <= layers
+
+
+class TestTheRules:
+    """Each forbidden edge is caught, in every spelling of an import."""
+
+    @pytest.mark.parametrize(
+        ("relative", "source", "target_layer"),
+        [
+            ("service/run.py", "from miri_py.cli import output\n", Layer.CLI),
+            ("service/run.py", "from ..cli.output import emit\n", Layer.CLI),
+            ("service/run.py", "import miri_py.server.app\n", Layer.SERVER),
+            ("cli/cmd.py", "from ..server import app\n", Layer.SERVER),
+            ("server/app.py", "from miri_py import cli\n", Layer.CLI),
+            ("linter/x.py", "from ..service import core\n", Layer.SERVICE),
+            ("core/deep/y.py", "from ...cli.main import cli\n", Layer.CLI),
+            ("parsers/__init__.py", "from ..cli import main\n", Layer.CLI),
+            ("core/z.py", "def f():\n    from miri_py.cli import x\n", Layer.CLI),
+        ],
+    )
+    def test_a_forbidden_import_is_caught(
+        self, tmp_path: Path, relative: str, source: str, target_layer: Layer
+    ) -> None:
+        """A deliberately bad import shows up as one violation.
+
+        Args:
+            tmp_path: Where the scratch package is written.
+            relative: The importing file's path in the package.
+            source: Its text, holding one forbidden import.
+            target_layer: The layer that import reaches.
+        """
+        root = tmp_path / PACKAGE
+        _write(root, relative, source)
+
+        violations = layer_violations(root)
+
+        assert [v.target_layer for v in violations] == [target_layer]
+
+    @pytest.mark.parametrize(
+        ("relative", "source"),
+        [
+            ("__main__.py", "from .cli.main import main\n"),
+            ("cli/cmd.py", "from ..service import core\nfrom ..linter import x\n"),
+            ("server/app.py", "from ..service.core import ServiceError\n"),
+            ("service/run.py", "from ..parsers import ast_parser\n"),
+            ("linter/x.py", "from miri_framework.cli.output import ErrorCode\n"),
+        ],
+    )
+    def test_an_allowed_import_passes(
+        self, tmp_path: Path, relative: str, source: str
+    ) -> None:
+        """Imports that follow the one-path design raise nothing.
+
+        Args:
+            tmp_path: Where the scratch package is written.
+            relative: The importing file's path in the package.
+            source: Its text, holding only allowed imports.
+        """
+        root = tmp_path / PACKAGE
+        _write(root, relative, source)
+
+        assert layer_violations(root) == []

@@ -189,7 +189,7 @@ def _prior_for(wheel: Path, console: Console, verbose: bool) -> tuple[Path, ...]
         wheel gives a confident answer to a question nobody asked, so
         the choice is printed.
     """
-    from .previous_release import discover_previous
+    from ..service.previous_release import discover_previous
 
     found = discover_previous(wheel, wheel.parent)
     if found is None:

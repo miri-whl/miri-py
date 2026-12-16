@@ -1,12 +1,15 @@
 """Running the external quality tools over a package.
 
 Split out of `analyze_cmd`, which reached 757 lines carrying both the
-CLI command and the analyzer it drives.
+CLI command and the analyzer it drives, and moved behind the service
+layer so the MCP server runs the same analysis. It reports progress to a
+`ProgressSink` and never draws anything itself.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 from collections.abc import Callable
@@ -15,8 +18,6 @@ from pathlib import Path
 from typing import Final, TypeAlias
 
 from pydantic import ValidationError
-from rich.console import Console
-from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
 from ...core.json_types import JsonObject
 from ...core.timestamps import utc_stamp
@@ -30,7 +31,8 @@ from ...linter.integrations import (
     twine_check,
 )
 from ...linter.models.layers import BanditSeverity
-from .analysis_report import (
+from ..core import NullProgressSink, ProgressSink
+from .report import (
     AnalysisReport,
     BanditReport,
     MiriReport,
@@ -42,7 +44,12 @@ from .analysis_report import (
     report_for,
 )
 
+logger = logging.getLogger(__name__)
+
 ERROR_NO_VALID_TOOLS: Final[str] = "No valid tools specified"
+DEFAULT_TOOL_TIMEOUT_SECONDS: Final[int] = 300
+PROGRESS_RUNNING: Final[str] = "Running code analysis..."
+PROGRESS_TOOL: Final[str] = "Running {tool}..."
 
 
 class QualityTool(StrEnum):
@@ -109,14 +116,8 @@ BANDIT_MEDIUM_PENALTY: Final[float] = 10.0
 class CodeQualityAnalyzer:
     """Comprehensive code quality analyzer using multiple tools."""
 
-    def __init__(
-        self, console: Console, verbose: bool = False, quiet: bool = False
-    ) -> None:
-        """Initialize the analyzer."""
-        self.console = console
-        self.verbose = verbose
-        self.quiet = quiet
-
+    def __init__(self) -> None:
+        """Bind each tool to the method that runs it."""
         # Which runner answers for each tool. The nine names were a dict
         # of string keys, so `--tools pylnt` was silently dropped by the
         # `if tool in self.available_tools` filter rather than rejected,
@@ -138,8 +139,8 @@ class CodeQualityAnalyzer:
         package_path: Path,
         tools: list[str] | None = None,
         include_miri: bool = True,
-        parallel: bool = True,
-        timeout: int = 300,
+        timeout: int = DEFAULT_TOOL_TIMEOUT_SECONDS,
+        progress: ProgressSink | None = None,
     ) -> AnalysisReport:
         """Run comprehensive code quality analysis.
 
@@ -147,8 +148,8 @@ class CodeQualityAnalyzer:
             package_path: The package to analyse.
             tools: Which tools to run; every available tool by default.
             include_miri: Whether to add the MIRI analysis.
-            parallel: Accepted and unused — the tools run in sequence.
             timeout: Seconds each tool is given.
+            progress: Where to report each tool as it starts.
 
         Returns:
             The report.
@@ -165,23 +166,16 @@ class CodeQualityAnalyzer:
             tools_run=[tool.value for tool in available],
         )
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-            console=self.console,
-            disable=self.quiet,
-        ) as progress:
-            task = progress.add_task("Running code analysis...", total=len(available))
-
-            for index, tool in enumerate(available):
-                progress.update(
-                    task, description=f"Running {tool.value}...", completed=index
-                )
-                report.record(tool.value, self._run_one(tool, package_path, timeout))
-
-            progress.update(task, completed=len(available))
+        sink = progress or NullProgressSink()
+        task = sink.task(PROGRESS_RUNNING, total=len(available))
+        for index, tool in enumerate(available):
+            sink.update(
+                task,
+                description=PROGRESS_TOOL.format(tool=tool.value),
+                completed=index,
+            )
+            report.record(tool.value, self._run_one(tool, package_path, timeout))
+        sink.update(task, completed=len(available))
 
         if include_miri:
             report.record(MIRI_TOOL_NAME, self._run_miri_analysis(package_path))
@@ -208,13 +202,11 @@ class CodeQualityAnalyzer:
             result = self.available_tools[tool](package_path, timeout)
         except Exception as error:
             # Each runner shells out; one failing tool must not stop the
-            # rest of the analysis.
-            if self.verbose:
-                self.console.print(f"❌ {tool}: {error}")
+            # rest of the analysis. The report carries the error.
+            logger.debug("%s failed: %s", tool, error)
             return ToolReport(status=ToolStatus.ERROR, error=str(error))
 
-        if self.verbose:
-            self.console.print(f"✅ {tool}: {result.status}")
+        logger.debug("%s: %s", tool, result.status)
         return result
 
     @staticmethod

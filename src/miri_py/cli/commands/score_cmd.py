@@ -6,22 +6,14 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Final
+from typing import Final, NoReturn
 
 import click
 from rich.console import Console
 
-from miri_framework.engine.models import Level
-from miri_framework.engine.policy import get_policy
-from miri_framework.scoring import GradeBand
-
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
 from ...linter.checks import (
-    CheckOutcome,
     CheckRegistry,
-    OutcomeStatus,
-    SkipReason,
-    get_registry,
 )
 from ...linter.checks.constants import (
     DEFAULT_GATE_LEVEL,
@@ -32,22 +24,12 @@ from ...linter.checks.constants import (
     HEALTH_PROFILES,
     MAX_CONFORMANCE,
     NO_CONFORMANCE,
-    GateLevel,
 )
-from ...linter.checks.context import WheelContext
 from ...linter.checks.lint_report import (
     LintReport,
-    ReportArtifact,
-    RunRecord,
 )
-from ...linter.checks.report import build_lint_report
-from ...linter.checks.runner import LinterCapabilities, run_checks
-from ...linter.checks.substance import (
-    CONDITION_NOT_APPLICABLE,
-    CONDITION_UNDETERMINED,
-    measure_substance,
-)
-from ...linter.wheel_filename import WheelFilename
+from ...service.core import ServiceError
+from ...service.score import apply_gates, require_wheels, score_wheel
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -56,7 +38,6 @@ from ..output import (
     json_output_option,
     resolve_output_format,
 )
-from ..previous_release import previous_release_warning
 from .score_render import (
     render_checks_table,
     render_first_move,
@@ -69,100 +50,6 @@ from .score_render import (
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
 HTML_REPORT_SUFFIX: Final[str] = "-miri-report.html"
-
-
-def _earlier_report(path: Path | None, console: Console) -> LintReport | None:
-    """Read a prior report to measure movement against.
-
-    A missing or malformed prior is a warning, never a failure: the
-    run that matters is this one, and refusing to score because an old
-    file moved would be the tail wagging the dog.
-
-    Args:
-        path: The report JSON named by --compare-to.
-        console: Where to warn.
-
-    Returns:
-        The parsed report, or None.
-    """
-    if path is None:
-        return None
-    if not path.is_file():
-        console.print(f"[yellow]no report at {path}; scoring without a delta[/yellow]")
-        return None
-    try:
-        return LintReport.model_validate_json(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError) as error:
-        console.print(
-            f"[yellow]{path} is not a readable lint-report-v1 "
-            f"({error}); scoring without a delta[/yellow]"
-        )
-        return None
-
-
-def _document_conditions(outcomes: list) -> dict[str, str]:
-    """What each conditional document's governing check decided.
-
-    A document whose check reports its condition absent is not owed,
-    and a work order that demands it anyway contradicts the check table
-    printed a page later. Which check governs which document is family
-    policy (relations.yaml), not something this module decides.
-
-    Args:
-        outcomes: This run's check outcomes.
-
-    Returns:
-        Artifact name to verdict — "not_applicable" when the standard
-        says it is not owed, "undetermined" when this run could not
-        tell. Documents whose check reached a verdict are absent from
-        the mapping and stay plainly owed.
-    """
-    governed = get_policy().conditional_documents
-    verdicts: dict[str, str] = {}
-    for outcome in outcomes:
-        artifact = governed.get(outcome.check_id)
-        if artifact is None or outcome.status is not OutcomeStatus.SKIPPED:
-            continue
-        verdicts[artifact] = (
-            CONDITION_NOT_APPLICABLE
-            if outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
-            else CONDITION_UNDETERMINED
-        )
-    return verdicts
-
-
-def _artifact_of(wheel_path: Path) -> ReportArtifact:
-    """What the wheel says it is.
-
-    Was `_artifact_identity`, returning only a name and a version — so
-    the report could say which package it had scored and nothing about
-    what that package is. The rest of the block is METADATA quoted back.
-
-    Args:
-        wheel_path: The wheel being scored.
-
-    Returns:
-        The artifact block, with identity from METADATA when readable
-        and from the filename otherwise.
-    """
-    context = WheelContext(wheel_path)
-    # Fall back to the filename only when the wheel does not declare its
-    # own identity. A name that is not a PEP 427 wheel name yields no
-    # fallback rather than a guess: reading component one as a version
-    # is how an interpreter tag became a version elsewhere.
-    filename = WheelFilename.of(wheel_path)
-    fallback_name = filename.distribution if filename else wheel_path.stem
-    fallback_version = filename.version if filename else "unknown"
-    return ReportArtifact(
-        name=context.declared_name or fallback_name,
-        import_name=context.package_import_name,
-        version=context.declared_version or fallback_version,
-        summary=context.declared_summary,
-        author=context.declared_author,
-        license=context.declared_license,
-        requires_python=context.declared_requires_python,
-        homepage=context.declared_homepage,
-    )
 
 
 def render_footer(console: Console, report: LintReport) -> None:
@@ -356,13 +243,10 @@ def score(
     # Argument validation happens here, not in click's Path(exists=True),
     # so machine callers get the MIRI-CLI-013 error envelope instead of
     # Click prose on stderr.
-    missing = [path for path in (wheel_path, *previous_releases) if not path.is_file()]
-    if missing:
-        message = f"not a wheel file: {missing[0]}"
-        if selected.is_machine():
-            emit_error(ErrorCode.INVALID_PACKAGE_PATH, message, exit_code=2)
-        console.print(f"[red]✗ {message}[/red]")
-        ctx.exit(2)
+    try:
+        require_wheels(wheel_path, previous_releases)
+    except ServiceError as error:
+        _fail(ctx, console, error, machine=selected.is_machine())
 
     # --execute runs the wheel's code with the caller's privileges; that
     # requires explicit consent on EVERY path: an interactive yes on a
@@ -372,58 +256,21 @@ def score(
     if execute and not assume_yes and not env_consent:
         _require_execute_consent(ctx, wheel_path, selected)
 
-    # The same-version warning was wired into `miri build` only, so the
-    # command most people score with took `--previous-release` at its
-    # word and said nothing (miri-py #51, second round). On the machine
-    # channel it goes to stderr: a warning is not part of the envelope,
-    # and stdout stays pure JSON (MIRI-CLI-008/009).
-    warn_to = Console(stderr=True) if selected.is_machine() else console
-    run_warnings = [
-        text
-        for prior in previous_releases
-        if (text := previous_release_warning(wheel_path, prior))
-    ]
-    for text in run_warnings:
-        warn_to.print(f"[yellow]⚠️ {text}[/yellow]")
-
-    registry = get_registry()
-    outcomes = run_checks(
+    run = score_wheel(
         wheel_path,
-        registry,
-        LinterCapabilities(execution=execute, network=network),
-        previous_wheel_paths=list(previous_releases),
-    )
-    artifact = _artifact_of(wheel_path)
-    # The coverage lenses ride the report beside the score, so 99%
-    # can never be read alone (report data, never a score input).
-    substance = measure_substance(
-        WheelContext(wheel_path),
-        executed=execute,
-        conditions=_document_conditions(outcomes),
-    )
-    earlier = _earlier_report(compare_to, console)
-    report = build_lint_report(
-        outcomes,
-        registry,
-        artifact.name,
-        artifact.version,
-        run=RunRecord(
-            execution=execute,
-            network=network,
-            previous_releases=len(previous_releases),
-        ),
-        compare_to=earlier,
         profile=profile,
         method=method,
-        substance=substance,
-        artifact=artifact,
+        previous_releases=previous_releases,
+        compare_to=compare_to,
+        network=network,
+        execute=execute,
     )
-    if run_warnings:
-        # Attached rather than passed through `build_lint_report`: these
-        # are conditions of the invocation, not of the checks, and the
-        # builder reads outcomes. Absent when empty, so no consumer sees
-        # a new key unless there is something in it.
-        report = report.model_copy(update={"warnings": run_warnings})
+    # On the machine channel warnings go to stderr: a warning is not part
+    # of the envelope, and stdout stays pure JSON (MIRI-CLI-008/009).
+    warn_to = Console(stderr=True) if selected.is_machine() else console
+    for text in run.warnings:
+        warn_to.print(f"[yellow]⚠️ {text}[/yellow]")
+    report, registry, artifact = run.report, run.registry, run.artifact
 
     if selected is OutputFormat.PDF:
         _write_pdf(
@@ -448,120 +295,43 @@ def score(
         render_first_move(console, report)
         render_movement(console, report)
         render_sections(console, report)
-        render_checks_table(console, registry, outcomes)
+        render_checks_table(console, registry, run.outcomes)
         render_substance(console, report)
         render_footer(console, report)
 
-    _apply_gates(
-        ctx,
-        miri_ctx,
-        console,
-        report,
-        outcomes,
-        registry,
-        fail_on,
-        fail_under,
-        allow_undetermined,
-    )
+    try:
+        gate = apply_gates(
+            run,
+            fail_on=fail_on,
+            fail_under=fail_under,
+            allow_undetermined=allow_undetermined,
+        )
+    except ServiceError as error:
+        _fail(ctx, console, error, machine=miri_ctx.json_output)
+    if gate.message and not miri_ctx.quiet and not miri_ctx.json_output:
+        console.print(f"[red]✗ {gate.message}[/red]")
+    if gate.exit_code:
+        ctx.exit(gate.exit_code)
 
 
-def _should_failures(
-    outcomes: list[CheckOutcome], registry: CheckRegistry
-) -> list[str]:
-    """SHOULD checks that failed on this run.
-
-    The report publishes `must_failures` and nothing equivalent for
-    SHOULD, so this reads the outcomes. The level comes from the
-    registry, never from a local judgement.
-
-    Args:
-        outcomes: Every check's result.
-        registry: The vendored definitions.
-
-    Returns:
-        The failing SHOULD check ids, sorted.
-    """
-    return sorted(
-        outcome.check_id
-        for outcome in outcomes
-        if outcome.status is OutcomeStatus.FAILED
-        and registry.get(outcome.check_id).level is Level.SHOULD
-    )
-
-
-def _apply_gates(
-    ctx: click.Context,
-    miri_ctx: MIRIContext,
-    console: Console,
-    report: LintReport,
-    outcomes: list[CheckOutcome],
-    registry: CheckRegistry,
-    fail_on: str,
-    fail_under: float | None,
-    allow_undetermined: bool,
-) -> None:
-    """Decide the exit code.
-
-    Exit 1 means the artifact was found wanting, so it is reserved for a
-    check that actually FAILED. `undetermined` is not non-conformance:
-    the obligation applied and nobody checked it, and reporting that as
-    a failure asserts something no one established. This follows the
-    tri-state `check-update` already uses, where an offline run answers
-    `update_available: null` and exits 0 — not knowing is a successful
-    answer (MIRI-CLI-027). The verdict line says UNDETERMINED; the exit
-    code does not overstate it.
-
-    With no flags this is exactly the MUST gate it has always been.
+def _fail(
+    ctx: click.Context, console: Console, error: ServiceError, *, machine: bool
+) -> NoReturn:
+    """Report a refused run and exit with its status.
 
     Args:
         ctx: The click context, for exiting.
-        miri_ctx: The shared CLI context.
-        console: Where to print.
-        report: The score report.
-        outcomes: Every check's result, for the SHOULD level.
-        registry: The vendored definitions.
-        fail_on: The checklist level that fails the run.
-        fail_under: A Conformance floor, when the caller set one.
-        allow_undetermined: Whether to gate on an unassessable score.
+        console: Where a person reads the refusal.
+        error: Why the run was refused.
+        machine: Whether the caller reads the error envelope.
+
+    Returns:
+        Never returns; the process exits.
     """
-    failures = list(report.scores.conformance_detail.must_failures)
-    if fail_on == GateLevel.SHOULD:
-        failures.extend(_should_failures(outcomes, registry))
-
-    if failures:
-        ctx.exit(1)
-
-    if fail_under is None:
-        return
-
-    scores = report.scores
-    # A percentage of a denominator that unassessed MUSTs have shrunk
-    # flatters the wheel: a run that could assess five points and passed
-    # them all reads 100. Refusing is the difference between a floor and
-    # a number that happens to be high.
-    if scores.grade == GradeBand.UNDETERMINED.value and not allow_undetermined:
-        message = (
-            f"--fail-under {fail_under:g} cannot be applied to an "
-            f"UNDETERMINED verdict: {len(scores.conformance_detail.undetermined)} "
-            "check(s) went unassessed, so the score is a percentage of "
-            f"{scores.effective_denominator:g} assessed points rather than of "
-            "the checklist. Supply the missing capabilities "
-            "(--execute, --previous-release) or pass --allow-undetermined."
-        )
-        if miri_ctx.json_output:
-            emit_error(ErrorCode.USAGE_ERROR, message, exit_code=2)
-        console.print(f"[red]✗ {message}[/red]")
-        ctx.exit(2)
-
-    if scores.conformance < fail_under:
-        if not miri_ctx.quiet and not miri_ctx.json_output:
-            console.print(
-                f"[red]✗ Conformance {scores.conformance:g} is below the floor "
-                f"of {fail_under:g} "
-                f"({scores.earned:g} of {scores.effective_denominator:g} "
-                "assessed points).[/red]"
-            )
-        ctx.exit(1)
+    if machine:
+        emit_error(error.code, error.message, exit_code=error.exit_code)
+    console.print(f"[red]✗ {error.message}[/red]")
+    ctx.exit(error.exit_code)
 
 
 def _require_execute_consent(

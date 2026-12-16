@@ -275,7 +275,7 @@ class TestDeprecationCoherence:
         carry a lifecycle in cli-describe-v1, so a deprecation is checked
         wherever it lives rather than only on commands.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
@@ -297,7 +297,7 @@ class TestDeprecationCoherence:
         surface to be sent to as a command name is, and a check that
         looked only at command names would reject a correct pointer.
         """
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
@@ -316,7 +316,7 @@ class TestDeprecationCoherence:
         """A deprecated surface survives >= 1 minor release before removal."""
         from packaging.version import Version
 
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         for entry in DEPRECATIONS:
             if not entry.removed_in:
@@ -328,7 +328,7 @@ class TestDeprecationCoherence:
     @pytest.mark.conformance("MIRI-CLI-036")
     def test_describe_and_changelog_cannot_disagree(self, runner):
         """The same record feeds both surfaces, so both must list it."""
-        from miri_py.cli.deprecations import DEPRECATIONS
+        from miri_py.service.deprecations import DEPRECATIONS
 
         described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
         deprecated_in_describe = {
@@ -358,7 +358,7 @@ class TestDeprecationCoherence:
         # promise, so a surface now REMOVED is still expected here.
         # MIRI-CLI-036 is about the release that announced it, and that
         # release is in the past forever.
-        from miri_py.cli.deprecations import REMOVALS
+        from miri_py.service.deprecations import REMOVALS
 
         # The two surfaces answer different questions and stopped
         # agreeing the moment a promise was kept. --describe says what

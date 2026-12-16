@@ -10,6 +10,7 @@ A mixin rather than a separate object, so every existing call site on
 from __future__ import annotations
 
 import ast
+import logging
 import re
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
@@ -28,6 +29,8 @@ from ..core.types import (
     UsagePatternRecord,
 )
 from .example_annotations import ExampleAnnotations, antipatterns_in, key_points_in
+
+logger = logging.getLogger(__name__)
 
 # What the extractor hands on: `UsagePatternRecord` flattened, plus
 # the `complexity_analysis` the schema permits without naming.
@@ -230,7 +233,7 @@ class PatternExtraction(ABC):
             return [pattern]
 
         except Exception as e:
-            print(f"Error extracting from {file_path}: {e}")
+            logger.warning("Error extracting from %s: %s", file_path, e)
             return []
 
     def extract_from_tests(
@@ -254,7 +257,7 @@ class PatternExtraction(ABC):
                 )
                 patterns.extend(test_patterns)
             except Exception as e:
-                print(f"Warning: Could not extract from test {test_file}: {e}")
+                logger.warning("Could not extract from test %s: %s", test_file, e)
 
         return patterns
 
@@ -352,7 +355,7 @@ class PatternExtraction(ABC):
             return patterns
 
         except Exception as e:
-            print(f"Error extracting test patterns from {test_file}: {e}")
+            logger.warning("Error extracting test patterns from %s: %s", test_file, e)
             return []
 
     def generate_usage_patterns(

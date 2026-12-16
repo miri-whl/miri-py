@@ -29,12 +29,12 @@ from miri_framework.cli.describe import (
     build_describe_document as _build_describe_document,
 )
 
+from ..constants.cli import PYPI_JSON_URL
 from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
-from .deprecations import RECORD
+from ..service.deprecations import RECORD
 
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
-PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
 
 # Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
 # against the vendored cli-describe-v1 schema so an upstream change lights

@@ -275,5 +275,10 @@ class TestAGateThatAssessedNothingIsNotAPass:
             ],
         )
 
+        # Rich wraps at the console width, and the temporary path's
+        # length moves the wrap: on a high-numbered xdist worker it fell
+        # inside "nothing was verified", so compare with whitespace
+        # collapsed.
+        flowed = " ".join(result.output.lower().split())
         assert result.exit_code == 1, result.output
-        assert "nothing was verified" in result.output.lower(), result.output
+        assert "nothing was verified" in flowed, result.output

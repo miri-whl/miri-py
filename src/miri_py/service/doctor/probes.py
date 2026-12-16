@@ -1,10 +1,9 @@
 """The seven probes `miri doctor` runs.
 
-Each was a private method on `SystemDiagnostics` that read nothing off
-`self` — the class carried a console, a verbosity flag and a fix flag,
-and not one probe touched any of them. They are functions, which is
-what they always were, and the class is now the orchestrator it always
-was.
+Each was a private method on a `SystemDiagnostics` class that read
+nothing off `self`: the class carried a console, a verbosity flag and a
+fix flag, and not one probe touched any of them. They are functions, and
+`miri_py.service.doctor.run_diagnostics` runs them in order.
 
 Every probe takes the run it is recording into and returns nothing: a
 probe records its findings under its own `Section`, and reports an
@@ -13,6 +12,7 @@ issue, a recommendation, or a failure through the run's own methods.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -20,9 +20,11 @@ import tomllib
 from pathlib import Path
 from typing import Final
 
-from ....constants.validation import REQUIRED_DIRECTORIES
-from ....core.pyproject import PyprojectDocument
-from ....core.version_manager import VersionManager
+from miri_framework.cli.doctor import DiagnosticCheck, DiagnosticResult, Section
+
+from ...constants.validation import REQUIRED_DIRECTORIES
+from ...core.pyproject import PyprojectDocument
+from ...core.version_manager import VersionManager
 from .catalog import (
     CORE_MODULES,
     DEPENDENCIES,
@@ -31,7 +33,6 @@ from .catalog import (
     TOOL_VERSION_FLAG,
     Dependency,
 )
-from .models import DiagnosticCheck, DiagnosticResult, Section
 
 # Said once rather than on each side of the pass/warn choice.
 VENV_MESSAGE: Final[str] = "Virtual environment recommended for isolation"
@@ -391,12 +392,13 @@ def check_file_system(result: DiagnosticResult) -> None:
         )
         result.fail("Current directory not readable")
 
-    # Write permission (test with temporary file)
-    try:
-        temp_file = current_dir / ".miri_test_write"
-        temp_file.write_text("test")
-        temp_file.unlink()
-
+    # Write permission, asked of the OS rather than tested by writing.
+    # The probe wrote and deleted a fixed `.miri_test_write` in the
+    # caller's directory, so two runs at once raced: one deleted the
+    # file the other had just written, and the second reported a
+    # writable directory as unwritable and failed the run. A diagnostic
+    # also has no business writing into the directory it inspects.
+    if os.access(current_dir, os.W_OK):
         checks.append(
             DiagnosticCheck.passing(
                 "current_dir_write",
@@ -404,7 +406,7 @@ def check_file_system(result: DiagnosticResult) -> None:
                 "Current directory is writable",
             )
         )
-    except Exception:
+    else:
         checks.append(
             DiagnosticCheck.failing(
                 "current_dir_write",

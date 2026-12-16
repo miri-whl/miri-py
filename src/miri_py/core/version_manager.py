@@ -7,6 +7,7 @@ all project files and components.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable
 from enum import StrEnum
@@ -26,6 +27,8 @@ from ..constants.metadata import (
 from .package_layout import find_metadata_directory
 from .pyproject import PyprojectDocument
 from .timestamps import utc_stamp
+
+logger = logging.getLogger(__name__)
 
 
 class VersionSource(StrEnum):
@@ -553,7 +556,7 @@ class VersionManager:
         for filename in (MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE):
             failure = stamp.applied_to(metadata_dir / filename)
             if failure:
-                print(failure)
+                logger.warning("%s", failure)
 
 
 def get_version() -> str:

@@ -20,7 +20,8 @@ import pytest
 from rich.console import Console
 
 from miri_framework.reporting.pdf_report import render_html as _render_html
-from miri_py.cli.previous_release import previous_release_warning, warn_unless_older
+from miri_py.cli.previous_release import warn_unless_older
+from miri_py.service.previous_release import previous_release_warning
 
 
 @pytest.mark.unit
@@ -33,10 +34,11 @@ class TestTheWarningReachesTheScorePath:
         `build` prints it through the console wrapper; `score` takes the
         text so it can also put it in the report.
         """
-        from miri_py.cli import build_steps, commands
+        from miri_py.cli import build_steps
+        from miri_py.service import score
 
         assert build_steps._warn_unless_older is warn_unless_older
-        assert commands.score_cmd.previous_release_warning is (previous_release_warning)
+        assert score.previous_release_warning is previous_release_warning
 
     @pytest.mark.parametrize(
         ("prior", "expected"),

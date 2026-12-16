@@ -1,116 +1,31 @@
 """MIRI doctor command - System health and configuration diagnostics.
 
-The command was one 941-line module holding the click entry point, five
-model classes, two catalogues, seven probes and the Rich rendering — a
-third over this project's file-size cap. It splits along the seams it
-already had:
-
-- `catalog` — what is probed for.
-- `models` — what a run finds and what it publishes.
-- `probes` — the seven probes themselves, which never used `self`.
-- `display` — the Rich rendering.
-
-`SystemDiagnostics` stays: it is what the command calls and what the
-tests patch, and it is now the orchestrator its `run_full_check` always
-described.
+The probes, their catalogue and the run live in
+`miri_py.service.doctor`; this command draws their progress, renders the
+report for a person, and publishes the payload under `--json`.
 """
 
 from __future__ import annotations
 
+from typing import Final
+
 import click
 from rich.console import Console
 from rich.panel import Panel
-from rich.progress import Progress, SpinnerColumn, TextColumn
 
-from ...deprecations import deprecation_warning
+from miri_framework.cli.doctor import display_results
+
+from ....service.core import ServiceError
+from ....service.deprecations import deprecation_warning
+from ....service.doctor import doctor_payload, run_diagnostics
 from ...main import MIRIContext
-from ...output import ErrorCode, emit_error, emit_success, json_output_option
-from .catalog import (
-    CORE_MODULES,
-    DEPENDENCIES,
-    EXTERNAL_TOOLS,
-    Dependency,
-    ExternalTool,
-)
-from .display import display_results
-from .models import (
-    CheckStatus,
-    DiagnosticCheck,
-    DiagnosticResult,
-    DoctorPayload,
-    Section,
-)
-from .probes import (
-    check_configuration,
-    check_dependencies,
-    check_external_tools,
-    check_file_system,
-    check_miri_installation,
-    check_performance,
-    check_python_environment,
-)
+from ...output import emit_success, json_output_option
+from ...service_bridge import progress_sink, report_service_error
 
-__all__ = [
-    "CORE_MODULES",
-    "DEPENDENCIES",
-    "EXTERNAL_TOOLS",
-    "CheckStatus",
-    "Dependency",
-    "DiagnosticCheck",
-    "DiagnosticResult",
-    "DoctorPayload",
-    "ExternalTool",
-    "Section",
-    "SystemDiagnostics",
-    "doctor",
-]
-
-# Every probe, in the order the report presents them.
-PROBES = (
-    check_python_environment,
-    check_miri_installation,
-    check_dependencies,
-    check_external_tools,
-    check_configuration,
-    check_file_system,
-    check_performance,
-)
+COMMAND_NAME: Final[str] = "doctor"
 
 
-class SystemDiagnostics:
-    """Runs every probe and renders what they found."""
-
-    def __init__(self, console: Console, verbose: bool = False) -> None:
-        """Initialize system diagnostics.
-
-        Args:
-            console: The Rich console diagnostics report to.
-            verbose: Whether to show detailed diagnostic information.
-        """
-        self.console = console
-        self.verbose = verbose
-
-    def run_full_check(self) -> DiagnosticResult:
-        """Run every probe against this machine.
-
-        Returns:
-            What they found.
-        """
-        result = DiagnosticResult()
-        for probe in PROBES:
-            probe(result)
-        return result
-
-    def display_results(self, result: DiagnosticResult) -> None:
-        """Print the diagnostic report.
-
-        Args:
-            result: What the run found.
-        """
-        display_results(self.console, result)
-
-
-@click.command("doctor")
+@click.command(COMMAND_NAME)
 @click.option(
     "--fix",
     is_flag=True,
@@ -168,48 +83,27 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
             )
         )
 
-    # Initialize diagnostics
     if fix:
         click.echo(deprecation_warning("doctor --fix"), err=True)
-    diagnostics = SystemDiagnostics(console, verbose or miri_ctx.verbose)
+    show_traceback = verbose or miri_ctx.verbose
 
-    # Run comprehensive health check
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        console=console,
-        disable=miri_ctx.quiet or miri_ctx.json_output,
-    ) as progress:
-        task = progress.add_task("Running diagnostics...", total=None)
-
-        try:
-            results = diagnostics.run_full_check()
-            progress.update(task, description="✅ Diagnostics complete")
-        except Exception as e:
-            progress.update(task, description="❌ Diagnostics failed")
-            if diagnostics.verbose:
-                console.print_exception()
-            if miri_ctx.json_output:
-                emit_error(ErrorCode.DIAGNOSTICS_FAILED, str(e))
-            console.print(f"❌ [red]Diagnostic error: {e}[/red]")
-            return False
+    try:
+        with progress_sink(miri_ctx, transient=False) as progress:
+            results = run_diagnostics(progress)
+    except ServiceError as error:
+        if show_traceback:
+            console.print_exception()
+        if miri_ctx.json_output:
+            report_service_error(miri_ctx, error, COMMAND_NAME)
+        console.print(f"❌ [red]Diagnostic error: {error.message}[/red]")
+        return False
 
     if miri_ctx.json_output:
-        emit_success(
-            DoctorPayload(
-                is_healthy=results.is_healthy,
-                checks=results.as_document(),
-                issues=list(results.issues),
-                fixes_applied=list(results.fixes_applied),
-                recommendations=list(results.recommendations),
-            )
-        )
+        emit_success(doctor_payload(results))
         return results.is_healthy
 
-    # Display results
-    diagnostics.display_results(results)
+    display_results(console, results)
 
-    # Show summary
     if results.is_healthy:
         console.print("✅ [green]MIRI system is healthy![/green]")
     else:

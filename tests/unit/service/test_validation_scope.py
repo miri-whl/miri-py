@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.cli.validate import ValidationScope
 from miri_py.core.validator import MiriValidator
+from miri_py.service.validate import ValidationScope
 
 
 class TestScopeChoice:

@@ -32,7 +32,7 @@ class TestValidateCommand:
     @pytest.fixture
     def mock_validator(self):
         """Create a mock MiriValidator."""
-        with patch("miri_py.cli.validate.MiriValidator") as mock:
+        with patch("miri_py.service.validate.MiriValidator") as mock:
             validator_instance = Mock()
             mock.return_value = validator_instance
             yield validator_instance
@@ -313,7 +313,7 @@ class TestAutoFixing:
             patch("miri_py.cli.validate._apply_fix", return_value=True),
             patch("miri_py.cli.validate.console") as mock_console,
         ):
-            result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
+            result = _apply_auto_fixes(Path("/test/project"), failing_result)
 
             assert result >= 0  # Function returns number of fixes applied
             assert mock_console.print.call_count >= 1
@@ -332,7 +332,7 @@ class TestAutoFixing:
             patch("miri_py.cli.validate._can_auto_fix", return_value=False),
             patch("miri_py.cli.validate.console"),
         ):
-            result = _apply_auto_fixes(Path("/test/project"), failing_result, Mock())
+            result = _apply_auto_fixes(Path("/test/project"), failing_result)
 
             assert result == 0  # Function returns 0 when no fixes applied
 
