@@ -177,25 +177,13 @@ def check_update() -> UpdateComparison:
     except InvalidVersion:
         update_available = latest != current
 
-    # MIRI-CLI-028: urgency is computed by joining the running version
-    # against the declared authoritative advisory sources. Fleet policy
-    # gates on this field, so reporting `routine` while a record covers
-    # the running version demotes a security release to one nobody
-    # prioritises.
     advisories, advisory_reason = covering_advisories(current)
-    if advisories:
-        urgency = UpdateUrgency.SECURITY
-    elif update_available:
-        urgency = UpdateUrgency.ROUTINE
-    else:
-        urgency = UpdateUrgency.NONE
-
     return UpdateComparison(
         payload=UpdatePayload(
             current=current,
             latest=latest,
             update_available=update_available,
-            urgency=urgency,
+            urgency=UpdateUrgency.of(advisories, update_available),
             advisories=advisories,
             manifest=PYPI_JSON_URL,
             install_hint=install_hint(latest),

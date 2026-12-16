@@ -11,8 +11,7 @@ from pathlib import Path
 import pytest
 
 from miri_py.linter.checks.constants import (
-    CONDITION_NOT_APPLICABLE,
-    CONDITION_UNDETERMINED,
+    DocumentCondition,
 )
 from miri_py.linter.checks.substance_layout import _index_slot, _target_slot
 
@@ -37,7 +36,7 @@ class TestConditionalDocumentsAreNotOwed:
             present=3,
             missing=["migration-guide.json"],
             note_when_full="core documents shipped",
-            conditions={"migration-guide.json": CONDITION_NOT_APPLICABLE},
+            conditions={"migration-guide.json": DocumentCondition.NOT_APPLICABLE},
         )
         assert node.unit == "of 3 core document(s)"
         assert "still owed" not in node.note
@@ -50,7 +49,7 @@ class TestConditionalDocumentsAreNotOwed:
             present=3,
             missing=["changelog.json"],
             note_when_full="core documents shipped",
-            conditions={"changelog.json": CONDITION_UNDETERMINED},
+            conditions={"changelog.json": DocumentCondition.UNDETERMINED},
         )
         assert node.unit == "of 4 core document(s)"
         assert "undetermined this run" in node.note

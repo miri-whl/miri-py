@@ -129,6 +129,32 @@ class ValidationPayload(BaseModel):
     suggestions: list[str] = Field(default_factory=list)
     summary: ValidationSummary = Field(default_factory=ValidationSummary)
 
+    @classmethod
+    def of(cls, result: ValidationResult, scope: str) -> ValidationPayload:
+        """The payload for one validation run.
+
+        Args:
+            result: What `run_validation` found.
+            scope: How the run's scope is described.
+
+        Returns:
+            The payload `miri validate --json` publishes.
+        """
+        counts = result.counts()
+        return cls(
+            scope=scope,
+            is_compliant=result.is_compliant,
+            compliance_level=str(result.compliance_level),
+            errors=list(result.error_messages()),
+            warnings=list(result.warning_messages()),
+            suggestions=list(result.suggestions),
+            summary=ValidationSummary(
+                error_count=counts.errors,
+                warning_count=counts.warnings,
+                suggestion_count=counts.suggestions,
+            ),
+        )
+
 
 def run_validation(
     project_path: Path,
@@ -164,32 +190,6 @@ def run_validation(
     return result
 
 
-def validation_payload(result: ValidationResult, scope: str) -> ValidationPayload:
-    """The machine payload for a validation run.
-
-    Args:
-        result: What `run_validation` found.
-        scope: How the run's scope is described.
-
-    Returns:
-        The payload `miri validate --json` publishes.
-    """
-    counts = result.counts()
-    return ValidationPayload(
-        scope=scope,
-        is_compliant=result.is_compliant,
-        compliance_level=str(result.compliance_level),
-        errors=list(result.errors),
-        warnings=list(result.warnings),
-        suggestions=list(result.suggestions),
-        summary=ValidationSummary(
-            error_count=counts.errors,
-            warning_count=counts.warnings,
-            suggestion_count=counts.suggestions,
-        ),
-    )
-
-
 def validate_project(
     project_path: Path,
     *,
@@ -212,4 +212,4 @@ def validate_project(
         ServiceError: VALIDATION_ERROR when the validator itself fails.
     """
     result = run_validation(project_path, strict=strict, scope=scope, progress=progress)
-    return validation_payload(result, scope.label)
+    return ValidationPayload.of(result, scope.label)

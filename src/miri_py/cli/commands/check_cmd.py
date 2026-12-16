@@ -4,13 +4,21 @@ The check lives in `miri_py.service.check`; this command renders it.
 """
 
 from pathlib import Path
+from typing import Final
 
 import click
 from rich.panel import Panel
 
-from ...service.check import quick_check
+from ...service.check import CheckSeverity, quick_check
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
+
+# How each severity is marked for a person. Display choices, so they
+# stay with the CLI rather than on the service's enum.
+FINDING_MARKERS: Final[dict[CheckSeverity, str]] = {
+    CheckSeverity.ERROR: "[red]✗[/red]",
+    CheckSeverity.WARNING: "[yellow]⚠[/yellow]",
+}
 
 
 @click.command("check")
@@ -53,11 +61,7 @@ def check(ctx: click.Context, package_path: Path) -> bool:
         console.print(
             f"{status}  Compliance level: [bold]{payload.compliance_level}[/bold]"
         )
-        # A quick check deliberately shows errors and warnings only;
-        # suggestions would be noise here.
-        for error in payload.errors:
-            console.print(f"  [red]✗[/red] {error}")
-        for warning in payload.warnings:
-            console.print(f"  [yellow]⚠[/yellow] {warning}")
+        for severity, message in payload.findings():
+            console.print(f"  {FINDING_MARKERS[severity]} {message}")
 
     ctx.exit(0 if payload.is_compliant else 1)

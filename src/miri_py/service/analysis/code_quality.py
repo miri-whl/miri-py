@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Final, TypeAlias
@@ -46,7 +46,6 @@ from .report import (
 
 logger = logging.getLogger(__name__)
 
-ERROR_NO_VALID_TOOLS: Final[str] = "No valid tools specified"
 DEFAULT_TOOL_TIMEOUT_SECONDS: Final[int] = 300
 PROGRESS_RUNNING: Final[str] = "Running code analysis..."
 PROGRESS_TOOL: Final[str] = "Running {tool}..."
@@ -66,22 +65,23 @@ class QualityTool(StrEnum):
     PYDISTCHECK = "pydistcheck"
 
     @classmethod
-    def named(cls, requested: list[str] | None) -> list[QualityTool]:
-        """The tools a caller asked for, in declaration order.
+    def selected(cls, requested: Sequence[QualityTool] = ()) -> list[QualityTool]:
+        """The tools to run, in declaration order.
+
+        This took the command line's strings and dropped any that named
+        no tool, which left "none of them were tools" as an error the
+        analyzer had to raise. Typed, the caller cannot ask for a tool
+        that does not exist.
 
         Args:
-            requested: The names given on the command line, or None for
-                every tool.
+            requested: The tools asked for; empty for every tool.
 
         Returns:
-            The tools that exist, keeping this enum's order rather than
-            the caller's. A name that is not a tool is dropped, which is
-            what the membership filter this replaces did.
+            The tools, keeping this enum's order rather than the caller's.
         """
         if not requested:
             return list(cls)
-        wanted = set(requested)
-        return [tool for tool in cls if tool.value in wanted]
+        return [tool for tool in cls if tool in requested]
 
 
 # What one tool's runner is: it takes the package and a timeout, and
@@ -137,7 +137,7 @@ class CodeQualityAnalyzer:
     def analyze_package(
         self,
         package_path: Path,
-        tools: list[str] | None = None,
+        tools: Sequence[QualityTool] = (),
         include_miri: bool = True,
         timeout: int = DEFAULT_TOOL_TIMEOUT_SECONDS,
         progress: ProgressSink | None = None,
@@ -146,20 +146,15 @@ class CodeQualityAnalyzer:
 
         Args:
             package_path: The package to analyse.
-            tools: Which tools to run; every available tool by default.
+            tools: Which tools to run; every tool when empty.
             include_miri: Whether to add the MIRI analysis.
             timeout: Seconds each tool is given.
             progress: Where to report each tool as it starts.
 
         Returns:
             The report.
-
-        Raises:
-            ValueError: If none of the named tools is available.
         """
-        available = QualityTool.named(tools)
-        if not available:
-            raise ValueError(ERROR_NO_VALID_TOOLS)
+        available = QualityTool.selected(tools)
 
         report = AnalysisReport(
             package_path=str(package_path),

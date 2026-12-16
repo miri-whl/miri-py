@@ -13,11 +13,11 @@ import click
 from rich.console import Console
 from rich.panel import Panel
 
-from miri_framework.cli.doctor import display_results
+from miri_framework.cli.doctor import DoctorPayload, display_results
 
 from ....service.core import ServiceError
 from ....service.deprecations import deprecation_warning
-from ....service.doctor import doctor_payload, run_diagnostics
+from ....service.doctor import run_diagnostics
 from ...main import MIRIContext
 from ...output import emit_success, json_output_option
 from ...service_bridge import progress_sink, report_service_error
@@ -99,7 +99,7 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
         return False
 
     if miri_ctx.json_output:
-        emit_success(doctor_payload(results))
+        emit_success(DoctorPayload.of(results))
         return results.is_healthy
 
     display_results(console, results)

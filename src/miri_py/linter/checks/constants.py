@@ -243,14 +243,26 @@ PYPI_JSON_PATH_PATTERN: Final[str] = r"^/pypi/[^/]+/json/?$"
 PYPI_JSON_PREFIX: Final[str] = "pypi"
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 
-#: The verdict a conditional document's governing check reached, as the
-#: substance rows and the layout card both read it. Declared here rather
-#: than beside either reader: two sections of one report gave opposite
-#: instructions for the same document when only one of them knew.
-#: A governing check found the document plainly not owed.
-CONDITION_NOT_APPLICABLE: Final[str] = "not_applicable"
-#: This run could not tell whether it is owed.
-CONDITION_UNDETERMINED: Final[str] = "undetermined"
+
+class DocumentCondition(StrEnum):
+    """What a conditional document's governing check decided about it.
+
+    The substance rows and the layout card both read it. Declared here
+    rather than beside either reader: two sections of one report gave
+    opposite instructions for the same document when only one of them
+    knew. It was two `Final[str]` constants, carried in a
+    `dict[str, str]` where `""` stood for "no condition".
+
+    A document whose check reached a verdict has no condition at all:
+    it is plainly owed.
+    """
+
+    #: A governing check found the document plainly not owed.
+    NOT_APPLICABLE = "not_applicable"
+    #: This run could not tell whether it is owed.
+    UNDETERMINED = "undetermined"
+
+
 DISTRIBUTION_OPEN_SOURCE: Final[str] = "open-source"
 #: The closed set MIRI-PY-020 clause 1 admits.
 DISTRIBUTION_VALUES: Final[frozenset[str]] = frozenset(

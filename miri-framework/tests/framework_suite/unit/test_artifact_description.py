@@ -35,12 +35,14 @@ class TestReadingTheDescription:
     def test_every_field_is_read(self, tmp_path: Path):
         """The report named the artifact and said nothing about it."""
         wheel = build_wheel(tmp_path, {f"{DIST_INFO}/METADATA": RICH_METADATA})
-        context = WheelContext(wheel)
-        assert context.declared_summary == "A library for doing the thing"
-        assert context.declared_author == "The Example Authors"
-        assert context.declared_license == "MIT"
-        assert context.declared_requires_python == ">=3.11"
-        assert context.declared_homepage == "https://example.invalid/pkg"
+        artifact = WheelContext(wheel).report_artifact()
+        assert artifact.name == "example-pkg"
+        assert artifact.version == "1.2.0"
+        assert artifact.summary == "A library for doing the thing"
+        assert artifact.author == "The Example Authors"
+        assert artifact.license == "MIT"
+        assert artifact.requires_python == ">=3.11"
+        assert artifact.homepage == "https://example.invalid/pkg"
 
     def test_license_expression_is_the_24_spelling(self, tmp_path: Path):
         """Core metadata 2.4 renamed the header; both must be read."""
@@ -53,7 +55,7 @@ class TestReadingTheDescription:
                 )
             },
         )
-        assert WheelContext(wheel).declared_license == "Apache-2.0"
+        assert WheelContext(wheel).report_artifact().license == "Apache-2.0"
 
     def test_project_url_supplies_the_home_page(self, tmp_path: Path):
         """A modern wheel declares Project-URL instead of Home-page."""
@@ -67,7 +69,8 @@ class TestReadingTheDescription:
                 )
             },
         )
-        assert WheelContext(wheel).declared_homepage == "https://example.invalid/home"
+        artifact = WheelContext(wheel).report_artifact()
+        assert artifact.homepage == "https://example.invalid/home"
 
     def test_unknown_is_not_a_value(self, tmp_path: Path):
         """Core metadata writes UNKNOWN where nothing was declared."""
@@ -80,18 +83,23 @@ class TestReadingTheDescription:
                 )
             },
         )
-        context = WheelContext(wheel)
-        assert context.declared_summary == ""
-        assert context.declared_author == ""
+        artifact = WheelContext(wheel).report_artifact()
+        assert artifact.summary == ""
+        assert artifact.author == ""
 
     def test_a_bare_wheel_describes_nothing(self, tmp_path: Path):
         """A wheel declaring none of it gets no block, not an empty one."""
         wheel = build_wheel(tmp_path)
-        context = WheelContext(wheel)
-        assert context.declared_summary == ""
-        assert not ReportArtifact(
-            name=context.declared_name or "", version="1.2.0"
-        ).has_description()
+        assert not WheelContext(wheel).report_artifact().has_description()
+
+    def test_identity_falls_back_to_the_filename(self, tmp_path: Path):
+        """A wheel with no METADATA name or version is named by its file."""
+        wheel = build_wheel(
+            tmp_path, {f"{DIST_INFO}/METADATA": "Metadata-Version: 2.1\n"}
+        )
+        artifact = WheelContext(wheel).report_artifact()
+        assert artifact.name and artifact.version
+        assert wheel.name.startswith(f"{artifact.name}-{artifact.version}-")
 
 
 @pytest.mark.unit
@@ -103,12 +111,7 @@ class TestPublishingTheDescription:
     ):
         """`build_lint_report` accepts the described artifact."""
         wheel = build_wheel(tmp_path, {f"{DIST_INFO}/METADATA": RICH_METADATA})
-        context = WheelContext(wheel)
-        described = ReportArtifact(
-            summary=context.declared_summary,
-            author=context.declared_author,
-            license=context.declared_license,
-        )
+        described = WheelContext(wheel).report_artifact()
         report = build_lint_report(
             run_checks(wheel, registry),
             registry,

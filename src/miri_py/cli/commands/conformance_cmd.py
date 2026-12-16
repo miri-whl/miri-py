@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import click
 
-from miri_framework.engine.findings import OutcomeStatus
-
 from ...service.conformance import DrivableFamily, run_conformance
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
@@ -34,19 +32,19 @@ def conformance(ctx: click.Context, family: str) -> None:
         emit_success(report)
     else:
         console = miri_ctx.console
+        forfeited = (
+            f" ({report.must_forfeited} MUSTs forfeited)"
+            if report.must_forfeited
+            else ""
+        )
         lines = [
             f"{family}: {report.passed} pass / {report.failed} fail / "
-            f"{report.checks - report.covered} not yet covered "
-            f"(of {report.checks}) — grade: {report.grade}"
-            + (
-                f" ({report.must_forfeited} MUSTs forfeited)"
-                if report.must_forfeited
-                else ""
-            )
+            f"{report.uncovered()} not yet covered "
+            f"(of {report.checks}) — grade: {report.grade}{forfeited}"
         ]
-        for row in report.outcomes:
-            if row.status == OutcomeStatus.FAILED.value:
-                lines.append(f"  ✗ {row.check_id}: {row.violations[0]}")
+        lines.extend(
+            f"  ✗ {row.check_id}: {row.first_violation()}" for row in report.failures()
+        )
         console.print("\n".join(lines))
 
     if report.failed:

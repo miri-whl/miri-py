@@ -144,6 +144,24 @@ class DoctorPayload(BaseModel):
     fixes_applied: list[str] = Field(default_factory=list)
     recommendations: list[str] = Field(default_factory=list)
 
+    @classmethod
+    def of(cls, result: DiagnosticResult) -> DoctorPayload:
+        """The payload for one diagnostics run.
+
+        Args:
+            result: What the run found.
+
+        Returns:
+            The payload `miri doctor --json` publishes.
+        """
+        return cls(
+            is_healthy=result.is_healthy,
+            checks=result.as_document(),
+            issues=list(result.issues),
+            fixes_applied=list(result.fixes_applied),
+            recommendations=list(result.recommendations),
+        )
+
 
 class DiagnosticResult:
     """Everything one `miri doctor` run found.

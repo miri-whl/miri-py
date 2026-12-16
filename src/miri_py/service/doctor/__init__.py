@@ -70,24 +70,6 @@ def run_diagnostics(progress: ProgressSink | None = None) -> DiagnosticResult:
     return result
 
 
-def doctor_payload(result: DiagnosticResult) -> DoctorPayload:
-    """The machine payload for a diagnostics run.
-
-    Args:
-        result: What `run_diagnostics` found.
-
-    Returns:
-        The payload `miri doctor --json` publishes.
-    """
-    return DoctorPayload(
-        is_healthy=result.is_healthy,
-        checks=result.as_document(),
-        issues=list(result.issues),
-        fixes_applied=list(result.fixes_applied),
-        recommendations=list(result.recommendations),
-    )
-
-
 def diagnose(progress: ProgressSink | None = None) -> DoctorPayload:
     """Run the diagnostics and return what `miri doctor --json` publishes.
 
@@ -100,7 +82,7 @@ def diagnose(progress: ProgressSink | None = None) -> DoctorPayload:
     Raises:
         ServiceError: DIAGNOSTICS_FAILED when a probe raises.
     """
-    return doctor_payload(run_diagnostics(progress))
+    return DoctorPayload.of(run_diagnostics(progress))
 
 
-__all__ = ["PROBES", "diagnose", "doctor_payload", "run_diagnostics"]
+__all__ = ["PROBES", "diagnose", "run_diagnostics"]

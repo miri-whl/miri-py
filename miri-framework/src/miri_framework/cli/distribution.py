@@ -11,6 +11,7 @@ same documents.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 from pydantic import (
@@ -156,6 +157,42 @@ class UpdateUrgency(StrEnum):
     RECOMMENDED = "recommended"
     SECURITY = "security"
 
+    @classmethod
+    def of(cls, advisories: Sequence[str], update_available: bool) -> UpdateUrgency:
+        """The urgency a known comparison earns (MIRI-CLI-028).
+
+        Urgency joins the running version against the authoritative
+        advisory sources. Fleet policy gates on this field, so reporting
+        `routine` while a record covers the running version demotes a
+        security release to one nobody prioritises.
+
+        Args:
+            advisories: Advisory records covering the running version.
+            update_available: Whether the manifest names a newer release.
+
+        Returns:
+            SECURITY when an advisory covers the running version, ROUTINE
+            when a newer release exists, NONE otherwise.
+        """
+        if advisories:
+            return cls.SECURITY
+        if update_available:
+            return cls.ROUTINE
+        return cls.NONE
+
+
+class UpdateState(StrEnum):
+    """What a person is told about their version, one case each."""
+
+    #: The manifest did not answer: the tri-state's null.
+    UNKNOWN = "unknown"
+    #: An advisory covers the running version.
+    SECURITY = "security"
+    #: A newer release exists.
+    AVAILABLE = "available"
+    #: This is the latest release.
+    CURRENT = "current"
+
 
 class UpdatePayload(BaseModel):
     """Machine payload for `miri check-update` (CLI Spec §5.1 shape).
@@ -181,6 +218,25 @@ class UpdatePayload(BaseModel):
     advisories: list[str] = Field(default_factory=list)
     manifest: str = Field(default="")
     install_hint: str = Field(default="")
+
+    def state(self) -> UpdateState:
+        """Which of the four answers this payload gives.
+
+        The command re-derived this from `update_available` and
+        `advisories` after the service had already used the same two
+        fields to set `urgency`.
+
+        Returns:
+            UNKNOWN when the manifest did not answer; otherwise SECURITY,
+            AVAILABLE or CURRENT, in that order of precedence.
+        """
+        if self.update_available is None:
+            return UpdateState.UNKNOWN
+        if self.advisories:
+            return UpdateState.SECURITY
+        if self.update_available:
+            return UpdateState.AVAILABLE
+        return UpdateState.CURRENT
 
 
 class Release(BaseModel):

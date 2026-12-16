@@ -20,9 +20,9 @@ from ..core.package_layout import detect_package_name, locate_named_package
 from ..core.templates import ProjectTemplates
 from ..core.validator import ValidationResult
 from ..service.validate import (
+    ValidationPayload,
     ValidationScope,
     run_validation,
-    validation_payload,
 )
 from .output import OutputFormat
 from .service_bridge import RichProgressSink
@@ -258,7 +258,7 @@ def _output_json(result: ValidationResult, scope: str) -> None:
     """
     from .output import emit_success
 
-    emit_success(validation_payload(result, scope))
+    emit_success(ValidationPayload.of(result, scope))
 
 
 def _apply_auto_fixes(

@@ -24,12 +24,13 @@ from ...linter.checks.constants import (
     HEALTH_PROFILES,
     MAX_CONFORMANCE,
     NO_CONFORMANCE,
+    GateLevel,
 )
 from ...linter.checks.lint_report import (
     LintReport,
 )
 from ...service.core import ServiceError
-from ...service.score import apply_gates, require_wheels, score_wheel
+from ...service.score import require_wheels, score_wheel
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -268,7 +269,7 @@ def score(
     # On the machine channel warnings go to stderr: a warning is not part
     # of the envelope, and stdout stays pure JSON (MIRI-CLI-008/009).
     warn_to = Console(stderr=True) if selected.is_machine() else console
-    for text in run.warnings:
+    for text in run.warnings():
         warn_to.print(f"[yellow]⚠️ {text}[/yellow]")
     report, registry, artifact = run.report, run.registry, run.artifact
 
@@ -300,9 +301,8 @@ def score(
         render_footer(console, report)
 
     try:
-        gate = apply_gates(
-            run,
-            fail_on=fail_on,
+        gate = run.gate(
+            fail_on=GateLevel(fail_on),
             fail_under=fail_under,
             allow_undetermined=allow_undetermined,
         )

@@ -8,6 +8,7 @@ report; only an analysis that could not run at all is an error.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -17,7 +18,11 @@ from miri_framework.cli.output import ErrorCode
 
 from ...core.json_types import JsonObject
 from ..core import ProgressSink, ServiceError
-from .code_quality import DEFAULT_TOOL_TIMEOUT_SECONDS, CodeQualityAnalyzer
+from .code_quality import (
+    DEFAULT_TOOL_TIMEOUT_SECONDS,
+    CodeQualityAnalyzer,
+    QualityTool,
+)
 from .report import AnalysisReport
 
 ERROR_ANALYSIS_FAILED: Final[str] = "analysis failed for {path}: {error}"
@@ -69,7 +74,7 @@ class AnalyzePayload(BaseModel):
 
 def analyze_code(
     package_path: Path,
-    tools: list[str] | None = None,
+    tools: Sequence[QualityTool] = (),
     *,
     include_miri: bool = True,
     timeout: int = DEFAULT_TOOL_TIMEOUT_SECONDS,
@@ -79,7 +84,7 @@ def analyze_code(
 
     Args:
         package_path: The package to analyse.
-        tools: Which tools to run; every available tool when empty.
+        tools: Which tools to run; every tool when empty.
         include_miri: Whether to add miri's own analysis.
         timeout: Seconds each tool is given.
         progress: Where to report each tool as it starts.
@@ -95,7 +100,7 @@ def analyze_code(
     try:
         report = CodeQualityAnalyzer().analyze_package(
             package_path=package_path,
-            tools=tools or None,
+            tools=tools,
             include_miri=include_miri,
             timeout=timeout,
             progress=progress,
@@ -107,9 +112,9 @@ def analyze_code(
         ) from error
     return AnalyzePayload(
         package=str(package_path),
-        tools_requested=sorted(tools) if tools else [],
+        tools_requested=sorted(tool.value for tool in tools),
         results=report,
     )
 
 
-__all__ = ["AnalysisReport", "AnalyzePayload", "analyze_code"]
+__all__ = ["AnalysisReport", "AnalyzePayload", "QualityTool", "analyze_code"]

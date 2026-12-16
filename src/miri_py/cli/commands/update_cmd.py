@@ -6,12 +6,33 @@ warnings on stderr and renders the answer.
 
 from __future__ import annotations
 
+from typing import Final
+
 import click
 
-from ...service.update import PACKAGE_NAME, install_hint
+from miri_framework.cli.distribution import UpdateState
+
+from ...service.update import PACKAGE_NAME
 from ...service.update import check_update as compare_with_manifest
 from ..main import MIRIContext
 from ..output import emit_success, json_output_option
+
+# What a person reads for each answer. `payload.install_hint` is the
+# hint the service built for the reported release.
+STATE_LINES: Final[dict[UpdateState, str]] = {
+    UpdateState.UNKNOWN: (
+        "{product} {payload.current} — update status unknown (manifest unreachable)"
+    ),
+    UpdateState.SECURITY: (
+        "SECURITY: {product} {payload.current} is covered by "
+        "{advisories} — {payload.install_hint}"
+    ),
+    UpdateState.AVAILABLE: (
+        "{product} {payload.latest} is available (you have {payload.current}): "
+        "{payload.install_hint}"
+    ),
+    UpdateState.CURRENT: "{product} {payload.current} is up to date",
+}
 
 
 @click.command("check-update")
@@ -38,21 +59,12 @@ def check_update(ctx: click.Context) -> bool:
         emit_success(payload)
         return True
 
-    current = payload.current
-    latest = payload.latest
-    if payload.update_available is None:
-        click.echo(
-            f"{PACKAGE_NAME} {current} — update status unknown (manifest unreachable)"
+    line = STATE_LINES[payload.state()]
+    click.echo(
+        line.format(
+            product=PACKAGE_NAME,
+            payload=payload,
+            advisories=", ".join(payload.advisories),
         )
-    elif payload.advisories:
-        click.echo(
-            f"SECURITY: {PACKAGE_NAME} {current} is covered by "
-            f"{', '.join(payload.advisories)} — {install_hint(latest)}"
-        )
-    elif payload.update_available:
-        click.echo(
-            f"{PACKAGE_NAME} {latest} is available (you have {current}): {install_hint(latest)}"
-        )
-    else:
-        click.echo(f"{PACKAGE_NAME} {current} is up to date")
+    )
     return True
