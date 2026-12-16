@@ -19,11 +19,11 @@ import json
 import logging
 import typing
 from collections.abc import Callable
-from typing import Any, Final, Literal
+from typing import Final
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from miri_framework.cli.output import (
     ErrorCode,
@@ -36,14 +36,16 @@ from .._version import package_version
 from ..core.json_types import JsonObject
 from ..service.core import ServiceError
 from .clientconfig import SERVER_NAME
-from .tools import TOOLS, ToolSpec
+from .tools import TOOLS, ToolAnswer, ToolSpec
 from .workspace import Workspace
 
 # The SDK logs each failed call at INFO; a client shows the server's
 # stderr, where that is noise next to the tool's own error result.
-LOG_LEVEL: Final[Literal["WARNING"]] = "WARNING"
+LOG_LEVEL: Final = "WARNING"
 _LOG = logging.getLogger(__name__)
 
+# The key `__annotations__` holds a function's return type under.
+RETURN_ANNOTATION: Final = "return"
 # The parameter each tool body takes first, which the server binds.
 WORKSPACE_PARAMETER: Final[str] = "workspace"
 # Where a docstring's sections start; the input schema already carries
@@ -106,7 +108,7 @@ def _document(answer: BaseModel | JsonObject) -> JsonObject:
     return answer
 
 
-def _description(answer: Callable[..., Any]) -> str:
+def _description(answer: ToolAnswer) -> str:
     """A tool's description: its docstring, without the Google sections.
 
     Args:
@@ -137,7 +139,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
     answer = spec.answer
 
     @functools.wraps(answer)
-    def tool(**arguments: Any) -> CallToolResult:
+    def tool(**arguments: JsonValue) -> CallToolResult:
         try:
             return _result(_document(answer(workspace, **arguments)))
         except ServiceError as error:
@@ -153,7 +155,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
 
 
 def _carry_parameters(
-    wrapper: Callable[..., CallToolResult], body: Callable[..., Any]
+    wrapper: Callable[..., CallToolResult], body: ToolAnswer
 ) -> Callable[..., CallToolResult]:
     """Give a wrapper the body's parameters after the workspace.
 
@@ -183,7 +185,7 @@ def _carry_parameters(
         params, return_annotation=CallToolResult
     )
     wrapper.__annotations__ = {param.name: param.annotation for param in params}
-    wrapper.__annotations__["return"] = CallToolResult
+    wrapper.__annotations__[RETURN_ANNOTATION] = CallToolResult
     return wrapper
 
 
