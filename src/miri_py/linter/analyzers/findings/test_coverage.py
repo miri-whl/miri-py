@@ -170,6 +170,12 @@ class CoverageMetrics(BaseModel):
         that errored would otherwise publish `analysis_failed: null`
         beside its error. The callers say which outcome this was.
 
+        The five measurements are null. They were zero beside
+        `has_tests: true`, which reads as "the tests ran and covered
+        nothing": the one sentence this run cannot support, published
+        next to the error saying so. `no_tests` keeps its zeros because
+        there `has_tests` is false and nothing was left to measure.
+
         Args:
             test_files: How many test paths were found.
 
@@ -177,11 +183,11 @@ class CoverageMetrics(BaseModel):
             The metrics document, with neither outcome key set.
         """
         return CoverageDocument(
-            line_coverage=0.0,
-            branch_coverage=0.0,
-            total_lines=0,
-            covered_lines=0,
-            missing_lines=0,
+            line_coverage=UNMEASURED,
+            branch_coverage=UNMEASURED,
+            total_lines=UNMEASURED,
+            covered_lines=UNMEASURED,
+            missing_lines=UNMEASURED,
             has_tests=True,
             test_files_found=test_files,
         )

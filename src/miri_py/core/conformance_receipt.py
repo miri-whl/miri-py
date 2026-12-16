@@ -38,10 +38,9 @@ the one package that matters.
 from __future__ import annotations
 
 import hashlib
-import json
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from miri_framework.reporting.lint_report import LintReport
 
@@ -56,25 +55,6 @@ RECEIPT_SCHEMA_VERSION: Final[str] = "1"
 ISSUER_SELF: Final[str] = "self"
 #: How `binds_to` is computed.
 DIGEST_ALGORITHM: Final[str] = "sha256"
-#: The receipt's own field names. `build_receipt` writes them and
-#: `verify_receipt` reads them back; spelled as literals in both places,
-#: a rename would silently stop verifying — the reader would look up a
-#: key nobody writes, find nothing, and report an unbound receipt.
-FIELD_ISSUER: Final[str] = "issuer"
-FIELD_TOOL: Final[str] = "tool"
-FIELD_CHECKLIST: Final[str] = "checklist"
-FIELD_RUN: Final[str] = "run"
-FIELD_RESULT: Final[str] = "result"
-FIELD_BINDS_TO: Final[str] = "binds_to"
-FIELD_ALGORITHM: Final[str] = "algorithm"
-FIELD_VALUE: Final[str] = "value"
-FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
-FIELD_GENERATED_AT: Final[str] = "generated_at"
-FIELD_CHECKS_COMMIT_SHA: Final[str] = "checks_commit_sha"
-FIELD_CAPABILITIES: Final[str] = "capabilities"
-FIELD_CONFORMANCE: Final[str] = "conformance"
-FIELD_DENOMINATOR: Final[str] = "effective_denominator"
-FIELD_GRADE: Final[str] = "grade"
 #: RECORD columns: path, digest, size.
 _RECORD_PATH_COLUMN: Final[int] = 0
 _RECORD_DIGEST_COLUMN: Final[int] = 1
@@ -111,49 +91,179 @@ def content_digest(record_text: str, excluding: frozenset[str]) -> str:
     return hashlib.new(DIGEST_ALGORITHM, joined).hexdigest()
 
 
-def build_receipt(report: LintReport, binds_to: str) -> JsonObject:
-    """The receipt document for one scored wheel.
+class ReceiptTool(BaseModel):
+    """The linter that produced the result.
 
-    Args:
-        report: The lint-report-v1 result for this wheel.
-        binds_to: The content digest this receipt is valid for.
-
-    Returns:
-        The document, JSON-ready.
+    Attributes:
+        name: Its distribution name.
+        version: Its version.
     """
-    scores = report.scores
-    return {
-        FIELD_SCHEMA_VERSION: RECEIPT_SCHEMA_VERSION,
-        # Stated first and never omitted: a reader must not have to
-        # infer that nobody independent checked this.
-        FIELD_ISSUER: ISSUER_SELF,
-        FIELD_TOOL: {"name": report.linter.name, "version": report.linter.version},
-        FIELD_CHECKLIST: {
-            "standard_version": report.checklist.standard_version,
-            "checklist_version": report.checklist.checklist_version,
-            FIELD_CHECKS_COMMIT_SHA: report.checklist.checks_commit_sha,
-        },
-        FIELD_RUN: {
-            "execution": report.run.execution,
-            "network": report.run.network,
-            "previous_releases": report.run.previous_releases,
-            FIELD_CAPABILITIES: report.run.describe(),
-        },
-        FIELD_RESULT: {
-            FIELD_CONFORMANCE: scores.conformance,
-            FIELD_DENOMINATOR: scores.effective_denominator,
-            FIELD_GRADE: scores.grade,
-            "health": scores.health,
-            "is_conforming": scores.is_conforming,
-            "core_conforming": scores.core_conforming,
-            # The number alone cannot distinguish "checked and passed"
-            # from "never looked at"; these are what the grade hangs on.
-            "must_failures": list(report.must_failures),
-            "unassessed_musts": scores.undetermined,
-        },
-        FIELD_BINDS_TO: {FIELD_ALGORITHM: DIGEST_ALGORITHM, FIELD_VALUE: binds_to},
-        FIELD_GENERATED_AT: report.generated_at,
-    }
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    version: str
+
+
+class ReceiptChecklist(BaseModel):
+    """The check definitions the result was scored against.
+
+    Attributes:
+        standard_version: The MIRI Standard version.
+        checklist_version: The checklist's own version.
+        checks_commit_sha: The exact commit of the check definitions.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    standard_version: str
+    checklist_version: str
+    checks_commit_sha: str
+
+
+class ReceiptRun(BaseModel):
+    """What the scoring run could see.
+
+    Attributes:
+        execution: Whether examples were executed.
+        network: Whether the run could reach the network.
+        previous_releases: How many earlier releases it compared against.
+        capabilities: The same three, as one line a reader can quote.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    execution: bool
+    network: bool
+    previous_releases: int
+    capabilities: str
+
+
+class ReceiptResult(BaseModel):
+    """The claim itself, and what it rests on.
+
+    Attributes:
+        conformance: The conformance percentage.
+        effective_denominator: The weight that percentage is over.
+        grade: The verdict.
+        health: The severity-based health score.
+        is_conforming: Whether the wheel conforms.
+        core_conforming: Whether it conforms on the core checks.
+        must_failures: The MUST checks that failed.
+        unassessed_musts: How many MUST checks were never looked at.
+            Shipped beside the number because the number alone cannot
+            tell "checked and passed" from "never looked at".
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    conformance: int
+    effective_denominator: float
+    grade: str
+    health: float
+    is_conforming: bool
+    core_conforming: bool
+    must_failures: list[str]
+    unassessed_musts: int
+
+
+class ReceiptBinding(BaseModel):
+    """The digest that ties a receipt to one build.
+
+    Attributes:
+        algorithm: How `value` was computed.
+        value: The digest over everything the wheel ships but the
+            receipt and RECORD.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    algorithm: str
+    value: str
+
+
+class ConformanceReceipt(BaseModel):
+    """The receipt document, as written into a wheel and read back out.
+
+    One model for both directions. The writer used to assemble a nested
+    dict literal and the reader walked it back with `isinstance` checks
+    and `.get(key, 0)`, so the shape was stated twice and a receipt with
+    no `conformance` read back as a claim of 0%. A receipt that does not
+    validate against this model is now unreadable, which is what it is.
+
+    Field order is the published key order: `as_document` dumps in
+    declaration order, and a wheel's RECORD hashes those bytes.
+
+    Attributes:
+        schema_version: This document's format version.
+        issuer: Who vouched for the result. Stated first and never
+            omitted: a reader must not have to infer that nobody
+            independent checked this.
+        tool: The linter that produced the result.
+        checklist: The check definitions it was scored against.
+        run: What the scoring run could see.
+        result: The claim.
+        binds_to: The digest that ties it to one build.
+        generated_at: When the result was produced.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    schema_version: str = RECEIPT_SCHEMA_VERSION
+    issuer: str = ISSUER_SELF
+    tool: ReceiptTool
+    checklist: ReceiptChecklist
+    run: ReceiptRun
+    result: ReceiptResult
+    binds_to: ReceiptBinding
+    generated_at: str
+
+    @classmethod
+    def of(cls, report: LintReport, binds_to: str) -> ConformanceReceipt:
+        """The receipt for one scored wheel.
+
+        Args:
+            report: The lint-report-v1 result for this wheel.
+            binds_to: The content digest this receipt is valid for.
+
+        Returns:
+            The receipt.
+        """
+        scores = report.scores
+        return cls(
+            tool=ReceiptTool(name=report.linter.name, version=report.linter.version),
+            checklist=ReceiptChecklist(
+                standard_version=report.checklist.standard_version,
+                checklist_version=report.checklist.checklist_version,
+                checks_commit_sha=report.checklist.checks_commit_sha,
+            ),
+            run=ReceiptRun(
+                execution=report.run.execution,
+                network=report.run.network,
+                previous_releases=report.run.previous_releases,
+                capabilities=report.run.describe(),
+            ),
+            result=ReceiptResult(
+                conformance=scores.conformance,
+                effective_denominator=scores.effective_denominator,
+                grade=scores.grade,
+                health=scores.health,
+                is_conforming=scores.is_conforming,
+                core_conforming=scores.core_conforming,
+                must_failures=list(report.must_failures),
+                unassessed_musts=scores.undetermined,
+            ),
+            binds_to=ReceiptBinding(algorithm=DIGEST_ALGORITHM, value=binds_to),
+            generated_at=report.generated_at,
+        )
+
+    def as_document(self) -> JsonObject:
+        """The receipt as the JSON object a wheel carries.
+
+        Returns:
+            Every field, in declaration order.
+        """
+        return self.model_dump(mode="json")
 
 
 class ReceiptVerdict(BaseModel):
@@ -166,8 +276,9 @@ class ReceiptVerdict(BaseModel):
             one thing a reader can check without trusting anybody.
         checklist_sha: The check definitions it was scored against.
         capabilities: What the scoring run could see.
-        conformance: The claimed percentage.
-        denominator: The weight that claim was over.
+        conformance: The claimed percentage, None when there is no
+            readable receipt to claim one.
+        denominator: The weight that claim was over, None likewise.
         grade: The claimed verdict.
         reason: Why it cannot be relied on, empty when it binds.
     """
@@ -179,8 +290,8 @@ class ReceiptVerdict(BaseModel):
     binds: bool = False
     checklist_sha: str = ""
     capabilities: str = ""
-    conformance: int = 0
-    denominator: float = 0.0
+    conformance: int | None = None
+    denominator: float | None = None
     grade: str = ""
     reason: str = ""
 
@@ -224,20 +335,9 @@ def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
     if raw_receipt is None:
         return ReceiptVerdict()
     try:
-        document = json.loads(raw_receipt)
-    except json.JSONDecodeError as error:
-        return ReceiptVerdict(present=True, reason=str(error))
-    if not isinstance(document, dict):
-        return ReceiptVerdict(present=True, reason="not a JSON object")
-
-    binding = document.get(FIELD_BINDS_TO)
-    claimed = binding.get(FIELD_VALUE, "") if isinstance(binding, dict) else ""
-    result = document.get(FIELD_RESULT)
-    result = result if isinstance(result, dict) else {}
-    checklist = document.get(FIELD_CHECKLIST)
-    checklist = checklist if isinstance(checklist, dict) else {}
-    run = document.get(FIELD_RUN)
-    run = run if isinstance(run, dict) else {}
+        receipt = ConformanceReceipt.model_validate_json(raw_receipt)
+    except ValidationError as error:
+        return ReceiptVerdict(present=True, reason=_first_problem(error))
 
     # The receipt cannot hash itself, and RECORD cannot hash itself.
     actual = content_digest(
@@ -248,18 +348,33 @@ def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
             if path.endswith(RECEIPT_FILENAME) or path.endswith("/RECORD")
         ),
     )
+    claimed = receipt.binds_to.value
     verdict = ReceiptVerdict(
         present=True,
         parsed=True,
         binds=bool(claimed) and claimed == actual,
-        checklist_sha=str(checklist.get(FIELD_CHECKS_COMMIT_SHA, "")),
-        capabilities=str(run.get(FIELD_CAPABILITIES, "")),
-        conformance=int(result.get(FIELD_CONFORMANCE, 0) or 0),
-        denominator=float(result.get(FIELD_DENOMINATOR, 0) or 0),
-        grade=str(result.get(FIELD_GRADE, "")),
+        checklist_sha=receipt.checklist.checks_commit_sha,
+        capabilities=receipt.run.capabilities,
+        conformance=receipt.result.conformance,
+        denominator=receipt.result.effective_denominator,
+        grade=receipt.result.grade,
         reason="" if claimed == actual else "content digest differs",
     )
     return verdict
+
+
+def _first_problem(error: ValidationError) -> str:
+    """The first thing wrong with an unreadable receipt, in one line.
+
+    Args:
+        error: Why the receipt did not validate.
+
+    Returns:
+        The location and message of its first error.
+    """
+    first = error.errors()[0]
+    where = ".".join(str(part) for part in first["loc"])
+    return f"{where}: {first['msg']}" if where else first["msg"]
 
 
 def _record_paths(record_text: str) -> list[str]:

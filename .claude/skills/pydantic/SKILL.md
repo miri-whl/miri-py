@@ -23,15 +23,37 @@ description: "Use when working with Pydantic V2 models — @field_validator, mod
 - ❌ No `hasattr(user, "name")` on typed classes
 - ✅ Direct access: `print(user.name)`, `age = user.age`
 
-### Rule 2: Use Sentinel Values, Never `| None`
+### Rule 2: `| None` on a Field Only When None Says Something
+A field may be `X | None` when None carries a meaning that no value of `X`
+can. Where None would mean nothing, use a sentinel. Four meanings qualify:
+
+- A score, count or verdict nobody took. Zero is a measurement, so a `0`
+  default claims a result nobody produced.
+- A key the producer left out of `pyproject.toml` or an input document,
+  where leaving it out and setting it to the default behave differently.
+- Something the source does not have: a docstring, a return annotation, a
+  default value.
+- An optional key in a published document. `exclude_none` and
+  `exclude_unset` drop a None key from the output. A `""` or `[]` default
+  would publish an empty value instead, and a schema may reject it.
+
 ```python
-# ❌ BAD
-host: str | None = Field(default=None)
+# ❌ BAD: None never happens, so the union only adds a check
+cache_dir: Path | None = Field(default=DEFAULT_CACHE_DIR)
 
 # ✅ GOOD
-DEFAULT_HOST_UNKNOWN: Final[str] = "unknown"
-host: str = Field(default=DEFAULT_HOST_UNKNOWN)
+cache_dir: Path = Field(default=DEFAULT_CACHE_DIR)
+
+# ❌ BAD: a sentinel that claims a measurement
+vulnerability_count: int = Field(default=0)    # also what "nobody scanned" says
+
+# ✅ GOOD: absent means not measured
+vulnerability_count: int | None = Field(default=None, ge=0)
 ```
+
+A function that returns a model is a different case. Return `Model.empty()`
+so each caller can skip the None check
+(`engineering-standards/docs/sentinel-pattern.mdc`).
 
 ### Rule 3: Validators Only for Business Logic
 - Pydantic already rejects None for `field: str`
@@ -41,7 +63,8 @@ host: str = Field(default=DEFAULT_HOST_UNKNOWN)
 - ❌ Avoid `Field(...)` required fields
 - ✅ Use `Field(default=...)` with sensible defaults
 - Strings: `""` or `"unknown"`
-- Integers/floats: `0` or `0.0`
+- Integers/floats: `0` or `0.0` for a tally that starts at zero; `None` for a
+  measurement that may never be taken (Rule 2)
 - Lists: `default_factory=list`
 
 ### Rule 5: Time Fields Use Sentinel, Not None
@@ -112,7 +135,8 @@ def build_graph(self, classes: Mapping[str, AnalyzedClass | dict[str, Any]]) -> 
 
 ## Checklist
 
-- [ ] No `| None` unless genuinely optional
+- [ ] `| None` only for one of the four meanings in Rule 2
+- [ ] No `0` default on a measurement that may not have been taken
 - [ ] All fields have defaults
 - [ ] Time fields use `0.0` sentinel with `ge=0.0`
 - [ ] No `hasattr`/`getattr` on Pydantic instances

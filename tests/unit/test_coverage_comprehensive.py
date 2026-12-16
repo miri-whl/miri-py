@@ -13,6 +13,7 @@ from miri_py.builders.manifest_builder import ManifestBuilder
 from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.core.generation import AnalyzedDefinition, read_package_info
 from miri_py.core.generator import MetadataGenerator
+from miri_py.core.models import LabelledMessages
 from miri_py.core.validator import MiriValidator
 
 
@@ -68,7 +69,9 @@ class TestCoverageComprehensive:
                 "_find_package_directory",
                 return_value=self.project_path / "src" / "my_package",
             ),
-            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
+            patch.object(
+                validator, "_validate_metadata_files", return_value=LabelledMessages()
+            ),
         ):
             result = validator.validate_metadata(self.project_path)
 
@@ -84,7 +87,9 @@ class TestCoverageComprehensive:
                 "_find_package_directory",
                 return_value=self.project_path / "src" / "my_package",
             ),
-            patch.object(validator, "_validate_examples", return_value=([], [])),
+            patch.object(
+                validator, "_validate_examples", return_value=LabelledMessages()
+            ),
         ):
             result = validator.validate_examples(self.project_path)
 
@@ -249,7 +254,8 @@ enabled = true
             "_find_package_directory",
             return_value=self.project_path / "src" / "my_package",
         ):
-            errors, warnings = validator._validate_structure(self.project_path)
+            found = validator._validate_structure(self.project_path)
+            errors, warnings = found.errors, found.warnings
 
             assert isinstance(errors, list)
             assert isinstance(warnings, list)
@@ -274,7 +280,8 @@ validation_level = "strict"
             patch("pathlib.Path.exists", return_value=True),
             patch("pathlib.Path.read_text", return_value=comprehensive_toml),
         ):
-            errors, warnings = validator._validate_pyproject_config(self.project_path)
+            found = validator._validate_pyproject_config(self.project_path)
+            errors, warnings = found.errors, found.warnings
 
             assert isinstance(errors, list)
             assert isinstance(warnings, list)
@@ -348,11 +355,17 @@ Repository = "https://github.com/example/package"
                 "_find_package_directory",
                 return_value=self.project_path / "src" / "my_package",
             ),
-            patch.object(validator, "_validate_structure", return_value=([], [])),
-            patch.object(validator, "_validate_metadata_files", return_value=([], [])),
-            patch.object(validator, "_validate_examples", return_value=([], [])),
             patch.object(
-                validator, "_validate_pyproject_config", return_value=([], [])
+                validator, "_validate_structure", return_value=LabelledMessages()
+            ),
+            patch.object(
+                validator, "_validate_metadata_files", return_value=LabelledMessages()
+            ),
+            patch.object(
+                validator, "_validate_examples", return_value=LabelledMessages()
+            ),
+            patch.object(
+                validator, "_validate_pyproject_config", return_value=LabelledMessages()
             ),
         ):
             result = validator.validate_project(self.project_path)

@@ -315,16 +315,18 @@ def display_rich_analysis(
     """
     summary = report.summary
     average = summary.average_score
+    shown = _reported_score(average, SUMMARY_PRECISION)
 
     console.print(
         Panel(
             (
-                f"Average Score: [bold green]{average:.1f}/100[/bold green] "
-                f"([bold]{summary.overall_grade}[/bold])\n"
+                f"Average Score: [bold green]{shown}/100[/bold green] "
+                f"([bold]{summary.overall_grade or SCORE_NOT_RUN}[/bold])\n"
                 f"Tools Completed: {summary.tools_completed}"
                 f"/{summary.tools_run}\n"
-                f"Score Range: {summary.min_score:.1f} - "
-                f"{summary.max_score:.1f}\n"
+                f"Score Range: "
+                f"{_reported_score(summary.min_score, SUMMARY_PRECISION)} - "
+                f"{_reported_score(summary.max_score, SUMMARY_PRECISION)}\n"
                 "[dim]A vendor metric, not a MIRI Standard score: it "
                 "averages external tool verdicts and can hide a "
                 "conformance failure. Run `miri score` for the "
@@ -332,7 +334,11 @@ def display_rich_analysis(
                 f"{UNMEASURED_NOTE}, and {UNMEASURED_QUALITY_NOTE}.[/dim]"
             ),
             title="📊 Analysis Summary (vendor metric)",
-            border_style="green" if average >= GOOD_SUMMARY_SCORE else "yellow",
+            border_style=(
+                "green"
+                if average is not None and average >= GOOD_SUMMARY_SCORE
+                else "yellow"
+            ),
         )
     )
 
@@ -385,6 +391,30 @@ GOOD_SUMMARY_SCORE: Final[float] = 70.0
 
 UNKNOWN_ERROR: Final[str] = "Unknown error"
 DETAIL_PRECISION: Final[int] = 1
+CONSOLE_PRECISION: Final[int] = 1
+SUMMARY_PRECISION: Final[int] = 1
+
+#: What a score column shows for a tool that did not run. `ToolReport.score`
+#: is documented as "absent when the tool did not run", and both readers
+#: rendered it `0.0` — a tool that genuinely scored zero and one that never
+#: started printed the same number, next to a status column that already
+#: said which had happened.
+SCORE_NOT_RUN: Final[str] = "-"
+
+
+def _reported_score(score: float | None, precision: int) -> str:
+    """One tool's score, or the mark for not having run.
+
+    Args:
+        score: The score, absent when the tool did not run.
+        precision: Decimal places for a score that exists.
+
+    Returns:
+        The formatted score, or `SCORE_NOT_RUN`.
+    """
+    if score is None:
+        return SCORE_NOT_RUN
+    return f"{score:.{precision}f}"
 
 
 def save_csv_analysis(report: AnalysisReport, output_path: Path) -> None:
@@ -408,7 +438,7 @@ def save_csv_analysis(report: AnalysisReport, output_path: Path) -> None:
                 [
                     tool,
                     result.status,
-                    f"{result.score or 0.0:.{DETAIL_PRECISION}f}",
+                    _reported_score(result.score, DETAIL_PRECISION),
                     result.detail(),
                 ]
             )
@@ -425,11 +455,13 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print("=" * 50)
 
     for tool, result in report.tool_results.items():
-        console.print(f"{tool:20} | {result.status:10} | {result.score or 0.0:6.1f}")
+        shown = _reported_score(result.score, CONSOLE_PRECISION)
+        console.print(f"{tool:20} | {result.status:10} | {shown:>6}")
 
     console.print("=" * 50)
-    console.print(f"Average Score: {report.summary.average_score:.1f}/100")
-    console.print(f"Overall Grade: {report.summary.overall_grade}")
+    average = _reported_score(report.summary.average_score, SUMMARY_PRECISION)
+    console.print(f"Average Score: {average}/100")
+    console.print(f"Overall Grade: {report.summary.overall_grade or SCORE_NOT_RUN}")
     console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")
     console.print(f"(miri entry: {UNMEASURED_NOTE})")
     console.print(f"(miri entry: {UNMEASURED_QUALITY_NOTE})")

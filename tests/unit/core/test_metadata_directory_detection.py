@@ -75,7 +75,8 @@ class TestMetadataDirectoryDetection:
 
         # Test validator
         validator = MiriValidator()
-        errors, warnings = validator._validate_metadata_files(tmp_path)
+        found = validator._validate_metadata_files(tmp_path)
+        errors = found.errors
 
         # Should not have errors for missing metadata directory
         metadata_errors = [e for e in errors if "Missing required metadata file" in e]
@@ -132,7 +133,8 @@ class TestMetadataDirectoryDetection:
         with patch.object(
             validator, "_find_package_directory", return_value=package_dir
         ):
-            errors, warnings = validator._validate_metadata_files(tmp_path)
+            found = validator._validate_metadata_files(tmp_path)
+            errors = found.errors
 
             # Should not have errors for missing metadata files
             metadata_errors = [

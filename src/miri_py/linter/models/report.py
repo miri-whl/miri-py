@@ -347,17 +347,30 @@ class LinterReport(BaseModel):
         does not exist and so had never run. One copy, named, is what
         stops the next such drift.
 
+        A layer that measured nothing is left out and the remaining
+        weights are rescaled to sum to one, so a check nobody ran neither
+        costs nor earns. It was counted at full weight: an external-tools
+        layer with no tool installed scored 0.0 and took up to 15 points
+        off the base. With every layer measured the divisor is 1.0 and
+        the result is the weighted sum it always was.
+
         Returns:
             The base score, 0-100.
         """
-        return (
-            self.standard_whl_result.score * LAYER_WEIGHT_STANDARD_WHL
-            + self.external_tools_result.score * LAYER_WEIGHT_EXTERNAL_TOOLS
-            + self.miri_compliance_result.score * LAYER_WEIGHT_MIRI_COMPLIANCE
-            + self.quality_assessment_result.score * LAYER_WEIGHT_QUALITY
-            + self.best_practices_result.score * LAYER_WEIGHT_BEST_PRACTICES
-            + self.changelog_result.score * LAYER_WEIGHT_CHANGELOG
-        )
+        weighted = [
+            (result, weight)
+            for result, weight in (
+                (self.standard_whl_result, LAYER_WEIGHT_STANDARD_WHL),
+                (self.external_tools_result, LAYER_WEIGHT_EXTERNAL_TOOLS),
+                (self.miri_compliance_result, LAYER_WEIGHT_MIRI_COMPLIANCE),
+                (self.quality_assessment_result, LAYER_WEIGHT_QUALITY),
+                (self.best_practices_result, LAYER_WEIGHT_BEST_PRACTICES),
+                (self.changelog_result, LAYER_WEIGHT_CHANGELOG),
+            )
+            if result.measured()
+        ]
+        total_weight = sum(weight for _, weight in weighted)
+        return sum(result.score * weight for result, weight in weighted) / total_weight
 
     def _layer_results(self) -> tuple[ValidationResult, ...]:
         """The five layers whose findings are counted.
@@ -435,11 +448,10 @@ class LinterReport(BaseModel):
         ):
             suggestions.append("📝 Add docstrings to improve API documentation")
 
-        # Low priority: Best practices
-        if (
-            self.best_practices_result.security_assessment.vulnerability_count
-            > NO_VULNERABILITIES
-        ):
+        # Low priority: Best practices. `is not None` first, because an
+        # unscanned wheel now carries no count and `None > 0` raises.
+        found = self.best_practices_result.security_assessment.vulnerability_count
+        if found is not None and found > NO_VULNERABILITIES:
             suggestions.append("🔒 Address security vulnerabilities")
 
         return suggestions[:MAX_SUGGESTIONS]

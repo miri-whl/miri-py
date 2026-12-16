@@ -217,6 +217,19 @@ class ValidationResult(BaseModel):
         """Check if there are any errors or warnings."""
         return bool(self.errors or self.warnings)
 
+    def measured(self) -> bool:
+        """Whether `score` reflects anything this layer measured.
+
+        A layer that measured nothing still has to carry a number in
+        `score`, which is required. This says whether the number means
+        anything, and the blend in `LinterReport.base_score` leaves the
+        layer out when it does not.
+
+        Returns:
+            True unless the layer says otherwise.
+        """
+        return True
+
     def add_error(self, message: str) -> None:
         """Add an error message and mark as invalid."""
         self.errors.append(message)

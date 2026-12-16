@@ -156,8 +156,9 @@ class SchemaInfo(BaseModel):
         required_fields: The field names it requires.
         properties: The field names it defines.
         filename: The file it was read from. Only `list_schemas`
-            knows this, and it set the key by mutating the dict it
-            had just been handed.
+            knows this. It set the key by mutating the dict it had just
+            been handed, and then by `model_copy(update={"filename":
+            ...})`, which no type checker reads; it is passed in now.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -294,13 +295,17 @@ class JsonSchemaDocument(BaseModel):
         pattern = self.property_named(name).get(SCHEMA_KEY_PATTERN)
         return pattern if isinstance(pattern, str) else ""
 
-    def summary(self) -> SchemaInfo:
+    def summary(self, filename: str = "") -> SchemaInfo:
         """What is known about this schema.
+
+        Args:
+            filename: The file it was read from, when the caller knows.
 
         Returns:
             Its `SchemaInfo`.
         """
         return SchemaInfo(
+            filename=filename,
             title=str(self.title) if self.title is not None else SCHEMA_TITLE_UNKNOWN,
             description=(
                 str(self.description)
@@ -581,8 +586,8 @@ class SchemaLoader:
         """
         schemas = []
         for schema_file in self.get_available_schemas():
-            info = self.get_schema_info(schema_file)
-            if info:
-                schemas.append(info.model_copy(update={"filename": schema_file}))
+            schema = self.load_schema(schema_file)
+            if schema:
+                schemas.append(JsonSchemaDocument.of(schema).summary(schema_file))
 
         return schemas

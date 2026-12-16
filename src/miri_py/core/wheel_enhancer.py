@@ -424,7 +424,7 @@ def attest_wheel(wheel_path: Path, report: LintReport) -> Path:
     """
     from .conformance_receipt import (
         RECEIPT_FILENAME,
-        build_receipt,
+        ConformanceReceipt,
         content_digest,
     )
 
@@ -441,9 +441,8 @@ def attest_wheel(wheel_path: Path, report: LintReport) -> Path:
         digest = content_digest(
             record_text, excluding=frozenset({receipt_member, record_member})
         )
-        payload = (json.dumps(build_receipt(report, digest), indent=2) + "\n").encode(
-            "utf-8"
-        )
+        receipt = ConformanceReceipt.of(report, digest).as_document()
+        payload = (json.dumps(receipt, indent=2) + "\n").encode("utf-8")
         record_info = archive.getinfo(record_member)
         entry = f"{receipt_member},{_record_digest(payload)},{len(payload)}"
 

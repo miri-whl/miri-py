@@ -101,7 +101,12 @@ class TestEveryIntegrationAgrees:
         module: str,
         artifact: Path,
     ) -> None:
-        """All four say the same thing, because one place says it."""
+        """All four say the same thing, because one place says it.
+
+        No verdict, not a rejection: this pinned `passed is False`,
+        which scored a tool that ran out of time as one that failed
+        the wheel.
+        """
         result = _run_with(
             monkeypatch,
             integration,
@@ -109,7 +114,9 @@ class TestEveryIntegrationAgrees:
             artifact,
             subprocess.TimeoutExpired(cmd="x", timeout=1),
         )
-        assert result.passed is False
+        assert result.passed is None
+        assert result.available is True
+        assert not result.ran()
         assert result.reason == REASON_TIMED_OUT
         assert result.error == REASON_TIMED_OUT
         assert len(result.issues) == 1
@@ -126,9 +133,10 @@ class TestEveryIntegrationAgrees:
         module: str,
         artifact: Path,
     ) -> None:
-        """The other half of the same duplication."""
+        """The other half of the same duplication, also with no verdict."""
         result = _run_with(monkeypatch, integration, module, artifact, OSError("boom"))
-        assert result.passed is False
+        assert result.passed is None
+        assert not result.ran()
         assert result.reason == "boom"
         assert result.error == "boom"
         assert result.issues == ["Tool execution failed: boom"]
@@ -159,14 +167,14 @@ class TestEveryIntegrationAgrees:
             "twine_check": "60",
         }
 
-    def test_pyroma_still_carries_its_score(
+    def test_a_pyroma_that_never_ran_gave_no_rating(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Its extra survives the shared factory.
+        """No rating, rather than a rating of 0 it never gave.
 
-        `ExternalToolResult` allows extras precisely so a tool can add
-        its own key; routing through a shared constructor must not drop
-        one.
+        This test used to pin `score == 0` here: the shared factory's
+        result was copied with a score attached, and 0 was the default.
+        A package pyroma never looked at was published as rated 0/10.
         """
         result = _run_with(
             monkeypatch,
@@ -175,4 +183,5 @@ class TestEveryIntegrationAgrees:
             SOURCE_DIR,
             OSError("boom"),
         )
-        assert (result.model_extra or {}).get("score") == 0
+        assert result.score is None
+        assert not result.ran()

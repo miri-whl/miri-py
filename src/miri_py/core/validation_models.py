@@ -15,6 +15,7 @@ already been told about.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Final
 
@@ -108,12 +109,37 @@ class MessageGroup(BaseModel):
 
 
 class LabelledMessages(BaseModel):
-    """Validation messages tagged with the source that produced them."""
+    """Validation messages tagged with the source that produced them.
+
+    Also what every `MiriValidator._validate_*` step returns. They
+    returned `tuple[list[str], list[str]]` and every caller unpacked it
+    by position, so a swap type-checked and turned errors into warnings.
+
+    Attributes:
+        errors: Findings that must be fixed.
+        warnings: Findings that should be addressed.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def combined(cls, parts: Iterable[LabelledMessages]) -> LabelledMessages:
+        """Several steps' findings as one, in order.
+
+        Args:
+            parts: The findings to join.
+
+        Returns:
+            Every error, then every warning, each in the order given.
+        """
+        collected = list(parts)
+        return cls(
+            errors=[error for part in collected for error in part.errors],
+            warnings=[warning for part in collected for warning in part.warnings],
+        )
 
 
 class IssueCounts(BaseModel):

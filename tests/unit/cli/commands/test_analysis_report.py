@@ -17,6 +17,7 @@ went in against what came out catches it.
 from __future__ import annotations
 
 import pytest
+from rich.console import Console
 
 from miri_py.cli.commands.analysis_report import (
     AnalysisReport,
@@ -27,6 +28,12 @@ from miri_py.cli.commands.analysis_report import (
     ToolReport,
     grade_for,
     report_for,
+)
+from miri_py.cli.commands.analyze_cmd import (
+    SCORE_NOT_RUN,
+    _reported_score,
+    display_rich_analysis,
+    display_table_analysis,
 )
 from miri_py.linter.integrations import ToolOutcome, ToolStatus
 
@@ -98,14 +105,21 @@ def test_the_average_counts_only_the_tools_that_ran() -> None:
 
 
 @pytest.mark.unit
-def test_a_run_with_nothing_to_score_does_not_divide_by_zero() -> None:
-    """Every tool unavailable is a real outcome, not a crash."""
+def test_a_run_with_nothing_to_score_earns_no_grade() -> None:
+    """Every tool unavailable is a real outcome, not a crash, and not an F.
+
+    This pinned `0.0` and `F`, which is the defect: a failing grade for a
+    run in which nothing was measured. The counts stay, because they
+    are true.
+    """
     report = AnalysisReport()
     report.record("a", ToolReport(status=ToolStatus.UNAVAILABLE))
     report.summarise()
 
-    assert report.summary.average_score == 0.0
-    assert report.summary.overall_grade == "F"
+    assert report.summary.average_score is None
+    assert report.summary.min_score is None
+    assert report.summary.overall_grade is None
+    assert report.summary.tools_failed == 1
 
 
 @pytest.mark.unit
@@ -154,4 +168,84 @@ def test_the_summary_of_an_empty_run_is_well_formed() -> None:
     summary = AnalysisSummary.of({})
 
     assert summary.tools_run == 0
-    assert summary.average_score == 0.0
+    assert summary.average_score is None
+
+
+@pytest.mark.unit
+class TestAScoreColumnDoesNotInventAZero:
+    """The reader half of the rule the model above already follows.
+
+    `ToolReport.score` is documented as "absent when the tool did not
+    run", and the entry builder is tested right above to keep it absent.
+    Both readers then rendered `result.score or 0.0`, so a tool that
+    genuinely scored zero and a tool that never started printed the same
+    number, beside a status column that already said which had happened.
+    """
+
+    def test_a_score_that_was_never_taken_is_marked(self) -> None:
+        """Absent renders as the mark, not as a number."""
+        assert _reported_score(None, 1) == SCORE_NOT_RUN
+
+    def test_a_real_zero_still_prints_as_zero(self) -> None:
+        """The distinction only matters if zero survives it."""
+        assert _reported_score(0.0, 1) == "0.0"
+
+    def test_the_mark_is_not_a_number(self) -> None:
+        """Whatever the mark is, it must not read as a score.
+
+        Pinned so a later change to something like `0` or `0.0` has to
+        come past this test and say why.
+        """
+        with pytest.raises(ValueError):
+            float(SCORE_NOT_RUN)
+
+    @pytest.mark.parametrize(("score", "places"), [(90.0, 1), (12.345, 2), (100.0, 0)])
+    def test_precision_is_honoured(self, score: float, places: int) -> None:
+        """A score that exists formats as before.
+
+        Args:
+            score: The score under test.
+            places: Decimal places requested.
+        """
+        assert _reported_score(score, places) == f"{score:.{places}f}"
+
+
+@pytest.mark.unit
+class TestASummaryWithNothingScoredPrintsNoGrade:
+    """The summary's readers follow the summary model.
+
+    Both printed `0.0/100` and `F` for a run where every tool was
+    missing, because the model handed them those numbers.
+    """
+
+    @staticmethod
+    def _nothing_scored() -> AnalysisReport:
+        """A run in which the only tool never ran.
+
+        Returns:
+            The summarised report.
+        """
+        report = AnalysisReport()
+        report.record("a", ToolReport(status=ToolStatus.UNAVAILABLE))
+        report.summarise()
+        return report
+
+    def test_the_table(self) -> None:
+        """The plain table shows the mark for the average and the grade."""
+        console = Console(record=True, width=120)
+
+        display_table_analysis(console, self._nothing_scored())
+        text = console.export_text()
+
+        assert f"Average Score: {SCORE_NOT_RUN}/100" in text
+        assert f"Overall Grade: {SCORE_NOT_RUN}" in text
+
+    def test_the_panel(self) -> None:
+        """The Rich panel prints no number and no letter for the run."""
+        console = Console(record=True, width=120)
+
+        display_rich_analysis(console, self._nothing_scored(), verbose=False)
+        text = console.export_text()
+
+        assert "0.0/100" not in text
+        assert f"({SCORE_NOT_RUN})" in text

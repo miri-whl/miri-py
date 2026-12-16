@@ -23,6 +23,7 @@ from ..core.api_index import ApiIndexEntry, parse_api_index
 from ..core.json_types import JsonObject
 from ..core.models import PackageInfo
 from ..core.timestamps import utc_stamp
+from ..parsers.analysis.nodes import dotted_name
 
 SDK_MANIFEST_SCHEMA_URL: Final[str] = (
     "https://miri-whl.github.io/schemas/sdk-manifest-v1.json"
@@ -44,6 +45,30 @@ _ENV_NAME_PATTERN: Final[str] = r"^[A-Z_][A-Z0-9_]*$"
 # Everything an `ast.Constant` can hold. typeshed types that attribute
 # as `Any`, but the grammar admits exactly these.
 ConstantValue: TypeAlias = str | int | float | complex | bool | bytes | None
+
+#: The two call spellings that read an environment variable, and the
+#: subscript form. Each was an `isinstance`/attribute chain six to eight
+#: operands wide; the source the manifest records is now the key itself.
+_OS_ENVIRON: Final[str] = "os.environ"
+_ENV_SUBSCRIPT: Final[str] = "os.environ[]"
+_ENV_READERS: Final[frozenset[str]] = frozenset({"os.getenv", "os.environ.get"})
+
+
+def _literal_first_arg(node: ast.Call) -> ConstantValue | None:
+    """The call's first argument when it is a literal.
+
+    Args:
+        node: The call expression.
+
+    Returns:
+        The literal value, or None when the call takes no arguments or
+        its first is computed. A computed name cannot be recorded,
+        because the manifest states what the source reads by name.
+    """
+    if not node.args or not isinstance(node.args[0], ast.Constant):
+        return None
+    value: ConstantValue = node.args[0].value
+    return value
 
 
 class QuickReference(BaseModel):
@@ -224,27 +249,13 @@ class _EvidenceVisitor(ast.NodeVisitor):
         Args:
             node: The call expression being visited.
         """
-        func = node.func
-        if (
-            isinstance(func, ast.Attribute)
-            and func.attr == "getenv"
-            and isinstance(func.value, ast.Name)
-            and func.value.id == "os"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-        ):
-            self._record_env(node.args[0].value, "os.getenv")
-        elif (
-            isinstance(func, ast.Attribute)
-            and func.attr == "get"
-            and isinstance(func.value, ast.Attribute)
-            and func.value.attr == "environ"
-            and isinstance(func.value.value, ast.Name)
-            and func.value.value.id == "os"
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-        ):
-            self._record_env(node.args[0].value, "os.environ.get")
+        # Six and eight boolean operands spelled `os.getenv` and
+        # `os.environ.get` a letter at a time. `dotted_name` already
+        # answers "what does this expression spell", for decorators, so
+        # the two readings of one question now share it.
+        spelled = dotted_name(node.func)
+        if spelled in _ENV_READERS and (name := _literal_first_arg(node)) is not None:
+            self._record_env(name, spelled)
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
@@ -253,15 +264,10 @@ class _EvidenceVisitor(ast.NodeVisitor):
         Args:
             node: The subscript expression being visited.
         """
-        value = node.value
-        if (
-            isinstance(value, ast.Attribute)
-            and value.attr == "environ"
-            and isinstance(value.value, ast.Name)
-            and value.value.id == "os"
-            and isinstance(node.slice, ast.Constant)
+        if dotted_name(node.value) == _OS_ENVIRON and isinstance(
+            node.slice, ast.Constant
         ):
-            self._record_env(node.slice.value, "os.environ[]")
+            self._record_env(node.slice.value, _ENV_SUBSCRIPT)
         self.generic_visit(node)
 
     def visit_Raise(self, node: ast.Raise) -> None:

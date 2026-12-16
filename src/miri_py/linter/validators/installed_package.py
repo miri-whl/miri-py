@@ -118,7 +118,7 @@ class InstalledPackageTool(Enum):
             reason=self.reason,
             suggestion=(
                 f"For {self.suggestion_subject}, use: "
-                f"miri lint /path/to/{package_name}.whl"
+                f"miri analyze-code /path/to/{package_name}.whl"
             ),
             agent_check=self.agent_check,
         )

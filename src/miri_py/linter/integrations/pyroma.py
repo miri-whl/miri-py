@@ -7,6 +7,7 @@ provides suggestions for improvement.
 import logging
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -44,7 +45,6 @@ TOOL_TIMEOUT_SECONDS: Final[int] = 30
 # the run itself succeeded.
 PASSING_SCORE: Final[int] = 7
 TOLERATED_ISSUES: Final[int] = 2
-NO_SCORE: Final[int] = 0
 
 ERROR_PREFIX: Final[str] = "Error: "
 
@@ -88,37 +88,33 @@ def _is_issue(line: str) -> bool:
     return any(marker in lowered for marker in ISSUE_MARKERS)
 
 
-# pyroma's own published key. `ExternalToolResult` allows extras by
-# design — its docstring names "pyroma's score" as one — so the field
-# is attached rather than declared on the shared model, and the name is
-# written once here rather than at each of the four sites that set it.
-_FIELD_SCORE: Final[str] = "score"
+@dataclass(frozen=True)
+class PyromaReading:
+    """What pyroma's stdout says.
 
+    Was `tuple[int, list[str]]` with the rating starting at 0, so output
+    carrying no rating line read as a package rated 0/10.
 
-def _scored(result: ExternalToolResult, score: int = NO_SCORE) -> ExternalToolResult:
-    """One shared-factory result, carrying pyroma's score.
-
-    Args:
-        result: The result a shared factory built.
-        score: pyroma's score, defaulting to none.
-
-    Returns:
-        The same result with `score` attached.
+    Attributes:
+        score: The rating out of ten, None when no line gave one.
+        issues: The lines that report findings. The rating line is
+            never itself a finding.
     """
-    return result.model_copy(update={_FIELD_SCORE: score})
+
+    score: int | None
+    issues: list[str]
 
 
-def _parse_output(stdout: str) -> tuple[int, list[str]]:
+def _parse_output(stdout: str) -> PyromaReading:
     """The rating and the findings in pyroma's stdout.
 
     Args:
         stdout: pyroma's raw stdout.
 
     Returns:
-        The score, and the lines that report findings. The rating line
-        is never itself a finding, as in the chain this replaces.
+        The rating, if any line gave one, and the findings.
     """
-    score = NO_SCORE
+    score: int | None = None
     issues: list[str] = []
 
     for raw_line in stdout.strip().split("\n"):
@@ -135,7 +131,7 @@ def _parse_output(stdout: str) -> tuple[int, list[str]]:
         if _is_issue(line):
             issues.append(line)
 
-    return score, issues
+    return PyromaReading(score=score, issues=issues)
 
 
 def _stderr_issues(stderr: str) -> list[str]:
@@ -228,7 +224,6 @@ class PyromaIntegration:
                 error="pyroma not available",
                 suggestion=self.install_instructions(),
                 issues=[REASON_NOT_INSTALLED],
-                score=NO_SCORE,
             )
 
         if wheel_path.suffix.lower() == WHEEL_SUFFIX:
@@ -239,7 +234,6 @@ class PyromaIntegration:
                 error=ERROR_WHEELS_UNSUPPORTED,
                 suggestion=SUGGESTION_USE_SOURCE,
                 issues=["Wheel files not supported by pyroma"],
-                score=NO_SCORE,
             )
 
         try:
@@ -252,21 +246,22 @@ class PyromaIntegration:
             )
         except subprocess.TimeoutExpired:
             logger.warning("pyroma timed out")
-            return _scored(ExternalToolResult.timed_out(TOOL_TIMEOUT_SECONDS))
+            return ExternalToolResult.timed_out(TOOL_TIMEOUT_SECONDS)
         except (OSError, subprocess.SubprocessError) as error:
             logger.warning(f"pyroma failed: {error}")
-            return _scored(ExternalToolResult.execution_failed(error))
+            return ExternalToolResult.execution_failed(error)
 
-        score, issues = _parse_output(result.stdout)
-        issues.extend(_stderr_issues(result.stderr))
-        passed = score >= PASSING_SCORE or (
+        reading = _parse_output(result.stdout)
+        issues = reading.issues + _stderr_issues(result.stderr)
+        rated_passing = reading.score is not None and reading.score >= PASSING_SCORE
+        passed = rated_passing or (
             result.returncode == 0 and len(issues) <= TOLERATED_ISSUES
         )
 
         return ExternalToolResult(
             passed=passed,
             issues=issues,
-            score=score,
+            score=reading.score,
             stdout=result.stdout,
             stderr=result.stderr,
             returncode=result.returncode,

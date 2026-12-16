@@ -15,10 +15,10 @@ import pytest
 
 from miri_py.linter.integrations.pyroma import (
     ISSUE_MARKERS,
-    NO_SCORE,
     PASSING_SCORE,
     TOLERATED_ISSUES,
     TOOL_TIMEOUT_SECONDS,
+    PyromaReading,
     _is_issue,
     _parse_output,
     _score_in,
@@ -86,40 +86,40 @@ class TestParseOutput:
 
     def test_real_output(self) -> None:
         """Rating and findings, from one pass."""
-        score, issues = _parse_output(_REAL_OUTPUT)
+        reading = _parse_output(_REAL_OUTPUT)
 
-        assert score == 8
-        assert issues == [
+        assert reading.score == 8
+        assert reading.issues == [
             "The package should have a license",
             "Missing long_description",
         ]
 
     def test_the_rating_line_is_never_a_finding(self) -> None:
         """It contains no marker, and the chain used `elif` regardless."""
-        _, issues = _parse_output("Your package scores 2/10")
+        reading = _parse_output("Your package scores 2/10")
 
-        assert issues == []
+        assert reading.issues == []
 
     def test_an_unreadable_rating_line_is_still_not_a_finding(self) -> None:
         """The `elif` meant a malformed rating line was skipped too."""
-        score, issues = _parse_output("Your package scores x/10")
+        reading = _parse_output("Your package scores x/10")
 
-        assert score == NO_SCORE
-        assert issues == []
+        assert reading.score is None
+        assert reading.issues == []
 
     def test_no_output(self) -> None:
         """Empty stdout yields no rating and no findings."""
-        assert _parse_output("") == (NO_SCORE, [])
+        assert _parse_output("") == PyromaReading(score=None, issues=[])
 
     def test_blank_lines_are_skipped(self) -> None:
         """Whitespace-only lines carry nothing."""
-        assert _parse_output("\n\n   \n") == (NO_SCORE, [])
+        assert _parse_output("\n\n   \n") == PyromaReading(score=None, issues=[])
 
     def test_findings_are_stripped(self) -> None:
         """Leading indentation does not reach the report."""
-        _, issues = _parse_output("    Missing something   ")
+        reading = _parse_output("    Missing something   ")
 
-        assert issues == ["Missing something"]
+        assert reading.issues == ["Missing something"]
 
 
 class TestStderr:
@@ -141,7 +141,6 @@ class TestThresholds:
         """Each was a bare literal in the expression."""
         assert PASSING_SCORE == 7
         assert TOLERATED_ISSUES == 2
-        assert NO_SCORE == 0
 
     def test_timeout_is_declared_once(self) -> None:
         """It was the subprocess argument and the message, separately.

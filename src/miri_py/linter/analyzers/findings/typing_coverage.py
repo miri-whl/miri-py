@@ -60,6 +60,12 @@ class MypyRecord(BaseModel):
 class MypyFindings(BaseModel):
     """What mypy reported.
 
+    Every measurement is absent until a run sets it. They defaulted to
+    zero, so `unavailable` and `failed` published `score: 0.0` beside
+    `errors: 0`: the worst score and a clean count at once, for a mypy
+    nobody ran. Zero is a reading here, and only a completed run takes
+    one.
+
     Attributes:
         score: The score these findings earn.
         errors: How many errors.
@@ -74,13 +80,13 @@ class MypyFindings(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    score: float = Field(default=0.0)
-    errors: int = Field(default=0, ge=0)
-    warnings: int = Field(default=0, ge=0)
-    notes: int = Field(default=0, ge=0)
-    total_issues: int = Field(default=0, ge=0)
+    score: float | None = Field(default=UNMEASURED)
+    errors: int | None = Field(default=UNMEASURED, ge=0)
+    warnings: int | None = Field(default=UNMEASURED, ge=0)
+    notes: int | None = Field(default=UNMEASURED, ge=0)
+    total_issues: int | None = Field(default=UNMEASURED, ge=0)
     issues: list[JsonValue] = Field(default_factory=list)
-    files_checked: int = Field(default=0, ge=0)
+    files_checked: int | None = Field(default=UNMEASURED, ge=0)
     note: str = Field(default="")
     error: str = Field(default="")
 
@@ -110,8 +116,8 @@ class MypyFindings(BaseModel):
 
         Returns:
             The details document. The unavailable and failed cases
-            publish four counts and their reason, as before; a completed
-            run publishes the full set.
+            publish the same four keys as before, null, beside their
+            reason; a completed run publishes the full set.
         """
         base = MypyDetails(
             score=self.score,

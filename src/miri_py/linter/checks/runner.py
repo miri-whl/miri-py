@@ -50,7 +50,7 @@ def run_checks(
         [previous_wheel_path] if previous_wheel_path is not None else []
     )
     if chain_paths and capabilities.previous_release is False:
-        capabilities = capabilities.model_copy(update={"previous_release": True})
+        capabilities = capabilities.with_previous_release()
     previous_chain: WheelContext | None = None
     for chain_path in reversed(chain_paths):
         previous_chain = WheelContext(chain_path, previous_wheel=previous_chain)

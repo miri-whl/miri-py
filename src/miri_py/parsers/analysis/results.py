@@ -115,9 +115,6 @@ class ClassAnalysis(BaseModel):
         line_number: Where it is defined.
         methods: Its methods by name.
         class_variables: Names assigned in the class body.
-        instance_variables: Names assigned on instances. Always empty —
-            nothing populates it, and it is kept because it is a key in
-            every document already published.
         properties: The subset of methods carrying `@property`.
         bases: Dotted names of its base classes.
         decorators: Dotted decorator names applied to it.
@@ -139,7 +136,6 @@ class ClassAnalysis(BaseModel):
     line_number: int = Field(default=0, ge=0)
     methods: dict[str, FunctionAnalysis] = Field(default_factory=dict)
     class_variables: dict[str, ModuleVariable] = Field(default_factory=dict)
-    instance_variables: dict[str, ModuleVariable] = Field(default_factory=dict)
     properties: dict[str, FunctionAnalysis] = Field(default_factory=dict)
     bases: list[str] = Field(default_factory=list)
     decorators: list[str] = Field(default_factory=list)

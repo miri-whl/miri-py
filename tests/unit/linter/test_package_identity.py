@@ -17,14 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.wheel_discovery import (
+from miri_py.linter.distribution_identity import (
     DIST_INFO_SUFFIX,
     NAME_FIELD,
     VERSION_FIELD,
-    WheelDiscoveryEngine,
-    _identity_from_directory_name,
-    _metadata_identity,
+    DistributionIdentity,
+    identity_from_directory_name,
+    metadata_identity,
 )
+from miri_py.linter.wheel_discovery import WheelDiscoveryEngine
 
 
 @pytest.fixture
@@ -53,18 +54,18 @@ class TestMetadataFieldOrder:
         metadata = tmp_path / "METADATA"
         metadata.write_text(body, encoding="utf-8")
 
-        assert _metadata_identity(metadata) == ("demo", "1.0")
+        assert metadata_identity(metadata) == DistributionIdentity("demo", "1.0")
 
     def test_only_one_field_declares_nothing(self, tmp_path: Path) -> None:
         """Both are needed; one alone falls through to the directory."""
         metadata = tmp_path / "METADATA"
         metadata.write_text("Name: demo\n", encoding="utf-8")
 
-        assert _metadata_identity(metadata) is None
+        assert metadata_identity(metadata) is None
 
     def test_an_unreadable_file_declares_nothing(self, tmp_path: Path) -> None:
         """A missing file is reported, not raised."""
-        assert _metadata_identity(tmp_path / "absent") is None
+        assert metadata_identity(tmp_path / "absent") is None
 
     def test_field_names_are_not_sliced_by_length(self, tmp_path: Path) -> None:
         """Values are read by removing the prefix, not by index.
@@ -77,7 +78,7 @@ class TestMetadataFieldOrder:
             f"{NAME_FIELD}    spaced   \n{VERSION_FIELD} 2.0\n", encoding="utf-8"
         )
 
-        assert _metadata_identity(metadata) == ("spaced", "2.0")
+        assert metadata_identity(metadata) == DistributionIdentity("spaced", "2.0")
 
 
 class TestDirectoryNameFallback:
@@ -87,17 +88,21 @@ class TestDirectoryNameFallback:
         """`<name>-<version>.dist-info`."""
         directory = tmp_path / f"demo-1.2.3{DIST_INFO_SUFFIX}"
 
-        assert _identity_from_directory_name(directory) == ("demo", "1.2.3")
+        assert identity_from_directory_name(directory) == DistributionIdentity(
+            "demo", "1.2.3"
+        )
 
     def test_a_hyphenated_name(self, tmp_path: Path) -> None:
         """The split is at the last hyphen before a digit."""
         directory = tmp_path / f"my-demo-pkg-1.0{DIST_INFO_SUFFIX}"
 
-        assert _identity_from_directory_name(directory) == ("my-demo-pkg", "1.0")
+        assert identity_from_directory_name(directory) == DistributionIdentity(
+            "my-demo-pkg", "1.0"
+        )
 
     def test_an_unparseable_name(self, tmp_path: Path) -> None:
         """A directory with no version yields nothing."""
-        assert _identity_from_directory_name(tmp_path / "nothing") is None
+        assert identity_from_directory_name(tmp_path / "nothing") is None
 
 
 class TestEndToEnd:
@@ -111,20 +116,18 @@ class TestEndToEnd:
             "Name: right\nVersion: 1.0\n", encoding="utf-8"
         )
 
-        assert WheelDiscoveryEngine()._extract_package_info(directory) == (
-            "right",
-            "1.0",
-        )
+        assert WheelDiscoveryEngine()._extract_package_info(
+            directory
+        ) == DistributionIdentity("right", "1.0")
 
     def test_falls_back_to_the_directory(self, tmp_path: Path) -> None:
         """With no METADATA the directory name answers."""
         directory = tmp_path / f"demo-1.0{DIST_INFO_SUFFIX}"
         directory.mkdir()
 
-        assert WheelDiscoveryEngine()._extract_package_info(directory) == (
-            "demo",
-            "1.0",
-        )
+        assert WheelDiscoveryEngine()._extract_package_info(
+            directory
+        ) == DistributionIdentity("demo", "1.0")
 
     def test_a_package_directory_finds_its_dist_info(
         self, tmp_path: Path, engine: WheelDiscoveryEngine
@@ -133,7 +136,6 @@ class TestEndToEnd:
         (tmp_path / "demo_pkg").mkdir()
         (tmp_path / f"demo_pkg-1.0{DIST_INFO_SUFFIX}").mkdir()
 
-        assert engine._extract_package_info(tmp_path / "demo_pkg") == (
-            "demo_pkg",
-            "1.0",
-        )
+        assert engine._extract_package_info(
+            tmp_path / "demo_pkg"
+        ) == DistributionIdentity("demo_pkg", "1.0")
