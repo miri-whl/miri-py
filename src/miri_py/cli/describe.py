@@ -30,6 +30,12 @@ from miri_framework.cli.describe import (
 )
 
 from ..constants.cli import PYPI_JSON_URL
+from ..constants.effects import (
+    DESTRUCTIVE_COMMANDS,
+    DESTRUCTIVE_FLAGS,
+    MUTATING_COMMANDS,
+    MUTATING_FLAGS,
+)
 from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
 from ..service.deprecations import RECORD
@@ -38,26 +44,8 @@ PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
 
 # Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
 # against the vendored cli-describe-v1 schema so an upstream change lights
-# them up with no code change here. An MCP server derives its tool
-# annotations from these, so each set says what the code does, not less.
-#
-# Destructive flags run artifact code (`--execute`) or overwrite data:
-# `--force` overwrites existing scaffold files, and `--attest` rewrites
-# the built wheel in place (core/wheel_enhancer.py).
-DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
-    {"--execute", "--force", "--attest"}
-)
-# `build` runs the project's own build backend on every run, which is
-# untrusted code whatever the flags say.
-DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset({"build"})
-# Mutating flags write a file the command would not otherwise write:
-# `--output` on score, analyze-code and validate, and `mcp --log`.
-MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
-    {"--fix-auto", "--force", "--attest", "--output", "--log"}
-)
-# `upgrade-metadata` is not here: it is a deprecated stub that writes
-# nothing (it answers NOT_IMPLEMENTED), so calling it mutating overstated it.
-MUTATING_COMMANDS: Final[frozenset[str]] = frozenset({"init", "generate", "build"})
+# them up with no code change here. The sets live in `constants.effects`,
+# where the MCP server reads them too, so both fronts say the same thing.
 
 #: The historical private spelling, still what the tests exercise.
 _declares_safety_fields = declares_safety_fields

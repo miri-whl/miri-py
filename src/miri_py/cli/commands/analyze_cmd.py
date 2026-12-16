@@ -26,6 +26,13 @@ from ..output import emit_success, json_output_option
 from ..service_bridge import progress_sink, report_service_error
 
 COMMAND_NAME: Final[str] = "analyze-code"
+OUTPUT_PARAMETER: Final[str] = "output"
+# `--output` with `rich` or `table` was accepted and ignored, so a run that
+# asked for a file printed to the terminal and wrote nothing.
+ERROR_OUTPUT_NEEDS_FILE_FORMAT: Final[str] = (
+    "--output writes a file, and --format {format} prints to the terminal; "
+    "use --format json or --format csv with --output"
+)
 
 
 class AnalysisFormat(StrEnum):
@@ -64,6 +71,14 @@ class AnalysisFormat(StrEnum):
     CSV = ("csv", Path("code-analysis-results.csv"))
     TABLE = ("table", None)
 
+    def writes_file(self) -> bool:
+        """Whether this format writes a file rather than printing.
+
+        Returns:
+            True for a format with a default output path.
+        """
+        return self.default_path is not None
+
     def destination(self, output: Path | None) -> Path | None:
         """Where this format writes, given what `--output` named.
 
@@ -71,8 +86,9 @@ class AnalysisFormat(StrEnum):
             output: The path the caller named, if any.
 
         Returns:
-            The file to write, or None for a terminal format, which
-            ignores `--output` as it always has.
+            The file to write, or None for a terminal format. The command
+            refuses `--output` with a terminal format before this is
+            asked, so a terminal format never has one to ignore.
         """
         if self.default_path is None:
             return None
@@ -101,7 +117,9 @@ STATUS_DISPLAYS: Final[dict[ToolStatus, str]] = {
     "--output",
     "-o",
     type=click.Path(path_type=Path),
-    help="Output file for results (JSON format)",
+    help="The file --format json or csv writes (default: "
+    "code-analysis-results.json or .csv). Refused with rich and table, "
+    "which print to the terminal.",
 )
 @click.option(
     "--format",
@@ -166,6 +184,11 @@ def analyze_code(
     """
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
+    chosen = AnalysisFormat(format)
+    if output is not None and not chosen.writes_file():
+        raise click.BadOptionUsage(
+            OUTPUT_PARAMETER, ERROR_OUTPUT_NEEDS_FILE_FORMAT.format(format=chosen)
+        )
 
     if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
@@ -197,7 +220,7 @@ def analyze_code(
             console.print_exception()
         raise click.exceptions.Exit(1) from error
 
-    _present(miri_ctx, console, output, AnalysisFormat(format), payload)
+    _present(miri_ctx, console, output, chosen, payload)
     return payload.results.to_wire()
 
 

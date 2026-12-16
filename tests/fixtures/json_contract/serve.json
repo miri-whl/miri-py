@@ -1,0 +1,26 @@
+{
+  "argv": [
+    "serve"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "serve",
+    "transport": "stdio",
+    "protocol": "mcp",
+    "tools": [
+      "analyze_code",
+      "changelog",
+      "check",
+      "check_update",
+      "conformance",
+      "doctor",
+      "score",
+      "validate",
+      "version"
+    ],
+    "serving": false
+  }
+}

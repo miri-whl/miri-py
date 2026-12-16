@@ -105,7 +105,15 @@ RELEASES: Final[tuple[Release, ...]] = (
     ),
     Release(
         version="0.12.0",
+        added=[
+            "serve (the producer MCP server: one project's read commands "
+            "as tools, over stdio; needs the mcp extra). The name was a "
+            "stub that 0.2.0 removed, and now does what it promised",
+            "the mcp extra (the MCP SDK, for serve)",
+        ],
         changed=[
+            "analyze-code refuses --output with --format rich or table, "
+            "which print to the terminal; it was accepted and ignored",
             "--describe marks build destructive (it runs the project's "
             "build backend), and init --force and build --attest "
             "destructive (each overwrites files)",

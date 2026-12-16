@@ -140,6 +140,11 @@ class RemovedSurface(BaseModel):
             made it, and that release is in the past forever. Keeping
             the fact only on the deprecation list meant the record
             vanished on the day the promise was kept.
+        reintroduced_in: The release that brought the name back as a
+            new, working surface; empty while it stays retired. The
+            removal is history and stays in the changelog of the release
+            that made it, but a live command answers for the name from
+            then on, never the removal error.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -149,6 +154,15 @@ class RemovedSurface(BaseModel):
     replacement: str = Field(default="")
     note: str = Field(default="")
     deprecated_since: str = Field(default="")
+    reintroduced_in: str = Field(default="")
+
+    def is_retired(self) -> bool:
+        """Whether the name is still gone.
+
+        Returns:
+            False once a later release brought the name back.
+        """
+        return not self.reintroduced_in
 
     def detail(self) -> str:
         """What to tell someone who reached for this surface.
@@ -225,10 +239,11 @@ class DeprecationRecord(BaseModel):
             surface: The command name as invoked.
 
         Returns:
-            Its record, or None when the name was never a surface here.
+            Its record, or None when the name was never a surface here
+            or a later release brought it back.
         """
         for entry in self.removals:
-            if entry.surface == surface:
+            if entry.surface == surface and entry.is_retired():
                 return entry
         return None
 

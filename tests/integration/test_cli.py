@@ -81,11 +81,10 @@ class TestCLIIntegration:
         assert "--output-dir" in result.output
 
     def test_serve_help(self):
-        """Test serve command help (not implemented in unified CLI)."""
+        """`serve` was a stub 0.2.0 removed; 0.12.0 brought it back working."""
         result = self.runner.invoke(miri, ["serve", "--help"])
-        # Serve command is not implemented in unified CLI
-        assert result.exit_code == 2
-        assert "No such command" in result.output
+        assert result.exit_code == 0
+        assert "--print-config" in result.output
 
     @pytest.mark.slow
     def test_init_basic_project(self):

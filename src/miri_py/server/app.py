@@ -1,0 +1,241 @@
+"""The producer MCP server: the tool table over the Python SDK.
+
+This is the one module that imports the SDK. It turns each row of
+`server.tools.TOOLS` into an MCP tool whose result is the document the
+mirrored command prints with `--json`: the same envelope, the same
+fields, the same error codes. A tool never runs `miri` as a subprocess;
+it calls the service function the command calls.
+
+The server serves one project, fixed when it starts, and binds it to
+every tool, so the agent names paths relative to the project and never
+the project itself.
+"""
+
+from __future__ import annotations
+
+import functools
+import inspect
+import json
+import logging
+import typing
+from collections.abc import Callable
+from typing import Any, Final, Literal
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import BaseModel
+
+from miri_framework.cli.output import (
+    ErrorCode,
+    MachineError,
+    build_error_envelope,
+    build_success_envelope,
+)
+
+from .._version import package_version
+from ..core.json_types import JsonObject
+from ..service.core import ServiceError
+from .clientconfig import SERVER_NAME
+from .tools import TOOLS, ToolSpec
+from .workspace import Workspace
+
+# The SDK logs each failed call at INFO; a client shows the server's
+# stderr, where that is noise next to the tool's own error result.
+LOG_LEVEL: Final[Literal["WARNING"]] = "WARNING"
+_LOG = logging.getLogger(__name__)
+
+# The parameter each tool body takes first, which the server binds.
+WORKSPACE_PARAMETER: Final[str] = "workspace"
+# Where a docstring's sections start; the input schema already carries
+# each argument's description.
+DOCSTRING_SECTIONS: Final[tuple[str, ...]] = ("Args:", "Returns:", "Raises:")
+# What a client is told when a tool crashes: the trace stays in the
+# server's log, where it may name what a client should not see.
+MESSAGE_CRASHED: Final[str] = (
+    "the tool failed unexpectedly; the server's log on stderr has the details"
+)
+ENVELOPE_OK: Final[str] = "ok"
+
+INSTRUCTIONS: Final[str] = """\
+miri makes Python wheels agent-ready under the MIRI Standard. This server \
+serves the project at {project}; every path a tool takes is relative to it, \
+and a path outside it is refused.
+
+Every tool returns the document the matching miri command prints with \
+--json. Most carry schema_version, ok and the command's own fields; score \
+returns the lint-report-v1 document itself. A failure returns ok: false and \
+an error with a machine code (USAGE_ERROR, INVALID_PACKAGE_PATH, ...) and \
+suggestions. A non-compliant project or a failing check is a result, not an \
+error.
+
+Start with score on the built wheel: its substance section orders the work \
+cheapest first. check and validate read the project's source and its \
+agent-metadata. None of these tools writes into the project or runs its \
+code; score skips the checks that would and reports them as unassessed."""
+
+
+def _result(document: JsonObject) -> CallToolResult:
+    """A tool result carrying one document, as structured content and as text.
+
+    Args:
+        document: The success or failure document.
+
+    Returns:
+        The result; its text is the JSON the command prints, and it is an
+        error exactly when the document says `ok: false`.
+    """
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(document))],
+        structured_content=document,
+        is_error=document.get(ENVELOPE_OK) is False,
+    )
+
+
+def _document(answer: BaseModel | JsonObject) -> JsonObject:
+    """What the command prints for a tool body's answer.
+
+    Args:
+        answer: A payload, or a document that is already the command's
+            published form.
+
+    Returns:
+        The payload in the success envelope, or the document as it is.
+    """
+    if isinstance(answer, BaseModel):
+        return build_success_envelope(answer)
+    return answer
+
+
+def _description(answer: Callable[..., Any]) -> str:
+    """A tool's description: its docstring, without the Google sections.
+
+    Args:
+        answer: The tool's body.
+
+    Returns:
+        The summary and the paragraphs after it.
+    """
+    lines: list[str] = []
+    for line in inspect.cleandoc(answer.__doc__ or "").splitlines():
+        if line.strip() in DOCSTRING_SECTIONS:
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResult]:
+    """Wrap a tool's body so it answers in the command's envelope.
+
+    Args:
+        spec: The tool's row.
+        workspace: The project the server serves, bound as the body's
+            first argument.
+
+    Returns:
+        The function the SDK registers.
+    """
+    answer = spec.answer
+
+    @functools.wraps(answer)
+    def tool(**arguments: Any) -> CallToolResult:
+        try:
+            return _result(_document(answer(workspace, **arguments)))
+        except ServiceError as error:
+            return _result(build_error_envelope(error.machine_error(spec.command())))
+        except Exception:
+            _LOG.exception("tool %s failed unexpectedly", spec.name)
+            crashed = MachineError(
+                code=ErrorCode.INTERNAL_ERROR, message=MESSAGE_CRASHED
+            )
+            return _result(build_error_envelope(crashed))
+
+    return _carry_parameters(tool, answer)
+
+
+def _carry_parameters(
+    wrapper: Callable[..., CallToolResult], body: Callable[..., Any]
+) -> Callable[..., CallToolResult]:
+    """Give a wrapper the body's parameters after the workspace.
+
+    The SDK builds the input schema from the signature and annotations it
+    reads off the registered function; neither may point back at the body,
+    whose workspace parameter the agent never passes and whose return type
+    would otherwise become the tool's output schema.
+
+    Args:
+        wrapper: The function the SDK registers, made by `functools.wraps`.
+        body: The function it calls.
+
+    Returns:
+        The wrapper, carrying the body's tool arguments with their
+        annotations resolved.
+
+    Raises:
+        TypeError: When the body does not take the workspace first.
+    """
+    hints = typing.get_type_hints(body, include_extras=True)
+    first, *rest = inspect.signature(body).parameters.values()
+    if first.name != WORKSPACE_PARAMETER:
+        raise TypeError(f"{body.__name__} must take {WORKSPACE_PARAMETER} first")
+    params = [param.replace(annotation=hints[param.name]) for param in rest]
+    del wrapper.__wrapped__  # type: ignore[attr-defined]
+    wrapper.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+        params, return_annotation=CallToolResult
+    )
+    wrapper.__annotations__ = {param.name: param.annotation for param in params}
+    wrapper.__annotations__["return"] = CallToolResult
+    return wrapper
+
+
+def _annotations(spec: ToolSpec) -> ToolAnnotations:
+    """The tool's hints, from the sets `--describe` publishes.
+
+    Args:
+        spec: The tool's row.
+
+    Returns:
+        Read-only and destructive as the commands declare them, and open
+        world for a tool that can reach the network.
+    """
+    effects = spec.effects()
+    return ToolAnnotations(
+        title=spec.title,
+        read_only_hint=not effects.mutating,
+        destructive_hint=effects.destructive,
+        open_world_hint=spec.open_world,
+    )
+
+
+def build_server(workspace: Workspace) -> MCPServer:
+    """The server for one project, with every tool in the table.
+
+    Args:
+        workspace: The project it serves, named in its instructions.
+
+    Returns:
+        The server, ready to run over a transport.
+    """
+    server = MCPServer(
+        name=SERVER_NAME,
+        version=package_version(),
+        log_level=LOG_LEVEL,
+        instructions=INSTRUCTIONS.format(project=workspace.root),
+    )
+    for spec in TOOLS:
+        server.add_tool(
+            _as_tool(spec, workspace),
+            name=spec.name,
+            title=spec.title,
+            description=_description(spec.answer),
+            annotations=_annotations(spec),
+        )
+    return server
+
+
+def serve_stdio(workspace: Workspace) -> None:
+    """Serve one project over stdio until the client hangs up.
+
+    Args:
+        workspace: The project it serves.
+    """
+    build_server(workspace).run("stdio")

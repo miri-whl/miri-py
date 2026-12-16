@@ -369,7 +369,7 @@ class TestRemovedSurfaces:
         """An agent working from an older --describe learns what happened."""
         from miri_py.service.deprecations import REMOVALS
 
-        for record in REMOVALS:
+        for record in [entry for entry in REMOVALS if entry.is_retired()]:
             completed = _run("--json", record.surface)
             payload = json.loads(completed.stdout)
             assert payload["ok"] is False
@@ -378,6 +378,15 @@ class TestRemovedSurfaces:
             assert error["retryable"] is False
             assert error["suggestions"]
             assert error["details"]["removed_in"] == record.removed_in
+
+    def test_a_reintroduced_name_answers_as_its_command(self):
+        """A name a later release brought back is live, not removed."""
+        from miri_py.service.deprecations import REMOVALS, removal_for
+
+        for record in [entry for entry in REMOVALS if not entry.is_retired()]:
+            assert removal_for(record.surface) is None
+            payload = json.loads(_run("--json", record.surface).stdout)
+            assert payload["ok"] is True
 
     @pytest.mark.conformance("MIRI-CLI-033")
     def test_a_typo_is_still_a_usage_error(self):

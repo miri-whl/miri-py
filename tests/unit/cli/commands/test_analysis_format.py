@@ -3,8 +3,12 @@
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
 from miri_py.cli.commands.analyze_cmd import FILE_WRITERS, AnalysisFormat
+from miri_py.cli.main import miri
+
+USAGE_EXIT = 2
 
 NAMED = Path("results.out")
 
@@ -34,9 +38,34 @@ class TestDestination:
 
     def test_every_file_format_has_a_writer(self) -> None:
         """A format that has a destination must have a writer to reach it."""
-        writing = {member for member in AnalysisFormat if member.default_path}
+        writing = {member for member in AnalysisFormat if member.writes_file()}
         assert writing == set(FILE_WRITERS)
 
     def test_a_format_is_found_by_its_name(self) -> None:
         """The click choice's string becomes the member."""
         assert AnalysisFormat("csv") is AnalysisFormat.CSV
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestOutputWithATerminalFormat:
+    """`-o` with `rich` or `table` is refused, not silently ignored."""
+
+    @pytest.mark.parametrize("format", [AnalysisFormat.RICH, AnalysisFormat.TABLE])
+    def test_it_is_a_usage_error(self, tmp_path: Path, format: AnalysisFormat) -> None:
+        """Nothing runs and nothing is written; the message names the fix."""
+        target = tmp_path / NAMED
+        result = CliRunner().invoke(
+            miri,
+            ["analyze-code", str(tmp_path), "--format", format, "-o", str(target)],
+        )
+        assert result.exit_code == USAGE_EXIT
+        assert "--format json or --format csv" in result.output
+        assert not target.exists()
+
+    def test_the_default_format_is_refused_too(self, tmp_path: Path) -> None:
+        """`rich` is the default, so a bare `-o` was the common silent case."""
+        result = CliRunner().invoke(
+            miri, ["analyze-code", str(tmp_path), "-o", str(tmp_path / NAMED)]
+        )
+        assert result.exit_code == USAGE_EXIT

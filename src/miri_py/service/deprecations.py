@@ -67,11 +67,16 @@ REMOVALS: Final[tuple[RemovedSurface, ...]] = (
         note="superseded by `score`, which runs the standard's checklist; "
         "`lint` ran the legacy layered validators and said so on every run",
     ),
+    # The 0.1.0 stub promised a development server for a project's
+    # metadata and never ran one. 0.12.0 reuses the name for the producer
+    # MCP server, which serves a project to an agent: the same purpose,
+    # now implemented. The removal stays here as history.
     RemovedSurface(
         surface="serve",
         removed_in="0.2.0",
         replacement="",
         note="never implemented; it was an advertised stub",
+        reintroduced_in="0.12.0",
     ),
     RemovedSurface(
         surface="compare-agents",

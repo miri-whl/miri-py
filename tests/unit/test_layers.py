@@ -47,6 +47,12 @@ FORBIDDEN: Final[dict[Layer, frozenset[Layer]]] = {
     Layer.DOMAIN: frozenset({Layer.CLI, Layer.SERVER, Layer.SERVICE}),
 }
 
+# The one module allowed across a front, and the layer it may reach: the
+# command that starts the server has to import it.
+CROSSINGS: Final[dict[str, Layer]] = {
+    f"{PACKAGE}.cli.commands.serve_cmd": Layer.SERVER,
+}
+
 LAYER_PACKAGES: Final[dict[str, Layer]] = {
     "cli": Layer.CLI,
     "server": Layer.SERVER,
@@ -193,6 +199,8 @@ def layer_violations(root: Path) -> list[Violation]:
             target_layer = layer_of(target)
             if target_layer not in forbidden or (line, target_layer) in seen:
                 continue
+            if CROSSINGS.get(module) is target_layer:
+                continue
             seen.add((line, target_layer))
             violations.append(
                 Violation(module, line, target, source_layer, target_layer)
@@ -229,7 +237,19 @@ class TestTheSourceTree:
             for path in SOURCE_ROOT.rglob("*.py")
         }
 
-        assert {Layer.CLI, Layer.SERVICE, Layer.DOMAIN, Layer.ENTRY} <= layers
+        assert {
+            Layer.CLI,
+            Layer.SERVER,
+            Layer.SERVICE,
+            Layer.DOMAIN,
+            Layer.ENTRY,
+        } <= layers
+
+    def test_each_crossing_names_a_real_module(self) -> None:
+        """An allowed crossing that no longer exists is stale, not harmless."""
+        modules = {module_name(path, SOURCE_ROOT) for path in SOURCE_ROOT.rglob("*.py")}
+
+        assert set(CROSSINGS) <= modules
 
 
 class TestTheRules:
@@ -242,6 +262,11 @@ class TestTheRules:
             ("service/run.py", "from ..cli.output import emit\n", Layer.CLI),
             ("service/run.py", "import miri_py.server.app\n", Layer.SERVER),
             ("cli/cmd.py", "from ..server import app\n", Layer.SERVER),
+            (
+                "cli/commands/score_cmd.py",
+                "from ...server import TOOLS\n",
+                Layer.SERVER,
+            ),
             ("server/app.py", "from miri_py import cli\n", Layer.CLI),
             ("linter/x.py", "from ..service import core\n", Layer.SERVICE),
             ("core/deep/y.py", "from ...cli.main import cli\n", Layer.CLI),
@@ -273,6 +298,7 @@ class TestTheRules:
             ("__main__.py", "from .cli.main import main\n"),
             ("cli/cmd.py", "from ..service import core\nfrom ..linter import x\n"),
             ("server/app.py", "from ..service.core import ServiceError\n"),
+            ("cli/commands/serve_cmd.py", "from ...server import app\n"),
             ("service/run.py", "from ..parsers import ast_parser\n"),
             ("linter/x.py", "from miri_framework.cli.output import ErrorCode\n"),
         ],

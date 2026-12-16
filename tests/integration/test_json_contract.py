@@ -157,6 +157,9 @@ CASES: Final[tuple[Case, ...]] = (
     # Deprecated in 0.12.0; its NOT_IMPLEMENTED answer is the contract
     # until 0.13.0 removes it.
     Case(name="upgrade-metadata", argv=("upgrade-metadata", PROJECT_TOKEN)),
+    # Serving takes stdout for the protocol; `--json` describes the server
+    # and exits, which is the one-shot answer it has.
+    Case(name="serve", argv=("serve",)),
 )
 
 #: Commands with no recording, and why. Every other command in
@@ -168,7 +171,7 @@ NOT_RECORDED: Final[dict[str, str]] = {
 }
 
 
-def _write_project(root: Path) -> Path:
+def write_project(root: Path) -> Path:
     """Write the fixed project the recordings run against.
 
     Args:
@@ -207,7 +210,7 @@ def _mask(text: str, roots: tuple[str, ...]) -> str:
     return text
 
 
-def _normalized(value: object, roots: tuple[str, ...]) -> object:
+def normalized(value: object, roots: tuple[str, ...]) -> object:
     """An answer with every string leaf masked.
 
     Args:
@@ -218,15 +221,15 @@ def _normalized(value: object, roots: tuple[str, ...]) -> object:
         The same structure, masked.
     """
     if isinstance(value, dict):
-        return {key: _normalized(item, roots) for key, item in value.items()}
+        return {key: normalized(item, roots) for key, item in value.items()}
     if isinstance(value, list):
-        return [_normalized(item, roots) for item in value]
+        return [normalized(item, roots) for item in value]
     if isinstance(value, str):
         return _mask(value, roots)
     return value
 
 
-def _shape(answer: dict[str, object]) -> dict[str, object]:
+def shape(answer: dict[str, object]) -> dict[str, object]:
     """The top-level fields of an answer and the type of each.
 
     Args:
@@ -249,7 +252,7 @@ def answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Recording]:
         Case name to what it answered.
     """
     root = tmp_path_factory.mktemp("contract")
-    project = _write_project(root)
+    project = write_project(root)
     wheels = root / "wheels"
     wheels.mkdir()
     wheel = build_sample_wheel(wheels)
@@ -269,9 +272,7 @@ def answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Recording]:
             check=False,
         )
         answer = json.loads(completed.stdout)
-        output = (
-            _shape(answer) if case.mode is Mode.SHAPE else _normalized(answer, roots)
-        )
+        output = shape(answer) if case.mode is Mode.SHAPE else normalized(answer, roots)
         assert isinstance(output, dict)
         results[case.name] = Recording(
             argv=case.argv,

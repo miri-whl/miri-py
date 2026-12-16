@@ -255,6 +255,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.13.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
+| `miri serve` | Serve one project to an agent as MCP tools on stdio: score, check, validate and the other read commands, each answering as its `--json` does. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |

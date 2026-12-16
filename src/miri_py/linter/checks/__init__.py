@@ -6,8 +6,6 @@ Vocabulary (per the standard): a requirement in a spec is verified by a
 package only loads them, never defines them.
 """
 
-from miri_framework.config import configure_from_package as _configure
-
 from .findings import CheckOutcome, OutcomeStatus, SkipReason, Violation
 from .models import (
     CheckDefinition,
@@ -54,7 +52,5 @@ __all__ = [
     "section_scores",
 ]
 
-# Stage B2: the engine is miri_framework, and it refuses to guess where
-# family data lives. Importing this package wires it from miri.yaml —
-# idempotently — so every existing entry point keeps working.
-_configure("miri_py")
+# The framework is configured by `miri_py/__init__.py`, which runs before
+# any of its submodules, this one included.

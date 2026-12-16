@@ -52,6 +52,13 @@ dependencies = [
     "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.9.0/miri_standard_checks-0.9.0-py3-none-any.whl#sha256=a59426834bbb8771ac7a29cce33c2ba9acfb0cdd5bcc6fb29c3164d9de76a5a6",
 ]
 
+[project.optional-dependencies]
+# The producer MCP server (`miri serve`). An extra, so the core install
+# does not grow for a server most users never start; `miri serve`
+# without it prints the install line. Pinned to the 2.x line, and only
+# `miri_py/server/app.py` imports it (phase 0.12.0, risk R4).
+mcp = ["mcp>=2.3,<3"]
+
 [project.scripts]
 miri = "miri_py.cli.main:main"
 
@@ -122,10 +129,6 @@ mkdocs-material = "^9.6.0"
 mkdocstrings = {extras = ["python"], version = "^0.24.0"}
 pymdown-extensions = "^10.4.0"
 
-[tool.poetry.group.server.dependencies]
-fastapi = "^0.110.0"
-uvicorn = "^0.20.0"
-watchfiles = "^0.18.0"
 
 # Scripts and URLs live in [project.scripts] / [project.urls] above.
 

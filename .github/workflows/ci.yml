@@ -36,8 +36,10 @@ jobs:
           poetry config virtualenvs.in-project true
           # `docs` carries mkdocs, which the strict site build below
           # needs. Without it that step fails on a missing command
-          # rather than on a broken page.
-          poetry install --with dev --with docs
+          # rather than on a broken page. The `mcp` extra carries the
+          # SDK `miri serve` needs; without it the server tests skip
+          # and CI would pass on a server nothing exercised.
+          poetry install --with dev --with docs --extras mcp
 
       # Lint config lives in pyproject.toml (single source of truth);
       # the tracked style-debt ignores are documented there.
