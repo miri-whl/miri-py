@@ -12,7 +12,6 @@ from rich.panel import Panel
 
 from ...cli.generate import generate_command as original_generate
 from ...core.generator import MetadataGenerator, PlannedAction, PlannedDocument
-from ...core.json_types import JsonObject
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
@@ -143,15 +142,11 @@ def generate(
 
         if machine:
             if not success:
-                written, failed = _documents_on_disk(plan, planner, started_at)
-                left_behind: JsonObject = {
-                    "written": list(written),
-                    "failed": list(failed),
-                }
+                left_behind = _documents_on_disk(plan, planner, started_at)
                 emit_error(
                     ErrorCode.GENERATION_FAILED,
                     f"generation reported failure for {package_path}",
-                    details=left_behind,
+                    details=left_behind.model_dump(),
                     command="generate",
                 )
             emit_success(
@@ -236,11 +231,30 @@ def _offer_discoverability(console: Console, planner: MetadataGenerator) -> None
     )
 
 
+class DocumentsOnDisk(BaseModel):
+    """What a failed generation run left behind.
+
+    Was `tuple[list[str], list[str]]`, unpacked by position and then
+    rebuilt as a dict with the two key names spelled again by hand. The
+    field names are the published `details` keys of GENERATION_FAILED,
+    which its suggestions tell a caller to read.
+
+    Attributes:
+        written: Documents this run wrote, sorted.
+        failed: Documents absent or untouched, sorted.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    written: list[str]
+    failed: list[str]
+
+
 def _documents_on_disk(
     plan: Sequence[PlannedDocument],
     planner: MetadataGenerator,
     started_at: float,
-) -> tuple[list[str], list[str]]:
+) -> DocumentsOnDisk:
     """Which planned documents this run actually wrote, and which it did not.
 
     A failed run told a caller nothing about the tree it had just
@@ -285,7 +299,7 @@ def _documents_on_disk(
             and path.stat().st_mtime >= started_at - _MTIME_GRANULARITY_SECONDS
         )
         (written if fresh else failed).append(entry.name)
-    return sorted(written), sorted(failed)
+    return DocumentsOnDisk(written=sorted(written), failed=sorted(failed))
 
 
 def _report_plan(

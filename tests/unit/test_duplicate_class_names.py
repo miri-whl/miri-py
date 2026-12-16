@@ -65,20 +65,12 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/core/models.py",
         "miri_py/linter/models/results.py",
     },
-    "ExampleMetadata": {
-        "miri_py/core/models.py",
-        "miri_py/core/types.py",
-    },
     "CodeComplexity": {
         "miri_py/core/models.py",
         "miri_py/parsers/example_patterns.py",
     },
     # Wire slices of one document, read by two consumers.
     "ApiIndexEntry": {"miri_py/core/api_index.py", "miri_py/mcp/envelope.py"},
-    "QuickReference": {
-        "miri_py/core/types.py",
-        "miri_py/builders/manifest_builder.py",
-    },
     "AdvisorySource": {
         "miri_py/cli/describe.py",
         "miri_py/linter/checks/implementations/_shared.py",

@@ -35,16 +35,7 @@ from miri_py.constants.config import (
     DEFAULT_VALIDATION_LEVEL,
     ENV_PREFIX,
 )
-from miri_py.constants.metadata import (
-    COMPLEXITY_ADVANCED,
-    COMPLEXITY_BEGINNER,
-    COMPLEXITY_COMPLEX,
-    COMPLEXITY_INTERMEDIATE,
-    COMPLEXITY_MODERATE,
-    COMPLEXITY_SIMPLE,
-    COMPLEXITY_UNKNOWN,
-    CodeComplexityLevel,
-)
+from miri_py.constants.metadata import CodeComplexityLevel
 
 # Re-exported, not moved out of reach. These live in
 # `core/validation_models.py` since this module crossed the ~700-line
@@ -64,13 +55,11 @@ from .validation_models import (
 # Each limit was written twice: once in the comparison and once
 # into the message the caller reads.
 MAX_KEYWORD_LENGTH: Final[int] = 30
-MAX_TAG_LENGTH: Final[int] = 20
 
 __all__ = [
     "SEVERITY_ICONS",
     "AppConfig",
     "CodeComplexity",
-    "ExampleMetadata",
     "IssueCounts",
     "LabelledMessages",
     "MessageGroup",
@@ -252,9 +241,9 @@ class AppConfig(BaseSettings):
     )
     schema_dir: Path = Field(default=DEFAULT_SCHEMA_DIR, description="Schema directory")
     output_dir: Path = Field(default=DEFAULT_OUTPUT_DIR, description="Output directory")
-    cache_dir: Path | None = Field(
-        default=DEFAULT_CACHE_DIR, description="Cache directory"
-    )
+    # `Path | None` with a path default: None was never the value, and
+    # the environment variable that fills this cannot produce it.
+    cache_dir: Path = Field(default=DEFAULT_CACHE_DIR, description="Cache directory")
 
     # Validation settings
     validation_level: str = Field(
@@ -369,45 +358,5 @@ class CodeComplexity(BaseModel):
         default_factory=SourceComplexityCounts,
         description="Detailed complexity metrics",
     )
-
-    model_config = ConfigDict(validate_assignment=True, extra="forbid")
-
-
-class ExampleMetadata(BaseModel):
-    """Metadata for code examples."""
-
-    name: str = Field(..., min_length=1, description="Example name")
-    description: str = Field(..., min_length=1, description="Example description")
-    complexity: str = Field(
-        default=COMPLEXITY_UNKNOWN, description="Example complexity level"
-    )
-    tags: list[str] = Field(default_factory=list, description="Example tags")
-    estimated_time: str | None = Field(None, description="Estimated time to complete")
-    prerequisites: list[str] = Field(
-        default_factory=list, description="Required prerequisites"
-    )
-
-    # @validator("complexity")
-    def validate_complexity(cls, v: str) -> str:
-        """Validate complexity level."""
-        valid_levels = {
-            COMPLEXITY_SIMPLE,
-            COMPLEXITY_MODERATE,
-            COMPLEXITY_COMPLEX,
-            COMPLEXITY_BEGINNER,
-            COMPLEXITY_INTERMEDIATE,
-            COMPLEXITY_ADVANCED,
-            COMPLEXITY_UNKNOWN,
-        }
-        if v not in valid_levels:
-            raise ValueError(f"Invalid complexity level: {v}")
-        return v
-
-    # @validator("tags", each_item=True)
-    def validate_tags(cls, v: str) -> str:
-        """Validate individual tags."""
-        if len(v) > MAX_TAG_LENGTH:
-            raise ValueError(f"Tags must be {MAX_TAG_LENGTH} characters or less")
-        return v.lower().strip()
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")

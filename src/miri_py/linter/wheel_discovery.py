@@ -1,7 +1,6 @@
 """Wheel discovery engine for finding wheel files associated with installed packages."""
 
 import logging
-import re
 import subprocess
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -19,6 +18,11 @@ from .constants.messages import (
     INFO_WHEEL_NOT_FOUND,
 )
 from .discovery_policy import WheelDiscoverySummary
+from .distribution_identity import (
+    DistributionIdentity,
+    identity_from_directory_name,
+    metadata_identity,
+)
 from .wheel_path import WHEEL_SUFFIX
 
 METADATA_FILENAME: Final[str] = DistInfoFile.METADATA.value
@@ -99,69 +103,6 @@ class WheelSource(StrEnum):
 
 RECORD_FILENAME: Final[str] = DistInfoFile.RECORD.value
 RECORD_FIELD_SEPARATOR: Final[str] = ","
-
-# The two METADATA fields this reads. They were sliced off by a
-# hardcoded `line[5:]` and `line[8:]` — the lengths of the field names,
-# written as numbers.
-NAME_FIELD: Final[str] = "Name:"
-VERSION_FIELD: Final[str] = "Version:"
-
-# A dist-info directory is named `<name>-<version>.dist-info`, and a
-# version starts with a digit.
-_NAME_AND_VERSION: Final[re.Pattern[str]] = re.compile(
-    r"^(?P<name>.+)-(?P<version>[0-9].*)$"
-)
-
-
-def _metadata_identity(metadata_file: Path) -> tuple[str, str] | None:
-    """The name and version a METADATA file declares.
-
-    The loop this replaces returned as soon as it saw `Version:`, using
-    whatever `name` held — so a METADATA listing `Version:` before
-    `Name:` raised UnboundLocalError, which the surrounding
-    `except (OSError, UnicodeDecodeError)` did not catch. Field order is
-    not fixed by the spec.
-
-    Args:
-        metadata_file: The METADATA file to read.
-
-    Returns:
-        Its name and version, or None when the file is unreadable or
-        does not declare both.
-    """
-    try:
-        text = metadata_file.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-
-    name = ""
-    version = ""
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if line.startswith(NAME_FIELD):
-            name = line.removeprefix(NAME_FIELD).strip()
-        elif line.startswith(VERSION_FIELD):
-            version = line.removeprefix(VERSION_FIELD).strip()
-        if name and version:
-            return name, version
-
-    return None
-
-
-def _identity_from_directory_name(dist_info_dir: Path) -> tuple[str, str] | None:
-    """The name and version a dist-info directory's name declares.
-
-    Args:
-        dist_info_dir: The directory.
-
-    Returns:
-        Its name and version, or None when the name does not parse.
-    """
-    stem = dist_info_dir.name.removesuffix(DIST_INFO_SUFFIX)
-    match = _NAME_AND_VERSION.match(stem)
-    if not match:
-        return None
-    return match.group("name"), match.group("version")
 
 
 @dataclass(frozen=True)
@@ -246,8 +187,8 @@ class WheelDiscoveryEngine:
         self.logger.info(INFO_WHEEL_DISCOVERY_START.format(path=package_path))
 
         # Extract package info from the path
-        package_info = self._extract_package_info(package_path)
-        if not package_info:
+        identity = self._extract_package_info(package_path)
+        if identity is None:
             # Check if this is due to missing .dist-info (RED FLAG)
             dist_info_missing = self._check_dist_info_missing(package_path)
             return WheelDiscoveryResult(
@@ -255,7 +196,7 @@ class WheelDiscoveryEngine:
                 dist_info_missing=dist_info_missing,
             )
 
-        package_name, package_version = package_info
+        package_name, package_version = identity.name, identity.version
 
         # Find the dist-info directory for metadata tracking
         dist_info_path = self._find_dist_info_path(package_path)
@@ -309,7 +250,7 @@ class WheelDiscoveryEngine:
             dist_info_path=dist_info_path,
         )
 
-    def _extract_package_info(self, package_path: Path) -> tuple[str, str] | None:
+    def _extract_package_info(self, package_path: Path) -> DistributionIdentity | None:
         """Extract package name and version from the package path.
 
         Args:
@@ -323,11 +264,11 @@ class WheelDiscoveryEngine:
         if dist_info_dir is None:
             return None
 
-        from_metadata = _metadata_identity(dist_info_dir / METADATA_FILENAME)
+        from_metadata = metadata_identity(dist_info_dir / METADATA_FILENAME)
         if from_metadata is not None:
             return from_metadata
 
-        return _identity_from_directory_name(dist_info_dir)
+        return identity_from_directory_name(dist_info_dir)
 
     def _dist_info_for(self, package_path: Path) -> Path | None:
         """The dist-info directory describing a package.

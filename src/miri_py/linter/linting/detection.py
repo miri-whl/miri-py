@@ -30,6 +30,7 @@ from ..constants.validation import (
     PACKAGE_TYPE_WHEEL,
 )
 from ..models.results import PackageInfo
+from ..wheel_discovery import DistributionIdentity
 from ..wheel_filename import WheelFilename
 from ..wheel_path import is_readable_wheel
 
@@ -109,17 +110,17 @@ class PackageDetection:
         Returns:
             Package information for installed package
         """
-        name, version = self._installed_distribution(package_path)
+        identity = self._installed_distribution(package_path)
 
         return PackageInfo(
-            name=name,
-            version=version,
+            name=identity.name,
+            version=identity.version,
             path=package_path,
             package_type=PACKAGE_TYPE_INSTALLED,
             size_bytes=self._calculate_directory_size(package_path),
         )
 
-    def _installed_distribution(self, package_path: Path) -> tuple[str, str]:
+    def _installed_distribution(self, package_path: Path) -> DistributionIdentity:
         """The distribution an installed package's metadata declares.
 
         The comparison this replaces was
@@ -142,7 +143,7 @@ class PackageDetection:
             Its name and version, falling back to the directory name and
             `VERSION_UNKNOWN` when no metadata directory declares them.
         """
-        fallback = (package_path.name, VERSION_UNKNOWN)
+        fallback = DistributionIdentity(name=package_path.name, version=VERSION_UNKNOWN)
         parent = package_path.parent
         if not parent.exists():
             return fallback
@@ -165,9 +166,9 @@ class PackageDetection:
             if len(parts) < MIN_DISTRIBUTION_PARTS:
                 continue
 
-            candidate_name, candidate_version = parts[0], parts[1]
-            if same_distribution(candidate_name, package_path.name):
-                return candidate_name, candidate_version
+            candidate = DistributionIdentity(name=parts[0], version=parts[1])
+            if same_distribution(candidate.name, package_path.name):
+                return candidate
 
         return fallback
 

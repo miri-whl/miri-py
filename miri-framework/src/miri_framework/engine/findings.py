@@ -382,6 +382,21 @@ class CheckOutcome(BaseModel):
             raise ValueError(BLOCKER_ONLY_FOR_UNIMPLEMENTED)
         return self
 
+    def with_population(self, population: int) -> CheckOutcome:
+        """This outcome, carrying the population it was measured over.
+
+        For a check whose population is only known once its ladder has
+        been climbed. Named here so a caller never spells the field as a
+        string in `model_copy(update=...)`, which no type checker reads.
+
+        Args:
+            population: Size of the check's population unit.
+
+        Returns:
+            The same outcome with `population` set.
+        """
+        return self.model_copy(update={"population": population})
+
     @property
     def violation_density(self) -> float | None:
         """Violations per population unit — derived, reported, never scored.

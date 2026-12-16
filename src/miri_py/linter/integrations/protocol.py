@@ -30,7 +30,6 @@ RESULT_PASSED: Final[str] = "passed"
 RESULT_AVAILABLE: Final[str] = "available"
 RESULT_ERROR: Final[str] = "error"
 RESULT_ISSUES: Final[str] = "issues"
-RESULT_SCORE: Final[str] = "score"
 
 # pyroma rates a package out of ten; every consumer here works in
 # percent, and reading its raw score as a percentage silently reported a
@@ -177,10 +176,9 @@ class ToolOutcome(BaseModel):
         Returns:
             The score, scaled to percent.
         """
-        raw = (result.model_extra or {}).get(RESULT_SCORE)
-        if isinstance(raw, int | float) and not isinstance(raw, bool):
+        if result.score is not None:
             # Only pyroma reports one, and it rates out of ten.
-            return min(float(raw) * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
+            return min(result.score * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
         return PERCENT_MAX if passed else 0.0
 
     def ran(self) -> bool:
@@ -292,8 +290,8 @@ class ExternalToolResult(BaseModel):
     and None means the tool was available but did not run. The console
     renders all three differently.
 
-    `extra="allow"`: each tool adds its own keys — twine's stdout and
-    returncode, pyroma's score — and those reach the report.
+    `extra="allow"`: each tool adds its own keys — twine's and pyroma's
+    stdout and returncode — and those reach the report.
 
     Attributes:
         passed: The verdict, or None when the tool did not run.
@@ -309,6 +307,12 @@ class ExternalToolResult(BaseModel):
             and only one of them was a declared field.
         suggestion: How to make it available.
         issues: What it complained about.
+        score: The tool's own rating, for a tool that gives one (pyroma,
+            out of ten). None when it gave none, which includes every
+            run that did not finish. Was an extra written as
+            `model_copy(update={"score": ...})` and read back with
+            `model_extra.get("score")`, and a pyroma that timed out
+            carried a rating of 0 it never gave.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -319,6 +323,7 @@ class ExternalToolResult(BaseModel):
     error: str = Field(default="")
     suggestion: str = Field(default="")
     issues: list[str] = Field(default_factory=list)
+    score: int | None = Field(default=None)
 
     @classmethod
     def timed_out(cls, timeout_seconds: float) -> ExternalToolResult:

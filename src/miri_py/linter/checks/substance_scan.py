@@ -69,9 +69,43 @@ _STRAY_POINTER_CAP: Final[int] = 5
 _POINTER_KEYS: Final[tuple[str, ...]] = ("path", "file", "filename")
 
 
+#: Shown where radon measured nothing, instead of a complexity of 0.
+COMPLEXITY_NOT_MEASURED: Final[str] = "not measured"
+
+
+@dataclass(frozen=True)
+class MisplacedPythonStats:
+    """What the misplaced examples are worth, measured where they lie.
+
+    Was `tuple[int, int, int]`, unpacked positionally by its one caller,
+    and the third member started at 0: with radon missing, the report
+    said "max radon complexity 0" about code nobody measured.
+
+    Attributes:
+        compiling: Files that byte-compile.
+        with_handling: Compiling files that show try/except.
+        worst_complexity: The worst radon cyclomatic complexity seen,
+            None when radon measured no file.
+    """
+
+    compiling: int
+    with_handling: int
+    worst_complexity: int | None
+
+    def complexity_label(self) -> str:
+        """The worst complexity as the report prints it.
+
+        Returns:
+            The number, or `COMPLEXITY_NOT_MEASURED`.
+        """
+        if self.worst_complexity is None:
+            return COMPLEXITY_NOT_MEASURED
+        return str(self.worst_complexity)
+
+
 def _misplaced_python_stats(
     context: WheelContext, members: list[str]
-) -> tuple[int, int, int]:
+) -> MisplacedPythonStats:
     """What the misplaced examples are worth, measured where they lie.
 
     Args:
@@ -79,12 +113,11 @@ def _misplaced_python_stats(
         members: The misplaced `.py` member paths.
 
     Returns:
-        (files that compile, files showing try/except, worst radon
-        cyclomatic complexity seen).
+        The counts, with complexity absent when radon measured nothing.
     """
     compiling = 0
     with_handling = 0
-    worst_complexity = 0
+    worst_complexity: int | None = None
     for member in members:
         source = context.read_text(member) or ""
         try:
@@ -96,13 +129,17 @@ def _misplaced_python_stats(
         try:
             from radon.complexity import cc_visit  # type: ignore[import-untyped]
 
-            worst_complexity = max(
-                worst_complexity,
-                max((block.complexity for block in cc_visit(source)), default=1),
-            )
+            measured = max((block.complexity for block in cc_visit(source)), default=1)
         except (ImportError, SyntaxError):
-            pass
-    return compiling, with_handling, worst_complexity
+            continue
+        worst_complexity = (
+            measured if worst_complexity is None else max(worst_complexity, measured)
+        )
+    return MisplacedPythonStats(
+        compiling=compiling,
+        with_handling=with_handling,
+        worst_complexity=worst_complexity,
+    )
 
 
 def _have_line(root: str, count: int, package: str) -> str:
@@ -269,15 +306,14 @@ def layout_narrative(
         details.extend(f"  {line}" for line in mapping_lines)
         details.append("WHAT THE MISPLACED CONTENT CONTAINS (measured in place):")
         if misplaced_python:
-            compiling, with_handling, worst = _misplaced_python_stats(
-                context, misplaced_python
-            )
+            stats = _misplaced_python_stats(context, misplaced_python)
             details.append(
                 f"  examples: {len(misplaced_python)} .py under the tree "
                 f"({len(context.example_files)} match the examples pattern "
                 "- the examples row measures those) · "
-                f"{compiling} compile · {with_handling} show try/except · "
-                f"max radon complexity {worst} — compiles as Python; "
+                f"{stats.compiling} compile · {stats.with_handling} show try/except"
+                f" · max radon complexity {stats.complexity_label()} — compiles "
+                "as Python; "
                 "imports are verified once discoverable"
             )
         if misplaced_markdown:

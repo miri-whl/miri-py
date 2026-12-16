@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from miri_py.core.models import LabelledMessages
 from miri_py.core.validator import MiriValidator, ValidationResult
 
 
@@ -108,10 +109,14 @@ class TestMiriValidator:
         # Setup mocks
         mock_has_config.return_value = True
         mock_find_package.return_value = Path("/fake/package")
-        mock_validate_structure.return_value = ([], ["structure warning"])
-        mock_validate_metadata.return_value = ([], [])
-        mock_validate_examples.return_value = (["example error"], [])
-        mock_validate_pyproject.return_value = ([], ["config warning"])
+        mock_validate_structure.return_value = LabelledMessages(
+            warnings=["structure warning"]
+        )
+        mock_validate_metadata.return_value = LabelledMessages()
+        mock_validate_examples.return_value = LabelledMessages(errors=["example error"])
+        mock_validate_pyproject.return_value = LabelledMessages(
+            warnings=["config warning"]
+        )
 
         result = self.validator.validate_project(Path("/fake/path"))
 
@@ -141,7 +146,8 @@ class TestMiriValidator:
         """Test structure validation when package directory not found."""
         mock_find_package.return_value = None
 
-        errors, warnings = self.validator._validate_structure(Path("/fake/path"))
+        found = self.validator._validate_structure(Path("/fake/path"))
+        errors, warnings = found.errors, found.warnings
 
         assert "Could not find package directory" in errors
         assert len(warnings) == 0
@@ -155,7 +161,8 @@ class TestMiriValidator:
         mock_find_package.return_value = Path("/fake/package")
         mock_exists.return_value = False  # All directories missing
 
-        errors, warnings = self.validator._validate_structure(Path("/fake/path"))
+        found = self.validator._validate_structure(Path("/fake/path"))
+        errors = found.errors
 
         assert any("Missing required directory: examples" in error for error in errors)
 
@@ -168,7 +175,8 @@ class TestMiriValidator:
         mock_find_package.return_value = Path("/fake/package")
         mock_exists.return_value = False
 
-        errors, warnings = self.validator._validate_metadata_files(Path("/fake/path"))
+        found = self.validator._validate_metadata_files(Path("/fake/path"))
+        errors, warnings = found.errors, found.warnings
 
         assert len(errors) == 0  # No errors for missing optional metadata
         assert any(
@@ -184,7 +192,8 @@ class TestMiriValidator:
         mock_find_package.return_value = Path("/fake/package")
         mock_exists.return_value = False
 
-        errors, warnings = self.validator._validate_examples(Path("/fake/path"))
+        found = self.validator._validate_examples(Path("/fake/path"))
+        errors = found.errors
 
         assert "Missing examples directory" in errors
 
@@ -193,7 +202,8 @@ class TestMiriValidator:
         """Test pyproject.toml validation when file doesn't exist."""
         mock_exists.return_value = False
 
-        errors, warnings = self.validator._validate_pyproject_config(Path("/fake/path"))
+        found = self.validator._validate_pyproject_config(Path("/fake/path"))
+        errors = found.errors
 
         assert "Missing pyproject.toml" in errors
 
@@ -437,7 +447,8 @@ class TestMiriValidatorAdvanced:
         version = "1.0.0"
         """
 
-        errors, warnings = self.validator._validate_pyproject_config(Path("/test"))
+        found = self.validator._validate_pyproject_config(Path("/test"))
+        errors, warnings = found.errors, found.warnings
 
         assert isinstance(errors, list)
         assert isinstance(warnings, list)

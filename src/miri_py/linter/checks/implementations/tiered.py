@@ -376,7 +376,7 @@ def check_examples_tiered(
         [(Tier.T0, exists), (Tier.T1, true), (Tier.T3, current)],
     )
     if population[0] is not None:
-        outcome = outcome.model_copy(update={"population": population[0]})
+        outcome = outcome.with_population(population[0])
     return outcome
 
 

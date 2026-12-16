@@ -167,14 +167,14 @@ class TestEveryIntegrationAgrees:
             "twine_check": "60",
         }
 
-    def test_pyroma_still_carries_its_score(
+    def test_a_pyroma_that_never_ran_gave_no_rating(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Its extra survives the shared factory.
+        """No rating, rather than a rating of 0 it never gave.
 
-        `ExternalToolResult` allows extras precisely so a tool can add
-        its own key; routing through a shared constructor must not drop
-        one.
+        This test used to pin `score == 0` here: the shared factory's
+        result was copied with a score attached, and 0 was the default.
+        A package pyroma never looked at was published as rated 0/10.
         """
         result = _run_with(
             monkeypatch,
@@ -183,4 +183,5 @@ class TestEveryIntegrationAgrees:
             SOURCE_DIR,
             OSError("boom"),
         )
-        assert (result.model_extra or {}).get("score") == 0
+        assert result.score is None
+        assert not result.ran()

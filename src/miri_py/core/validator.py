@@ -30,7 +30,7 @@ from ..constants.metadata import (
     MetadataDocument,
 )
 from .json_types import JsonObject
-from .models import ValidationResult
+from .models import LabelledMessages, ValidationResult
 from .package_layout import (
     find_metadata_directory,
     find_package_directory,
@@ -127,25 +127,16 @@ class MiriValidator(ValidationReporting):
                 suggestions=["Run 'miri init' to initialize MIRI Standard"],
             )
 
-        # Validate project structure
-        structure_errors, structure_warnings = self._validate_structure(project_path)
-        errors.extend(structure_errors)
-        warnings.extend(structure_warnings)
-
-        # Validate metadata files
-        metadata_errors, metadata_warnings = self._validate_metadata_files(project_path)
-        errors.extend(metadata_errors)
-        warnings.extend(metadata_warnings)
-
-        # Validate examples
-        examples_errors, examples_warnings = self._validate_examples(project_path)
-        errors.extend(examples_errors)
-        warnings.extend(examples_warnings)
-
-        # Validate pyproject.toml configuration
-        config_errors, config_warnings = self._validate_pyproject_config(project_path)
-        errors.extend(config_errors)
-        warnings.extend(config_warnings)
+        found = LabelledMessages.combined(
+            [
+                self._validate_structure(project_path),
+                self._validate_metadata_files(project_path),
+                self._validate_examples(project_path),
+                self._validate_pyproject_config(project_path),
+            ]
+        )
+        errors.extend(found.errors)
+        warnings.extend(found.warnings)
 
         # Determine compliance level
         compliance_level = self._determine_compliance_level(
@@ -175,9 +166,9 @@ class MiriValidator(ValidationReporting):
         errors = []
         warnings = []
 
-        metadata_errors, metadata_warnings = self._validate_metadata_files(project_path)
-        errors.extend(metadata_errors)
-        warnings.extend(metadata_warnings)
+        found = self._validate_metadata_files(project_path)
+        errors.extend(found.errors)
+        warnings.extend(found.warnings)
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
@@ -253,9 +244,9 @@ class MiriValidator(ValidationReporting):
         errors: list[str] = []
         warnings: list[str] = []
 
-        examples_errors, examples_warnings = self._validate_examples(project_path)
-        errors.extend(examples_errors)
-        warnings.extend(examples_warnings)
+        found = self._validate_examples(project_path)
+        errors.extend(found.errors)
+        warnings.extend(found.warnings)
 
         return ValidationResult(
             is_compliant=len(errors) == 0,
@@ -317,15 +308,22 @@ class MiriValidator(ValidationReporting):
         """
         return has_miri_config(project_path)
 
-    def _validate_structure(self, project_path: Path) -> tuple[list[str], list[str]]:
-        """Validate directory structure."""
+    def _validate_structure(self, project_path: Path) -> LabelledMessages:
+        """Validate directory structure.
+
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
         errors: list[str] = []
         warnings: list[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
             errors.append("Could not find package directory")
-            return errors, warnings
+            return LabelledMessages(errors=errors, warnings=warnings)
 
         # Required directories. The directory is an error; a missing
         # `__init__.py` inside it is a warning, because no wheel check
@@ -353,11 +351,9 @@ class MiriValidator(ValidationReporting):
             elif dir_path.exists() and not (dir_path / "__init__.py").exists():
                 warnings.append(f"Missing {dir_name}/__init__.py")
 
-        return errors, warnings
+        return LabelledMessages(errors=errors, warnings=warnings)
 
-    def _validate_metadata_files(
-        self, project_path: Path
-    ) -> tuple[list[str], list[str]]:
+    def _validate_metadata_files(self, project_path: Path) -> LabelledMessages:
         """Validate agent metadata files.
 
         Args:
@@ -368,11 +364,11 @@ class MiriValidator(ValidationReporting):
         """
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
-            return [], []
+            return LabelledMessages()
 
         metadata_dir = self._find_metadata_directory(package_dir)
         if not metadata_dir.exists():
-            return [], [WARNING_NO_METADATA_DIRECTORY]
+            return LabelledMessages(warnings=[WARNING_NO_METADATA_DIRECTORY])
 
         errors: list[str] = []
         warnings: list[str] = []
@@ -382,11 +378,11 @@ class MiriValidator(ValidationReporting):
             if not path.exists():
                 errors.append(f"Missing required metadata file: {filename}")
                 continue
-            found_errors, found_warnings = self._read_metadata_document(
+            found = self._read_metadata_document(
                 path, filename, errors_as_warnings=False
             )
-            errors.extend(found_errors)
-            warnings.extend(found_warnings)
+            errors.extend(found.errors)
+            warnings.extend(found.warnings)
 
         for filename in OPTIONAL_METADATA_DOCUMENTS:
             path = metadata_dir / filename
@@ -395,16 +391,16 @@ class MiriValidator(ValidationReporting):
             # An optional file's schema failure is not fatal, so its
             # errors arrive as warnings. Named rather than implied by a
             # second copy of the loop, which is what stood here.
-            _, found_warnings = self._read_metadata_document(
+            found = self._read_metadata_document(
                 path, filename, errors_as_warnings=True
             )
-            warnings.extend(found_warnings)
+            warnings.extend(found.warnings)
 
-        return errors, warnings
+        return LabelledMessages(errors=errors, warnings=warnings)
 
     def _read_metadata_document(
         self, path: Path, filename: str, *, errors_as_warnings: bool
-    ) -> tuple[list[str], list[str]]:
+    ) -> LabelledMessages:
         """Read one metadata document and validate it against its schema.
 
         Args:
@@ -419,31 +415,38 @@ class MiriValidator(ValidationReporting):
         try:
             document = json.loads(path.read_text())
         except json.JSONDecodeError as error:
-            message = f"Invalid JSON in {filename}: {error}"
-            return ([], [message]) if errors_as_warnings else ([message], [])
+            return _one_finding(
+                f"Invalid JSON in {filename}: {error}", as_warning=errors_as_warnings
+            )
         except (OSError, UnicodeDecodeError) as error:
-            message = f"Error reading {filename}: {error}"
-            return ([], [message]) if errors_as_warnings else ([message], [])
+            return _one_finding(
+                f"Error reading {filename}: {error}", as_warning=errors_as_warnings
+            )
 
         schema_name = filename.replace(JSON_SUFFIX, SCHEMA_V1_SUFFIX)
         outcome = self.schema_loader.validate_data(document, schema_name)
-        labelled = outcome.labelled(filename, errors_as_warnings=errors_as_warnings)
+        return outcome.labelled(filename, errors_as_warnings=errors_as_warnings)
 
-        return list(labelled.errors), list(labelled.warnings)
+    def _validate_examples(self, project_path: Path) -> LabelledMessages:
+        """Validate example files.
 
-    def _validate_examples(self, project_path: Path) -> tuple[list[str], list[str]]:
-        """Validate example files."""
+        Args:
+            project_path: The project root.
+
+        Returns:
+            Its errors and its warnings.
+        """
         errors: list[str] = []
         warnings: list[str] = []
 
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
-            return errors, warnings
+            return LabelledMessages()
 
         examples_dir = package_dir / DIR_EXAMPLES
         if not examples_dir.exists():
             errors.append("Missing examples directory")
-            return errors, warnings
+            return LabelledMessages(errors=errors, warnings=warnings)
 
         # Searched, not looked up at one path. MIRI-PY-014 accepts a
         # quickstart anywhere under `examples/`, and a reporter whose
@@ -501,11 +504,9 @@ class MiriValidator(ValidationReporting):
             except Exception as e:
                 warnings.append(f"Error reading {example_file.name}: {e}")
 
-        return errors, warnings
+        return LabelledMessages(errors=errors, warnings=warnings)
 
-    def _validate_pyproject_config(
-        self, project_path: Path
-    ) -> tuple[list[str], list[str]]:
+    def _validate_pyproject_config(self, project_path: Path) -> LabelledMessages:
         """Validate pyproject.toml MIRI configuration.
 
         Args:
@@ -515,21 +516,26 @@ class MiriValidator(ValidationReporting):
             Its errors and its warnings.
         """
         if not (project_path / FILE_PYPROJECT_TOML).exists():
-            return [f"Missing {FILE_PYPROJECT_TOML}"], []
+            return LabelledMessages(errors=[f"Missing {FILE_PYPROJECT_TOML}"])
 
         document = PyprojectDocument.read(project_path)
         if document is None:
-            return [f"Error parsing {FILE_PYPROJECT_TOML}"], []
+            return LabelledMessages(errors=[f"Error parsing {FILE_PYPROJECT_TOML}"])
 
         if not document.declares_miri():
-            return [f"Missing [tool.{TOOL_MIRI}] section in {FILE_PYPROJECT_TOML}"], []
+            return LabelledMessages(
+                errors=[f"Missing [tool.{TOOL_MIRI}] section in {FILE_PYPROJECT_TOML}"]
+            )
 
         errors = [
             f"Missing required field in [tool.{TOOL_MIRI}]: {field}"
             for field in document.missing_miri_fields(REQUIRED_MIRI_FIELDS)
         ]
 
-        return errors, _package_data_warnings(document) + _lifecycle_warnings(document)
+        return LabelledMessages(
+            errors=errors,
+            warnings=_package_data_warnings(document) + _lifecycle_warnings(document),
+        )
 
     def _find_package_directory(self, project_path: Path) -> Path | None:
         """The package directory this project contains.
@@ -643,6 +649,21 @@ def _lifecycle_warnings(document: PyprojectDocument) -> list[str]:
         for key in document.miri.unknown_keys()
         + (lifecycle.unknown_keys() if lifecycle is not None else ())
     ]
+
+
+def _one_finding(message: str, *, as_warning: bool) -> LabelledMessages:
+    """One message, filed as an error or as a warning.
+
+    Args:
+        message: The finding.
+        as_warning: Whether it is a warning rather than an error.
+
+    Returns:
+        The finding, in the list it belongs to.
+    """
+    if as_warning:
+        return LabelledMessages(warnings=[message])
+    return LabelledMessages(errors=[message])
 
 
 def _package_data_warnings(document: PyprojectDocument) -> list[str]:

@@ -56,6 +56,17 @@ class LinterCapabilities(BaseModel):
     previous_release: bool = False
     execution: bool = False
 
+    def with_previous_release(self) -> LinterCapabilities:
+        """These capabilities, with a previous release available.
+
+        Named here so a caller never spells the field as a string in
+        `model_copy(update=...)`, which no type checker reads.
+
+        Returns:
+            The same capabilities with `previous_release` on.
+        """
+        return self.model_copy(update={"previous_release": True})
+
     def satisfies(self, requirement: Requirement) -> bool:
         """Whether this run provides the given capability.
 
