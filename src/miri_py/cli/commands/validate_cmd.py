@@ -5,9 +5,10 @@ from pathlib import Path
 import click
 from rich.panel import Panel
 
+from miri_framework.cli.context import MIRIContext
+
 from ...cli.validate import validate_command as original_validate
 from ...service.deprecations import deprecation_warning
-from ..main import MIRIContext
 from ..output import json_output_option
 
 

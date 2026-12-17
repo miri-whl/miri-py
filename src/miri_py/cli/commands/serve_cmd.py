@@ -17,6 +17,7 @@ from typing import Final
 import click
 from pydantic import BaseModel, ConfigDict, Field
 
+from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import ErrorCode
 
 from ...server import (
@@ -28,7 +29,6 @@ from ...server import (
     running_executable,
 )
 from ...service.core import ServiceError
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 from ..service_bridge import report_service_error
 

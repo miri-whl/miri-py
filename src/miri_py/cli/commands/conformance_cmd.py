@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import click
 
+from miri_framework.cli.context import MIRIContext
+
 from ...service.conformance import DrivableFamily, run_conformance
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 

@@ -206,6 +206,9 @@ Status: L2 is done. The receipt lives in `linter/checks/receipt.py`, and `build 
 score through `score_wheel` (`tests/unit/service/test_build_scores_as_score_does.py`).
 L3 is done: the three test-only modules and their tests are deleted, and so are the shims. The
 `linter/checks/policy/` package keeps its data and drops its re-exports.
+L4 is done: `tests/unit/test_layout.py` holds rules 1 to 4. Each module is tagged with its feature, and each import
+that breaks a rule today is listed with the step that removes it. Commands now import `MIRIContext`
+from the framework rather than from `cli/main.py`, so no feature imports a front end.
 
 ## What the standard does not settle here
 

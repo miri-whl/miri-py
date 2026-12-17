@@ -13,6 +13,9 @@ imported to check them:
 - the service layer imports neither front;
 - a domain package imports no front and no service;
 - `miri_py/__main__.py` is the process entry point and may import the CLI.
+
+The feature rules (core, edges between features, a CLI through its
+service) are in `test_layout.py`.
 """
 
 import ast

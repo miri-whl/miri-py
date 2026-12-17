@@ -10,11 +10,11 @@ from typing import Final
 
 import click
 
+from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.distribution import UpdateState
 
 from ...service.update import PACKAGE_NAME
 from ...service.update import check_update as compare_with_manifest
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 # What a person reads for each answer. `payload.install_hint` is the

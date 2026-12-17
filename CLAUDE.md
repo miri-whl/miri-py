@@ -110,6 +110,9 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
   typed arguments, returns the `--json` payload model, raises `ServiceError`, reports to a `ProgressSink`, and
   never prints. The command only renders (`cli/service_bridge.py` does progress and errors).
   `tests/unit/test_layers.py` fails if `service/` imports `cli/`, or a domain package imports either.
+- **Features**: `tests/unit/test_layout.py` tags every module with the feature it serves (`FEATURE_OF`) and
+  holds the layout standard's import rules. A new module needs an entry there, and an import from one feature
+  into another goes along a listed edge or is listed in `PENDING` with the step that removes it.
 - Black at 88 columns; type hints and Google-style docstrings (Args/Returns/Raises, model Attributes) on all
   public functions and classes, tests included.
 - **File size cap: ~700 lines.** Split by responsibility before crossing it (see

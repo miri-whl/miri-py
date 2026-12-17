@@ -13,12 +13,12 @@ import click
 from rich.console import Console
 from rich.panel import Panel
 
+from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.doctor import DoctorPayload, display_results
 
 from ....service.core import ServiceError
 from ....service.deprecations import deprecation_warning
 from ....service.doctor import run_diagnostics
-from ...main import MIRIContext
 from ...output import emit_success, json_output_option
 from ...service_bridge import progress_sink, report_service_error
 

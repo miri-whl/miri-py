@@ -12,6 +12,7 @@ import rich_click as rich_click
 from rich.console import Console
 from rich.table import Table
 
+from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import ErrorCode
 
 from ..service.build_job import (
@@ -29,7 +30,6 @@ from .build_reporting import (
     _report_build_plan,
     _report_build_result,
 )
-from .main import MIRIContext
 from .output import emit_success, expected_version_option, json_output_option
 from .service_bridge import progress_sink, report_service_error
 

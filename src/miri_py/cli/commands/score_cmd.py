@@ -11,6 +11,8 @@ from typing import Final, NoReturn
 import click
 from rich.console import Console
 
+from miri_framework.cli.context import MIRIContext
+
 from ...constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
 from ...linter.checks import (
     CheckRegistry,
@@ -37,7 +39,6 @@ from ...service.execution import (
     plan_execution,
 )
 from ...service.score import require_wheels, score_wheel
-from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     OutputFormat,

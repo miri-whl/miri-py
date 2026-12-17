@@ -19,6 +19,7 @@ import click
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from rich.table import Table
 
+from miri_framework.cli.context import MIRIContext
 from miri_framework.mcp.envelope import ListEnvelope
 
 from ...consume import (
@@ -37,7 +38,6 @@ from ...consume import (
     TestPattern,
 )
 from ...mcp.provider import LocalMetadataProvider
-from ..main import MIRIContext
 from ..output import ErrorCode, emit_error, emit_success, json_output_option
 from .consume_render import render_brief
 

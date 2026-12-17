@@ -12,6 +12,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.cli.context import MIRIContext
+
 from ...service.core import ServiceError
 from ...service.generate import (
     COMMAND_NAME,
@@ -19,7 +21,6 @@ from ...service.generate import (
     GenerateJob,
     GeneratePayload,
 )
-from ..main import MIRIContext
 from ..output import emit_success, expected_version_option, json_output_option
 from ..service_bridge import progress_sink, report_service_error
 

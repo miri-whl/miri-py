@@ -7,7 +7,8 @@ from pathlib import Path
 import click
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..main import MIRIContext
+from miri_framework.cli.context import MIRIContext
+
 from ..output import emit_success, json_output_option
 
 

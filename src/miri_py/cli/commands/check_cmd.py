@@ -9,8 +9,9 @@ from typing import Final
 import click
 from rich.panel import Panel
 
+from miri_framework.cli.context import MIRIContext
+
 from ...service.check import CheckSeverity, quick_check
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 # How each severity is marked for a person. Display choices, so they

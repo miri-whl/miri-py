@@ -8,8 +8,9 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from miri_framework.cli.context import MIRIContext
+
 from ...service.version import version_info
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 
 # The dependencies this report lists, by the label shown and the
