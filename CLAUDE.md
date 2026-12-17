@@ -106,6 +106,10 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
   `warnings`, `suggestions`) rather than raising — the CLI layer formats them.
 - **CLI pattern**: one command per file in `cli/commands/`, `rich-click` decorators, shared context object
   carries the Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
+- **One path for the CLI and the MCP server**: a command's work lives in `src/miri_py/service/`, which takes
+  typed arguments, returns the `--json` payload model, raises `ServiceError`, reports to a `ProgressSink`, and
+  never prints. The command only renders (`cli/service_bridge.py` does progress and errors).
+  `tests/unit/test_layers.py` fails if `service/` imports `cli/`, or a domain package imports either.
 - Black at 88 columns; type hints and Google-style docstrings (Args/Returns/Raises, model Attributes) on all
   public functions and classes, tests included.
 - **File size cap: ~700 lines.** Split by responsibility before crossing it (see

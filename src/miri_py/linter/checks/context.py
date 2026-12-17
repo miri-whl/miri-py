@@ -22,6 +22,7 @@ from miri_framework.naming import same_distribution
 
 from ...constants.mappings import FilesByName
 from ...constants.metadata import AGENT_METADATA_DIR, DIST_INFO_SUFFIX
+from ..wheel_filename import WheelFilename
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
     EXAMPLES_DIR_NAME,
@@ -49,6 +50,7 @@ from .constants import (
     SCHEMA_SDK_MANIFEST,
     SCHEMA_USAGE_PATTERNS,
 )
+from .lint_report import ReportArtifact
 from .surface import PublicSurface
 from .surface import of_archive as read_public_surface
 
@@ -63,6 +65,11 @@ METADATA_SCHEMAS: Final[dict[str, str]] = {
     FILE_API_GRAPH: SCHEMA_API_GRAPH,
     FILE_LIFECYCLE: SCHEMA_LIFECYCLE,
 }
+
+
+# The version an artifact block reports when neither METADATA nor the
+# filename declares one.
+VERSION_UNDECLARED: Final[str] = "unknown"
 
 
 class WheelContext:
@@ -168,47 +175,39 @@ class WheelContext:
         except Exception:
             return None
 
-    @cached_property
-    def declared_summary(self) -> str:
-        """The one-line Summary the wheel declares about itself.
+    def report_artifact(self) -> ReportArtifact:
+        """What the wheel says it is, as the report's artifact block.
+
+        Identity comes from METADATA, falling back to the filename only
+        when the wheel does not declare its own. A name that is not a
+        PEP 427 wheel name yields no fallback rather than a guess:
+        reading component one as a version is how an interpreter tag
+        became a version elsewhere. The rest of the block is METADATA
+        quoted back. This replaces five `declared_*` properties that
+        existed only for `miri score` to copy out one at a time.
 
         Returns:
-            The summary, or "" when METADATA declares none.
+            The artifact block.
         """
-        return self._header(HEADER_SUMMARY)
+        filename = WheelFilename.of(self.wheel_path)
+        fallback_name = filename.distribution if filename else self.wheel_path.stem
+        fallback_version = filename.version if filename else VERSION_UNDECLARED
+        return ReportArtifact(
+            name=self.declared_name or fallback_name,
+            import_name=self.package_import_name,
+            version=self.declared_version or fallback_version,
+            summary=self._header(HEADER_SUMMARY),
+            author=self._header(HEADER_AUTHOR),
+            # Core metadata 2.4 spells this `License-Expression`; earlier
+            # versions spell it `License`, and a wheel may carry either.
+            license=(
+                self._header(HEADER_LICENSE_EXPRESSION) or self._header(HEADER_LICENSE)
+            ),
+            requires_python=self._header(HEADER_REQUIRES_PYTHON),
+            homepage=self._homepage(),
+        )
 
-    @cached_property
-    def declared_author(self) -> str:
-        """Who the wheel says wrote it.
-
-        Returns:
-            The author, or "" when METADATA declares none.
-        """
-        return self._header(HEADER_AUTHOR)
-
-    @cached_property
-    def declared_license(self) -> str:
-        """The licence the wheel declares.
-
-        Core metadata 2.4 spells this `License-Expression`; earlier
-        versions spell it `License`, and a wheel may carry either.
-
-        Returns:
-            The licence, or "" when METADATA declares none.
-        """
-        return self._header(HEADER_LICENSE_EXPRESSION) or self._header(HEADER_LICENSE)
-
-    @cached_property
-    def declared_requires_python(self) -> str:
-        """The Python versions the wheel says it supports.
-
-        Returns:
-            The specifier, or "" when METADATA declares none.
-        """
-        return self._header(HEADER_REQUIRES_PYTHON)
-
-    @cached_property
-    def declared_homepage(self) -> str:
+    def _homepage(self) -> str:
         """Where the wheel says it lives.
 
         `Home-page` is the older spelling; a modern wheel declares

@@ -248,13 +248,14 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri generate` | Generate `agent-metadata/` documents from source |
 | `miri build` | Build a MIRI-enhanced wheel |
 | `miri init` | Initialize MIRI structure in a project |
-| `miri validate PATH` | Validate project structure and metadata (`--fix-auto` applies automatic fixes) |
+| `miri validate PATH` | Validate project structure and metadata. `--fix-auto` is deprecated in 0.12.0 and removed in 0.13.0: it fixed nothing; `miri init` creates the missing scaffold files |
 | `miri check PATH` | Quick compliance check |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Not implemented in this release — answers `NOT_IMPLEMENTED` rather than reporting a no-op as success; use `miri generate` |
+| `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.13.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
+| `miri serve` | Serve one project to an agent as MCP tools on stdio, each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build` and `score_execute` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
@@ -279,8 +280,8 @@ miri score package.whl --json         # same as --format json (lint-report-v1)
 ```
 
 `--json` works on every command, including `generate`, `build`, `mcp`,
-`analyze-code`, and `conformance`. Mutating commands (`init`, `generate`,
-`build`, `upgrade-metadata`) also accept:
+`analyze-code`, and `conformance`. Mutating commands (`init`, `generate` and
+`build`) also accept:
 
 - **`--dry-run`** — reports the plan the real run executes, and writes nothing.
   Preview and run read the same plan, so the preview cannot promise work the
@@ -327,6 +328,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `VERIFICATION_FAILED` | `build --verify` produced the wheel and the gate rejected it. Distinct from `BUILD_FAILED` because the artifact is on disk and `miri score` will explain why; `details.must_failures` names the checks |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
+| `CONFIRMATION_REQUIRED` | An MCP tool of `miri serve` that writes into the project or runs its code was called without a valid `confirm` token from its plan tool; nothing was written or run |
 
 ### 🚦 **Exit Codes**
 

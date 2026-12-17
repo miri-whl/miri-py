@@ -20,7 +20,7 @@ from miri_framework.cli.context import MIRIContext
 from ..core.version_manager import VersionManager
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from .deprecations import RemovedSurface
+    from ..service.deprecations import RemovedSurface
 
 
 @click.group(invoke_without_command=True)
@@ -197,6 +197,7 @@ def register_commands() -> None:
         init_cmd,
         mcp_cmd,
         score_cmd,
+        serve_cmd,
         update_cmd,
         upgrade_cmd,
         validate_cmd,
@@ -234,6 +235,8 @@ def register_commands() -> None:
     miri.add_command(update_cmd.check_update)
     miri.add_command(changelog_cmd.changelog)
     miri.add_command(mcp_cmd.mcp)
+    # The producer MCP server: one project's read tools (phase 0.12.0).
+    miri.add_command(serve_cmd.serve)
     miri.add_command(conformance_cmd.conformance)
 
 
@@ -298,7 +301,7 @@ def _removed_surface_in(argv: list[str]) -> "RemovedSurface | None":
     Returns:
         The RemovedSurface, or None when no argument names one.
     """
-    from .deprecations import removal_for
+    from ..service.deprecations import removal_for
 
     for argument in argv[1:]:
         if argument.startswith("-"):

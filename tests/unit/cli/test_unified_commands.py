@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-from miri_py.cli.commands.analysis_report import AnalysisReport
 from miri_py.cli.main import miri
+from miri_py.service.analysis.report import AnalysisReport
 
 
 class TestUnifiedCLICommands:
@@ -56,24 +56,17 @@ class TestUnifiedCLICommands:
         # Doctor command should at least be recognized
         assert "No such command" not in result.output
 
-    @patch("miri_py.cli.commands.doctor_cmd.SystemDiagnostics")
-    def test_doctor_command_basic(self, mock_diagnostics):
-        """Test doctor command basic execution."""
-        # Mock the diagnostics result
-        mock_result = Mock()
-        mock_result.is_healthy = True
-        mock_result.checks = {}
-        mock_result.issues = []
-        mock_result.recommendations = []
-        mock_result.fixes_applied = []
+    @patch("miri_py.cli.commands.doctor_cmd.run_diagnostics")
+    def test_doctor_command_basic(self, mock_run):
+        """The command renders whatever the diagnostics service found."""
+        from miri_framework.cli.doctor import DiagnosticResult
 
-        mock_diagnostics_instance = Mock()
-        mock_diagnostics_instance.run_full_check.return_value = mock_result
-        mock_diagnostics_instance.display_results.return_value = None
-        mock_diagnostics.return_value = mock_diagnostics_instance
+        mock_run.return_value = DiagnosticResult()
 
         result = self.runner.invoke(miri, ["doctor"])
-        assert result.exit_code in [0, 1]  # May fail but shouldn't crash
+
+        assert result.exit_code == 0, result.output
+        assert "healthy" in result.output
 
     def test_analyze_code_help(self):
         """Test analyze-code command help."""
@@ -168,7 +161,7 @@ class TestUnifiedCLICommands:
         assert result.exit_code != 0
         assert "No such command" in result.output
 
-    @patch("miri_py.cli.commands.analyze_cmd.CodeQualityAnalyzer")
+    @patch("miri_py.service.analysis.CodeQualityAnalyzer")
     def test_analyze_code_with_temp_dir(self, mock_analyzer):
         """Test analyze-code command with temporary directory."""
         # Mock the analyzer

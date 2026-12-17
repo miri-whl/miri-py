@@ -30,9 +30,9 @@ from typing import Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.init import init_command, plan_init
 from miri_py.cli.main import miri
 from miri_py.core.templates import ProjectTemplates
+from miri_py.service.init import InitJob
 
 #: The sentinel the panel prints. Asserting on the phrase rather than on
 #: parsed paths keeps the test off Rich's line wrapping.
@@ -82,7 +82,7 @@ class TestTheRunDoesNotReportItsOwnWork:
         """
         project = _project(tmp_path / "content")
 
-        init_command(project_path=project, package_name=PACKAGE, quiet=True)
+        InitJob.prepare(project).run()
 
         written = (project / PACKAGE / "examples" / "__init__.py").read_text()
         expected = ProjectTemplates().get_examples_init_template(PACKAGE)
@@ -101,7 +101,9 @@ class TestThePlanMatchesTheRun:
         """Both claimants put the same path in the plan."""
         project = _project(tmp_path / "plan")
 
-        planned = [entry.path for entry in plan_init(project, PACKAGE, TEMPLATE)]
+        planned = [
+            entry.path for entry in InitJob.prepare(project, TEMPLATE).plan().planned
+        ]
         duplicates = {path for path in planned if planned.count(path) > 1}
 
         assert not duplicates, f"planned more than once: {sorted(duplicates)}"

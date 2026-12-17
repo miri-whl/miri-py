@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "analyze-code",
+    "{project}"
+  ],
+  "mode": "shape",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "str",
+    "ok": "bool",
+    "command": "str",
+    "package": "str",
+    "tools_requested": "list",
+    "results": "dict"
+  }
+}

@@ -93,22 +93,47 @@ def audit(paths: list[pathlib.Path]) -> tuple[collections.Counter, dict]:
     shapes: collections.Counter = collections.Counter()
     sites: dict[str, list[str]] = collections.defaultdict(list)
 
-    for root in paths:
-        for path in sorted(root.rglob("*.py")):
-            if "/data/" in str(path):
+    for path in _sources(paths):
+        if "/data/" in str(path):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, OSError):
+            continue
+        for node in ast.walk(tree):
+            found = _violation(node)
+            if found is None:
                 continue
-            try:
-                tree = ast.parse(path.read_text(encoding="utf-8"))
-            except (SyntaxError, OSError):
-                continue
-            for node in ast.walk(tree):
-                found = _violation(node)
-                if found is None:
-                    continue
-                shape, owner, line = found
-                shapes[shape] += 1
-                sites[owner].append(f"{path}:{line} {shape}")
+            shape, owner, line = found
+            shapes[shape] += 1
+            sites[owner].append(f"{path}:{line} {shape}")
     return shapes, sites
+
+
+def _sources(paths: list[pathlib.Path]) -> list[pathlib.Path]:
+    """The Python files the given paths name.
+
+    A file is itself; a directory is every `.py` under it. Only
+    directories were searched, so a file named on the command line
+    matched nothing and the audit reported a clean 0: the silent empty
+    answer this script's docstring warns about.
+
+    Args:
+        paths: Files and directories to audit.
+
+    Returns:
+        The source files, sorted, each once.
+
+    Raises:
+        SystemExit: When a path does not exist, rather than reporting a
+            clean audit of nothing.
+    """
+    found: set[pathlib.Path] = set()
+    for path in paths:
+        if not path.exists():
+            raise SystemExit(f"no such path: {path}")
+        found.update(path.rglob("*.py") if path.is_dir() else [path])
+    return sorted(found)
 
 
 def _violation(node: ast.AST) -> tuple[str, str, int] | None:
@@ -160,6 +185,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paths", nargs="*", default=["src/miri_py"])
     parser.add_argument("--top", type=int, default=10)
+    parser.add_argument(
+        "--sites", action="store_true", help="List every site, file and line."
+    )
     args = parser.parse_args()
 
     shapes, sites = audit([pathlib.Path(p) for p in args.paths])
@@ -180,6 +208,10 @@ def main() -> int:
                 pathlib.Path(entry.split(":")[0]).name for entry in found
             )
             print(f"  {owner:<32} {len(found):>3}  {dict(files)}")
+        if args.sites:
+            print()
+            for entry in sorted(e for found in sites.values() for e in found):
+                print(f"  {entry}")
         print("\nTriage: existing-method swaps first, then near-identical")
         print("duplicates (diff them strictly), then worst owners by count.")
     return 0

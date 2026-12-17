@@ -1,0 +1,73 @@
+{
+  "argv": [
+    "build",
+    "--project-path",
+    "{project}",
+    "--dry-run"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "build",
+    "dry_run": true,
+    "plan": {
+      "project_path": "<TMP>/proj",
+      "output_dir": "<TMP>/proj/dist",
+      "validate_first": false,
+      "generate_metadata": true,
+      "metadata_documents": [
+        {
+          "name": "_miri.py",
+          "path": "<TMP>/proj/src/mypkg/_miri.py",
+          "action": "write",
+          "reason": "package discovery APIs (§6.1)",
+          "exists": false
+        },
+        {
+          "name": "sdk-manifest.json",
+          "path": "<TMP>/proj/src/mypkg/agent-metadata/sdk-manifest.json",
+          "action": "write",
+          "reason": "always regenerated",
+          "exists": false
+        },
+        {
+          "name": "usage-patterns.json",
+          "path": "<TMP>/proj/src/mypkg/agent-metadata/usage-patterns.json",
+          "action": "write",
+          "reason": "always regenerated",
+          "exists": false
+        },
+        {
+          "name": "lifecycle.json",
+          "path": "<TMP>/proj/src/mypkg/agent-metadata/lifecycle.json",
+          "action": "write",
+          "reason": "always regenerated",
+          "exists": false
+        },
+        {
+          "name": "README.md",
+          "path": "<TMP>/proj/src/mypkg/agent-metadata/README.md",
+          "action": "write",
+          "reason": "always regenerated",
+          "exists": false
+        }
+      ],
+      "build_command": [
+        "<PYTHON>",
+        "-m",
+        "build",
+        "--wheel",
+        "--outdir",
+        "<TMP>/proj/dist"
+      ],
+      "enhance_dist_info": true,
+      "existing_artifacts": [],
+      "api_graph": false,
+      "verify": false,
+      "attest": false
+    },
+    "artifacts": []
+  }
+}

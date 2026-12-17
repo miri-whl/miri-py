@@ -28,7 +28,7 @@ from pydantic import (
 )
 
 from ..engine.findings import OutcomeStatus, SkipReason
-from ..scoring import AnnexParameters, Verdict
+from ..scoring import AnnexParameters, GradeBand, Verdict
 
 # Re-exported, not merely imported. This module crossed the ~700-line
 # cap, so its base and its coverage-lens models moved out — but every
@@ -323,6 +323,44 @@ class ReportScores(ReportModel):
     core_conforming: bool = False
     conformance_detail: ConformanceDetail = Field(default_factory=ConformanceDetail)
     health_detail: HealthDetail = Field(default_factory=HealthDetail)
+
+    def is_undetermined(self) -> bool:
+        """Whether the verdict is UNDETERMINED.
+
+        A gate compared `grade` with the band's value as a string, which
+        holds only while both sides are spelled the same.
+
+        Returns:
+            True when unassessed MUST checks decide the verdict.
+        """
+        return self.grade == GradeBand.UNDETERMINED.value
+
+    def must_failures(self) -> list[str]:
+        """The MUST checks that failed, which is what fails a run by default.
+
+        Returns:
+            Their ids, in the detail's order.
+        """
+        return list(self.conformance_detail.must_failures)
+
+    def unassessed_musts(self) -> int:
+        """How many MUST checks this run could not assess.
+
+        Returns:
+            The count of forfeited MUSTs.
+        """
+        return len(self.conformance_detail.undetermined)
+
+    def falls_below(self, floor: float) -> bool:
+        """Whether the Conformance score is under a floor.
+
+        Args:
+            floor: The lowest acceptable score.
+
+        Returns:
+            True when the score is strictly lower.
+        """
+        return self.conformance < floor
 
 
 class ReportSection(ReportModel):

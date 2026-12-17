@@ -40,11 +40,11 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     },
     # Separate domains that happen to share a word.
     "CheckStatus": {
-        "miri_py/cli/commands/doctor_cmd/models.py",
+        "miri_framework/cli/doctor.py",
         "miri_py/linter/checks/models.py",
     },
     "ExternalTool": {
-        "miri_py/cli/commands/doctor_cmd/catalog.py",
+        "miri_py/service/doctor/catalog.py",
         "miri_py/linter/integrations/protocol.py",
     },
     "SkipReason": {

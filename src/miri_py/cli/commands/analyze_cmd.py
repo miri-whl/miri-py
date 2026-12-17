@@ -1,11 +1,13 @@
 """MIRI analyze-code command - Comprehensive code quality analysis."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -15,107 +17,114 @@ from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
     UNMEASURED_QUALITY_NOTE,
 )
+from ...linter.integrations import ToolStatus
+from ...service.analysis import AnalysisReport, AnalyzePayload, QualityTool
+from ...service.analysis import analyze_code as run_analysis
+from ...service.core import ServiceError
 from ..main import MIRIContext
-from ..output import ErrorCode, emit_error, emit_success, json_output_option
-from .analysis_report import AnalysisReport
-from .code_quality import CodeQualityAnalyzer
+from ..output import emit_success, json_output_option
+from ..service_bridge import progress_sink, report_service_error
 
-# The output formats `--format` accepts, and where each writes when no
-# path is given.
-FORMAT_RICH: Final[str] = "rich"
-FORMAT_JSON: Final[str] = "json"
-FORMAT_CSV: Final[str] = "csv"
-FORMAT_TABLE: Final[str] = "table"
+COMMAND_NAME: Final[str] = "analyze-code"
+OUTPUT_PARAMETER: Final[str] = "output"
+# `--output` with `rich` or `table` was accepted and ignored, so a run that
+# asked for a file printed to the terminal and wrote nothing.
+ERROR_OUTPUT_NEEDS_FILE_FORMAT: Final[str] = (
+    "--output writes a file, and --format {format} prints to the terminal; "
+    "use --format json or --format csv with --output"
+)
 
-DEFAULT_JSON_PATH: Final[Path] = Path("code-analysis-results.json")
-DEFAULT_CSV_PATH: Final[Path] = Path("code-analysis-results.csv")
 
-# How each tool status is shown, and what a status means.
-STATUS_COMPLETED: Final[str] = "completed"
-STATUS_ERROR: Final[str] = "error"
-STATUS_TIMEOUT: Final[str] = "timeout"
+class AnalysisFormat(StrEnum):
+    """The output formats `--format` accepts, each knowing where it writes.
 
-STATUS_DISPLAYS: Final[dict[str, str]] = {
-    STATUS_COMPLETED: "\u2705 PASS",
-    STATUS_ERROR: "\u274c ERROR",
-    STATUS_TIMEOUT: "\u23f1\ufe0f TIMEOUT",
+    Four `Final[str]` constants, with the `click.Choice` spelling the same
+    four values out again as literals: two copies of one closed set, free
+    to disagree. The choice is now built from this enum. Each file format
+    carries its default path, which two module constants held apart from
+    the format they belonged to.
+
+    Attributes:
+        default_path: Where the format writes when no `--output` is given;
+            absent for a format that prints to the terminal.
+    """
+
+    default_path: Path | None
+
+    def __new__(cls, value: str, default_path: Path | None = None) -> AnalysisFormat:
+        """Build a member carrying its default path.
+
+        Args:
+            value: The format's name.
+            default_path: Where it writes by default, if it writes a file.
+
+        Returns:
+            The member.
+        """
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.default_path = default_path
+        return member
+
+    RICH = ("rich", None)
+    JSON = ("json", Path("code-analysis-results.json"))
+    CSV = ("csv", Path("code-analysis-results.csv"))
+    TABLE = ("table", None)
+
+    def writes_file(self) -> bool:
+        """Whether this format writes a file rather than printing.
+
+        Returns:
+            True for a format with a default output path.
+        """
+        return self.default_path is not None
+
+    def destination(self, output: Path | None) -> Path | None:
+        """Where this format writes, given what `--output` named.
+
+        Args:
+            output: The path the caller named, if any.
+
+        Returns:
+            The file to write, or None for a terminal format. The command
+            refuses `--output` with a terminal format before this is
+            asked, so a terminal format never has one to ignore.
+        """
+        if self.default_path is None:
+            return None
+        return output or self.default_path
+
+
+# How each tool status is shown in the table. Keyed by the report's own
+# `ToolStatus`; this held three string constants restating its values.
+# A status with no entry (`not_available`) is shown by name.
+STATUS_DISPLAYS: Final[dict[ToolStatus, str]] = {
+    ToolStatus.COMPLETED: "\u2705 PASS",
+    ToolStatus.ERROR: "\u274c ERROR",
+    ToolStatus.TIMEOUT: "\u23f1\ufe0f TIMEOUT",
 }
 
 
-class AnalyzePayload(BaseModel):
-    """Machine payload for `miri analyze-code`.
-
-    `results` was `dict[str, Any]`, justified as a genuine boundary
-    because "the tool results arrive as nested dicts from a dozen
-    external programs with no shared shape". They do not arrive that
-    way: `analyze_package` returns an `AnalysisReport`, whose
-    `tool_results` is `SerializeAsAny[ToolReport]` precisely so each
-    program's own subclass keeps its fields. The model existed and the
-    handoff flattened it with `to_wire()` one line before the payload
-    was built.
-
-    Attributes:
-        command: The command this payload answers for.
-        package: The artifact analysed.
-        tools_requested: Which tools the caller asked for.
-        results: The analysis report.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="analyze-code")
-    package: str = Field(default="")
-    tools_requested: list[str] = Field(default_factory=list)
-    results: AnalysisReport = Field(default_factory=AnalysisReport)
-
-    @field_serializer("results")
-    def _publish_results(self, report: AnalysisReport) -> JsonObject:
-        """Publish the report the way the command always has.
-
-        The envelope dumps this payload without `exclude_none`, and
-        `to_wire()` omits nulls — so the report must publish itself
-        rather than being recursed into, or every unset tool field
-        appears as a null it never used to.
-
-        Args:
-            report: The analysis report.
-
-        Returns:
-            The JSON-ready document, nulls omitted.
-        """
-        return report.to_wire()
-
-
-@click.command("analyze-code")
+@click.command(COMMAND_NAME)
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option(
     "--tools",
     multiple=True,
-    type=click.Choice(
-        [
-            "pylint",
-            "mypy",
-            "ruff",
-            "bandit",
-            "radon",
-            "check-wheel-contents",
-            "twine",
-            "pyroma",
-            "pydistcheck",
-        ]
-    ),
+    type=click.Choice([tool.value for tool in QualityTool]),
     help="Specific tools to run (default: all available)",
 )
 @click.option(
     "--output",
     "-o",
     type=click.Path(path_type=Path),
-    help="Output file for results (JSON format)",
+    help="The file --format json or csv writes (default: "
+    "code-analysis-results.json or .csv). Refused with rich and table, "
+    "which print to the terminal.",
 )
 @click.option(
     "--format",
-    type=click.Choice(["rich", "json", "csv", "table"]),
-    default="rich",
+    type=click.Choice([member.value for member in AnalysisFormat]),
+    default=AnalysisFormat.RICH.value,
     help="Output format",
 )
 @click.option(
@@ -175,6 +184,11 @@ def analyze_code(
     """
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
+    chosen = AnalysisFormat(format)
+    if output is not None and not chosen.writes_file():
+        raise click.BadOptionUsage(
+            OUTPUT_PARAMETER, ERROR_OUTPUT_NEEDS_FILE_FORMAT.format(format=chosen)
+        )
 
     if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
@@ -187,119 +201,81 @@ def analyze_code(
             )
         )
 
-    # Initialize analyzer
-    # Machine mode silences decoration as well as prose: a progress bar
-    # is Rich writing cursor moves to stdout, which corrupts the payload
-    # just as surely as a banner would (MIRI-CLI-011).
-    analyzer = CodeQualityAnalyzer(
-        console=console,
-        verbose=miri_ctx.verbose,
-        quiet=miri_ctx.quiet or miri_ctx.json_output,
-    )
-
-    # Run analysis
+    # `--parallel` is accepted and unused: the tools run in sequence.
+    del parallel
     try:
-        results = analyzer.analyze_package(
-            package_path=package_path,
-            tools=list(tools) if tools else None,
-            include_miri=include_miri,
-            parallel=parallel,
-            timeout=timeout,
-        )
-    except Exception as e:
-        # A failure reported as an empty success is the exact shape
-        # MIRI-CLI-013 exists to stop: a caller cannot tell "analyzed and
-        # found nothing" from "did not analyze".
-        if miri_ctx.json_output:
-            emit_error(
-                ErrorCode.ANALYSIS_FAILED,
-                f"analysis failed for {package_path}: {e}",
-                command="analyze-code",
+        with progress_sink(miri_ctx, transient=False) as progress:
+            payload = run_analysis(
+                package_path,
+                [QualityTool(tool) for tool in tools],
+                include_miri=include_miri,
+                timeout=timeout,
+                progress=progress,
             )
-        console.print(f"❌ [red]Analysis error: {e}[/red]")
+    except ServiceError as error:
+        if miri_ctx.json_output:
+            report_service_error(miri_ctx, error, COMMAND_NAME)
+        console.print(f"❌ [red]Analysis error: {error.__cause__ or error}[/red]")
         if miri_ctx.verbose:
             console.print_exception()
-        raise click.exceptions.Exit(1) from e
+        raise click.exceptions.Exit(1) from error
 
-    _present(miri_ctx, console, package_path, tools, output, format, results)
-    return results.to_wire()
+    _present(miri_ctx, console, output, chosen, payload)
+    return payload.results.to_wire()
 
 
 def _present(
     miri_ctx: MIRIContext,
     console: Console,
-    package_path: Path,
-    tools: list[str],
     output: Path | None,
-    format: str,
-    report: AnalysisReport,
+    format: AnalysisFormat,
+    payload: AnalyzePayload,
 ) -> None:
     """Write the analysis out in whichever form was asked for.
 
     Args:
         miri_ctx: The shared CLI context.
         console: Where to print.
-        package_path: What was analysed.
-        tools: Which tools were requested.
         output: Where a file-writing format should write.
         format: The requested format.
-        report: What the run produced.
+        payload: What the run produced.
     """
     if miri_ctx.json_output:
         # The shared flag puts the payload on stdout. `--format json`
-        # keeps its own behaviour — it writes a file — which is why the
+        # keeps its own behaviour (it writes a file), which is why the
         # two are not folded together here.
-        emit_success(
-            AnalyzePayload(
-                package=str(package_path),
-                tools_requested=sorted(tools) if tools else [],
-                results=report,
-            )
-        )
+        emit_success(payload)
         return
 
-    if format == FORMAT_RICH:
-        display_rich_analysis(console, report, miri_ctx.verbose)
+    report = payload.results
+    destination = format.destination(output)
+    if destination is None:
+        _show(miri_ctx, console, format, report)
         return
 
-    if format == FORMAT_TABLE:
-        display_table_analysis(console, report)
-        return
-
-    if format == FORMAT_CSV:
-        _save_and_report(
-            miri_ctx, console, save_csv_analysis, report, output, DEFAULT_CSV_PATH
-        )
-        return
-
-    if format == FORMAT_JSON or output:
-        _save_and_report(
-            miri_ctx, console, save_json_analysis, report, output, DEFAULT_JSON_PATH
-        )
+    FILE_WRITERS[format](report, destination)
+    if not miri_ctx.quiet:
+        console.print(f"✅ Results saved to: {destination}")
 
 
-def _save_and_report(
+def _show(
     miri_ctx: MIRIContext,
     console: Console,
-    save: Callable[[AnalysisReport, Path], None],
+    format: AnalysisFormat,
     report: AnalysisReport,
-    output: Path | None,
-    default: Path,
 ) -> None:
-    """Write the results to a file and say where they went.
+    """Print the analysis to the terminal.
 
     Args:
         miri_ctx: The shared CLI context.
         console: Where to print.
-        save: Which writer to use.
+        format: A terminal format, `rich` or `table`.
         report: What the run produced.
-        output: Where to write, when the caller named a path.
-        default: Where to write otherwise.
     """
-    destination = output or default
-    save(report, destination)
-    if not miri_ctx.quiet:
-        console.print(f"✅ Results saved to: {destination}")
+    if format is AnalysisFormat.TABLE:
+        display_table_analysis(console, report)
+        return
+    display_rich_analysis(console, report, miri_ctx.verbose)
 
 
 def display_rich_analysis(
@@ -360,7 +336,7 @@ def display_rich_analysis(
     console.print(table)
 
 
-def _status_display(status: str) -> str:
+def _status_display(status: ToolStatus) -> str:
     """How a tool status is shown in the table.
 
     Args:
@@ -465,3 +441,11 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")
     console.print(f"(miri entry: {UNMEASURED_NOTE})")
     console.print(f"(miri entry: {UNMEASURED_QUALITY_NOTE})")
+
+
+# Which writer each file format uses. Defined after the writers it names;
+# `AnalysisFormat.destination` decides whether a format writes at all.
+FILE_WRITERS: Final[dict[AnalysisFormat, Callable[[AnalysisReport, Path], None]]] = {
+    AnalysisFormat.JSON: save_json_analysis,
+    AnalysisFormat.CSV: save_csv_analysis,
+}

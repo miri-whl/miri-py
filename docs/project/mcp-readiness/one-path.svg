@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 486" width="700" height="486" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="486" fill="#ffffff"/>
+  <defs>
+    <marker id="op" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker>
+    <marker id="opa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker>
+  </defs>
+  <rect x="2" y="0" width="696" height="172" rx="8" fill="#f5f5f7"/>
+  <text x="686" y="19" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="end" letter-spacing=".06em">FRONT ENDS</text>
+  <rect x="12" y="30" width="200" height="130" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="54" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The CLI · today</text>
+  <text x="24" y="76" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">cli/</text>
+  <text x="24" y="98" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Click parses; Rich</text>
+  <text x="24" y="117" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">prints; a ServiceError</text>
+  <text x="24" y="136" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">becomes an exit code</text>
+  <rect x="228" y="30" width="200" height="130" rx="7" fill="#fdf3f4" stroke="#c8102e" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <text x="240" y="54" font-size="14.5" font-weight="700" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Producer server · S1</text>
+  <text x="240" y="76" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">server/</text>
+  <text x="240" y="98" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">tool table; app.py is</text>
+  <text x="240" y="117" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">the one module that</text>
+  <text x="240" y="136" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">imports the MCP SDK</text>
+  <rect x="444" y="30" width="244" height="130" rx="7" fill="#fafafb" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="456" y="54" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Consumer server · today</text>
+  <text x="456" y="76" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">miri mcp</text>
+  <text x="456" y="98" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">read-only, eight tools</text>
+  <text x="456" y="117" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">over installed wheels;</text>
+  <text x="456" y="136" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">unchanged by this plan</text>
+  <rect x="2" y="184" width="696" height="162" rx="8" fill="#f5f5f7"/>
+  <text x="686" y="203" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="end" letter-spacing=".06em">SERVICE · S1</text>
+  <path d="M112,160 V206" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#opa)"/>
+  <text x="120" y="188" font-size="12.5" font-weight="600" fill="#c8102e" text-anchor="start" font-family="Menlo,Consolas,monospace">consent: --yes</text>
+  <path d="M328,160 V206" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#opa)"/>
+  <text x="336" y="188" font-size="12.5" font-weight="600" fill="#c8102e" text-anchor="start" font-family="Menlo,Consolas,monospace">consent: a token</text>
+  <rect x="12" y="208" width="420" height="126" rx="7" fill="#fdf3f4" stroke="#c8102e" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <text x="24" y="230" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">service/</text>
+  <text x="100" y="230" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">one function per command</text>
+  <text x="24" y="252" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">typed arguments in, the --json payload out,</text>
+  <text x="24" y="271" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">a ServiceError with an ErrorCode on failure;</text>
+  <text x="24" y="290" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">one consent gate for every write or code run;</text>
+  <text x="24" y="309" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">never prints, prompts or exits.</text>
+  <text x="564" y="262" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">calls miri_framework</text>
+  <text x="564" y="281" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">directly, as today</text>
+  <rect x="2" y="358" width="696" height="128" rx="8" fill="#f5f5f7"/>
+  <text x="686" y="377" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="end" letter-spacing=".06em">DOMAIN · TODAY</text>
+  <path d="M556,160 V384" fill="none" stroke="#6b7080" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#op)"/>
+  <path d="M222,334 V384" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#opa)"/>
+  <rect x="12" y="386" width="676" height="40" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="411" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">core/   linter/   builders/   parsers/   miri_framework</text>
+  <text x="24" y="452" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Imports neither front end today. A layer test keeps cli/ and server/ apart,</text>
+  <text x="24" y="471" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">and keeps service/ from importing either.</text>
+</svg>

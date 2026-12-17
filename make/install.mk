@@ -6,7 +6,7 @@ install: ## Install package and dependencies with Poetry
 
 .PHONY: install-dev
 install-dev: ## Install package with all development dependencies
-	poetry install --with dev,docs,server
+	poetry install --with dev,docs --extras mcp
 	poetry run pre-commit install
 
 .PHONY: install-prod
@@ -18,13 +18,13 @@ install-docs: ## Install package with documentation dependencies
 	poetry install --with docs
 
 .PHONY: install-server
-install-server: ## Install package with server dependencies
-	poetry install --with server
+install-server: ## Install package with the MCP server extra (miri serve)
+	poetry install --extras mcp
 
 .PHONY: setup-venv
 setup-venv: ## Set up virtual environment with Poetry
 	poetry config virtualenvs.in-project true
-	poetry install --with dev,docs,server
+	poetry install --with dev,docs --extras mcp
 
 .PHONY: update-deps
 update-deps: ## Update all dependencies to latest versions
@@ -41,4 +41,4 @@ check-deps: ## Check for dependency conflicts and security issues
 
 .PHONY: export-deps
 export-deps: ## Export dependencies to requirements.txt format
-	poetry export -f requirements.txt --output requirements.txt --with dev,docs,server
+	poetry export -f requirements.txt --output requirements.txt --with dev,docs --extras mcp

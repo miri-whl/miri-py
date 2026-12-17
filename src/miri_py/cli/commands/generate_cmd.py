@@ -1,51 +1,37 @@
-"""MIRI generate command - Enhanced metadata generation."""
+"""MIRI generate command - Generate MIRI metadata.
 
-import time
-from collections.abc import Sequence
+The work is `service.generate.GenerateJob`: this module asks it to plan
+or run, and renders what comes back.
+"""
+
 from pathlib import Path
 from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
+from rich.table import Table
 
-from ...cli.generate import generate_command as original_generate
-from ...core.generator import MetadataGenerator, PlannedAction, PlannedDocument
+from ...service.core import ServiceError
+from ...service.generate import (
+    COMMAND_NAME,
+    DocumentsOnDisk,
+    GenerateJob,
+    GeneratePayload,
+)
 from ..main import MIRIContext
-from ..output import (
-    ErrorCode,
-    emit_error,
-    emit_success,
-    expected_version_option,
-    guard_expected_version,
-    json_output_option,
+from ..output import emit_success, expected_version_option, json_output_option
+from ..service_bridge import progress_sink, report_service_error
+
+NEXT_STEPS: Final[tuple[str, ...]] = (
+    "Review generated metadata files",
+    "[bold]miri validate[/bold] - Check compliance",
+    "Commit the generated files to version control",
+    "[bold]miri build[/bold] - Build with metadata",
 )
 
 
-class GeneratePayload(BaseModel):
-    """Machine payload for `miri generate`.
-
-    Attributes:
-        dry_run: Whether this was a preview. The field is always present
-            so a caller reading the payload alone can tell a plan from a
-            report of work done — the two carry the same `planned` list
-            by construction, and without this they would be
-            indistinguishable.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="generate")
-    package: str = Field(default="")
-    output_dir: str = Field(default="")
-    dry_run: bool = Field(default=False)
-    planned: list[PlannedDocument] = Field(default_factory=list)
-    written: list[str] = Field(default_factory=list)
-    failed: list[str] = Field(default_factory=list)
-
-
-@click.command("generate")
+@click.command(COMMAND_NAME)
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--template", type=str, help="Template to use for generation")
 @click.option(
@@ -75,9 +61,8 @@ def generate(
     Generates comprehensive MIRI metadata including manifests,
     usage patterns, and migration guides.
 
-    With `--dry-run` it reports the same plan the real run executes —
-    both read it from the generator, so the preview cannot describe work
-    the run does not do.
+    With `--dry-run` it reports the plan the real run executes: the same
+    plan object, so the preview cannot describe work the run does not do.
 
     Examples:
         miri generate ./my-package
@@ -85,11 +70,12 @@ def generate(
         miri generate ./pkg --expected-version 0.2.0
         miri generate ./pkg --template saas
     """
+    del template  # Accepted and unused; no template changes what is written.
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
-    machine = miri_ctx.json_output
+    human = not miri_ctx.quiet and not miri_ctx.json_output
 
-    if not miri_ctx.quiet and not machine:
+    if human:
         console.print(
             Panel(
                 f"🛠️ [bold cyan]MIRI Metadata Generation[/bold cyan]\n"
@@ -105,102 +91,120 @@ def generate(
         )
 
     try:
-        planner = MetadataGenerator(project_path=package_path, output_dir=output_dir)
-        plan = list(planner.plan_metadata())
-    except Exception as e:
-        if machine:
-            emit_error(
-                ErrorCode.GENERATION_FAILED,
-                f"cannot plan generation for {package_path}: {e}",
-                command="generate",
-            )
-        console.print(f"❌ [red]Generation error: {e}[/red]")
-        if miri_ctx.verbose:
-            console.print_exception()
-        ctx.exit(1)
-
-    guard_expected_version(
-        expected_version,
-        planner.recorded_version(),
-        command="generate",
-        target=str(planner.output_dir / "lifecycle.json"),
-    )
-
-    if dry_run:
-        _report_plan(ctx, plan, package_path, planner.output_dir)
-        return True
-
-    try:
-        started_at = time.time()
-        exit_code = original_generate(
-            project_path=package_path,
-            output_dir=output_dir,
-            verbose=miri_ctx.verbose,
-            quiet=miri_ctx.quiet or machine,
+        job = GenerateJob.prepare(
+            package_path, output_dir, expected_version=expected_version
         )
-        success = exit_code == 0
+        if dry_run:
+            payload = job.plan()
+        else:
+            with progress_sink(miri_ctx) as progress:
+                payload = job.run(progress)
+    except ServiceError as error:
+        if human and error.details:
+            _show_failure(console, DocumentsOnDisk.model_validate(error.details))
+        report_service_error(miri_ctx, error, COMMAND_NAME)
 
-        if machine:
-            if not success:
-                left_behind = _documents_on_disk(plan, planner, started_at)
-                emit_error(
-                    ErrorCode.GENERATION_FAILED,
-                    f"generation reported failure for {package_path}",
-                    details=left_behind.model_dump(),
-                    command="generate",
-                )
-            emit_success(
-                GeneratePayload(
-                    package=str(package_path),
-                    output_dir=str(planner.output_dir),
-                    dry_run=False,
-                    planned=plan,
-                    written=[entry.name for entry in plan],
-                )
-            )
-            return True
-
-        if not miri_ctx.quiet:
-            if success:
-                console.print("✅ [green]Generation completed![/green]")
-                _offer_discoverability(console, planner)
-            else:
-                console.print("❌ [red]Generation failed[/red]")
-
-        if not success:
-            ctx.exit(1)
-
-    except Exception as e:
-        if machine:
-            emit_error(
-                ErrorCode.GENERATION_FAILED,
-                f"generation failed for {package_path}: {e}",
-                command="generate",
-            )
-        console.print(f"❌ [red]Generation error: {e}[/red]")
-        if miri_ctx.verbose:
-            console.print_exception()
-        ctx.exit(1)
+    if miri_ctx.json_output:
+        emit_success(payload)
+        return True
+    if not human:
+        return True
+    if dry_run:
+        _show_plan(console, payload)
+        return True
+    _show_written(console, payload)
+    _offer_discoverability(console, job.import_name())
     return True
 
 
-#: Some filesystems record modification times to the second, so a
-#: document written in the same second the run started can carry a
-#: stamp just below it. Same allowance `cli/build.py` makes for
-#: wheels, and the same reason.
-_MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
+def _show_plan(console: Console, payload: GeneratePayload) -> None:
+    """Print the plan a real run would execute, having written nothing.
+
+    Args:
+        console: Where to print.
+        payload: The plan.
+    """
+    console.print(f"\n[bold]Would write into[/bold] {payload.output_dir}")
+    for entry in payload.planned:
+        verb = "overwrite" if entry.is_overwrite() else entry.action.value
+        console.print(
+            f"  [cyan]{verb:>14}[/cyan]  {entry.name}  [dim]({entry.reason})[/dim]"
+        )
+    console.print(
+        f"\n[dim]{len(payload.planned)} document(s) planned. Nothing was written "
+        "— re-run without --dry-run to apply.[/dim]"
+    )
 
 
-def _offer_discoverability(console: Console, planner: MetadataGenerator) -> None:
+def _results_table(written: list[str], failed: list[str]) -> Table:
+    """One row per document the run touched.
+
+    Args:
+        written: The documents written.
+        failed: The documents that failed.
+
+    Returns:
+        The table.
+    """
+    table = Table(title="Generation Results")
+    table.add_column("File", style="bold")
+    table.add_column("Status", justify="center")
+    for name in written:
+        table.add_row(name, "[green]✅ Generated[/green]")
+    for name in failed:
+        table.add_row(name, "[red]❌ Failed[/red]")
+    return table
+
+
+def _show_written(console: Console, payload: GeneratePayload) -> None:
+    """Print the results and the next steps after a run that succeeded.
+
+    Args:
+        console: Where to print.
+        payload: What the run wrote.
+    """
+    console.print(_results_table(payload.written, []))
+    console.print(
+        f"\n[green]🎉 All {len(payload.written)} metadata files generated "
+        "successfully![/green]"
+    )
+    steps = Table(show_header=False, box=None, padding=(0, 1))
+    for number, step in enumerate(NEXT_STEPS, start=1):
+        steps.add_row(f"{number}.", step)
+    console.print(Panel(steps, title="[bold]Next Steps[/bold]", border_style="blue"))
+    console.print("✅ [green]Generation completed![/green]")
+
+
+def _show_failure(console: Console, documents: DocumentsOnDisk) -> None:
+    """Print which documents failed, and why the set must not ship.
+
+    Args:
+        console: Where to print.
+        documents: What the run wrote and what it did not.
+    """
+    console.print(_results_table(documents.written, documents.failed))
+    total = len(documents.written) + len(documents.failed)
+    console.print(
+        f"\n[yellow]⚠ {len(documents.written)}/{total} metadata files "
+        "generated[/yellow]"
+    )
+    # Not the next steps: "commit" and "build" after a failure would ship
+    # an incomplete set (miri-py #48 item 3).
+    console.print(
+        "\n[yellow]Fix the document(s) marked ❌ above and re-run "
+        "`miri generate`. Do not commit or build until they "
+        "generate: the wheel would ship without them.[/yellow]"
+    )
+
+
+def _offer_discoverability(console: Console, import_name: str) -> None:
     """Offer the one line that makes a wheel say it ships metadata.
 
     An agent reading a package looks at the package docstring first,
     then the wheel's metadata, then the README. None of them mentioned
     MIRI, so a reader who had not been told miri existed never ran
     `miri consume` at all and read the source as usual (reported as C5
-    by a consuming agent). `agent-metadata/README.md` is found too
-    late to fix that: it is inside the directory you have to know
-    about already.
+    by a consuming agent).
 
     Offered rather than applied. The package docstring and the
     distribution's description are the publisher's own words, and
@@ -208,12 +212,8 @@ def _offer_discoverability(console: Console, planner: MetadataGenerator) -> None
 
     Args:
         console: Where to write.
-        planner: The generation planner, for the import name.
+        import_name: The package's import name.
     """
-    # `package_dir` is narrowed in the generator's constructor, which
-    # raises when no package directory is found, so there is nothing
-    # to guard against here.
-    import_name = planner.package_dir.name
     line = f"This package ships agent metadata: run `miri consume {import_name}`"
     console.print("\n[bold]Make it discoverable[/bold] [dim](optional, one line)[/dim]")
     console.print(
@@ -228,114 +228,4 @@ def _offer_discoverability(console: Console, planner: MetadataGenerator) -> None
         "to your long description\n  (the README your packaging metadata "
         "points at). Both travel in the wheel.",
         highlight=False,
-    )
-
-
-class DocumentsOnDisk(BaseModel):
-    """What a failed generation run left behind.
-
-    Was `tuple[list[str], list[str]]`, unpacked by position and then
-    rebuilt as a dict with the two key names spelled again by hand. The
-    field names are the published `details` keys of GENERATION_FAILED,
-    which its suggestions tell a caller to read.
-
-    Attributes:
-        written: Documents this run wrote, sorted.
-        failed: Documents absent or untouched, sorted.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    written: list[str]
-    failed: list[str]
-
-
-def _documents_on_disk(
-    plan: Sequence[PlannedDocument],
-    planner: MetadataGenerator,
-    started_at: float,
-) -> DocumentsOnDisk:
-    """Which planned documents this run actually wrote, and which it did not.
-
-    A failed run told a caller nothing about the tree it had just
-    changed. The suggestion said documents "written before the failure"
-    were on disk, which misdescribes it twice over: generation does not
-    stop at a failure, so what is on disk is partial throughout rather
-    than complete up to a point, and `_miri.py` plus the appended
-    discovery block in `__init__.py` are changes a caller believing the
-    tree untouched would not look for (miri-py #29).
-
-    Read from the filesystem rather than from the generator, because
-    the command holds its own `MetadataGenerator` instance and the one
-    that ran is out of reach. What is on disk is also the more useful
-    answer: it is what the caller has to deal with.
-
-    `started_at` separates a document this run wrote from one that was
-    already there and failed to regenerate. Modification times are
-    recorded to the second on some filesystems, so the comparison
-    allows the same granularity `_wheels_this_run_built` does for
-    wheels.
-
-    Args:
-        plan: The documents this run intended to write.
-        planner: A generator over the same project, for its paths.
-        started_at: When the run began, as `time.time()`.
-
-    Returns:
-        The names written by this run, and the names that are absent or
-        untouched. Both sorted, so a reader diffing two runs sees only
-        what moved.
-    """
-    written: list[str] = []
-    failed: list[str] = []
-    for entry in plan:
-        if entry.action is PlannedAction.REMOVE:
-            continue
-        path = planner.output_dir / entry.name
-        if entry.name.endswith(".py"):
-            path = planner.package_dir / entry.name
-        fresh = (
-            path.exists()
-            and path.stat().st_mtime >= started_at - _MTIME_GRANULARITY_SECONDS
-        )
-        (written if fresh else failed).append(entry.name)
-    return DocumentsOnDisk(written=sorted(written), failed=sorted(failed))
-
-
-def _report_plan(
-    ctx: click.Context,
-    plan: list[PlannedDocument],
-    package_path: Path,
-    output_dir: Path,
-) -> None:
-    """Print the plan a real run would execute, having written nothing.
-
-    Args:
-        ctx: The click context carrying the shared CLI context.
-        plan: The planned documents, from the generator.
-        package_path: The project being generated for.
-        output_dir: Where the metadata would land.
-    """
-    miri_ctx = MIRIContext.of(ctx)
-    if miri_ctx.json_output:
-        emit_success(
-            GeneratePayload(
-                package=str(package_path),
-                output_dir=str(output_dir),
-                dry_run=True,
-                planned=plan,
-            )
-        )
-        return
-
-    console = miri_ctx.console
-    console.print(f"\n[bold]Would write into[/bold] {output_dir}")
-    for entry in plan:
-        verb = "overwrite" if entry.is_overwrite() else entry.action.value
-        console.print(
-            f"  [cyan]{verb:>14}[/cyan]  {entry.name}  [dim]({entry.reason})[/dim]"
-        )
-    console.print(
-        f"\n[dim]{len(plan)} document(s) planned. Nothing was written — "
-        "re-run without --dry-run to apply.[/dim]"
     )

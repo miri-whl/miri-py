@@ -29,24 +29,23 @@ from miri_framework.cli.describe import (
     build_describe_document as _build_describe_document,
 )
 
+from ..constants.cli import PYPI_JSON_URL
+from ..constants.effects import (
+    DESTRUCTIVE_COMMANDS,
+    DESTRUCTIVE_FLAGS,
+    MUTATING_COMMANDS,
+    MUTATING_FLAGS,
+)
 from ..constants.files import ProjectDirectory
 from ..core.version_manager import VersionManager
-from .deprecations import RECORD
+from ..service.deprecations import RECORD
 
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
-PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
 
-# Machine-readable safety annotations (MIRI-CLI-040/041): flags that run
-# artifact code with the caller's privileges, flags that modify the
-# project, and commands whose primary action writes files. Emitted only
-# once the vendored cli-describe-v1 schema declares the fields (it is
-# additionalProperties:false today) — feature-detected at build time so
-# the upstream schema change lights them up with no code change here.
-DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset({"--execute"})
-MUTATING_FLAGS: Final[frozenset[str]] = frozenset({"--fix-auto"})
-MUTATING_COMMANDS: Final[frozenset[str]] = frozenset(
-    {"init", "generate", "build", "upgrade-metadata"}
-)
+# Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
+# against the vendored cli-describe-v1 schema so an upstream change lights
+# them up with no code change here. The sets live in `constants.effects`,
+# where the MCP server reads them too, so both fronts say the same thing.
 
 #: The historical private spelling, still what the tests exercise.
 _declares_safety_fields = declares_safety_fields
@@ -56,6 +55,7 @@ CONFIG: Final[DescribeConfig] = DescribeConfig(
     update_check=UpdateCheckPointer(url=PYPI_JSON_URL),
     advisory_sources=(AdvisorySource(),),
     destructive_flags=DESTRUCTIVE_FLAGS,
+    destructive_commands=DESTRUCTIVE_COMMANDS,
     mutating_flags=MUTATING_FLAGS,
     mutating_commands=MUTATING_COMMANDS,
     version_provider=VersionManager.get_version,

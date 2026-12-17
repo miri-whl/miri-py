@@ -41,12 +41,17 @@ src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
 │   ├── commands/              # one file per command (score_cmd.py, mcp_cmd.py, ...)
-│   │   └── doctor_cmd/        # `miri doctor`, split by responsibility
+│   ├── service_bridge.py      # draws service progress; reports a ServiceError
 │   ├── init.py                # `miri init`
 │   ├── generate.py            # `miri generate`
 │   ├── build.py               # `miri build`
 │   ├── build_steps.py         # after the build: dist-info enhancement, --attest
-│   └── validate.py            # `miri validate`
+│   └── validate.py            # `miri validate` output and --fix-auto
+├── service/                   # one function per read command, behind the CLI and MCP
+│   ├── core.py                # ServiceError and the ProgressSink protocol
+│   ├── analysis/              # `analyze-code`: the external tools and their report
+│   ├── doctor/                # `doctor`: the probes and what they look for
+│   └── score.py               # `score`: the run and the exit-code gates
 ├── parsers/                   # AST, docstring, example and deprecation scanning
 │   └── analysis/              # the records a parse produces
 ├── builders/                  # one builder per agent-metadata document

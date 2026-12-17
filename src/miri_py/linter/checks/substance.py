@@ -22,9 +22,8 @@ from miri_framework.reporting.lint_report import (
 )
 
 from .constants import (
-    CONDITION_NOT_APPLICABLE,
-    CONDITION_UNDETERMINED,
     FILE_SDK_MANIFEST,
+    DocumentCondition,
 )
 from .context import WheelContext
 from .substance_layout import LayoutLens, fix_texts, layout_lens, wheel_layout
@@ -285,7 +284,7 @@ def _shipped_row(
     fix_key: str,
     fixes: dict[str, str],
     raw_hint: str = "",
-    condition: str = "",
+    condition: DocumentCondition | None = None,
 ) -> SubstanceDocument:
     """A required document's presence row.
 
@@ -314,7 +313,7 @@ def _shipped_row(
             f"absent — a {raw_hint.title()}* markdown ships elsewhere in "
             "the wheel; convert it (see the layout row MOVES)"
         )
-    if not present and condition == CONDITION_NOT_APPLICABLE:
+    if not present and condition == DocumentCondition.NOT_APPLICABLE:
         return SubstanceDocument(
             name=basename,
             present=False,
@@ -324,7 +323,7 @@ def _shipped_row(
                 "release"
             ),
         )
-    if not present and condition == CONDITION_UNDETERMINED:
+    if not present and condition == DocumentCondition.UNDETERMINED:
         return SubstanceDocument(
             name=basename,
             present=False,
@@ -363,7 +362,7 @@ def _optional_row(
 def measure_substance(
     context: WheelContext,
     executed: bool = False,
-    conditions: dict[str, str] | None = None,
+    conditions: dict[str, DocumentCondition] | None = None,
 ) -> SubstanceMetrics:
     """Measure the coverage lenses over one wheel.
 
@@ -409,7 +408,7 @@ def measure_substance(
             FIX_MIGRATION_ABSENT,
             fixes,
             "MIGRATION",
-            unmet.get(FILE_MIGRATION_GUIDE, ""),
+            unmet.get(FILE_MIGRATION_GUIDE),
         ),
         _shipped_row(
             context,
@@ -417,7 +416,7 @@ def measure_substance(
             FIX_CHANGELOG_ABSENT,
             fixes,
             "CHANGELOG",
-            unmet.get(FILE_CHANGELOG, ""),
+            unmet.get(FILE_CHANGELOG),
         ),
         _layout_row(layout, package, fixes),
         _optional_row(

@@ -1,7 +1,13 @@
 """CLI command and option constants."""
 
 from enum import StrEnum
+from pathlib import Path
 from typing import Final
+
+from .files import ProjectDirectory
+
+#: The folder `init`'s richer templates add for the metadata.
+AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 
 
 # Template Types
@@ -30,6 +36,34 @@ class InitTemplate(StrEnum):
         """
         return self is not InitTemplate.BASIC
 
+    def directories(self, package_dir: Path) -> list[Path]:
+        """The folders this template lays down in a package, in creation order.
+
+        Args:
+            package_dir: The package root.
+
+        Returns:
+            The folders: the basic four, then the extras for a richer
+            template.
+        """
+        examples = package_dir / ProjectDirectory.EXAMPLES
+        templates = package_dir / ProjectDirectory.TEMPLATES
+        folders = [
+            examples,
+            examples / "use_cases",
+            package_dir / ProjectDirectory.DOCS,
+            templates,
+        ]
+        if self.scaffolds_extras():
+            folders.extend(
+                [
+                    package_dir / AGENT_METADATA_DIR,
+                    examples / "tutorials",
+                    templates / "projects",
+                ]
+            )
+        return folders
+
     @classmethod
     def of(cls, name: str) -> "InitTemplate":
         """The template a name selects, falling back to `BASIC`.
@@ -52,3 +86,8 @@ class InitTemplate(StrEnum):
 # runs must consent explicitly; a stderr warning is not consent).
 ENV_MIRI_EXECUTE: Final[str] = "MIRI_EXECUTE"
 ENV_FLAG_ENABLED: Final[str] = "1"
+
+
+# The release manifest `--describe` declares under update_check and
+# `check-update` reads: this distribution's PyPI JSON document.
+PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"

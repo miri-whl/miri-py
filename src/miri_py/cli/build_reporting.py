@@ -22,7 +22,7 @@ from rich.table import Table
 
 from ..core.pyproject import PyprojectDocument
 from ..linter.wheel_path import names_a_wheel
-from .build_models import BuildPayload, BuildPlan
+from ..service.build_job import BuildPayload, BuildPlan
 from .output import emit_success
 
 #: What `[tool.miri.lifecycle] distribution` says when the artifact is

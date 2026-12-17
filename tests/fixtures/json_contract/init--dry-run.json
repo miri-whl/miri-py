@@ -1,0 +1,110 @@
+{
+  "argv": [
+    "init",
+    "{project}",
+    "--dry-run"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "init",
+    "project_path": "<TMP>/proj",
+    "template": "basic",
+    "dry_run": true,
+    "planned": [
+      {
+        "path": "<TMP>/proj/src/mypkg/examples",
+        "kind": "directory",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/examples/use_cases",
+        "kind": "directory",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/docs",
+        "kind": "directory",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/docs/__init__.py",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/templates",
+        "kind": "directory",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/templates/__init__.py",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/pyproject.toml",
+        "kind": "file",
+        "exists": true,
+        "skipped_if_present": false,
+        "action": "update"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/examples/quickstart.py",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/examples/__init__.py",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/_miri.py",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/__init__.py",
+        "kind": "file",
+        "exists": true,
+        "skipped_if_present": false,
+        "action": "append"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/docs/api_reference.md",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      },
+      {
+        "path": "<TMP>/proj/src/mypkg/docs/troubleshooting.md",
+        "kind": "file",
+        "exists": false,
+        "skipped_if_present": true,
+        "action": "create"
+      }
+    ]
+  }
+}

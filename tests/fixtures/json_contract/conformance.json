@@ -1,0 +1,236 @@
+{
+  "argv": [
+    "conformance"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "format": "conformance-preview-2",
+    "family": "cli",
+    "checks": 43,
+    "covered": 24,
+    "passed": 24,
+    "failed": 0,
+    "must_forfeited": 15,
+    "grade": "undetermined",
+    "outcomes": [
+      {
+        "check_id": "MIRI-CLI-001",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-002",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-003",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-004",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-005",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-006",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-007",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-008",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-009",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-010",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-011",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-012",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-013",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-014",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-015",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-016",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-017",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-018",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-019",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-020",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-021",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-022",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-023",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-024",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-025",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-026",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-027",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-028",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-029",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-030",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-031",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-032",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-033",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-034",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-035",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-036",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-037",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-038",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-039",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-040",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-041",
+        "status": "passed",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-042",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLI-043",
+        "status": "skipped",
+        "violations": []
+      }
+    ]
+  }
+}

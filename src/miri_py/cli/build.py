@@ -1,252 +1,59 @@
-#!/usr/bin/env python3
-"""
-MIRI Build Command
+"""MIRI build command - Build MIRI-enhanced wheel packages.
 
-Creates MIRI-enhanced wheel packages with integrated metadata and validation.
+The work is `service.build_job.BuildJob`: this module asks it to plan or
+run, shows its notes and result, and reports its verdict.
 """
 
-import subprocess
-import sys
-import time
 from pathlib import Path
 from typing import Final
 
 import click
 import rich_click as rich_click
 from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from miri_py.core.generator import MetadataGenerator, PlannedDocument
-from miri_py.core.json_types import JsonObject
-from miri_py.core.validator import MiriValidator
+from miri_framework.cli.output import ErrorCode
 
-from ..constants.files import ProjectDirectory
-from .build_models import BuildPayload as BuildPayload
-from .build_models import BuildPlan as BuildPlan
+from ..service.build_job import (
+    DETAIL_ERRORS,
+    DETAIL_MUST_FAILURES,
+    DETAIL_STDERR,
+    BuildJob,
+    BuildNote,
+    BuildRun,
+    NoteLevel,
+)
+from ..service.core import ServiceError
 from .build_reporting import (
     _report_build_configuration,
     _report_build_plan,
     _report_build_result,
 )
-from .build_steps import attest_wheels, enhance_dist_info
 from .main import MIRIContext
-from .output import (
-    ErrorCode,
-    emit_error,
-    emit_success,
-    expected_version_option,
-    guard_expected_version,
-    json_output_option,
-)
+from .output import emit_success, expected_version_option, json_output_option
+from .service_bridge import progress_sink, report_service_error
 
-# The PEP 427 build tag a MIRI-enhanced wheel carries.
-# `--miri-suffix` copied each wheel to `pkg-1.0-miri-py3-none-any.whl`.
-# PEP 427 requires a build tag to begin with a digit, so that filename is
-# invalid — a packaging conformance tool must not be able to emit one.
-# Miri-ness is detectable from the wheel's own metadata, which is the
-# standard's mechanism and needs no filename convention.
-
+COMMAND_NAME: Final[str] = "build"
 # How many validation errors the failure table lists before it
 # summarises the rest.
 MAX_REPORTED_ERRORS: Final[int] = 5
-
-# Slack on the "was this file written by this run" comparison. Some
-# filesystems record modification times to the second, so a wheel
-# written in the same second the build started can carry a stamp just
-# below it.
-MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
-
-
-def _run_validation(project_path: Path, progress: Progress, console: Console) -> None:
-    """Refuse to build a project that does not validate.
-
-    Args:
-        project_path: The project root.
-        progress: The progress display to report into.
-        console: Where to print the failure table.
-
-    Raises:
-        SystemExit: When validation fails. A build must not produce an
-            artifact from a project that did not pass.
-    """
-    task = progress.add_task("🔍 Validating MIRI compliance...", total=None)
-    result = MiriValidator().validate_project(project_path)
-
-    if result.is_compliant:
-        progress.update(task, description="✅ Validation passed")
-        return
-
-    progress.stop()
-    console.print("[red]❌ Validation failed. Build aborted.[/red]")
-
-    table = Table(title="❌ Validation Errors", show_header=True)
-    table.add_column("Error", style="red")
-    for error in result.errors[:MAX_REPORTED_ERRORS]:
-        table.add_row(error)
-    if len(result.errors) > MAX_REPORTED_ERRORS:
-        table.add_row(f"... and {len(result.errors) - MAX_REPORTED_ERRORS} more errors")
-    console.print(table)
-    console.print("\n💡 [yellow]Fix validation errors and try again[/yellow]")
-    sys.exit(1)
-
-
-def _generate_metadata(
-    project_path: Path,
-    progress: Progress,
-    console: Console,
-    verbose: bool,
-    include_api_graph: bool = False,
-    machine: bool = False,
-) -> dict[str, bool]:
-    """Regenerate the agent metadata the wheel will carry.
-
-    Always forced: build-time metadata must carry build-time
-    `generated_at` stamps, or the built wheel fails MIRI-PY-011.
-
-    Args:
-        project_path: The project root.
-        progress: The progress display.
-        console: Where to print a failure.
-        verbose: Whether to show the traceback.
-        include_api_graph: Also build the relationship graph over the
-            declared surface. The generator has always been able to;
-            until now no build flag reached it, so a project could only
-            ship one by generating it separately.
-        machine: Whether to emit a machine-channel error too. Under
-            `--json` every exit owes the caller an envelope, and a bare
-            `sys.exit` leaves stdout holding nothing a parser can read.
-
-    Returns:
-        Each planned document and whether it was written. Reported
-        rather than raised, because the wheel is still built: the same
-        reasoning the MUST-failure path already applies, that an
-        artifact you can open is how you find out what went wrong. The
-        run still exits nonzero.
-
-        The whole verdict rather than the failures alone, because
-        GENERATION_FAILED's own suggestions tell a caller to "see
-        `written` and `failed`", and `build --json` was emitting
-        neither while `generate --json` emitted both (miri-py #48
-        item 1).
-
-    Raises:
-        SystemExit: When generation raises outright, which leaves no
-            per-document verdict to report.
-    """
-    task = progress.add_task("📋 Generating MIRI metadata...", total=None)
-    try:
-        written = MetadataGenerator(project_path).generate_all_metadata(
-            include_api_graph=include_api_graph
-        )
-    except Exception as error:
-        progress.stop()
-        if machine:
-            emit_error(
-                ErrorCode.GENERATION_FAILED,
-                f"metadata generation failed: {error}",
-                command="build",
-            )
-        console.print(f"[red]❌ Metadata generation failed: {error}[/red]")
-        if verbose:
-            console.print_exception()
-        sys.exit(1)
-    # `generate_all_metadata` catches each writer and RETURNS a
-    # per-document verdict; it does not raise. Only the exception path
-    # above was handled here, so a document that failed to write was
-    # invisible: `miri generate` reported GENERATION_FAILED and exit 1
-    # on a tree where `miri build --json` reported `ok: true` and exit
-    # 0, then shipped a wheel missing that document (miri-py #44).
-    # `miri generate` decides with `all(results.values())`, and one
-    # command's verdict on one tree should not depend on which command
-    # asked.
-    failed = sorted(name for name, ok in written.items() if not ok)
-    if failed:
-        progress.update(task, description="⚠️ MIRI metadata incomplete")
-        return written
-    progress.update(task, description="✅ MIRI metadata generated")
-    return written
-
-
-def _run_build_command(
-    plan: "BuildPlan",
-    project_path: Path,
-    output_dir: Path,
-    progress: Progress,
-    console: Console,
-    machine: bool,
-) -> None:
-    """Run the build, exactly as the plan described it.
-
-    The command comes from the plan verbatim: a dry run that reported one
-    invocation and a real run that made another would be the divergence
-    MIRI-CLI-039 rejects.
-
-    Args:
-        plan: What this build intends to do.
-        project_path: Where to run it.
-        output_dir: Where artifacts land.
-        progress: The progress display.
-        console: Where to print a failure.
-        machine: Whether to emit a machine-channel error too.
-
-    Raises:
-        SystemExit: When the build command fails.
-    """
-    task = progress.add_task("🏗️ Building package...", total=None)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    result = subprocess.run(
-        plan.build_command, cwd=project_path, capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        progress.stop()
-        if machine:
-            emit_error(
-                ErrorCode.BUILD_FAILED,
-                f"build exited {result.returncode}",
-                command="build",
-            )
-        console.print("[red]❌ Build failed[/red]")
-        console.print(result.stderr)
-        sys.exit(1)
-
-    progress.update(task, description="✅ Package built")
-
-
-def _wheels_this_run_built(
-    plan: "BuildPlan", output_dir: Path, started_at: float
-) -> list[Path]:
-    """The wheels this invocation produced, and only those.
-
-    A wheel counted as this run's only when its path had not been there
-    before — but a rebuild of an unchanged version writes the same
-    filename, so from the second build onward every wheel looked
-    pre-existing. The list came back empty, `_enhance_dist_info` looped
-    over nothing, reported "Dist-info enhanced", and shipped a wheel
-    with no `AGENT_EXAMPLES.json` in it: MIRI-PY-016 is a MUST, so the
-    artifact scored NON-CONFORMING while the build said it succeeded.
-
-    An overwritten wheel is one this invocation produced. Modification
-    time says so; the path check stays for a filesystem whose timestamps
-    are too coarse to separate the two.
-
-    Args:
-        plan: Carries what was already present before the build.
-        output_dir: Where artifacts land.
-        started_at: When the build command started, as a monotonic-safe
-            wall clock reading.
-
-    Returns:
-        The wheels this run wrote.
-    """
-    already_there = set(plan.existing_artifacts)
-    return [
-        wheel
-        for wheel in output_dir.glob("*.whl")
-        if str(wheel) not in already_there
-        or wheel.stat().st_mtime >= started_at - MTIME_GRANULARITY_SECONDS
-    ]
+# How each note level is drawn; DETAIL is shown only with --verbose.
+NOTE_STYLES: Final[dict[NoteLevel, str]] = {
+    NoteLevel.DETAIL: "[dim]{text}[/dim]",
+    NoteLevel.INFO: "[dim]{text}[/dim]",
+    NoteLevel.WARNING: "[yellow]⚠️ {text}[/yellow]",
+}
+# What a person needs after each failure beyond its one-line message.
+FAILURE_ADVICE: Final[dict[ErrorCode, str]] = {
+    ErrorCode.GENERATION_FAILED: "The wheel was written but ships without those "
+    "documents. Run `miri generate` for the reason each one failed.",
+    ErrorCode.BUILD_FAILED: "A gate that assessed no artifact cannot report "
+    "success. Check the build backend's output above.",
+    ErrorCode.VERIFICATION_FAILED: "The wheel was still written so you can "
+    "inspect it. Run `miri score` on it for the full report and the fix for "
+    "each failure.",
+    ErrorCode.VALIDATION_ERROR: "💡 Fix validation errors and try again",
+}
 
 
 @rich_click.command()
@@ -377,271 +184,131 @@ def build(
         `miri build --output-dir ./pkg` Custom output directory
         `miri build --verify`           Fail the build on a MUST failure
     """
+    settings = MIRIContext.of(ctx)
+    machine = settings.json_output
+    quiet = settings.quiet or machine
+    # Everything the build narrates goes to STDERR under --json: stdout
+    # holds the envelope alone (MIRI-CLI-008/009).
+    console: Console = Console(stderr=True) if machine else settings.console
+
     try:
-        settings = MIRIContext.of(ctx)
-        console: Console = settings.console
-        verbose: bool = settings.verbose
-        machine: bool = settings.json_output
-        quiet: bool = settings.quiet or machine
-        # Everything the build narrates goes to STDERR under --json.
-        # `quiet` silenced the result panel but not the step notes, so
-        # `build --verify --json --previous-release <wheel>` printed
-        # "Comparing against ..." and the same-version warning on
-        # stdout, ahead of the envelope, and json.loads(stdout) failed.
-        # MIRI-CLI-008/009 reserve stdout for the envelope alone.
-        if machine:
-            console = Console(stderr=True)
-
-        # Both paths are resolved before anything uses them, because the
-        # build backend runs with `cwd=project_path` and is handed
-        # `--outdir`. A relative `--output-dir` is then resolved by the
-        # CHILD against the project, not by us against where the user
-        # stood: `miri build --project-path p` put the wheel in
-        # `p/p/dist` while this process looked in `p/dist`, found
-        # nothing, and reported "Wheel verified" with an exit of 0 on a
-        # package that fails a MUST. That is the form
-        # check-before-you-push.md recommends for a project below the
-        # repo root (miri-py #43).
-        project_path = project_path.resolve()
-        if output_dir is None:
-            output_dir = project_path / ProjectDirectory.DIST
-        else:
-            output_dir = output_dir.resolve()
-
-        plan = _plan_build(
-            project_path=project_path,
-            output_dir=output_dir,
+        job = BuildJob.prepare(
+            project_path,
+            output_dir,
             validate_first=validate_first,
+            verify=verify,
+            previous_releases=previous_releases,
+            attest=attest,
+            api_graph=api_graph,
             generate_metadata=generate_metadata,
             wheel_only=wheel_only,
+            expected_version=expected_version,
         )
-        if expected_version:
-            guard_expected_version(
-                expected_version,
-                MetadataGenerator(project_path).recorded_version(),
-                command="build",
-                target=f"{project_path}'s agent metadata",
-            )
+    except ServiceError as error:
+        report_service_error(settings, error, COMMAND_NAME)
 
-        if dry_run:
-            _report_build_plan(console, plan, machine)
-            return
+    plan = job.build_plan
+    if dry_run:
+        _report_build_plan(console, plan, machine)
+        return
+    if not quiet:
+        _report_build_configuration(
+            console,
+            Path(plan.project_path),
+            Path(plan.output_dir),
+            generate_metadata,
+            validate_first,
+            wheel_only,
+        )
 
-        # Show build configuration
-        if not quiet:
-            _report_build_configuration(
-                console,
-                project_path,
-                output_dir,
-                generate_metadata,
-                validate_first,
-                wheel_only,
-            )
+    try:
+        with progress_sink(settings, transient=False) as progress:
+            run = job.run(progress)
+    except ServiceError as error:
+        _show_aborted(console, error, quiet)
+        report_service_error(settings, error, COMMAND_NAME)
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console,
-            disable=quiet,
-        ) as progress:
-            if plan.validate_first:
-                _run_validation(project_path, progress, console)
-
-            documents: dict[str, bool] = {}
-            if plan.generate_metadata:
-                documents = _generate_metadata(
-                    project_path, progress, console, verbose, api_graph, machine
-                )
-
-            started_at = time.time()
-            _run_build_command(
-                plan, project_path, output_dir, progress, console, machine
-            )
-
-            built_wheels = _wheels_this_run_built(plan, output_dir, started_at)
-            enhance_dist_info(built_wheels, progress, console, verbose)
-            must_failures: list[str] = []
-            if attest or verify:
-                must_failures = attest_wheels(
-                    built_wheels,
-                    progress,
-                    console,
-                    verbose,
-                    previous_releases,
-                    attest=attest,
-                )
-
-            progress.stop()
-
-        # A document that failed to write is a failure of the build
-        # whether or not --verify was asked for, because the wheel then
-        # ships without it. It is reported HERE rather than at the
-        # generation step so the wheel still exists to be inspected,
-        # which is the same reasoning the MUST-failure path below
-        # applies, and so that --verify gets to name the MUST the
-        # missing document causes (miri-py #44).
-        undocumented = sorted(name for name, ok in documents.items() if not ok)
-        if undocumented:
-            if machine:
-                left_behind: JsonObject = {
-                    "written": [*sorted(name for name, ok in documents.items() if ok)],
-                    "failed": [*undocumented],
-                }
-                emit_error(
-                    ErrorCode.GENERATION_FAILED,
-                    f"metadata generation failed for {', '.join(undocumented)}",
-                    details=left_behind,
-                    command="build",
-                )
-                sys.exit(1)
-            console.print(
-                f"\n[red]❌ Metadata generation failed for "
-                f"{', '.join(undocumented)}[/red]"
-            )
-            console.print(
-                "[yellow]The wheel was written but ships without those "
-                "documents. Run `miri generate` for the reason each one "
-                "failed.[/yellow]"
-            )
-            sys.exit(1)
-
-        # Step 5: report, and only then declare success.
-        #
-        # ORDER IS THE WHOLE POINT HERE. `emit_success` used to run
-        # first in machine mode and return, so both guards below were
-        # unreachable under `--json`: a wheel failing a MUST exited 0
-        # with `"ok": true`, and so did a run that built no wheel at
-        # all. The human channel exited 1 on the same tree. That is
-        # miri-py #49, and it is the same defect as #44 — a verdict
-        # computed and then thrown away — reintroduced in the other
-        # channel by the fix for #44. A verdict is not a presentation
-        # concern, so it is settled before either channel speaks.
-        if not quiet:
-            _report_build_result(console, plan, built_wheels, output_dir)
-
-        # A gate that checked nothing has not passed. `must_failures` is
-        # empty both when every MUST passed and when there was no wheel
-        # to ask, and only the first is a success.
-        if (verify or attest) and not built_wheels:
-            nothing = f"no wheel was built in {output_dir}, so nothing was verified"
-            if machine:
-                emit_error(ErrorCode.BUILD_FAILED, nothing, command="build")
-            console.print(f"\n[red]❌ {nothing.capitalize()}[/red]")
-            console.print(
-                "[yellow]A gate that assessed no artifact cannot report "
-                "success. Check the build backend's output above.[/yellow]"
-            )
-            sys.exit(1)
-
-        # The wheel is kept even when verification fails: an artifact you
-        # can open is how you find out WHY it failed, and deleting it
-        # would leave the maintainer with an exit code and nothing to
-        # inspect. CI reads the exit code and does not publish.
-        if verify and must_failures:
-            if machine:
-                # The failures are listed, not just counted. A caller
-                # that has to re-run `miri score` to learn which MUST
-                # failed has been told less than the human channel
-                # printed, which was the ask on #49.
-                failed: JsonObject = {"must_failures": list(must_failures)}
-                # VERIFICATION_FAILED, not BUILD_FAILED: the build
-                # produced the wheel and the comment above says it is
-                # deliberately kept. Reporting BUILD_FAILED here told a
-                # producer that no artifact was produced while their
-                # wheel sat on disk beside the message, because
-                # BUILD_FAILED's suggestions say exactly that.
-                emit_error(
-                    ErrorCode.VERIFICATION_FAILED,
-                    f"{len(must_failures)} MUST check(s) did not pass",
-                    details=failed,
-                    command="build",
-                )
-            console.print(
-                "\n[red]❌ Verification failed — these MUST checks did not "
-                "pass:[/red]"
-            )
-            for failure in must_failures:
-                console.print(f"   [red]{failure}[/red]")
-            console.print(
-                "[yellow]The wheel was still written so you can inspect it. "
-                "Run `miri score` on it for the full report and the fix for "
-                "each failure.[/yellow]"
-            )
-            sys.exit(1)
-
-        if machine:
-            emit_success(
-                BuildPayload(
-                    dry_run=False,
-                    plan=plan,
-                    artifacts=sorted(str(path) for path in built_wheels),
-                )
-            )
-            return
-
-        # Return success
-        sys.exit(0)
-
-    except KeyboardInterrupt:
-        console.print("\n[yellow]⏹️ Build cancelled by user[/yellow]")
-        sys.exit(130)
-    except Exception as e:
-        if MIRIContext.of(ctx).verbose:
-            console.print_exception()
-        else:
-            console.print(f"[red]❌ Build error: {e}[/red]")
-        sys.exit(1)
+    _show_notes(console, run, settings.verbose)
+    failure = run.failure()
+    if not quiet and (
+        failure is None or failure.code is not ErrorCode.GENERATION_FAILED
+    ):
+        _report_build_result(console, plan, list(run.wheels), Path(plan.output_dir))
+    if failure is not None:
+        _show_failure(console, failure, quiet)
+        report_service_error(settings, failure, COMMAND_NAME)
+    if machine:
+        emit_success(run.payload())
 
 
-# Make command available for import
-build_command = build
-
-
-def _plan_build(
-    project_path: Path,
-    output_dir: Path,
-    validate_first: bool,
-    generate_metadata: bool,
-    wheel_only: bool,
-) -> BuildPlan:
-    """Settle every decision this build will make.
+def _show_notes(console: Console, run: BuildRun, verbose: bool) -> None:
+    """Print what the steps wanted a person to know.
 
     Args:
-        project_path: The project to build.
-        output_dir: Where artifacts land.
-        validate_first: Whether to validate before building.
-        generate_metadata: Whether to regenerate metadata first.
-        wheel_only: Whether to skip the sdist.
+        console: Where to print.
+        run: The finished run.
+        verbose: Whether to include the detail notes.
+    """
+    for note in run.notes:
+        if note.level is NoteLevel.DETAIL and not verbose:
+            continue
+        console.print(_styled(note))
+
+
+def _styled(note: BuildNote) -> str:
+    """One note in its level's style.
+
+    Args:
+        note: The note.
 
     Returns:
-        The plan. The metadata step borrows the generator's own plan
-        rather than guessing at it, so a dry run names the documents the
-        generator would actually write.
+        The Rich markup.
     """
-    command = [sys.executable, "-m", "build"]
-    if wheel_only:
-        command.append("--wheel")
-    command.extend(["--outdir", str(output_dir)])
+    return NOTE_STYLES[note.level].format(text=note.text)
 
-    documents: list[PlannedDocument] = []
-    if generate_metadata:
-        try:
-            documents = list(MetadataGenerator(project_path).plan_metadata())
-        except Exception:
-            # A project the generator cannot read is a real build
-            # failure, but it is not this function's to report: the run
-            # raises it with context. An empty list here says only that
-            # the plan could not be enumerated.
-            documents = []
 
-    return BuildPlan(
-        project_path=str(project_path),
-        output_dir=str(output_dir),
-        validate_first=validate_first,
-        generate_metadata=generate_metadata,
-        metadata_documents=documents,
-        build_command=command,
-        existing_artifacts=sorted(str(path) for path in output_dir.glob("*.whl"))
-        if output_dir.is_dir()
-        else [],
-    )
+def _show_aborted(console: Console, error: ServiceError, quiet: bool) -> None:
+    """Print what stopped the run before a wheel existed.
+
+    Args:
+        console: Where to print.
+        error: Why it stopped.
+        quiet: Whether to stay silent.
+    """
+    if quiet or not error.details:
+        return
+    errors = error.details.get(DETAIL_ERRORS)
+    if isinstance(errors, list):
+        table = Table(title="❌ Validation Errors", show_header=True)
+        table.add_column("Error", style="red")
+        for message in errors[:MAX_REPORTED_ERRORS]:
+            table.add_row(str(message))
+        if len(errors) > MAX_REPORTED_ERRORS:
+            table.add_row(f"... and {len(errors) - MAX_REPORTED_ERRORS} more errors")
+        console.print(table)
+        console.print(FAILURE_ADVICE[ErrorCode.VALIDATION_ERROR])
+    stderr = error.details.get(DETAIL_STDERR)
+    if isinstance(stderr, str):
+        console.print(stderr)
+
+
+def _show_failure(console: Console, error: ServiceError, quiet: bool) -> None:
+    """Print the MUST failures and what to do, after the result panel.
+
+    Args:
+        console: Where to print.
+        error: The verdict.
+        quiet: Whether to stay silent.
+    """
+    if quiet:
+        return
+    failures = (error.details or {}).get(DETAIL_MUST_FAILURES)
+    if isinstance(failures, list):
+        console.print(
+            "\n[red]❌ Verification failed — these MUST checks did not pass:[/red]"
+        )
+        for failure in failures:
+            console.print(f"   [red]{failure}[/red]")
+    advice = FAILURE_ADVICE.get(error.code)
+    if advice:
+        console.print(f"[yellow]{advice}[/yellow]")

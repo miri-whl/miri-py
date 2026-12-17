@@ -35,7 +35,9 @@ pytestmark = [pytest.mark.slow]
 
 
 # Commands `--describe` marks mutating; every one must offer a preview.
-MUTATING_COMMANDS = ("init", "generate", "build", "upgrade-metadata")
+# `upgrade-metadata` left the list in 0.12.0: it is a deprecated stub that
+# writes nothing, so marking it mutating overstated it.
+MUTATING_COMMANDS = ("init", "generate", "build")
 
 
 @pytest.fixture()
@@ -212,20 +214,21 @@ class TestDryRun:
 
         The check's last clause is about construction, not behaviour: two
         implementations of the same sequence diverge eventually, so the
-        preview and the run must read one. They do — both call
-        `plan_metadata`, and this fails if a second enumeration reappears
-        at the CLI layer.
+        preview and the run must read one. `GenerateJob` makes the plan
+        once and the run executes that plan, so this fails if the job
+        lists documents itself or runs anything but the plan it made.
         """
-        from miri_py.cli import generate as generate_module
         from miri_py.core.generator import MetadataGenerator
+        from miri_py.service import generate as generate_module
 
         assert hasattr(MetadataGenerator, "plan_metadata")
         source = Path(generate_module.__file__).read_text()
-        assert "plan_metadata" in source
-        # The old copy re-listed each generator call by name; one mention
-        # of each is the executor, so more than one means a second list.
-        assert source.count("generator.generate_sdk_manifest") <= 1
-        assert source.count("generator.generate_lifecycle") <= 1
+        assert source.count("plan_metadata(") == 1
+        assert "execute_plan(" in source
+        # The old copy re-listed each generator call by name; the job
+        # names none of them.
+        assert "generate_sdk_manifest" not in source
+        assert "generate_lifecycle" not in source
 
 
 class TestDeterministicOrdering:

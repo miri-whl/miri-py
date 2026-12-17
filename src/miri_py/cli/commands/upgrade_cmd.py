@@ -1,10 +1,11 @@
-"""MIRI upgrade-metadata command - Upgrade MIRI metadata to latest version."""
+"""MIRI upgrade-metadata command: a deprecated stub, removed in 0.13.0."""
 
 from pathlib import Path
 
 import click
 
 from ...linter.checks import get_registry
+from ...service.deprecations import deprecation_warning
 from ..output import (
     ErrorCode,
     emit_error,
@@ -41,26 +42,22 @@ def upgrade_metadata(
     dry_run: bool,
     expected_version: str,
 ) -> None:
-    """⬆️ Upgrade MIRI metadata to latest version.
+    """⬆️ [DEPRECATED] Upgrade MIRI metadata; use `miri generate`.
 
-    Not implemented in this release. The command is advertised, so it
-    answers — with a structured NOT_IMPLEMENTED and a non-zero exit,
-    rather than printing a note and exiting 0.
+    Deprecated in 0.12.0 and removed in 0.13.0. No release ever
+    implemented it. While it stays advertised it answers with a
+    structured NOT_IMPLEMENTED and a non-zero exit rather than printing
+    a note and exiting 0, because a caller who cannot tell "upgraded
+    nothing because nothing needed it" from "did not run" acts on the
+    first reading.
 
-    That distinction is the whole point of the surface right now: a
-    caller who cannot tell "upgraded nothing because nothing needed
-    upgrading" from "did not run" will act on the first reading. Three
-    surfaces were removed in 0.2.0 for exactly this — advertised stubs
-    that reported success — and this one keeps its name only until it is
-    either implemented or retired.
-
-    To regenerate metadata against the current schemas today, use
-    `miri generate`, which rewrites every document from source.
+    `miri generate` rewrites every metadata document from source, which
+    is what an upgrade would have done.
 
     Examples:
-        miri upgrade-metadata ./my-package
-        miri upgrade-metadata ./pkg --target-version 0.3.0 --backup
+        miri generate ./my-package
     """
+    click.echo(deprecation_warning("upgrade-metadata"), err=True)
     target = target_version or get_registry().provenance.standard_version
     emit_error(
         ErrorCode.NOT_IMPLEMENTED,

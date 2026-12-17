@@ -6,11 +6,9 @@ Handles MIRI Standard compliance validation with Rich output.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -20,8 +18,14 @@ from ..constants.files import ProjectDirectory
 from ..core.models import MessageSeverity
 from ..core.package_layout import detect_package_name, locate_named_package
 from ..core.templates import ProjectTemplates
-from ..core.validator import MiriValidator, ValidationResult
+from ..core.validator import ValidationResult
+from ..service.validate import (
+    ValidationPayload,
+    ValidationScope,
+    run_validation,
+)
 from .output import OutputFormat
+from .service_bridge import RichProgressSink
 
 # What the layer reports when no package name could be determined.
 UNKNOWN_PACKAGE: Final[str] = "unknown_package"
@@ -36,85 +40,6 @@ GROUP_STYLES: Final[dict[MessageSeverity, str]] = {
     MessageSeverity.WARNINGS: "yellow",
     MessageSeverity.SUGGESTIONS: "blue",
 }
-
-
-class ValidationScope(StrEnum):
-    """What a validation run covers.
-
-    This four-way choice was carried as three booleans and spelled out
-    three separate times: once as a nested conditional building the
-    label, once as an if/elif choosing which validator method to call,
-    and once more to repeat that choice when re-validating after fixes.
-    Three copies of one decision, each free to disagree with the others.
-
-    Attributes:
-        label: How the scope is described to the reader.
-    """
-
-    label: str
-
-    def __new__(cls, value: str, label: str) -> "ValidationScope":
-        """Build a member carrying its label.
-
-        Args:
-            value: The scope's name.
-            label: How it is described to the reader.
-
-        Returns:
-            The member.
-        """
-        member = str.__new__(cls, value)
-        member._value_ = value
-        member.label = label
-        return member
-
-    METADATA = ("metadata", "metadata")
-    SCHEMAS = ("schemas", "schemas")
-    EXAMPLES = ("examples", "examples")
-    PROJECT = ("project", "full project")
-
-    @classmethod
-    def chosen(
-        cls,
-        *,
-        metadata_only: bool,
-        schemas_only: bool,
-        examples_only: bool,
-    ) -> "ValidationScope":
-        """The scope the flags select.
-
-        Args:
-            metadata_only: Whether to validate metadata alone.
-            schemas_only: Whether to validate schemas alone.
-            examples_only: Whether to validate examples alone.
-
-        Returns:
-            The scope, defaulting to the whole project.
-        """
-        if metadata_only:
-            return cls.METADATA
-        if schemas_only:
-            return cls.SCHEMAS
-        if examples_only:
-            return cls.EXAMPLES
-        return cls.PROJECT
-
-    def run(self, validator: MiriValidator, project_path: Path) -> ValidationResult:
-        """Validate a project at this scope.
-
-        Args:
-            validator: The validator to run.
-            project_path: The project to validate.
-
-        Returns:
-            What it found.
-        """
-        return {
-            ValidationScope.METADATA: validator.validate_metadata,
-            ValidationScope.SCHEMAS: validator.validate_schemas,
-            ValidationScope.EXAMPLES: validator.validate_examples,
-            ValidationScope.PROJECT: validator.validate_project,
-        }[self](project_path)
 
 
 def _progress(console: Console, *, transient: bool, disabled: bool) -> Progress:
@@ -165,7 +90,6 @@ def validate_command(
         Exit code (0 for success, 1 for failure)
     """
     try:
-        validator = MiriValidator(strict=strict)
         scope = ValidationScope.chosen(
             metadata_only=metadata_only,
             schemas_only=schemas_only,
@@ -181,13 +105,16 @@ def validate_command(
                 console.print("[yellow]Using strict validation rules[/yellow]")
 
         with _progress(console, transient=not verbose, disabled=quiet) as progress:
-            task = progress.add_task("Running validation...", total=None)
-            result = scope.run(validator, project_path)
-            progress.update(task, description="✅ Validation completed")
+            result = run_validation(
+                project_path,
+                strict=strict,
+                scope=scope,
+                progress=RichProgressSink(progress),
+            )
 
         if fix_auto and not result.is_compliant:
             result = _fix_and_revalidate(
-                scope, validator, project_path, result, verbose=verbose, quiet=quiet
+                scope, project_path, result, strict=strict, verbose=verbose, quiet=quiet
             )
 
         if output == OutputFormat.JSON:
@@ -198,6 +125,11 @@ def validate_command(
         return 0 if result.is_compliant else 1
 
     except Exception as e:
+        # Under `--json` stdout is the payload channel: a prose line here
+        # was the whole of stdout, with no error envelope after it. The
+        # command reports the failure as the envelope instead.
+        if output == OutputFormat.JSON:
+            raise
         console.print(f"[red]❌ Validation failed: {e}[/red]")
         if verbose:
             console.print_exception()
@@ -206,10 +138,10 @@ def validate_command(
 
 def _fix_and_revalidate(
     scope: ValidationScope,
-    validator: MiriValidator,
     project_path: Path,
     result: ValidationResult,
     *,
+    strict: bool,
     verbose: bool,
     quiet: bool,
 ) -> ValidationResult:
@@ -217,9 +149,9 @@ def _fix_and_revalidate(
 
     Args:
         scope: What the run covers.
-        validator: The validator to re-run.
         project_path: The project being fixed.
         result: What the first run found.
+        strict: Whether the re-run applies the strict rules.
         verbose: Whether the progress display persists.
         quiet: Whether to draw anything.
 
@@ -231,18 +163,21 @@ def _fix_and_revalidate(
 
     with _progress(console, transient=not verbose, disabled=quiet) as progress:
         task = progress.add_task("Applying fixes...", total=None)
-        fixes_applied = _apply_auto_fixes(project_path, result, validator, quiet)
+        fixes_applied = _apply_auto_fixes(project_path, result, quiet)
 
         if not fixes_applied:
             progress.update(task, description="⚠ No automatic fixes available")
             return result
 
         progress.update(task, description=f"✅ Applied {fixes_applied} fixes")
-        revalidation = progress.add_task("Re-validating...", total=None)
         # The scope was re-derived from the three flags here, a third
         # time; it is decided once now.
-        result = scope.run(validator, project_path)
-        progress.update(revalidation, description="✅ Re-validation completed")
+        result = run_validation(
+            project_path,
+            strict=strict,
+            scope=scope,
+            progress=RichProgressSink(progress),
+        )
 
     return result
 
@@ -310,33 +245,9 @@ def _output_text(
         )
         if not fix_auto:
             console.print(
-                "Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes"
+                "Run [bold]miri init --dry-run[/bold] to see which missing "
+                "scaffold files init would create"
             )
-
-
-class ValidationSummary(BaseModel):
-    """Aggregate counts for a validation run."""
-
-    model_config = ConfigDict(frozen=True)
-
-    error_count: int = Field(default=0, ge=0)
-    warning_count: int = Field(default=0, ge=0)
-    suggestion_count: int = Field(default=0, ge=0)
-
-
-class ValidationPayload(BaseModel):
-    """Machine payload for `miri validate`."""
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="validate")
-    scope: str = Field(default="full project")
-    is_compliant: bool = Field(default=False)
-    compliance_level: str = Field(default="none")
-    errors: list[str] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
-    suggestions: list[str] = Field(default_factory=list)
-    summary: ValidationSummary = Field(default_factory=ValidationSummary)
 
 
 def _output_json(result: ValidationResult, scope: str) -> None:
@@ -348,28 +259,12 @@ def _output_json(result: ValidationResult, scope: str) -> None:
     """
     from .output import emit_success
 
-    counts = result.counts()
-    emit_success(
-        ValidationPayload(
-            scope=scope,
-            is_compliant=result.is_compliant,
-            compliance_level=str(result.compliance_level),
-            errors=list(result.errors),
-            warnings=list(result.warnings),
-            suggestions=list(result.suggestions),
-            summary=ValidationSummary(
-                error_count=counts.errors,
-                warning_count=counts.warnings,
-                suggestion_count=counts.suggestions,
-            ),
-        )
-    )
+    emit_success(ValidationPayload.of(result, scope))
 
 
 def _apply_auto_fixes(
     project_path: Path,
     result: ValidationResult,
-    validator: MiriValidator,
     quiet: bool = False,
 ) -> int:
     """Apply automatic fixes for validation issues."""

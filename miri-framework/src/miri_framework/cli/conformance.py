@@ -21,15 +21,33 @@ class ConformanceOutcome(BaseModel):
 
     Attributes:
         check_id: The committee id.
-        status: pass, fail or skipped.
+        status: passed, failed or skipped. The engine's own enum; it was a
+            bare `str` the CLI compared with `OutcomeStatus.FAILED.value`.
+            The wire value is unchanged.
         violations: One message per failed expectation.
     """
 
     model_config = ConfigDict(frozen=True)
 
     check_id: str
-    status: str
+    status: OutcomeStatus
     violations: list[str] = Field(default_factory=list)
+
+    def failed(self) -> bool:
+        """Whether this check's rule did not hold.
+
+        Returns:
+            True for a failed check.
+        """
+        return self.status is OutcomeStatus.FAILED
+
+    def first_violation(self) -> str:
+        """The first failed expectation, which is what a summary shows.
+
+        Returns:
+            Its message, or "" when the check recorded none.
+        """
+        return self.violations[0] if self.violations else ""
 
 
 class ConformanceReport(BaseModel):
@@ -68,6 +86,22 @@ class ConformanceReport(BaseModel):
     grade: str = GradeBand.UNDETERMINED.value
     outcomes: list[ConformanceOutcome]
 
+    def uncovered(self) -> int:
+        """How many checks in the family have no rule yet.
+
+        Returns:
+            The vendored checks less the covered ones.
+        """
+        return self.checks - self.covered
+
+    def failures(self) -> list[ConformanceOutcome]:
+        """The checks whose rules did not hold, in id order.
+
+        Returns:
+            The failed outcomes.
+        """
+        return [outcome for outcome in self.outcomes if outcome.failed()]
+
 
 def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport:
     """Summarise one family run.
@@ -82,7 +116,7 @@ def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport
     rows = [
         ConformanceOutcome(
             check_id=outcome.check_id,
-            status=outcome.status.value,
+            status=outcome.status,
             violations=[violation.message for violation in outcome.violations],
         )
         for outcome in outcomes

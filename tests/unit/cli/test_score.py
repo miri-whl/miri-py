@@ -185,10 +185,10 @@ class TestExecuteConfirmationGate:
         """Run score with run_checks stubbed to mark gate passage."""
         from unittest.mock import MagicMock
 
-        from miri_py.cli.commands import score_cmd
+        from miri_py.service import score as score_service
 
         gate_passed = MagicMock(side_effect=SystemExit(0))
-        monkeypatch.setattr(score_cmd, "run_checks", gate_passed)
+        monkeypatch.setattr(score_service, "run_checks", gate_passed)
         wheel = silver_wheel(tmp_path)
         result = CliRunner().invoke(miri, ["score", str(wheel), *args], **kwargs)
         return result, gate_passed

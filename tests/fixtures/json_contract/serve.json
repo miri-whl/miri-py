@@ -1,0 +1,34 @@
+{
+  "argv": [
+    "serve"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "serve",
+    "transport": "stdio",
+    "protocol": "mcp",
+    "tools": [
+      "analyze_code",
+      "build",
+      "changelog",
+      "check",
+      "check_update",
+      "conformance",
+      "doctor",
+      "generate",
+      "init",
+      "plan_build",
+      "plan_generate",
+      "plan_init",
+      "plan_score_execute",
+      "score",
+      "score_execute",
+      "validate",
+      "version"
+    ],
+    "serving": false
+  }
+}

@@ -34,10 +34,10 @@ from pathlib import Path
 import pytest
 
 from miri_py.builders.lifecycle_builder import LifecycleBuilder, LifecycleBuildError
-from miri_py.cli.build_models import BuildPlan
 from miri_py.cli.build_reporting import _declares_private
 from miri_py.core.pyproject import ProjectTable
 from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.service.build_job import BuildPlan
 from tests.unit.linter.checks.test_identity_security import (
     CHECK_PURL,
     CHECK_UPDATE,

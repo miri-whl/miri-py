@@ -14,10 +14,9 @@ from miri_framework.reporting.lint_report import LayoutNode, WheelLayout
 
 from ...constants.files import DIR_DOCS
 from .constants import (
-    CONDITION_NOT_APPLICABLE,
-    CONDITION_UNDETERMINED,
     FILE_AGENT_EXAMPLES,
     SBOMS_DIR_NAME,
+    DocumentCondition,
 )
 from .context import WheelContext
 from .substance_scan import (
@@ -84,7 +83,7 @@ def wheel_layout(
     metadata_present: tuple[str, ...],
     metadata_missing: tuple[str, ...],
     fixes: dict[str, str],
-    conditions: dict[str, str] | None = None,
+    conditions: dict[str, DocumentCondition] | None = None,
 ) -> WheelLayout:
     """The drift graphic data: the shipped tree vs the canonical one.
 
@@ -373,7 +372,7 @@ def _target_slot(
     present: int,
     missing: list[str],
     note_when_full: str,
-    conditions: dict[str, str] | None = None,
+    conditions: dict[str, DocumentCondition] | None = None,
 ) -> LayoutNode:
     """One TARGET slot judged by which core documents fill it.
 
@@ -401,10 +400,12 @@ def _target_slot(
     verdicts = conditions or {}
     owed = [name for name in missing if name not in verdicts]
     undetermined = [
-        name for name in missing if verdicts.get(name) == CONDITION_UNDETERMINED
+        name for name in missing if verdicts.get(name) == DocumentCondition.UNDETERMINED
     ]
     excused = [
-        name for name in missing if verdicts.get(name) == CONDITION_NOT_APPLICABLE
+        name
+        for name in missing
+        if verdicts.get(name) == DocumentCondition.NOT_APPLICABLE
     ]
 
     # A document the standard does not ask this release for leaves the
