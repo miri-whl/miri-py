@@ -142,12 +142,17 @@ class TestDeprecationChannel:
 
     # Each deprecated surface, invoked the way a caller would, with the
     # replacement its warning must name. `lint` was the subject until
-    # 0.7.0 removed it; 0.12.0 deprecated these two.
+    # 0.7.0 removed it; 0.12.0 deprecated these four.
     INVOCATIONS = (
         pytest.param(("upgrade-metadata", "{tmp}"), "generate", id="upgrade-metadata"),
         pytest.param(("doctor", "--fix"), "doctor", id="doctor --fix"),
         pytest.param(
             ("validate", "{tmp}", "--fix-auto"), "init", id="validate --fix-auto"
+        ),
+        pytest.param(
+            ("analyze-code", "{tmp}", "--include-miri"),
+            "score",
+            id="analyze-code --include-miri",
         ),
     )
 

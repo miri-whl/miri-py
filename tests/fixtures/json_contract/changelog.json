@@ -113,26 +113,34 @@
           "consume reports a package it cannot read for a person unless --json is given; it printed the JSON envelope to the terminal",
           "--describe marks build destructive (it runs the project's build backend), and init --force and build --attest destructive (each overwrites files)",
           "--describe marks --output on score, analyze-code and validate, and mcp --log, as mutating; upgrade-metadata is no longer marked mutating, because it writes nothing",
-          "doctor --verbose prints the traceback when diagnostics fail; it was accepted and ignored before"
+          "doctor --verbose prints the traceback when diagnostics fail; it was accepted and ignored before",
+          "analyze-code accepts --no-include-miri, which its help offered; there was no way to leave out the miri row",
+          "the MIRILinter class is deprecated with analyze-code --include-miri, and is removed in 0.14.0; score_wheel runs the standard's checks"
         ],
         "deprecated": [
           {
             "surface": "upgrade-metadata",
             "deprecated_since": "0.12.0",
-            "removed_in": "0.13.0",
+            "removed_in": "0.14.0",
             "replacement": "generate"
           },
           {
             "surface": "doctor --fix",
             "deprecated_since": "0.12.0",
-            "removed_in": "0.13.0",
+            "removed_in": "0.14.0",
             "replacement": "doctor"
           },
           {
             "surface": "validate --fix-auto",
             "deprecated_since": "0.12.0",
-            "removed_in": "0.13.0",
+            "removed_in": "0.14.0",
             "replacement": "init"
+          },
+          {
+            "surface": "analyze-code --include-miri",
+            "deprecated_since": "0.12.0",
+            "removed_in": "0.14.0",
+            "replacement": "score"
           }
         ],
         "removed": []

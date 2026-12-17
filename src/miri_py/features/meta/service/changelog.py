@@ -151,6 +151,11 @@ RELEASES: Final[tuple[Release, ...]] = (
             "no longer marked mutating, because it writes nothing",
             "doctor --verbose prints the traceback when diagnostics fail; "
             "it was accepted and ignored before",
+            "analyze-code accepts --no-include-miri, which its help "
+            "offered; there was no way to leave out the miri row",
+            "the MIRILinter class is deprecated with analyze-code "
+            "--include-miri, and is removed in 0.14.0; score_wheel runs "
+            "the standard's checks",
         ],
         deprecated=list(deprecations_in("0.12.0")),
     ),

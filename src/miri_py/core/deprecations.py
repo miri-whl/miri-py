@@ -20,10 +20,11 @@ from miri_framework.cli.deprecations import (  # noqa: F401
 )
 
 # A surface belongs here only while it is still advertised and its
-# removal is still ahead. Both entries below are advertised surfaces that
-# do nothing, found by the MCP readiness audit (F4). Each shipped in a
-# published release, so MIRI-CLI-037 forbids dropping it outright: it is
-# deprecated in 0.12.0 and goes in 0.13.0, one minor release later
+# removal is still ahead. The first three are advertised surfaces that do
+# nothing, found by the MCP readiness audit (F4); the fourth runs the old
+# layered linter (layout audit L1). Each shipped in a published release,
+# so MIRI-CLI-037 forbids dropping it outright: it is deprecated in 0.12.0
+# and goes in 0.14.0, the next minor release, since no 0.13.0 is planned
 # (MIRI-CLI-035).
 DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
     # A stub since 0.2.0: it answers NOT_IMPLEMENTED whatever it is given.
@@ -31,7 +32,7 @@ DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
     DeprecatedSurface(
         surface="upgrade-metadata",
         deprecated_since="0.12.0",
-        removed_in="0.13.0",
+        removed_in="0.14.0",
         replacement="generate",
     ),
     # `doctor --fix` was stored and never read: it repaired nothing. The
@@ -39,7 +40,7 @@ DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
     DeprecatedSurface(
         surface="doctor --fix",
         deprecated_since="0.12.0",
-        removed_in="0.13.0",
+        removed_in="0.14.0",
         replacement="doctor",
         kind=SurfaceKind.FLAG,
         carrier="--fix",
@@ -52,10 +53,23 @@ DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
     DeprecatedSurface(
         surface="validate --fix-auto",
         deprecated_since="0.12.0",
-        removed_in="0.13.0",
+        removed_in="0.14.0",
         replacement="init",
         kind=SurfaceKind.FLAG,
         carrier="--fix-auto",
+    ),
+    # `analyze-code --include-miri`, on by default, adds a row scored by
+    # `MIRILinter`, the layered linter from before the standard numbered
+    # its checks. The command labels that row a vendor metric, not a MIRI
+    # Standard score; `score` runs the standard's checks. The linter goes
+    # with the flag, and the external tools' rows stay.
+    DeprecatedSurface(
+        surface="analyze-code --include-miri",
+        deprecated_since="0.12.0",
+        removed_in="0.14.0",
+        replacement="score",
+        kind=SurfaceKind.FLAG,
+        carrier="--include-miri",
     ),
 )
 

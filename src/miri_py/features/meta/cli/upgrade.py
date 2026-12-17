@@ -1,4 +1,4 @@
-"""MIRI upgrade-metadata command: a deprecated stub, removed in 0.13.0."""
+"""MIRI upgrade-metadata command: a deprecated stub, removed in 0.14.0."""
 
 from pathlib import Path
 
@@ -44,7 +44,7 @@ def upgrade_metadata(
 ) -> None:
     """⬆️ [DEPRECATED] Upgrade MIRI metadata; use `miri generate`.
 
-    Deprecated in 0.12.0 and removed in 0.13.0. No release ever
+    Deprecated in 0.12.0 and removed in 0.14.0. No release ever
     implemented it. While it stays advertised it answers with a
     structured NOT_IMPLEMENTED and a non-zero exit rather than printing
     a note and exiting 0, because a caller who cannot tell "upgraded

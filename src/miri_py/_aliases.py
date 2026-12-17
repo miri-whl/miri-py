@@ -7,7 +7,7 @@ copy of its names, so patching `miri_py.service.doctor.run_diagnostics`
 patches the function the doctor command calls. Copied names would patch
 nothing, which is how arghos's trial moves broke nine tests.
 
-`ALIASES` is the whole surface. It is removed in 0.13.0 (step L9) with the
+`ALIASES` is the whole surface. It is removed in 0.14.0 (step L9) with the
 other deprecated surfaces, and `tests/unit/test_aliases.py` holds every
 entry to a real target and an absent old file.
 """

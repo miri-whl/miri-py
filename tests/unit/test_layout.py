@@ -161,7 +161,7 @@ PENDING: Final[dict[tuple[str, str], str]] = {
     (
         f"{PACKAGE}.features.validate.cli.run",
         f"{PACKAGE}.features.init",
-    ): "0.13.0: the --fix-auto fixers are removed",
+    ): "0.14.0: the --fix-auto fixers are removed",
 }
 
 #: Rule 3 today: CLI modules that import their own feature's engine,

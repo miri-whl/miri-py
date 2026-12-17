@@ -155,7 +155,7 @@ CASES: Final[tuple[Case, ...]] = (
         argv=("build", "--project-path", PROJECT_TOKEN, "--dry-run"),
     ),
     # Deprecated in 0.12.0; its NOT_IMPLEMENTED answer is the contract
-    # until 0.13.0 removes it.
+    # until 0.14.0 removes it.
     Case(name="upgrade-metadata", argv=("upgrade-metadata", PROJECT_TOKEN)),
     # Serving takes stdout for the protocol; `--json` describes the server
     # and exits, which is the one-shot answer it has.

@@ -35,7 +35,7 @@ Build artifacts and coverage go to `.tmp/`, not the repo root. Commits use conve
 Each command lives in its feature package, `src/miri_py/features/<name>/` (`__init__.py` is its public API,
 then `service`, `cli` and `engine`), and `core/` holds what every feature shares. The layout move is under
 way (`docs/project/layout-audit.md`, step L7): `analyze` is still in the old folders, and the
-old module paths stay aliased in `_aliases.py` until 0.13.0. Two pipelines share the package:
+old module paths stay aliased in `_aliases.py` until 0.14.0. Two pipelines share the package:
 
 **Generator side** (`miri init/generate/build`): in `features/generate/engine/`, `parsers/` AST-analyze
 source → `builders/` (manifest/patterns/migration) produce the agent-metadata JSON → `generator.py`
@@ -48,7 +48,7 @@ declarative operator or `native` with a dotted path to an implementation in `imp
 `context.py` is the single reader of the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
 "is this inside the import package?" is how the same reachability bug shipped four times.
 
-**`linter/validators/`** is the older layered pipeline, behind `analyze-code` (step L1 decides its future) — StandardWHL → ExternalTools → MIRICompliance →
+**`linter/validators/`** is the older layered pipeline, behind `analyze-code --include-miri`, deprecated in 0.12.0 and deleted in 0.14.0 — StandardWHL → ExternalTools → MIRICompliance →
 QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
 delegate to `analyzers/` + `integrations/`, which wrap external tools (flake8, mypy, coverage.py, radon,
 bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one is missing.

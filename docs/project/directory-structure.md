@@ -67,7 +67,7 @@ src/miri_py/
 │   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
 │   ├── validate/              # validate and check: engine/ (validator, schema loader, report), service/, cli/
 │   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
-├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
+├── _aliases.py                # retired module paths, aliased to where they moved (until 0.14.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
 │   ├── core.py                # ServiceError and the ProgressSink protocol
 │   └── analysis/              # `analyze-code`: the external tools and their report
@@ -85,7 +85,7 @@ src/miri_py/
 │   ├── linting/               # package detection for MIRILinter
 │   ├── constants/
 │   ├── scoring/               # re-export of miri_framework.scoring
-│   └── main.py                # MIRILinter, used by `miri analyze-code`
+│   └── main.py                # MIRILinter, used by `analyze-code --include-miri` (deprecated, gone in 0.14.0)
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`

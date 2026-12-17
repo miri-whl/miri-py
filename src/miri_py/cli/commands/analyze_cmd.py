@@ -14,6 +14,7 @@ from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
 
+from ...core.deprecations import deprecation_warning
 from ...core.json_types import JsonObject
 from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
@@ -34,6 +35,11 @@ ERROR_OUTPUT_NEEDS_FILE_FORMAT: Final[str] = (
     "--output writes a file, and --format {format} prints to the terminal; "
     "use --format json or --format csv with --output"
 )
+#: The deprecation record's name for the old linter's row.
+INCLUDE_MIRI_SURFACE: Final[str] = "analyze-code --include-miri"
+#: Said after the warning: the row is on by default, so a reader needs the
+#: switch that leaves it out before 0.14.0 does.
+HINT_SKIP_MIRI_ROW: Final[str] = "pass --no-include-miri to leave the row out now."
 
 
 class AnalysisFormat(StrEnum):
@@ -129,7 +135,10 @@ STATUS_DISPLAYS: Final[dict[ToolStatus, str]] = {
     help="Output format",
 )
 @click.option(
-    "--include-miri", is_flag=True, default=True, help="Include MIRI-specific analysis"
+    "--include-miri/--no-include-miri",
+    default=True,
+    help="Add the old layered linter's row, a vendor metric (deprecated in "
+    "0.12.0, removed in 0.14.0; `miri score` runs the standard's checks)",
 )
 @click.option(
     "--parallel",
@@ -174,7 +183,7 @@ def analyze_code(
         miri analyze-code ./my-package                    # Run all tools
         miri analyze-code ./pkg --tools pylint,mypy      # Specific tools
         miri analyze-code ./pkg --format json -o results.json
-        miri analyze-code ./pkg --no-include-miri        # Skip MIRI analysis
+        miri analyze-code ./pkg --no-include-miri        # Leave out the deprecated row
 
     \b
     Output Formats:
@@ -204,6 +213,9 @@ def analyze_code(
 
     # `--parallel` is accepted and unused: the tools run in sequence.
     del parallel
+    if include_miri:
+        click.echo(deprecation_warning(INCLUDE_MIRI_SURFACE), err=True)
+        click.echo(HINT_SKIP_MIRI_ROW, err=True)
     try:
         with progress_sink(miri_ctx, transient=False) as progress:
             payload = run_analysis(

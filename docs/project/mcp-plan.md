@@ -216,7 +216,7 @@ advertises two surfaces that do nothing: `doctor --fix` and `upgrade-metadata`. 
 marketplace entry advertises a stale version as well, 0.7.2.
 
 **Build.** `--describe` marks `build` and `init --force` for what they do. Both dead surfaces
-are deprecated in 0.12.0 and removed in 0.13.0, because each shipped in a release and
+are deprecated in 0.12.0 and removed in 0.14.0, because each shipped in a release and
 MIRI-CLI-037 forbids removing a released surface without a deprecation first. The plugin
 version test reads the marketplace entry too.
 

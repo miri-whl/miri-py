@@ -180,7 +180,8 @@ miri score dist/greet_arch-0.1.0-py3-none-any.whl --format json -o report.json
 
 `linter/validators/` holds the pipeline the checklist replaced. Its six layers (StandardWHL, ExternalTools,
 MIRICompliance, QualityAssessment, BestPractices and Changelog) are named in `linter/layers.py` and blended by layer
-weights in `linter/models/results.py`. `MIRILinter` in `linter/main.py` runs it, and `miri analyze-code` is its user.
+weights in `linter/models/results.py`. `MIRILinter` in `linter/main.py` runs it, and `miri analyze-code --include-miri` is its user. The class and the
+flag are deprecated in 0.12.0 and removed in 0.14.0, and the pipeline goes with them.
 The layers call `linter/analyzers/` and `linter/integrations/`, which wrap external tools such as flake8, mypy,
 coverage.py, radon, bandit, pip-audit, twine and pyroma and carry on when one is missing. This pipeline does not
 decide conformance.
