@@ -218,6 +218,10 @@ L6 is done. `service/consume.py` (`consume_package`, `list_consumable` and the `
 `service/trigger.py` (`respond_to_event`) hold the work, and every command but `serve`, `mcp` and the deprecated
 `upgrade-metadata` now goes through the service layer. The two re-export shims `miri_py.consume` and
 `miri_py.integration` are deleted; their users import from `miri_framework` directly.
+L7 has started. Doctor is in `features/doctor/` (`__init__.py`, `service.py`, `engine/`, `cli.py`). Each old path
+is aliased to its new module in `sys.modules` by `miri_py/_aliases.py`, one table that L9 deletes, and
+`tests/unit/test_aliases.py` holds it. Both layout tests read the new folders, and rule 2 now requires an import
+of a moved feature to go through its `__init__.py`. The MCP tools stay in `server/` until L8.
 
 ## What the standard does not settle here
 

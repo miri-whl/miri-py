@@ -29,6 +29,7 @@ from miri_framework.cli.doctor import DoctorPayload
 from miri_framework.cli.output import ErrorCode
 
 from ...core.json_types import JsonObject
+from ...features.doctor import diagnose
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -42,7 +43,6 @@ from ...service.changelog import changelog as release_changes
 from ...service.check import CheckPayload, quick_check
 from ...service.conformance import DrivableFamily, run_conformance
 from ...service.core import ServiceError
-from ...service.doctor import diagnose
 from ...service.score import score_wheel
 from ...service.update import check_update as compare_with_manifest
 from ...service.validate import ValidationPayload, validate_project

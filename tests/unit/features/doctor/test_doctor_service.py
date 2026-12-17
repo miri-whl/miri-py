@@ -9,7 +9,7 @@ import pytest
 
 from miri_framework.cli.doctor import DiagnosticResult
 from miri_framework.cli.output import ErrorCode
-from miri_py.service import doctor
+from miri_py.features.doctor import service as doctor
 from miri_py.service.core import ServiceError
 
 

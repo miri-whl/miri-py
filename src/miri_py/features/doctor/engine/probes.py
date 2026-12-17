@@ -3,7 +3,7 @@
 Each was a private method on a `SystemDiagnostics` class that read
 nothing off `self`: the class carried a console, a verbosity flag and a
 fix flag, and not one probe touched any of them. They are functions, and
-`miri_py.service.doctor.run_diagnostics` runs them in order.
+the doctor service's `run_diagnostics` runs them in order.
 
 Every probe takes the run it is recording into and returns nothing: a
 probe records its findings under its own `Section`, and reports an
@@ -22,9 +22,9 @@ from typing import Final
 
 from miri_framework.cli.doctor import DiagnosticCheck, DiagnosticResult, Section
 
-from ...constants.validation import REQUIRED_DIRECTORIES
-from ...core.pyproject import PyprojectDocument
-from ...core.version_manager import VersionManager
+from ....constants.validation import REQUIRED_DIRECTORIES
+from ....core.pyproject import PyprojectDocument
+from ....core.version_manager import VersionManager
 from .catalog import (
     CORE_MODULES,
     DEPENDENCIES,

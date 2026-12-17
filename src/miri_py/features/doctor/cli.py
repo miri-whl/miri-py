@@ -1,8 +1,8 @@
 """MIRI doctor command - System health and configuration diagnostics.
 
-The probes, their catalogue and the run live in
-`miri_py.service.doctor`; this command draws their progress, renders the
-report for a person, and publishes the payload under `--json`.
+The probes and their catalogue live in `engine/`, and the run in
+`service.py`; this command draws their progress, renders the report for a
+person, and publishes the payload under `--json`.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from rich.panel import Panel
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.doctor import DoctorPayload, display_results
 
-from ....core.deprecations import deprecation_warning
-from ....service.core import ServiceError
-from ....service.doctor import run_diagnostics
-from ...output import emit_success, json_output_option
-from ...service_bridge import progress_sink, report_service_error
+from ...cli.output import emit_success, json_output_option
+from ...cli.service_bridge import progress_sink, report_service_error
+from ...core.deprecations import deprecation_warning
+from ...service.core import ServiceError
+from .service import run_diagnostics
 
 COMMAND_NAME: Final[str] = "doctor"
 

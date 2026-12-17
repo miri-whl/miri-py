@@ -62,6 +62,16 @@ LAYER_PACKAGES: Final[dict[str, Layer]] = {
     "service": Layer.SERVICE,
 }
 
+#: A feature moved into `features/<name>/` names its layers by module: its
+#: CLI, its MCP tools and its service are fronts and the service; its
+#: `__init__.py`, the public API over the service, sits with the service.
+FEATURES_PACKAGE: Final[str] = "features"
+FEATURE_MODULES: Final[dict[str, Layer]] = {
+    "cli": Layer.CLI,
+    "mcp": Layer.SERVER,
+    "service": Layer.SERVICE,
+}
+
 
 @dataclass(frozen=True)
 class Violation:
@@ -109,6 +119,10 @@ def layer_of(module: str) -> Layer | None:
         return Layer.ENTRY
     if len(parts) > 1 and parts[1] in LAYER_PACKAGES:
         return LAYER_PACKAGES[parts[1]]
+    if len(parts) > 2 and parts[1] == FEATURES_PACKAGE:
+        if len(parts) == 3:
+            return Layer.SERVICE
+        return FEATURE_MODULES.get(parts[3], Layer.DOMAIN)
     return Layer.DOMAIN
 
 
@@ -275,6 +289,12 @@ class TestTheRules:
             ("core/deep/y.py", "from ...cli.main import cli\n", Layer.CLI),
             ("parsers/__init__.py", "from ..cli import main\n", Layer.CLI),
             ("core/z.py", "def f():\n    from miri_py.cli import x\n", Layer.CLI),
+            (
+                "features/doctor/engine/probes.py",
+                "from ..service import run\n",
+                Layer.SERVICE,
+            ),
+            ("features/doctor/service.py", "from .cli import doctor\n", Layer.CLI),
         ],
     )
     def test_a_forbidden_import_is_caught(

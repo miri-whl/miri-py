@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.cli.doctor import CheckStatus, DiagnosticResult, Section
-from miri_py.service.doctor.probes import check_file_system
+from miri_py.features.doctor.engine.probes import check_file_system
 
 WRITE_CHECK = "current_dir_write"
 

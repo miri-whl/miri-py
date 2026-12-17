@@ -186,13 +186,13 @@ def show_enhanced_help(console: Console) -> None:
 def register_commands() -> None:
     """Register all MIRI commands with the main CLI group."""
     # Import commands here to avoid circular imports
+    from ..features.doctor import cli as doctor_cli
     from .commands import (
         analyze_cmd,
         changelog_cmd,
         check_cmd,
         conformance_cmd,
         consume_cmd,
-        doctor_cmd,
         generate_cmd,
         init_cmd,
         mcp_cmd,
@@ -230,7 +230,7 @@ def register_commands() -> None:
 
     # Maintenance commands
     miri.add_command(upgrade_cmd.upgrade_metadata)
-    miri.add_command(doctor_cmd.doctor)
+    miri.add_command(doctor_cli.doctor)
     miri.add_command(version_cmd.version)
     miri.add_command(update_cmd.check_update)
     miri.add_command(changelog_cmd.changelog)

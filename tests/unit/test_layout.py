@@ -67,9 +67,10 @@ class Role(StrEnum):
     ENGINE = "engine"
 
 
-#: The package's published library API. It re-exports features by
-#: design, as `__main__` wires the process, so neither is held to a rule.
-UNLAYERED: Final[frozenset[str]] = frozenset({PACKAGE})
+#: The package's published library API, which re-exports features by
+#: design, and the `features` namespace, which holds them and imports
+#: nothing. Neither is held to a rule.
+UNLAYERED: Final[frozenset[str]] = frozenset({PACKAGE, f"{PACKAGE}.features"})
 
 #: Shipped examples are documentation a reader runs, not package code.
 SKIPPED: Final[tuple[str, ...]] = (f"{PACKAGE}.examples",)
@@ -85,6 +86,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.server": Feature.APP,
     # Shared by every feature: core/ in the target. The CLI kit (the
     # envelope and the progress bridge) is the standard's core/service.
+    f"{PACKAGE}._aliases": Feature.CORE,
     f"{PACKAGE}._framework": Feature.CORE,
     f"{PACKAGE}._miri": Feature.CORE,
     f"{PACKAGE}._version": Feature.CORE,
@@ -153,8 +155,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.commands.trigger_cmd": Feature.CONSUME,
     f"{PACKAGE}.cli.commands.mcp_cmd": Feature.CONSUME,
     # doctor
-    f"{PACKAGE}.service.doctor": Feature.DOCTOR,
-    f"{PACKAGE}.cli.commands.doctor_cmd": Feature.DOCTOR,
+    f"{PACKAGE}.features.doctor": Feature.DOCTOR,
     # meta: version, changelog, check-update, describe, deprecations,
     # conformance, and the deprecated upgrade-metadata
     f"{PACKAGE}.service.version": Feature.META,
@@ -267,7 +268,7 @@ class Crossing:
         if self.destination is Feature.CORE:
             return True
         if (self.source, self.destination) in EDGES:
-            return True
+            return through_public_api(self.target)
         return self.pending_key() is not None
 
     def pending_key(self) -> tuple[str, str] | None:
@@ -305,20 +306,52 @@ def feature_of(module: str) -> Feature | None:
     return None
 
 
+#: Where a moved feature's modules sit: `features.<name>.<module>`.
+FEATURES: Final[str] = f"{PACKAGE}.features"
+FEATURE_ROLES: Final[dict[str, Role]] = {
+    "cli": Role.CLI,
+    "mcp": Role.CLI,
+    "service": Role.SERVICE,
+}
+
+
 def role_of(module: str) -> Role:
-    """Where a module sits inside its feature, by today's folders.
+    """Where a module sits inside its feature.
 
     Args:
         module: A dotted module name in the package.
 
     Returns:
-        CLI under `cli/`, SERVICE under `service/`, otherwise ENGINE.
+        For a moved feature, by its module name (the package itself is
+        its public API, with the service); otherwise CLI under `cli/`,
+        SERVICE under `service/`, and ENGINE elsewhere.
     """
+    if module.startswith(f"{FEATURES}."):
+        parts = module.split(".")
+        if len(parts) == 3:
+            return Role.SERVICE
+        return FEATURE_ROLES.get(parts[3], Role.ENGINE)
     if module.startswith(f"{PACKAGE}.cli."):
         return Role.CLI
     if module.startswith(f"{PACKAGE}.service."):
         return Role.SERVICE
     return Role.ENGINE
+
+
+def through_public_api(target: str) -> bool:
+    """Whether an import of another feature goes through its `__init__.py`.
+
+    Only a moved feature has one; an import of a feature still in the old
+    folders passes until it moves.
+
+    Args:
+        target: The dotted name imported.
+
+    Returns:
+        False when the target is a module inside `features/<name>/`.
+    """
+    parts = target.split(".")
+    return not (target.startswith(f"{FEATURES}.") and len(parts) > 3)
 
 
 def _sources(root: Path) -> Iterator[tuple[str, Path]]:
@@ -587,6 +620,26 @@ class TestTheRules:
         reaching = cli_reaching_engine(root)
 
         assert f"{PACKAGE}.parsers" in reaching[f"{PACKAGE}.cli.commands.generate_cmd"]
+
+    @pytest.mark.parametrize(
+        ("target", "allowed"),
+        [
+            (f"{PACKAGE}.features.score", True),
+            (f"{PACKAGE}.features.score.service", False),
+            (f"{PACKAGE}.features.score.engine.context", False),
+            (f"{PACKAGE}.linter.checks.context", True),
+        ],
+    )
+    def test_another_feature_is_reached_through_its_init(
+        self, target: str, allowed: bool
+    ) -> None:
+        """Rule 2 for a moved feature: its package, not a module inside it.
+
+        Args:
+            target: The dotted name imported.
+            allowed: Whether rule 2 lets an edge reach it.
+        """
+        assert through_public_api(target) is allowed
 
     def test_a_cycle_is_found(self) -> None:
         """Two edges in opposite directions are a cycle."""
