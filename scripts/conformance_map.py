@@ -105,7 +105,8 @@ def main() -> int:
     args = parser.parse_args()
 
     sys.path.insert(0, str(REPO_ROOT / "src"))
-    from miri_py.linter.checks.families import CheckTarget, checks_for
+    import miri_py  # noqa: F401  # importing the product configures the framework
+    from miri_framework.engine.families import CheckTarget, checks_for
 
     claims = collect_claims()
     rules = collect_rules()

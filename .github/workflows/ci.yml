@@ -273,7 +273,7 @@ jobs:
       # trains the wrong reflex. Adding a fourth such annotation is what
       # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 35
+        run: poetry run python scripts/index_literal_audit.py --ceiling 32
 
       # A `dict[str, JsonValue]` written out at a call site says only
       # "some mapping". `JsonObject` / `JsonDocument` say which of the
@@ -367,7 +367,7 @@ jobs:
       # how the conformance map attributes a test to a check, so
       # neither can drop it.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 272
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

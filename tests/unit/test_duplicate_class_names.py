@@ -25,19 +25,6 @@ SRC_ROOTS = (REPO / "src", REPO / "miri-framework" / "src")
 
 # name -> the modules defining it, relative to src/.
 KNOWN_DUPLICATES: dict[str, set[str]] = {
-    # Protocol beside its implementation.
-    "ExampleExtractor": {
-        "miri_py/core/protocols.py",
-        "miri_py/parsers/example_extractor.py",
-    },
-    "MetadataGenerator": {
-        "miri_py/core/protocols.py",
-        "miri_py/core/generator.py",
-    },
-    "SchemaLoader": {
-        "miri_py/core/protocols.py",
-        "miri_py/core/schema_loader.py",
-    },
     # Separate domains that happen to share a word.
     "CheckStatus": {
         "miri_framework/cli/doctor.py",

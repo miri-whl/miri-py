@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.engine.policy import get_policy
 from miri_py.linter.checks import (
     CheckRegistry,
     OutcomeStatus,
@@ -33,7 +34,6 @@ from miri_py.linter.checks.context import WheelContext
 from miri_py.linter.checks.implementations._shared import DISTRIBUTION_PRIVATE
 from miri_py.linter.checks.implementations.history import _absent_prior_release
 from miri_py.linter.checks.implementations.network import check_publish_attestations
-from miri_py.linter.checks.policy import get_policy
 
 DUAL_FLAGGED = (
     "MIRI-PY-005",

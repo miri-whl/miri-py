@@ -204,6 +204,8 @@ output. The JSON contract and the MCP contract already record every command and 
 
 Status: L2 is done. The receipt lives in `linter/checks/receipt.py`, and `build --verify` and `--attest`
 score through `score_wheel` (`tests/unit/service/test_build_scores_as_score_does.py`).
+L3 is done: the three test-only modules and their tests are deleted, and so are the shims. The
+`linter/checks/policy/` package keeps its data and drops its re-exports.
 
 ## What the standard does not settle here
 
