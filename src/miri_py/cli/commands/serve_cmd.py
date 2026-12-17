@@ -86,10 +86,13 @@ def serve(ctx: click.Context, project: Path | None, print_config: bool) -> None:
 
     An agent making a wheel agent-ready calls miri as typed tools instead
     of a shell: score, check, validate, analyze_code, doctor, conformance,
-    version, changelog and check_update. Each returns the document its
-    command prints with --json. None writes into the project or runs its
-    code. Every path a tool takes is relative to the project, and one
-    outside it is refused. Needs the mcp extra.
+    version, changelog and check_update read and write nothing. init,
+    generate, build and score_execute write into the project or run its
+    code, and each needs the confirm token its plan tool (plan_init,
+    plan_generate, plan_build, plan_score_execute) returns: the agent shows
+    the person the plan first. Each tool returns the document its command
+    prints with --json. Every path a tool takes is relative to the project,
+    and one outside it is refused. Needs the mcp extra.
 
     This is the producer server. `miri mcp` is the other one: it serves
     the agent-metadata of installed packages to an agent using them.

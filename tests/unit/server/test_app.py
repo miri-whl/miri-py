@@ -13,6 +13,7 @@ from mcp.types import Tool  # noqa: E402
 
 from miri_py.server import TOOLS  # noqa: E402
 from miri_py.server import app as server_app  # noqa: E402
+from miri_py.server.confirm import GatedTool  # noqa: E402
 from miri_py.server.tools import reads  # noqa: E402
 from tests.support.mcp_client import document, with_client  # noqa: E402
 
@@ -57,12 +58,25 @@ class TestListing:
             assert tool.description
             assert "Args:" not in tool.description
 
-    def test_every_tool_is_advertised_read_only(self, tmp_path: Path) -> None:
-        """Nothing served here writes into the project."""
-        for tool in _listed(tmp_path).values():
-            assert tool.annotations is not None
-            assert tool.annotations.read_only_hint is True
-            assert tool.annotations.destructive_hint is False
+    def test_only_the_gated_tools_are_not_read_only(self, tmp_path: Path) -> None:
+        """A client asks before calling these four; the rest it may call freely."""
+        listed = _listed(tmp_path)
+        writers = {
+            name
+            for name, tool in listed.items()
+            if tool.annotations is not None and not tool.annotations.read_only_hint
+        }
+        assert writers == {tool.value for tool in GatedTool}
+
+    def test_running_code_is_advertised_as_destructive(self, tmp_path: Path) -> None:
+        """build runs the backend and score_execute the examples; init can --force."""
+        listed = _listed(tmp_path)
+        destructive = {
+            name
+            for name, tool in listed.items()
+            if tool.annotations is not None and tool.annotations.destructive_hint
+        }
+        assert destructive == {"init", "build", "score_execute"}
 
     def test_only_the_network_tools_are_open_world(self, tmp_path: Path) -> None:
         """score may reach endpoints when asked, check_update always does."""
@@ -71,7 +85,7 @@ class TestListing:
             for name, tool in _listed(tmp_path).items()
             if tool.annotations and tool.annotations.open_world_hint
         }
-        assert open_world == {"score", "check_update"}
+        assert open_world == {"score", "score_execute", "check_update"}
 
 
 @pytest.mark.unit

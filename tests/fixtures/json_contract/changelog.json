@@ -97,6 +97,8 @@
         "added": [
           "serve (the producer MCP server: one project's read commands as tools, over stdio; needs the mcp extra). The name was a stub that 0.2.0 removed, and now does what it promised",
           "the mcp extra (the MCP SDK, for serve)",
+          "serve's gated tools: init, generate, build and score_execute, each behind a plan tool (plan_init, plan_generate, plan_build, plan_score_execute) whose confirm token binds the arguments and the plan, lapses after ten minutes, and starts one run",
+          "error code CONFIRMATION_REQUIRED, for a gated tool called without a good token; nothing is written or run",
           "score --execute --dry-run lists the code --execute would run (the package it imports, the example files, the checks that need it) and runs nothing"
         ],
         "changed": [

@@ -72,8 +72,16 @@ error.
 
 Start with score on the built wheel: its substance section orders the work \
 cheapest first. check and validate read the project's source and its \
-agent-metadata. None of these tools writes into the project or runs its \
-code; score skips the checks that would and reports them as unassessed."""
+agent-metadata. These tools write nothing and run no project code; score \
+skips the checks that would and reports them as unassessed.
+
+Four tools write into the project or run its code: init, generate, build and \
+score_execute. Each needs the confirm token its plan tool (plan_init, \
+plan_generate, plan_build, plan_score_execute) returns for the same \
+arguments. A plan lists every file the run would touch, or every example it \
+would run. Show the person the plan, and call the tool only when they say \
+to. A token lasts ten minutes and starts one run, and is refused if the \
+project changed since the plan."""
 
 
 def _result(document: JsonObject) -> CallToolResult:
@@ -202,7 +210,9 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
     effects = spec.effects()
     return ToolAnnotations(
         title=spec.title,
-        read_only_hint=not effects.mutating,
+        # Running project code can change anything, so a destructive tool
+        # is never advertised as read-only, whatever it writes itself.
+        read_only_hint=not (effects.mutating or effects.destructive),
         destructive_hint=effects.destructive,
         open_world_hint=spec.open_world,
     )

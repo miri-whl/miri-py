@@ -16,6 +16,7 @@ from click.testing import CliRunner
 
 from miri_py.cli.main import miri
 from miri_py.server import TOOLS, Access, ToolSpec
+from miri_py.server.confirm import GatedTool
 from miri_py.server.tools import ToolEffects
 
 WORKSPACE_PARAMETER: Final[str] = "workspace"
@@ -31,6 +32,23 @@ def described() -> dict[str, dict[str, Any]]:
     result = CliRunner().invoke(miri, ["--describe"])
     assert result.exit_code == 0, result.output
     return {row["name"]: row for row in json.loads(result.stdout)["commands"]}
+
+
+def command_destructive(row: dict[str, Any]) -> bool:
+    """Whether a command is destructive whatever its flags.
+
+    `--describe` marks a command destructive when any flag is, so the
+    command's own share is what remains once its flags are set aside.
+
+    Args:
+        row: The command's `--describe` row.
+
+    Returns:
+        True when the command is in the destructive set itself.
+    """
+    from miri_py.constants.effects import DESTRUCTIVE_COMMANDS
+
+    return row["name"] in DESTRUCTIVE_COMMANDS
 
 
 def _risky(row: dict[str, Any]) -> bool:
@@ -75,9 +93,20 @@ class TestTheTable:
         with pytest.raises(ValueError, match="must declare"):
             ToolSpec(name="orphan", title="Orphan", answer=lambda workspace: {})
 
-    def test_the_free_tools_are_all_read_only(self) -> None:
-        """Nothing this stage serves writes into the project or runs it."""
-        assert all(spec.effects() == ToolEffects() for spec in TOOLS)
+    def test_only_the_gated_tools_write_or_run_code(self) -> None:
+        """Every other tool, plan tools included, is read-only."""
+        gated = {tool.value for tool in GatedTool}
+        for spec in TOOLS:
+            if spec.name in gated:
+                assert spec.effects() != ToolEffects(), spec.name
+            else:
+                assert spec.effects() == ToolEffects(), spec.name
+
+    def test_every_gated_tool_has_its_plan_tool(self) -> None:
+        """A token comes from the plan tool, so it must exist."""
+        names = {spec.name for spec in TOOLS}
+        for tool in GatedTool:
+            assert {tool.value, tool.plan_tool()} <= names
 
 
 @pytest.mark.unit
@@ -99,12 +128,20 @@ class TestAgainstDescribe:
     def test_a_tool_as_its_command_has_the_command_s_hints(
         self, spec: ToolSpec, described: dict[str, dict[str, Any]]
     ) -> None:
-        """Its command is safe whole, flags included, so the tool is too."""
+        """Its hints are the command's row with exactly the flags it takes on."""
+        mutating = destructive = False
         for command in spec.commands:
-            assert not _risky(described[command]), (
-                f"{command} writes or runs code through a flag; {spec.name} "
-                "must serve only its reading form and declare Access.READS"
+            row = described[command]
+            flags = {flag["name"]: flag for flag in row.get("flags", [])}
+            assert set(spec.flags) <= set(flags), "a flag the command lacks"
+            taken = [flags[name] for name in spec.flags]
+            mutating |= bool(row.get("mutating")) or any(
+                flag.get("mutating") for flag in taken
             )
+            destructive |= command_destructive(row) or any(
+                flag.get("destructive") for flag in taken
+            )
+        assert spec.effects() == ToolEffects(mutating, destructive)
 
     @pytest.mark.parametrize(
         "spec",

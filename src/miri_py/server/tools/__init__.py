@@ -24,9 +24,14 @@ from typing import TypeAlias
 
 from pydantic import BaseModel
 
-from ...constants.effects import DESTRUCTIVE_COMMANDS, MUTATING_COMMANDS
+from ...constants.effects import (
+    DESTRUCTIVE_COMMANDS,
+    DESTRUCTIVE_FLAGS,
+    MUTATING_COMMANDS,
+    MUTATING_FLAGS,
+)
 from ...core.json_types import JsonObject
-from . import reads
+from . import gated, reads
 
 __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 
@@ -75,6 +80,9 @@ class ToolSpec:
         access: What it may do, when that is less than its commands.
         open_world: Whether it can reach beyond the project, such as the
             network.
+        flags: The command's flags whose effect the tool takes on, such as
+            `--execute` or `--attest`. A tool is as grave as `--describe`
+            says its command is with exactly these flags.
     """
 
     name: str
@@ -83,6 +91,7 @@ class ToolSpec:
     commands: tuple[str, ...] = ()
     access: Access = Access.AS_COMMAND
     open_world: bool = False
+    flags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Refuse a row that would have no hints to take.
@@ -103,10 +112,12 @@ class ToolSpec:
         if self.access is Access.READS:
             return ToolEffects()
         return ToolEffects(
-            mutating=any(command in MUTATING_COMMANDS for command in self.commands),
+            mutating=any(command in MUTATING_COMMANDS for command in self.commands)
+            or any(flag in MUTATING_FLAGS for flag in self.flags),
             destructive=any(
                 command in DESTRUCTIVE_COMMANDS for command in self.commands
-            ),
+            )
+            or any(flag in DESTRUCTIVE_FLAGS for flag in self.flags),
         )
 
     def command(self) -> str:
@@ -179,6 +190,64 @@ TOOLS: tuple[ToolSpec, ...] = (
         title="Whether a newer miri release exists",
         answer=reads.check_update,
         commands=("check-update",),
+        open_world=True,
+    ),
+    # --- what a gated tool would do (its dry run), with its token ---
+    ToolSpec(
+        name="plan_init",
+        title="Plan setting the project up for MIRI",
+        answer=gated.plan_init,
+        commands=("init",),
+        access=Access.READS,
+    ),
+    ToolSpec(
+        name="plan_generate",
+        title="Plan regenerating the agent metadata",
+        answer=gated.plan_generate,
+        commands=("generate",),
+        access=Access.READS,
+    ),
+    ToolSpec(
+        name="plan_build",
+        title="Plan a MIRI-enhanced wheel build",
+        answer=gated.plan_build,
+        commands=("build",),
+        access=Access.READS,
+    ),
+    ToolSpec(
+        name="plan_score_execute",
+        title="Plan scoring a wheel by running its code",
+        answer=gated.plan_score_execute,
+        commands=("score",),
+        access=Access.READS,
+    ),
+    # --- the gated tools: each needs its plan's confirm token ---
+    ToolSpec(
+        name="init",
+        title="Set the project up for MIRI (writes files)",
+        answer=gated.init,
+        commands=("init",),
+        flags=("--force",),
+    ),
+    ToolSpec(
+        name="generate",
+        title="Regenerate the agent metadata (writes files)",
+        answer=gated.generate,
+        commands=("generate",),
+    ),
+    ToolSpec(
+        name="build",
+        title="Build the wheel (runs project code, writes files)",
+        answer=gated.build,
+        commands=("build",),
+        flags=("--attest",),
+    ),
+    ToolSpec(
+        name="score_execute",
+        title="Score a wheel by running its code (runs code)",
+        answer=gated.score_execute,
+        commands=("score",),
+        flags=("--execute",),
         open_world=True,
     ),
 )

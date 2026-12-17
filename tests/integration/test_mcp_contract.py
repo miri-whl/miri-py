@@ -52,13 +52,16 @@ class ToolCase(BaseModel):
         case: The JSON contract case it mirrors.
         arguments: The tool's arguments, with the contract's tokens for the
             fixture project and wheel.
+        argv: The command to compare with, when it has no recording.
     """
 
     model_config = ConfigDict(frozen=True)
 
     tool: str
     case: str
-    arguments: dict[str, str] = Field(default_factory=dict)
+    arguments: dict[str, str | bool] = Field(default_factory=dict)
+    #: The invocation, when the command's answer has no recording.
+    argv: tuple[str, ...] = ()
 
 
 TOOL_CASES: Final[tuple[ToolCase, ...]] = (
@@ -73,7 +76,32 @@ TOOL_CASES: Final[tuple[ToolCase, ...]] = (
     ),
     ToolCase(tool="doctor", case="doctor"),
     ToolCase(tool="check_update", case="check-update"),
+    # A plan tool answers as its command's dry run, plus its token.
+    ToolCase(tool="plan_init", case="init--dry-run", arguments={"path": PROJECT_TOKEN}),
+    ToolCase(
+        tool="plan_generate",
+        case="generate--dry-run",
+        arguments={"path": PROJECT_TOKEN},
+    ),
+    ToolCase(
+        tool="plan_build", case="build--dry-run", arguments={"path": PROJECT_TOKEN}
+    ),
+    ToolCase(
+        tool="plan_score_execute",
+        case="score--execute--dry-run",
+        arguments={"wheel": WHEEL_TOKEN},
+        argv=("score", WHEEL_TOKEN, "--execute", "--dry-run"),
+    ),
 )
+
+#: What a plan tool adds to its command's dry run.
+CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc")
+
+#: Tools with no case here, and why.
+NOT_COMPARED: Final[dict[str, str]] = {
+    tool: "writes or runs code; held to its plan in test_mcp_gated.py"
+    for tool in ("init", "generate", "build", "score_execute")
+}
 
 
 class Fixture(BaseModel):
@@ -93,7 +121,7 @@ class Fixture(BaseModel):
     wheel: str
     roots: tuple[str, ...]
 
-    def tool_arguments(self, arguments: dict[str, str]) -> dict[str, Any]:
+    def tool_arguments(self, arguments: dict[str, str | bool]) -> dict[str, Any]:
         """A case's tool arguments with the fixture paths put in.
 
         Args:
@@ -106,6 +134,8 @@ class Fixture(BaseModel):
             key: value.replace(PROJECT_TOKEN, self.project).replace(
                 WHEEL_TOKEN, self.wheel
             )
+            if isinstance(value, str)
+            else value
             for key, value in arguments.items()
         }
 
@@ -188,15 +218,18 @@ def test_the_tool_answers_as_its_command(
         fixture: The served folder.
         monkeypatch: Moves into the served folder, as `miri serve` does.
     """
-    case = next(case for case in CASES if case.name == tool_case.case)
+    recorded = next((case for case in CASES if case.name == tool_case.case), None)
+    argv = tool_case.argv or (recorded.argv if recorded else ())
+    mode = recorded.mode if recorded else Mode.EXACT
     monkeypatch.chdir(fixture.root)
 
-    tool = document(
+    answer = document(
         fixture.root, tool_case.tool, fixture.tool_arguments(tool_case.arguments)
     )
-    command = _command_answer(fixture, case.argv)
+    tool = {key: value for key, value in answer.items() if key not in CONFIRM_FIELDS}
+    command = _command_answer(fixture, argv)
 
-    if case.mode is Mode.SHAPE:
+    if mode is Mode.SHAPE:
         assert shape(tool) == shape(command)
         return
     assert normalized(tool, fixture.roots) == normalized(command, fixture.roots)
@@ -204,4 +237,5 @@ def test_the_tool_answers_as_its_command(
 
 def test_every_tool_has_a_case() -> None:
     """A tool added to the table cannot slip past this contract."""
-    assert {spec.name for spec in TOOLS} == {case.tool for case in TOOL_CASES}
+    covered = {case.tool for case in TOOL_CASES} | set(NOT_COMPARED)
+    assert {spec.name for spec in TOOLS} == covered

@@ -81,6 +81,10 @@ class ErrorCode(StrEnum):
     VERIFICATION_FAILED = "VERIFICATION_FAILED"
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+    #: An MCP tool that writes into a project or runs its code was called
+    #: without a good token from its plan tool. Added in 0.12.0; distinct
+    #: from EXECUTE_NOT_CONFIRMED, whose remedy is a CLI flag.
+    CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
 
     def is_retryable(self) -> bool:
         """Whether the identical invocation may later succeed.
@@ -191,6 +195,14 @@ class ErrorCode(StrEnum):
             ]
         if self is ErrorCode.NOT_IMPLEMENTED:
             return [f"`{scope}` is not implemented in this release"]
+        if self is ErrorCode.CONFIRMATION_REQUIRED:
+            # The message names the plan tool and why this token failed;
+            # what a caller also needs is the order of the two calls.
+            return [
+                "call the plan tool the message names, with the same arguments",
+                "show the person its plan, and pass its `confirm` token only "
+                "once they agree",
+            ]
         return []
 
 

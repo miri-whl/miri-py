@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection
-from typing import Annotated, Final
+from pathlib import Path
+from typing import Annotated, Final, TypedDict
 
 from pydantic import Field
 
@@ -61,7 +62,51 @@ Project = Annotated[
 ]
 
 
-def _one_of(value: str, choices: Collection[str], field: str) -> str:
+Wheel = Annotated[
+    str,
+    Field(
+        description="The wheel to score, relative to the project folder, "
+        "such as dist/pkg-1.0.0-py3-none-any.whl."
+    ),
+]
+Profile = Annotated[
+    str,
+    Field(
+        description="The versioned severity-weight profile for the Health score.",
+        json_schema_extra={"enum": sorted(HEALTH_PROFILES)},
+    ),
+]
+Method = Annotated[
+    str,
+    Field(
+        description="The Health-score method.",
+        json_schema_extra={"enum": list(HEALTH_METHODS)},
+    ),
+]
+PreviousReleases = Annotated[
+    list[str] | None,
+    Field(
+        description="Earlier release wheels of the same package, newest first, "
+        "for the checks that compare releases."
+    ),
+]
+CompareTo = Annotated[
+    str | None,
+    Field(
+        description="An earlier lint-report-v1 JSON for this package; the report "
+        "then says what moved since it."
+    ),
+]
+Network = Annotated[
+    bool,
+    Field(
+        description="Let the checks reach live endpoints: attestations, VEX and "
+        "security-policy URLs. Off unless asked for."
+    ),
+]
+
+
+def one_of(value: str, choices: Collection[str], field: str) -> str:
     """Refuse a value outside a closed set, as the command's choice does.
 
     Args:
@@ -86,51 +131,81 @@ def _one_of(value: str, choices: Collection[str], field: str) -> str:
     )
 
 
+class ScoreArguments(TypedDict):
+    """`score_wheel`'s arguments, resolved from a tool's.
+
+    Attributes:
+        wheel_path: The wheel, inside the project.
+        profile: The Health profile, checked.
+        method: The Health method, checked.
+        previous_releases: Prior wheels, inside the project.
+        compare_to: An earlier report, inside the project.
+        network: Whether checks may reach endpoints.
+    """
+
+    wheel_path: Path
+    profile: str
+    method: str
+    previous_releases: list[Path]
+    compare_to: Path | None
+    network: bool
+
+
+def score_arguments(
+    workspace: Workspace,
+    wheel: str,
+    profile: str,
+    method: str,
+    previous_releases: list[str] | None,
+    compare_to: str | None,
+    network: bool,
+) -> ScoreArguments:
+    """A score tool's arguments, checked and resolved inside the project.
+
+    Shared by `score` and `score_execute`, so the two read their
+    arguments one way.
+
+    Args:
+        workspace: The project.
+        wheel: The wheel, relative to it.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels, relative to it.
+        compare_to: An earlier report, relative to it.
+        network: Whether checks may reach endpoints.
+
+    Returns:
+        The keyword arguments `score_wheel` takes.
+
+    Raises:
+        ServiceError: USAGE_ERROR for a path outside the project or a value
+            outside a closed set; INVALID_PACKAGE_PATH for a missing wheel.
+    """
+    return ScoreArguments(
+        wheel_path=workspace.path(wheel, "wheel"),
+        profile=one_of(profile, HEALTH_PROFILES, "profile"),
+        method=one_of(method, HEALTH_METHODS, "method"),
+        previous_releases=[
+            workspace.path(release, "previous_releases")
+            for release in previous_releases or ()
+        ],
+        compare_to=(
+            workspace.path(compare_to, "compare_to", must_exist=False)
+            if compare_to
+            else None
+        ),
+        network=network,
+    )
+
+
 def score(
     workspace: Workspace,
-    wheel: Annotated[
-        str,
-        Field(
-            description="The wheel to score, relative to the project folder, "
-            "such as dist/pkg-1.0.0-py3-none-any.whl."
-        ),
-    ],
-    profile: Annotated[
-        str,
-        Field(
-            description="The versioned severity-weight profile for the Health "
-            "score.",
-            json_schema_extra={"enum": sorted(HEALTH_PROFILES)},
-        ),
-    ] = DEFAULT_HEALTH_PROFILE,
-    method: Annotated[
-        str,
-        Field(
-            description="The Health-score method.",
-            json_schema_extra={"enum": list(HEALTH_METHODS)},
-        ),
-    ] = HEALTH_METHOD_WEIGHTED_LINEAR,
-    previous_releases: Annotated[
-        list[str] | None,
-        Field(
-            description="Earlier release wheels of the same package, newest "
-            "first, for the checks that compare releases."
-        ),
-    ] = None,
-    compare_to: Annotated[
-        str | None,
-        Field(
-            description="An earlier lint-report-v1 JSON for this package; the "
-            "report then says what moved since it."
-        ),
-    ] = None,
-    network: Annotated[
-        bool,
-        Field(
-            description="Let the checks reach live endpoints: attestations, "
-            "VEX and security-policy URLs. Off unless asked for."
-        ),
-    ] = False,
+    wheel: Wheel,
+    profile: Profile = DEFAULT_HEALTH_PROFILE,
+    method: Method = HEALTH_METHOD_WEIGHTED_LINEAR,
+    previous_releases: PreviousReleases = None,
+    compare_to: CompareTo = None,
+    network: Network = False,
 ) -> JsonObject:
     """Score a wheel against the MIRI Standard checklist, without running its code.
 
@@ -156,19 +231,9 @@ def score(
             outside a closed set; INVALID_PACKAGE_PATH for a missing wheel.
     """
     run = score_wheel(
-        workspace.path(wheel, "wheel"),
-        profile=_one_of(profile, HEALTH_PROFILES, "profile"),
-        method=_one_of(method, HEALTH_METHODS, "method"),
-        previous_releases=[
-            workspace.path(release, "previous_releases")
-            for release in previous_releases or ()
-        ],
-        compare_to=(
-            workspace.path(compare_to, "compare_to", must_exist=False)
-            if compare_to
-            else None
-        ),
-        network=network,
+        **score_arguments(
+            workspace, wheel, profile, method, previous_releases, compare_to, network
+        )
     )
     # The command prints this one on stderr; the report carries the rest.
     if run.prior_report_warning:
