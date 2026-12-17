@@ -158,7 +158,7 @@ class TestTheReadmeNamesThePackage:
 
     def test_a_directory_name_does_not_become_the_title(self, tmp_path: Path):
         """Generated in one name, declared as another."""
-        from miri_py.core.generator import MetadataGenerator
+        from miri_py.features.generate.engine.generator import MetadataGenerator
 
         build_dir = tmp_path / "client-sdk-miri"
         build_dir.mkdir()

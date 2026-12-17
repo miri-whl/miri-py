@@ -12,6 +12,11 @@ from enum import StrEnum
 from typing import Final
 
 # File Extensions
+#: This package's import name, for locating its bundled data by package
+#: rather than by where the reading module happens to sit: a module that
+#: moves keeps finding `schemas/`.
+PACKAGE_IMPORT_NAME: Final[str] = "miri_py"
+
 FILE_EXT_PY: Final[str] = ".py"
 FILE_EXT_JSON: Final[str] = ".json"
 FILE_EXT_TOML: Final[str] = ".toml"

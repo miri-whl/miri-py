@@ -25,7 +25,11 @@ import ast
 
 import pytest
 
-from miri_py.parsers.analysis.nodes import ConstantValue, OpaqueValue, describe_value
+from miri_py.features.generate.engine.parsers.analysis.nodes import (
+    ConstantValue,
+    OpaqueValue,
+    describe_value,
+)
 
 
 def _described(source: str):
@@ -125,8 +129,13 @@ class TestASignatureSurvivesAnUnrepresentableDefault:
         """The reported case: a Protocol-style declaration."""
         import ast
 
-        from miri_py.core.api_index import ApiParameter, render_signature
-        from miri_py.parsers.analysis.nodes import ParameterKind
+        from miri_py.features.generate.engine.api_index import (
+            ApiParameter,
+            render_signature,
+        )
+        from miri_py.features.generate.engine.parsers.analysis.nodes import (
+            ParameterKind,
+        )
 
         source = "def read(self, n: int = ..., f: bytes = b'x', s: complex = 1j): ..."
         function = ast.parse(source).body[0]

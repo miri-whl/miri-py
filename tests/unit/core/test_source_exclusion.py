@@ -22,7 +22,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generation.source_selection import SourceSelection
+from miri_py.features.generate.engine.generation.source_selection import SourceSelection
 
 PACKAGE: Final[Path] = Path("/pkg")
 
@@ -124,7 +124,7 @@ class TestTheGeneratorReadsTheConfig:
         """Through the real generator, from pyproject.toml."""
         import json
 
-        from miri_py.core.generator import MetadataGenerator
+        from miri_py.features.generate.engine.generator import MetadataGenerator
 
         package = tmp_path / "sc"
         (package / "api").mkdir(parents=True)

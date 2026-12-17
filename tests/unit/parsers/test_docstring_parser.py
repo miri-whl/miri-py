@@ -2,7 +2,7 @@
 Unit tests for DocstringParser class.
 """
 
-from miri_py.parsers.docstring_parser import DocstringParser
+from miri_py.features.generate.engine.parsers.docstring_parser import DocstringParser
 
 
 class TestDocstringParser:

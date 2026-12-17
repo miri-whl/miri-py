@@ -32,7 +32,7 @@ class TestTheOfferIsMade:
 
     def test_generate_offers_the_pointer(self) -> None:
         """The command the reader would run next, with their import name."""
-        text = (SOURCE / "cli/commands/generate_cmd.py").read_text(encoding="utf-8")
+        text = (SOURCE / "features/generate/cli.py").read_text(encoding="utf-8")
 
         assert "ships agent metadata" in text
         assert "miri consume {import_name}" in text
@@ -43,7 +43,7 @@ class TestTheOfferIsMade:
         Naming only `__init__.py` would miss the wheel metadata, which
         is the second thing the reporter checked.
         """
-        text = (SOURCE / "cli/commands/generate_cmd.py").read_text(encoding="utf-8")
+        text = (SOURCE / "features/generate/cli.py").read_text(encoding="utf-8")
 
         assert "__init__.py" in text
         assert "long description" in text
@@ -55,7 +55,7 @@ class TestTheOfferIsMade:
         the publisher set, and this test should be the thing that
         notices.
         """
-        text = (SOURCE / "cli/commands/generate_cmd.py").read_text(encoding="utf-8")
+        text = (SOURCE / "features/generate/cli.py").read_text(encoding="utf-8")
 
         assert "Offered rather than applied" in text
 

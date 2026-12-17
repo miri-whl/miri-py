@@ -40,6 +40,59 @@ ALIASES: Final[dict[str, str]] = {
     "miri_py.cli.commands.update_cmd": "miri_py.features.meta.cli.update",
     "miri_py.cli.commands.conformance_cmd": "miri_py.features.meta.cli.conformance",
     "miri_py.cli.commands.upgrade_cmd": "miri_py.features.meta.cli.upgrade",
+    "miri_py.service.init": "miri_py.features.init.service",
+    "miri_py.cli.commands.init_cmd": "miri_py.features.init.cli",
+    "miri_py.core.templates": "miri_py.features.init.engine",
+    "miri_py.core.validator": "miri_py.features.validate.engine.validator",
+    "miri_py.core.schema_loader": "miri_py.features.validate.engine.schema_loader",
+    "miri_py.core.validation_reporting": "miri_py.features.validate.engine.reporting",
+    "miri_py.service.validate": "miri_py.features.validate.service.validate",
+    "miri_py.service.check": "miri_py.features.validate.service.check",
+    "miri_py.cli.validate": "miri_py.features.validate.cli.run",
+    "miri_py.cli.commands.validate_cmd": "miri_py.features.validate.cli.validate",
+    "miri_py.cli.commands.check_cmd": "miri_py.features.validate.cli.check",
+    "miri_py.builders": "miri_py.features.generate.engine.builders",
+    "miri_py.builders.api_graph_builder": "miri_py.features.generate.engine.builders.api_graph_builder",
+    "miri_py.builders.lifecycle_builder": "miri_py.features.generate.engine.builders.lifecycle_builder",
+    "miri_py.builders.manifest_builder": "miri_py.features.generate.engine.builders.manifest_builder",
+    "miri_py.builders.migration_builder": "miri_py.features.generate.engine.builders.migration_builder",
+    "miri_py.builders.patterns_builder": "miri_py.features.generate.engine.builders.patterns_builder",
+    "miri_py.cli.commands.generate_cmd": "miri_py.features.generate.cli",
+    "miri_py.core.analyzer": "miri_py.features.generate.engine.analyzer",
+    "miri_py.core.api_index": "miri_py.features.generate.engine.api_index",
+    "miri_py.core.generation": "miri_py.features.generate.engine.generation",
+    "miri_py.core.generation.atomic": "miri_py.features.generate.engine.generation.atomic",
+    "miri_py.core.generation.documents": "miri_py.features.generate.engine.generation.documents",
+    "miri_py.core.generation.entries": "miri_py.features.generate.engine.generation.entries",
+    "miri_py.core.generation.index_assembly": "miri_py.features.generate.engine.generation.index_assembly",
+    "miri_py.core.generation.package_facts": "miri_py.features.generate.engine.generation.package_facts",
+    "miri_py.core.generation.source_selection": "miri_py.features.generate.engine.generation.source_selection",
+    "miri_py.core.generation.summaries": "miri_py.features.generate.engine.generation.summaries",
+    "miri_py.core.generation.templates": "miri_py.features.generate.engine.generation.templates",
+    "miri_py.core.generator": "miri_py.features.generate.engine.generator",
+    "miri_py.core.types": "miri_py.features.generate.engine.types",
+    "miri_py.parsers": "miri_py.features.generate.engine.parsers",
+    "miri_py.parsers.analysis": "miri_py.features.generate.engine.parsers.analysis",
+    "miri_py.parsers.analysis.complexity": "miri_py.features.generate.engine.parsers.analysis.complexity",
+    "miri_py.parsers.analysis.definitions": "miri_py.features.generate.engine.parsers.analysis.definitions",
+    "miri_py.parsers.analysis.imports": "miri_py.features.generate.engine.parsers.analysis.imports",
+    "miri_py.parsers.analysis.nodes": "miri_py.features.generate.engine.parsers.analysis.nodes",
+    "miri_py.parsers.analysis.results": "miri_py.features.generate.engine.parsers.analysis.results",
+    "miri_py.parsers.ast_parser": "miri_py.features.generate.engine.parsers.ast_parser",
+    "miri_py.parsers.docstring_models": "miri_py.features.generate.engine.parsers.docstring_models",
+    "miri_py.parsers.docstring_parser": "miri_py.features.generate.engine.parsers.docstring_parser",
+    "miri_py.parsers.docstring_styles": "miri_py.features.generate.engine.parsers.docstring_styles",
+    "miri_py.parsers.example_annotations": "miri_py.features.generate.engine.parsers.example_annotations",
+    "miri_py.parsers.example_extractor": "miri_py.features.generate.engine.parsers.example_extractor",
+    "miri_py.parsers.example_patterns": "miri_py.features.generate.engine.parsers.example_patterns",
+    "miri_py.parsers.example_scanning": "miri_py.features.generate.engine.parsers.example_scanning",
+    "miri_py.service.generate": "miri_py.features.generate.service",
+    "miri_py.service.build_job": "miri_py.features.build.service",
+    "miri_py.service.build_job.models": "miri_py.features.build.service.models",
+    "miri_py.service.build_job.steps": "miri_py.features.build.service.steps",
+    "miri_py.core.wheel_enhancer": "miri_py.features.build.engine",
+    "miri_py.cli.build": "miri_py.features.build.cli.build",
+    "miri_py.cli.build_reporting": "miri_py.features.build.cli.reporting",
 }
 
 
@@ -53,6 +106,7 @@ class _AliasLoader(importlib.abc.Loader):
             target: The new dotted name.
         """
         self._target = target
+        self._own_spec: importlib.machinery.ModuleSpec | None = None
 
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
         """Import the new module and register the old name's children.
@@ -68,6 +122,7 @@ class _AliasLoader(importlib.abc.Loader):
             The new module itself, so both names are one object.
         """
         module = importlib.import_module(self._target)
+        self._own_spec = module.__spec__
         prefix = f"{spec.name}."
         for old, new in ALIASES.items():
             if old.startswith(prefix) and old not in sys.modules:
@@ -75,11 +130,19 @@ class _AliasLoader(importlib.abc.Loader):
         return module
 
     def exec_module(self, module: ModuleType) -> None:
-        """Nothing to run: the new module ran when it was imported.
+        """Give the module back its own spec; nothing else to run.
+
+        Python sets `__spec__` on whatever `create_module` returns, even a
+        module that already has one, so loading the old name would leave
+        the moved module claiming the old name as its spec. Its relative
+        imports would then see `__package__` disagree with the spec's
+        parent, which Python warns about now and will refuse later.
 
         Args:
             module: The new module.
         """
+        if self._own_spec is not None:
+            module.__spec__ = self._own_spec
 
 
 class AliasFinder(importlib.abc.MetaPathFinder):

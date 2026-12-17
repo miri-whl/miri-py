@@ -20,12 +20,9 @@ __version__ = package_version()
 __author__ = "MIRI Standard Team"
 __email__ = "miri@patitur.com"
 
-from .core.analyzer import CodeAnalyzer
-from .core.generator import MetadataGenerator
-from .core.schema_loader import SchemaLoader
-
 # Main exports
-from .core.validator import MiriValidator
+from .features.generate import CodeAnalyzer, MetadataGenerator
+from .features.validate import MiriValidator, SchemaLoader
 
 __all__ = [
     "MiriValidator",

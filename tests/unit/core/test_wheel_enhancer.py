@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.core.wheel_enhancer import (
+from miri_py.features.build.engine import (
     WheelEnhanceError,
     build_examples_index,
     enhance_wheel,
@@ -112,7 +112,7 @@ class TestEnhancementSafety:
 
     def test_declared_decompression_bomb_is_refused(self, tmp_path: Path, monkeypatch):
         """Archives declaring more than the budget are refused up front."""
-        from miri_py.core import wheel_enhancer
+        from miri_py.features.build import engine as wheel_enhancer
 
         monkeypatch.setattr(wheel_enhancer, "MAX_TOTAL_UNCOMPRESSED_BYTES", 64)
         wheel = build_wheel(

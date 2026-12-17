@@ -10,9 +10,9 @@ in this wheel, generated from the source at build time. The entry points:
   offline/static.
 - `miri_py.linter.checks.report.build_report(...)` — the lint-report-v1 document
   with the Conformance and Health scores.
-- `miri_py.core.generator.MetadataGenerator` — generate `agent-metadata/`
+- `miri_py.features.generate.MetadataGenerator` — generate `agent-metadata/`
   documents from a project's source (evidence-based; nothing invented).
-- `miri_py.core.wheel_enhancer.enhance_wheel(wheel_path)` — inject the
+- `miri_py.features.build.enhance_wheel(wheel_path)` — inject the
   example index into a built (unsigned) wheel, RECORD-coherently.
 
 See `examples/quickstart.py` in this package for a runnable starting point,

@@ -42,30 +42,24 @@ src/miri_py/
 │   ├── main.py                # the `miri` group; registers every command
 │   ├── commands/              # one file per command (score_cmd.py, mcp_cmd.py, ...)
 │   ├── service_bridge.py      # draws service progress; reports a ServiceError
-│   ├── init.py                # `miri init`
-│   ├── generate.py            # `miri generate`
-│   ├── build.py               # `miri build`
-│   ├── build_steps.py         # after the build: dist-info enhancement, --attest
-│   └── validate.py            # `miri validate` output and --fix-auto
+│   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
 ├── features/                  # one package per feature, moving in one at a time (layout audit L7)
+│   ├── build/                 # __init__ (public API), service/ (the job and its steps),
+│   │                          # engine.py (the .dist-info enhancement), cli/ (the command, its report)
 │   ├── doctor/                # __init__ (public API), service.py, engine/, cli.py
+│   ├── generate/              # __init__ (public API), service.py, cli.py, and engine/:
+│   │                          # parsers/, builders/, generation/, generator.py, api_index.py
+│   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
+│   ├── validate/              # validate and check: engine/ (validator, schema loader, report), service/, cli/
 │   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
 ├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
 │   ├── core.py                # ServiceError and the ProgressSink protocol
 │   ├── analysis/              # `analyze-code`: the external tools and their report
-│   ├── doctor/                # `doctor`: the probes and what they look for
 │   ├── consume.py             # `consume`: the brief and its --json payload
 │   ├── trigger.py             # `trigger`: one Agent Integration event answered
 │   └── score.py               # `score`: the run and the exit-code gates
-├── parsers/                   # AST, docstring, example and deprecation scanning
-│   └── analysis/              # the records a parse produces
-├── builders/                  # one builder per agent-metadata document
 ├── core/
-│   ├── generator.py           # MetadataGenerator: plans and runs generation
-│   ├── generation/            # source selection, API index entries, atomic writes
-│   ├── validator.py           # MiriValidator, behind `miri validate` and `miri check`
-│   ├── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
 │   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)

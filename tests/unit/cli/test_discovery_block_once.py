@@ -24,8 +24,11 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generation.templates import ArtifactTemplate, discovery_marker
-from miri_py.service.init import import_block
+from miri_py.features.generate.engine.generation.templates import (
+    ArtifactTemplate,
+    discovery_marker,
+)
+from miri_py.features.init.service import import_block
 
 PACKAGE_INIT: Final[str] = '"""A package."""\n\n__all__ = ["thing"]\n\n\nthing = 1\n'
 

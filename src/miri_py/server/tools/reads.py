@@ -37,6 +37,12 @@ from ...features.meta import (
     run_conformance,
     version_info,
 )
+from ...features.validate import (
+    CheckPayload,
+    ValidationPayload,
+    quick_check,
+    validate_project,
+)
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -46,10 +52,8 @@ from ...linter.checks.constants import (
 from ...service.analysis import AnalyzePayload, QualityTool
 from ...service.analysis import analyze_code as run_analysis
 from ...service.analysis.code_quality import DEFAULT_TOOL_TIMEOUT_SECONDS
-from ...service.check import CheckPayload, quick_check
 from ...service.core import ServiceError
 from ...service.score import score_wheel
-from ...service.validate import ValidationPayload, validate_project
 from ..workspace import WORKSPACE_ROOT, Workspace
 
 _LOG = logging.getLogger(__name__)

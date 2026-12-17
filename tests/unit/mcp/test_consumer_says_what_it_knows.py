@@ -33,7 +33,7 @@ import pytest
 
 from miri_framework.mcp.envelope import ResolutionEvidence
 from miri_framework.mcp.source import _definitions_in, _scan_source
-from miri_py.core.generation.entries import AnalyzedDefinition
+from miri_py.features.generate.engine.generation.entries import AnalyzedDefinition
 
 
 @pytest.mark.unit
@@ -1118,7 +1118,7 @@ class TestTheManifestDoesNotPublishACallThatRaises:
         Returns:
             The rendered signature, or None.
         """
-        from miri_py.core.generation.entries import ApiEntryBuilder
+        from miri_py.features.generate.engine.generation.entries import ApiEntryBuilder
 
         return ApiEntryBuilder().constructor_signature(name, analysis)
 

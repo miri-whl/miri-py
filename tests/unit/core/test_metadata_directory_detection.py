@@ -3,9 +3,9 @@
 from pathlib import Path
 from unittest.mock import patch
 
-from miri_py.core.generator import MetadataGenerator
-from miri_py.core.templates import _find_metadata_directory
-from miri_py.core.validator import MiriValidator
+from miri_py.features.generate.engine.generator import MetadataGenerator
+from miri_py.features.init.engine import _find_metadata_directory
+from miri_py.features.validate.engine.validator import MiriValidator
 
 
 class TestMetadataDirectoryDetection:

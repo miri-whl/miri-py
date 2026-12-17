@@ -54,8 +54,7 @@ CORE_MODULES: Final[tuple[str, ...]] = (
     "miri_py.cli",
     "miri_py.core",
     "miri_py.linter",
-    "miri_py.parsers",
-    "miri_py.builders",
+    "miri_py.features.generate",
 )
 
 # `tomli` was listed here as optional "TOML support (Python < 3.11)".

@@ -27,6 +27,8 @@ are not crossings here.
 """
 
 import ast
+import shutil
+import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -41,6 +43,9 @@ from tests.unit.test_layers import (
     imported_names,
     module_name,
 )
+
+#: The checkout holding the package, where git answers for it.
+REPOSITORY_ROOT: Final[Path] = SOURCE_ROOT.parents[1]
 
 
 class Feature(StrEnum):
@@ -117,33 +122,13 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.service.analysis": Feature.ANALYZE,
     f"{PACKAGE}.cli.commands.analyze_cmd": Feature.ANALYZE,
     # generate
-    f"{PACKAGE}.parsers": Feature.GENERATE,
-    f"{PACKAGE}.builders": Feature.GENERATE,
-    f"{PACKAGE}.core.generator": Feature.GENERATE,
-    f"{PACKAGE}.core.generation": Feature.GENERATE,
-    f"{PACKAGE}.core.api_index": Feature.GENERATE,
-    f"{PACKAGE}.core.analyzer": Feature.GENERATE,
-    f"{PACKAGE}.core.types": Feature.GENERATE,
-    f"{PACKAGE}.service.generate": Feature.GENERATE,
-    f"{PACKAGE}.cli.commands.generate_cmd": Feature.GENERATE,
+    f"{PACKAGE}.features.generate": Feature.GENERATE,
     # init
-    f"{PACKAGE}.core.templates": Feature.INIT,
-    f"{PACKAGE}.service.init": Feature.INIT,
-    f"{PACKAGE}.cli.commands.init_cmd": Feature.INIT,
+    f"{PACKAGE}.features.init": Feature.INIT,
     # build
-    f"{PACKAGE}.core.wheel_enhancer": Feature.BUILD,
-    f"{PACKAGE}.service.build_job": Feature.BUILD,
-    f"{PACKAGE}.cli.build": Feature.BUILD,
-    f"{PACKAGE}.cli.build_reporting": Feature.BUILD,
+    f"{PACKAGE}.features.build": Feature.BUILD,
     # validate (validate and check)
-    f"{PACKAGE}.core.validator": Feature.VALIDATE,
-    f"{PACKAGE}.core.validation_reporting": Feature.VALIDATE,
-    f"{PACKAGE}.core.schema_loader": Feature.VALIDATE,
-    f"{PACKAGE}.service.validate": Feature.VALIDATE,
-    f"{PACKAGE}.service.check": Feature.VALIDATE,
-    f"{PACKAGE}.cli.validate": Feature.VALIDATE,
-    f"{PACKAGE}.cli.commands.validate_cmd": Feature.VALIDATE,
-    f"{PACKAGE}.cli.commands.check_cmd": Feature.VALIDATE,
+    f"{PACKAGE}.features.validate": Feature.VALIDATE,
     # consume (consume, trigger and the consumer server)
     f"{PACKAGE}.mcp": Feature.CONSUME,
     f"{PACKAGE}.service.consume": Feature.CONSUME,
@@ -176,36 +161,19 @@ EDGES: Final[dict[tuple[Feature, Feature], str]] = {
 #: step that removes each. The importer is one module, or `package.*` for
 #: the package and every module under it.
 PENDING: Final[dict[tuple[str, str], str]] = {
-    # Rule 1: core importing features.
-    (
-        f"{PACKAGE}.core",
-        f"{PACKAGE}.core.analyzer",
-    ): "L7: re-exported until generate leaves core/",
-    (
-        f"{PACKAGE}.core",
-        f"{PACKAGE}.core.generator",
-    ): "L7: re-exported until generate leaves core/",
-    (
-        f"{PACKAGE}.core",
-        f"{PACKAGE}.core.schema_loader",
-    ): "L7: re-exported until validate leaves core/",
-    (
-        f"{PACKAGE}.core",
-        f"{PACKAGE}.core.validator",
-    ): "L7: re-exported until validate leaves core/",
     # Rule 2: the old linter's compliance layer reads generate and validate.
     (
         f"{PACKAGE}.linter.validators.miri_compliance",
-        f"{PACKAGE}.parsers.ast_parser",
+        f"{PACKAGE}.features.generate.engine.parsers.ast_parser",
     ): "L1: goes with the old linter, or moves with analyze",
     (
         f"{PACKAGE}.linter.validators.miri_compliance",
-        f"{PACKAGE}.core.schema_loader",
+        f"{PACKAGE}.features.validate",
     ): "L1: goes with the old linter, or moves with analyze",
     # Rule 2: removed with a deprecated surface.
     (
-        f"{PACKAGE}.cli.validate",
-        f"{PACKAGE}.core.templates",
+        f"{PACKAGE}.features.validate.cli.run",
+        f"{PACKAGE}.features.init",
     ): "0.13.0: the --fix-auto fixers are removed",
 }
 
@@ -216,7 +184,6 @@ CLI_REACHES_ENGINE: Final[dict[str, str]] = {
     f"{PACKAGE}.cli.commands.score_cmd": "L7: the report record and the PDF writer",
     f"{PACKAGE}.cli.commands.score_render": "L7: the report record and its presentation",
     f"{PACKAGE}.cli.commands.mcp_cmd": "by design: it starts the consumer server",
-    f"{PACKAGE}.cli.validate": "0.13.0: the --fix-auto fixers are removed",
 }
 
 
@@ -548,12 +515,18 @@ class TestTheRules:
     @pytest.mark.parametrize(
         ("relative", "source"),
         [
-            ("core/models.py", "from .generator import MetadataGenerator\n"),
+            ("core/models.py", "from ..features.generate import CodeAnalyzer\n"),
             ("constants/x.py", "from ..linter.checks import get_registry\n"),
-            ("parsers/x.py", "from ..linter.checks import get_registry\n"),
-            ("linter/checks/x.py", "from ...service.build_job import BuildJob\n"),
-            ("service/doctor/x.py", "from ..validate import validate\n"),
-            ("builders/x.py", "def f():\n    from miri_py.mcp import server\n"),
+            (
+                "features/generate/engine/x.py",
+                "from ....linter.checks import get_registry\n",
+            ),
+            ("linter/checks/x.py", "from ...features.build import BuildJob\n"),
+            ("service/score.py", "from ..features.validate import quick_check\n"),
+            (
+                "features/generate/engine/builders/x.py",
+                "def f():\n    from miri_py.mcp import server\n",
+            ),
             ("service/score.py", "from ..cli.main import cli\n"),
         ],
     )
@@ -577,11 +550,20 @@ class TestTheRules:
     @pytest.mark.parametrize(
         ("relative", "source"),
         [
-            ("parsers/x.py", "from ..core.models import PackageInfo\n"),
-            ("service/build_job/x.py", "from ..score import score_wheel\n"),
+            (
+                "features/generate/engine/x.py",
+                "from ....core.models import PackageInfo\n",
+            ),
+            (
+                "features/build/service/x.py",
+                "from ....service.score import score_wheel\n",
+            ),
             ("cli/main.py", "from .commands.score_cmd import score\n"),
             ("linter/checks/x.py", "from .context import WheelContext\n"),
-            ("builders/x.py", "from miri_framework.mcp import aliases\n"),
+            (
+                "features/generate/service.py",
+                "from miri_framework.mcp import aliases\n",
+            ),
         ],
     )
     def test_an_allowed_import_passes(
@@ -606,11 +588,12 @@ class TestTheRules:
             tmp_path: Where the scratch package is written.
         """
         root = tmp_path / PACKAGE
-        _write(root, "cli/commands/generate_cmd.py", "from ...parsers import x\n")
+        _write(root, "features/generate/cli.py", "from .engine import parsers\n")
 
         reaching = cli_reaching_engine(root)
 
-        assert f"{PACKAGE}.parsers" in reaching[f"{PACKAGE}.cli.commands.generate_cmd"]
+        engine = f"{PACKAGE}.features.generate.engine"
+        assert engine in reaching[f"{PACKAGE}.features.generate.cli"]
 
     @pytest.mark.parametrize(
         ("target", "allowed"),
@@ -637,3 +620,30 @@ class TestTheRules:
         edges = {(Feature.BUILD, Feature.SCORE), (Feature.SCORE, Feature.BUILD)}
 
         assert set(_cycle(edges)) == {Feature.BUILD, Feature.SCORE}
+
+
+class TestNothingMovedIsLeftOut:
+    """A moved module reaches git, and so the wheel."""
+
+    def test_no_source_module_is_ignored(self) -> None:
+        """No `.gitignore` pattern matches a module of the package.
+
+        The `build/` pattern for packaging output matched
+        `features/build/` when the build feature moved there. Git then
+        hid the package's new `__init__.py` files, and Poetry, which
+        leaves an ignored file out of the wheel, built one where
+        `from miri_py.features.build import BuildJob` failed.
+        """
+        git = shutil.which("git")
+        if git is None or not (REPOSITORY_ROOT / ".git").exists():
+            pytest.skip("needs a git checkout")
+
+        listed = subprocess.run(  # noqa: S603
+            [git, "ls-files", "--others", "--ignored", "--exclude-standard", "src"],
+            cwd=REPOSITORY_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+
+        assert [path for path in listed if path.endswith(".py")] == []

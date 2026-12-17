@@ -25,9 +25,9 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generator import MetadataGenerator
 from miri_py.core.pyproject import LifecycleTable, MiriTable
-from miri_py.core.validator import MiriValidator
+from miri_py.features.generate.engine.generator import MetadataGenerator
+from miri_py.features.validate.engine.validator import MiriValidator
 
 PACKAGE: Final[str] = "privpkg"
 

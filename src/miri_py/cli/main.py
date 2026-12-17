@@ -187,21 +187,21 @@ def register_commands() -> None:
     """Register all MIRI commands with the main CLI group."""
     # Import commands here to avoid circular imports
     from ..features.doctor import cli as doctor_cli
+    from ..features.generate import cli as generate_cmd
+    from ..features.init import cli as init_cmd
     from ..features.meta.cli import changelog as changelog_cmd
     from ..features.meta.cli import conformance as conformance_cmd
     from ..features.meta.cli import update as update_cmd
     from ..features.meta.cli import upgrade as upgrade_cmd
     from ..features.meta.cli import version as version_cmd
+    from ..features.validate.cli import check as check_cmd
+    from ..features.validate.cli import validate as validate_cmd
     from .commands import (
         analyze_cmd,
-        check_cmd,
         consume_cmd,
-        generate_cmd,
-        init_cmd,
         mcp_cmd,
         score_cmd,
         serve_cmd,
-        validate_cmd,
     )
 
     # Validation commands
@@ -223,7 +223,7 @@ def register_commands() -> None:
 
     # Generation commands
     miri.add_command(generate_cmd.generate)
-    from . import build as build_module
+    from ..features.build.cli import build as build_module
 
     miri.add_command(build_module.build)
     miri.add_command(init_cmd.init)

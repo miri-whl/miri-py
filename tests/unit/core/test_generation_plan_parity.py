@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.core.generator import MetadataGenerator, PlannedAction
+from miri_py.features.generate.engine.generator import MetadataGenerator, PlannedAction
 
 pytestmark = pytest.mark.unit
 

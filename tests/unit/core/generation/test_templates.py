@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.core.generation.templates import (
+from miri_py.features.generate.engine.generation.templates import (
     TEMPLATE_PACKAGE,
     ArtifactTemplate,
     discovery_marker,
@@ -148,7 +148,7 @@ class TestScaffoldTemplates:
         of whoever ran `miri init` rather than writing `${package_foo}`
         into their source tree.
         """
-        from miri_py.core.templates import _name_forms
+        from miri_py.features.init.engine import _name_forms
 
         assert template.placeholders() <= set(_name_forms("demo_pkg"))
 
@@ -157,7 +157,7 @@ class TestScaffoldTemplates:
         self, template: ArtifactTemplate
     ):
         """Nothing shaped like `${name}` survives into generated output."""
-        from miri_py.core.templates import _name_forms
+        from miri_py.features.init.engine import _name_forms
 
         rendered = template.render(**_name_forms("demo_pkg"))
 
@@ -177,6 +177,6 @@ class TestScaffoldTemplates:
         """
         import ast
 
-        from miri_py.core.templates import _name_forms
+        from miri_py.features.init.engine import _name_forms
 
         ast.parse(template.render(**_name_forms("demo_pkg")))

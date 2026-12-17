@@ -4,8 +4,11 @@ import json
 
 import jsonschema
 
-from miri_py.builders.api_graph_builder import ApiGraphBuilder
-from miri_py.parsers.analysis import ClassAnalysis, FunctionAnalysis
+from miri_py.features.generate.engine.builders.api_graph_builder import ApiGraphBuilder
+from miri_py.features.generate.engine.parsers.analysis import (
+    ClassAnalysis,
+    FunctionAnalysis,
+)
 
 
 def _class(bases=None, methods=None) -> ClassAnalysis:

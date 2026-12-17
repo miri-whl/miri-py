@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.mcp.source import _SCANS, _scan_source
-from miri_py.parsers.ast_parser import MiriASTParser
+from miri_py.features.generate.engine.parsers.ast_parser import MiriASTParser
 
 #: Nested one and two deep, a sibling, and a private name the public
 #: filter has to drop on both sides.

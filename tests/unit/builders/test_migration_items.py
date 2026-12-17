@@ -27,7 +27,7 @@ import jsonschema
 import pytest
 from pydantic import ValidationError
 
-from miri_py.builders.migration_builder import (
+from miri_py.features.generate.engine.builders.migration_builder import (
     BreakingChange,
     ChangeSets,
     ChangeSeverity,

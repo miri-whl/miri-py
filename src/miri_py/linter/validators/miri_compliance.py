@@ -26,8 +26,8 @@ from ...constants.metadata import (
 )
 from ...core.json_types import JsonObject
 from ...core.models import AppConfig
-from ...core.schema_loader import SchemaLoader
-from ...parsers.ast_parser import MiriASTParser
+from ...features.generate.engine.parsers.ast_parser import MiriASTParser
+from ...features.validate import SchemaLoader
 from ..models.layers import APICoverageResult, MIRIComplianceResult, MIRIMetadataInfo
 from ..models.results import FoundFile, PackageInfo
 from .base import BaseValidator

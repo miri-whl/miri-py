@@ -9,12 +9,15 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from miri_py.builders.manifest_builder import ManifestBuilder
-from miri_py.builders.patterns_builder import PatternsBuilder
-from miri_py.core.generation import AnalyzedDefinition, read_package_info
-from miri_py.core.generator import MetadataGenerator
 from miri_py.core.models import LabelledMessages
-from miri_py.core.validator import MiriValidator
+from miri_py.features.generate.engine.builders.manifest_builder import ManifestBuilder
+from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.generation import (
+    AnalyzedDefinition,
+    read_package_info,
+)
+from miri_py.features.generate.engine.generator import MetadataGenerator
+from miri_py.features.validate.engine.validator import MiriValidator
 
 
 class TestCoverageComprehensive:
@@ -171,7 +174,7 @@ enabled = true
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
-        from miri_py.core.api_index import ApiComponentType
+        from miri_py.features.generate.engine.api_index import ApiComponentType
 
         # Simple function
         simple = {"parameters": [], "returns": "str"}
@@ -415,7 +418,7 @@ Repository = "https://github.com/example/package"
             project_path=self.project_path, output_dir=tmp_path / "metadata"
         )
 
-        from miri_py.core.api_index import ApiComponentType
+        from miri_py.features.generate.engine.api_index import ApiComponentType
 
         # Empty function info
         empty = {}

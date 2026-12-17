@@ -74,6 +74,23 @@ class TestTheAliases:
 
         assert new.PROGRESS_DONE == "patched"
 
+    @pytest.mark.parametrize(("old", "new"), sorted(ALIASES.items()))
+    def test_the_moved_module_keeps_its_own_spec(self, old: str, new: str) -> None:
+        """Loading the old name must not rename the module it points at.
+
+        Python sets `__spec__` on a loaded module unconditionally; left
+        alone, importing an old name made the moved module's relative
+        imports warn that `__package__` disagreed with its spec.
+
+        Args:
+            old: The retired dotted name.
+            new: Where it moved.
+        """
+        module = importlib.import_module(old)
+
+        assert module.__spec__ is not None
+        assert module.__spec__.name == new
+
     def test_a_name_not_in_the_table_is_left_to_the_other_finders(self) -> None:
         """The finder answers for the retired paths and nothing more."""
         assert AliasFinder().find_spec("miri_py.service.score", None) is None

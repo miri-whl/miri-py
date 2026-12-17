@@ -97,7 +97,7 @@ def record_parser() -> dict[str, Any]:
     Returns:
         Source path to its full analysis, path-stabilised.
     """
-    from miri_py.parsers.ast_parser import MiriASTParser
+    from miri_py.features.generate.engine.parsers.ast_parser import MiriASTParser
 
     parser = MiriASTParser()
     out: dict[str, Any] = {}
@@ -190,7 +190,9 @@ def record_docstrings() -> dict[str, Any]:
     Returns:
         Index to its parsed result.
     """
-    from miri_py.parsers.docstring_parser import DocstringParser
+    from miri_py.features.generate.engine.parsers.docstring_parser import (
+        DocstringParser,
+    )
 
     parser = DocstringParser()
     return {
@@ -261,7 +263,7 @@ def record_generator() -> dict[str, Any]:
     Returns:
         Output filename to its parsed content, path-stabilised.
     """
-    from miri_py.core.generator import MetadataGenerator
+    from miri_py.features.generate.engine.generator import MetadataGenerator
 
     recorded: dict[str, Any] = {}
     with tempfile.TemporaryDirectory() as tmp:

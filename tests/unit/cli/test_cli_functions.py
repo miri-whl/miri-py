@@ -5,14 +5,14 @@ Unit tests for CLI functions to boost coverage.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from miri_py.cli.validate import validate_command
 from miri_py.core.models import ValidationResult
+from miri_py.features.validate.cli.run import validate_command
 
 
 class TestCLIFunctions:
     """Test cases for CLI functions."""
 
-    @patch("miri_py.service.validate.MiriValidator")
+    @patch("miri_py.features.validate.service.validate.MiriValidator")
     def test_validate_command_basic(self, mock_validator_class):
         """Test basic validate command function."""
         # Mock the validator
@@ -30,7 +30,7 @@ class TestCLIFunctions:
         mock_validator.validate_project.assert_called_once()
         assert result == 0
 
-    @patch("miri_py.service.validate.MiriValidator")
+    @patch("miri_py.features.validate.service.validate.MiriValidator")
     def test_validate_command_with_errors(self, mock_validator_class):
         """Test validate command with validation errors."""
         # Mock the validator with errors
@@ -51,7 +51,7 @@ class TestCLIFunctions:
         mock_validator.validate_project.assert_called_once()
         assert result == 1
 
-    @patch("miri_py.service.validate.MiriValidator")
+    @patch("miri_py.features.validate.service.validate.MiriValidator")
     def test_validate_command_strict_mode(self, mock_validator_class):
         """Test validate command in strict mode."""
         # Mock the validator
@@ -69,7 +69,7 @@ class TestCLIFunctions:
         mock_validator_class.assert_called_with(strict=True)
         assert result == 0
 
-    @patch("miri_py.service.validate.MiriValidator")
+    @patch("miri_py.features.validate.service.validate.MiriValidator")
     def test_validate_command_json_output(self, mock_validator_class):
         """Test validate command with JSON output."""
         # Mock the validator

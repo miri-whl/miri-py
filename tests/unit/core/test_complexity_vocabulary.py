@@ -34,7 +34,11 @@ from pydantic import ValidationError
 import miri_py
 from miri_py.constants.metadata import CodeComplexityLevel, LearnerLevel
 from miri_py.core.models import CodeComplexity
-from miri_py.core.types import ExampleMetadata, ExamplePattern, UsagePatternRecord
+from miri_py.features.generate.engine.types import (
+    ExampleMetadata,
+    ExamplePattern,
+    UsagePatternRecord,
+)
 
 pytestmark = pytest.mark.unit
 

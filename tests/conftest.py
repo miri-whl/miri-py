@@ -169,7 +169,7 @@ def own_agent_metadata() -> Path:
     """
     from pathlib import Path
 
-    from miri_py.core.generator import MetadataGenerator
+    from miri_py.features.generate.engine.generator import MetadataGenerator
 
     repo_root = Path(__file__).resolve().parent.parent
     metadata_dir = repo_root / "src" / "miri_py" / "agent-metadata"

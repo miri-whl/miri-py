@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.service.build_job import BuildPlan, wheels_this_run_built
+from miri_py.features.build.service import BuildPlan, wheels_this_run_built
 
 ONE_HOUR_SECONDS = 3600
 

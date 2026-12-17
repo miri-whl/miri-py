@@ -13,7 +13,7 @@ The checks belong to the standard. miri-py reads them from the standard's own `m
 
 ```mermaid
 flowchart TB
-  SRC["Package source"] --> GEN["parsers/ and builders/<br/>miri generate"]
+  SRC["Package source"] --> GEN["features/generate/<br/>miri generate"]
   GEN --> META["agent-metadata/ in the package"]
   META --> WHL["Wheel<br/>miri build"]
   DEF["miri_standard_checks<br/>the standard's definitions"] --> REG["Check registry"]
@@ -28,15 +28,15 @@ flowchart TB
 ## The CLI
 
 `src/miri_py/cli/main.py` defines the `miri` group and registers sixteen commands. Each command has its own file
-under `cli/commands/` and uses `rich-click`, and a shared context object carries the Rich console. The generator
-commands keep their bodies in `cli/init.py`, `cli/generate.py`, `cli/build.py` and `cli/validate.py`.
+under `cli/commands/` and uses `rich-click`, and a shared context object carries the Rich console. The commands
+already moved under `features/` (`doctor`, `meta`, `init`, `validate`, `generate`, `build`) keep their bodies there.
 `miri --describe` prints a machine-readable description of every command.
 
 | Group | Commands | Code |
 |---|---|---|
-| Generation | `init`, `generate`, `build` | `cli/init.py`, `cli/generate.py`, `cli/build.py`, `cli/build_steps.py` |
+| Generation | `init`, `generate`, `build` | `features/init/`, `features/generate/`, `features/build/` |
 | Scoring | `score` | `cli/commands/score_cmd.py`, `linter/checks/` |
-| Project checks | `validate`, `check` | `cli/validate.py`, `core/validator.py` |
+| Project checks | `validate`, `check` | `features/validate/` (`engine/validator.py`) |
 | Code quality | `analyze-code` | `cli/commands/code_quality.py`, `linter/main.py` |
 | Agent surfaces | `mcp`, `consume`, `trigger` | `mcp/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
 | Self-test | `conformance` | `cli/commands/conformance_cmd.py`, `miri_framework.cli.conformance` |
@@ -45,18 +45,19 @@ commands keep their bodies in `cli/init.py`, `cli/generate.py`, `cli/build.py` a
 ## The generator
 
 `miri generate PACKAGE_PATH` analyses a package's source and writes `agent-metadata/` inside the package. `miri build`
-runs the same generation, builds the wheel, and then adds to the wheel's `.dist-info`.
+runs the same generation, builds the wheel, and then adds to the wheel's `.dist-info`. The generator is
+`features/generate/`; the paths below are under its `engine/`.
 
 - **`parsers/`** reads the source with `ast` and never imports it. `ast_parser.py` extracts the public API (classes,
   functions, signatures, annotations). `docstring_parser.py` reads Google, NumPy, Sphinx and Epytext docstrings.
-  `example_extractor.py` finds examples, and `deprecation_scanner.py` finds PEP 702 `@deprecated` markers.
+  `example_extractor.py` finds examples, and `core/deprecation_scanner.py` finds PEP 702 `@deprecated` markers.
 - **`builders/`** turns that analysis into documents: `manifest_builder.py` writes `sdk-manifest.json`,
   `patterns_builder.py` writes `usage-patterns.json`, `migration_builder.py` writes `migration-guide.json`, and
   `lifecycle_builder.py` writes `lifecycle.json`.
-- **`core/generator.py`** (`MetadataGenerator`) plans and orchestrates the run. `--dry-run` reports the same plan the
-  real run executes. `core/generation/` holds the parts that are not orchestration, such as choosing source files,
+- **`generator.py`** (`MetadataGenerator`) plans and orchestrates the run. `--dry-run` reports the same plan the
+  real run executes. `generation/` holds the parts that are not orchestration, such as choosing source files,
   building API index entries and writing each file atomically.
-- **`core/wheel_enhancer.py`** adds `AGENT_EXAMPLES.json` to the built wheel's `.dist-info` and keeps `RECORD`
+- **`features/build/engine.py`** adds `AGENT_EXAMPLES.json` to the built wheel's `.dist-info` and keeps `RECORD`
   consistent. `miri build --attest` also writes `MIRI-CONFORMANCE.json`, a self-issued receipt that binds to the
   wheel's contents. The receipt is defined in `linter/checks/receipt.py`, and the build scores the wheel through
   `service/score.score_wheel`, so the receipt says what `miri score` says.
@@ -72,7 +73,7 @@ miri generate .
 miri build
 ```
 
-The `validate` and `check` commands run `core/validator.py` (`MiriValidator`) against a project directory. They check
+The `validate` and `check` commands run `features/validate/engine/validator.py` (`MiriValidator`) against a project directory. They check
 layout, metadata files, schemas and examples before a build, and neither produces a score.
 
 ## The linter

@@ -14,7 +14,7 @@ import pytest
 # Suppress Rich Jupyter warnings in tests
 warnings.filterwarnings("ignore", message='install "ipywidgets" for Jupyter support')
 
-from miri_py.cli.validate import (
+from miri_py.features.validate.cli.run import (
     _apply_auto_fixes,
     _apply_fix,
     _can_auto_fix,
@@ -23,7 +23,7 @@ from miri_py.cli.validate import (
     _output_text,
     validate_command,
 )
-from miri_py.core.validator import ValidationResult
+from miri_py.features.validate.engine.validator import ValidationResult
 
 
 class TestValidateCommand:
@@ -32,7 +32,7 @@ class TestValidateCommand:
     @pytest.fixture
     def mock_validator(self):
         """Create a mock MiriValidator."""
-        with patch("miri_py.service.validate.MiriValidator") as mock:
+        with patch("miri_py.features.validate.service.validate.MiriValidator") as mock:
             validator_instance = Mock()
             mock.return_value = validator_instance
             yield validator_instance
@@ -40,7 +40,7 @@ class TestValidateCommand:
     @pytest.fixture
     def mock_console(self):
         """Create a mock console."""
-        with patch("miri_py.cli.validate.console") as mock:
+        with patch("miri_py.features.validate.cli.run.console") as mock:
             yield mock
 
     @pytest.fixture
@@ -168,7 +168,9 @@ class TestValidateCommand:
         """Test validation with auto-fix enabled."""
         mock_validator.validate_project.return_value = failing_validation_result
 
-        with patch("miri_py.cli.validate._apply_auto_fixes") as mock_apply_fixes:
+        with patch(
+            "miri_py.features.validate.cli.run._apply_auto_fixes"
+        ) as mock_apply_fixes:
             mock_apply_fixes.return_value = True
 
             result = validate_command(
@@ -188,7 +190,9 @@ class TestValidateCommand:
         """Test validation with JSON output format."""
         mock_validator.validate_project.return_value = sample_validation_result
 
-        with patch("miri_py.cli.validate._output_json") as mock_output_json:
+        with patch(
+            "miri_py.features.validate.cli.run._output_json"
+        ) as mock_output_json:
             result = validate_command(
                 output="json", project_path=Path("/test/project"), quiet=True
             )
@@ -236,7 +240,7 @@ class TestOutputFormatting:
 
     def test_output_text_success(self, sample_result):
         """Test text output for successful validation."""
-        with patch("miri_py.cli.validate.console") as mock_console:
+        with patch("miri_py.features.validate.cli.run.console") as mock_console:
             _output_text(sample_result, "full project", quiet=False)
 
             # Should print success panel and details
@@ -252,7 +256,7 @@ class TestOutputFormatting:
 
     def test_output_text_failure(self, failing_result):
         """Test text output for failed validation."""
-        with patch("miri_py.cli.validate.console") as mock_console:
+        with patch("miri_py.features.validate.cli.run.console") as mock_console:
             _output_text(failing_result, "metadata", quiet=False)
 
             # Should print failure details
@@ -268,7 +272,7 @@ class TestOutputFormatting:
 
     def test_output_text_quiet_mode(self, sample_result):
         """Test text output in quiet mode."""
-        with patch("miri_py.cli.validate.console") as mock_console:
+        with patch("miri_py.features.validate.cli.run.console") as mock_console:
             _output_text(sample_result, "schemas", quiet=True)
 
             # Should have minimal output in quiet mode
@@ -309,9 +313,9 @@ class TestAutoFixing:
         )
 
         with (
-            patch("miri_py.cli.validate._can_auto_fix", return_value=True),
-            patch("miri_py.cli.validate._apply_fix", return_value=True),
-            patch("miri_py.cli.validate.console") as mock_console,
+            patch("miri_py.features.validate.cli.run._can_auto_fix", return_value=True),
+            patch("miri_py.features.validate.cli.run._apply_fix", return_value=True),
+            patch("miri_py.features.validate.cli.run.console") as mock_console,
         ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result)
 
@@ -329,8 +333,10 @@ class TestAutoFixing:
         )
 
         with (
-            patch("miri_py.cli.validate._can_auto_fix", return_value=False),
-            patch("miri_py.cli.validate.console"),
+            patch(
+                "miri_py.features.validate.cli.run._can_auto_fix", return_value=False
+            ),
+            patch("miri_py.features.validate.cli.run.console"),
         ):
             result = _apply_auto_fixes(Path("/test/project"), failing_result)
 
@@ -367,7 +373,7 @@ class TestUtilityFunctions:
 
     def test_detect_package_name_from_pyproject(self):
         """Test package name detection from pyproject.toml."""
-        from miri_py.cli.validate import _detect_package_name
+        from miri_py.features.validate.cli.run import _detect_package_name
 
         # Test that the function returns a string for any Path input
         result = _detect_package_name(Path("/tmp/test-project"))
@@ -376,7 +382,7 @@ class TestUtilityFunctions:
 
     def test_detect_package_name_from_setup_py(self):
         """Test package name detection from setup.py."""
-        from miri_py.cli.validate import _detect_package_name
+        from miri_py.features.validate.cli.run import _detect_package_name
 
         # Test fallback behavior when files don't exist
         result = _detect_package_name(Path("/nonexistent/path"))

@@ -9,6 +9,8 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+# ...but not the `miri build` feature: an ignored file is also left out of the wheel.
+!src/miri_py/features/build/
 develop-eggs/
 dist/
 downloads/

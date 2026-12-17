@@ -21,10 +21,10 @@ import jsonschema
 import pytest
 
 import miri_py
-from miri_py.builders.patterns_builder import PatternsBuilder
 from miri_py.constants.metadata import LearnerLevel
-from miri_py.parsers.example_annotations import metadata_in
-from miri_py.parsers.example_extractor import ExampleExtractor
+from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.parsers.example_annotations import metadata_in
+from miri_py.features.generate.engine.parsers.example_extractor import ExampleExtractor
 
 pytestmark = pytest.mark.unit
 

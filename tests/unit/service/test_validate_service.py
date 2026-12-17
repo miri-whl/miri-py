@@ -15,10 +15,14 @@ from click.testing import CliRunner
 
 from miri_framework.cli.output import ErrorCode
 from miri_py.cli.main import miri
+from miri_py.features.validate.service.validate import (
+    ValidationScope,
+    run_validation,
+    validate_project,
+)
 from miri_py.service.core import ServiceError
-from miri_py.service.validate import ValidationScope, run_validation, validate_project
 
-VALIDATOR = "miri_py.service.validate.MiriValidator"
+VALIDATOR = "miri_py.features.validate.service.validate.MiriValidator"
 
 
 class TestRunValidation:

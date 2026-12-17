@@ -24,7 +24,9 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.builders.manifest_builder import collect_source_evidence
+from miri_py.features.generate.engine.builders.manifest_builder import (
+    collect_source_evidence,
+)
 
 SOURCE = '''import httpx
 

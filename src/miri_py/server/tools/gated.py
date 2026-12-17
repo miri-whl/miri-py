@@ -24,14 +24,14 @@ from pydantic import BaseModel, Field
 from miri_framework.cli.output import build_success_envelope
 
 from ...core.json_types import JsonObject
+from ...features.build import BuildJob, BuildPayload, NoteLevel
+from ...features.generate import GenerateJob, GeneratePayload
+from ...features.init import InitJob, InitPayload
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from ...service.build_job import BuildJob, BuildPayload, NoteLevel
 from ...service.execution import ExecutionConsent, plan_execution
-from ...service.generate import GenerateJob, GeneratePayload
-from ...service.init import InitJob, InitPayload
 from ...service.score import score_wheel
 from ..confirm import CONFIRMER, GatedTool
 from ..workspace import WORKSPACE_ROOT, Workspace

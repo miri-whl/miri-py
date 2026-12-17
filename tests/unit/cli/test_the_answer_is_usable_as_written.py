@@ -47,9 +47,12 @@ from miri_framework.mcp.handshake import (
 from miri_framework.mcp.reachability import ROOT_CALL, attribute_edges, reach_paths
 from miri_py._version import package_version
 from miri_py.cli.commands.consume_render import _identity_line
-from miri_py.core.generation.entries import ApiEntryBuilder
-from miri_py.parsers.analysis.results import ClassAnalysis, FileAnalysis
-from miri_py.parsers.ast_parser import MiriASTParser
+from miri_py.features.generate.engine.generation.entries import ApiEntryBuilder
+from miri_py.features.generate.engine.parsers.analysis.results import (
+    ClassAnalysis,
+    FileAnalysis,
+)
+from miri_py.features.generate.engine.parsers.ast_parser import MiriASTParser
 
 CLIENT_SOURCE = """
 class AlertResource:

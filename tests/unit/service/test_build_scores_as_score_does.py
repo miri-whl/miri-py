@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
+from miri_py.features.build.service.models import NoteLevel
+from miri_py.features.build.service.steps import StepNotes, attest_wheels
 from miri_py.linter.checks.receipt import RECEIPT_FILENAME
-from miri_py.service.build_job.models import NoteLevel
-from miri_py.service.build_job.steps import StepNotes, attest_wheels
 from miri_py.service.score import score_wheel
 from tests.unit.cli.test_score import silver_wheel
 from tests.unit.linter.checks.test_implementations import DIST_INFO

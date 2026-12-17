@@ -27,7 +27,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generator import MetadataGenerator
+from miri_py.features.generate.engine.generator import MetadataGenerator
 
 PACKAGE: Final[str] = "idem"
 

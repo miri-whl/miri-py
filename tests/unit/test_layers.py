@@ -39,6 +39,10 @@ class Layer(StrEnum):
     SERVICE = "service"
     DOMAIN = "domain"
     ENTRY = "entry"
+    #: A moved feature's `__init__.py`: it re-exports its own service,
+    #: and any layer may import it, as the standard's rule 2 reaches
+    #: another feature through it.
+    API = "api"
 
 
 # The layers each layer may not import. The entry point is absent: it
@@ -64,7 +68,7 @@ LAYER_PACKAGES: Final[dict[str, Layer]] = {
 
 #: A feature moved into `features/<name>/` names its layers by module: its
 #: CLI, its MCP tools and its service are fronts and the service; its
-#: `__init__.py`, the public API over the service, sits with the service.
+#: `__init__.py` is the public API (`Layer.API`).
 FEATURES_PACKAGE: Final[str] = "features"
 FEATURE_MODULES: Final[dict[str, Layer]] = {
     "cli": Layer.CLI,
@@ -121,7 +125,7 @@ def layer_of(module: str) -> Layer | None:
         return LAYER_PACKAGES[parts[1]]
     if len(parts) > 2 and parts[1] == FEATURES_PACKAGE:
         if len(parts) == 3:
-            return Layer.SERVICE
+            return Layer.API
         return FEATURE_MODULES.get(parts[3], Layer.DOMAIN)
     return Layer.DOMAIN
 
@@ -324,6 +328,8 @@ class TestTheRules:
             ("cli/commands/serve_cmd.py", "from ...server import app\n"),
             ("service/run.py", "from ..parsers import ast_parser\n"),
             ("linter/x.py", "from miri_framework.cli.output import ErrorCode\n"),
+            ("linter/x.py", "from ..features.validate import SchemaLoader\n"),
+            ("features/validate/__init__.py", "from .service import validate\n"),
         ],
     )
     def test_an_allowed_import_passes(
