@@ -20,7 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .aliases import AliasChain, AliasTable
 from .bases import _base_name, _written_name
-from .fields import EXTRA_PARAMETER, DeclaredField, allows_extra, declared_fields
+from .fields import (
+    EXTRA_PARAMETER,
+    DeclaredField,
+    FieldStyle,
+    allows_extra,
+    declared_fields,
+)
 from .imports import UNPLACEABLE
 
 # Re-exported in the redundant-alias form: these moved down to
@@ -46,6 +52,9 @@ KEYWORD_CONSTRUCTED_BASES: Final[frozenset[str]] = frozenset({"BaseModel"})
 FIELD_CONSTRUCTED_DECORATORS: Final[frozenset[str]] = frozenset(
     {"dataclass", "define", "frozen"}
 )
+#: The one of those that is the standard library's, whose fields keep
+#: their names; the others are attrs'.
+DATACLASS_DECORATOR: Final[str] = "dataclass"
 #: Bases whose subclasses are not constructed by a caller at all. An
 #: enum member is selected, never built: `NodeType()` raises TypeError,
 #: so publishing it as the way to call the class is the same invented
@@ -291,14 +300,19 @@ def _field_construction(
     """
     decorated = False
     keyword_only = False
+    style = FieldStyle.PYDANTIC
     resolved = aliases or AliasTable()
     for decorator in node.decorator_list:
         call = decorator if isinstance(decorator, ast.Call) else None
         named = _base_name(call.func if call is not None else decorator)
-        if resolved.resolve(named, node.lineno) not in FIELD_CONSTRUCTED_DECORATORS:
+        builder = resolved.resolve(named, node.lineno)
+        if builder not in FIELD_CONSTRUCTED_DECORATORS:
             continue
         decorated = True
         keyword_only = keyword_only or _says_keyword_only(call)
+        style = (
+            FieldStyle.DATACLASS if builder == DATACLASS_DECORATOR else FieldStyle.ATTRS
+        )
     # As of the class's line, like `chained_bases` below. These two
     # tuples are built four lines apart from the same bases and read
     # the same module-level assignments, and only one of them knew
@@ -324,7 +338,7 @@ def _field_construction(
         if named
     )
     return _FieldConstruction(
-        fields=tuple(declared_fields(node)),
+        fields=tuple(declared_fields(node, style)),
         keyword_only=keyword_only,
         decorated=decorated,
         bases=resolved_bases,

@@ -135,6 +135,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "when validation fails; it printed nothing",
             "build --verify fails when scoring the wheel raises; it reported "
             "no failed MUST and passed",
+            "the code index publishes a dataclass's underscored field under "
+            "its own name and leaves a Pydantic private attribute out; it "
+            "applied attrs' underscore rule to every class",
             "--describe marks build destructive (it runs the project's "
             "build backend), and init --force and build --attest "
             "destructive (each overwrites files)",

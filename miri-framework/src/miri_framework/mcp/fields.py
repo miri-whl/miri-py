@@ -18,6 +18,12 @@ the details, which is where 0.9.0 got it wrong (reported as V1 to V4):
 * attrs strips one leading underscore to form the parameter name,
   honours `alias=` over both, takes `kw_only=True` per FIELD rather
   than per class, and omits an `init=False` field entirely.
+* The underscore rule is attrs' alone. A dataclass takes `_spent` as
+  `_spent`, and a Pydantic attribute with a leading underscore is a
+  private attribute that the constructor does not take at all. Applying
+  attrs' rule to every class published `spent` for a dataclass whose
+  `__init__` takes `_spent` (caught by the index-against-live test on
+  miri's own `Confirmer`).
 
 Nothing here evaluates anything. Every answer comes from the AST.
 """
@@ -26,6 +32,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterator
+from enum import StrEnum
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -85,6 +92,22 @@ MAX_DEFAULT_LENGTH: Final[int] = 32
 #: `= AlertResolutionStatusValue.PENDI...`, which is not a signature
 #: anyone can read or feed to a parser (reported as V3).
 ELIDED_DEFAULT: Final[str] = "..."
+
+
+#: What marks a private attribute, which attrs renames and Pydantic
+#: leaves out of the constructor.
+PRIVATE_PREFIX: Final[str] = "_"
+
+
+class FieldStyle(StrEnum):
+    """Which library builds the constructor, and so which naming rules apply."""
+
+    #: A `BaseModel`: underscored attributes are private, not parameters.
+    PYDANTIC = "pydantic"
+    #: `@dataclass`: every field keeps its own name.
+    DATACLASS = "dataclass"
+    #: `@define` / `@frozen`: one leading underscore is stripped.
+    ATTRS = "attrs"
 
 
 class DeclaredField(BaseModel):
@@ -149,15 +172,19 @@ def allows_extra(node: ast.ClassDef) -> bool:
     return False
 
 
-def declared_fields(node: ast.ClassDef) -> Iterator[DeclaredField]:
+def declared_fields(
+    node: ast.ClassDef, style: FieldStyle = FieldStyle.ATTRS
+) -> Iterator[DeclaredField]:
     """Every constructor parameter one class body declares.
 
     Only annotated assignments count, which is what Pydantic, attrs and
     `dataclasses` all read. A `ClassVar` and the Pydantic configuration
-    block are declared the same way and are not fields.
+    block are declared the same way and are not fields, and neither is a
+    Pydantic private attribute.
 
     Args:
         node: The class definition.
+        style: The library that builds its constructor.
 
     Yields:
         One record per field, in declaration order.
@@ -171,6 +198,8 @@ def declared_fields(node: ast.ClassDef) -> Iterator[DeclaredField]:
         attribute = member.target.id
         if attribute in NON_FIELD_NAMES:
             continue
+        if style is FieldStyle.PYDANTIC and attribute.startswith(PRIVATE_PREFIX):
+            continue
         annotation = ast.unparse(member.annotation)
         if annotation.startswith(CLASS_VAR_PREFIX):
             continue
@@ -178,7 +207,11 @@ def declared_fields(node: ast.ClassDef) -> Iterator[DeclaredField]:
         if not _takes_in_init(declarator):
             continue
         yield DeclaredField(
-            name=_parameter_name(attribute, declarator, accepts_names),
+            name=(
+                attribute
+                if style is FieldStyle.DATACLASS
+                else _parameter_name(attribute, declarator, accepts_names)
+            ),
             annotation=_constrained(annotation, declarator),
             default=_default_text(member.value),
             keyword_only=_is_keyword_only(declarator),

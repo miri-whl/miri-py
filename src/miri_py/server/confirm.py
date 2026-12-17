@@ -142,8 +142,12 @@ class Confirmer:
     """
 
     key: bytes = field(default_factory=lambda: secrets.token_bytes(KEY_BYTES))
-    _spent: set[str] = field(default_factory=set, repr=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Internal state, not constructor arguments: a caller hands in a key
+    # at most, never a ledger of spent tokens or a lock.
+    _spent: set[str] = field(default_factory=set, init=False, repr=False)
+    _lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False
+    )
 
     def _sign(self, body: bytes) -> str:
         """The body's signature.

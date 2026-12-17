@@ -252,3 +252,63 @@ class TestAliasedFields:
         )
 
         assert "msg" in _parsed(signature)
+
+
+@pytest.mark.unit
+class TestTheUnderscoreRuleIsAttrsAlone:
+    """Each library names an underscored field its own way.
+
+    attrs' rule (strip one leading underscore) was applied to every class,
+    so a dataclass whose `__init__` takes `_spent` was published as taking
+    `spent`, and a Pydantic private attribute was published as a parameter
+    the model does not accept. Each case is checked against the live
+    object, which is what a consumer's call has to satisfy.
+    """
+
+    SOURCE = (
+        "import threading\n"
+        "from dataclasses import dataclass, field\n"
+        "from pydantic import BaseModel, PrivateAttr\n\n\n"
+        "@dataclass\nclass Ledger:\n"
+        "    key: bytes\n"
+        "    _spent: set = field(default_factory=set)\n\n\n"
+        "class Settings(BaseModel):\n"
+        "    name: str\n"
+        "    _cache: dict = PrivateAttr(default_factory=dict)\n"
+    )
+
+    def _live(self, tmp_path: Path, symbol: str) -> set[str]:
+        """The parameter names the live class takes.
+
+        Args:
+            tmp_path: Where the module was written.
+            symbol: The class.
+
+        Returns:
+            Its constructor's parameter names.
+        """
+        import importlib.util
+        import inspect
+
+        spec = importlib.util.spec_from_file_location(
+            "underscore_models", tmp_path / "pkg" / "models.py"
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return set(inspect.signature(getattr(module, symbol)).parameters)
+
+    def test_a_dataclass_keeps_the_underscore(self, tmp_path: Path) -> None:
+        """`Ledger(key, _spent=...)` is the call the dataclass takes."""
+        parsed = _parsed(_signature(tmp_path, self.SOURCE, "Ledger"))
+
+        assert set(parsed) == self._live(tmp_path, "Ledger") == {"key", "_spent"}
+
+    def test_a_pydantic_private_attribute_is_not_a_parameter(
+        self, tmp_path: Path
+    ) -> None:
+        """`Settings(cache=...)` would be a key the model ignores or rejects."""
+        parsed = _parsed(_signature(tmp_path, self.SOURCE, "Settings"))
+
+        assert set(parsed) == {"name"}
+        assert "cache" not in self._live(tmp_path, "Settings")

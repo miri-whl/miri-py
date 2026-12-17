@@ -108,6 +108,7 @@
           "build --dry-run plans --api-graph, --verify and --attest, and refuses a project it cannot plan metadata for, as the run does",
           "build --validate-first under --json publishes an error envelope when validation fails; it printed nothing",
           "build --verify fails when scoring the wheel raises; it reported no failed MUST and passed",
+          "the code index publishes a dataclass's underscored field under its own name and leaves a Pydantic private attribute out; it applied attrs' underscore rule to every class",
           "--describe marks build destructive (it runs the project's build backend), and init --force and build --attest destructive (each overwrites files)",
           "--describe marks --output on score, analyze-code and validate, and mcp --log, as mutating; upgrade-metadata is no longer marked mutating, because it writes nothing",
           "doctor --verbose prints the traceback when diagnostics fail; it was accepted and ignored before"
