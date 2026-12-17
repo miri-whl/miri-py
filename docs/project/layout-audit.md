@@ -1,0 +1,236 @@
+# Package layout: what miri-py is, and what it should be
+
+**Status: an audit, nothing moved.** Measured on `phase-0.12.0-mcp-tools` at `5f1b228` on December 16,
+2026, against the shared standard in arghos (`arghos/docs/layout-standard.md`): one folder per feature,
+shared code in `core/`, the CLI and the MCP server assembled in `app/`, import rules held by one test.
+
+## Contents
+
+- [The short answer](#the-short-answer)
+- [What the layout is today](#what-the-layout-is-today)
+- [Does everything go through the service layer](#does-everything-go-through-the-service-layer)
+- [Dead code](#dead-code)
+- [How tangled the features are](#how-tangled-the-features-are)
+- [Two defects the measurement found](#two-defects-the-measurement-found)
+- [What it should be](#what-it-should-be)
+- [The steps](#the-steps)
+- [What the standard does not settle here](#what-the-standard-does-not-settle-here)
+- [How this was measured](#how-this-was-measured)
+
+## The short answer
+
+- miri-py is laid out by kind of code, as arghos was: `cli/`, `service/`, `server/`, `core/`,
+  `linter/`, `parsers/`, `builders/`, `constants/`. The `score` feature alone spans `linter/checks/`,
+  four `linter/wheel_*` modules, `service/score.py`, `service/execution.py`, two CLI modules and three
+  framework packages.
+- The features are only lightly tangled. Leaving out the two front ends, 65 module-to-module imports
+  cross from one feature into another, and most borrow a shared record or helper that belongs in
+  `core/`. After those move, five edges remain, and they form no cycle.
+- The service layer holds better than arghos's did. 12 of 17 commands go through it. `serve` and
+  `mcp` start servers by design, `upgrade-metadata` is a deprecated stub, and only `consume` and
+  `trigger` do their work in the CLI. The MCP server goes through it for every tool.
+- The biggest single fact is not about layout. 6,936 lines of the older layered linter
+  (`linter/main.py`, `validators/`, `linting/`, `linter/models/`, the wheel discovery) are reached by
+  one thing: the "miri" row of `analyze-code`. And `linter/__init__.py` imports that linter eagerly, so
+  `miri score` and every MCP tool call load it too.
+- Two defects showed up in the measurement: `build --verify` and `--attest` score a wheel with a
+  second copy of the scoring pipeline, and `score` and `build` import each other.
+
+## What the layout is today
+
+| Package | Lines | What it holds | Feature(s) |
+|---|---:|---|---|
+| `linter/checks/` | 12,044 | The check engine, implementations, probes, report, substance | score |
+| `linter/` (the rest) | 12,521 | The older layered linter, analyzers, tool integrations, wheel discovery | analyze; score borrows the wheel helpers |
+| `core/` | 8,878 | The generator, validator, schema loader, wheel enhancer, receipt, version manager, pyproject reader | generate, validate, build, meta, shared |
+| `cli/` | 5,928 | 22 command modules, the Click group, the build renderer | every feature |
+| `parsers/`, `builders/` | 7,123 | Source analysis and the metadata builders | generate |
+| `service/` | 5,054 | One job or function per command | every feature |
+| `server/` | 2,223 | The producer MCP server and its 17 tools | serve |
+| `mcp/` | 1,338 | The consumer server's provider | consume |
+| `constants/` | 800 | Shared constants by kind | shared |
+| `miri_framework/` | 27,931 | The engine, scoring, reporting, consume, the consumer MCP server, the CLI kit | score, consume, shared |
+
+Counted by feature, tagging every module with the feature it serves:
+
+| Feature | Lines | Feature | Lines |
+|---|---:|---|---:|
+| score | 23,059 | validate | 3,072 |
+| consume | 15,136 | meta (version, changelog, check-update, describe, conformance) | 2,836 |
+| analyze | 13,093 | serve (the producer server) | 2,379 |
+| generate | 11,114 | build | 2,109 |
+| shared (`core` in the standard) | 4,644 | doctor | 1,148 |
+| examples shipped as docs | 1,699 | init | 863 |
+
+`miri_framework` is a separate distribution in the same repository and the same wheel. It is a library
+other products use, so this audit applies the standard to `miri_py` and treats the framework as a
+dependency (see [What the standard does not settle here](#what-the-standard-does-not-settle-here)).
+
+## Does everything go through the service layer
+
+`tests/unit/test_layers.py` already holds four rules: neither front end imports the other (with
+`serve_cmd` as the named exception), `service/` imports neither, and no domain package imports a front
+end or the service. Two contract tests hold the output still: `test_json_contract.py` records every
+command's `--json`, and `test_mcp_contract.py` holds each MCP tool equal to its command. Those cover
+the standard's rules 4 and 5 already. What no test checks is whether a command uses the service at
+all.
+
+| Command | Through `service/` | What it does itself |
+|---|---|---|
+| `score`, `check`, `analyze-code`, `generate`, `init`, `doctor`, `version`, `check-update`, `changelog`, `conformance` | wholly | nothing; it imports records and constants to render |
+| `build` | mostly | `build_reporting` reads `pyproject.toml` to tell a private project from a public one |
+| `validate` | mostly | the deprecated `--fix-auto` fixers still live in `cli/validate.py` until 0.13.0 |
+| `consume` | no | builds the brief with the framework's `BriefBuilder` and renders it; four CLI modules, 1,900 lines |
+| `trigger` | no | drives `TriggerEngine` and `BriefBuilder` directly |
+| `mcp`, `serve` | by design | start a server |
+| `upgrade-metadata` | no | a deprecated stub that answers `NOT_IMPLEMENTED` |
+
+The producer MCP server imports only the service, records and constants. The consumer server
+(`miri mcp`) is the framework's, so the `consume` feature has an MCP front end and no service between
+it and the CLI.
+
+## Dead code
+
+| Kind | What | Lines |
+|---|---|---:|
+| Reached only by tests | `cli/commands/finding_source.py`, split out of `lint`, which 0.7.0 removed | 283 |
+| | `core/protocols.py` | 169 |
+| | `linter/constants/metrics.py` | 83 |
+| Re-export shims nothing imports | `linter/checks/chrome_pdf.py`, `policy.py`, `rules.py`, `families.py` (a script uses this one), `mcp/handshake.py` | 81 |
+| Deprecated, removed in 0.13.0 | `upgrade-metadata`, `doctor --fix`, `validate --fix-auto` and its fixers | |
+| Accepted and ignored | `validate --output` (marked mutating in `--describe`), `generate --template` | |
+| Compiled files with no source | 13 of 366 `.pyc` files | |
+
+Shipped examples (`miri_py/examples/`, `miri_framework/examples/`, 1,699 lines) are unreachable from
+the code by design: they are documentation a reader runs. Name-level dead code is already held at zero
+by `scripts/dead_constant_audit.py`.
+
+## How tangled the features are
+
+Each module was tagged with the feature it serves, wherever it sits, and every import from one
+feature into another was counted. The two front ends (`cli/main.py` and `server/`) import every
+feature by design and are left out. 65 module-to-module imports remain.
+
+| From | To | What it borrows | Where it belongs |
+|---|---|---|---|
+| analyze | score | the wheel helpers (`wheel_path`, `wheel_filename`, the discovery modules: 16 imports); the framework's scoring methods (6) | `core/`: wheel reading and the scoring methods serve both |
+| score | analyze | `wheel_discovery` and `discovery_policy` import the old linter's records | analyze: only the old linter uses them, so they move with it |
+| build | score | `--verify` and `--attest` run the checks themselves | an edge, through score's service (see the first defect below) |
+| score | build | the substance lens reads the conformance receipt (`verify_receipt`) | score: the receipt is a scoring artefact; build writes it through score |
+| score | generate | `SupportStatus` (lifecycle record); `example_imports`; `deprecation_scanner` | `core/`: shared records and source helpers |
+| generate | consume | AST helpers under `miri_framework.mcp` (`aliases`, `bases`, `construction`, and the private `_scan_source`) | the framework's shared source analysis, not its MCP server |
+| meta | score | `conformance` runs check families; `check-update` borrows `http_fetch` from a check implementation | conformance: an edge; `http_fetch`: `core/` |
+| init | generate | the discovery import block template; `recorded_version` | edge (init writes what generate reads); `recorded_version`: `core/` |
+| build | generate, validate | regenerate the metadata; `--validate-first` | edges |
+| doctor, validate | meta | `deprecation_warning`; `VersionManager` | `core/`: every command reads the deprecation record |
+| consume | generate | `DocumentIdentity` | `core/`: a shared record |
+| validate | init | `ProjectTemplates`, for the deprecated fixers | gone with `--fix-auto` in 0.13.0 |
+| analyze | validate, generate | the old linter's compliance layer reads the schema loader and the AST parser | gone if the old linter goes |
+
+After the shared pieces move to `core/`, five edges remain, each a feature really using another:
+`build -> score`, `build -> generate`, `build -> validate`, `init -> generate`, and
+`meta -> score` (conformance). They form no cycle.
+
+## Two defects the measurement found
+
+**`build` scores a wheel its own way.** `service/build_job/steps.py` calls `run_checks`,
+`build_lint_report` and `measure_substance` itself. `service/score.score_wheel` does the same with more. The build's copy names the artefact from the wheel's filename where `score` reads its
+METADATA, passes no document conditions to the substance lens, and writes no run record. The receipt
+`build --attest` puts inside a wheel can therefore disagree with what `miri score` says about the same
+wheel. This is the drift the standard's rule 3 exists to prevent, and the fix is the edge
+`build -> score` through `score_wheel`.
+
+**`score` and `build` import each other.** The substance lens imports `verify_receipt` from
+`core/conformance_receipt.py`, a build module. Build, in turn, imports the check engine. Scoring defines the
+receipt and build writes it. Moved to the score feature, it lets the edge run one way.
+
+## What it should be
+
+```
+src/miri_py/
+  app/
+    cli.py               the Click group, output, progress bridge      (cli/main.py, output.py, service_bridge.py)
+    mcp/                 the producer server: transports, workspace,
+                         confirm tokens, the tool table                 (server/)
+  features/
+    score/               engine (linter/checks/), the receipt, service (score, execution,
+                         previous_release), cli (score_cmd, score_render), mcp (score, score_execute)
+    generate/            engine (parsers/, builders/, core/generator, core/generation/, api_index),
+                         service, cli, mcp
+    init/                service, cli, mcp
+    build/               engine (wheel_enhancer), service (build_job), cli (build, build_reporting), mcp
+    validate/            engine (core/validator, validation_*, schema_loader), service (validate,
+                         check), cli, mcp
+    analyze/             engine (linter/analyzers/, linter/integrations/), service, cli, mcp;
+                         and the old linter, until it is decided (see the steps)
+    consume/             service (to be written), cli (consume, trigger, mcp); its engine is the
+                         framework's
+    doctor/              service, cli, mcp
+    meta/                version, changelog, check-update, describe, deprecations, conformance;
+                         cli, mcp
+  core/
+    models.py            shared records: lifecycle identity, support status, JSON types
+    service.py           ServiceError, ProgressSink, check_expected_version    (service/core.py)
+    wheel.py             reading a wheel: path, filename, readability          (linter/wheel_*.py)
+    source.py            example imports, the deprecation scanner
+    http.py              http_fetch                                            (from a check)
+    project.py           pyproject, package layout, the version manager
+    deprecations.py      the retiring-surface record
+    constants/           what is truly shared; the rest moves into its feature
+  data/                  schemas/, templates/, assets/, with their loaders
+tests/
+  features/<feature>/  core/  app/
+```
+
+`server/` becomes `app/mcp/` and each feature's tools move into its `mcp.py`, which is what the
+`ToolSpec` table already points at: the table stays in `app/mcp/` and imports each feature's tools.
+
+## The steps
+
+Each step is one commit, keeps `make test`, `make qa-quick` and `make audits` passing, and changes no
+output. The JSON contract and the MCP contract already record every command and tool: the standard's step 5.
+
+| # | Step | Kind |
+|---|---|---|
+| L1 | Decide the old linter. It is 6,936 lines reached only by `analyze-code`'s "miri" row, which the command itself labels a vendor metric. Either deprecate that row (`--include-miri` is a released flag, so MIRI-CLI-037 needs a cycle) and delete the old linter in 0.13.0, or keep it and stop `linter/__init__.py` importing it eagerly | Decision |
+| L2 | Fix the two defects: `build` scores through `score_wheel`; the receipt moves to score | Fix |
+| L3 | Delete the test-only modules (`finding_source`, `core/protocols`, `linter/constants/metrics`) and the four shims nothing imports | Removal |
+| L4 | Extend `test_layers.py` with the standard's rules 1 to 3, written against the target, with today's crossings listed as exceptions by name so it passes now | Test |
+| L5 | Move the shared pieces in the coupling table into `core/` | Move |
+| L6 | Give `consume` and `trigger` a service function each | Rewrite |
+| L7 | Move one feature at a time into `features/<name>/`, fewest dependants first: doctor, meta, init, validate, generate, analyze, build, score, consume. Alias each old module in `sys.modules` for one release, as the standard requires: tests patch names in modules such as `miri_py.service.score` | Move, 9 commits |
+| L8 | Assemble `app/cli.py` and `app/mcp/`; empty `cli/`, `server/` and `service/` | Move |
+| L9 | In 0.13.0, remove the aliases with the deprecated surfaces | Removal |
+
+## What the standard does not settle here
+
+### The framework
+
+`miri_framework` has its own `pyproject.toml` and is meant for other products. It keeps its own
+layout. Its packages already follow features: `engine/`, `scoring/` and `reporting/` serve score, and
+`consume/`, `mcp/` and `integration/` serve consume. Two places break that. The AST helpers
+miri_py's generator borrows live under `mcp/`, and `cli/` mixes the shared CLI kit (`output`,
+`context`) with feature records (the doctor, distribution and conformance payloads).
+
+### The consume feature's engine
+
+It lives in the framework. The feature in `miri_py` is therefore a CLI and a service over a library. The
+standard expects that case: a feature with no `engine/`.
+
+### Constants
+
+`constants/` and `linter/constants/` are folders named for a kind of code. The standard asks to avoid
+those. The house rule that puts every literal in a constant stays; where each constant lives follows
+the feature that uses it.
+
+## How this was measured
+
+Scripts parsed every `import` in `src/miri_py/` and `miri-framework/src/miri_framework/`, resolving
+relative imports and counting imports inside functions. Reachability started from the package, the
+CLI group, the consumer server's entry, the check implementations the rule files bind by name, and the
+probes run as scripts. A module not reached was then searched for in `tests/` and `scripts/`. Feature
+coupling tagged every module by path prefix with the feature it serves. It then counted the imports
+between features, without the two front ends. Compiled files were checked for a source
+beside them. The scripts were throwaway and are not in the repository. Counts from matching names are
+a floor, and the feature tags are a judgement: a module that serves two features was given the one
+that owns it.
