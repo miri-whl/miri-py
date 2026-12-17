@@ -5,6 +5,7 @@ layers and produces comprehensive validation reports.
 """
 
 import logging
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -44,6 +45,13 @@ from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
 from .wheel_discovery import WheelDiscoveryResult
 
+# PEP 702's decorator is in the standard library from 3.13; before that
+# typing_extensions carries the same one, and pydantic already needs it.
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
+
 logger = logging.getLogger(__name__)
 
 # Directory entries that are never a package to lint: editor and
@@ -67,6 +75,10 @@ INSTALLED_METADATA_SUFFIXES: Final[tuple[str, ...]] = (
 )
 
 
+@deprecated(
+    "MIRILinter is deprecated since 0.12.0 and will be removed in 0.14.0: "
+    "use score_wheel instead, which runs the MIRI Standard's checks"
+)
 class MIRILinter(PackageDetection):
     """Comprehensive MIRI linter for Python packages and wheels.
 

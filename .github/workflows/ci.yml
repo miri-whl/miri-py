@@ -71,8 +71,8 @@ jobs:
       # miri score — must reproduce the cited numbers from a cold rebuild.
       #
       # Under 0.5.0 a score is a percentage of the weight that was
-      # ASSESSED, so the denominator is pinned beside it: 100 of 48 by
-      # default and 100 of 58 with --execute are the same wheel over
+      # ASSESSED, so the denominator is pinned beside it: 98 of 64 by
+      # default and 99 of 74 with --execute are the same wheel over
       # different amounts of evidence, and the number alone does not say
       # that. Both report grade `undetermined`, which is the correct
       # answer rather than a defect: MIRI-PY-015, 036 and 040 are
@@ -110,7 +110,13 @@ jobs:
           # a SCIP index is real work (see the phase 0.7.4 plan, WS2),
           # and a wheel that does not carry one should not read as 100.
           # Health 100.0 -> 99.8 for the same single SHOULD violation.
-          PINS = {"report-default.json": (98, 48), "report-execute.json": (98, 58)}
+          # 48 -> 64 and 58 -> 74 in 0.12.0: MIRILinter carries a PEP 702
+          # marker, so generate derives a migration guide, and six MUSTs
+          # that had nothing to examine are assessed and pass: 009, 028,
+          # 029, 031 (weight 3 each), 032 and 033 (2 each). The --execute
+          # arm reads 99 for the same reason: 045's one point is now one
+          # of 74.
+          PINS = {"report-default.json": (98, 64), "report-execute.json": (99, 74)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)

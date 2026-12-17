@@ -17,7 +17,7 @@ own output toward failing one of its own checks, and could not be used
 to correct it.
 
 The plan is now the only decision point, and it already separates
-regenerate (`WRITE`) from preserve-content (`REFRESH_STAMP`).
+regenerate (`WRITE`) from keep-what-the-producer-wrote (`UPDATE`).
 """
 
 from __future__ import annotations
@@ -141,8 +141,8 @@ class TestPlanParity:
     def test_a_hand_authored_guide_is_preserved(self, project: Path) -> None:
         """Regenerating everything must not mean rewriting everything.
 
-        `migration-guide.json` is planned as `REFRESH_STAMP`, not
-        `WRITE`, because its content is not derivable from one version's
+        `migration-guide.json` is planned as `UPDATE`, not `WRITE`,
+        because most of its content is not derivable from one version's
         source. Removing the force guards must not have taken this with
         it.
         """
@@ -161,7 +161,7 @@ class TestPlanParity:
         )
 
         planned = {entry.name: entry.action for entry in generator.plan_metadata()}
-        assert planned.get("migration-guide.json") is PlannedAction.REFRESH_STAMP
+        assert planned.get("migration-guide.json") is PlannedAction.UPDATE
 
         MetadataGenerator(project_path=project).generate_all_metadata()
         after = json.loads(guide.read_text())

@@ -131,7 +131,7 @@ class DeprecationMarker(BaseModel):
     file: str
     line: int
 
-    def to_migration_entry(self, index: int) -> dict:
+    def to_migration_entry(self, index: int) -> JsonObject:
         """Shape this marker as a migration-guide ``deprecations`` entry.
 
         Args:
@@ -261,7 +261,7 @@ class DeprecationScanner:
         return sorted(markers, key=lambda marker: (marker.file, marker.line))
 
 
-def deprecations_for_migration_guide(package_dir: Path) -> list[dict]:
+def deprecations_for_migration_guide(package_dir: Path) -> list[JsonObject]:
     """Derive migration-guide ``deprecations`` entries from source markers.
 
     Args:

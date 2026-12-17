@@ -249,10 +249,12 @@ still imports that engine to start the server, as it did before the move. The fr
 envelope module the recorded surface may import, so they name its new place.
 L1 is decided: the old linter is deprecated in 0.12.0 and deleted in 0.14.0, the next minor release, since no
 0.13.0 is planned. `analyze-code --include-miri` prints the record's warning when the row runs, and
-`--no-include-miri`, which the help had always offered, now exists. `MIRILinter` gets its PEP 702 marker once
-`generate` derives the migration guide's deprecations from the markers; until then a marker fails MIRI-PY-029. The analyze move therefore carries `analyzers/` and
-`integrations/`; the old linter stays where it is until 0.14.0 deletes it. Every removal dated 0.13.0 is
-dated 0.14.0 now.
+`--no-include-miri`, which the help had always offered, now exists. `MIRILinter` carries a PEP 702 marker
+with the same dates. `generate` derives the migration guide's deprecations from the markers, which nothing did
+before, so a marker no longer fails MIRI-PY-029. Our wheel now ships a guide, and six MUSTs that had nothing to
+examine are assessed and pass, so the dogfood pins read 98 of 64 and 99 of 74. The analyze move therefore
+carries `analyzers/` and `integrations/`; the old linter stays where it is until 0.14.0 deletes it. Every
+removal dated 0.13.0 is dated 0.14.0 now.
 
 ## What the standard does not settle here
 

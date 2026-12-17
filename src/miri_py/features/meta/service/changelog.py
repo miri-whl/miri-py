@@ -156,6 +156,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "the MIRILinter class is deprecated with analyze-code "
             "--include-miri, and is removed in 0.14.0; score_wheel runs "
             "the standard's checks",
+            "generate and build derive migration-guide.json's deprecations "
+            "from the package's @deprecated markers, and start a guide when "
+            "there are markers and no guide; a shipped guide keeps the rest "
+            "of its content. Nothing derived them, so a marked interface "
+            "was missing from the guide the standard requires to list it",
+            "generate --dry-run plans a shipped migration guide as update; "
+            "it was refresh-stamp, which no longer describes the run",
         ],
         deprecated=list(deprecations_in("0.12.0")),
     ),

@@ -9,6 +9,12 @@ from miri_py.core.models import AppConfig
 from miri_py.linter.main import MIRILinter
 from miri_py.linter.models.layers import ExternalToolsResult
 
+# MIRILinter is deprecated in 0.12.0 and removed in 0.14.0, with these
+# tests. Until then they exercise it on purpose, so its warning is noise.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:MIRILinter is deprecated:DeprecationWarning"
+)
+
 
 class TestExternalToolsIntegration:
     """Test ExternalToolsValidator integration in main linter pipeline."""

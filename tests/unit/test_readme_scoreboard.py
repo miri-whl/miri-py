@@ -176,7 +176,9 @@ class TestScoreboardScore:
             f"**{scores['conformance']}% of {scores['effective_denominator']}**" in row
         )
         assert f"grade **{scores['grade']}**" in row
-        assert f"health {scores['health']:.0f}" in row
+        # `:g`, not `:.0f`: 99.8 rounded to "100", so the row could only
+        # pass by overstating health, and failed when it stated the truth.
+        assert f"health {scores['health']:g}" in row
 
 
 @pytest.mark.unit

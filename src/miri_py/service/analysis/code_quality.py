@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import subprocess
+import warnings
 from collections.abc import Callable, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -460,7 +461,12 @@ class CodeQualityAnalyzer:
         # failed": it reaches `_run_one`, which names the error under
         # `--verbose` instead of attributing it to the tool.
         try:
-            result = MIRILinter().lint_package(package_path, profile="standard")
+            # The class is deprecated (PEP 702), and the command already
+            # says so on stderr; the runtime warning would say it twice.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                linter = MIRILinter()
+            result = linter.lint_package(package_path, profile="standard")
         except Exception as error:
             return ToolReport(status=ToolStatus.ERROR, error=str(error))
 

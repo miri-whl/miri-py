@@ -23,18 +23,27 @@ from ....constants.metadata import (
     DIST_INFO_SUFFIX,
     SITE_PACKAGES_DIR,
 )
+from ....core.deprecation_scanner import deprecations_for_migration_guide
+from ....core.json_types import JsonObject
 from ....core.lifecycle import DocumentIdentity
 from ....core.package_layout import find_package_directory
 from ....core.pyproject import PyprojectDocument
-from ....core.timestamps import utc_stamp
 from .builders.lifecycle_builder import LifecycleBuilder
 from .builders.manifest_builder import ManifestBuilder
+from .builders.migration_builder import (
+    ChangeSets,
+    Deprecation,
+    MigrationBuilder,
+    previous_release_line,
+    with_derived_deprecations,
+)
 from .builders.patterns_builder import PatternsBuilder
 from .generation import (
     ApiEntryBuilder,
     DocumentGeneration,
     SourceSelection,
     atomic_write_json,
+    read_package_info,
 )
 from .parsers.ast_parser import MiriASTParser
 from .parsers.docstring_parser import DocstringParser
@@ -55,15 +64,15 @@ CLI_SURFACE_DIR_NAME = "cli"
 # A purl pins its version after an "@": `pkg:pypi/name@1.2.3`.
 PURL_VERSION_SEPARATOR: Final[str] = "@"
 
-# The key every generated document records its build time under.
-FIELD_GENERATED_AT: Final[str] = "generated_at"
-
 
 class PlannedAction(StrEnum):
     """What a generation run would do to one document."""
 
     WRITE = "write"
-    REFRESH_STAMP = "refresh-stamp"
+    # Rewrites the parts generation owns and keeps the rest: the
+    # migration guide, whose deprecations are derived and whose other
+    # content is the producer's.
+    UPDATE = "update"
     REMOVE = "remove"
 
 
@@ -115,9 +124,9 @@ class MetadataGenerator(DocumentGeneration):
         twenty-four hour tolerance.
 
         The plan is now the only decision point. It already separates
-        regenerate (`WRITE`) from preserve-content (`REFRESH_STAMP`, for
-        the hand-authored migration guide), so a second flag deciding
-        the same thing was both redundant and wrong.
+        regenerate (`WRITE`) from keep-what-the-producer-wrote (`UPDATE`,
+        for the migration guide), so a second flag deciding the same
+        thing was both redundant and wrong.
 
         Args:
             project_path: Path to project directory
@@ -256,14 +265,26 @@ class MetadataGenerator(DocumentGeneration):
 
         add("lifecycle.json", PlannedAction.WRITE, "always regenerated")
 
-        # A shipped migration guide is NOT derivable from a single
-        # version's source, so regeneration must never rewrite it — but
-        # its stamp must move with this run (MIRI-PY-011).
+        # Most of a migration guide is NOT derivable from one version's
+        # source, so a shipped guide is updated rather than rewritten.
+        # Its deprecations are the exception: Lifecycle and Security
+        # Metadata §6 makes the PEP 702 markers their source of truth,
+        # and a marker the guide does not list fails MIRI-PY-029 as a
+        # MUST. They are derived on every run, and a project with markers
+        # and no guide gets one. The stamp moves either way (MIRI-PY-011).
+        markers = len(self.derived_deprecations())
         if (self.output_dir / "migration-guide.json").exists():
             add(
                 "migration-guide.json",
-                PlannedAction.REFRESH_STAMP,
-                "hand-authored content preserved; only generated_at moves",
+                PlannedAction.UPDATE,
+                "hand-written content kept; deprecations derived from "
+                f"the @deprecated markers ({markers})",
+            )
+        elif markers:
+            add(
+                "migration-guide.json",
+                PlannedAction.WRITE,
+                f"derived from the @deprecated markers ({markers})",
             )
 
         add("README.md", PlannedAction.WRITE, "always regenerated")
@@ -353,9 +374,7 @@ class MetadataGenerator(DocumentGeneration):
             ),
             "api-graph.json": self.generate_api_graph,
             "lifecycle.json": self.generate_lifecycle,
-            "migration-guide.json": lambda: self._refresh_document_stamp(
-                self.output_dir / "migration-guide.json"
-            ),
+            "migration-guide.json": self.generate_migration_guide,
             "_miri.py": self.generate_discovery_module,
             "README.md": self.generate_agent_readme,
         }
@@ -390,23 +409,47 @@ class MetadataGenerator(DocumentGeneration):
                 results[entry.name] = False
         return results
 
-    def _refresh_document_stamp(self, path: Path) -> None:
-        """Rewrite a metadata document with a fresh generated_at stamp.
+    def generate_migration_guide(self) -> None:
+        """Write migration-guide.json with deprecations derived from the markers.
 
-        Content is otherwise untouched — used for documents that ship
-        with the package but cannot be regenerated from source (the
-        migration guide), so build-time freshness (MIRI-PY-011) holds
-        without destroying hand-authored content.
+        A shipped guide keeps everything but its deprecations, their
+        summary count and its stamp. Without one, a guide is started from
+        the release line before this one to this release, listing only
+        what the markers declare; the producer adds the rest, and later
+        runs keep it.
 
-        Args:
-            path: The JSON document to re-stamp.
+        Raises:
+            ValueError: When the shipped guide is not a JSON object, or
+                the declared version is not PEP 440.
         """
+        path = self.output_dir / "migration-guide.json"
+        deprecations = self.derived_deprecations()
+        if path.exists():
+            document = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError(f"{path.name} is not a JSON object")
+            atomic_write_json(path, with_derived_deprecations(document, deprecations))
+            return
+        version = read_package_info(self.package_dir, self.project_path).version
+        guide = MigrationBuilder().build_migration_guide(
+            from_version=previous_release_line(version),
+            to_version=version,
+            changes=ChangeSets(
+                deprecations=[
+                    Deprecation.model_validate(entry) for entry in deprecations
+                ]
+            ),
+        )
+        atomic_write_json(path, guide)
 
-        document = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(document, dict):
-            raise ValueError(f"{path.name} is not a JSON object")
-        document[FIELD_GENERATED_AT] = utc_stamp()
-        atomic_write_json(path, document)
+    def derived_deprecations(self) -> list[JsonObject]:
+        """The guide's deprecations, as the package's markers declare them.
+
+        Returns:
+            One migration-guide entry per PEP 702 marker in the package,
+            ordered by file and line.
+        """
+        return deprecations_for_migration_guide(self.package_dir)
 
     def _declared_exclusions(self) -> tuple[str, ...]:
         """Source globs `[tool.miri] exclude` keeps out of the metadata.

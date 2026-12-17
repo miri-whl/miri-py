@@ -25,6 +25,12 @@ from miri_py.linter.models.layers import (
 from miri_py.linter.models.report import LinterReport
 from miri_py.linter.models.results import PackageInfo
 
+# MIRILinter is deprecated in 0.12.0 and removed in 0.14.0, with these
+# tests. Until then they exercise it on purpose, so its warning is noise.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:MIRILinter is deprecated:DeprecationWarning"
+)
+
 
 def _real_definitions_dir() -> Path:
     """The shipped definitions directory, as the resolver reports it.

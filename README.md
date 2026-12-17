@@ -24,7 +24,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **100% of 48** by default, grade **undetermined** (health 100, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -63,9 +63,9 @@ Three further honesties:
   Where a tier drops, `outcomes[].tiers_unassessable` names it, because
   otherwise `tier_earned: T1` at full weight is indistinguishable from T1 on a
   ladder that genuinely ended there. Our own wheel is the worked example:
-  `--execute` reads `100% of 58` rather than `98% of 58` because
-  `MIRI-PY-015` earns T1 with T3 unassessable, and the missing capability is
-  ours rather than the publisher's.
+  under `--execute`, `MIRI-PY-015` earns T1 with T3 unassessable and keeps its
+  full weight, because the missing capability is ours rather than the
+  publisher's.
 
 - **There is no band, and that is the correct answer.** Standard 0.5.0 scores
   a percentage of the weight that was *assessed*, and withholds a grade where
@@ -415,7 +415,7 @@ your_package/
     ├── sdk-manifest.json    # generated: API index
     ├── usage-patterns.json  # generated: code patterns
     ├── lifecycle.json       # generated: identity, advisories, update check
-    ├── migration-guide.json # generated when a prior release line applies
+    ├── migration-guide.json # deprecations derived from @deprecated; the rest is yours
     └── changelog.json       # YOURS to write; `miri generate` does not
 ```
 
