@@ -222,6 +222,8 @@ L7 has started. Doctor is in `features/doctor/` (`__init__.py`, `service.py`, `e
 is aliased to its new module in `sys.modules` by `miri_py/_aliases.py`, one table that L9 deletes, and
 `tests/unit/test_aliases.py` holds it. Both layout tests read the new folders, and rule 2 now requires an import
 of a moved feature to go through its `__init__.py`. The MCP tools stay in `server/` until L8.
+Meta is in `features/meta/`: a feature with five commands keeps `service/` and `cli/` as packages, one module per
+command, so no names had to merge.
 
 ## What the standard does not settle here
 

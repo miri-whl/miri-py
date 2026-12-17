@@ -30,6 +30,16 @@ ALIASES: Final[dict[str, str]] = {
     "miri_py.service.doctor.catalog": "miri_py.features.doctor.engine.catalog",
     "miri_py.service.doctor.probes": "miri_py.features.doctor.engine.probes",
     "miri_py.cli.commands.doctor_cmd": "miri_py.features.doctor.cli",
+    "miri_py.service.version": "miri_py.features.meta.service.version",
+    "miri_py.service.changelog": "miri_py.features.meta.service.changelog",
+    "miri_py.service.update": "miri_py.features.meta.service.update",
+    "miri_py.service.conformance": "miri_py.features.meta.service.conformance",
+    "miri_py.cli.describe": "miri_py.features.meta.cli.describe",
+    "miri_py.cli.commands.version_cmd": "miri_py.features.meta.cli.version",
+    "miri_py.cli.commands.changelog_cmd": "miri_py.features.meta.cli.changelog",
+    "miri_py.cli.commands.update_cmd": "miri_py.features.meta.cli.update",
+    "miri_py.cli.commands.conformance_cmd": "miri_py.features.meta.cli.conformance",
+    "miri_py.cli.commands.upgrade_cmd": "miri_py.features.meta.cli.upgrade",
 }
 
 

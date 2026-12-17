@@ -10,8 +10,8 @@ from rich.text import Text
 
 from miri_framework.cli.context import MIRIContext
 
-from ...service.version import version_info
-from ..output import emit_success, json_output_option
+from ....cli.output import emit_success, json_output_option
+from ..service.version import version_info
 
 # The dependencies this report lists, by the label shown and the
 # distribution to look up. Read through importlib.metadata rather than a

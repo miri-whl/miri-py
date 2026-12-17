@@ -84,7 +84,7 @@ def miri(
     if describe:
         import json as _json
 
-        from .describe import build_describe_document
+        from ..features.meta.cli.describe import build_describe_document
 
         click.echo(_json.dumps(build_describe_document(miri), indent=2))
         sys.exit(0)
@@ -187,21 +187,21 @@ def register_commands() -> None:
     """Register all MIRI commands with the main CLI group."""
     # Import commands here to avoid circular imports
     from ..features.doctor import cli as doctor_cli
+    from ..features.meta.cli import changelog as changelog_cmd
+    from ..features.meta.cli import conformance as conformance_cmd
+    from ..features.meta.cli import update as update_cmd
+    from ..features.meta.cli import upgrade as upgrade_cmd
+    from ..features.meta.cli import version as version_cmd
     from .commands import (
         analyze_cmd,
-        changelog_cmd,
         check_cmd,
-        conformance_cmd,
         consume_cmd,
         generate_cmd,
         init_cmd,
         mcp_cmd,
         score_cmd,
         serve_cmd,
-        update_cmd,
-        upgrade_cmd,
         validate_cmd,
-        version_cmd,
     )
 
     # Validation commands

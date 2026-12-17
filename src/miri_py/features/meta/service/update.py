@@ -24,8 +24,8 @@ from miri_framework.cli.distribution import (
 )
 from miri_framework.config import current as _framework_config
 
-from .._version import package_version
-from ..constants.cli import PYPI_JSON_URL
+from ...._version import package_version
+from ....constants.cli import PYPI_JSON_URL
 
 #: The product identity, from the same configuration the engine boots.
 PACKAGE_NAME: Final[str] = _framework_config().product_distribution
@@ -87,7 +87,7 @@ def covering_advisories(version: str) -> tuple[list[str], str]:
     Returns:
         (identifiers, reason) — reason is empty when a source answered.
     """
-    from ..core.http import http_fetch
+    from ....core.http import http_fetch
 
     document = DescribeDocument()
     sources = document.authoritative_sources()
@@ -141,7 +141,7 @@ def check_update() -> UpdateComparison:
     Returns:
         The comparison, with a warning for each source that did not answer.
     """
-    from ..core.http import http_fetch
+    from ....core.http import http_fetch
 
     current = package_version()
 

@@ -156,18 +156,9 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.commands.mcp_cmd": Feature.CONSUME,
     # doctor
     f"{PACKAGE}.features.doctor": Feature.DOCTOR,
-    # meta: version, changelog, check-update, describe, deprecations,
-    # conformance, and the deprecated upgrade-metadata
-    f"{PACKAGE}.service.version": Feature.META,
-    f"{PACKAGE}.service.changelog": Feature.META,
-    f"{PACKAGE}.service.update": Feature.META,
-    f"{PACKAGE}.service.conformance": Feature.META,
-    f"{PACKAGE}.cli.describe": Feature.META,
-    f"{PACKAGE}.cli.commands.version_cmd": Feature.META,
-    f"{PACKAGE}.cli.commands.changelog_cmd": Feature.META,
-    f"{PACKAGE}.cli.commands.update_cmd": Feature.META,
-    f"{PACKAGE}.cli.commands.conformance_cmd": Feature.META,
-    f"{PACKAGE}.cli.commands.upgrade_cmd": Feature.META,
+    # meta: version, changelog, check-update, describe, conformance,
+    # and the deprecated upgrade-metadata
+    f"{PACKAGE}.features.meta": Feature.META,
 }
 
 #: Rule 2's dependency map: a feature really using another. Any module

@@ -1,6 +1,6 @@
 """miri conformance — run a behavioural check family against this CLI.
 
-The run lives in `miri_py.service.conformance`; this command renders the
+The run lives in the meta feature's `service/conformance.py`; this command renders the
 report and exits 1 when a check failed.
 """
 
@@ -10,8 +10,8 @@ import click
 
 from miri_framework.cli.context import MIRIContext
 
-from ...service.conformance import DrivableFamily, run_conformance
-from ..output import emit_success, json_output_option
+from ....cli.output import emit_success, json_output_option
+from ..service.conformance import DrivableFamily, run_conformance
 
 
 @click.command()

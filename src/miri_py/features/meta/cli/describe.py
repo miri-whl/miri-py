@@ -29,16 +29,16 @@ from miri_framework.cli.describe import (
     build_describe_document as _build_describe_document,
 )
 
-from ..constants.cli import PYPI_JSON_URL
-from ..constants.effects import (
+from ....constants.cli import PYPI_JSON_URL
+from ....constants.effects import (
     DESTRUCTIVE_COMMANDS,
     DESTRUCTIVE_FLAGS,
     MUTATING_COMMANDS,
     MUTATING_FLAGS,
 )
-from ..constants.files import ProjectDirectory
-from ..core.deprecations import RECORD
-from ..core.version_manager import VersionManager
+from ....constants.files import ProjectDirectory
+from ....core.deprecations import RECORD
+from ....core.version_manager import VersionManager
 
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
 

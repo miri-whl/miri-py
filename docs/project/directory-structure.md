@@ -48,7 +48,8 @@ src/miri_py/
 │   ├── build_steps.py         # after the build: dist-info enhancement, --attest
 │   └── validate.py            # `miri validate` output and --fix-auto
 ├── features/                  # one package per feature, moving in one at a time (layout audit L7)
-│   └── doctor/                # __init__ (public API), service.py, engine/, cli.py
+│   ├── doctor/                # __init__ (public API), service.py, engine/, cli.py
+│   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
 ├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
 │   ├── core.py                # ServiceError and the ProgressSink protocol

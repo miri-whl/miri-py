@@ -4,14 +4,14 @@ from pathlib import Path
 
 import click
 
-from ...core.deprecations import deprecation_warning
-from ...linter.checks import get_registry
-from ..output import (
+from ....cli.output import (
     ErrorCode,
     emit_error,
     expected_version_option,
     json_output_option,
 )
+from ....core.deprecations import deprecation_warning
+from ....linter.checks import get_registry
 
 
 @click.command("upgrade-metadata")

@@ -2,7 +2,7 @@
 
 from miri_framework.cli.distribution import VersionPayload
 
-from .._version import package_version
+from ...._version import package_version
 
 
 def version_info() -> VersionPayload:

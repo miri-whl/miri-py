@@ -1,6 +1,6 @@
 """MIRI check-update command — release-manifest comparison (MIRI-CLI-025).
 
-The comparison lives in `miri_py.service.update`; this command prints its
+The comparison lives in the meta feature's `service/update.py`; this command prints its
 warnings on stderr and renders the answer.
 """
 
@@ -13,9 +13,9 @@ import click
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.distribution import UpdateState
 
-from ...service.update import PACKAGE_NAME
-from ...service.update import check_update as compare_with_manifest
-from ..output import emit_success, json_output_option
+from ....cli.output import emit_success, json_output_option
+from ..service.update import PACKAGE_NAME
+from ..service.update import check_update as compare_with_manifest
 
 # What a person reads for each answer. `payload.install_hint` is the
 # hint the service built for the reported release.

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.cli.commands.version_cmd import (
+from miri_py.features.meta.cli.version import (
     REPORTED_DEPENDENCIES,
     STATUS_AVAILABLE,
     VERSION_UNKNOWN,

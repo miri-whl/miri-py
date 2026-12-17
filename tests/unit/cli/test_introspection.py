@@ -197,7 +197,7 @@ class TestDescribeSafetyFields:
     def test_fields_track_the_vendored_schema(self, runner):
         """Safety fields appear exactly when the schema declares them,
         and the document validates either way."""
-        from miri_py.cli.describe import _schema_declares_safety_fields
+        from miri_py.features.meta.cli.describe import _schema_declares_safety_fields
 
         declared = _schema_declares_safety_fields()
         result = runner.invoke(miri, ["--describe"])
@@ -209,8 +209,8 @@ class TestDescribeSafetyFields:
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
         """With a declaring schema, score --execute is flagged destructive."""
-        from miri_py.cli import describe
         from miri_py.cli.main import miri as group
+        from miri_py.features.meta.cli import describe
 
         monkeypatch.setattr(describe, "_schema_declares_safety_fields", lambda: True)
         document = describe.build_describe_document(group)
@@ -229,13 +229,13 @@ class TestSafetyFieldDetector:
     """Round-4 regression: the detector must read Draft-07 `definitions`."""
 
     def test_reads_draft07_definitions(self):
-        from miri_py.cli.describe import _declares_safety_fields
+        from miri_py.features.meta.cli.describe import _declares_safety_fields
 
         schema = {"definitions": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
 
     def test_reads_newer_defs_spelling(self):
-        from miri_py.cli.describe import _declares_safety_fields
+        from miri_py.features.meta.cli.describe import _declares_safety_fields
 
         schema = {"$defs": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
@@ -247,7 +247,7 @@ class TestSafetyFieldDetector:
         import json as json_module
         from importlib import resources
 
-        from miri_py.cli.describe import (
+        from miri_py.features.meta.cli.describe import (
             _declares_safety_fields,
             _schema_declares_safety_fields,
         )

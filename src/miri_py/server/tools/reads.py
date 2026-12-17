@@ -30,6 +30,13 @@ from miri_framework.cli.output import ErrorCode
 
 from ...core.json_types import JsonObject
 from ...features.doctor import diagnose
+from ...features.meta import (
+    DrivableFamily,
+    compare_with_manifest,
+    release_changes,
+    run_conformance,
+    version_info,
+)
 from ...linter.checks.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
@@ -39,14 +46,10 @@ from ...linter.checks.constants import (
 from ...service.analysis import AnalyzePayload, QualityTool
 from ...service.analysis import analyze_code as run_analysis
 from ...service.analysis.code_quality import DEFAULT_TOOL_TIMEOUT_SECONDS
-from ...service.changelog import changelog as release_changes
 from ...service.check import CheckPayload, quick_check
-from ...service.conformance import DrivableFamily, run_conformance
 from ...service.core import ServiceError
 from ...service.score import score_wheel
-from ...service.update import check_update as compare_with_manifest
 from ...service.validate import ValidationPayload, validate_project
-from ...service.version import version_info
 from ..workspace import WORKSPACE_ROOT, Workspace
 
 _LOG = logging.getLogger(__name__)

@@ -15,7 +15,7 @@ from packaging.version import InvalidVersion, Version
 
 from miri_framework.cli.distribution import ChangelogPayload, Release
 
-from ..core.deprecations import deprecations_in
+from ....core.deprecations import deprecations_in
 
 # The authoritative release history, newest last. Surfaces named here are
 # CLI commands/flags; schema bumps and exit-code changes belong here too.

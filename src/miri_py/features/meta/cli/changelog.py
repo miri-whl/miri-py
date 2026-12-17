@@ -1,7 +1,7 @@
 """MIRI changelog command — machine-readable change feed (MIRI-CLI-029).
 
 The release history and the `--since` filter live in
-`miri_py.service.changelog`; this command renders what it returns.
+the meta feature's `service/changelog.py`; this command renders what it returns.
 """
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ import click
 
 from miri_framework.cli.context import MIRIContext
 
-from ...service.changelog import changelog as release_changes
-from ..output import emit_success, json_output_option
+from ....cli.output import emit_success, json_output_option
+from ..service.changelog import changelog as release_changes
 
 
 @click.command("changelog")

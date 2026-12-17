@@ -11,7 +11,7 @@ from importlib.util import find_spec
 from typing import Final
 
 from .._version import package_version
-from ..service.update import SOURCE_REPOSITORY
+from ..features.meta import SOURCE_REPOSITORY
 
 # The SDK's import name, which is also the extra's name.
 SDK_MODULE: Final[str] = "mcp"
