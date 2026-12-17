@@ -17,10 +17,10 @@ from typing import Final
 from ...constants.files import EGG_INFO_SUFFIX, DistInfoFile
 from ...core.models import AppConfig
 from ...core.naming import same_distribution
+from ...core.wheel_path import WHEEL_SUFFIX
 from ..constants.validation import PackageType
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
-from ..wheel_path import WHEEL_SUFFIX
 from .base import BaseValidator
 from .installed_package import InstalledPackageValidation
 from .wheel_metadata_text import _metadata_fields

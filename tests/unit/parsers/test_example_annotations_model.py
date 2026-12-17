@@ -9,7 +9,7 @@ the same eight names and five defaults written in two places.
 
 import pytest
 
-from miri_py.parsers.example_annotations import (
+from miri_py.features.generate.engine.parsers.example_annotations import (
     DEFAULT_CATEGORY,
     DEFAULT_COMPLEXITY,
     DEFAULT_ESTIMATED_TIME,

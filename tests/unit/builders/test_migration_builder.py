@@ -2,7 +2,10 @@
 Unit tests for MigrationBuilder class.
 """
 
-from miri_py.builders.migration_builder import ChangeSets, MigrationBuilder
+from miri_py.features.generate.engine.builders.migration_builder import (
+    ChangeSets,
+    MigrationBuilder,
+)
 
 
 class TestMigrationBuilder:

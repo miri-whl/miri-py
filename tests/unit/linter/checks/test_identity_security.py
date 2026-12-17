@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
 from tests.unit.linter.checks.test_implementations import (
     DIST_INFO,
     build_wheel,

@@ -1,0 +1,60 @@
+"""MIRI changelog command — machine-readable change feed (MIRI-CLI-029).
+
+The release history and the `--since` filter live in
+the meta feature's `service/changelog.py`; this command renders what it returns.
+"""
+
+from __future__ import annotations
+
+import click
+
+from miri_framework.cli.context import MIRIContext
+
+from ....cli.output import emit_success, json_output_option
+from ..service.changelog import changelog as release_changes
+
+
+@click.command("changelog")
+@click.option(
+    "--since",
+    "since_version",
+    default=None,
+    help="Only releases after this version (e.g. --since 0.1.0).",
+)
+@json_output_option
+@click.pass_context
+def changelog(ctx: click.Context, since_version: str | None) -> bool:
+    """📜 Machine-readable release changes (query with --since).
+
+    Lists what each release added, changed, deprecated, and removed —
+    including CLI surfaces — so a returning agent can catch up without
+    parsing prose.
+
+    Examples:
+        miri changelog --since 0.1.0 --json
+        miri changelog
+    """
+    miri_ctx = MIRIContext.of(ctx)
+
+    payload = release_changes(since_version)
+    releases = payload.releases
+
+    if miri_ctx.json_output:
+        emit_success(payload)
+        return True
+
+    if not releases:
+        click.echo("No releases after the given version.")
+        return True
+    for release in releases:
+        click.echo(f"== {release.version} ==")
+        for label, entries in (
+            ("added", release.added),
+            ("changed", release.changed),
+            ("removed", release.removed),
+        ):
+            for entry in entries:
+                click.echo(f"  {label}: {entry}")
+        for deprecation in release.deprecations():
+            click.echo(f"  deprecated: {deprecation.describe()}")
+    return True

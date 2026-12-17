@@ -40,38 +40,44 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # one file per command (score_cmd.py, mcp_cmd.py, ...)
+│   ├── commands/              # the commands not yet moved (analyze_cmd.py) and serve_cmd.py
 │   ├── service_bridge.py      # draws service progress; reports a ServiceError
-│   ├── init.py                # `miri init`
-│   ├── generate.py            # `miri generate`
-│   ├── build.py               # `miri build`
-│   ├── build_steps.py         # after the build: dist-info enhancement, --attest
-│   └── validate.py            # `miri validate` output and --fix-auto
+│   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
+├── features/                  # one package per feature, moving in one at a time (layout audit L7)
+│   ├── consume/               # consume, trigger and mcp: __init__ (public API), service/ (consume,
+│   │                          # trigger), cli/ (the commands, the brief's rendering), and engine/:
+│   │                          # provider/, which finds installed agent-metadata without importing
+│   │                          # a package, and the entry that serves it over the framework's server
+│   ├── build/                 # __init__ (public API), service/ (the job and its steps),
+│   │                          # engine.py (the .dist-info enhancement), cli/ (the command, its report)
+│   ├── doctor/                # __init__ (public API), service.py, engine/, cli.py
+│   ├── score/                 # __init__ (public API), service/ (score, --execute, the prior release),
+│   │   │                      # cli/ (the command, its rendering), and engine/, the checks:
+│   │   └── engine/
+│   │       ├── policy/rules/  # one rule file per check, by family: python-wheel/, cli/, surface/, consumer/
+│   │       ├── implementations/ # native check code, one module per checklist category
+│   │       ├── probes/        # helpers that run inside a child process for --execute
+│   │       ├── templates/     # the HTML template for the PDF report
+│   │       ├── context.py     # WheelContext, the single reader of the wheel
+│   │       ├── receipt.py     # MIRI-CONFORMANCE.json, written by `miri build --attest`
+│   │       ├── runner.py      # builds the context and calls the engine loop
+│   │       └── substance*.py  # the report's Substance section
+│   ├── generate/              # __init__ (public API), service.py, cli.py, and engine/:
+│   │                          # parsers/, builders/, generation/, generator.py, api_index.py
+│   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
+│   ├── validate/              # validate and check: engine/ (validator, schema loader, report), service/, cli/
+│   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
+├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
 │   ├── core.py                # ServiceError and the ProgressSink protocol
-│   ├── analysis/              # `analyze-code`: the external tools and their report
-│   ├── doctor/                # `doctor`: the probes and what they look for
-│   └── score.py               # `score`: the run and the exit-code gates
-├── parsers/                   # AST, docstring, example and deprecation scanning
-│   └── analysis/              # the records a parse produces
-├── builders/                  # one builder per agent-metadata document
+│   └── analysis/              # `analyze-code`: the external tools and their report
 ├── core/
-│   ├── generator.py           # MetadataGenerator: plans and runs generation
-│   ├── generation/            # source selection, API index entries, atomic writes
-│   ├── validator.py           # MiriValidator, behind `miri validate` and `miri check`
-│   ├── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
-│   └── conformance_receipt.py # MIRI-CONFORMANCE.json for `miri build --attest`
+│   │                          # shared by every feature (tests/unit/test_layout.py holds it):
+│   ├── deprecations.py        # the record of retiring surfaces, read by every command
+│   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
+│   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
+│   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
 ├── linter/
-│   ├── checks/
-│   │   ├── policy/
-│   │   │   └── rules/         # one rule file per check, by family:
-│   │   │                      # python-wheel/, cli/, surface/, consumer/
-│   │   ├── implementations/   # native check code, one module per checklist category
-│   │   ├── probes/            # helpers that run inside a child process for --execute
-│   │   ├── templates/         # the HTML template for the PDF report
-│   │   ├── context.py         # WheelContext, the single reader of the wheel
-│   │   ├── runner.py          # builds the context and calls the engine loop
-│   │   └── substance*.py      # the report's Substance section
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)
 │   ├── analyzers/             # wrappers for style, typing, coverage and security tools
 │   ├── integrations/          # wrappers for twine, pyroma, pydistcheck, check-wheel-contents
@@ -80,10 +86,6 @@ src/miri_py/
 │   ├── constants/
 │   ├── scoring/               # re-export of miri_framework.scoring
 │   └── main.py                # MIRILinter, used by `miri analyze-code`
-├── mcp/
-│   └── provider/              # finds installed agent-metadata without importing packages
-├── consume/                   # re-export of miri_framework.consume
-├── integration/               # re-export of miri_framework.integration
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`
@@ -95,7 +97,7 @@ src/miri_py/
 ```
 
 Each check's definition (its ID, level, weight and severity) is not in this tree. It comes from the installed
-`miri_standard_checks` package, and only the binding from a check to its code lives under `linter/checks/policy/rules/`.
+`miri_standard_checks` package, and only the binding from a check to its code lives under `features/score/engine/policy/rules/`.
 [Adding a check](../development/adding-a-check.md) covers how the two meet.
 
 ## The engine: `miri-framework/`

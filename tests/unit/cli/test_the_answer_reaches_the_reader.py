@@ -23,7 +23,7 @@ from rich.console import Console
 from miri_framework.consume.brief.builder import _settled
 from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
 from miri_framework.consume.vocabulary import SymbolStatus
-from miri_py.cli.commands.consume_render import render_brief
+from miri_py.features.consume.cli.render import render_brief
 
 
 def _rendered(brief: ConsumptionBrief) -> str:

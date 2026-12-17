@@ -19,7 +19,7 @@ from miri_py.constants.metadata import (
     COMPLEXITY_BEGINNER,
     COMPLEXITY_INTERMEDIATE,
 )
-from miri_py.parsers.example_annotations import (
+from miri_py.features.generate.engine.parsers.example_annotations import (
     DEFAULT_CATEGORY,
     DEFAULT_COMPLEXITY,
     DEFAULT_ESTIMATED_TIME,

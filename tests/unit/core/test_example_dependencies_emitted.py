@@ -28,7 +28,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.wheel_enhancer import build_examples_index
+from miri_py.features.build.engine import build_examples_index
 
 MEMBERS: Final[list[str]] = [
     "pkg/__init__.py",

@@ -12,6 +12,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.cli.context import MIRIContext
+
 from ...core.json_types import JsonObject
 from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
@@ -21,7 +23,6 @@ from ...linter.integrations import ToolStatus
 from ...service.analysis import AnalysisReport, AnalyzePayload, QualityTool
 from ...service.analysis import analyze_code as run_analysis
 from ...service.core import ServiceError
-from ..main import MIRIContext
 from ..output import emit_success, json_output_option
 from ..service_bridge import progress_sink, report_service_error
 

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
-from miri_py.linter.checks.runner import run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine.runner import run_checks
 from tests.unit.linter.checks.test_deprecation_coherence import VALID_GUIDE
 from tests.unit.linter.checks.test_implementations import (
     VALID_MANIFEST,

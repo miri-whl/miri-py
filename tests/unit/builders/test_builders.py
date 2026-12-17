@@ -2,9 +2,12 @@
 Unit tests for builder modules.
 """
 
-from miri_py.builders.manifest_builder import ManifestBuilder
-from miri_py.builders.migration_builder import ChangeSets, MigrationBuilder
-from miri_py.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.builders.manifest_builder import ManifestBuilder
+from miri_py.features.generate.engine.builders.migration_builder import (
+    ChangeSets,
+    MigrationBuilder,
+)
+from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
 
 
 class TestManifestBuilder:
@@ -65,7 +68,7 @@ class TestManifestBuilder:
         """primary_classes and key_methods name api_index keys; imports
         are rooted at the given name; no import name, no imports —
         absence over invention."""
-        from miri_py.core.api_index import parse_api_index
+        from miri_py.features.generate.engine.api_index import parse_api_index
 
         api_index = parse_api_index(
             {
@@ -88,7 +91,9 @@ class TestManifestBuilder:
     def test_workflow_is_lifted_from_the_quickstart_or_absent(self):
         """typical_workflow is real quickstart statements, never
         boilerplate; no quickstart means no workflow."""
-        from miri_py.builders.manifest_builder import _workflow_from_quickstart
+        from miri_py.features.generate.engine.builders.manifest_builder import (
+            _workflow_from_quickstart,
+        )
 
         source = (
             "import pkg\n"

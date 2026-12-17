@@ -158,7 +158,7 @@ class TestDeprecationChannel:
         the list empties, and silently skip a surface added without an
         invocation. Naming them keeps both visible.
         """
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         exercised = {
             " ".join(param.values[0]).replace(" {tmp}", "")
@@ -318,13 +318,13 @@ class TestUpdateAndChangelog:
     @pytest.mark.conformance("MIRI-CLI-025", "MIRI-CLI-027")
     def test_check_update_shape_and_offline_tristate(self, runner, monkeypatch):
         """The §5.1 shape, and 'not knowable' as a successful answer."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         monkeypatch.setattr(
-            network,
+            http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: network.FetchResult(
-                status=network.REQUEST_FAILED, body=""
+            lambda url, accept=None, json_body=None: http.FetchResult(
+                status=http.REQUEST_FAILED, body=""
             ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
@@ -338,14 +338,14 @@ class TestUpdateAndChangelog:
     @pytest.mark.conformance("MIRI-CLI-026")
     def test_no_implicit_update_check_on_other_commands(self, runner, monkeypatch):
         """Only check-update reaches the network, and only when invoked."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         calls = []
         monkeypatch.setattr(
-            network,
+            http,
             "http_fetch",
             lambda url, accept=None: calls.append(url)
-            or network.FetchResult(status=network.REQUEST_FAILED, body=""),
+            or http.FetchResult(status=http.REQUEST_FAILED, body=""),
         )
         for argv in (["version"], ["changelog", "--json"], ["--describe"]):
             runner.invoke(miri, argv)
@@ -370,7 +370,7 @@ class TestRemovedSurfaces:
     @pytest.mark.conformance("MIRI-CLI-033")
     def test_removed_surface_yields_a_structured_error(self):
         """An agent working from an older --describe learns what happened."""
-        from miri_py.service.deprecations import REMOVALS
+        from miri_py.core.deprecations import REMOVALS
 
         for record in [entry for entry in REMOVALS if entry.is_retired()]:
             completed = _run("--json", record.surface)
@@ -384,7 +384,7 @@ class TestRemovedSurfaces:
 
     def test_a_reintroduced_name_answers_as_its_command(self):
         """A name a later release brought back is live, not removed."""
-        from miri_py.service.deprecations import REMOVALS, removal_for
+        from miri_py.core.deprecations import REMOVALS, removal_for
 
         for record in [entry for entry in REMOVALS if not entry.is_retired()]:
             assert removal_for(record.surface) is None
@@ -429,19 +429,19 @@ class TestSecurityUrgency:
 
     def _patched(self, monkeypatch, manifest_version: str, vulns: list[dict]):
         """Answer the manifest and the advisory source from fixtures."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         def _fetch(url, accept=None, json_body=None):
             if json_body is not None:  # the advisory query
-                return network.FetchResult(
+                return http.FetchResult(
                     status=HTTPStatus.OK, body=json.dumps({"vulns": vulns})
                 )
-            return network.FetchResult(
+            return http.FetchResult(
                 status=HTTPStatus.OK,
                 body=json.dumps({"info": {"version": manifest_version}}),
             )
 
-        monkeypatch.setattr(network, "http_fetch", _fetch)
+        monkeypatch.setattr(http, "http_fetch", _fetch)
 
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_covering_advisory_sets_security_urgency(self, runner, monkeypatch):
@@ -475,16 +475,16 @@ class TestSecurityUrgency:
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_unreachable_source_warns_and_never_claims_clean(self, runner, monkeypatch):
         """Silence from the advisory source is not a clean bill of health."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         def _fetch(url, accept=None, json_body=None):
             if json_body is not None:
-                return network.FetchResult(status=network.REQUEST_FAILED, body="")
-            return network.FetchResult(
+                return http.FetchResult(status=http.REQUEST_FAILED, body="")
+            return http.FetchResult(
                 status=HTTPStatus.OK, body=json.dumps({"info": {"version": "99.0.0"}})
             )
 
-        monkeypatch.setattr(network, "http_fetch", _fetch)
+        monkeypatch.setattr(http, "http_fetch", _fetch)
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)
         assert payload["advisories"] == []
@@ -555,7 +555,7 @@ class TestNoSilentRemovals:
         was advertised in a published release and is gone now must have
         been deprecated first.
         """
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         baseline = json.loads(
             (
@@ -632,7 +632,7 @@ class TestNoSilentRemovals:
         coherent if it predates the first published release, or if the
         surface was deprecated before it went.
         """
-        from miri_py.service.deprecations import DEPRECATIONS, REMOVALS
+        from miri_py.core.deprecations import DEPRECATIONS, REMOVALS
 
         deprecated_surfaces = {entry.surface for entry in DEPRECATIONS}
         first_published = _first_published_release()
@@ -655,7 +655,7 @@ class TestNoSilentRemovals:
         Consumers planned against that date; the check that catches the
         removal is 037, and this is where the drift starts.
         """
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         current = json.loads(_run("--describe").stdout)["identity"]["version"]
         advertised = {

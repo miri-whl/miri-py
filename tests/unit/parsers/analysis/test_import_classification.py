@@ -23,7 +23,7 @@ import sys
 
 import pytest
 
-from miri_py.parsers.analysis import (
+from miri_py.features.generate.engine.parsers.analysis import (
     ImportCategory,
     ImportRecord,
     categorize_import,

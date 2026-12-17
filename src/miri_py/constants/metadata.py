@@ -8,7 +8,7 @@ from .files import EGG_INFO_SUFFIX
 # MIRI Standard Files
 # The directory the standard requires metadata to live in. Declared here
 # rather than beside its consumers: it was already spelled in
-# `mcp/provider/constants.py` and hand-written in `core/generator.py`,
+# `features/consume/engine/provider/constants.py` and hand-written in `core/generator.py`,
 # which is a vocabulary with two homes and no link between them.
 AGENT_METADATA_DIR: Final[str] = "agent-metadata"
 

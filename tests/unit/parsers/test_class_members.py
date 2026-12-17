@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 
-from miri_py.parsers.analysis.definitions import analyze_class
+from miri_py.features.generate.engine.parsers.analysis.definitions import analyze_class
 
 _SOURCE = '''
 class C:

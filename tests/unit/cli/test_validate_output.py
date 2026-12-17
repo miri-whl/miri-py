@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from rich.console import Console
 
-from miri_py.cli import validate as validate_module
 from miri_py.core.models import ValidationResult
+from miri_py.features.validate.cli import run as validate_module
 
 
 def _render(result: ValidationResult, **kwargs) -> str:

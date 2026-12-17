@@ -40,8 +40,8 @@ import pytest
 from miri_framework.mcp.documents import _PatternFields
 from miri_framework.mcp.lookup import answers
 from miri_framework.mcp.server import TOOLS
-from miri_py.mcp.provider import MetadataProvider
-from miri_py.mcp.server import InvocationLog, MiriContextServer
+from miri_py.features.consume.engine.provider import MetadataProvider
+from miri_py.features.consume.engine.server import InvocationLog, MiriContextServer
 
 #: One pattern, standing in for any. Its id is an identifier and its
 #: name and description are prose, which is the distinction the rule

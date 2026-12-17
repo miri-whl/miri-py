@@ -33,7 +33,7 @@ import pytest
 
 from miri_framework.mcp.envelope import ResolutionEvidence
 from miri_framework.mcp.source import _definitions_in, _scan_source
-from miri_py.core.generation.entries import AnalyzedDefinition
+from miri_py.features.generate.engine.generation.entries import AnalyzedDefinition
 
 
 @pytest.mark.unit
@@ -92,11 +92,11 @@ class TestTheChangelogIsServable:
 
     def test_it_meets_the_whitelist_criterion_and_is_on_the_list(self):
         """Schema plus a gating MUST check is the stated criterion."""
-        from miri_py.linter.checks import get_registry
-        from miri_py.mcp.provider.constants import (
+        from miri_py.features.consume.engine.provider.constants import (
             DOCUMENT_SCHEMAS,
             SERVABLE_DOCUMENTS,
         )
+        from miri_py.features.score.engine import get_registry
 
         assert "changelog.json" in SERVABLE_DOCUMENTS
         assert DOCUMENT_SCHEMAS["changelog.json"] == "changelog-v1.json"
@@ -119,7 +119,7 @@ class TestTheCliCanAnswerItsOwnSuggestion:
 
     def test_consume_offers_a_list_flag(self):
         """`list` existed only over MCP, where a stuck reader is not."""
-        from miri_py.cli.commands.consume_cmd import consume
+        from miri_py.features.consume.cli.consume import consume
 
         assert any(parameter.name == "list_packages" for parameter in consume.params)
 
@@ -255,7 +255,9 @@ class TestTheIndexSaysWhatItSearched:
         to reach for a top-level field finds the reason rather than the
         failure, and takes it to the committee instead.
         """
-        from miri_py.mcp.provider.operations import LocalMetadataProvider
+        from miri_py.features.consume.engine.provider.operations import (
+            LocalMetadataProvider,
+        )
 
         # Imported, not restated. This was a second hand-written copy
         # of the §4.1 key set, and the two drifted apart exactly as you
@@ -1048,7 +1050,7 @@ class TestAnExceptionIsDiagnosedWhereverItIsFiled:
         from rich.console import Console
 
         from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
-        from miri_py.cli.commands.consume_render import render_brief
+        from miri_py.features.consume.cli.render import render_brief
 
         brief = ConsumptionBrief(
             package="sample",
@@ -1118,7 +1120,7 @@ class TestTheManifestDoesNotPublishACallThatRaises:
         Returns:
             The rendered signature, or None.
         """
-        from miri_py.core.generation.entries import ApiEntryBuilder
+        from miri_py.features.generate.engine.generation.entries import ApiEntryBuilder
 
         return ApiEntryBuilder().constructor_signature(name, analysis)
 

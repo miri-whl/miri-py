@@ -25,23 +25,10 @@ SRC_ROOTS = (REPO / "src", REPO / "miri-framework" / "src")
 
 # name -> the modules defining it, relative to src/.
 KNOWN_DUPLICATES: dict[str, set[str]] = {
-    # Protocol beside its implementation.
-    "ExampleExtractor": {
-        "miri_py/core/protocols.py",
-        "miri_py/parsers/example_extractor.py",
-    },
-    "MetadataGenerator": {
-        "miri_py/core/protocols.py",
-        "miri_py/core/generator.py",
-    },
-    "SchemaLoader": {
-        "miri_py/core/protocols.py",
-        "miri_py/core/schema_loader.py",
-    },
     # Separate domains that happen to share a word.
     "CheckStatus": {
         "miri_framework/cli/doctor.py",
-        "miri_py/linter/checks/models.py",
+        "miri_py/features/score/engine/models.py",
     },
     "ExternalTool": {
         "miri_py/service/doctor/catalog.py",
@@ -49,7 +36,7 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     },
     "SkipReason": {
         "miri_framework/consume/vocabulary.py",
-        "miri_py/linter/checks/findings.py",
+        "miri_py/features/score/engine/findings.py",
     },
     "ComplianceLevel": {
         "miri_py/constants/validation.py",
@@ -67,17 +54,20 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     },
     "CodeComplexity": {
         "miri_py/core/models.py",
-        "miri_py/parsers/example_patterns.py",
+        "miri_py/features/generate/engine/parsers/example_patterns.py",
     },
     # Wire slices of one document, read by two consumers.
-    "ApiIndexEntry": {"miri_py/core/api_index.py", "miri_py/mcp/envelope.py"},
+    "ApiIndexEntry": {
+        "miri_py/features/generate/engine/api_index.py",
+        "miri_py/features/consume/engine/envelope.py",
+    },
     "AdvisorySource": {
-        "miri_py/cli/describe.py",
-        "miri_py/linter/checks/implementations/_shared.py",
+        "miri_py/features/meta/cli/describe.py",
+        "miri_py/features/score/engine/implementations/_shared.py",
     },
     "SupportBlock": {
-        "miri_py/core/generation/lifecycle.py",
-        "miri_py/linter/checks/implementations/_shared.py",
+        "miri_py/core/lifecycle.py",
+        "miri_py/features/score/engine/implementations/_shared.py",
     },
 }
 

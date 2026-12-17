@@ -25,8 +25,10 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.implementations._example_deps import undeclared_imports
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations._example_deps import (
+    undeclared_imports,
+)
 from tests.unit.linter.checks.test_implementations import build_wheel
 
 EXAMPLE_MEMBER: Final[str] = "example_pkg/examples/uses_yaml.py"

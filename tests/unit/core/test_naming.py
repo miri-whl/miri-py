@@ -71,8 +71,10 @@ def test_the_normal_form_is_hyphenated_and_lowercase() -> None:
 @pytest.mark.unit
 def test_every_module_shares_one_implementation() -> None:
     """Two byte-identical copies is one rule waiting to drift."""
-    from miri_py.builders.lifecycle_builder import normalize_name as builder_form
-    from miri_py.linter.checks.implementations import identity
+    from miri_py.features.generate.engine.builders.lifecycle_builder import (
+        normalize_name as builder_form,
+    )
+    from miri_py.features.score.engine.implementations import identity
 
     assert builder_form is normalize_name
     assert identity.normalize_name is normalize_name

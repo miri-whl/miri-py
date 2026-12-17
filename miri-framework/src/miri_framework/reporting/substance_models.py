@@ -1,14 +1,14 @@
 """The coverage-lens vocabulary a report publishes beside its scores.
 
-These four models are what `linter/checks/substance.py` builds and
-`cli/commands/score_render.py` draws: the teaching artifacts a wheel
+These four models are what miri-py's score engine (`substance.py`) builds
+and its score command (`cli/render.py`) draws: the teaching artifacts a wheel
 ships, the layout it has against the layout the standard wants, and the
 aggregate over both. They are independent of the score and outcome wire
 models, which is why they are the half that moved when `lint_report`
 crossed the ~700-line cap.
 
 `lint_report` re-exports all four, so every existing dotted path — and
-the shim at `miri_py.linter.checks.lint_report` — keeps resolving.
+the shim at `miri_py.features.score.engine.lint_report` — keeps resolving.
 """
 
 from __future__ import annotations

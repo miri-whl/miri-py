@@ -17,5 +17,5 @@ from tests.unit.linter.checks.test_identity_security import (
 )
 from tests.unit.linter.checks.test_implementations import build_wheel as build_wheel
 
-from miri_py.linter.checks.context import WheelContext as WheelContext
-from miri_py.linter.checks.runner import run_checks as run_checks
+from miri_py.features.score.engine.context import WheelContext as WheelContext
+from miri_py.features.score.engine.runner import run_checks as run_checks

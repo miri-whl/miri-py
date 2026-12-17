@@ -46,7 +46,7 @@ the ones to trust and fix the others against:
 
 Check counts, versions and check ids are the exception: no page here is the
 authority on those. They come from
-`miri_py.linter.checks.get_registry().active()` and move every release, so a
+`miri_py.features.score.get_registry().active()` and move every release, so a
 number written on a page is a copy that will go stale. Tests pin the copies
 that exist.
 

@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Generic, TypeVar
 
 from ...core.models import AppConfig
+from ...core.wheel_path import is_readable_wheel
 from ..models.results import PackageInfo, ValidationResult
-from ..wheel_path import is_readable_wheel
 
 logger = logging.getLogger(__name__)
 

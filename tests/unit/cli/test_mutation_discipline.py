@@ -218,8 +218,8 @@ class TestDryRun:
         once and the run executes that plan, so this fails if the job
         lists documents itself or runs anything but the plan it made.
         """
-        from miri_py.core.generator import MetadataGenerator
-        from miri_py.service import generate as generate_module
+        from miri_py.features.generate import service as generate_module
+        from miri_py.features.generate.engine.generator import MetadataGenerator
 
         assert hasattr(MetadataGenerator, "plan_metadata")
         source = Path(generate_module.__file__).read_text()
@@ -399,7 +399,7 @@ class TestGracefulCancellation:
         """
         import inspect
 
-        from miri_py.core.generation.atomic import (
+        from miri_py.features.generate.engine.generation.atomic import (
             atomic_write_json,
             atomic_write_text,
         )
@@ -427,7 +427,7 @@ class TestGracefulCancellation:
         """A cancelled write neither truncates the target nor leaves residue."""
         from unittest.mock import patch
 
-        from miri_py.core.generation.atomic import atomic_write_text
+        from miri_py.features.generate.engine.generation.atomic import atomic_write_text
 
         target = tmp_path / "lifecycle.json"
         target.write_text('{"original": true}')
@@ -445,7 +445,7 @@ class TestGracefulCancellation:
         """Leftovers from a cancelled run do not change the next one."""
         from unittest.mock import patch
 
-        from miri_py.core.generation.atomic import atomic_write_text
+        from miri_py.features.generate.engine.generation.atomic import atomic_write_text
 
         target = tmp_path / "doc.json"
         target.write_text("{}")

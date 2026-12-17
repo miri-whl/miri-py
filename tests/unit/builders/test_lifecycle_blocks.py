@@ -9,7 +9,7 @@ so a caller could reach them only by passing a raw dict past the model.
 
 There are two families on purpose, and the difference is load-bearing:
 
-  writer  `core.generation.lifecycle` — enforces the vocabularies, so a
+  writer  `core.lifecycle` — enforces the vocabularies, so a
           document this package generates is schema-valid or the build
           fails.
   reader  `linter.checks.implementations._shared` — tolerates them, so
@@ -29,20 +29,20 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from miri_py.core.generation.lifecycle import (
+from miri_py.core.lifecycle import (
     AdvisorySource as WriterSource,
 )
-from miri_py.core.generation.lifecycle import (
+from miri_py.core.lifecycle import (
     AdvisorySourceKind,
     SupportBlock,
     SupportStatus,
     UpdateCheckType,
 )
-from miri_py.linter.checks.constants import AdvisorySourceType
-from miri_py.linter.checks.implementations._shared import (
+from miri_py.features.score.engine.constants import AdvisorySourceType
+from miri_py.features.score.engine.implementations._shared import (
     AdvisorySource as ReaderSource,
 )
-from miri_py.linter.checks.implementations._shared import (
+from miri_py.features.score.engine.implementations._shared import (
     SupportBlock as ReaderSupport,
 )
 

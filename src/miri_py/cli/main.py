@@ -20,7 +20,7 @@ from miri_framework.cli.context import MIRIContext
 from ..core.version_manager import VersionManager
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from ..service.deprecations import RemovedSurface
+    from ..core.deprecations import RemovedSurface
 
 
 @click.group(invoke_without_command=True)
@@ -84,7 +84,7 @@ def miri(
     if describe:
         import json as _json
 
-        from .describe import build_describe_document
+        from ..features.meta.cli.describe import build_describe_document
 
         click.echo(_json.dumps(build_describe_document(miri), indent=2))
         sys.exit(0)
@@ -186,23 +186,21 @@ def show_enhanced_help(console: Console) -> None:
 def register_commands() -> None:
     """Register all MIRI commands with the main CLI group."""
     # Import commands here to avoid circular imports
-    from .commands import (
-        analyze_cmd,
-        changelog_cmd,
-        check_cmd,
-        conformance_cmd,
-        consume_cmd,
-        doctor_cmd,
-        generate_cmd,
-        init_cmd,
-        mcp_cmd,
-        score_cmd,
-        serve_cmd,
-        update_cmd,
-        upgrade_cmd,
-        validate_cmd,
-        version_cmd,
-    )
+    from ..features.consume.cli import consume as consume_cmd
+    from ..features.consume.cli import mcp as mcp_cmd
+    from ..features.consume.cli import trigger as trigger_cmd
+    from ..features.doctor import cli as doctor_cli
+    from ..features.generate import cli as generate_cmd
+    from ..features.init import cli as init_cmd
+    from ..features.meta.cli import changelog as changelog_cmd
+    from ..features.meta.cli import conformance as conformance_cmd
+    from ..features.meta.cli import update as update_cmd
+    from ..features.meta.cli import upgrade as upgrade_cmd
+    from ..features.meta.cli import version as version_cmd
+    from ..features.score.cli import score as score_cmd
+    from ..features.validate.cli import check as check_cmd
+    from ..features.validate.cli import validate as validate_cmd
+    from .commands import analyze_cmd, serve_cmd
 
     # Validation commands
     miri.add_command(validate_cmd.validate)
@@ -217,20 +215,18 @@ def register_commands() -> None:
     miri.add_command(consume_cmd.consume)
 
     # Agent Integration Contract: event in, envelope out
-    from .commands import trigger_cmd
-
     miri.add_command(trigger_cmd.trigger)
 
     # Generation commands
     miri.add_command(generate_cmd.generate)
-    from . import build as build_module
+    from ..features.build.cli import build as build_module
 
     miri.add_command(build_module.build)
     miri.add_command(init_cmd.init)
 
     # Maintenance commands
     miri.add_command(upgrade_cmd.upgrade_metadata)
-    miri.add_command(doctor_cmd.doctor)
+    miri.add_command(doctor_cli.doctor)
     miri.add_command(version_cmd.version)
     miri.add_command(update_cmd.check_update)
     miri.add_command(changelog_cmd.changelog)
@@ -301,7 +297,7 @@ def _removed_surface_in(argv: list[str]) -> "RemovedSurface | None":
     Returns:
         The RemovedSurface, or None when no argument names one.
     """
-    from ..service.deprecations import removal_for
+    from ..core.deprecations import removal_for
 
     for argument in argv[1:]:
         if argument.startswith("-"):

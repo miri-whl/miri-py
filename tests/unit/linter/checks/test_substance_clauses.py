@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus
-from miri_py.linter.checks.runner import run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
+from miri_py.features.score.engine.runner import run_checks
 from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
 from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
 from tests.unit.linter.checks.test_implementations import build_wheel

@@ -2,7 +2,7 @@
 Unit tests for PatternsBuilder class.
 """
 
-from miri_py.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
 
 
 class TestPatternsBuilder:
@@ -140,7 +140,9 @@ class TestPatternsBuilder:
 
     def test_build_categories_single_category(self):
         """Test building categories with single category."""
-        from miri_py.builders.patterns_builder import ExtractedPattern
+        from miri_py.features.generate.engine.builders.patterns_builder import (
+            ExtractedPattern,
+        )
 
         patterns = [
             ExtractedPattern(id="test1", category="testing", name="Test Pattern 1")
@@ -153,7 +155,9 @@ class TestPatternsBuilder:
 
     def test_build_categories_multiple_categories(self):
         """Test building categories with multiple categories."""
-        from miri_py.builders.patterns_builder import ExtractedPattern
+        from miri_py.features.generate.engine.builders.patterns_builder import (
+            ExtractedPattern,
+        )
 
         patterns = [
             ExtractedPattern(id="test1", category="testing", name="Test Pattern 1"),

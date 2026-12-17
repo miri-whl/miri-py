@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from miri_framework.cli.output import ErrorCode
-from miri_py.core.generator import PlannedAction
-from miri_py.service.build_job import BuildJob, BuildPlan, BuildRun
+from miri_py.features.build.service import BuildJob, BuildPlan, BuildRun
+from miri_py.features.generate.engine.generator import PlannedAction
 from miri_py.service.core import ServiceError
 from tests.unit.service.test_generate_job import _project
 

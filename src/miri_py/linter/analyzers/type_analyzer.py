@@ -12,7 +12,7 @@ from pydantic import JsonValue
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ...core.json_types import JsonObject
-from ..wheel_path import is_readable_wheel
+from ...core.wheel_path import is_readable_wheel
 from .base import (
     MAX_REPORTED_ISSUES,
     REPORTED_PRECISION,

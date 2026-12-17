@@ -8,14 +8,18 @@ ensuring all components work together correctly.
 import tempfile
 from pathlib import Path
 
-from miri_py.builders.manifest_builder import ManifestBuilder
-from miri_py.builders.patterns_builder import PatternsBuilder
-from miri_py.core.schema_loader import SchemaLoader
-from miri_py.core.types import ExampleMetadata
-from miri_py.parsers.analysis import DirectoryAnalysis, FailedAnalysis, FileAnalysis
-from miri_py.parsers.ast_parser import MiriASTParser
-from miri_py.parsers.docstring_parser import DocstringParser
-from miri_py.parsers.example_extractor import ExampleExtractor
+from miri_py.features.generate.engine.builders.manifest_builder import ManifestBuilder
+from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.parsers.analysis import (
+    DirectoryAnalysis,
+    FailedAnalysis,
+    FileAnalysis,
+)
+from miri_py.features.generate.engine.parsers.ast_parser import MiriASTParser
+from miri_py.features.generate.engine.parsers.docstring_parser import DocstringParser
+from miri_py.features.generate.engine.parsers.example_extractor import ExampleExtractor
+from miri_py.features.generate.engine.types import ExampleMetadata
+from miri_py.features.validate.engine.schema_loader import SchemaLoader
 
 
 class TestFullPipeline:

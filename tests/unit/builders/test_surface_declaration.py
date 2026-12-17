@@ -21,7 +21,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.builders.manifest_builder import ManifestBuilder
+from miri_py.features.generate.engine.builders.manifest_builder import ManifestBuilder
 
 #: One entry, because `api_index` carries `minProperties: 1`.
 INDEX: Final[dict] = {

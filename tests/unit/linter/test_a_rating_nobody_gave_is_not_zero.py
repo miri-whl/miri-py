@@ -18,7 +18,7 @@ import pytest
 
 from miri_framework.engine.runner import LinterCapabilities
 from miri_py.core.models import LabelledMessages
-from miri_py.linter.checks.substance_scan import (
+from miri_py.features.score.engine.substance_scan import (
     COMPLEXITY_NOT_MEASURED,
     _misplaced_python_stats,
 )

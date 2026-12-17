@@ -23,6 +23,8 @@ from ...constants.metadata import (
 )
 from ...core.naming import same_distribution
 from ...core.pyproject import PyprojectDocument
+from ...core.wheel_filename import WheelFilename
+from ...core.wheel_path import is_readable_wheel
 from ..constants.files import PYPROJECT_TOML_FILENAME, SETUP_PY_FILENAME
 from ..constants.validation import (
     PACKAGE_TYPE_INSTALLED,
@@ -31,8 +33,6 @@ from ..constants.validation import (
 )
 from ..models.results import PackageInfo
 from ..wheel_discovery import DistributionIdentity
-from ..wheel_filename import WheelFilename
-from ..wheel_path import is_readable_wheel
 
 logger = logging.getLogger(__name__)
 

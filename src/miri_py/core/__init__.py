@@ -1,22 +1,5 @@
+"""What every feature shares: records, paths, the HTTP client and helpers.
+
+Core imports no feature (rule 1 of the layout standard); a feature's own
+classes are imported from that feature, as `miri_py.features.<name>`.
 """
-Core functionality for miri-py
-
-Provides the main classes and utilities for MIRI Standard implementation:
-- Validator: Compliance validation
-- Generator: Metadata generation
-- Analyzer: Code analysis
-- SchemaLoader: JSON schema validation
-"""
-
-from .analyzer import CodeAnalyzer
-from .generator import MetadataGenerator
-from .schema_loader import SchemaLoader
-from .validator import MiriValidator, ValidationResult
-
-__all__ = [
-    "MiriValidator",
-    "ValidationResult",
-    "MetadataGenerator",
-    "CodeAnalyzer",
-    "SchemaLoader",
-]

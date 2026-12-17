@@ -19,7 +19,10 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generation.atomic import atomic_write_json, atomic_write_text
+from miri_py.features.generate.engine.generation.atomic import (
+    atomic_write_json,
+    atomic_write_text,
+)
 
 #: A deliberately non-default mode, so a pass cannot come from the umask
 #: happening to agree.

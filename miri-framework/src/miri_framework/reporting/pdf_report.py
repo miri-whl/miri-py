@@ -77,7 +77,7 @@ from .triage import localize as _localize
 #: the same page.
 REFERENCE_EXTERNAL: Final[str] = "external"
 
-TEMPLATE_PACKAGE: Final[str] = "miri_py.linter.checks"
+TEMPLATE_PACKAGE: Final[str] = "miri_py.features.score.engine"
 TEMPLATE_DIR: Final[str] = "templates"
 TEMPLATE_NAME: Final[str] = "report.html.j2"
 ASSETS_DIR: Final[str] = "assets"

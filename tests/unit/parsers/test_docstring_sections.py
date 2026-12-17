@@ -17,7 +17,7 @@ from __future__ import annotations
 import pytest
 
 from miri_py.constants.metadata import LearnerLevel
-from miri_py.parsers.docstring_models import (
+from miri_py.features.generate.engine.parsers.docstring_models import (
     SECTION_ALIASES,
     SECTION_HEADER_SUFFIX,
     SECTION_HEADERS,
@@ -26,7 +26,7 @@ from miri_py.parsers.docstring_models import (
     DocstringStyle,
     section_text,
 )
-from miri_py.parsers.docstring_parser import (
+from miri_py.features.generate.engine.parsers.docstring_parser import (
     DocstringFormat,
     DocstringParser,
     _doctest_source,

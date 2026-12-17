@@ -39,9 +39,9 @@ from rich.console import Console
 
 from miri_framework.engine.policy import get_policy
 from miri_framework.reporting.triage import failed_ids, first_move, localize
-from miri_py.cli.commands.score_render import render_first_move
-from miri_py.linter.checks import CheckRegistry, get_registry
-from miri_py.linter.checks.lint_report import LintReport
+from miri_py.features.score.cli.render import render_first_move
+from miri_py.features.score.engine import CheckRegistry, get_registry
+from miri_py.features.score.engine.lint_report import LintReport
 
 #: A TOML table as the fix copy writes one, which is also exactly what
 #: Rich would read as a style tag and discard.

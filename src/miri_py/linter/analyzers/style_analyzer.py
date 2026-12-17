@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
-from ..wheel_path import is_readable_wheel
+from ...core.wheel_path import is_readable_wheel
 from .base import (
     MAX_DIFF_CHARS,
     QUICK_TOOL_TIMEOUT_SECONDS,

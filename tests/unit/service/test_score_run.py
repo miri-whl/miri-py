@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 
 from miri_framework.cli.output import ErrorCode
-from miri_py.linter.checks import OutcomeStatus
-from miri_py.linter.checks.constants import GateLevel
+from miri_py.features.score.engine import OutcomeStatus
+from miri_py.features.score.engine.constants import GateLevel
+from miri_py.features.score.service.score import GateExit, ScoreRun, score_wheel
 from miri_py.service.core import ServiceError
-from miri_py.service.score import GateExit, ScoreRun, score_wheel
 from tests.unit.cli.test_score import silver_wheel
 from tests.unit.linter.checks.test_implementations import build_wheel
 

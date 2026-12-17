@@ -34,7 +34,10 @@ from typing import Final
 import jsonschema
 import pytest
 
-from miri_py.parsers.example_annotations import antipatterns_in, key_points_in
+from miri_py.features.generate.engine.parsers.example_annotations import (
+    antipatterns_in,
+    key_points_in,
+)
 
 #: The severities a consumer MUST surface before emitting matching code.
 BLOCKING: Final[frozenset[str]] = frozenset({"correctness", "security"})

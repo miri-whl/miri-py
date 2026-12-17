@@ -32,7 +32,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generation.templates import ArtifactTemplate
+from miri_py.features.generate.engine.generation.templates import ArtifactTemplate
 
 #: Every template carrying a discovery surface.
 SURFACES: Final[tuple[ArtifactTemplate, ...]] = (

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from ..constants.files import EGG_INFO_SUFFIX, ProjectDirectory
 from ..constants.metadata import DIST_INFO_SUFFIX
 from ..core.models import AppConfig
+from ..core.wheel_path import names_a_wheel
 from .constants.files import PYPROJECT_TOML_FILENAME
 from .constants.messages import (
     ERROR_PACKAGE_NOT_FOUND,
@@ -42,7 +43,6 @@ from .validators.quality_assessment import QualityAssessmentValidator
 from .validators.standard_whl import StandardWHLValidator
 from .validators.wheel_enhanced import EnhancedWheelValidator
 from .wheel_discovery import WheelDiscoveryResult
-from .wheel_path import names_a_wheel
 
 logger = logging.getLogger(__name__)
 

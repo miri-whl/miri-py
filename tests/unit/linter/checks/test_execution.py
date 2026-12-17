@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 
 from miri_framework.engine.findings import SkipReason
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.runner import LinterCapabilities, run_checks
 from tests.unit.linter.checks.test_implementations import VALID_MANIFEST, build_wheel
 
 DISCOVERY_INIT = '''"""Executable fixture package with discovery APIs."""
@@ -432,7 +432,7 @@ class TestMultiPackageWheel:
 
     def test_the_probes_target_the_main_package(self, tmp_path: Path) -> None:
         """036/040 must probe the product, not the library beside it."""
-        from miri_py.linter.checks.implementations.execution import (
+        from miri_py.features.score.engine.implementations.execution import (
             _top_level_package,
         )
 

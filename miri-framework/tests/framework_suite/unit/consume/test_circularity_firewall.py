@@ -51,7 +51,7 @@ DRIVEN_VARIANTS = (
 # The one miri_py module the recorded surface may import: the §4 envelope
 # models are the contract's own shape, and a surface has to speak them to
 # be a surface at all. Anything else would be the surface under test.
-PERMITTED_IMPORT = "miri_py.mcp.envelope"
+PERMITTED_IMPORT = "miri_py.features.consume.engine.envelope"
 
 
 def _imported_modules(path: Path) -> set[str]:

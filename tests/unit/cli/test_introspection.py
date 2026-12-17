@@ -124,13 +124,13 @@ class TestCheckUpdate:
 
         Not knowing is a successful answer, never an error envelope.
         """
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         monkeypatch.setattr(
-            network,
+            http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: network.FetchResult(
-                status=network.REQUEST_FAILED, body=""
+            lambda url, accept=None, json_body=None: http.FetchResult(
+                status=http.REQUEST_FAILED, body=""
             ),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
@@ -142,13 +142,13 @@ class TestCheckUpdate:
 
     def test_newer_release_reports_update(self, runner, monkeypatch):
         """A newer manifest version reports update_available with hint."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.core import http
 
         body = json.dumps({"info": {"version": "99.0.0"}})
         monkeypatch.setattr(
-            network,
+            http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: network.FetchResult(
+            lambda url, accept=None, json_body=None: http.FetchResult(
                 status=HTTPStatus.OK,
                 body=body if json_body is None else '{"vulns": []}',
             ),
@@ -168,14 +168,14 @@ class TestCheckUpdate:
 
     def test_up_to_date_reports_none_urgency(self, runner, monkeypatch):
         """Current == latest → no update, urgency none."""
+        from miri_py.core import http
         from miri_py.core.version_manager import VersionManager
-        from miri_py.linter.checks.implementations import network
 
         body = json.dumps({"info": {"version": VersionManager.get_version()}})
         monkeypatch.setattr(
-            network,
+            http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: network.FetchResult(
+            lambda url, accept=None, json_body=None: http.FetchResult(
                 status=HTTPStatus.OK,
                 body=body if json_body is None else '{"vulns": []}',
             ),
@@ -197,7 +197,7 @@ class TestDescribeSafetyFields:
     def test_fields_track_the_vendored_schema(self, runner):
         """Safety fields appear exactly when the schema declares them,
         and the document validates either way."""
-        from miri_py.cli.describe import _schema_declares_safety_fields
+        from miri_py.features.meta.cli.describe import _schema_declares_safety_fields
 
         declared = _schema_declares_safety_fields()
         result = runner.invoke(miri, ["--describe"])
@@ -209,8 +209,8 @@ class TestDescribeSafetyFields:
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
         """With a declaring schema, score --execute is flagged destructive."""
-        from miri_py.cli import describe
         from miri_py.cli.main import miri as group
+        from miri_py.features.meta.cli import describe
 
         monkeypatch.setattr(describe, "_schema_declares_safety_fields", lambda: True)
         document = describe.build_describe_document(group)
@@ -229,13 +229,13 @@ class TestSafetyFieldDetector:
     """Round-4 regression: the detector must read Draft-07 `definitions`."""
 
     def test_reads_draft07_definitions(self):
-        from miri_py.cli.describe import _declares_safety_fields
+        from miri_py.features.meta.cli.describe import _declares_safety_fields
 
         schema = {"definitions": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
 
     def test_reads_newer_defs_spelling(self):
-        from miri_py.cli.describe import _declares_safety_fields
+        from miri_py.features.meta.cli.describe import _declares_safety_fields
 
         schema = {"$defs": {"flag": {"properties": {"destructive": {}}}}}
         assert _declares_safety_fields(schema) is True
@@ -247,7 +247,7 @@ class TestSafetyFieldDetector:
         import json as json_module
         from importlib import resources
 
-        from miri_py.cli.describe import (
+        from miri_py.features.meta.cli.describe import (
             _declares_safety_fields,
             _schema_declares_safety_fields,
         )
@@ -275,7 +275,7 @@ class TestDeprecationCoherence:
         carry a lifecycle in cli-describe-v1, so a deprecation is checked
         wherever it lives rather than only on commands.
         """
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
@@ -297,7 +297,7 @@ class TestDeprecationCoherence:
         surface to be sent to as a command name is, and a check that
         looked only at command names would reject a correct pointer.
         """
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         result = runner.invoke(miri, ["--describe"])
         document = json.loads(result.stdout)
@@ -316,7 +316,7 @@ class TestDeprecationCoherence:
         """A deprecated surface survives >= 1 minor release before removal."""
         from packaging.version import Version
 
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         for entry in DEPRECATIONS:
             if not entry.removed_in:
@@ -328,7 +328,7 @@ class TestDeprecationCoherence:
     @pytest.mark.conformance("MIRI-CLI-036")
     def test_describe_and_changelog_cannot_disagree(self, runner):
         """The same record feeds both surfaces, so both must list it."""
-        from miri_py.service.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS
 
         described = json.loads(runner.invoke(miri, ["--describe"]).stdout)
         deprecated_in_describe = {
@@ -358,7 +358,7 @@ class TestDeprecationCoherence:
         # promise, so a surface now REMOVED is still expected here.
         # MIRI-CLI-036 is about the release that announced it, and that
         # release is in the past forever.
-        from miri_py.service.deprecations import REMOVALS
+        from miri_py.core.deprecations import REMOVALS
 
         # The two surfaces answer different questions and stopped
         # agreeing the moment a promise was kept. --describe says what

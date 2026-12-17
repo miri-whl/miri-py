@@ -22,7 +22,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks.substance_scan import _is_orphaned_payload
+from miri_py.features.score.engine.substance_scan import _is_orphaned_payload
 
 ROOTS: Final[set[str]] = {"tinystat"}
 

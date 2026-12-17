@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sync the vendored MIRI Standard check definitions from miri-whl/miri-standard.
 
-This script is the ONLY writer of src/miri_py/linter/checks/data/. It fetches
+This script is the ONLY writer of src/miri_py/features/score/engine/data/. It fetches
 the canonical check definitions (standards/python/checks/*.yaml) and their
 schema (schemas/check-v2.json) at a pinned upstream commit, validates them, and
 writes them verbatim alongside a provenance record.
@@ -120,7 +120,9 @@ PINNED_SHA: Final[str] = "20af27dd751b5fdde28aed777c1d0adc81717e19"
 EXPECTED_TOTAL_WEIGHT: Final[int] = 100
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-DATA_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "linter" / "checks" / "data"
+DATA_DIR: Final[Path] = (
+    REPO_ROOT / "src" / "miri_py" / "features" / "score" / "engine" / "data"
+)
 SCHEMAS_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "schemas"
 PROVENANCE_FILE: Final[Path] = DATA_DIR / "PROVENANCE.json"
 

@@ -28,8 +28,8 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.implementations.tiered import _import_problems
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations.tiered import _import_problems
 from tests.unit.linter.checks.test_implementations import build_wheel
 
 WHERE: Final[str] = "quickstart"

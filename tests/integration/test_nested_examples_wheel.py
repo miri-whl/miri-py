@@ -78,8 +78,8 @@ def _outcomes(wheel: Path) -> dict:
     Returns:
         Outcomes by check id.
     """
-    from miri_py.linter.checks import get_registry
-    from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+    from miri_py.features.score.engine import get_registry
+    from miri_py.features.score.engine.runner import LinterCapabilities, run_checks
 
     outcomes = run_checks(
         wheel,
@@ -95,7 +95,7 @@ class TestNestingDoesNotHideExamples:
 
     def test_the_context_sees_the_nested_examples(self, nested_wheel: Path):
         """`discoverable_example_files` is what every check reads."""
-        from miri_py.linter.checks.context import WheelContext
+        from miri_py.features.score.engine.context import WheelContext
 
         found = WheelContext(nested_wheel).discoverable_example_files
         assert f"{PACKAGE}/examples/getting_started/quickstart.py" in found
@@ -106,7 +106,7 @@ class TestNestingDoesNotHideExamples:
     ):
         """It matches any member ending `/quickstart.py`, not a path."""
         from miri_framework.engine.findings import OutcomeStatus
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         # Found by what it checks, not spelled. `src` carries a zero
         # ceiling for check-id literals and tests only fall, because a
@@ -124,7 +124,7 @@ class TestNestingDoesNotHideExamples:
 
     def test_every_active_check_still_answers(self, nested_wheel: Path):
         """A shape nobody tested is where a check quietly declines."""
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         answered = set(_outcomes(nested_wheel))
         active = {check.id for check in get_registry().active()}
@@ -158,7 +158,7 @@ class TestTheReadmeNamesThePackage:
 
     def test_a_directory_name_does_not_become_the_title(self, tmp_path: Path):
         """Generated in one name, declared as another."""
-        from miri_py.core.generator import MetadataGenerator
+        from miri_py.features.generate.engine.generator import MetadataGenerator
 
         build_dir = tmp_path / "client-sdk-miri"
         build_dir.mkdir()

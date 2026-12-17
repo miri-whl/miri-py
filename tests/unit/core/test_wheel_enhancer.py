@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.core.wheel_enhancer import (
+from miri_py.features.build.engine import (
     WheelEnhanceError,
     build_examples_index,
     enhance_wheel,
@@ -55,7 +55,7 @@ class TestEnhanceWheel:
 
     def test_enhanced_wheel_passes_structure_and_index_checks(self, tmp_path: Path):
         """The enhanced wheel satisfies 001 (RECORD) and 016 (coherence)."""
-        from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+        from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
         from tests.unit.linter.checks.test_implementations import outcome_map
 
         wheel = build_wheel(
@@ -112,7 +112,7 @@ class TestEnhancementSafety:
 
     def test_declared_decompression_bomb_is_refused(self, tmp_path: Path, monkeypatch):
         """Archives declaring more than the budget are refused up front."""
-        from miri_py.core import wheel_enhancer
+        from miri_py.features.build import engine as wheel_enhancer
 
         monkeypatch.setattr(wheel_enhancer, "MAX_TOTAL_UNCOMPRESSED_BYTES", 64)
         wheel = build_wheel(

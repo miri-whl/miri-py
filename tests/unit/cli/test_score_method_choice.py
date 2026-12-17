@@ -25,7 +25,7 @@ class TestMethodChoiceIsTheEngineList:
         `score_cmd` builds its `click.Choice` from `HEALTH_METHODS`, so
         a method can only be offered by appearing here too.
         """
-        from miri_py.cli.commands import score_cmd
+        from miri_py.features.score.cli import score as score_cmd
 
         source = Path(score_cmd.__file__).read_text()
         assert "click.Choice(list(HEALTH_METHODS))" in source

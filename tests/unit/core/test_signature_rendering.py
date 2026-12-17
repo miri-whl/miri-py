@@ -30,8 +30,8 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.api_index import render_signature
-from miri_py.parsers.analysis.nodes import (
+from miri_py.features.generate.engine.api_index import render_signature
+from miri_py.features.generate.engine.parsers.analysis.nodes import (
     AnalyzedParameter,
     ConstantValue,
     NameValue,

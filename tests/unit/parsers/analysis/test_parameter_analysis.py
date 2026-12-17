@@ -25,7 +25,10 @@ from typing import Any
 
 import pytest
 
-from miri_py.parsers.analysis import ParameterKind, analyze_parameters
+from miri_py.features.generate.engine.parsers.analysis import (
+    ParameterKind,
+    analyze_parameters,
+)
 
 
 def _analyzed(source: str) -> list[Any]:

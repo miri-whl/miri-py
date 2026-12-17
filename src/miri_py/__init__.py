@@ -10,8 +10,9 @@ capabilities through structured metadata, examples, and documentation.
 This package ships agent metadata: run `miri consume miri_py`.
 """
 
-# First, before any submodule runs: it wires the framework (see _framework).
-from . import _framework  # noqa: F401
+# First, before any submodule runs: it wires the framework (see _framework)
+# and answers for the module paths the layout move retired (see _aliases).
+from . import _aliases, _framework  # noqa: F401
 from ._version import package_version
 
 # The version is declared once, in `pyproject.toml`. See `_version`.
@@ -19,12 +20,9 @@ __version__ = package_version()
 __author__ = "MIRI Standard Team"
 __email__ = "miri@patitur.com"
 
-from .core.analyzer import CodeAnalyzer
-from .core.generator import MetadataGenerator
-from .core.schema_loader import SchemaLoader
-
 # Main exports
-from .core.validator import MiriValidator
+from .features.generate import CodeAnalyzer, MetadataGenerator
+from .features.validate import MiriValidator, SchemaLoader
 
 __all__ = [
     "MiriValidator",

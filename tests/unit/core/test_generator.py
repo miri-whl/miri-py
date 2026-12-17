@@ -7,14 +7,19 @@ from unittest.mock import patch
 
 import pytest
 
-from miri_py.core.generation import AnalyzedDefinition, read_package_info
-from miri_py.core.generator import MetadataGenerator
+from miri_py.features.generate.engine.generation import (
+    AnalyzedDefinition,
+    read_package_info,
+)
+from miri_py.features.generate.engine.generator import MetadataGenerator
 
 
 class TestMetadataGenerator:
     """Test cases for MetadataGenerator."""
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_generator_initialization(self, mock_find_package):
         """Test generator initialization."""
         mock_find_package.return_value = Path("/fake/package")
@@ -25,7 +30,9 @@ class TestMetadataGenerator:
 
         assert generator.project_path == Path("/test")
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_find_package_directory_src_layout(self, mock_find, tmp_path):
         """Test finding package directory in src layout."""
         mock_find.return_value = Path("/test/src/package")
@@ -36,7 +43,9 @@ class TestMetadataGenerator:
 
         assert generator.package_dir == Path("/test/src/package")
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_should_skip_file_test_files(self, mock_find_package, tmp_path):
         """Test skipping test files."""
         mock_find_package.return_value = Path("/fake/package")
@@ -55,7 +64,9 @@ class TestMetadataGenerator:
         for test_file in test_files:
             assert generator.sources.is_non_source(test_file)
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_should_skip_file_regular_files(self, mock_find_package, tmp_path):
         """Test not skipping regular files."""
         mock_find_package.return_value = Path("/fake/package")
@@ -96,7 +107,9 @@ class TestMetadataGenerator:
         assert result.version == "1.0.0"
         assert result.description == "Test package"
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_analyze_complexity_class(self, mock_find_package, tmp_path):
         """Test complexity analysis for classes."""
         mock_find_package.return_value = Path("/fake/package")
@@ -105,7 +118,7 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
-        from miri_py.core.api_index import ApiComponentType
+        from miri_py.features.generate.engine.api_index import ApiComponentType
 
         class_info = {
             "methods": {f"method_{i}": {} for i in range(12)},  # 12 methods = advanced
@@ -116,7 +129,9 @@ class TestMetadataGenerator:
         )
         assert complexity == "advanced"
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_analyze_complexity_function(self, mock_find_package, tmp_path):
         """Test complexity analysis for functions."""
         mock_find_package.return_value = Path("/fake/package")
@@ -125,7 +140,7 @@ class TestMetadataGenerator:
             project_path=Path("/test"), output_dir=tmp_path / "metadata"
         )
 
-        from miri_py.core.api_index import ApiComponentType
+        from miri_py.features.generate.engine.api_index import ApiComponentType
 
         # Real parameter entries, not bare strings. The old signature
         # took `dict[str, Any]`, so six strings passed for six
@@ -143,7 +158,9 @@ class TestMetadataGenerator:
         )
         assert complexity == "advanced"
 
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
     def test_generate_all_no_package_dir(self, mock_find_package):
         """Test generate_all when package directory not found."""
         mock_find_package.return_value = None
@@ -152,9 +169,15 @@ class TestMetadataGenerator:
             MetadataGenerator(project_path=Path("/test"))
 
     @patch("pathlib.Path.mkdir")
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    @patch("miri_py.core.generator.MetadataGenerator.generate_sdk_manifest")
-    @patch("miri_py.core.generator.MetadataGenerator.generate_usage_patterns")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator.generate_sdk_manifest"
+    )
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator.generate_usage_patterns"
+    )
     def test_generate_all_success(
         self,
         mock_patterns,
@@ -178,8 +201,12 @@ class TestMetadataGenerator:
         mock_patterns.assert_called_once()
 
     @patch("pathlib.Path.mkdir")
-    @patch("miri_py.core.generator.MetadataGenerator._find_package_directory")
-    @patch("miri_py.core.generator.MetadataGenerator.generate_sdk_manifest")
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator._find_package_directory"
+    )
+    @patch(
+        "miri_py.features.generate.engine.generator.MetadataGenerator.generate_sdk_manifest"
+    )
     def test_generate_all_with_error(
         self, mock_manifest, mock_find_package, mock_mkdir, tmp_path
     ):

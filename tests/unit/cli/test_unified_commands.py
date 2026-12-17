@@ -56,7 +56,7 @@ class TestUnifiedCLICommands:
         # Doctor command should at least be recognized
         assert "No such command" not in result.output
 
-    @patch("miri_py.cli.commands.doctor_cmd.run_diagnostics")
+    @patch("miri_py.features.doctor.cli.run_diagnostics")
     def test_doctor_command_basic(self, mock_run):
         """The command renders whatever the diagnostics service found."""
         from miri_framework.cli.doctor import DiagnosticResult

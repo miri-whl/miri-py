@@ -275,7 +275,7 @@ class TestRefusals:
 
         def mutate(document: dict) -> None:
             document["rule"]["binding"] = (
-                "miri_py.linter.checks.implementations:check_renamed_away"
+                "miri_py.features.score.engine.implementations:check_renamed_away"
             )
 
         _rewrite_rule(rules_copy, check_id, mutate)

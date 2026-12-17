@@ -29,9 +29,9 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.runner import run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.runner import run_checks
 from tests.unit.linter.checks.test_implementations import (
     VALID_MANIFEST,
     build_wheel,

@@ -14,12 +14,12 @@ import tempfile
 from pathlib import Path
 
 from miri_py.core.models import SourceComplexityCounts
-from miri_py.parsers.analysis import (
+from miri_py.features.generate.engine.parsers.analysis import (
     DirectoryAnalysis,
     FailedAnalysis,
     FileAnalysis,
 )
-from miri_py.parsers.ast_parser import MiriASTParser
+from miri_py.features.generate.engine.parsers.ast_parser import MiriASTParser
 
 
 class TestMiriASTParser:
@@ -578,7 +578,7 @@ class TestComplexityVisitor:
 
     def test_complexity_visitor_basic(self):
         """Test basic complexity calculation."""
-        from miri_py.parsers.analysis import (
+        from miri_py.features.generate.engine.parsers.analysis import (
             ComplexityVisitor,
         )
 
@@ -598,7 +598,7 @@ def simple_function():
 
     def test_complexity_visitor_control_flow(self):
         """Test complexity calculation with control flow."""
-        from miri_py.parsers.analysis import ComplexityVisitor
+        from miri_py.features.generate.engine.parsers.analysis import ComplexityVisitor
 
         code = """
 def complex_function(x):

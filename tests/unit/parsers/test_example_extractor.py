@@ -15,9 +15,11 @@ from unittest.mock import patch
 import pytest
 
 from miri_py.constants.metadata import LearnerLevel
-from miri_py.core.types import CodeSection, ExampleMetadata
-from miri_py.parsers.example_annotations import ExampleAnnotations
-from miri_py.parsers.example_extractor import ExampleExtractor
+from miri_py.features.generate.engine.parsers.example_annotations import (
+    ExampleAnnotations,
+)
+from miri_py.features.generate.engine.parsers.example_extractor import ExampleExtractor
+from miri_py.features.generate.engine.types import CodeSection, ExampleMetadata
 
 
 class TestExampleExtractor:

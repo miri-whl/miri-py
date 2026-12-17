@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from miri_py.core.models import LabelledMessages
-from miri_py.core.validator import MiriValidator, ValidationResult
+from miri_py.features.validate.engine.validator import MiriValidator, ValidationResult
 
 
 class TestMiriValidator:
@@ -41,7 +41,7 @@ class TestMiriValidator:
         assert len(result.warnings) == 0
         assert len(result.suggestions) == 0
 
-    @patch("miri_py.core.validator.MiriValidator._has_miri_config")
+    @patch("miri_py.features.validate.engine.validator.MiriValidator._has_miri_config")
     def test_validate_project_no_config(self, mock_has_config):
         """Test validation when no MIRI config exists."""
         mock_has_config.return_value = False
@@ -90,12 +90,22 @@ class TestMiriValidator:
         result = self.validator._has_miri_config(Path("/fake/path"))
         assert not result
 
-    @patch("miri_py.core.validator.MiriValidator._has_miri_config")
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
-    @patch("miri_py.core.validator.MiriValidator._validate_structure")
-    @patch("miri_py.core.validator.MiriValidator._validate_metadata_files")
-    @patch("miri_py.core.validator.MiriValidator._validate_examples")
-    @patch("miri_py.core.validator.MiriValidator._validate_pyproject_config")
+    @patch("miri_py.features.validate.engine.validator.MiriValidator._has_miri_config")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._validate_structure"
+    )
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._validate_metadata_files"
+    )
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._validate_examples"
+    )
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._validate_pyproject_config"
+    )
     def test_validate_project_full_flow(
         self,
         mock_validate_pyproject,
@@ -141,7 +151,9 @@ class TestMiriValidator:
             assert result.is_compliant  # No errors, just no examples to validate
             assert result.compliance_level == "examples-only"
 
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
     def test_validate_structure_no_package_dir(self, mock_find_package):
         """Test structure validation when package directory not found."""
         mock_find_package.return_value = None
@@ -152,7 +164,9 @@ class TestMiriValidator:
         assert "Could not find package directory" in errors
         assert len(warnings) == 0
 
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
     @patch("pathlib.Path.exists")
     def test_validate_structure_missing_required_dirs(
         self, mock_exists, mock_find_package
@@ -166,7 +180,9 @@ class TestMiriValidator:
 
         assert any("Missing required directory: examples" in error for error in errors)
 
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
     @patch("pathlib.Path.exists")
     def test_validate_metadata_files_no_metadata_dir(
         self, mock_exists, mock_find_package
@@ -183,7 +199,9 @@ class TestMiriValidator:
             "No agent-metadata directory found" in warning for warning in warnings
         )
 
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
     @patch("pathlib.Path.exists")
     def test_validate_examples_missing_examples_dir(
         self, mock_exists, mock_find_package
@@ -272,7 +290,9 @@ class TestMiriValidator:
 
         assert level == "none"
 
-    @patch("miri_py.core.validator.MiriValidator._find_package_directory")
+    @patch(
+        "miri_py.features.validate.engine.validator.MiriValidator._find_package_directory"
+    )
     def test_determine_compliance_level_no_package(self, mock_find_package):
         """Test compliance level when package directory not found."""
         mock_find_package.return_value = None
@@ -436,8 +456,8 @@ class TestMiriValidatorAdvanced:
         assert hasattr(self.validator, "_determine_compliance_level")
         assert callable(self.validator._determine_compliance_level)
 
-    @patch("miri_py.core.validator.Path.read_text")
-    @patch("miri_py.core.validator.Path.exists")
+    @patch("miri_py.features.validate.engine.validator.Path.read_text")
+    @patch("miri_py.features.validate.engine.validator.Path.exists")
     def test_pyproject_config_validation(self, mock_exists, mock_read):
         """Test pyproject.toml validation."""
         mock_exists.return_value = True
@@ -468,7 +488,7 @@ class TestMiriValidatorAdvanced:
         sig = inspect.signature(self.validator.validate_metadata)
         assert "project_path" in sig.parameters
 
-    @patch("miri_py.core.validator.Path.exists")
+    @patch("miri_py.features.validate.engine.validator.Path.exists")
     def test_validate_schemas_with_existing_path(self, mock_exists):
         """Test schema validation with existing path."""
         mock_exists.return_value = True
@@ -479,7 +499,7 @@ class TestMiriValidatorAdvanced:
             result = self.validator.validate_schemas(Path("/test"))
             assert isinstance(result, ValidationResult)
 
-    @patch("miri_py.core.validator.Path.exists")
+    @patch("miri_py.features.validate.engine.validator.Path.exists")
     def test_validate_metadata_with_existing_path(self, mock_exists):
         """Test metadata validation with existing path."""
         mock_exists.return_value = True

@@ -1,0 +1,7 @@
+# Native: a hand-written implementation behind the standard
+# (context, definition) -> CheckOutcome contract. Counted by
+# scripts/declarative_audit.py; the native count only falls.
+check: MIRI-PY-025
+rule:
+  operator: native
+  binding: miri_py.features.score.engine.implementations:check_sbom_purls

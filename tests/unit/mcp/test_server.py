@@ -5,9 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.mcp.envelope import SURFACE_VERSION
-from miri_py.mcp.provider import MetadataProvider
-from miri_py.mcp.server import TOOLS, InvocationLog, MiriContextServer
+from miri_py.features.consume.engine.envelope import SURFACE_VERSION
+from miri_py.features.consume.engine.provider import MetadataProvider
+from miri_py.features.consume.engine.server import (
+    TOOLS,
+    InvocationLog,
+    MiriContextServer,
+)
 
 
 @pytest.fixture()
@@ -152,7 +156,7 @@ def fake_env(tmp_path: Path, monkeypatch) -> str:
     )
     monkeypatch.syspath_prepend(str(tmp_path / "site"))
     importlib.invalidate_caches()
-    from miri_py.mcp.provider import InstalledInventory
+    from miri_py.features.consume.engine.provider import InstalledInventory
 
     monkeypatch.setattr(
         MetadataProvider,
@@ -307,7 +311,7 @@ class TestApiIndexOperation:
 
     def test_cap_is_on_the_wire(self, server, fake_env):
         """All 30 fixture entries match — the declared cap must bite."""
-        from miri_py.mcp.provider import MAX_INDEX_ENTRIES
+        from miri_py.features.consume.engine.provider import MAX_INDEX_ENTRIES
 
         envelope = _tool(
             server, "miri_api_index", {"package": fake_env, "query": "registry"}
@@ -443,7 +447,7 @@ class TestSchemaValidityIsReadability:
 
     def test_schema_violation_detector_still_works(self):
         """The capability is ready if upstream resolves the clause our way."""
-        from miri_py.mcp.provider import MetadataProvider
+        from miri_py.features.consume.engine.provider import MetadataProvider
 
         provider = MetadataProvider()
         assert provider._schema_violations("lifecycle.json", {"nope": True}) is True

@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from miri_py.core.models import ValidationResult
-from miri_py.core.schema_loader import SchemaLoader
+from miri_py.features.validate.engine.schema_loader import SchemaLoader
 
 
 class TestSchemaLoader:
@@ -97,7 +97,9 @@ class TestSchemaLoader:
 
     def test_validate_data_no_jsonschema(self):
         """Test data validation when jsonschema is not available."""
-        with patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", False):
+        with patch(
+            "miri_py.features.validate.engine.schema_loader.HAS_JSONSCHEMA", False
+        ):
             loader = SchemaLoader()
             result = loader.validate_data({"test": "data"}, "test-schema.json")
 
@@ -118,7 +120,7 @@ class TestSchemaLoader:
         assert not result.is_compliant
         assert "missing-schema.json not found" in result.errors[0]
 
-    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    @patch("miri_py.features.validate.engine.schema_loader.HAS_JSONSCHEMA", True)
     def test_validate_data_success(self):
         """Test successful data validation."""
         # Create a simple schema
@@ -140,7 +142,7 @@ class TestSchemaLoader:
         assert result.is_compliant
         assert len(result.errors) == 0
 
-    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    @patch("miri_py.features.validate.engine.schema_loader.HAS_JSONSCHEMA", True)
     def test_validate_data_validation_error(self):
         """Test data validation with validation errors."""
         # Create a simple schema
@@ -174,7 +176,7 @@ class TestSchemaLoader:
             "File not found" in result.errors[0] or "missing.json" in result.errors[0]
         )
 
-    @patch("miri_py.core.schema_loader.HAS_JSONSCHEMA", True)
+    @patch("miri_py.features.validate.engine.schema_loader.HAS_JSONSCHEMA", True)
     def test_validate_file_success(self):
         """Test successful file validation."""
         # Create schema and data files

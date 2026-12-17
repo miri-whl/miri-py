@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from ..wheel_path import is_readable_wheel
+from ...core.wheel_path import is_readable_wheel
 from .base import (
     TOOL_TIMEOUT_SECONDS,
     VERSION_CHECK_TIMEOUT_SECONDS,

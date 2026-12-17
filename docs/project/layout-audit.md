@@ -163,8 +163,8 @@ src/miri_py/
                          check), cli, mcp
     analyze/             engine (linter/analyzers/, linter/integrations/), service, cli, mcp;
                          and the old linter, until it is decided (see the steps)
-    consume/             service (to be written), cli (consume, trigger, mcp); its engine is the
-                         framework's
+    consume/             service (consume, trigger), cli (consume, trigger, mcp), engine (mcp/provider/;
+                         the rest is the framework's)
     doctor/              service, cli, mcp
     meta/                version, changelog, check-update, describe, deprecations, conformance;
                          cli, mcp
@@ -202,6 +202,52 @@ output. The JSON contract and the MCP contract already record every command and 
 | L8 | Assemble `app/cli.py` and `app/mcp/`; empty `cli/`, `server/` and `service/` | Move |
 | L9 | In 0.13.0, remove the aliases with the deprecated surfaces | Removal |
 
+Status: L2 is done. The receipt lives in `linter/checks/receipt.py`, and `build --verify` and `--attest`
+score through `score_wheel` (`tests/unit/service/test_build_scores_as_score_does.py`).
+L3 is done: the three test-only modules and their tests are deleted, and so are the shims. The
+`linter/checks/policy/` package keeps its data and drops its re-exports.
+L4 is done: `tests/unit/test_layout.py` holds rules 1 to 4. Each module is tagged with its feature, and each import
+that breaks a rule today is listed with the step that removes it. Commands now import `MIRIContext`
+from the framework rather than from `cli/main.py`, so no feature imports a front end.
+L5 is done. `wheel_path`, `wheel_filename`, `deprecation_scanner`, the deprecation record (`deprecations`) and the
+lifecycle records (`lifecycle`) moved into `core/`, and `http_fetch` with its SSRF guard into `core/http.py`.
+`example_imports`, `version_manager` and `validation_models` were already in `core/` and import no feature, so
+they are tagged core where they stand. Each module kept its name, not the audit's merged `core/wheel.py` and
+`core/source.py`, so every import changed only its path. The old paths are not aliased: nothing imports them.
+L6 is done. `service/consume.py` (`consume_package`, `list_consumable` and the `--json` payload) and
+`service/trigger.py` (`respond_to_event`) hold the work, and every command but `serve`, `mcp` and the deprecated
+`upgrade-metadata` now goes through the service layer. The two re-export shims `miri_py.consume` and
+`miri_py.integration` are deleted; their users import from `miri_framework` directly.
+L7 has started. Doctor is in `features/doctor/` (`__init__.py`, `service.py`, `engine/`, `cli.py`). Each old path
+is aliased to its new module in `sys.modules` by `miri_py/_aliases.py`, one table that L9 deletes, and
+`tests/unit/test_aliases.py` holds it. Both layout tests read the new folders, and rule 2 now requires an import
+of a moved feature to go through its `__init__.py`. The MCP tools stay in `server/` until L8.
+Meta is in `features/meta/`: a feature with five commands keeps `service/` and `cli/` as packages, one module per
+command, so no names had to merge.
+Init is in `features/init/`, its engine one file (`engine.py`, the project templates that were `core/templates.py`).
+Validate is in `features/validate/` (`engine/`, `service/` for validate and check, `cli/`); `core/__init__.py` no
+longer re-exports the validator or the schema loader. Moving it found two defects: the schema loader located
+`schemas/` relative to its own file, so it would have read a directory that does not exist (it locates them by
+package now); and an alias, once imported, left the moved module claiming the old name as its `__spec__`.
+Generate is in `features/generate/`: `service.py` and `cli.py`, and an `engine/` holding `parsers/`, `builders/`,
+`generation/`, `generator.py`, `api_index.py`, `analyzer.py` and `types.py`. `core/__init__.py` re-exports nothing
+now, so core imports no feature and rule 1 has no exceptions left. Init and build import generate through its
+`__init__.py`; the doctor's import probe names `miri_py.features.generate` in place of `parsers` and `builders`.
+Build is in `features/build/`: `service/` (the job, its records and its steps), `engine.py` (the `.dist-info`
+enhancement that was `core/wheel_enhancer.py`) and `cli/` (the command and its report). The `.gitignore` pattern
+`build/` matched the new folder, so git hid its `__init__.py` files and Poetry left them out of the wheel; the
+folder is re-included, and `tests/unit/test_layout.py` now fails if any module under `src/` is ignored.
+Score is in `features/score/`: `engine/` is what was `linter/checks/` (the registry, the rule bindings, the native
+implementations, the probes, the PDF template and the receipt), with `service/` (score, `--execute`'s consent, the
+prior release) and `cli/` (the command and its rendering). The rule files' `binding:` paths, `miri.yaml`'s wiring,
+the framework's PDF template package and the scripts that read the folder all name the new place; the old dotted
+paths, the rule bindings' included, still resolve through the aliases. The two score commands still import their
+engine's records (`CLI_REACHES_ENGINE`); giving the feature a `models.py` is left for later.
+Consume is in `features/consume/`: `service/` (consume and trigger), `cli/` (the three commands and the brief's
+rendering) and `engine/`, which is what was `mcp/`: the local provider and the entry that serves it. `miri mcp`
+still imports that engine to start the server, as it did before the move. The framework's consume tests name the
+envelope module the recorded surface may import, so they name its new place.
+
 ## What the standard does not settle here
 
 ### The framework
@@ -214,8 +260,9 @@ miri_py's generator borrows live under `mcp/`, and `cli/` mixes the shared CLI k
 
 ### The consume feature's engine
 
-It lives in the framework. The feature in `miri_py` is therefore a CLI and a service over a library. The
-standard expects that case: a feature with no `engine/`.
+Most of it lives in the framework: the brief, the trigger judgement and the consumer MCP server. What stays in
+`miri_py` is the provider that finds installed packages' metadata without importing them, so the feature's
+`engine/` holds only that provider and the entry that serves it.
 
 ### Constants
 

@@ -25,7 +25,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.core.generation.documents import _with_import_block
+from miri_py.features.generate.engine.generation.documents import _with_import_block
 
 BLOCK: Final[str] = (
     "\n# MIRI discovery APIs (generated)\n"
@@ -108,7 +108,9 @@ class TestNoSuppressionsAreGenerated:
 
     def test_the_block_carries_no_noqa(self) -> None:
         """It carried `# noqa: F401,E402` before."""
-        from miri_py.core.generation.templates import ArtifactTemplate
+        from miri_py.features.generate.engine.generation.templates import (
+            ArtifactTemplate,
+        )
 
         assert "noqa" not in ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
 
@@ -117,7 +119,9 @@ class TestNoSuppressionsAreGenerated:
 
         Without it the names look unused and the suppression comes back.
         """
-        from miri_py.core.generation.templates import ArtifactTemplate
+        from miri_py.features.generate.engine.generation.templates import (
+            ArtifactTemplate,
+        )
 
         text = ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
 
@@ -138,7 +142,7 @@ class TestTheGeneratorUsesThePlacement:
         self, tmp_path: Path
     ) -> None:
         """End to end, through the real generator."""
-        from miri_py.core.generator import MetadataGenerator
+        from miri_py.features.generate.engine.generator import MetadataGenerator
 
         package = tmp_path / "lp"
         package.mkdir(parents=True)

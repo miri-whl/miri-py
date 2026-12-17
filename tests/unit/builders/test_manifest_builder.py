@@ -2,7 +2,7 @@
 Unit tests for ManifestBuilder class.
 """
 
-from miri_py.builders.manifest_builder import ManifestBuilder
+from miri_py.features.generate.engine.builders.manifest_builder import ManifestBuilder
 
 
 class TestManifestBuilder:
@@ -96,7 +96,9 @@ class TestSourceEvidence:
 
     def test_collect_env_reads_and_raises(self, tmp_path):
         """The collector records real env reads and raised exceptions."""
-        from miri_py.builders.manifest_builder import collect_source_evidence
+        from miri_py.features.generate.engine.builders.manifest_builder import (
+            collect_source_evidence,
+        )
 
         module = self._write_module(
             tmp_path,
@@ -121,7 +123,9 @@ class TestSourceEvidence:
 
     def test_manifest_sections_from_evidence(self, tmp_path):
         """Evidenced facts populate configuration and error_handling."""
-        from miri_py.builders.manifest_builder import collect_source_evidence
+        from miri_py.features.generate.engine.builders.manifest_builder import (
+            collect_source_evidence,
+        )
 
         module = self._write_module(
             tmp_path,
@@ -164,7 +168,9 @@ class TestSourceEvidence:
 
         import jsonschema
 
-        from miri_py.builders.manifest_builder import collect_source_evidence
+        from miri_py.features.generate.engine.builders.manifest_builder import (
+            collect_source_evidence,
+        )
 
         module = self._write_module(
             tmp_path,
