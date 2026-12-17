@@ -28,7 +28,8 @@ from pydantic import (
     ValidationError,
 )
 
-from ..core.generation.lifecycle import (
+from ..core.json_types import JsonObject
+from ..core.lifecycle import (
     AdvisorySource,
     AdvisorySourceKind,
     SupportBlock,
@@ -36,7 +37,6 @@ from ..core.generation.lifecycle import (
     UpdateCheckBlock,
     UpdateCheckType,
 )
-from ..core.json_types import JsonObject
 from ..core.naming import normalize_name
 from ..core.timestamps import utc_stamp
 

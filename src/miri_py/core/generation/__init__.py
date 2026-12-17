@@ -12,10 +12,10 @@ in it reads state MetadataGenerator owns; it states that dependency in
 its class docstring rather than leaving it implicit.
 """
 
+from ..lifecycle import SupportBlock, SupportStatus
 from .atomic import atomic_write_json, atomic_write_text
 from .documents import DocumentGeneration
 from .entries import PACKAGE_DIR_UNKNOWN, AnalyzedDefinition, ApiEntryBuilder
-from .lifecycle import SupportBlock, SupportStatus
 from .package_facts import read_package_info
 from .source_selection import SourceSelection
 

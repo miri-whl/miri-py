@@ -21,7 +21,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..core.json_types import JsonObject
+from .json_types import JsonObject
 
 DECORATOR_NAME: Final[str] = "deprecated"
 DECORATOR_MODULES: Final[frozenset[str]] = frozenset({"warnings", "typing_extensions"})

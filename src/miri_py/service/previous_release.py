@@ -23,7 +23,7 @@ from packaging.version import InvalidVersion, Version
 
 from miri_framework.naming import normalize_name
 
-from ..linter.wheel_filename import WheelFilename
+from ..core.wheel_filename import WheelFilename
 
 
 def discover_previous(current: Path, search: Path) -> Path | None:

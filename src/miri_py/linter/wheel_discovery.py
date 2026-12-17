@@ -10,6 +10,7 @@ from typing import Final
 from ..constants.files import DistInfoFile
 from ..constants.validation import PIP_CACHE_DIR_COMMAND
 from ..core.naming import normalize_name
+from ..core.wheel_path import WHEEL_SUFFIX
 from .constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_DOWNLOAD_START,
@@ -23,7 +24,6 @@ from .distribution_identity import (
     identity_from_directory_name,
     metadata_identity,
 )
-from .wheel_path import WHEEL_SUFFIX
 
 METADATA_FILENAME: Final[str] = DistInfoFile.METADATA.value
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"

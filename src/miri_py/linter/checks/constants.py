@@ -43,7 +43,7 @@ from miri_framework.constants import SCHEMA_FILENAME as SCHEMA_FILENAME
 from miri_framework.constants import SILVER_THRESHOLD as SILVER_THRESHOLD
 
 from ...constants.files import DistInfoFile
-from ...core.generation.lifecycle import SupportStatus
+from ...core.lifecycle import SupportStatus
 
 # Invariants defined by the upstream checklist (linter-checklist.md).
 EXPECTED_ACTIVE_CHECKS: Final[int] = 40

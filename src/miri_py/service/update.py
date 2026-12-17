@@ -87,7 +87,7 @@ def covering_advisories(version: str) -> tuple[list[str], str]:
     Returns:
         (identifiers, reason) — reason is empty when a source answered.
     """
-    from ..linter.checks.implementations.network import http_fetch
+    from ..core.http import http_fetch
 
     document = DescribeDocument()
     sources = document.authoritative_sources()
@@ -141,7 +141,7 @@ def check_update() -> UpdateComparison:
     Returns:
         The comparison, with a warning for each source that did not answer.
     """
-    from ..linter.checks.implementations.network import http_fetch
+    from ..core.http import http_fetch
 
     current = package_version()
 

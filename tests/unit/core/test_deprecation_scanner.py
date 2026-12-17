@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.parsers.deprecation_scanner import (
+from miri_py.core.deprecation_scanner import (
     DeprecationScanner,
     deprecations_for_migration_guide,
 )

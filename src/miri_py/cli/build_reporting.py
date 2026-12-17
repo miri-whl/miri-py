@@ -21,7 +21,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ..core.pyproject import PyprojectDocument
-from ..linter.wheel_path import names_a_wheel
+from ..core.wheel_path import names_a_wheel
 from ..service.build_job import BuildPayload, BuildPlan
 from .output import emit_success
 

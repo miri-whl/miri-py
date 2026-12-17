@@ -20,7 +20,7 @@ from miri_framework.cli.context import MIRIContext
 from ..core.version_manager import VersionManager
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from ..service.deprecations import RemovedSurface
+    from ..core.deprecations import RemovedSurface
 
 
 @click.group(invoke_without_command=True)
@@ -301,7 +301,7 @@ def _removed_surface_in(argv: list[str]) -> "RemovedSurface | None":
     Returns:
         The RemovedSurface, or None when no argument names one.
     """
-    from ..service.deprecations import removal_for
+    from ..core.deprecations import removal_for
 
     for argument in argv[1:]:
         if argument.startswith("-"):

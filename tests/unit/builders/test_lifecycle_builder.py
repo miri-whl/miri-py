@@ -12,7 +12,7 @@ from miri_py.builders.lifecycle_builder import (
     LifecycleBuilder,
     LifecycleBuildError,
 )
-from miri_py.core.generation.lifecycle import SupportStatus
+from miri_py.core.lifecycle import SupportStatus
 from miri_py.linter.checks.constants import (
     SUPPORT_STATUSES,
     SUPPORT_STATUSES_NEEDING_REPLACEMENT,

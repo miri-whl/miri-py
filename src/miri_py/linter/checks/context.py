@@ -22,7 +22,7 @@ from miri_framework.naming import same_distribution
 
 from ...constants.mappings import FilesByName
 from ...constants.metadata import AGENT_METADATA_DIR, DIST_INFO_SUFFIX
-from ..wheel_filename import WheelFilename
+from ...core.wheel_filename import WheelFilename
 from .constants import (
     BINARY_COMPONENT_SUFFIXES,
     EXAMPLES_DIR_NAME,

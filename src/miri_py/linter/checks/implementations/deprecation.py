@@ -39,7 +39,7 @@ def _wheel_deprecation_markers(context: WheelContext) -> list:
         DeprecationMarker objects from every .py member outside dist-info,
         with module names derived from member paths.
     """
-    from miri_py.parsers.deprecation_scanner import DeprecationScanner
+    from miri_py.core.deprecation_scanner import DeprecationScanner
 
     scanner = DeprecationScanner()
     markers = []

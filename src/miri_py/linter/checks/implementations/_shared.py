@@ -273,7 +273,7 @@ class AdvisorySource(BaseModel):
     """One entry of `advisory_sources`, as a reader sees it.
 
     Deliberately looser than
-    `core.generation.lifecycle.AdvisorySource`, which the builder uses:
+    `core.lifecycle.AdvisorySource`, which the builder uses:
     `type` is a free string here so a check can *report* a type outside
     the schema's enum, which a model that enforced the enum would refuse
     to load at all.

@@ -37,8 +37,8 @@ from ..constants.effects import (
     MUTATING_FLAGS,
 )
 from ..constants.files import ProjectDirectory
+from ..core.deprecations import RECORD
 from ..core.version_manager import VersionManager
-from ..service.deprecations import RECORD
 
 PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
 

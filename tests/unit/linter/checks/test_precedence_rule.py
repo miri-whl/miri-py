@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.engine.policy import get_policy
+from miri_py.core.http import FetchResult
 from miri_py.linter.checks import (
     CheckRegistry,
     OutcomeStatus,
@@ -142,7 +143,7 @@ class TestAttestationPrecedence:
         from miri_py.linter.checks.implementations import network
 
         monkeypatch.setattr(
-            network, "http_fetch", lambda *a, **k: network.FetchResult(status=503)
+            network, "http_fetch", lambda *a, **k: FetchResult(status=503)
         )
         context = WheelContext(wheel, network_allowed=True)
         outcome = network.check_publish_attestations(
@@ -159,7 +160,7 @@ class TestAttestationPrecedence:
         from miri_py.linter.checks.implementations import network
 
         monkeypatch.setattr(
-            network, "http_fetch", lambda *a, **k: network.FetchResult(status=404)
+            network, "http_fetch", lambda *a, **k: FetchResult(status=404)
         )
         context = WheelContext(wheel, network_allowed=True)
         outcome = network.check_publish_attestations(

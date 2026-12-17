@@ -63,7 +63,7 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/linter/checks/implementations/_shared.py",
     },
     "SupportBlock": {
-        "miri_py/core/generation/lifecycle.py",
+        "miri_py/core/lifecycle.py",
         "miri_py/linter/checks/implementations/_shared.py",
     },
 }

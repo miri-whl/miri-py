@@ -10,8 +10,8 @@ from typing import Final
 from pydantic import ValidationError
 
 from ...constants.files import EGG_INFO_SUFFIX, ProjectDirectory
+from ...core.wheel_path import is_readable_wheel
 from ..models.layers import BanditSeverity
-from ..wheel_path import is_readable_wheel
 from .base import (
     MAX_REPORTED_ISSUES,
     QUICK_TOOL_TIMEOUT_SECONDS,

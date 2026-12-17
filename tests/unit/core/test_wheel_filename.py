@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.wheel_filename import WheelFilename
+from miri_py.core.wheel_filename import WheelFilename
 
 
 class TestTheGrammar:

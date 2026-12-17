@@ -209,6 +209,11 @@ L3 is done: the three test-only modules and their tests are deleted, and so are 
 L4 is done: `tests/unit/test_layout.py` holds rules 1 to 4. Each module is tagged with its feature, and each import
 that breaks a rule today is listed with the step that removes it. Commands now import `MIRIContext`
 from the framework rather than from `cli/main.py`, so no feature imports a front end.
+L5 is done. `wheel_path`, `wheel_filename`, `deprecation_scanner`, the deprecation record (`deprecations`) and the
+lifecycle records (`lifecycle`) moved into `core/`, and `http_fetch` with its SSRF guard into `core/http.py`.
+`example_imports`, `version_manager` and `validation_models` were already in `core/` and import no feature, so
+they are tagged core where they stand. Each module kept its name, not the audit's merged `core/wheel.py` and
+`core/source.py`, so every import changed only its path. The old paths are not aliased: nothing imports them.
 
 ## What the standard does not settle here
 

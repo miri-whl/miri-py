@@ -59,7 +59,12 @@ src/miri_py/
 │   ├── generator.py           # MetadataGenerator: plans and runs generation
 │   ├── generation/            # source selection, API index entries, atomic writes
 │   ├── validator.py           # MiriValidator, behind `miri validate` and `miri check`
-│   └── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
+│   ├── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
+│   │                          # shared by every feature (tests/unit/test_layout.py holds it):
+│   ├── deprecations.py        # the record of retiring surfaces, read by every command
+│   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
+│   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
+│   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
 ├── linter/
 │   ├── checks/
 │   │   ├── policy/

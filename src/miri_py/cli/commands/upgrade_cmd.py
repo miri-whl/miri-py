@@ -4,8 +4,8 @@ from pathlib import Path
 
 import click
 
+from ...core.deprecations import deprecation_warning
 from ...linter.checks import get_registry
-from ...service.deprecations import deprecation_warning
 from ..output import (
     ErrorCode,
     emit_error,

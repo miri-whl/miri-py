@@ -40,7 +40,7 @@ from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
 from miri_framework.mcp.lookup import answers
 from miri_framework.mcp.source import _scan_source
 
-from ...core.generation.lifecycle import DocumentIdentity
+from ...core.lifecycle import DocumentIdentity
 from .constants import (
     _PACKAGE_PATTERN,
     _SYMBOL_PATTERN,

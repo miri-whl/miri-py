@@ -104,8 +104,6 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.templates": Feature.CORE,
     # score
     f"{PACKAGE}.linter.checks": Feature.SCORE,
-    f"{PACKAGE}.linter.wheel_path": Feature.SCORE,
-    f"{PACKAGE}.linter.wheel_filename": Feature.SCORE,
     f"{PACKAGE}.service.score": Feature.SCORE,
     f"{PACKAGE}.service.execution": Feature.SCORE,
     f"{PACKAGE}.service.previous_release": Feature.SCORE,
@@ -124,7 +122,6 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.core.api_index": Feature.GENERATE,
     f"{PACKAGE}.core.analyzer": Feature.GENERATE,
     f"{PACKAGE}.core.types": Feature.GENERATE,
-    f"{PACKAGE}.core.example_imports": Feature.GENERATE,
     f"{PACKAGE}.service.generate": Feature.GENERATE,
     f"{PACKAGE}.cli.commands.generate_cmd": Feature.GENERATE,
     # init
@@ -138,10 +135,8 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.build_reporting": Feature.BUILD,
     # validate (validate and check)
     f"{PACKAGE}.core.validator": Feature.VALIDATE,
-    f"{PACKAGE}.core.validation_models": Feature.VALIDATE,
     f"{PACKAGE}.core.validation_reporting": Feature.VALIDATE,
     f"{PACKAGE}.core.schema_loader": Feature.VALIDATE,
-    f"{PACKAGE}.schemas": Feature.VALIDATE,
     f"{PACKAGE}.service.validate": Feature.VALIDATE,
     f"{PACKAGE}.service.check": Feature.VALIDATE,
     f"{PACKAGE}.cli.validate": Feature.VALIDATE,
@@ -162,11 +157,9 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.commands.doctor_cmd": Feature.DOCTOR,
     # meta: version, changelog, check-update, describe, deprecations,
     # conformance, and the deprecated upgrade-metadata
-    f"{PACKAGE}.core.version_manager": Feature.META,
     f"{PACKAGE}.service.version": Feature.META,
     f"{PACKAGE}.service.changelog": Feature.META,
     f"{PACKAGE}.service.update": Feature.META,
-    f"{PACKAGE}.service.deprecations": Feature.META,
     f"{PACKAGE}.service.conformance": Feature.META,
     f"{PACKAGE}.cli.describe": Feature.META,
     f"{PACKAGE}.cli.commands.version_cmd": Feature.META,
@@ -208,19 +201,6 @@ PENDING: Final[dict[tuple[str, str], str]] = {
         f"{PACKAGE}.core",
         f"{PACKAGE}.core.validator",
     ): "L7: re-exported until validate leaves core/",
-    (
-        f"{PACKAGE}.core.models",
-        f"{PACKAGE}.core.validation_models",
-    ): "L5: the validation records shared with core.models move to core",
-    # Rule 2: wheel reading, shared by score and the old linter.
-    (
-        f"{PACKAGE}.linter.*",
-        f"{PACKAGE}.linter.wheel_path",
-    ): "L5: wheel reading moves to core/wheel.py",
-    (
-        f"{PACKAGE}.linter.*",
-        f"{PACKAGE}.linter.wheel_filename",
-    ): "L5: wheel reading moves to core/wheel.py",
     # Rule 2: the old linter's compliance layer reads generate and validate.
     (
         f"{PACKAGE}.linter.validators.miri_compliance",
@@ -230,43 +210,7 @@ PENDING: Final[dict[tuple[str, str], str]] = {
         f"{PACKAGE}.linter.validators.miri_compliance",
         f"{PACKAGE}.core.schema_loader",
     ): "L1: goes with the old linter, or moves with analyze",
-    # Rule 2: shared records and helpers borrowed from a feature.
-    (
-        f"{PACKAGE}.linter.checks.constants",
-        f"{PACKAGE}.core.generation.lifecycle",
-    ): "L5: the lifecycle records move to core/models.py",
-    (
-        f"{PACKAGE}.linter.checks.implementations._example_deps",
-        f"{PACKAGE}.core.example_imports",
-    ): "L5: example imports move to core/source.py",
-    (
-        f"{PACKAGE}.linter.checks.implementations._imports",
-        f"{PACKAGE}.core.example_imports",
-    ): "L5: example imports move to core/source.py",
-    (
-        f"{PACKAGE}.linter.checks.implementations.deprecation",
-        f"{PACKAGE}.parsers.deprecation_scanner",
-    ): "L5: the deprecation scanner moves to core/source.py",
-    (
-        f"{PACKAGE}.mcp.provider.operations",
-        f"{PACKAGE}.core.generation.lifecycle",
-    ): "L5: DocumentIdentity moves to core/models.py",
-    (
-        f"{PACKAGE}.service.update",
-        f"{PACKAGE}.linter.checks.implementations.network",
-    ): "L5: http_fetch moves to core/http.py",
-    (
-        f"{PACKAGE}.service.doctor.probes",
-        f"{PACKAGE}.core.version_manager",
-    ): "L5: the version manager moves to core/project.py",
-    (
-        f"{PACKAGE}.cli.commands.doctor_cmd",
-        f"{PACKAGE}.service.deprecations",
-    ): "L5: the deprecation record moves to core/deprecations.py",
-    (
-        f"{PACKAGE}.cli.commands.validate_cmd",
-        f"{PACKAGE}.service.deprecations",
-    ): "L5: the deprecation record moves to core/deprecations.py",
+    # Rule 2: removed with a deprecated surface.
     (
         f"{PACKAGE}.cli.validate",
         f"{PACKAGE}.core.templates",
@@ -284,7 +228,6 @@ CLI_REACHES_ENGINE: Final[dict[str, str]] = {
     f"{PACKAGE}.cli.commands.consume_render": "L6: consume has no service yet",
     f"{PACKAGE}.cli.commands.trigger_cmd": "L6: trigger has no service yet",
     f"{PACKAGE}.cli.commands.mcp_cmd": "by design: it starts the consumer server",
-    f"{PACKAGE}.cli.describe": "L7: the version record",
     f"{PACKAGE}.cli.validate": "0.13.0: the --fix-auto fixers are removed",
 }
 
@@ -531,6 +474,14 @@ class TestTheSourceTree:
         """A new module is given a home in FEATURE_OF, not left to drift."""
         assert untagged(SOURCE_ROOT) == []
 
+    def test_each_tag_names_a_real_module(self) -> None:
+        """A tag left behind by a move is stale, not harmless."""
+        modules = {module_name(path, SOURCE_ROOT) for path in SOURCE_ROOT.rglob("*.py")}
+
+        stale = sorted(set(FEATURE_OF) - modules)
+
+        assert not stale, f"FEATURE_OF names modules that do not exist: {stale}"
+
     def test_every_crossing_is_allowed(self) -> None:
         """Rules 1 and 2: core imports no feature; features meet on edges."""
         broken = [c for c in crossings(SOURCE_ROOT) if not c.is_allowed()]
@@ -579,7 +530,7 @@ class TestTheRules:
         [
             ("core/models.py", "from .generator import MetadataGenerator\n"),
             ("constants/x.py", "from ..linter.checks import get_registry\n"),
-            ("parsers/x.py", "from ..linter.wheel_path import wheel_path\n"),
+            ("parsers/x.py", "from ..linter.checks import get_registry\n"),
             ("linter/checks/x.py", "from ...service.build_job import BuildJob\n"),
             ("service/doctor/x.py", "from ..validate import validate\n"),
             ("builders/x.py", "def f():\n    from miri_py.mcp import server\n"),

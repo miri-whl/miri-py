@@ -8,7 +8,7 @@ from rich.panel import Panel
 from miri_framework.cli.context import MIRIContext
 
 from ...cli.validate import validate_command as original_validate
-from ...service.deprecations import deprecation_warning
+from ...core.deprecations import deprecation_warning
 from ..output import json_output_option
 
 

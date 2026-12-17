@@ -27,11 +27,11 @@ from ...constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
 from ...parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..api_index import ApiIndexEntry
 from ..json_types import JsonObject
+from ..lifecycle import SupportBlock
 from ..pyproject import LifecycleTable, PyprojectDocument
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .index_assembly import ModuleContribution, assemble
-from .lifecycle import SupportBlock
 from .package_facts import read_package_info
 from .summaries import ManifestSummary as ManifestSummary
 from .summaries import PatternsSummary as PatternsSummary

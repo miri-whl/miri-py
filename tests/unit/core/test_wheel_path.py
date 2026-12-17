@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.wheel_path import is_readable_wheel, names_a_wheel
+from miri_py.core.wheel_path import is_readable_wheel, names_a_wheel
 
 SOURCE_ROOT = Path(__file__).resolve().parents[3] / "src" / "miri_py"
 

@@ -35,7 +35,7 @@ from .generation import (
     SourceSelection,
     atomic_write_json,
 )
-from .generation.lifecycle import DocumentIdentity
+from .lifecycle import DocumentIdentity
 from .package_layout import find_package_directory
 from .pyproject import PyprojectDocument
 from .timestamps import utc_stamp

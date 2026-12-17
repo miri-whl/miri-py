@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 
 from ...core.models import AppConfig
+from ...core.wheel_path import names_a_wheel
 from ..constants.messages import (
     INFO_WHEEL_DISCOVERY_START,
     INFO_WHEEL_FOUND_CACHE,
@@ -15,7 +16,6 @@ from ..discovery_policy import ProvidedWheel
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
 from ..wheel_discovery import WheelDiscoveryEngine, WheelDiscoveryResult
-from ..wheel_path import names_a_wheel
 from .standard_whl import StandardWHLValidator
 
 
