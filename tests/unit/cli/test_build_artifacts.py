@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.cli.build import BuildPlan, _wheels_this_run_built
+from miri_py.service.build_job import BuildPlan, wheels_this_run_built
 
 ONE_HOUR_SECONDS = 3600
 
@@ -27,7 +27,7 @@ class TestWheelsThisRunBuilt:
         """A path that was not there before is obviously new."""
         wheel = tmp_path / "pkg-1.0-py3-none-any.whl"
         wheel.write_bytes(b"wheel")
-        built = _wheels_this_run_built(_plan(tmp_path, []), tmp_path, time.time())
+        built = wheels_this_run_built(_plan(tmp_path, []), tmp_path, time.time())
         assert built == [wheel]
 
     def test_an_overwritten_wheel_is_this_run_s(self, tmp_path: Path):
@@ -45,7 +45,7 @@ class TestWheelsThisRunBuilt:
         started_at = time.time()
         wheel.write_bytes(b"rebuilt")
 
-        assert _wheels_this_run_built(plan, tmp_path, started_at) == [wheel]
+        assert wheels_this_run_built(plan, tmp_path, started_at) == [wheel]
 
     def test_an_untouched_wheel_is_not_this_run_s(self, tmp_path: Path):
         """An earlier build's artifact is left alone."""
@@ -54,5 +54,5 @@ class TestWheelsThisRunBuilt:
         stale = time.time() - ONE_HOUR_SECONDS
         os.utime(wheel, (stale, stale))
 
-        built = _wheels_this_run_built(_plan(tmp_path, [wheel]), tmp_path, time.time())
+        built = wheels_this_run_built(_plan(tmp_path, [wheel]), tmp_path, time.time())
         assert built == []

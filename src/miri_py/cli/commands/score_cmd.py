@@ -30,12 +30,19 @@ from ...linter.checks.lint_report import (
     LintReport,
 )
 from ...service.core import ServiceError
+from ...service.execution import (
+    ExecutionConsent,
+    ExecutionPlan,
+    execution_warning,
+    plan_execution,
+)
 from ...service.score import require_wheels, score_wheel
 from ..main import MIRIContext
 from ..output import (
     ErrorCode,
     OutputFormat,
     emit_error,
+    emit_success,
     json_output_option,
     resolve_output_format,
 )
@@ -51,6 +58,10 @@ from .score_render import (
 # The default filename a PDF report is written to.
 PDF_REPORT_SUFFIX: Final[str] = "-miri-report.pdf"
 HTML_REPORT_SUFFIX: Final[str] = "-miri-report.html"
+ERROR_DRY_RUN_NEEDS_EXECUTE: Final[str] = (
+    "--dry-run previews --execute; without --execute a score runs no code, "
+    "so there is nothing to preview"
+)
 
 
 def render_footer(console: Console, report: LintReport) -> None:
@@ -151,6 +162,15 @@ def render_footer(console: Console, report: LintReport) -> None:
     help="Skip the --execute confirmation prompt (for scripts and CI).",
 )
 @click.option(
+    "--dry-run",
+    "dry_run",
+    is_flag=True,
+    default=False,
+    help="With --execute: list the code a run would execute (the package it "
+    "imports, the example files it runs, the checks that need it) and run "
+    "nothing.",
+)
+@click.option(
     "--output",
     "-o",
     type=click.Path(path_type=Path),
@@ -203,6 +223,7 @@ def score(
     network: bool,
     execute: bool,
     assume_yes: bool,
+    dry_run: bool,
     output: Path | None,
     fail_on: str,
     fail_under: float | None,
@@ -249,23 +270,25 @@ def score(
     except ServiceError as error:
         _fail(ctx, console, error, machine=selected.is_machine())
 
-    # --execute runs the wheel's code with the caller's privileges; that
-    # requires explicit consent on EVERY path: an interactive yes on a
-    # terminal, or --yes / MIRI_EXECUTE=1 elsewhere. A non-interactive run
-    # without opt-in ABORTS — a stderr warning is not consent.
-    env_consent = os.environ.get(ENV_MIRI_EXECUTE) == ENV_FLAG_ENABLED
-    if execute and not assume_yes and not env_consent:
-        _require_execute_consent(ctx, wheel_path, selected)
+    if dry_run:
+        if not execute:
+            raise click.BadOptionUsage("dry_run", ERROR_DRY_RUN_NEEDS_EXECUTE)
+        _show_execution_plan(miri_ctx, console, plan_execution(wheel_path))
+        return
 
-    run = score_wheel(
-        wheel_path,
-        profile=profile,
-        method=method,
-        previous_releases=previous_releases,
-        compare_to=compare_to,
-        network=network,
-        execute=execute,
-    )
+    try:
+        run = score_wheel(
+            wheel_path,
+            profile=profile,
+            method=method,
+            previous_releases=previous_releases,
+            compare_to=compare_to,
+            network=network,
+            execute=execute,
+            consent=_execute_consent(wheel_path, execute, assume_yes),
+        )
+    except ServiceError as error:
+        _fail(ctx, console, error, machine=selected.is_machine())
     # On the machine channel warnings go to stderr: a warning is not part
     # of the envelope, and stdout stays pure JSON (MIRI-CLI-008/009).
     warn_to = Console(stderr=True) if selected.is_machine() else console
@@ -334,44 +357,57 @@ def _fail(
     ctx.exit(error.exit_code)
 
 
-def _require_execute_consent(
-    ctx: click.Context, wheel_path: Path, selected: OutputFormat
-) -> None:
-    """Refuse `--execute` unless the caller has consented on this path.
+def _execute_consent(
+    wheel_path: Path, execute: bool, assume_yes: bool
+) -> ExecutionConsent:
+    """Whether this caller agreed to run the wheel's code.
 
-    `--execute` runs the wheel's code with the caller's privileges, so
-    it requires explicit consent on EVERY path: an interactive yes on a
-    terminal, or `--yes` / `MIRI_EXECUTE=1` elsewhere. A non-interactive
-    run without opt-in aborts — a stderr warning is not consent.
+    `--execute` runs the wheel's code with the caller's privileges, so it
+    requires explicit consent on every path: a yes on a terminal, or
+    `--yes` / `MIRI_EXECUTE=1` elsewhere. A non-interactive run without
+    opt-in is refused by the service, which is the gate the MCP server's
+    confirmation token opens too: a stderr warning is not consent.
 
     Args:
-        ctx: The click context, for exiting.
         wheel_path: The wheel whose code would run.
-        selected: The output format, which decides how a refusal is
-            reported.
+        execute: Whether `--execute` was asked for.
+        assume_yes: Whether `--yes` was passed.
+
+    Returns:
+        The consent, with how to give it on this front.
     """
-    warning = (
-        f"--execute will RUN CODE FROM {wheel_path.name} with your "
-        "privileges, filesystem, and environment. The network block is "
-        "best-effort and bypassable; use a disposable container for "
-        "untrusted wheels."
-    )
+    how = f"pass --yes or set {ENV_MIRI_EXECUTE}={ENV_FLAG_ENABLED}"
+    if not execute:
+        return ExecutionConsent(how=how)
+    if assume_yes or os.environ.get(ENV_MIRI_EXECUTE) == ENV_FLAG_ENABLED:
+        return ExecutionConsent(granted=True, how=how)
+    if not sys.stdin.isatty():
+        return ExecutionConsent(how=how)
+    click.echo(execution_warning(wheel_path), err=True)
+    granted = click.confirm("Execute the wheel's code?", err=True)
+    return ExecutionConsent(granted=granted, how=how)
 
-    if sys.stdin.isatty():
-        click.echo(warning, err=True)
-        if not click.confirm("Execute the wheel's code?", err=True):
-            ctx.exit(2)
+
+def _show_execution_plan(
+    miri_ctx: MIRIContext, console: Console, plan: ExecutionPlan
+) -> None:
+    """Print what `--execute` would run, having run nothing.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        plan: The plan.
+    """
+    if miri_ctx.json_output:
+        emit_success(plan)
         return
-
-    message = (
-        "refusing --execute on a non-interactive run without "
-        f"explicit consent: pass --yes or set {ENV_MIRI_EXECUTE}="
-        f"{ENV_FLAG_ENABLED}. {warning}"
-    )
-    if selected.is_machine():
-        emit_error(ErrorCode.EXECUTE_NOT_CONFIRMED, message, exit_code=2)
-    click.echo(f"error: {message}", err=True)
-    ctx.exit(2)
+    console.print(f"\n[bold]--execute would import[/bold] {plan.package}")
+    console.print(f"[bold]and run {len(plan.examples)} example file(s):[/bold]")
+    for example in plan.examples:
+        console.print(f"  {example}")
+    console.print(f"[dim]for the checks {', '.join(plan.checks)}[/dim]")
+    console.print(f"\n[yellow]{plan.warning}[/yellow]")
+    console.print("[dim]Nothing was run — re-run without --dry-run to execute.[/dim]")
 
 
 def _write_pdf(

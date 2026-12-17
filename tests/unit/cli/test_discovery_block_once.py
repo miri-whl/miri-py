@@ -24,8 +24,8 @@ from typing import Final
 
 import pytest
 
-from miri_py.cli.init import _discovery_exports, _import_block
-from miri_py.core.generation.templates import discovery_marker
+from miri_py.core.generation.templates import ArtifactTemplate, discovery_marker
+from miri_py.service.init import import_block
 
 PACKAGE_INIT: Final[str] = '"""A package."""\n\n__all__ = ["thing"]\n\n\nthing = 1\n'
 
@@ -41,7 +41,7 @@ class TestOneBlockOnly:
         so a block written from anywhere else has to be that same
         block or the guard matches nothing.
         """
-        assert discovery_marker() in _import_block("anypkg")
+        assert discovery_marker() in import_block()
 
     def test_appending_twice_is_idempotent(self, tmp_path: Path) -> None:
         """Running both commands leaves one block.
@@ -52,9 +52,9 @@ class TestOneBlockOnly:
         init_file = tmp_path / "__init__.py"
         init_file.write_text(PACKAGE_INIT)
 
-        text = init_file.read_text() + _import_block("anypkg")
+        text = init_file.read_text() + import_block()
         if discovery_marker() not in text:  # pragma: no cover - the defect
-            text += _import_block("anypkg")
+            text += import_block()
         init_file.write_text(text)
 
         assert init_file.read_text().count(discovery_marker()) == 1
@@ -67,7 +67,11 @@ class TestOneBlockOnly:
         never included it. Read off the block now, so a name added to
         one is added to both.
         """
-        names = _discovery_exports()
+        names = [
+            line.strip().rstrip(",").split(" as ", 1)[0]
+            for line in ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read().splitlines()
+            if " as " in line
+        ]
 
         assert "get_usage_guide" in names
         assert len(names) == len(set(names)) and len(names) == 7
@@ -78,4 +82,4 @@ class TestOneBlockOnly:
         The old block suppressed F401 instead, which hides a real
         unused import in the same file forever after.
         """
-        assert "noqa" not in _import_block("anypkg")
+        assert "noqa" not in import_block()

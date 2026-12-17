@@ -248,7 +248,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri generate` | Generate `agent-metadata/` documents from source |
 | `miri build` | Build a MIRI-enhanced wheel |
 | `miri init` | Initialize MIRI structure in a project |
-| `miri validate PATH` | Validate project structure and metadata (`--fix-auto` applies automatic fixes) |
+| `miri validate PATH` | Validate project structure and metadata. `--fix-auto` is deprecated in 0.12.0 and removed in 0.13.0: it fixed nothing; `miri init` creates the missing scaffold files |
 | `miri check PATH` | Quick compliance check |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |

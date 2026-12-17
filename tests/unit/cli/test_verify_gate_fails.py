@@ -260,7 +260,7 @@ class TestAGateThatAssessedNothingIsNotAPass:
         project = _project(tmp_path)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(
-            "miri_py.cli.build._wheels_this_run_built",
+            "miri_py.service.build_job.wheels_this_run_built",
             lambda plan, output_dir, started_at: [],
         )
 

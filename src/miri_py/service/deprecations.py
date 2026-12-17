@@ -44,6 +44,19 @@ DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
         kind=SurfaceKind.FLAG,
         carrier="--fix",
     ),
+    # `validate --fix-auto` matched error messages by their wording, and
+    # since #52 reworded them and made the `__init__.py` ones warnings,
+    # it has matched none: it printed "Applying automatic fixes" and wrote
+    # nothing. Every file it knew how to create, `init` already plans and
+    # creates, with --dry-run.
+    DeprecatedSurface(
+        surface="validate --fix-auto",
+        deprecated_since="0.12.0",
+        removed_in="0.13.0",
+        replacement="init",
+        kind=SurfaceKind.FLAG,
+        carrier="--fix-auto",
+    ),
 )
 
 # Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all

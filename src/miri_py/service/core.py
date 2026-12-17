@@ -15,7 +15,7 @@ Two things cross that line instead:
 
 from typing import Final, Protocol
 
-from miri_framework.cli.output import ErrorCode, MachineError
+from miri_framework.cli.output import EXIT_CONFLICT, ErrorCode, MachineError
 from miri_framework.json_types import JsonObject
 
 # The exit code a failure ends the CLI process with unless the service
@@ -82,6 +82,37 @@ class ServiceError(Exception):
             suggestions=suggestions,
             details=self.details,
         )
+
+
+ERROR_VERSION_MOVED: Final[str] = (
+    "{target} records version {actual}, not the {expected} you expected — it "
+    "changed since you last read it, and nothing was written"
+)
+
+
+def check_expected_version(expected: str, actual: str, target: str) -> None:
+    """Refuse to write when someone else moved the state first.
+
+    Opt-in and silent when unused: a caller who passes nothing gets the
+    unconditional behaviour. A caller who passes a version is asserting
+    what they believe they are updating from, and that is checked. A
+    first run, with nothing on disk to conflict with, is never a conflict.
+
+    Args:
+        expected: The version the caller asserted, empty when unused.
+        actual: The version the state on disk records, empty when none.
+        target: What is being written, for the message.
+
+    Raises:
+        ServiceError: CONFLICT (exit 3) when the assertion does not hold.
+    """
+    if not expected or not actual or expected == actual:
+        return
+    raise ServiceError(
+        ErrorCode.CONFLICT,
+        ERROR_VERSION_MOVED.format(target=target, actual=actual, expected=expected),
+        exit_code=EXIT_CONFLICT,
+    )
 
 
 class ProgressSink(Protocol):

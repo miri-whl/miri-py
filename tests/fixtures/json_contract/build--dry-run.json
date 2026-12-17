@@ -63,7 +63,10 @@
         "<TMP>/proj/dist"
       ],
       "enhance_dist_info": true,
-      "existing_artifacts": []
+      "existing_artifacts": [],
+      "api_graph": false,
+      "verify": false,
+      "attest": false
     },
     "artifacts": []
   }

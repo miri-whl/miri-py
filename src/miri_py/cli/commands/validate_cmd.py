@@ -6,6 +6,7 @@ import click
 from rich.panel import Panel
 
 from ...cli.validate import validate_command as original_validate
+from ...service.deprecations import deprecation_warning
 from ..main import MIRIContext
 from ..output import json_output_option
 
@@ -15,7 +16,10 @@ from ..output import json_output_option
 @click.option("--strict", is_flag=True, help="Use strict validation mode")
 @click.option("--output", "-o", type=click.Path(path_type=Path), help="Output file")
 @click.option(
-    "--fix-auto", is_flag=True, help="Automatically fix issues where possible"
+    "--fix-auto",
+    is_flag=True,
+    help="Deprecated: it has fixed nothing since the validator's messages "
+    "changed. Run `miri init` to create the missing scaffold files.",
 )
 @json_output_option
 @click.pass_context
@@ -43,11 +47,12 @@ def validate(
     Examples:
         miri validate ./my-package
         miri validate ./pkg --strict
-        miri validate ./pkg --fix-auto
     """
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     json_mode = miri_ctx.json_output
+    if fix_auto:
+        click.echo(deprecation_warning("validate --fix-auto"), err=True)
 
     if not miri_ctx.quiet and not json_mode:
         console.print(

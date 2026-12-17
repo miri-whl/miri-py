@@ -17,10 +17,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from rich.console import Console
 
 from miri_framework.reporting.pdf_report import render_html as _render_html
-from miri_py.cli.previous_release import warn_unless_older
 from miri_py.service.previous_release import previous_release_warning
 
 
@@ -31,13 +29,13 @@ class TestTheWarningReachesTheScorePath:
     def test_both_commands_use_the_one_implementation(self):
         """One source of text, so the two cannot drift apart.
 
-        `build` prints it through the console wrapper; `score` takes the
-        text so it can also put it in the report.
+        `build` notes it and `score` puts it in the report; both take
+        the text from the same function.
         """
-        from miri_py.cli import build_steps
         from miri_py.service import score
+        from miri_py.service.build_job import steps
 
-        assert build_steps._warn_unless_older is warn_unless_older
+        assert steps.previous_release_warning is previous_release_warning
         assert score.previous_release_warning is previous_release_warning
 
     @pytest.mark.parametrize(
@@ -51,32 +49,26 @@ class TestTheWarningReachesTheScorePath:
         self, prior: str, expected: str
     ):
         """Same version and newer are both not a release delta."""
-        console = Console(record=True, width=200)
-        warn_unless_older(Path("pkg-1.0.0-py3-none-any.whl"), Path(prior), console)
-        assert expected in console.export_text()
+        text = previous_release_warning(Path("pkg-1.0.0-py3-none-any.whl"), Path(prior))
+        assert expected in text
 
     def test_it_stays_quiet_on_a_genuinely_older_release(self):
         """The ordinary case must not grow a warning."""
-        console = Console(record=True, width=200)
-        warn_unless_older(
+        text = previous_release_warning(
             Path("pkg-1.0.0-py3-none-any.whl"),
             Path("pkg-0.9.0-py3-none-any.whl"),
-            console,
         )
-        assert console.export_text().strip() == ""
+        assert text == ""
 
     def test_it_names_the_checks_from_the_registry(self):
         """Not a literal: four declare the requirement, not two."""
         from miri_py.linter.checks import get_registry
         from miri_py.linter.checks.models import Requirement
 
-        console = Console(record=True, width=200)
-        warn_unless_older(
+        text = previous_release_warning(
             Path("pkg-1.0.0-py3-none-any.whl"),
             Path("pkg-1.0.0-py3-none-any.whl"),
-            console,
         )
-        text = console.export_text()
         for check in get_registry().active():
             if Requirement.PREVIOUS_RELEASE in check.requirements:
                 assert check.id in text
@@ -97,15 +89,12 @@ class TestTheWarningReachesTheReport:
         same = previous_release_warning(
             Path("pkg-1.0.0-py3-none-any.whl"), Path("pkg-1.0.0-py3-none-any.whl")
         )
-        console = Console(record=True, width=400)
-        warn_unless_older(
+        text = previous_release_warning(
             Path("pkg-1.0.0-py3-none-any.whl"),
             Path("pkg-1.0.0-py3-none-any.whl"),
-            console,
         )
-        # The console adds the marker and the colour; the sentence is the
-        # same object of text, so the two cannot say different things.
-        assert same in console.export_text().replace("\n", " ")
+        # `build` notes the same string `score` reports.
+        assert same == text
 
     def test_an_older_previous_release_yields_no_warning(self):
         """Absent rather than empty: no consumer sees a new key."""

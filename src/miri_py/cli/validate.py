@@ -245,7 +245,8 @@ def _output_text(
         )
         if not fix_auto:
             console.print(
-                "Run [bold]miri validate --fix-auto[/bold] to apply automatic fixes"
+                "Run [bold]miri init --dry-run[/bold] to see which missing "
+                "scaffold files init would create"
             )
 
 

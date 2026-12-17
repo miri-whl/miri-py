@@ -110,10 +110,25 @@ RELEASES: Final[tuple[Release, ...]] = (
             "as tools, over stdio; needs the mcp extra). The name was a "
             "stub that 0.2.0 removed, and now does what it promised",
             "the mcp extra (the MCP SDK, for serve)",
+            "score --execute --dry-run lists the code --execute would run "
+            "(the package it imports, the example files, the checks that "
+            "need it) and runs nothing",
         ],
         changed=[
             "analyze-code refuses --output with --format rich or table, "
             "which print to the terminal; it was accepted and ignored",
+            "init --dry-run applies the same checks as a run and lists "
+            "everything a run touches, pyproject.toml and _miri.py "
+            "included, each with its action (create, overwrite, update, "
+            "append, keep) under --force as given",
+            "generate reports a failed run's written and failed documents "
+            "from the run itself, not from file modification times",
+            "build --dry-run plans --api-graph, --verify and --attest, and "
+            "refuses a project it cannot plan metadata for, as the run does",
+            "build --validate-first under --json publishes an error envelope "
+            "when validation fails; it printed nothing",
+            "build --verify fails when scoring the wheel raises; it reported "
+            "no failed MUST and passed",
             "--describe marks build destructive (it runs the project's "
             "build backend), and init --force and build --attest "
             "destructive (each overwrites files)",

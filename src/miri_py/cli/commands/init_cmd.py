@@ -1,42 +1,34 @@
-"""MIRI init command - Initialize MIRI in projects."""
+"""MIRI init command - Initialize MIRI in projects.
+
+The work is `service.init.InitJob`: this module asks it to plan or run,
+and renders what comes back.
+"""
 
 from pathlib import Path
+from typing import Final
 
 import click
-from pydantic import BaseModel, ConfigDict, Field
+from rich.console import Console
 from rich.panel import Panel
+from rich.table import Table
 
-from ..init import InitPlan
+from ...service.core import ServiceError
+from ...service.init import COMMAND_NAME, InitJob, InitPayload
 from ..main import MIRIContext
-from ..output import (
-    ErrorCode,
-    emit_error,
-    emit_success,
-    expected_version_option,
-    guard_expected_version,
-    json_output_option,
+from ..output import emit_success, expected_version_option, json_output_option
+from ..service_bridge import progress_sink, report_service_error
+
+# What to do once the project is set up. Both commands take a path and
+# exit 2 without one, so the panel prints the argument.
+NEXT_STEPS: Final[tuple[str, ...]] = (
+    "Review generated files in your package directory",
+    "[bold]miri validate .[/bold] - Check compliance",
+    "[bold]miri generate .[/bold] - Create agent metadata",
+    "Commit changes to version control",
 )
 
 
-class InitPayload(BaseModel):
-    """Machine payload for `miri init`.
-
-    Attributes:
-        dry_run: Always present, so a caller reading the payload alone
-            can tell a preview from a report of work done.
-        planned: What the run would create, or did.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="init")
-    project_path: str = Field(default="")
-    template: str = Field(default="basic")
-    dry_run: bool = Field(default=False)
-    planned: list[InitPlan] = Field(default_factory=list)
-
-
-@click.command("init")
+@click.command(COMMAND_NAME)
 @click.argument("package_path", type=click.Path(path_type=Path), default=".")
 @click.option("--template", type=str, help="Project template to use")
 @click.option("--force", is_flag=True, help="Overwrite existing files")
@@ -60,7 +52,9 @@ def init(
     """🚀 Initialize MIRI in a Python project.
 
     Sets up MIRI configuration, metadata templates, and project
-    structure for agent-friendly package development.
+    structure for agent-friendly package development. `--dry-run` reports
+    the same steps the run takes, after the same checks, so a preview
+    cannot promise work the run would refuse.
 
     Examples:
         miri init                    # Initialize in current directory
@@ -70,9 +64,8 @@ def init(
     """
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
-    json_mode = miri_ctx.json_output
 
-    if not miri_ctx.quiet and not json_mode:
+    if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
             Panel(
                 f"🚀 [bold cyan]MIRI Project Initialization[/bold cyan]\n"
@@ -83,117 +76,69 @@ def init(
             )
         )
 
-    from ...core.generator import MetadataGenerator
-    from ..init import init_command, plan_init
-
-    if expected_version:
-        try:
-            recorded = MetadataGenerator(
-                project_path=package_path.resolve()
-            ).recorded_version()
-        except Exception:
-            recorded = ""
-        guard_expected_version(
-            expected_version,
-            recorded,
-            command="init",
-            target=f"{package_path}'s agent metadata",
+    try:
+        job = InitJob.prepare(
+            package_path, template, force=force, expected_version=expected_version
         )
-
-    if dry_run:
-        _report_init_plan(ctx, package_path, template or "basic")
-        return
-
-    failure_reasons: list = []
-    exit_code = init_command(
-        template=template or "basic",
-        force=force,
-        verbose=miri_ctx.verbose,
-        project_path=package_path.resolve(),
-        quiet=json_mode,
-        failure_reasons=failure_reasons,
-    )
-
-    if json_mode:
-        if exit_code == 0:
-            emit_success(
-                InitPayload(
-                    project_path=str(package_path.resolve()),
-                    template=template or "basic",
-                    planned=list(
-                        plan_init(
-                            package_path.resolve(),
-                            _package_name_for(package_path.resolve()),
-                            template or "basic",
-                        )
-                    ),
-                )
-            )
+        if dry_run:
+            payload = job.plan()
         else:
-            emit_error(
-                ErrorCode.INIT_FAILED,
-                "; ".join(failure_reasons) or "initialization failed",
-            )
-
-    if exit_code != 0:
-        ctx.exit(1)
-
-
-def _package_name_for(project_path: Path) -> str:
-    """The package `init` would operate on.
-
-    Args:
-        project_path: The project root.
-
-    Returns:
-        The detected package name, or the directory name when detection
-        finds nothing — the same fallback `init_command` uses.
-    """
-    from ..init import _detect_package_name
-
-    return _detect_package_name(project_path) or project_path.name.replace("-", "_")
-
-
-def _report_init_plan(ctx: click.Context, package_path: Path, template: str) -> None:
-    """Print what a real run would create, having created nothing.
-
-    Args:
-        ctx: The click context carrying the shared CLI context.
-        package_path: The project root.
-        template: The chosen project template.
-    """
-    from ..init import plan_init
-
-    miri_ctx = MIRIContext.of(ctx)
-    resolved = package_path.resolve()
-    package_name = _package_name_for(resolved)
-    plan = list(plan_init(resolved, package_name, template))
+            with progress_sink(miri_ctx) as progress:
+                payload = job.run(progress)
+    except ServiceError as error:
+        report_service_error(miri_ctx, error, COMMAND_NAME)
 
     if miri_ctx.json_output:
-        emit_success(
-            InitPayload(
-                project_path=str(resolved),
-                template=template,
-                dry_run=True,
-                planned=plan,
-            )
-        )
+        emit_success(payload)
         return
+    if miri_ctx.quiet:
+        return
+    if dry_run:
+        _show_plan(console, job, payload)
+        return
+    _show_done(console, payload)
 
-    console = miri_ctx.console
-    if not plan:
+
+def _show_plan(console: Console, job: InitJob, payload: InitPayload) -> None:
+    """Print what a real run would do, having done nothing.
+
+    Args:
+        console: Where to print.
+        job: The prepared job.
+        payload: Its plan.
+    """
+    root = job.project_path
+    console.print(f"\n[bold]Would set up[/bold] {job.package_name} in {root}")
+    for entry in payload.planned:
         console.print(
-            f"[yellow]No package directory found under {resolved} — "
-            "init would have nothing to set up.[/yellow]"
-        )
-        return
-    console.print(f"\n[bold]Would set up[/bold] {package_name} in {resolved}")
-    for entry in plan:
-        console.print(
-            f"  [cyan]{entry.action():>10}[/cyan]  {entry.kind.value:<10} "
-            f"{Path(entry.path).relative_to(resolved)}"
+            f"  [cyan]{entry.action.value:>10}[/cyan]  {entry.kind.value:<10} "
+            f"{Path(entry.path).relative_to(root)}"
         )
     console.print(
-        f"\n[dim]{len(plan)} entry(s) planned. Nothing was created — "
+        f"\n[dim]{len(payload.planned)} entry(s) planned. Nothing was created — "
         "re-run without --dry-run to apply.[/dim]"
     )
+
+
+def _show_done(console: Console, payload: InitPayload) -> None:
+    """Print the success panel, the next steps, and what was left alone.
+
+    Args:
+        console: Where to print.
+        payload: What the run did.
+    """
+    console.print("\n[green]🎉 MIRI Standard initialized successfully![/green]")
+    table = Table(show_header=False, box=None, padding=(0, 1))
+    for number, step in enumerate(NEXT_STEPS, start=1):
+        table.add_row(f"{number}.", step)
+    console.print(Panel(table, title="[bold]Next Steps[/bold]", border_style="blue"))
+
+    kept = payload.kept()
+    if not kept:
+        return
+    console.print(
+        f"\n[yellow]Left {len(kept)} existing file(s) untouched[/yellow] "
+        "— use [bold]--force[/bold] to replace:"
+    )
+    for path in kept:
+        console.print(f"  {path}")

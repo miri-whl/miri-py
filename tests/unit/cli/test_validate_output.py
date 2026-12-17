@@ -150,11 +150,17 @@ class TestOverallStatus:
         assert "broken" in failing
 
     @pytest.mark.unit
-    def test_the_fix_auto_hint_is_withheld_once_it_has_been_used(self) -> None:
-        """Suggesting a flag the caller just passed is noise."""
+    def test_the_hint_names_init_not_the_deprecated_flag(self) -> None:
+        """`--fix-auto` fixed nothing; the hint points at what does.
+
+        Withheld when the caller passed `--fix-auto`, which already warned
+        them towards `init` on stderr.
+        """
         result = ValidationResult(
             is_compliant=False, compliance_level="none", errors=["broken"]
         )
 
-        assert "--fix-auto" in _render(result, fix_auto=False)
-        assert "--fix-auto" not in _render(result, fix_auto=True)
+        hinted = _render(result, fix_auto=False)
+        assert "miri init --dry-run" in hinted
+        assert "--fix-auto" not in hinted
+        assert "miri init" not in _render(result, fix_auto=True)

@@ -42,6 +42,7 @@ from ..linter.checks.report import build_lint_report
 from ..linter.checks.runner import LinterCapabilities, run_checks
 from ..linter.checks.substance import measure_substance
 from .core import NullProgressSink, ProgressSink, ServiceError
+from .execution import ExecutionConsent
 from .previous_release import previous_release_warning
 
 ERROR_NOT_A_WHEEL: Final[str] = "not a wheel file: {path}"
@@ -312,6 +313,7 @@ def score_wheel(
     compare_to: Path | None = None,
     network: bool = False,
     execute: bool = False,
+    consent: ExecutionConsent | None = None,
     progress: ProgressSink | None = None,
 ) -> ScoreRun:
     """Score a wheel against the vendored checklist.
@@ -324,8 +326,9 @@ def score_wheel(
         compare_to: An earlier lint-report-v1 JSON to measure movement
             against.
         network: Whether checks may reach live endpoints.
-        execute: Whether checks may run the wheel's code. The caller must
-            already have the user's consent.
+        execute: Whether checks may run the wheel's code.
+        consent: Whether the caller agreed to that; an execute run without
+            it is refused before anything runs.
         progress: Where to report each phase.
 
     Returns:
@@ -333,9 +336,12 @@ def score_wheel(
 
     Raises:
         ServiceError: INVALID_PACKAGE_PATH (exit 2) when the wheel or a
-            previous release is not a file.
+            previous release is not a file; EXECUTE_NOT_CONFIRMED (exit 2)
+            when execute is asked for without consent.
     """
     require_wheels(wheel_path, previous_releases)
+    if execute:
+        (consent or ExecutionConsent()).require(wheel_path)
 
     # The same-version warning was wired into `miri build` only, so the
     # command most people score with took `--previous-release` at its

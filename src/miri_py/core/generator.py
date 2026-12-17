@@ -310,7 +310,31 @@ class MetadataGenerator(DocumentGeneration):
             include_api_graph=include_api_graph,
             include_complexity=include_complexity,
         )
+        return self.execute_plan(
+            plan, from_tests=from_tests, include_complexity=include_complexity
+        )
 
+    def execute_plan(
+        self,
+        plan: tuple[PlannedDocument, ...],
+        *,
+        from_tests: bool = False,
+        include_complexity: bool = True,
+    ) -> DocumentsWritten:
+        """Carry out a plan this generator made, and nothing else.
+
+        Split from `generate_all_metadata` so a caller that showed a plan
+        can execute that plan rather than a fresh one: the confirmation an
+        agent gives binds the plan it was shown.
+
+        Args:
+            plan: The documents to write, from `plan_metadata`.
+            from_tests: Extract patterns from test files.
+            include_complexity: Include complexity analysis.
+
+        Returns:
+            Each planned document's name and whether it succeeded.
+        """
         # Ensure output directory exists
         self.output_dir.mkdir(parents=True, exist_ok=True)
 

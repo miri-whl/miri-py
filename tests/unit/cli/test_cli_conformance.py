@@ -146,6 +146,9 @@ class TestDeprecationChannel:
     INVOCATIONS = (
         pytest.param(("upgrade-metadata", "{tmp}"), "generate", id="upgrade-metadata"),
         pytest.param(("doctor", "--fix"), "doctor", id="doctor --fix"),
+        pytest.param(
+            ("validate", "{tmp}", "--fix-auto"), "init", id="validate --fix-auto"
+        ),
     )
 
     def test_every_deprecation_is_exercised_here(self) -> None:
