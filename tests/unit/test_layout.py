@@ -144,8 +144,8 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.commands.check_cmd": Feature.VALIDATE,
     # consume (consume, trigger and the consumer server)
     f"{PACKAGE}.mcp": Feature.CONSUME,
-    f"{PACKAGE}.consume": Feature.CONSUME,
-    f"{PACKAGE}.integration": Feature.CONSUME,
+    f"{PACKAGE}.service.consume": Feature.CONSUME,
+    f"{PACKAGE}.service.trigger": Feature.CONSUME,
     f"{PACKAGE}.cli.commands.consume_cmd": Feature.CONSUME,
     f"{PACKAGE}.cli.commands.consume_publisher": Feature.CONSUME,
     f"{PACKAGE}.cli.commands.consume_render": Feature.CONSUME,
@@ -223,10 +223,6 @@ CLI_REACHES_ENGINE: Final[dict[str, str]] = {
     f"{PACKAGE}.cli.commands.analyze_cmd": "L7: tool names and measurement records",
     f"{PACKAGE}.cli.commands.score_cmd": "L7: the report record and the PDF writer",
     f"{PACKAGE}.cli.commands.score_render": "L7: the report record and its presentation",
-    f"{PACKAGE}.cli.commands.consume_cmd": "L6: consume has no service yet",
-    f"{PACKAGE}.cli.commands.consume_publisher": "L6: consume has no service yet",
-    f"{PACKAGE}.cli.commands.consume_render": "L6: consume has no service yet",
-    f"{PACKAGE}.cli.commands.trigger_cmd": "L6: trigger has no service yet",
     f"{PACKAGE}.cli.commands.mcp_cmd": "by design: it starts the consumer server",
     f"{PACKAGE}.cli.validate": "0.13.0: the --fix-auto fixers are removed",
 }

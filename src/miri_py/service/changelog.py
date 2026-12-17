@@ -141,6 +141,8 @@ RELEASES: Final[tuple[Release, ...]] = (
             "build --attest and --verify score the wheel as score does, so "
             "the receipt records the previous releases it was compared "
             "against; it recorded none",
+            "consume reports a package it cannot read for a person unless "
+            "--json is given; it printed the JSON envelope to the terminal",
             "--describe marks build destructive (it runs the project's "
             "build backend), and init --force and build --attest "
             "destructive (each overwrites files)",

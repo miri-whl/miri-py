@@ -214,6 +214,10 @@ lifecycle records (`lifecycle`) moved into `core/`, and `http_fetch` with its SS
 `example_imports`, `version_manager` and `validation_models` were already in `core/` and import no feature, so
 they are tagged core where they stand. Each module kept its name, not the audit's merged `core/wheel.py` and
 `core/source.py`, so every import changed only its path. The old paths are not aliased: nothing imports them.
+L6 is done. `service/consume.py` (`consume_package`, `list_consumable` and the `--json` payload) and
+`service/trigger.py` (`respond_to_event`) hold the work, and every command but `serve`, `mcp` and the deprecated
+`upgrade-metadata` now goes through the service layer. The two re-export shims `miri_py.consume` and
+`miri_py.integration` are deleted; their users import from `miri_framework` directly.
 
 ## What the standard does not settle here
 

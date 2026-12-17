@@ -17,9 +17,8 @@ from typing import Final
 from rich.console import Console
 from rich.markup import escape
 
+from miri_framework.consume import ConsumptionBrief
 from miri_framework.consume.urls import UrlDisposition
-
-from ...consume import ConsumptionBrief
 
 # The three qualifications on the lifecycle section. A declared
 # advisory source is a place to ask and never an answer

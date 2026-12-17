@@ -21,10 +21,10 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.consume import ConsumptionBrief
 from miri_framework.consume.models import SymbolFinding
 from miri_framework.consume.pointers import PointerDisposition
 
-from ...consume import ConsumptionBrief
 from .consume_publisher import _render_lifecycle, _render_warnings
 from .consume_testing import _render_doubles, _render_test_patterns
 

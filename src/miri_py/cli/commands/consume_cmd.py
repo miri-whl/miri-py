@@ -5,7 +5,8 @@ what it established. The output is deliberately unexciting: it attributes
 every claim, names every skipped step, and declines to conclude anything
 the evidence does not support.
 
-Rendering carries real obligations here rather than being decoration.
+The work is `miri_py.service.consume`; this command renders it. Rendering
+carries real obligations here rather than being decoration.
 Publisher-authored text is escaped before it reaches Rich, because markup
 in a package's metadata is directive text arriving through the back door
 (MIRI-CONSUMER-020). Publisher URLs are emitted defanged with highlighting
@@ -16,189 +17,36 @@ claim into a one-click outbound request (MIRI-CONSUMER-031).
 from __future__ import annotations
 
 import click
-from pydantic import BaseModel, ConfigDict, Field, computed_field
 from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
-from miri_framework.mcp.envelope import ListEnvelope
+from miri_framework.consume import TaskId
+from miri_framework.mcp.envelope import Envelope, ListEnvelope
 
-from ...consume import (
-    BriefBuilder,
-    ConsumptionBrief,
-    DocumentState,
-    GuardedUrl,
-    LifecycleFacts,
-    QuotedAntipattern,
-    ReachRoot,
-    ReleaseChanges,
-    StepOutcome,
-    SymbolFinding,
-    TaskId,
-    TestDouble,
-    TestPattern,
+from ...service.consume import (
+    COMMAND_NAME,
+    ConsumePayload,
+    consume_package,
+    list_consumable,
 )
-from ...mcp.provider import LocalMetadataProvider
-from ..output import ErrorCode, emit_error, emit_success, json_output_option
+from ...service.core import ServiceError
+from ..output import emit_success, json_output_option
+from ..service_bridge import report_service_error
 from .consume_render import render_brief
 
 
-# Stated wherever advisory sources appear. A package's own metadata can
-# report where to ask about vulnerabilities; it can never answer the
-# question (MIRI-CONSUMER-030).
-class ConsumePayload(BaseModel):
-    """Machine payload for `miri consume`."""
-
-    model_config = ConfigDict(frozen=True)
-
-    command: str = Field(default="consume")
-    package: str = Field(default="")
-    purl: str = Field(default="")
-    task: str = Field(default="")
-    steps: list[StepOutcome] = Field(default_factory=list)
-    documents: list[DocumentState] = Field(default_factory=list)
-    symbols: list[SymbolFinding] = Field(default_factory=list)
-    symbols_truncated: bool = Field(default=False)
-    symbol_cap: int = Field(default=0)
-    #: How many entries matched before any cap, so `--json` can tell
-    #: twelve from twelve of four hundred and eighty one (§3.5.1).
-    symbols_matched: int = Field(default=0)
-    index_was_filtered: bool = Field(default=False)
-    antipatterns: list[QuotedAntipattern] = Field(default_factory=list)
-    #: The newest releases' own items, so `--json` carries the same
-    #: facts the terminal shows (reported as #16, and as C4 for the
-    #: content being absent from both).
-    recent_changes: list[ReleaseChanges] = Field(default_factory=list)
-    #: The classes the reach paths start from, with their own
-    #: constructors, so `--json` carries what the terminal shows
-    #: (reported as C16).
-    reach_roots: list[ReachRoot] = Field(default_factory=list)
-    test_doubles: list[TestDouble] = Field(default_factory=list)
-    test_patterns: list[TestPattern] = Field(default_factory=list)
-    test_patterns_run: int = Field(default=0)
-    #: The lifecycle facts WHOLE, rather than four of its seven fields
-    #: copied out by hand. `eol_date`, `security_policy` and
-    #: `update_check` were collected, carried through the brief and
-    #: then dropped at this boundary, so the machine channel could not
-    #: see an end-of-life date the brief had read. Hand-copying a
-    #: nested model is how one fact comes to live in two places; the
-    #: four flat keys below are derived from this one so they cannot
-    #: disagree with it again.
-    lifecycle: LifecycleFacts = Field(default_factory=LifecycleFacts)
-    #: Whether the task read the lifecycle document at all. Without it
-    #: a machine reader cannot tell "not read" from "read and says
-    #: nothing", which is the same conflation `symbols_truncated`
-    #: exists to prevent on the other section.
-    lifecycle_read: bool = Field(default=False)
-    patterns_naming_query: list[str] = Field(default_factory=list)
-    #: How many matched before the cap, so `--json` can tell six
-    #: patterns from six of seventy (reported as C18).
-    patterns_naming_total: int = Field(default=0)
-    identity_disputed: bool = Field(default=False)
-    directive_text_fields: list[str] = Field(default_factory=list)
-    verdict: None = Field(default=None)
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def lifecycle_status(self) -> str:
-        """The declared support status.
-
-        Kept as a top-level key because consumers already read it, and
-        derived rather than copied so it is the same string the
-        `lifecycle` object carries.
-
-        Returns:
-            The status, or "" when the package states none.
-        """
-        return self.lifecycle.status
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def advisory_sources(self) -> list[GuardedUrl]:
-        """Where the package says to ask about vulnerabilities.
-
-        Returns:
-            The guarded URLs, which are pointers and never a verdict
-            (MIRI-CONSUMER-030/031).
-        """
-        return list(self.lifecycle.advisory_sources)
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def replacement(self) -> str:
-        """The successor the package declares, if any.
-
-        Returns:
-            The claim, carried for a human and never applied.
-        """
-        return self.lifecycle.replacement
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def replacement_namespace_differs(self) -> bool:
-        """Whether that successor sits in another purl namespace.
-
-        Returns:
-            True when it does, which is the documented redirection
-            signal.
-        """
-        return self.lifecycle.replacement_namespace_differs
-
-    @classmethod
-    def of(cls, brief: ConsumptionBrief) -> ConsumePayload:
-        """Build the payload from a brief.
-
-        Args:
-            brief: The assembled brief.
-
-        Returns:
-            The machine payload. ``verdict`` is always null and is
-            present deliberately: a consumer that omitted the key could
-            be mistaken for one that computed a verdict and found
-            nothing.
-        """
-        return cls(
-            package=brief.package,
-            purl=brief.purl,
-            task=brief.task.value,
-            steps=brief.steps,
-            documents=brief.documents,
-            symbols=brief.symbols,
-            symbols_truncated=brief.symbols_truncated,
-            symbols_matched=brief.symbols_matched,
-            symbol_cap=brief.symbol_cap,
-            index_was_filtered=brief.index_was_filtered,
-            antipatterns=brief.quotable_antipatterns(),
-            recent_changes=brief.recent_changes,
-            reach_roots=brief.reach_roots,
-            test_doubles=brief.test_doubles,
-            test_patterns=brief.test_patterns,
-            test_patterns_run=brief.test_patterns_run(),
-            lifecycle=brief.lifecycle,
-            lifecycle_read=brief.lifecycle_read,
-            patterns_naming_query=brief.patterns_naming_query,
-            patterns_naming_total=brief.patterns_naming_total,
-            identity_disputed=brief.identity_disputed,
-            directive_text_fields=brief.directives.fields,
-        )
-
-
-def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
+def _render_package_list(miri_ctx: MIRIContext, envelope: Envelope) -> None:
     """Show which installed packages ship agent metadata.
-
-    The same question `miri_list_packages` answers over MCP, asked from
-    the CLI, because that is where someone stands when `consume` tells
-    them a package is not readable.
 
     Args:
         miri_ctx: The CLI context, for the console and the output mode.
-        query: An optional case-insensitive substring filter on the name.
+        envelope: What `list_consumable` answered.
     """
     # Read off the typed envelope, not a dict dump of it. `ListEnvelope`
     # and `PackageRow` are frozen models with named fields; digging keys
     # out of `model_dump()` would reintroduce the string-literal lookups
     # this project counts, and a renamed field would read as absent
     # rather than failing.
-    envelope = LocalMetadataProvider().list_packages(query or None)
     if miri_ctx.json_output:
         # The envelope IS the payload: it is already the surface-owned
         # shape a caller parses, so dumping it to a dict here would only
@@ -261,7 +109,7 @@ def _render_package_list(miri_ctx: MIRIContext, query: str) -> None:
         )
 
 
-@click.command("consume")
+@click.command(COMMAND_NAME)
 @click.argument("package", required=False)
 @click.option(
     "--list",
@@ -320,29 +168,13 @@ def consume(
     # where they were standing (reported against 0.8.6). Pointing at a
     # real command meant having one.
     if list_packages:
-        _render_package_list(miri_ctx, query)
+        _render_package_list(miri_ctx, list_consumable(query))
         return True
 
-    if not package:
-        emit_error(
-            ErrorCode.USAGE_ERROR,
-            "name a package to consume, or pass --list to see which ship metadata",
-            command="consume",
-            exit_code=2,
-        )
-
-    brief = BriefBuilder(LocalMetadataProvider()).build(package, query, TaskId(task))
-
-    if brief.error:
-        emit_error(
-            ErrorCode.INVALID_PACKAGE_PATH,
-            f"cannot read {package!r}: {brief.error}",
-            command="consume",
-            suggestions=[
-                f"confirm `{package}` is installed in this environment",
-                "run `miri consume --list` to see packages that ship agent metadata",
-            ],
-        )
+    try:
+        brief = consume_package(package or "", task=TaskId(task), query=query)
+    except ServiceError as error:
+        report_service_error(miri_ctx, error, COMMAND_NAME)
 
     if miri_ctx.json_output:
         emit_success(ConsumePayload.of(brief))

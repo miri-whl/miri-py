@@ -29,8 +29,8 @@ from rich.console import Console
 from miri_framework.consume.brief.readers import recent_changes
 from miri_framework.consume.models import ConsumptionBrief, ReleaseChanges
 from miri_framework.mcp.envelope import DocumentEnvelope
-from miri_py.cli.commands.consume_cmd import ConsumePayload
 from miri_py.cli.commands.consume_render import render_brief
+from miri_py.service.consume import ConsumePayload
 
 #: The reporter's own release, as their changelog shapes it.
 CHANGELOG: dict[str, object] = {

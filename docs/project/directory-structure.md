@@ -51,6 +51,8 @@ src/miri_py/
 │   ├── core.py                # ServiceError and the ProgressSink protocol
 │   ├── analysis/              # `analyze-code`: the external tools and their report
 │   ├── doctor/                # `doctor`: the probes and what they look for
+│   ├── consume.py             # `consume`: the brief and its --json payload
+│   ├── trigger.py             # `trigger`: one Agent Integration event answered
 │   └── score.py               # `score`: the run and the exit-code gates
 ├── parsers/                   # AST, docstring, example and deprecation scanning
 │   └── analysis/              # the records a parse produces

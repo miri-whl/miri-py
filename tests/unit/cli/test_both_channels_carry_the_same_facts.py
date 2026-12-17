@@ -31,9 +31,9 @@ from rich.console import Console
 
 from miri_framework.consume.models import ConsumptionBrief, LifecycleFacts
 from miri_framework.consume.urls import GuardedUrl
-from miri_py.cli.commands.consume_cmd import ConsumePayload
 from miri_py.cli.commands.consume_render import render_brief
 from miri_py.cli.main import miri
+from miri_py.service.consume import ConsumePayload
 
 #: A package that ships every lifecycle field, so none can be dropped
 #: silently by a test that simply never populated it.

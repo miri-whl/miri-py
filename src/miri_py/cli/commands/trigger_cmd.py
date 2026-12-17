@@ -17,17 +17,18 @@ from __future__ import annotations
 
 import json
 import sys
+from typing import Final
 
 import click
-from pydantic import ValidationError
 
-from ...consume import BriefBuilder
-from ...integration import AgentEvent, TriggerEngine
-from ...mcp.provider import LocalMetadataProvider
-from ..output import ErrorCode, emit_error, json_output_option
+from ...service.core import ServiceError
+from ...service.trigger import respond_to_event
+from ..output import emit_error, json_output_option
+
+COMMAND_NAME: Final[str] = "trigger"
 
 
-@click.command("trigger")
+@click.command(COMMAND_NAME)
 @click.option(
     "--event",
     default="",
@@ -49,30 +50,19 @@ def trigger(ctx: click.Context, event: str) -> bool:
 
         miri trigger --event "$(cat event.json)"
     """
-    raw = event or sys.stdin.read()
-    if not raw.strip():
-        emit_error(
-            ErrorCode.USAGE_ERROR,
-            "no event given: pass --event or pipe one on stdin",
-            command="trigger",
-        )
-
     try:
-        parsed = AgentEvent.model_validate_json(raw)
-    except ValidationError as exc:
-        # A malformed event is the caller's fault and is reported as
-        # such. It is NOT answered with the absent shape: absence means
-        # "nothing to report about this package", and using it here would
-        # tell a broken binding that everything is fine.
+        response = respond_to_event(event or sys.stdin.read())
+    except ServiceError as error:
+        # Always the JSON envelope, never the terminal form
+        # `report_service_error` prints without --json: the caller is a
+        # binding parsing stdout.
         emit_error(
-            ErrorCode.VALIDATION_ERROR,
-            f"event does not satisfy agent-event-v1: {exc.error_count()} problem(s)",
-            command="trigger",
-            details={"errors": [str(error["loc"]) for error in exc.errors()[:5]]},
+            error.code,
+            error.message,
+            exit_code=error.exit_code,
+            details=error.details,
+            suggestions=error.suggestions,
+            command=COMMAND_NAME,
         )
-
-    response = TriggerEngine(builder=BriefBuilder(LocalMetadataProvider())).respond(
-        parsed
-    )
     click.echo(json.dumps(response.to_wire()))
     return True
