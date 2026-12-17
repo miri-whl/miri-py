@@ -12,7 +12,7 @@ from pathlib import Path
 
 from miri_framework.mcp.server import serve as _serve
 
-from .._version import package_version
+from ...._version import package_version
 from .provider import LocalMetadataProvider, MetadataProvider
 
 

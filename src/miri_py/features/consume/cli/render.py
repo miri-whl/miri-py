@@ -25,8 +25,8 @@ from miri_framework.consume import ConsumptionBrief
 from miri_framework.consume.models import SymbolFinding
 from miri_framework.consume.pointers import PointerDisposition
 
-from .consume_publisher import _render_lifecycle, _render_warnings
-from .consume_testing import _render_doubles, _render_test_patterns
+from .publisher import _render_lifecycle, _render_warnings
+from .testing import _render_doubles, _render_test_patterns
 
 #: The registry type miri derives for an installed distribution. The
 #: purl is REQUIRED on the wire (§4.1.1 keys trust on it), so the

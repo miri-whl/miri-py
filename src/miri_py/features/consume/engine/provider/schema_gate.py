@@ -35,7 +35,7 @@ from importlib import resources
 import jsonschema
 from pydantic import JsonValue
 
-from ...constants.files import ProjectDirectory
+from .....constants.files import ProjectDirectory
 from .constants import DOCUMENT_SCHEMAS
 
 

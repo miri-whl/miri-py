@@ -163,8 +163,8 @@ src/miri_py/
                          check), cli, mcp
     analyze/             engine (linter/analyzers/, linter/integrations/), service, cli, mcp;
                          and the old linter, until it is decided (see the steps)
-    consume/             service (to be written), cli (consume, trigger, mcp); its engine is the
-                         framework's
+    consume/             service (consume, trigger), cli (consume, trigger, mcp), engine (mcp/provider/;
+                         the rest is the framework's)
     doctor/              service, cli, mcp
     meta/                version, changelog, check-update, describe, deprecations, conformance;
                          cli, mcp
@@ -243,6 +243,10 @@ prior release) and `cli/` (the command and its rendering). The rule files' `bind
 the framework's PDF template package and the scripts that read the folder all name the new place; the old dotted
 paths, the rule bindings' included, still resolve through the aliases. The two score commands still import their
 engine's records (`CLI_REACHES_ENGINE`); giving the feature a `models.py` is left for later.
+Consume is in `features/consume/`: `service/` (consume and trigger), `cli/` (the three commands and the brief's
+rendering) and `engine/`, which is what was `mcp/`: the local provider and the entry that serves it. `miri mcp`
+still imports that engine to start the server, as it did before the move. The framework's consume tests name the
+envelope module the recorded surface may import, so they name its new place.
 
 ## What the standard does not settle here
 
@@ -256,8 +260,9 @@ miri_py's generator borrows live under `mcp/`, and `cli/` mixes the shared CLI k
 
 ### The consume feature's engine
 
-It lives in the framework. The feature in `miri_py` is therefore a CLI and a service over a library. The
-standard expects that case: a feature with no `engine/`.
+Most of it lives in the framework: the brief, the trigger judgement and the consumer MCP server. What stays in
+`miri_py` is the provider that finds installed packages' metadata without importing them, so the feature's
+`engine/` holds only that provider and the entry that serves it.
 
 ### Constants
 

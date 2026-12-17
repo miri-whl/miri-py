@@ -125,15 +125,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     # validate (validate and check)
     f"{PACKAGE}.features.validate": Feature.VALIDATE,
     # consume (consume, trigger and the consumer server)
-    f"{PACKAGE}.mcp": Feature.CONSUME,
-    f"{PACKAGE}.service.consume": Feature.CONSUME,
-    f"{PACKAGE}.service.trigger": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.consume_cmd": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.consume_publisher": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.consume_render": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.consume_testing": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.trigger_cmd": Feature.CONSUME,
-    f"{PACKAGE}.cli.commands.mcp_cmd": Feature.CONSUME,
+    f"{PACKAGE}.features.consume": Feature.CONSUME,
     # doctor
     f"{PACKAGE}.features.doctor": Feature.DOCTOR,
     # meta: version, changelog, check-update, describe, conformance,
@@ -178,7 +170,7 @@ CLI_REACHES_ENGINE: Final[dict[str, str]] = {
     f"{PACKAGE}.cli.commands.analyze_cmd": "L7: tool names and measurement records",
     f"{PACKAGE}.features.score.cli.score": "L7: the report record and the PDF writer",
     f"{PACKAGE}.features.score.cli.render": "L7: the report record and its presentation",
-    f"{PACKAGE}.cli.commands.mcp_cmd": "by design: it starts the consumer server",
+    f"{PACKAGE}.features.consume.cli.mcp": "by design: it starts the consumer server",
 }
 
 
@@ -526,7 +518,7 @@ class TestTheRules:
             ),
             (
                 "features/generate/engine/builders/x.py",
-                "def f():\n    from miri_py.mcp import server\n",
+                "def f():\n    from miri_py.features.consume.engine import server\n",
             ),
             ("features/score/service/x.py", "from ....cli.main import cli\n"),
         ],
@@ -557,9 +549,9 @@ class TestTheRules:
             ),
             (
                 "features/build/service/x.py",
-                "from ....service.score import score_wheel\n",
+                "from ....features.score import score_wheel\n",
             ),
-            ("cli/main.py", "from .commands.score_cmd import score\n"),
+            ("cli/main.py", "from ..features.score.cli.score import score\n"),
             ("features/score/engine/x.py", "from .context import WheelContext\n"),
             (
                 "features/generate/service.py",

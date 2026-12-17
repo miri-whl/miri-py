@@ -40,10 +40,14 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # the commands not yet moved (analyze_cmd.py, consume_cmd.py, ...)
+│   ├── commands/              # the commands not yet moved (analyze_cmd.py) and serve_cmd.py
 │   ├── service_bridge.py      # draws service progress; reports a ServiceError
 │   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
 ├── features/                  # one package per feature, moving in one at a time (layout audit L7)
+│   ├── consume/               # consume, trigger and mcp: __init__ (public API), service/ (consume,
+│   │                          # trigger), cli/ (the commands, the brief's rendering), and engine/:
+│   │                          # provider/, which finds installed agent-metadata without importing
+│   │                          # a package, and the entry that serves it over the framework's server
 │   ├── build/                 # __init__ (public API), service/ (the job and its steps),
 │   │                          # engine.py (the .dist-info enhancement), cli/ (the command, its report)
 │   ├── doctor/                # __init__ (public API), service.py, engine/, cli.py
@@ -66,9 +70,7 @@ src/miri_py/
 ├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
 │   ├── core.py                # ServiceError and the ProgressSink protocol
-│   ├── analysis/              # `analyze-code`: the external tools and their report
-│   ├── consume.py             # `consume`: the brief and its --json payload
-│   └── trigger.py             # `trigger`: one Agent Integration event answered
+│   └── analysis/              # `analyze-code`: the external tools and their report
 ├── core/
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
@@ -84,10 +86,6 @@ src/miri_py/
 │   ├── constants/
 │   ├── scoring/               # re-export of miri_framework.scoring
 │   └── main.py                # MIRILinter, used by `miri analyze-code`
-├── mcp/
-│   └── provider/              # finds installed agent-metadata without importing packages
-├── consume/                   # re-export of miri_framework.consume
-├── integration/               # re-export of miri_framework.integration
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`

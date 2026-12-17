@@ -2,8 +2,8 @@
 
 Both commands built the brief and answered the event inside the Click
 function, so the MCP server, or any caller but the CLI, had no function
-to call. The work is in `miri_py.service.consume` and
-`miri_py.service.trigger` now; the commands parse, call and render.
+to call. The work is in the consume feature's
+service (`consume_package`, `respond_to_event`) now; the commands parse, call and render.
 """
 
 from __future__ import annotations
@@ -17,9 +17,12 @@ from click.testing import CliRunner
 from miri_framework.cli.output import ErrorCode
 from miri_framework.integration import TriggerResponse
 from miri_py.cli.main import miri
-from miri_py.service.consume import consume_package
+from miri_py.features.consume.service.consume import consume_package
+from miri_py.features.consume.service.trigger import (
+    MAX_REPORTED_PROBLEMS,
+    respond_to_event,
+)
 from miri_py.service.core import ServiceError
-from miri_py.service.trigger import MAX_REPORTED_PROBLEMS, respond_to_event
 
 MISSING_PACKAGE: Final[str] = "no_such_package_for_miri_tests"
 EVENT: Final[str] = json.dumps(

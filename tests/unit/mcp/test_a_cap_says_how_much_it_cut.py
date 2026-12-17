@@ -37,12 +37,12 @@ from miri_framework.mcp.envelope import (
     PatternsEnvelope,
 )
 from miri_py.constants.metadata import LearnerLevel
+from miri_py.features.consume.engine.provider import LocalMetadataProvider
 from miri_py.features.generate.engine.builders.patterns_builder import (
     ExtractedPattern,
     _in_declared_order,
 )
 from miri_py.features.generate.engine.parsers.example_annotations import metadata_in
-from miri_py.mcp.provider import LocalMetadataProvider
 
 #: The vendored envelope schema, which is the one the linter validates
 #: against and the one a consumer validates against.

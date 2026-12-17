@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.context import MIRIContext
 
-from ..output import emit_success, json_output_option
+from ....cli.output import emit_success, json_output_option
 
 
 class McpDescriptor(BaseModel):
@@ -67,9 +67,9 @@ def mcp(ctx: click.Context, log_path: Path | None) -> None:
     Register with an MCP client, e.g. Claude Code:
         claude mcp add miri-context -- miri mcp
     """
-    from ...mcp import serve
-    from ...mcp.envelope import ENVELOPE_SCHEMA_VERSION, SURFACE_VERSION
-    from ...mcp.server import TOOLS
+    from ..engine import serve
+    from ..engine.envelope import ENVELOPE_SCHEMA_VERSION, SURFACE_VERSION
+    from ..engine.server import TOOLS
 
     if MIRIContext.of(ctx).json_output:
         emit_success(

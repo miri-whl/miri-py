@@ -16,7 +16,7 @@ Was one 1433-line module. Split by responsibility, not by size:
 - `envelopes`   — the raise-to-§4.3 boundary
 - `operations`  — the §3 operations themselves
 
-Re-exported here so external dotted paths (`miri_py.mcp.provider.X`) keep
+Re-exported here so external dotted paths (`miri_py.features.consume.engine.provider.X`) keep
 working, the same convention `features/score/engine/implementations/` follows.
 """
 

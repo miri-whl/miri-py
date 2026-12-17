@@ -16,8 +16,8 @@ from miri_framework.cli.output import ErrorCode
 from miri_framework.consume import BriefBuilder
 from miri_framework.integration import AgentEvent, TriggerEngine, TriggerResponse
 
-from ..mcp.provider import LocalMetadataProvider
-from .core import ServiceError
+from ....service.core import ServiceError
+from ..engine.provider import LocalMetadataProvider
 
 ERROR_NO_EVENT: Final[str] = "no event given: pass --event or pipe one on stdin"
 ERROR_INVALID_EVENT: Final[str] = (

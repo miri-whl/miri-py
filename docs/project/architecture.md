@@ -214,7 +214,7 @@ The framework never imports miri-py, and `scripts/import_direction_audit.py` enf
 
 **`miri mcp`** serves metadata to agents over MCP on stdio. It offers six read-only operations (list, document,
 lifecycle, migration-guide, api-index and resolve) over every installed package that ships `agent-metadata/`.
-`src/miri_py/mcp/provider/` finds those packages with `importlib.util.find_spec` and never imports them. The wire server
+`src/miri_py/features/consume/engine/provider/` finds those packages with `importlib.util.find_spec` and never imports them. The wire server
 is `miri_framework.mcp.server`. `miri mcp --json` describes the surface and exits without serving.
 
 **`miri consume PACKAGE`** runs one Consumption Map task (`--task 3.1` to `3.6`) against the metadata of an

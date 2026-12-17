@@ -16,7 +16,10 @@ from miri_framework.mcp.envelope import (
     GraphEnvelope,
     PatternsEnvelope,
 )
-from miri_py.mcp.provider import MAX_PATTERN_ENTRIES, MetadataProvider
+from miri_py.features.consume.engine.provider import (
+    MAX_PATTERN_ENTRIES,
+    MetadataProvider,
+)
 
 # The graph tests drive this package: no upstream fixture variant ships an
 # `api-graph.json`, so a fixture-based graph test skips and the walk goes
@@ -254,7 +257,7 @@ class TestGraphEdgeAlignment:
 
     @pytest.mark.unit
     def test_a_malformed_edge_does_not_shift_the_ones_after_it(self) -> None:
-        from miri_py.mcp.provider import _ApiGraphSlice
+        from miri_py.features.consume.engine.provider import _ApiGraphSlice
 
         graph = _ApiGraphSlice.model_validate(
             {
@@ -273,7 +276,7 @@ class TestGraphEdgeAlignment:
     @pytest.mark.unit
     def test_the_last_edge_survives_a_malformed_earlier_one(self) -> None:
         """`strict=False` used to truncate the tail on a length mismatch."""
-        from miri_py.mcp.provider import _ApiGraphSlice
+        from miri_py.features.consume.engine.provider import _ApiGraphSlice
 
         graph = _ApiGraphSlice.model_validate(
             {
@@ -296,7 +299,7 @@ class TestGraphEdgeAlignment:
     @pytest.mark.unit
     def test_publisher_fields_on_an_edge_survive_the_round_trip(self) -> None:
         """Routing through the model must not drop what we do not model."""
-        from miri_py.mcp.provider import _ApiGraphSlice
+        from miri_py.features.consume.engine.provider import _ApiGraphSlice
 
         graph = _ApiGraphSlice.model_validate(
             {
@@ -312,7 +315,7 @@ class TestGraphEdgeAlignment:
     @pytest.mark.unit
     def test_an_edge_leaving_the_neighbourhood_is_omitted(self) -> None:
         """It would point at a node the caller was never given."""
-        from miri_py.mcp.provider import _ApiGraphSlice
+        from miri_py.features.consume.engine.provider import _ApiGraphSlice
 
         graph = _ApiGraphSlice.model_validate(
             {
@@ -329,7 +332,7 @@ class TestGraphEdgeAlignment:
     @pytest.mark.unit
     def test_breadth_first_order_survives_into_the_node_map(self) -> None:
         """§3.8's answer is ordered; a dict keeps insertion order."""
-        from miri_py.mcp.provider import _ApiGraphSlice
+        from miri_py.features.consume.engine.provider import _ApiGraphSlice
 
         graph = _ApiGraphSlice.model_validate(
             {

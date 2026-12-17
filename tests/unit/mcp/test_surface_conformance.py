@@ -17,13 +17,13 @@ from typing import Final
 import pytest
 
 from miri_framework.mcp.envelope import ResolveEnvelope
-from miri_py.mcp.envelope import (
+from miri_py.features.consume.engine.envelope import (
     ENVELOPE_SCHEMA_VERSION,
     MAX_INDEX_ENTRIES,
     SURFACE_VERSION,
 )
-from miri_py.mcp.provider import MetadataProvider
-from miri_py.mcp.server import InvocationLog, MiriContextServer
+from miri_py.features.consume.engine.provider import MetadataProvider
+from miri_py.features.consume.engine.server import InvocationLog, MiriContextServer
 
 from .conftest import golden
 
@@ -334,7 +334,7 @@ class TestProvenanceAndIdentity:
     @pytest.mark.conformance("MIRI-SURFACE-041")
     def test_ambiguous_import_name_errors_rather_than_picking(self, provider):
         """Two distributions providing one import name is never a silent pick."""
-        from miri_py.mcp.provider import InstalledInventory
+        from miri_py.features.consume.engine.provider import InstalledInventory
 
         inventory = InstalledInventory(candidates={"shared": ("dist-a", "dist-b")})
         provider._inventory = lambda: inventory  # noqa: SLF001 — test seam
@@ -534,7 +534,7 @@ class TestEnvelopeSerializationAgrees:
 
     @pytest.mark.unit
     def test_an_absent_optional_field_is_omitted_not_nulled(self) -> None:
-        from miri_py.mcp.envelope import DocumentEnvelope
+        from miri_py.features.consume.engine.envelope import DocumentEnvelope
 
         wire = DocumentEnvelope(
             package="p", name="lifecycle.json", purl_mismatch=None
@@ -545,7 +545,7 @@ class TestEnvelopeSerializationAgrees:
     @pytest.mark.unit
     def test_a_present_optional_field_survives(self) -> None:
         """Omitting absent fields must not omit present ones."""
-        from miri_py.mcp.envelope import DocumentEnvelope
+        from miri_py.features.consume.engine.envelope import DocumentEnvelope
 
         wire = DocumentEnvelope(
             package="p", name="lifecycle.json", purl_mismatch="pkg:pypi/other"
@@ -560,7 +560,7 @@ class TestEnvelopeSerializationAgrees:
         Checked on the class rather than on one instance, so an envelope
         added later without an override is covered by construction.
         """
-        from miri_py.mcp.envelope import (
+        from miri_py.features.consume.engine.envelope import (
             AbsentEnvelope,
             ApiIndexEnvelope,
             DiscoveryErrorCode,

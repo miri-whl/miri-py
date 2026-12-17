@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from ...constants.metadata import AGENT_METADATA_DIR as _AGENT_METADATA_DIR
+from .....constants.metadata import AGENT_METADATA_DIR as _AGENT_METADATA_DIR
 
 # Re-exported from the canonical declaration: one vocabulary, one home.
 AGENT_METADATA_DIR: Final[str] = _AGENT_METADATA_DIR

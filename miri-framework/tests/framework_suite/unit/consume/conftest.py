@@ -80,7 +80,7 @@ def use_variant(monkeypatch) -> Callable[[str], str]:
         to pass to the command.
     """
     from miri_framework.consume import BriefBuilder
-    from miri_py.service import consume as consume_service
+    from miri_py.features.consume.service import consume as consume_service
 
     def _use(variant: str) -> str:
         surface = RecordedSurface(variant)

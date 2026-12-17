@@ -32,8 +32,8 @@ from miri_framework.consume import (
 )
 from miri_framework.mcp.envelope import Envelope
 
-from ..mcp.provider import LocalMetadataProvider
-from .core import ServiceError
+from ....service.core import ServiceError
+from ..engine.provider import LocalMetadataProvider
 
 COMMAND_NAME: Final[str] = "consume"
 USAGE_EXIT_CODE: Final[int] = 2

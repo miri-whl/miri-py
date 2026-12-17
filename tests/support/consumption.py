@@ -70,7 +70,10 @@ def make_installer(tmp_path: Path, monkeypatch: Any) -> Callable[[str], str]:
     Returns:
         A callable taking a variant name and returning its import name.
     """
-    from miri_py.mcp.provider import InstalledInventory, MetadataProvider
+    from miri_py.features.consume.engine.provider import (
+        InstalledInventory,
+        MetadataProvider,
+    )
 
     site = tmp_path / "site"
     site.mkdir(exist_ok=True)

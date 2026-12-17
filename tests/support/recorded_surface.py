@@ -37,7 +37,7 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from miri_py.mcp.envelope import (
+from miri_py.features.consume.engine.envelope import (
     AbsentEnvelope,
     ApiIndexEntry,
     ApiIndexEnvelope,

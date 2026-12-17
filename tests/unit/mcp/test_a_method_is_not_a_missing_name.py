@@ -30,7 +30,7 @@ from rich.console import Console
 from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
 from miri_framework.consume.vocabulary import SymbolStatus
 from miri_framework.mcp.source import _SCANS, _scan_source
-from miri_py.cli.commands.consume_render import render_brief
+from miri_py.features.consume.cli.render import render_brief
 
 #: Two classes in two modules declaring one method name, which is the
 #: reporter's own shape: `AlertResource` and `TypedAlertResource`.

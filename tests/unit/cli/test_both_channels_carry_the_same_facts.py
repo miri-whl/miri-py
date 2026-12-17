@@ -31,9 +31,9 @@ from rich.console import Console
 
 from miri_framework.consume.models import ConsumptionBrief, LifecycleFacts
 from miri_framework.consume.urls import GuardedUrl
-from miri_py.cli.commands.consume_render import render_brief
 from miri_py.cli.main import miri
-from miri_py.service.consume import ConsumePayload
+from miri_py.features.consume.cli.render import render_brief
+from miri_py.features.consume.service.consume import ConsumePayload
 
 #: A package that ships every lifecycle field, so none can be dropped
 #: silently by a test that simply never populated it.
@@ -258,8 +258,10 @@ class TestOneBriefDoesNotRescanTheWorld:
 
         from miri_framework.consume.brief.builder import BriefBuilder
         from miri_framework.consume.vocabulary import TaskId
-        from miri_py.mcp.provider import LocalMetadataProvider
-        from miri_py.mcp.provider import inventory as inventory_module
+        from miri_py.features.consume.engine.provider import LocalMetadataProvider
+        from miri_py.features.consume.engine.provider import (
+            inventory as inventory_module,
+        )
 
         inventory_module._INVENTORIES.clear()
         monkeypatch.setattr(
@@ -295,7 +297,9 @@ class TestOneBriefDoesNotRescanTheWorld:
         """
         import sys
 
-        from miri_py.mcp.provider.inventory import InstalledInventory
+        from miri_py.features.consume.engine.provider.inventory import (
+            InstalledInventory,
+        )
 
         monkeypatched = str(tmp_path)
         sys.path.insert(0, monkeypatched)
@@ -399,7 +403,7 @@ class TestTheDisputeLineDoesNotRepeatTheSignature:
         from rich.console import Console
 
         from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
-        from miri_py.cli.commands.consume_render import render_brief
+        from miri_py.features.consume.cli.render import render_brief
 
         signature = "Device(*, device_id: str, name: str = '', tags: list[str] = [])"
         brief = ConsumptionBrief(
@@ -434,14 +438,14 @@ class TestTheIndexSaysWhenItsClaimDidNotSurvive:
 
     def test_the_flag_is_none_when_nothing_was_checked(self) -> None:
         """Absence of a dispute is not evidence of agreement."""
-        from miri_py.mcp.provider.claims import signature_disputed
+        from miri_py.features.consume.engine.provider.claims import signature_disputed
 
         assert signature_disputed(None, "Thing", "Thing()", "") is None
 
     def test_a_declared_signature_that_disagrees_is_flagged(self, tmp_path) -> None:
         """The reported case, on a package whose source contradicts it."""
         from miri_framework.mcp.source import _scan_source
-        from miri_py.mcp.provider.claims import signature_disputed
+        from miri_py.features.consume.engine.provider.claims import signature_disputed
 
         package = tmp_path / "pkg"
         package.mkdir()

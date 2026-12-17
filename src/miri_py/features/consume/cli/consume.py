@@ -5,7 +5,7 @@ what it established. The output is deliberately unexciting: it attributes
 every claim, names every skipped step, and declines to conclude anything
 the evidence does not support.
 
-The work is `miri_py.service.consume`; this command renders it. Rendering
+The work is `features/consume/service/consume.py`; this command renders it. Rendering
 carries real obligations here rather than being decoration.
 Publisher-authored text is escaped before it reaches Rich, because markup
 in a package's metadata is directive text arriving through the back door
@@ -23,16 +23,16 @@ from miri_framework.cli.context import MIRIContext
 from miri_framework.consume import TaskId
 from miri_framework.mcp.envelope import Envelope, ListEnvelope
 
-from ...service.consume import (
+from ....cli.output import emit_success, json_output_option
+from ....cli.service_bridge import report_service_error
+from ....service.core import ServiceError
+from ..service.consume import (
     COMMAND_NAME,
     ConsumePayload,
     consume_package,
     list_consumable,
 )
-from ...service.core import ServiceError
-from ..output import emit_success, json_output_option
-from ..service_bridge import report_service_error
-from .consume_render import render_brief
+from .render import render_brief
 
 
 def _render_package_list(miri_ctx: MIRIContext, envelope: Envelope) -> None:
