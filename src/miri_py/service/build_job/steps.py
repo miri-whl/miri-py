@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..previous_release import discover_previous, previous_release_warning
+from ..previous_release import discover_previous
 from .models import BuildNote, NoteLevel
 
 
@@ -91,14 +91,8 @@ def attest_wheels(
         The caller decides whether that ends the build.
     """
     from ...core.wheel_enhancer import attest_wheel
-    from ...linter.checks import get_registry
-    from ...linter.checks.context import WheelContext
-    from ...linter.checks.report import build_lint_report
-    from ...linter.checks.runner import LinterCapabilities, run_checks
-    from ...linter.checks.substance import measure_substance
-    from ...linter.wheel_filename import WheelFilename
+    from ..score import score_wheel
 
-    registry = get_registry()
     failures: list[str] = []
     for wheel in wheels:
         prior = previous_releases or _prior_for(wheel)
@@ -106,26 +100,18 @@ def attest_wheels(
         # checks are the difference between a real gate and four skips.
         if prior:
             notes.say(f"Comparing against {prior[0].name}")
-            warning = previous_release_warning(wheel, prior[0])
-            if warning:
-                notes.say(warning, NoteLevel.WARNING)
         else:
             notes.say(
                 "No previous release found beside this wheel — the four "
                 "previous-release checks will skip.",
                 NoteLevel.DETAIL,
             )
-        outcomes = run_checks(
-            wheel, registry, LinterCapabilities(), previous_wheel_paths=list(prior)
-        )
-        parsed = WheelFilename.of(wheel)
-        report = build_lint_report(
-            outcomes,
-            registry,
-            parsed.distribution if parsed else wheel.stem,
-            parsed.version if parsed else "",
-            substance=measure_substance(WheelContext(wheel)),
-        )
+        # The same run `miri score` makes, so the receipt a wheel carries
+        # says what `miri score` says about it: the artefact named from
+        # METADATA, the run record, the document conditions.
+        report = score_wheel(wheel, previous_releases=prior).report
+        for warning in report.warnings or ():
+            notes.say(warning, NoteLevel.WARNING)
         if attest:
             attest_wheel(wheel, report)
         failures.extend(

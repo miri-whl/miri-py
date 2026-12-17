@@ -57,8 +57,9 @@ runs the same generation, builds the wheel, and then adds to the wheel's `.dist-
   real run executes. `core/generation/` holds the parts that are not orchestration, such as choosing source files,
   building API index entries and writing each file atomically.
 - **`core/wheel_enhancer.py`** adds `AGENT_EXAMPLES.json` to the built wheel's `.dist-info` and keeps `RECORD`
-  consistent. `miri build --attest` also writes `MIRI-CONFORMANCE.json`, a self-issued receipt from
-  `core/conformance_receipt.py` that binds to the wheel's contents.
+  consistent. `miri build --attest` also writes `MIRI-CONFORMANCE.json`, a self-issued receipt that binds to the
+  wheel's contents. The receipt is defined in `linter/checks/receipt.py`, and the build scores the wheel through
+  `service/score.score_wheel`, so the receipt says what `miri score` says.
 - **`schemas/`** holds vendored copies of the standard's JSON Schemas. The generator and the linter validate against
   the same files.
 

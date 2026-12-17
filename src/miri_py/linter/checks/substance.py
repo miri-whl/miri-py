@@ -223,7 +223,7 @@ def _receipt_row(context: WheelContext) -> SubstanceDocument:
     Returns:
         The row.
     """
-    from ...core.conformance_receipt import RECEIPT_FILENAME, verify_receipt
+    from .receipt import RECEIPT_FILENAME, verify_receipt
 
     record = context.dist_info and context.read_text(f"{context.dist_info}/RECORD")
     verdict = verify_receipt(record or "", context.dist_info_text(RECEIPT_FILENAME))

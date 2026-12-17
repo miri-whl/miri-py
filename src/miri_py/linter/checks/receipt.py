@@ -44,7 +44,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from miri_framework.reporting.lint_report import LintReport
 
-from .json_types import JsonObject
+from ...core.json_types import JsonObject
 
 #: The dist-info member a wheel carries its receipt as.
 RECEIPT_FILENAME: Final[str] = "MIRI-CONFORMANCE.json"

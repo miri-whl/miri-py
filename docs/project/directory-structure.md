@@ -59,8 +59,7 @@ src/miri_py/
 │   ├── generator.py           # MetadataGenerator: plans and runs generation
 │   ├── generation/            # source selection, API index entries, atomic writes
 │   ├── validator.py           # MiriValidator, behind `miri validate` and `miri check`
-│   ├── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
-│   └── conformance_receipt.py # MIRI-CONFORMANCE.json for `miri build --attest`
+│   └── wheel_enhancer.py      # writes AGENT_EXAMPLES.json into .dist-info
 ├── linter/
 │   ├── checks/
 │   │   ├── policy/
@@ -70,6 +69,7 @@ src/miri_py/
 │   │   ├── probes/            # helpers that run inside a child process for --execute
 │   │   ├── templates/         # the HTML template for the PDF report
 │   │   ├── context.py         # WheelContext, the single reader of the wheel
+│   │   ├── receipt.py         # MIRI-CONFORMANCE.json, written by `miri build --attest`
 │   │   ├── runner.py          # builds the context and calls the engine loop
 │   │   └── substance*.py      # the report's Substance section
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)

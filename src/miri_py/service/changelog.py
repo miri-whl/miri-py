@@ -138,6 +138,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "the code index publishes a dataclass's underscored field under "
             "its own name and leaves a Pydantic private attribute out; it "
             "applied attrs' underscore rule to every class",
+            "build --attest and --verify score the wheel as score does, so "
+            "the receipt records the previous releases it was compared "
+            "against; it recorded none",
             "--describe marks build destructive (it runs the project's "
             "build backend), and init --force and build --attest "
             "destructive (each overwrites files)",

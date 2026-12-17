@@ -202,6 +202,9 @@ output. The JSON contract and the MCP contract already record every command and 
 | L8 | Assemble `app/cli.py` and `app/mcp/`; empty `cli/`, `server/` and `service/` | Move |
 | L9 | In 0.13.0, remove the aliases with the deprecated surfaces | Removal |
 
+Status: L2 is done. The receipt lives in `linter/checks/receipt.py`, and `build --verify` and `--attest`
+score through `score_wheel` (`tests/unit/service/test_build_scores_as_score_does.py`).
+
 ## What the standard does not settle here
 
 ### The framework

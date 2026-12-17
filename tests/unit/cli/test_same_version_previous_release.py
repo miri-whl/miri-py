@@ -29,14 +29,15 @@ class TestTheWarningReachesTheScorePath:
     def test_both_commands_use_the_one_implementation(self):
         """One source of text, so the two cannot drift apart.
 
-        `build` notes it and `score` puts it in the report; both take
-        the text from the same function.
+        `score` puts it in the report, and `build` scores through
+        `score_wheel` and notes the report's warnings, so it holds no
+        copy of its own (test_build_scores_as_score_does checks the note).
         """
         from miri_py.service import score
         from miri_py.service.build_job import steps
 
-        assert steps.previous_release_warning is previous_release_warning
         assert score.previous_release_warning is previous_release_warning
+        assert not hasattr(steps, "previous_release_warning")
 
     @pytest.mark.parametrize(
         ("prior", "expected"),
