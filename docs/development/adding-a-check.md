@@ -8,7 +8,7 @@ files as the `miri-standard-checks` wheel, and miri-py implements what each defi
 ## Where the definitions come from
 
 `pyproject.toml` pins `miri-standard-checks` to the 0.8.0 release wheel by URL and SHA-256. At run time
-`miri_py.linter.checks.get_registry()` loads the definitions from that installed package and records the standard
+`miri_py.features.score.get_registry()` loads the definitions from that installed package and records the standard
 version and commit in its `provenance`. At 0.8.0 the Python wheel family has 45 definitions, of which 43 are active
 (`MIRI-PY-010` and `MIRI-PY-016` are withdrawn). Code must not hard-code that count, because it changes between
 releases; `get_registry().active()` returns the current set.
@@ -24,7 +24,7 @@ are never copied; miri-py always reads them from the installed package.
 
 ## Binding a check to its implementation
 
-Each active check needs one rule file at `src/miri_py/linter/checks/policy/rules/<family>/<ID>.yaml`. The families
+Each active check needs one rule file at `src/miri_py/features/score/engine/policy/rules/<family>/<ID>.yaml`. The families
 are `python-wheel`, `cli`, `surface` and `consumer`, wired in `src/miri_py/miri.yaml`. A rule names one of four
 operators from `miri-framework/src/miri_framework/engine/operators-v1.json`: `document.schema_valid`, `cli.invoke`,
 `mcp.invoke` or `native`.
@@ -57,7 +57,7 @@ A native rule points at Python:
 check: MIRI-PY-001
 rule:
   operator: native
-  binding: miri_py.linter.checks.implementations:check_wheel_structure
+  binding: miri_py.features.score.engine.implementations:check_wheel_structure
 ```
 
 ## Writing a native implementation
@@ -69,7 +69,7 @@ def check_wheel_structure(context: WheelContext, definition: CheckDefinition) ->
     ...
 ```
 
-- Put it in the module for its category under `src/miri_py/linter/checks/implementations/` (for example
+- Put it in the module for its category under `src/miri_py/features/score/engine/implementations/` (for example
   `packaging.py`, `freshness.py`, `network.py`). Re-export it from that package's `__init__.py`; the dotted binding
   then stays stable when a module is split.
 - Read the wheel only through `WheelContext` in `checks/context.py`. If a check needs a fact the context does not

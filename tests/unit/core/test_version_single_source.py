@@ -114,7 +114,7 @@ class TestOnlyOnePlace:
         test could see because the two numbers live in different files
         and nothing related them.
         """
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         vendored = get_registry().provenance.standard_version
         assert declared_standard_version() == vendored, (

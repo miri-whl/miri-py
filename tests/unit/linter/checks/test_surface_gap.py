@@ -26,9 +26,9 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.implementations.execution import check_discovery_apis
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations.execution import check_discovery_apis
 from tests.unit.linter.checks.test_implementations import VALID_MANIFEST, build_wheel
 
 CHECK: Final[str] = "MIRI-PY-036"

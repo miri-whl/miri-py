@@ -27,8 +27,8 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks.implementations._shared import qualified_api_names
-from miri_py.linter.checks.implementations.freshness import _measured_delta
+from miri_py.features.score.engine.implementations._shared import qualified_api_names
+from miri_py.features.score.engine.implementations.freshness import _measured_delta
 
 CLASS_ENTRY: Final[dict] = {
     "type": "class",

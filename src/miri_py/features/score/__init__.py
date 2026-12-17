@@ -1,0 +1,35 @@
+"""`miri score`: hold a wheel to the standard's checks and report two scores.
+
+The engine is the checks themselves: the registry that loads the
+standard's definitions, the rule bindings in `engine/policy/rules/`, the
+native implementations, and the conformance receipt. `build --verify` and
+`--attest` score through `score_wheel`, and `conformance` runs the check
+families: edges `tests/unit/test_layout.py` lists.
+
+The public API: what the front ends, other features and a library caller
+may import.
+"""
+
+from .engine import get_registry
+from .engine.lint_report import LintReport
+from .engine.receipt import RECEIPT_FILENAME, ConformanceReceipt, content_digest
+from .engine.report import build_lint_report
+from .engine.runner import LinterCapabilities, run_checks
+from .service.execution import ExecutionConsent, plan_execution
+from .service.previous_release import discover_previous
+from .service.score import score_wheel
+
+__all__ = [
+    "RECEIPT_FILENAME",
+    "ConformanceReceipt",
+    "ExecutionConsent",
+    "LintReport",
+    "LinterCapabilities",
+    "build_lint_report",
+    "content_digest",
+    "discover_previous",
+    "get_registry",
+    "plan_execution",
+    "run_checks",
+    "score_wheel",
+]

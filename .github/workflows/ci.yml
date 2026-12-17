@@ -98,7 +98,7 @@ jobs:
           poetry run python - <<'EOF'
           import json
 
-          from miri_py.linter.checks import get_registry
+          from miri_py.features.score import get_registry
 
           registry = get_registry()
           # (conformance, effective_denominator) per arm.

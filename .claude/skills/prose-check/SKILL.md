@@ -92,7 +92,7 @@ Rules that keep the fixes honest:
 - Don't game the measure. Adding "This" to the front of every sentence lowers `jumps_per_100` and makes the prose
   worse. A high number points to a paragraph that needs rewriting.
 - Never change a number, a version, a command or a check ID to make a sentence read better. Check counts come from
-  `miri_py.linter.checks.get_registry().active()`, never from memory; they move every release.
+  `miri_py.features.score.get_registry().active()`, never from memory; they move every release.
 - If you reword a step, rerun the command it describes.
 - In text that quotes the standard (MUST, SHOULD, check rationales), keep the exact wording even when the clarity
   rules flag it.

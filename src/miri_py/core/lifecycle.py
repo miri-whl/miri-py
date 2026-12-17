@@ -96,7 +96,7 @@ class UpdateCheckType(StrEnum):
 class AdvisorySourceKind(StrEnum):
     """Where a package's advisories are published.
 
-    The same three values `linter/checks/constants.AdvisorySourceType`
+    The same three values `features/score/engine/constants.AdvisorySourceType`
     names, declared here because the builder writes them and the
     schema owns them. The two must not drift; a test pins them equal.
     """

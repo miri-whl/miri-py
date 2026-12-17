@@ -28,8 +28,8 @@ from typing import Any, Final
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
-from miri_py.linter.checks.runner import run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine.runner import run_checks
 from tests.unit.linter.checks.test_implementations import VALID_MANIFEST, build_wheel
 
 DELTA_CHECK: Final[str] = "MIRI-PY-043"

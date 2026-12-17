@@ -22,7 +22,7 @@ SOURCE_ROOT: Final[Path] = Path(__file__).resolve().parents[2] / "src" / "miri_p
 # templates and examples are code written into a user's project.
 OWN_STDOUT: Final[tuple[str, ...]] = (
     "cli",
-    "linter/checks/probes",
+    "features/score/engine/probes",
     "templates",
     "examples",
 )

@@ -14,19 +14,19 @@ engine:
   product_distribution: miri-py
 families:
   python-wheel:
-    policy: linter/checks/policy
-    rules: linter/checks/policy/rules/python-wheel
+    policy: features/score/engine/policy
+    rules: features/score/engine/policy/rules/python-wheel
     schemas: schemas
     expected_active: 43
     expected_total_weight: 100
   cli:
-    rules: linter/checks/policy/rules/cli
+    rules: features/score/engine/policy/rules/cli
     # How to invoke the subject under test: this product's own CLI.
     # {python} becomes the running interpreter.
     subject: ["{python}", "-m", "miri_py"]
   surface:
-    rules: linter/checks/policy/rules/surface
+    rules: features/score/engine/policy/rules/surface
     subject: ["{python}", "-m", "miri_py", "mcp"]
   consumer:
-    rules: linter/checks/policy/rules/consumer
+    rules: features/score/engine/policy/rules/consumer
     subject: ["{python}", "-m", "miri_py"]

@@ -42,7 +42,7 @@ from typing import Final
 import pytest
 from scripts.sync_python_fixtures import pack_digest
 
-from miri_py.linter.checks import get_registry
+from miri_py.features.score.engine import get_registry
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 PACK: Final[Path] = REPO_ROOT / "tests" / "fixtures" / "python"

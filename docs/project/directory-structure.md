@@ -40,13 +40,24 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # one file per command (score_cmd.py, mcp_cmd.py, ...)
+│   ├── commands/              # the commands not yet moved (analyze_cmd.py, consume_cmd.py, ...)
 │   ├── service_bridge.py      # draws service progress; reports a ServiceError
 │   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
 ├── features/                  # one package per feature, moving in one at a time (layout audit L7)
 │   ├── build/                 # __init__ (public API), service/ (the job and its steps),
 │   │                          # engine.py (the .dist-info enhancement), cli/ (the command, its report)
 │   ├── doctor/                # __init__ (public API), service.py, engine/, cli.py
+│   ├── score/                 # __init__ (public API), service/ (score, --execute, the prior release),
+│   │   │                      # cli/ (the command, its rendering), and engine/, the checks:
+│   │   └── engine/
+│   │       ├── policy/rules/  # one rule file per check, by family: python-wheel/, cli/, surface/, consumer/
+│   │       ├── implementations/ # native check code, one module per checklist category
+│   │       ├── probes/        # helpers that run inside a child process for --execute
+│   │       ├── templates/     # the HTML template for the PDF report
+│   │       ├── context.py     # WheelContext, the single reader of the wheel
+│   │       ├── receipt.py     # MIRI-CONFORMANCE.json, written by `miri build --attest`
+│   │       ├── runner.py      # builds the context and calls the engine loop
+│   │       └── substance*.py  # the report's Substance section
 │   ├── generate/              # __init__ (public API), service.py, cli.py, and engine/:
 │   │                          # parsers/, builders/, generation/, generator.py, api_index.py
 │   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
@@ -57,8 +68,7 @@ src/miri_py/
 │   ├── core.py                # ServiceError and the ProgressSink protocol
 │   ├── analysis/              # `analyze-code`: the external tools and their report
 │   ├── consume.py             # `consume`: the brief and its --json payload
-│   ├── trigger.py             # `trigger`: one Agent Integration event answered
-│   └── score.py               # `score`: the run and the exit-code gates
+│   └── trigger.py             # `trigger`: one Agent Integration event answered
 ├── core/
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
@@ -66,17 +76,6 @@ src/miri_py/
 │   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
 ├── linter/
-│   ├── checks/
-│   │   ├── policy/
-│   │   │   └── rules/         # one rule file per check, by family:
-│   │   │                      # python-wheel/, cli/, surface/, consumer/
-│   │   ├── implementations/   # native check code, one module per checklist category
-│   │   ├── probes/            # helpers that run inside a child process for --execute
-│   │   ├── templates/         # the HTML template for the PDF report
-│   │   ├── context.py         # WheelContext, the single reader of the wheel
-│   │   ├── receipt.py         # MIRI-CONFORMANCE.json, written by `miri build --attest`
-│   │   ├── runner.py          # builds the context and calls the engine loop
-│   │   └── substance*.py      # the report's Substance section
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)
 │   ├── analyzers/             # wrappers for style, typing, coverage and security tools
 │   ├── integrations/          # wrappers for twine, pyroma, pydistcheck, check-wheel-contents
@@ -100,7 +99,7 @@ src/miri_py/
 ```
 
 Each check's definition (its ID, level, weight and severity) is not in this tree. It comes from the installed
-`miri_standard_checks` package, and only the binding from a check to its code lives under `linter/checks/policy/rules/`.
+`miri_standard_checks` package, and only the binding from a check to its code lives under `features/score/engine/policy/rules/`.
 [Adding a check](../development/adding-a-check.md) covers how the two meet.
 
 ## The engine: `miri-framework/`

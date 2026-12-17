@@ -92,7 +92,7 @@ class TestTheChangelogIsServable:
 
     def test_it_meets_the_whitelist_criterion_and_is_on_the_list(self):
         """Schema plus a gating MUST check is the stated criterion."""
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
         from miri_py.mcp.provider.constants import (
             DOCUMENT_SCHEMAS,
             SERVABLE_DOCUMENTS,

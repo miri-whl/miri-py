@@ -11,7 +11,7 @@ from ....cli.output import (
     json_output_option,
 )
 from ....core.deprecations import deprecation_warning
-from ....linter.checks import get_registry
+from ...score import get_registry
 
 
 @click.command("upgrade-metadata")

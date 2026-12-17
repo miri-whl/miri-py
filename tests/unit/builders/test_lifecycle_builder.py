@@ -13,7 +13,7 @@ from miri_py.features.generate.engine.builders.lifecycle_builder import (
     LifecycleBuilder,
     LifecycleBuildError,
 )
-from miri_py.linter.checks.constants import (
+from miri_py.features.score.engine.constants import (
     SUPPORT_STATUSES,
     SUPPORT_STATUSES_NEEDING_REPLACEMENT,
 )

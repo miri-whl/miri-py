@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from miri_framework.engine.findings import CheckOutcome, OutcomeStatus
-from miri_py.linter.checks import get_registry
+from miri_py.features.score.engine import get_registry
 
 
 @pytest.fixture

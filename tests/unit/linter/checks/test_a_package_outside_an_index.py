@@ -40,7 +40,7 @@ from miri_py.features.generate.engine.builders.lifecycle_builder import (
     LifecycleBuilder,
     LifecycleBuildError,
 )
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
 from tests.unit.linter.checks.test_identity_security import (
     CHECK_PURL,
     CHECK_UPDATE,

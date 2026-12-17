@@ -27,12 +27,11 @@ from ...core.json_types import JsonObject
 from ...features.build import BuildJob, BuildPayload, NoteLevel
 from ...features.generate import GenerateJob, GeneratePayload
 from ...features.init import InitJob, InitPayload
-from ...linter.checks.constants import (
+from ...features.score import ExecutionConsent, plan_execution, score_wheel
+from ...features.score.engine.constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from ...service.execution import ExecutionConsent, plan_execution
-from ...service.score import score_wheel
 from ..confirm import CONFIRMER, GatedTool
 from ..workspace import WORKSPACE_ROOT, Workspace
 from .arguments import (

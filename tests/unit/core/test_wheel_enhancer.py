@@ -55,7 +55,7 @@ class TestEnhanceWheel:
 
     def test_enhanced_wheel_passes_structure_and_index_checks(self, tmp_path: Path):
         """The enhanced wheel satisfies 001 (RECORD) and 016 (coherence)."""
-        from miri_py.linter.checks import CheckRegistry, OutcomeStatus
+        from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
         from tests.unit.linter.checks.test_implementations import outcome_map
 
         wheel = build_wheel(

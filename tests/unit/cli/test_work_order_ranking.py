@@ -24,7 +24,7 @@ import pytest
 from rich.console import Console
 
 from miri_framework.reporting.lint_report import SubstanceDocument, SubstanceMetrics
-from miri_py.cli.commands.score_render import render_work_order
+from miri_py.features.score.cli.render import render_work_order
 
 CHEAP: Final[int] = 1
 DEAR: Final[int] = 3

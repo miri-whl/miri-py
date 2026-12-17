@@ -17,7 +17,7 @@ Was one 1433-line module. Split by responsibility, not by size:
 - `operations`  — the §3 operations themselves
 
 Re-exported here so external dotted paths (`miri_py.mcp.provider.X`) keep
-working, the same convention `linter/checks/implementations/` follows.
+working, the same convention `features/score/engine/implementations/` follows.
 """
 
 from __future__ import annotations

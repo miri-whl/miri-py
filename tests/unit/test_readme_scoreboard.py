@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry
+from miri_py.features.score.engine import CheckRegistry
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 README = PROJECT_ROOT / "README.md"
@@ -199,7 +199,7 @@ class TestStatedCheckCounts:
     # Files whose prose states the count for a reader.
     SOURCES = (
         "README.md",
-        "src/miri_py/cli/commands/score_cmd.py",
+        "src/miri_py/features/score/cli/score.py",
         "src/miri_py/examples/quickstart.py",
         "src/miri_py/docs/api_reference.md",
     )
@@ -237,7 +237,7 @@ class TestCapabilityFlagRows:
 
     def test_the_previous_release_row_names_every_check_that_needs_it(self):
         """The row's ids are exactly the registry's, not a subset."""
-        from miri_py.linter.checks.models import Requirement
+        from miri_py.features.score.engine.models import Requirement
 
         needed = {
             check.id.rsplit("-", 1)[-1]

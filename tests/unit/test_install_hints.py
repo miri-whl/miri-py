@@ -158,7 +158,7 @@ class TestComposedHints:
 
     def test_the_unprovisioned_blocker_names_no_distribution(self):
         """The remedy added in 0.8.3 pointed at the unregistered name."""
-        from miri_py.linter.checks.implementations._shared import _unprovisioned
+        from miri_py.features.score.engine.implementations._shared import _unprovisioned
 
         source = Path(_unprovisioned.__code__.co_filename).read_text(encoding="utf-8")
         body = source[source.index("def _unprovisioned") :]

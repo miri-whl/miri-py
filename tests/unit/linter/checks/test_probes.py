@@ -26,15 +26,15 @@ from pathlib import Path
 import pytest
 
 import miri_py
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, get_registry
-from miri_py.linter.checks.constants import FIELD_API_INDEX, FILE_SDK_MANIFEST
-from miri_py.linter.checks.context import AGENT_METADATA_DIR, WheelContext
-from miri_py.linter.checks.implementations.execution import (
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, get_registry
+from miri_py.features.score.engine.constants import FIELD_API_INDEX, FILE_SDK_MANIFEST
+from miri_py.features.score.engine.context import AGENT_METADATA_DIR, WheelContext
+from miri_py.features.score.engine.implementations.execution import (
     DISCOVERY_FUNCTIONS,
     check_discovery_apis,
 )
-from miri_py.linter.checks.probes import discovery_apis, runtime_warnings
-from miri_py.linter.checks.subprocess_runner import (
+from miri_py.features.score.engine.probes import discovery_apis, runtime_warnings
+from miri_py.features.score.engine.subprocess_runner import (
     REASON_EXIT_PREFIX,
     REASON_TIMED_OUT,
     SubprocessResult,

@@ -32,22 +32,23 @@ Build artifacts and coverage go to `.tmp/`, not the repo root. Commits use conve
 
 ## Architecture
 
-Two pipelines share `src/miri_py/`:
+Each command lives in its feature package, `src/miri_py/features/<name>/` (`__init__.py` is its public API,
+then `service`, `cli` and `engine`), and `core/` holds what every feature shares. The layout move is under
+way (`docs/project/layout-audit.md`, step L7): `analyze` and `consume` are still in the old folders, and the
+old module paths stay aliased in `_aliases.py` until 0.13.0. Two pipelines share the package:
 
-**Generator side** (`miri init/generate/build`): `parsers/` AST-analyze source → `builders/`
-(manifest/patterns/migration) produce the agent-metadata JSON → `core/` orchestrates and templates.
-`src/miri_py/schemas/` holds vendored copies of the standard's JSON Schemas — the linter validates against
-these same files.
+**Generator side** (`miri init/generate/build`): in `features/generate/engine/`, `parsers/` AST-analyze
+source → `builders/` (manifest/patterns/migration) produce the agent-metadata JSON → `generator.py`
+orchestrates. `src/miri_py/schemas/` holds vendored copies of the standard's JSON Schemas — the linter
+validates against these same files.
 
-**Linter side** (`miri score`), in `src/miri_py/linter/`:
-
-**`checks/`** is where conformance lives and where new work goes. Each standard check is bound by a rule
-file under `checks/policy/rules/<family>/MIRI-*.yaml`, naming either a declarative operator or `native` with
-a dotted path to an implementation in `checks/implementations/`. `checks/context.py` is the single reader of
-the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
+**Linter side** (`miri score`), in `features/score/engine/`, is where conformance lives and where new work
+goes. Each standard check is bound by a rule file under `policy/rules/<family>/MIRI-*.yaml`, naming either a
+declarative operator or `native` with a dotted path to an implementation in `implementations/`.
+`context.py` is the single reader of the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
 "is this inside the import package?" is how the same reachability bug shipped four times.
 
-**`validators/`** is the older layered pipeline — StandardWHL → ExternalTools → MIRICompliance →
+**`linter/validators/`** is the older layered pipeline, behind `analyze-code` (step L1 decides its future) — StandardWHL → ExternalTools → MIRICompliance →
 QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
 delegate to `analyzers/` + `integrations/`, which wrap external tools (flake8, mypy, coverage.py, radon,
 bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one is missing.
@@ -65,13 +66,13 @@ introduced the checklist model. The upstream standard defines numbered checks (`
 43 of them active — 010 and 016 are withdrawn tombstones) with per-check YAML definitions that fix severity
 and violation units centrally, plus a two-score model (additive Conformance score + severity-based Health
 score). Do not hard-code that count: it moves every release, and
-`miri_py.linter.checks.get_registry().active()` is the only thing that knows it. Key consequences for new
+`miri_py.features.score.get_registry().active()` is the only thing that knows it. Key consequences for new
 code:
 
 - Check identity, level, weight, and severity come from the upstream check definitions, which ship in the
   standard's own `miri_standard_checks` package (installed as a dependency; `make sync-checks` pins the
   release wheel URL and its SHA-256, and never hand-edit what it writes). Load them via
-  `miri_py.linter.checks.get_registry()`, which resolves the directory through
+  `miri_py.features.score.get_registry()`, which resolves the directory through
   `miri_framework.engine.families.family_source()` and carries the pinned commit in its `provenance` —
   never assign severity locally or invent finding IDs.
 - `standards-contribution/` holds our proposal/feedback documents to the standard body; the maintainers'
@@ -116,5 +117,5 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
 - Black at 88 columns; type hints and Google-style docstrings (Args/Returns/Raises, model Attributes) on all
   public functions and classes, tests included.
 - **File size cap: ~700 lines.** Split by responsibility before crossing it (see
-  `linter/checks/implementations/` — one module per checklist category, re-exported through `__init__.py` so
+  `features/score/engine/implementations/` — one module per checklist category, re-exported through `__init__.py` so
   external dotted paths stay stable).

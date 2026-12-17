@@ -85,10 +85,10 @@ include = [
     # Explicit wheel format: gitignored files need it to enter the archive.
     { path = "src/miri_py/agent-metadata/*.json", format = ["sdist", "wheel"] },
     { path = "src/miri_py/agent-metadata/*.md", format = ["sdist", "wheel"] },
-    "src/miri_py/linter/checks/data/*.yaml",
-    "src/miri_py/linter/checks/data/*.json",
-    "src/miri_py/linter/checks/bindings.yaml",
-    "src/miri_py/linter/checks/templates/*.j2",
+    "src/miri_py/features/score/engine/data/*.yaml",
+    "src/miri_py/features/score/engine/data/*.json",
+    "src/miri_py/features/score/engine/bindings.yaml",
+    "src/miri_py/features/score/engine/templates/*.j2",
     "src/miri_py/assets/*.png",
     "src/miri_py/templates/**/*.py",
     "src/miri_py/templates/**/*.md",
@@ -291,7 +291,7 @@ src = ["src", "miri-framework/src", "miri-framework/tests"]
 extend-exclude = [
     "tests/fixtures/consumption",
     "tests/fixtures/python",
-    "src/miri_py/linter/checks/data",
+    "src/miri_py/features/score/engine/data",
     # Not source. See archive/README.md.
     "archive",
 ]

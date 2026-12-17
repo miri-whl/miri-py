@@ -237,6 +237,12 @@ Build is in `features/build/`: `service/` (the job, its records and its steps), 
 enhancement that was `core/wheel_enhancer.py`) and `cli/` (the command and its report). The `.gitignore` pattern
 `build/` matched the new folder, so git hid its `__init__.py` files and Poetry left them out of the wheel; the
 folder is re-included, and `tests/unit/test_layout.py` now fails if any module under `src/` is ignored.
+Score is in `features/score/`: `engine/` is what was `linter/checks/` (the registry, the rule bindings, the native
+implementations, the probes, the PDF template and the receipt), with `service/` (score, `--execute`'s consent, the
+prior release) and `cli/` (the command and its rendering). The rule files' `binding:` paths, `miri.yaml`'s wiring,
+the framework's PDF template package and the scripts that read the folder all name the new place; the old dotted
+paths, the rule bindings' included, still resolve through the aliases. The two score commands still import their
+engine's records (`CLI_REACHES_ENGINE`); giving the feature a `models.py` is left for later.
 
 ## What the standard does not settle here
 

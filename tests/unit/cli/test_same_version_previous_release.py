@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.reporting.pdf_report import render_html as _render_html
-from miri_py.service.previous_release import previous_release_warning
+from miri_py.features.score.service.previous_release import previous_release_warning
 
 
 @pytest.mark.unit
@@ -34,7 +34,7 @@ class TestTheWarningReachesTheScorePath:
         copy of its own (test_build_scores_as_score_does checks the note).
         """
         from miri_py.features.build.service import steps
-        from miri_py.service import score
+        from miri_py.features.score.service import score
 
         assert score.previous_release_warning is previous_release_warning
         assert not hasattr(steps, "previous_release_warning")
@@ -63,8 +63,8 @@ class TestTheWarningReachesTheScorePath:
 
     def test_it_names_the_checks_from_the_registry(self):
         """Not a literal: four declare the requirement, not two."""
-        from miri_py.linter.checks import get_registry
-        from miri_py.linter.checks.models import Requirement
+        from miri_py.features.score.engine import get_registry
+        from miri_py.features.score.engine.models import Requirement
 
         text = previous_release_warning(
             Path("pkg-1.0.0-py3-none-any.whl"),
@@ -123,7 +123,7 @@ class TestTheWarningReachesTheReport:
         producer files with a release.
         """
         from miri_framework.reporting.lint_report import LintReport
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         html = _render_html(
             LintReport(warnings=["pkg-1.0.0.whl is the same version as pkg-1.0.0.whl"]),
@@ -135,6 +135,6 @@ class TestTheWarningReachesTheReport:
     def test_the_html_report_omits_the_block_when_quiet(self):
         """No empty section on the ordinary run."""
         from miri_framework.reporting.lint_report import LintReport
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         assert "About this run" not in _render_html(LintReport(), get_registry())

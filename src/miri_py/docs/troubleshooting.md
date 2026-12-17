@@ -15,7 +15,7 @@ it runs the wheel's code.
 ## `CheckRegistryError: mirror does not match its provenance record`
 The vendored check definitions were edited by hand. They are written only
 by `scripts/sync_checks.py`; re-run the sync instead of editing
-`linter/checks/data/`.
+`features/score/engine/data/`.
 
 ## `enhance_wheel` refuses my wheel
 - "carries RECORD signature(s)": enhance before signing — rewriting a

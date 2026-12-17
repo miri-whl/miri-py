@@ -74,7 +74,7 @@ def test_every_module_shares_one_implementation() -> None:
     from miri_py.features.generate.engine.builders.lifecycle_builder import (
         normalize_name as builder_form,
     )
-    from miri_py.linter.checks.implementations import identity
+    from miri_py.features.score.engine.implementations import identity
 
     assert builder_form is normalize_name
     assert identity.normalize_name is normalize_name

@@ -35,7 +35,7 @@ already moved under `features/` (`doctor`, `meta`, `init`, `validate`, `generate
 | Group | Commands | Code |
 |---|---|---|
 | Generation | `init`, `generate`, `build` | `features/init/`, `features/generate/`, `features/build/` |
-| Scoring | `score` | `cli/commands/score_cmd.py`, `linter/checks/` |
+| Scoring | `score` | `features/score/` (`engine/` holds the checks) |
 | Project checks | `validate`, `check` | `features/validate/` (`engine/validator.py`) |
 | Code quality | `analyze-code` | `cli/commands/code_quality.py`, `linter/main.py` |
 | Agent surfaces | `mcp`, `consume`, `trigger` | `mcp/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
@@ -59,8 +59,8 @@ runs the same generation, builds the wheel, and then adds to the wheel's `.dist-
   building API index entries and writing each file atomically.
 - **`features/build/engine.py`** adds `AGENT_EXAMPLES.json` to the built wheel's `.dist-info` and keeps `RECORD`
   consistent. `miri build --attest` also writes `MIRI-CONFORMANCE.json`, a self-issued receipt that binds to the
-  wheel's contents. The receipt is defined in `linter/checks/receipt.py`, and the build scores the wheel through
-  `service/score.score_wheel`, so the receipt says what `miri score` says.
+  wheel's contents. The receipt is defined in `features/score/engine/receipt.py`, and the build scores the wheel
+  through `score_wheel`, so the receipt says what `miri score` says.
 - **`schemas/`** holds vendored copies of the standard's JSON Schemas. The generator and the linter validate against
   the same files.
 
@@ -78,7 +78,7 @@ layout, metadata files, schemas and examples before a build, and neither produce
 
 ## The linter
 
-The linter's wheel-specific code is in `src/miri_py/linter/checks/`, and the loop that runs the checks is in
+The linter's wheel-specific code is in `src/miri_py/features/score/engine/`, and the loop that runs the checks is in
 `miri_framework`. Its command, `miri score WHEEL_PATH`, scores one built wheel.
 
 ### Where the checks come from
@@ -88,7 +88,7 @@ The standard publishes one YAML definition per check. For Python wheels at 0.8.0
 tombstones that are never scored. Each definition fixes the check's level (MUST, SHOULD or MAY), its weight, its
 severity and its violation units, and miri-py never sets any of these itself.
 
-`miri_py.linter.checks.get_registry()` loads the definitions. It finds their directory through
+`miri_py.features.score.get_registry()` loads the definitions. It finds their directory through
 `miri_framework.engine.families.family_source()`, which first asks the installed `miri_standard_checks` package to
 verify its own content digest. The registry records the standard version and commit it loaded in `provenance`.
 
@@ -96,7 +96,7 @@ The number of active checks changes between releases of the standard, and the re
 it:
 
 ```python
-from miri_py.linter.checks import get_registry
+from miri_py.features.score import get_registry
 
 registry = get_registry()
 print(len(registry.active()), registry.provenance.standard_version)
@@ -106,27 +106,27 @@ With the 0.8.0 definitions installed this prints `43 0.8.0`.
 
 ### How a check is bound to code
 
-Each active check has a rule file at `src/miri_py/linter/checks/policy/rules/python-wheel/MIRI-PY-NNN.yaml`. A rule
+Each active check has a rule file at `src/miri_py/features/score/engine/policy/rules/python-wheel/MIRI-PY-NNN.yaml`. A rule
 names either a declarative operator from `miri_framework.operators` or `native` with a dotted path into
-`linter/checks/implementations/`. At 0.8.0, 41 of the 43 rules are native, and two (`MIRI-PY-008` and
+`features/score/engine/implementations/`. At 0.8.0, 41 of the 43 rules are native, and two (`MIRI-PY-008` and
 `MIRI-PY-018`) use the `document.schema_valid` operator.
 
 ```yaml
 check: MIRI-PY-001
 rule:
   operator: native
-  binding: miri_py.linter.checks.implementations:check_wheel_structure
+  binding: miri_py.features.score.engine.implementations:check_wheel_structure
 ```
 
 `implementations/` has one module per checklist category (`packaging`, `agent_metadata`, `examples`, `identity`,
 `deprecation`, `discovery`, `execution`, `freshness`, `history`, `network`, `tiered`), re-exported through its
-`__init__.py`. `linter/checks/context.py` (`WheelContext`) is the only code that reads the wheel. A check that needs a
+`__init__.py`. `features/score/engine/context.py` (`WheelContext`) is the only code that reads the wheel. A check that needs a
 new fact gets a new property there and does not open the archive itself. [Adding a check](../development/adding-a-check.md)
 walks through the steps.
 
 ### Running the checks
 
-`linter/checks/runner.py` builds the `WheelContext` and passes it to `miri_framework.engine.runner.run_checks`. By
+`features/score/engine/runner.py` builds the `WheelContext` and passes it to `miri_framework.engine.runner.run_checks`. By
 default a run is offline and executes none of the wheel's code. Some checks need more than that:
 
 | A check needs | Checks | Flag |
@@ -164,7 +164,7 @@ UNDETERMINED grade. A CI gate that needs a verdict reads `scores.grade` from the
 
 `miri_framework.reporting` assembles a `lint-report-v1` document (schema in `schemas/lint-report-v1.json`) and
 renders it for the console, as JSON or as a PDF. Beside the scores the report carries a
-Substance section, built by the `linter/checks/substance*.py` modules. It measures how much of the declared API the
+Substance section, built by the `features/score/engine/substance*.py` modules. It measures how much of the declared API the
 wheel's examples and docs teach, and where the wheel's files sit against the canonical layout. Substance never feeds
 either score.
 
@@ -204,11 +204,11 @@ The framework lives in `miri-framework/src/miri_framework/` and installs into th
 The framework takes its wiring for a product from that product's `miri.yaml`. miri-py's is `src/miri_py/miri.yaml`.
 It names the family (`python-wheel`), the location of the rule files and schemas, the expected active count (43) and
 total weight (100), and the command that runs miri-py itself for the behavioural families. Importing
-`miri_py.linter.checks` loads it.
+`miri_py` loads it (`_framework.py`).
 
 The framework never imports miri-py, and `scripts/import_direction_audit.py` enforces that in CI. Several modules in
 `src/miri_py/` are now re-export shims that keep older import paths working, among them `linter/scoring/`,
-`consume/`, `integration/`, `mcp/server.py` and most of `linter/checks/`. New code imports from `miri_framework`.
+`mcp/server.py` and most of `features/score/engine/`. New code imports from `miri_framework`.
 
 ## Agent surfaces
 
@@ -226,7 +226,7 @@ the response envelope as JSON. The engine is `miri_framework.integration`.
 
 **`miri conformance`** runs one of the standard's behavioural families (`--family cli`, `surface` or `consumer`)
 against miri-py's own CLI and MCP surface. Their rule files sit beside the wheel family's, under
-`linter/checks/policy/rules/<family>/`.
+`features/score/engine/policy/rules/<family>/`.
 
 Each of these exits 0 in an environment where miri-py is installed:
 

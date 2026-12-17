@@ -194,13 +194,13 @@ def register_commands() -> None:
     from ..features.meta.cli import update as update_cmd
     from ..features.meta.cli import upgrade as upgrade_cmd
     from ..features.meta.cli import version as version_cmd
+    from ..features.score.cli import score as score_cmd
     from ..features.validate.cli import check as check_cmd
     from ..features.validate.cli import validate as validate_cmd
     from .commands import (
         analyze_cmd,
         consume_cmd,
         mcp_cmd,
-        score_cmd,
         serve_cmd,
     )
 

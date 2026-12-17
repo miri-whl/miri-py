@@ -28,7 +28,7 @@ from typing import Final
 
 import yaml
 
-RULES_DIR: Final[pathlib.Path] = pathlib.Path("src/miri_py/linter/checks/policy/rules")
+RULES_DIR: Final[pathlib.Path] = pathlib.Path("src/miri_py/features/score/engine/policy/rules")
 OPERATOR_NATIVE: Final[str] = "native"
 
 

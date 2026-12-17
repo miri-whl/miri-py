@@ -28,7 +28,7 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     # Separate domains that happen to share a word.
     "CheckStatus": {
         "miri_framework/cli/doctor.py",
-        "miri_py/linter/checks/models.py",
+        "miri_py/features/score/engine/models.py",
     },
     "ExternalTool": {
         "miri_py/service/doctor/catalog.py",
@@ -36,7 +36,7 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     },
     "SkipReason": {
         "miri_framework/consume/vocabulary.py",
-        "miri_py/linter/checks/findings.py",
+        "miri_py/features/score/engine/findings.py",
     },
     "ComplianceLevel": {
         "miri_py/constants/validation.py",
@@ -63,11 +63,11 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     },
     "AdvisorySource": {
         "miri_py/features/meta/cli/describe.py",
-        "miri_py/linter/checks/implementations/_shared.py",
+        "miri_py/features/score/engine/implementations/_shared.py",
     },
     "SupportBlock": {
         "miri_py/core/lifecycle.py",
-        "miri_py/linter/checks/implementations/_shared.py",
+        "miri_py/features/score/engine/implementations/_shared.py",
     },
 }
 

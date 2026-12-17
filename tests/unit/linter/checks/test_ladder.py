@@ -25,8 +25,8 @@ import pytest
 
 from miri_framework.engine.findings import CheckOutcome
 from miri_framework.engine.models import CheckDefinition, Tier
-from miri_py.linter.checks import OutcomeStatus, SkipReason, get_registry
-from miri_py.linter.checks.implementations._ladder import Rung, climb
+from miri_py.features.score.engine import OutcomeStatus, SkipReason, get_registry
+from miri_py.features.score.engine.implementations._ladder import Rung, climb
 
 #: A rung that cannot be judged at all, as against one that was judged
 #: and failed. The distinction is the whole subject of this file.
@@ -331,7 +331,7 @@ class TestTheLadderMustBeComplete:
         without adding those rungs would renormalize over three tiers and
         silently pay each of them the fourth tier's share.
         """
-        import miri_py.linter.checks.implementations._ladder as ladder
+        import miri_py.features.score.engine.implementations._ladder as ladder
 
         monkeypatch.setattr(ladder, "T2_ACTIVE", True)
         declares_t2 = [

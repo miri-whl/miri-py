@@ -37,7 +37,7 @@ ROOTS = (pathlib.Path("src/miri_py"), pathlib.Path("miri-framework/src/miri_fram
 ALIAS_HOMES = frozenset(
     {
         pathlib.Path("miri-framework/src/miri_framework/json_types.py"),
-        pathlib.Path("src/miri_py/linter/checks/probes/discovery_apis.py"),
+        pathlib.Path("src/miri_py/features/score/engine/probes/discovery_apis.py"),
     }
 )
 RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")

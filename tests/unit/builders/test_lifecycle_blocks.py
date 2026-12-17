@@ -38,11 +38,11 @@ from miri_py.core.lifecycle import (
     SupportStatus,
     UpdateCheckType,
 )
-from miri_py.linter.checks.constants import AdvisorySourceType
-from miri_py.linter.checks.implementations._shared import (
+from miri_py.features.score.engine.constants import AdvisorySourceType
+from miri_py.features.score.engine.implementations._shared import (
     AdvisorySource as ReaderSource,
 )
-from miri_py.linter.checks.implementations._shared import (
+from miri_py.features.score.engine.implementations._shared import (
     SupportBlock as ReaderSupport,
 )
 

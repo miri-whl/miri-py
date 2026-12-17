@@ -422,7 +422,7 @@ def attest_wheel(wheel_path: Path, report: LintReport) -> Path:
         WheelEnhanceError: When the wheel cannot be rewritten (see
             `enhance_wheel` for the conditions).
     """
-    from ...linter.checks.receipt import (
+    from ..score import (
         RECEIPT_FILENAME,
         ConformanceReceipt,
         content_digest,

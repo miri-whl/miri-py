@@ -34,7 +34,7 @@ from ..scoring import AnnexParameters, GradeBand, Verdict
 # cap, so its base and its coverage-lens models moved out — but every
 # consumer spells them `reporting.lint_report.<Name>`, and one of those
 # consumers is the compatibility shim at
-# `miri_py.linter.checks.lint_report`. Re-exporting keeps both paths
+# `miri_py.features.score.engine.lint_report`. Re-exporting keeps both paths
 # resolving, which is the whole point of splitting this way.
 from .report_model import ReportModel as ReportModel
 from .substance_models import LayoutNode as LayoutNode

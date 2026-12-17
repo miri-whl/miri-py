@@ -27,8 +27,8 @@ from typing import Final
 
 import pytest
 
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.implementations._imports import _unaccounted_root
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations._imports import _unaccounted_root
 from tests.unit.linter.checks.test_implementations import build_wheel
 
 METADATA_MEMBER: Final[str] = "example_pkg-1.2.0.dist-info/METADATA"
@@ -131,7 +131,9 @@ class TestWhatMustStaySilent:
         the package importing it relatively is the normal case, and an
         existing substance test caught it on the first run.
         """
-        from miri_py.linter.checks.implementations._imports import _import_problems
+        from miri_py.features.score.engine.implementations._imports import (
+            _import_problems,
+        )
 
         directory = tmp_path / f"level{line.count('.')}"
         directory.mkdir(parents=True, exist_ok=True)

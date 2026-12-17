@@ -185,7 +185,7 @@ class TestExecuteConfirmationGate:
         """Run score with run_checks stubbed to mark gate passage."""
         from unittest.mock import MagicMock
 
-        from miri_py.service import score as score_service
+        from miri_py.features.score.service import score as score_service
 
         gate_passed = MagicMock(side_effect=SystemExit(0))
         monkeypatch.setattr(score_service, "run_checks", gate_passed)
@@ -228,7 +228,7 @@ class TestExecuteConfirmationGate:
         """On a terminal, answering no aborts before any execution."""
         from types import SimpleNamespace
 
-        from miri_py.cli.commands import score_cmd
+        from miri_py.features.score.cli import score as score_cmd
 
         monkeypatch.delenv("MIRI_EXECUTE", raising=False)
         monkeypatch.setattr(
@@ -244,7 +244,7 @@ class TestExecuteConfirmationGate:
         """On a terminal, answering yes passes the gate."""
         from types import SimpleNamespace
 
-        from miri_py.cli.commands import score_cmd
+        from miri_py.features.score.cli import score as score_cmd
 
         monkeypatch.delenv("MIRI_EXECUTE", raising=False)
         monkeypatch.setattr(

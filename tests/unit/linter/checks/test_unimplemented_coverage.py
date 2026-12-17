@@ -43,7 +43,7 @@ from miri_framework.engine.findings import (
     SkipReason,
 )
 from miri_framework.engine.models import CheckDefinition
-from miri_py.linter.checks import get_registry
+from miri_py.features.score.engine import get_registry
 
 #: Any active check serves — the subject here is the outcome, not the
 #: check, so this is read off the registry rather than named.
@@ -178,7 +178,7 @@ class TestTheWireCarriesWhatTheSchemaDemands:
         from miri_framework.engine.registry import CheckRegistry
         from miri_framework.engine.rules import get_rules
         from miri_framework.reporting.report import build_report
-        from miri_py.linter.checks.runner import run_checks
+        from miri_py.features.score.engine.runner import run_checks
         from tests.unit.linter.checks.test_implementations import build_wheel
 
         registry = CheckRegistry.load()

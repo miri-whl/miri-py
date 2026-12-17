@@ -35,7 +35,7 @@ For a full audit, split the site into areas and read each one (parallel subagent
 3. **Contributor pages** (`docs/development/`, `docs/project/`): do they match the code as it is now? The rules
    engine and `miri lint` are gone since 0.7.0; any page that still describes them is stale.
 4. **Facts across pages:** check counts, version numbers, schema names and file locations agree with each other
-   and with the code. Counts come from `miri_py.linter.checks.get_registry().active()`.
+   and with the code. Counts come from `miri_py.features.score.get_registry().active()`.
 
 Each area writes a findings table to `.tmp/docs-audit/<area>.md`: id, page, location, what is wrong, category
 (structure, accuracy, clarity, voice, mechanics), severity, and a one-line fix direction. "High" means a reader

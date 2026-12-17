@@ -110,12 +110,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.docs": Feature.CORE,
     f"{PACKAGE}.templates": Feature.CORE,
     # score
-    f"{PACKAGE}.linter.checks": Feature.SCORE,
-    f"{PACKAGE}.service.score": Feature.SCORE,
-    f"{PACKAGE}.service.execution": Feature.SCORE,
-    f"{PACKAGE}.service.previous_release": Feature.SCORE,
-    f"{PACKAGE}.cli.commands.score_cmd": Feature.SCORE,
-    f"{PACKAGE}.cli.commands.score_render": Feature.SCORE,
+    f"{PACKAGE}.features.score": Feature.SCORE,
     # analyze: the analyzers, the tool integrations and the old layered
     # linter, wheel discovery included (only the old linter reads it).
     f"{PACKAGE}.linter": Feature.ANALYZE,
@@ -181,8 +176,8 @@ PENDING: Final[dict[tuple[str, str], str]] = {
 #: nearly all for records that become the feature's models.py in L7.
 CLI_REACHES_ENGINE: Final[dict[str, str]] = {
     f"{PACKAGE}.cli.commands.analyze_cmd": "L7: tool names and measurement records",
-    f"{PACKAGE}.cli.commands.score_cmd": "L7: the report record and the PDF writer",
-    f"{PACKAGE}.cli.commands.score_render": "L7: the report record and its presentation",
+    f"{PACKAGE}.features.score.cli.score": "L7: the report record and the PDF writer",
+    f"{PACKAGE}.features.score.cli.render": "L7: the report record and its presentation",
     f"{PACKAGE}.cli.commands.mcp_cmd": "by design: it starts the consumer server",
 }
 
@@ -521,13 +516,19 @@ class TestTheRules:
                 "features/generate/engine/x.py",
                 "from ....linter.checks import get_registry\n",
             ),
-            ("linter/checks/x.py", "from ...features.build import BuildJob\n"),
-            ("service/score.py", "from ..features.validate import quick_check\n"),
+            (
+                "features/score/engine/x.py",
+                "from ....features.build import BuildJob\n",
+            ),
+            (
+                "features/score/service/score.py",
+                "from ....features.validate import quick_check\n",
+            ),
             (
                 "features/generate/engine/builders/x.py",
                 "def f():\n    from miri_py.mcp import server\n",
             ),
-            ("service/score.py", "from ..cli.main import cli\n"),
+            ("features/score/service/x.py", "from ....cli.main import cli\n"),
         ],
     )
     def test_a_forbidden_crossing_is_caught(
@@ -559,7 +560,7 @@ class TestTheRules:
                 "from ....service.score import score_wheel\n",
             ),
             ("cli/main.py", "from .commands.score_cmd import score\n"),
-            ("linter/checks/x.py", "from .context import WheelContext\n"),
+            ("features/score/engine/x.py", "from .context import WheelContext\n"),
             (
                 "features/generate/service.py",
                 "from miri_framework.mcp import aliases\n",

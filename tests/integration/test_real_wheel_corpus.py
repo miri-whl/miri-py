@@ -76,8 +76,8 @@ def _score(wheel: Path) -> dict:
         The parsed lint-report-v1 document.
     """
     from miri_framework.reporting.report import build_lint_report
-    from miri_py.linter.checks import get_registry
-    from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+    from miri_py.features.score.engine import get_registry
+    from miri_py.features.score.engine.runner import LinterCapabilities, run_checks
 
     registry = get_registry()
     outcomes = run_checks(
@@ -98,7 +98,7 @@ class TestEveryRealWheelIsAssessed:
 
     def test_every_active_check_returns_an_outcome(self, entry: dict):
         """A check that silently declines to answer is invisible."""
-        from miri_py.linter.checks import get_registry
+        from miri_py.features.score.engine import get_registry
 
         report = _score(_present(entry))
         active = {check.id for check in get_registry().active()}

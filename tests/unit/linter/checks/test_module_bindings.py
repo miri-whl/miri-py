@@ -23,7 +23,7 @@ import ast
 
 import pytest
 
-from miri_py.linter.checks.implementations._imports import _collect_bindings
+from miri_py.features.score.engine.implementations._imports import _collect_bindings
 
 
 def _bound(source: str) -> set[str]:

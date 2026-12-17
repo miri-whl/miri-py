@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks import CheckRegistry, OutcomeStatus, SkipReason
-from miri_py.linter.checks.runner import run_checks
+from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine.runner import run_checks
 
 WHEEL_NAME = "example_pkg-1.2.0-py3-none-any.whl"
 DIST_INFO = "example_pkg-1.2.0.dist-info"

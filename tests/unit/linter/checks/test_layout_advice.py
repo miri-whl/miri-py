@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.checks.constants import (
+from miri_py.features.score.engine.constants import (
     DocumentCondition,
 )
-from miri_py.linter.checks.substance_layout import _index_slot, _target_slot
+from miri_py.features.score.engine.substance_layout import _index_slot, _target_slot
 
 
 @pytest.mark.unit
@@ -86,7 +86,7 @@ class TestAMisplacedIndexReadsAsAMove:
             tmp_path,
             {"demo/AGENT_EXAMPLES.json": '{"version": "1.0", "examples": []}'},
         )
-        from miri_py.linter.checks.context import WheelContext
+        from miri_py.features.score.engine.context import WheelContext
 
         context = WheelContext(wheel)
         node = _index_slot(context)
@@ -106,14 +106,14 @@ class TestTheSbomSlotAppearsOnlyWhenOwed:
     """
 
     def _context(self, tmp_path: Path, overrides: dict) -> object:
-        from miri_py.linter.checks.context import WheelContext
+        from miri_py.features.score.engine.context import WheelContext
         from tests.unit.linter.checks.test_implementations import build_wheel
 
         return WheelContext(build_wheel(tmp_path, overrides))
 
     def test_a_pure_python_wheel_is_not_shown_the_slot(self, tmp_path: Path) -> None:
         """Nothing is bundled, so nothing is owed and the slot is absent."""
-        from miri_py.linter.checks.substance_layout import _sbom_slot
+        from miri_py.features.score.engine.substance_layout import _sbom_slot
 
         context = self._context(tmp_path, {})
         assert not context.has_binary_components
@@ -123,7 +123,10 @@ class TestTheSbomSlotAppearsOnlyWhenOwed:
         self, tmp_path: Path
     ) -> None:
         """A native component with no SBOM reads as missing, not absent."""
-        from miri_py.linter.checks.substance_layout import LAYOUT_MISSING, _sbom_slot
+        from miri_py.features.score.engine.substance_layout import (
+            LAYOUT_MISSING,
+            _sbom_slot,
+        )
 
         context = self._context(
             tmp_path,
@@ -142,7 +145,10 @@ class TestTheSbomSlotAppearsOnlyWhenOwed:
         self, tmp_path: Path
     ) -> None:
         """Declared components satisfy the slot."""
-        from miri_py.linter.checks.substance_layout import LAYOUT_PRESENT, _sbom_slot
+        from miri_py.features.score.engine.substance_layout import (
+            LAYOUT_PRESENT,
+            _sbom_slot,
+        )
 
         context = self._context(
             tmp_path,

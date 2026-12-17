@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.engine.rules import get_rules
-from miri_py.linter import checks as checks_package
+from miri_py.features.score import engine as checks_package
 
 pytestmark = pytest.mark.unit
 

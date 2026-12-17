@@ -51,10 +51,13 @@ from pathlib import Path
 from typing import Final
 
 from miri_py.core.wheel_filename import WheelFilename
-from miri_py.linter.checks import get_registry
-from miri_py.linter.checks.lint_report import LintReport
-from miri_py.linter.checks.report import build_lint_report
-from miri_py.linter.checks.runner import LinterCapabilities, run_checks
+from miri_py.features.score import (
+    LinterCapabilities,
+    LintReport,
+    build_lint_report,
+    get_registry,
+    run_checks,
+)
 
 # What a wheel whose filename does not parse is reported as.
 UNKNOWN_VERSION: Final[str] = "unknown"

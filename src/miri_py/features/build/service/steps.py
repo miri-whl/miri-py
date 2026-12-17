@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ....service.previous_release import discover_previous
+from ...score import discover_previous
 from .models import BuildNote, NoteLevel
 
 
@@ -91,7 +91,7 @@ def attest_wheels(
         The caller decides whether that ends the build.
     """
     from ..engine import attest_wheel
-    from ....service.score import score_wheel
+    from ...score import score_wheel
 
     failures: list[str] = []
     for wheel in wheels:

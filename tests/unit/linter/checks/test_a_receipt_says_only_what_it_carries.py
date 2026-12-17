@@ -15,7 +15,7 @@ from typing import Final
 import pytest
 
 from miri_framework.reporting.lint_report import LintReport
-from miri_py.linter.checks.receipt import (
+from miri_py.features.score.engine.receipt import (
     RECEIPT_FILENAME,
     ConformanceReceipt,
     content_digest,

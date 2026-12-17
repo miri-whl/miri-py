@@ -25,16 +25,18 @@ import pytest
 
 from miri_framework.engine.policy import get_policy
 from miri_py.core.http import FetchResult
-from miri_py.linter.checks import (
+from miri_py.features.score.engine import (
     CheckRegistry,
     OutcomeStatus,
     SkipReason,
     get_registry,
 )
-from miri_py.linter.checks.context import WheelContext
-from miri_py.linter.checks.implementations._shared import DISTRIBUTION_PRIVATE
-from miri_py.linter.checks.implementations.history import _absent_prior_release
-from miri_py.linter.checks.implementations.network import check_publish_attestations
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations._shared import DISTRIBUTION_PRIVATE
+from miri_py.features.score.engine.implementations.history import _absent_prior_release
+from miri_py.features.score.engine.implementations.network import (
+    check_publish_attestations,
+)
 
 DUAL_FLAGGED = (
     "MIRI-PY-005",
@@ -102,7 +104,7 @@ class TestAttestationPrecedence:
         Excluded rather than forfeited even with no network, because the
         capability is irrelevant to an obligation that never applied.
         """
-        from miri_py.linter.checks.implementations import _shared, network
+        from miri_py.features.score.engine.implementations import _shared, network
 
         monkeypatch.setattr(
             _shared,
@@ -140,7 +142,7 @@ class TestAttestationPrecedence:
         violation for it would assert that attestations are absent on
         the strength of never having looked.
         """
-        from miri_py.linter.checks.implementations import network
+        from miri_py.features.score.engine.implementations import network
 
         monkeypatch.setattr(
             network, "http_fetch", lambda *a, **k: FetchResult(status=503)
@@ -157,7 +159,7 @@ class TestAttestationPrecedence:
         self, registry: CheckRegistry, wheel: Path, monkeypatch
     ):
         """Absence established is absence, and absence is a violation."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.features.score.engine.implementations import network
 
         monkeypatch.setattr(
             network, "http_fetch", lambda *a, **k: FetchResult(status=404)
@@ -193,7 +195,7 @@ class TestPriorReleasePrecedence:
         diff against — and reporting that as a forfeit would withhold
         conformance over a check that was never owed.
         """
-        from miri_py.linter.checks.implementations import network
+        from miri_py.features.score.engine.implementations import network
 
         monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: [])
         context = WheelContext(wheel, network_allowed=True)
@@ -210,7 +212,7 @@ class TestPriorReleasePrecedence:
         an index replying "no releases" — and conflating them would turn
         every offline run into a claimed first release.
         """
-        from miri_py.linter.checks.implementations import network
+        from miri_py.features.score.engine.implementations import network
 
         monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: None)
         context = WheelContext(wheel, network_allowed=True)
@@ -222,7 +224,7 @@ class TestPriorReleasePrecedence:
         self, registry: CheckRegistry, wheel: Path, monkeypatch
     ):
         """Case 2: the condition applies and the evidence is absent."""
-        from miri_py.linter.checks.implementations import network
+        from miri_py.features.score.engine.implementations import network
 
         monkeypatch.setattr(network, "fetch_published_versions", lambda _ctx: ["0.1.0"])
         context = WheelContext(wheel, network_allowed=True)

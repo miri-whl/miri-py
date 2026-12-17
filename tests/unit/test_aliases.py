@@ -93,4 +93,4 @@ class TestTheAliases:
 
     def test_a_name_not_in_the_table_is_left_to_the_other_finders(self) -> None:
         """The finder answers for the retired paths and nothing more."""
-        assert AliasFinder().find_spec("miri_py.service.score", None) is None
+        assert AliasFinder().find_spec("miri_py.core.http", None) is None
