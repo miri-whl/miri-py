@@ -1,18 +1,27 @@
-"""The gated tools write only what their plan showed, and only with its token (M4).
+"""The gated tools write only what their plan showed, and only with its token (M4, M5).
 
 Each case drives the server through the SDK's in-process client on a
 fresh project. A refusal must leave the project byte for byte as it was:
 the point of the token is that nothing happens unless the person saw the
-plan and agreed.
+plan and agreed. `build` and `score_execute` answer with a run that
+`run_status` follows, and one gated run goes at a time.
 """
 
 from __future__ import annotations
 
+import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Final
 
 import pytest
 
+from miri_py.core.mcp import background
+from miri_py.core.mcp.background import RunBoard
+from miri_py.core.mcp.confirm import GatedTool
+from miri_py.features.build import service as build_service
 from tests.integration.test_json_contract import write_project
 from tests.support.wheels import build_sample_wheel
 
@@ -23,6 +32,10 @@ from tests.support.mcp_client import document  # noqa: E402
 pytestmark = [pytest.mark.integration]
 
 REFUSED: Final[str] = "CONFIRMATION_REQUIRED"
+BUSY: Final[str] = "BUSY"
+#: How long a test lets a run take before it calls the run stuck.
+RUN_SECONDS: Final[float] = 60.0
+ENDED: Final[frozenset[str]] = frozenset({"finished", "failed", "cancelled"})
 PROJECT: Final[str] = "proj"
 EXAMPLE: Final[str] = '''"""Say hi once."""
 
@@ -66,6 +79,38 @@ def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (examples / "quickstart.py").write_text(EXAMPLE)
     monkeypatch.chdir(tmp_path)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def board(monkeypatch: pytest.MonkeyPatch) -> RunBoard:
+    """A fresh run board, so no run of one test makes the next one busy.
+
+    Args:
+        monkeypatch: Swaps the server's board for the test's.
+
+    Returns:
+        The board this test's server uses.
+    """
+    fresh = RunBoard()
+    monkeypatch.setattr(background, "BOARD", fresh)
+    return fresh
+
+
+def _ended(root: Path, run: str) -> dict[str, Any]:
+    """Follow a run with run_status until it ends.
+
+    Args:
+        root: The served folder.
+        run: The run's id.
+
+    Returns:
+        The run's last status.
+    """
+    status = document(root, "run_status", {"run": run, "wait_seconds": RUN_SECONDS})
+    assert status["ok"] is True, status
+    (followed,) = status["runs"]
+    assert followed["state"] in ENDED, followed
+    return followed
 
 
 def _plan(root: Path, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -176,9 +221,141 @@ class TestScoreExecute:
         wheel = build_sample_wheel(served)
         planned = _plan(served, "plan_score_execute", {"wheel": wheel.name})
         assert planned["package"]
-        report = document(
+        started = document(
             served,
             "score_execute",
             {"wheel": wheel.name, "confirm": planned["confirm"]},
         )
-        assert report["run"]["execution"] is True
+        assert started["ok"] is True, started
+        run = _ended(served, started["run"])
+        assert run["state"] == "finished", run
+        assert run["result"]["run"]["execution"] is True
+
+
+class Backend:
+    """A build backend that writes a wheel once the test lets it.
+
+    Stands in for `python -m build`, which needs an isolated environment
+    and the network: what is under test is the run around it.
+
+    Attributes:
+        release: Set by the test to let the build finish.
+        started: Set once the build has started.
+    """
+
+    def __init__(self) -> None:
+        """Hold the build until released."""
+        self.release = threading.Event()
+        self.started = threading.Event()
+
+    def run(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        """Wait to be released, then write a wheel where the command says.
+
+        Args:
+            command: The build command, ending in `--outdir DIR`.
+
+        Returns:
+            A successful process.
+        """
+        self.started.set()
+        assert self.release.wait(RUN_SECONDS)
+        build_sample_wheel(Path(command[command.index("--outdir") + 1]))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+
+@pytest.fixture
+def backend(monkeypatch: pytest.MonkeyPatch) -> Iterator[Backend]:
+    """The stand-in backend, in place of the build service's subprocess.
+
+    Args:
+        monkeypatch: Swaps it in for this test.
+
+    Yields:
+        The backend; released at the end, so no run outlives the test.
+    """
+    fake = Backend()
+    monkeypatch.setattr(build_service, "subprocess", SimpleNamespace(run=fake.run))
+    yield fake
+    fake.release.set()
+
+
+def _held(release: threading.Event) -> dict[str, Any]:
+    """A run's work that ends only when the test says.
+
+    Args:
+        release: Set to end it.
+
+    Returns:
+        An empty document.
+    """
+    assert release.wait(RUN_SECONDS)
+    return {}
+
+
+class TestABuildRunsInTheBackground:
+    """build answers with a run id, and the run goes on after the call."""
+
+    def test_the_run_outlives_its_call(self, served: Path, backend: Backend) -> None:
+        """The call came back while the backend was still building."""
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        started = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert started["ok"] is True, started
+        assert started["tool"] == "build"
+        assert backend.started.wait(RUN_SECONDS)
+        assert started["state"] == "running"
+
+        backend.release.set()
+        run = _ended(served, started["run"])
+
+        assert run["state"] == "finished", run
+        assert run["result"]["ok"] is True
+        assert run["result"]["artifacts"], run["result"]
+
+    def test_a_cancelled_build_stops_at_its_next_step(
+        self, served: Path, backend: Backend
+    ) -> None:
+        """Asked to stop mid-build, it ends cancelled, not finished."""
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        started = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert backend.started.wait(RUN_SECONDS)
+
+        cancelling = document(served, "cancel_run", {"run": started["run"]})
+        assert cancelling["state"] == "cancelling", cancelling
+        backend.release.set()
+
+        assert _ended(served, started["run"])["state"] == "cancelled"
+
+
+class TestOneGatedRunAtATime:
+    """A gated call while a run is under way is refused, and keeps its token."""
+
+    def test_a_refused_call_keeps_its_token(
+        self, served: Path, board: RunBoard
+    ) -> None:
+        """BUSY comes before the token is read, so the same call works later."""
+        planned = _plan(served, "plan_init", {"path": PROJECT})
+        arguments = {"path": PROJECT, "confirm": planned["confirm"]}
+        release = threading.Event()
+        going = board.start(GatedTool.BUILD, "build", lambda live: _held(release))
+        before = _snapshot(served)
+
+        refused = document(served, "init", arguments)
+
+        assert refused["error"]["code"] == BUSY
+        assert refused["error"]["retryable"] is True
+        assert going.run in refused["error"]["message"]
+        assert _snapshot(served) == before
+        release.set()
+        assert _ended(served, going.run)["state"] == "finished"
+        ran = document(served, "init", arguments)
+        assert ran["ok"] is True, ran
+
+    def test_a_run_this_server_did_not_start_is_named(self, served: Path) -> None:
+        """An unknown id is a usage error, not an empty answer."""
+        body = document(served, "run_status", {"run": "build-00000000"})
+        assert body["error"]["code"] == "USAGE_ERROR"
+        assert "did not start run" in body["error"]["message"]

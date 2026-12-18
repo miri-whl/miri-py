@@ -94,8 +94,12 @@ class TestTheTable:
             ToolSpec(name="orphan", title="Orphan", answer=lambda workspace: {})
 
     def test_only_the_gated_tools_write_or_run_code(self) -> None:
-        """Every other tool, plan tools included, is read-only."""
-        gated = {tool.value for tool in GatedTool}
+        """Every other tool, plan tools included, is read-only.
+
+        cancel_run is the one exception, and it writes nothing: it changes
+        a run under way, so a client asks before calling it too.
+        """
+        gated = {tool.value for tool in GatedTool} | {"cancel_run"}
         for spec in TOOLS:
             if spec.name in gated:
                 assert spec.effects() != ToolEffects(), spec.name
@@ -145,7 +149,7 @@ class TestAgainstDescribe:
 
     @pytest.mark.parametrize(
         "spec",
-        [spec for spec in TOOLS if spec.access is Access.READS],
+        [spec for spec in TOOLS if spec.access is Access.READS and spec.commands],
         ids=lambda spec: spec.name,
     )
     def test_reads_is_declared_only_where_the_command_could_write(

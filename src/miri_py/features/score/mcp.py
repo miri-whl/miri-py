@@ -3,7 +3,7 @@
 `score` reads the wheel without running it. `plan_score_execute` returns
 what `miri score --execute --dry-run --json` prints with a confirm token,
 and `score_execute` runs the wheel's code only with that token
-(`core.mcp.confirm`). Both read their arguments through
+(`core.mcp.confirm`), in the background (`core.mcp.background`). Both read their arguments through
 `score_arguments`, so the two cannot read them differently.
 
 Every body takes the workspace first: the server binds it, and the agent
@@ -19,7 +19,9 @@ from typing import Annotated, Final, TypedDict
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...core.json_types import JsonObject
+from ...core.mcp import background
 from ...core.mcp.arguments import Confirm, PreviousReleases, one_of
+from ...core.mcp.background import LiveRun, RunStatus
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
 from ...core.mcp.workspace import Workspace
 from . import (
@@ -31,6 +33,7 @@ from . import (
     plan_execution,
     score_wheel,
 )
+from .service.execution import COMMAND_NAME
 
 _LOG = logging.getLogger(__name__)
 
@@ -295,12 +298,15 @@ def score_execute(
     previous_releases: PreviousReleases = None,
     compare_to: CompareTo = None,
     network: Network = False,
-) -> JsonObject:
-    """Score the wheel and run its code, as plan_score_execute described. Runs code.
+) -> RunStatus:
+    """Start scoring the wheel and running its code, as plan_score_execute described.
 
     Needs the token plan_score_execute returned for the same arguments.
-    Returns the lint-report-v1 document `miri score --execute --json`
-    prints, with the execution checks assessed rather than skipped.
+    Answers at once with the run's id: follow it with run_status, whose
+    result, once the run has finished, is the lint-report-v1 document
+    `miri score --execute --json` prints, with the execution checks
+    assessed rather than skipped. Refused with BUSY, the token unused,
+    while another gated run is under way.
 
     Args:
         workspace: The project the server serves.
@@ -313,17 +319,42 @@ def score_execute(
         network: Whether checks may reach endpoints.
 
     Returns:
+        The run's status as it starts.
+    """
+    board = background.BOARD
+    with board.claim():
+        path, arguments = _score_execute(
+            workspace, wheel, profile, method, previous_releases, compare_to, network
+        )
+        confirmed(confirm, GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
+        resolved = score_arguments(
+            workspace, wheel, profile, method, previous_releases, compare_to, network
+        )
+        return board.start(
+            GatedTool.SCORE_EXECUTE,
+            COMMAND_NAME,
+            lambda live: _run_score_execute(resolved, live),
+        )
+
+
+def _run_score_execute(arguments: ScoreArguments, live: LiveRun) -> JsonObject:
+    """Score a wheel and run its code, on its run's thread.
+
+    Args:
+        arguments: The resolved arguments `score_wheel` takes.
+        live: The run, which takes its progress and its notes.
+
+    Returns:
         The lint-report-v1 document.
     """
-    path, arguments = _score_execute(
-        workspace, wheel, profile, method, previous_releases, compare_to, network
-    )
-    confirmed(confirm, GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
     run = score_wheel(
-        **score_arguments(
-            workspace, wheel, profile, method, previous_releases, compare_to, network
-        ),
+        **arguments,
         execute=True,
         consent=ExecutionConsent(granted=True, how=TOKEN_CONSENT),
+        progress=live,
     )
+    # The command prints this one on stderr; the report carries the rest.
+    if run.prior_report_warning:
+        _LOG.warning(run.prior_report_warning)
+        live.note(run.prior_report_warning)
     return run.report.as_document()

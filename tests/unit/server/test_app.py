@@ -59,14 +59,14 @@ class TestListing:
             assert "Args:" not in tool.description
 
     def test_only_the_gated_tools_are_not_read_only(self, tmp_path: Path) -> None:
-        """A client asks before calling these four; the rest it may call freely."""
+        """A client asks before calling these four and cancel_run; the rest it may call freely."""
         listed = _listed(tmp_path)
         writers = {
             name
             for name, tool in listed.items()
             if tool.annotations is not None and not tool.annotations.read_only_hint
         }
-        assert writers == {tool.value for tool in GatedTool}
+        assert writers == {tool.value for tool in GatedTool} | {"cancel_run"}
 
     def test_running_code_is_advertised_as_destructive(self, tmp_path: Path) -> None:
         """build runs the backend and score_execute the examples; init can --force."""

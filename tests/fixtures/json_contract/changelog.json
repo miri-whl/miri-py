@@ -99,6 +99,8 @@
           "the mcp extra (the MCP SDK, for serve)",
           "serve's gated tools: init, generate, build and score_execute, each behind a plan tool (plan_init, plan_generate, plan_build, plan_score_execute) whose confirm token binds the arguments and the plan, lapses after ten minutes, and starts one run",
           "error code CONFIRMATION_REQUIRED, for a gated tool called without a good token; nothing is written or run",
+          "serve's build and score_execute run in the background: each answers at once with a run id, run_status follows the run (waiting up to 60 seconds for its end) and gives the document its command prints or its error, and cancel_run stops it at its next step; one gated run goes at a time",
+          "error code BUSY, retryable, for a gated tool called while another gated run is under way; its token is not used",
           "score --execute --dry-run lists the code --execute would run (the package it imports, the example files, the checks that need it) and runs nothing"
         ],
         "changed": [

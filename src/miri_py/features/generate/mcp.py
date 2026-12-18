@@ -10,6 +10,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 from ...core.json_types import JsonObject
+from ...core.mcp import background
 from ...core.mcp.arguments import Confirm, ExpectedVersion, OutputDir, Project
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
 from ...core.mcp.workspace import WORKSPACE_ROOT, Workspace
@@ -96,7 +97,8 @@ def generate(
 
     Needs the token plan_generate returned for the same arguments. A
     failed document is reported with GENERATION_FAILED, naming what was
-    written and what failed.
+    written and what failed. Refused with BUSY, the token unused, while a
+    gated run is under way.
 
     Args:
         workspace: The project the server serves.
@@ -108,6 +110,7 @@ def generate(
     Returns:
         What `miri generate --json` prints.
     """
-    job, arguments = _generate(workspace, path, output_dir, expected_version)
-    confirmed(confirm, GatedTool.GENERATE, arguments, job.plan())
-    return job.run()
+    with background.BOARD.claim():
+        job, arguments = _generate(workspace, path, output_dir, expected_version)
+        confirmed(confirm, GatedTool.GENERATE, arguments, job.plan())
+        return job.run()

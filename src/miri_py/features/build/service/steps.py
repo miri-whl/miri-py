@@ -90,8 +90,8 @@ def attest_wheels(
         Every MUST that failed, across all wheels, as "wheel: CHECK-ID".
         The caller decides whether that ends the build.
     """
-    from ..engine import attest_wheel
     from ...score import score_wheel
+    from ..engine import attest_wheel
 
     failures: list[str] = []
     for wheel in wheels:

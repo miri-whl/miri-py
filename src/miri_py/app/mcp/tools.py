@@ -39,6 +39,7 @@ from ...features.init import mcp as init
 from ...features.meta import mcp as meta
 from ...features.score import mcp as score
 from ...features.validate import mcp as validate
+from . import runs
 
 __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 
@@ -58,6 +59,8 @@ class Access(StrEnum):
     AS_COMMAND = "as-command"
     #: Only a command's reading form; never writes or runs package code.
     READS = "reads"
+    #: Stops a run the server started; writes nothing itself.
+    STOPS = "stops"
 
 
 @dataclass(frozen=True)
@@ -65,7 +68,8 @@ class ToolEffects:
     """A tool's hints, in the terms `--describe` uses.
 
     Attributes:
-        mutating: Whether it writes into the project.
+        mutating: Whether it changes anything: the project, or a run
+            under way.
         destructive: Whether it runs project code or overwrites data.
     """
 
@@ -118,6 +122,8 @@ class ToolSpec:
         """
         if self.access is Access.READS:
             return ToolEffects()
+        if self.access is Access.STOPS:
+            return ToolEffects(mutating=True)
         return ToolEffects(
             mutating=any(command in MUTATING_COMMANDS for command in self.commands)
             or any(flag in MUTATING_FLAGS for flag in self.flags),
@@ -256,5 +262,18 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         flags=("--execute",),
         open_world=True,
+    ),
+    # --- the gated runs under way: follow one, stop one ---
+    ToolSpec(
+        name="run_status",
+        title="Follow a build or an executing score",
+        answer=runs.run_status,
+        access=Access.READS,
+    ),
+    ToolSpec(
+        name="cancel_run",
+        title="Stop a build or an executing score",
+        answer=runs.cancel_run,
+        access=Access.STOPS,
     ),
 )

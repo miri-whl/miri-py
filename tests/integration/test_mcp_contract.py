@@ -99,8 +99,14 @@ CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc")
 
 #: Tools with no case here, and why.
 NOT_COMPARED: Final[dict[str, str]] = {
-    tool: "writes or runs code; held to its plan in test_mcp_gated.py"
-    for tool in ("init", "generate", "build", "score_execute")
+    **{
+        tool: "writes or runs code; held to its plan in test_mcp_gated.py"
+        for tool in ("init", "generate", "build", "score_execute")
+    },
+    **{
+        tool: "mirrors no command: follows a gated run; held in test_mcp_gated.py"
+        for tool in ("run_status", "cancel_run")
+    },
 }
 
 

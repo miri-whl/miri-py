@@ -85,6 +85,10 @@ class ErrorCode(StrEnum):
     #: without a good token from its plan tool. Added in 0.12.0; distinct
     #: from EXECUTE_NOT_CONFIRMED, whose remedy is a CLI flag.
     CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
+    #: A gated MCP tool was called while another gated run was under way.
+    #: Added in 0.12.0. Retryable: the same call, token and all, succeeds
+    #: once that run ends, since the refusal comes before the token is read.
+    BUSY = "BUSY"
 
     def is_retryable(self) -> bool:
         """Whether the identical invocation may later succeed.
@@ -97,7 +101,7 @@ class ErrorCode(StrEnum):
         Returns:
             True for transient failures only.
         """
-        return self is ErrorCode.UPDATE_CHECK_UNAVAILABLE
+        return self in {ErrorCode.UPDATE_CHECK_UNAVAILABLE, ErrorCode.BUSY}
 
     def suggestions_for(self, message: str, command: str = "") -> list[str]:
         """Next actions derived from THIS failure, not boilerplate.
@@ -202,6 +206,15 @@ class ErrorCode(StrEnum):
                 "call the plan tool the message names, with the same arguments",
                 "show the person its plan, and pass its `confirm` token only "
                 "once they agree",
+            ]
+        if self is ErrorCode.BUSY:
+            # The message names the run under way; the caller needs to
+            # know its token survived, or it would plan again for nothing.
+            return [
+                f"follow the run the message names with run_status, or stop "
+                f"it with cancel_run: {message}",
+                "then call again with the same arguments and token; the "
+                "token was not used",
             ]
         return []
 

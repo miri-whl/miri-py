@@ -13,6 +13,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...core.json_types import JsonObject
+from ...core.mcp import background
 from ...core.mcp.arguments import Confirm, ExpectedVersion, Project
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
 from ...core.mcp.workspace import WORKSPACE_ROOT, Workspace
@@ -116,7 +117,8 @@ def init(
 
     Needs the token plan_init returned for the same arguments. Refused,
     with nothing written, when the token is missing, lapsed, used, or for
-    other arguments, or when the project changed since the plan.
+    other arguments, or when the project changed since the plan. Refused
+    with BUSY, the token unused, while a gated run is under way.
 
     Args:
         workspace: The project the server serves.
@@ -129,6 +131,7 @@ def init(
     Returns:
         What `miri init --json` prints.
     """
-    job, arguments = _init(workspace, path, template, force, expected_version)
-    confirmed(confirm, GatedTool.INIT, arguments, job.plan())
-    return job.run()
+    with background.BOARD.claim():
+        job, arguments = _init(workspace, path, template, force, expected_version)
+        confirmed(confirm, GatedTool.INIT, arguments, job.plan())
+        return job.run()

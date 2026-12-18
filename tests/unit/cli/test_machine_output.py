@@ -207,6 +207,8 @@ class TestErrorEnvelopeRichness:
         from miri_framework.cli.output import ErrorCode
 
         assert ErrorCode.UPDATE_CHECK_UNAVAILABLE.is_retryable() is True
+        # A gated run refused because another is under way succeeds later.
+        assert ErrorCode.BUSY.is_retryable() is True
         for code in (
             ErrorCode.USAGE_ERROR,
             ErrorCode.INVALID_PACKAGE_PATH,

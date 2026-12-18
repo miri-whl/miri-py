@@ -1,21 +1,21 @@
 """`build` as producer-server tools: `plan_build`, and `build` behind its token.
 
 `plan_build` returns what `miri build --dry-run --json` prints with a
-confirm token; `build` prepares again through the same function and runs
-the project's build backend only when the token holds
-(`core.mcp.confirm`). The build runs in this call; following it in the
-background is M5.
+confirm token; `build` prepares again through the same function and,
+only when the token holds (`core.mcp.confirm`), starts the build in the
+background and answers with the run's id (`core.mcp.background`).
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...core.json_types import JsonObject
+from ...core.mcp import background
 from ...core.mcp.arguments import (
     Confirm,
     ExpectedVersion,
@@ -23,9 +23,13 @@ from ...core.mcp.arguments import (
     PreviousReleases,
     Project,
 )
+from ...core.mcp.background import LiveRun, RunStatus
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
 from ...core.mcp.workspace import WORKSPACE_ROOT, Workspace
 from . import BuildJob, BuildPayload, NoteLevel
+
+#: The command `build` mirrors, named in a failed run's suggestions.
+COMMAND_NAME: Final[str] = "build"
 
 
 _LOG = logging.getLogger(__name__)
@@ -220,12 +224,16 @@ def build(
     generate_metadata: GenerateMetadata = True,
     wheel_only: WheelOnly = True,
     expected_version: ExpectedVersion = "",
-) -> BuildPayload:
-    """Build the wheel exactly as plan_build described. Runs project code; writes files.
+) -> RunStatus:
+    """Start building the wheel exactly as plan_build described. Runs project code; writes files.
 
-    Needs the token plan_build returned for the same arguments. A failed
-    verification keeps the wheel and reports VERIFICATION_FAILED with the
-    MUST checks that failed.
+    Needs the token plan_build returned for the same arguments. Answers at
+    once with the run's id: follow it with run_status, whose result, once
+    the run has finished, is what `miri build --json` prints, and stop it
+    with cancel_run. A failed verification keeps the wheel and the run
+    fails with VERIFICATION_FAILED, naming the MUST checks that failed.
+    Refused with BUSY, the token unused, while another gated run is under
+    way.
 
     Args:
         workspace: The project the server serves.
@@ -242,31 +250,49 @@ def build(
         expected_version: The asserted metadata version.
 
     Returns:
+        The run's status as it starts.
+    """
+    board = background.BOARD
+    with board.claim():
+        job, arguments = _build(
+            workspace,
+            path,
+            output_dir,
+            validate_first,
+            verify,
+            previous_releases,
+            attest,
+            api_graph,
+            generate_metadata,
+            wheel_only,
+            expected_version,
+        )
+        confirmed(confirm, GatedTool.BUILD, arguments, job.plan())
+        return board.start(
+            GatedTool.BUILD, COMMAND_NAME, lambda live: _run_build(job, live)
+        )
+
+
+def _run_build(job: BuildJob, live: LiveRun) -> BuildPayload:
+    """Carry a confirmed build out, on its run's thread.
+
+    Args:
+        job: The prepared build.
+        live: The run, which takes its progress and its notes.
+
+    Returns:
         What `miri build --json` prints.
 
     Raises:
         ServiceError: The build's verdict, when it failed.
     """
-    job, arguments = _build(
-        workspace,
-        path,
-        output_dir,
-        validate_first,
-        verify,
-        previous_releases,
-        attest,
-        api_graph,
-        generate_metadata,
-        wheel_only,
-        expected_version,
-    )
-    confirmed(confirm, GatedTool.BUILD, arguments, job.plan())
-    run = job.run()
+    run = job.run(progress=live)
     for note in run.notes:
         log: Callable[[str], None] = (
             _LOG.warning if note.level is NoteLevel.WARNING else _LOG.info
         )
         log(note.text)
+        live.note(note.text)
     failure = run.failure()
     if failure is not None:
         raise failure

@@ -23,17 +23,17 @@ from typing import Final
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 
 from miri_framework.cli.output import (
     ErrorCode,
     MachineError,
     build_error_envelope,
-    build_success_envelope,
 )
 
 from ..._version import package_version
 from ...core.json_types import JsonObject
+from ...core.mcp.background import MESSAGE_CRASHED, as_document
 from ...core.mcp.workspace import Workspace
 from ...core.service import ServiceError
 from .clientconfig import SERVER_NAME
@@ -51,11 +51,6 @@ WORKSPACE_PARAMETER: Final[str] = "workspace"
 # Where a docstring's sections start; the input schema already carries
 # each argument's description.
 DOCSTRING_SECTIONS: Final[tuple[str, ...]] = ("Args:", "Returns:", "Raises:")
-# What a client is told when a tool crashes: the trace stays in the
-# server's log, where it may name what a client should not see.
-MESSAGE_CRASHED: Final[str] = (
-    "the tool failed unexpectedly; the server's log on stderr has the details"
-)
 ENVELOPE_OK: Final[str] = "ok"
 
 INSTRUCTIONS: Final[str] = """\
@@ -81,7 +76,14 @@ plan_generate, plan_build, plan_score_execute) returns for the same \
 arguments. A plan lists every file the run would touch, or every example it \
 would run. Show the person the plan, and call the tool only when they say \
 to. A token lasts ten minutes and starts one run, and is refused if the \
-project changed since the plan."""
+project changed since the plan.
+
+build and score_execute answer at once with a run id and go on in the \
+background: run_status (with wait_seconds to wait for the end) gives the \
+run's step and, once it ends, the document its command prints or its \
+error, and cancel_run stops it at its next step. The server makes one \
+gated run at a time; a gated call while one is under way is refused with \
+BUSY, which is retryable, and its token stays good."""
 
 
 def _result(document: JsonObject) -> CallToolResult:
@@ -99,21 +101,6 @@ def _result(document: JsonObject) -> CallToolResult:
         structured_content=document,
         is_error=document.get(ENVELOPE_OK) is False,
     )
-
-
-def _document(answer: BaseModel | JsonObject) -> JsonObject:
-    """What the command prints for a tool body's answer.
-
-    Args:
-        answer: A payload, or a document that is already the command's
-            published form.
-
-    Returns:
-        The payload in the success envelope, or the document as it is.
-    """
-    if isinstance(answer, BaseModel):
-        return build_success_envelope(answer)
-    return answer
 
 
 def _description(answer: ToolAnswer) -> str:
@@ -149,7 +136,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
     @functools.wraps(answer)
     def tool(**arguments: JsonValue) -> CallToolResult:
         try:
-            return _result(_document(answer(workspace, **arguments)))
+            return _result(as_document(answer(workspace, **arguments)))
         except ServiceError as error:
             return _result(build_error_envelope(error.machine_error(spec.command())))
         except Exception:
