@@ -161,8 +161,8 @@ src/miri_py/
     build/               engine (wheel_enhancer), service (build_job), cli (build, build_reporting), mcp
     validate/            engine (core/validator, validation_*, schema_loader), service (validate,
                          check), cli, mcp
-    analyze/             engine (linter/analyzers/, linter/integrations/), service, cli, mcp;
-                         and the old linter, until it is decided (see the steps)
+    analyze/             engine (the packaging tools' integrations, bandit's records), service, cli,
+                         mcp; the old linter stays in linter/ until 0.14.0 deletes it (L1)
     consume/             service (consume, trigger), cli (consume, trigger, mcp), engine (mcp/provider/;
                          the rest is the framework's)
     doctor/              service, cli, mcp
@@ -252,9 +252,15 @@ L1 is decided: the old linter is deprecated in 0.12.0 and deleted in 0.14.0, the
 `--no-include-miri`, which the help had always offered, now exists. `MIRILinter` carries a PEP 702 marker
 with the same dates. `generate` derives the migration guide's deprecations from the markers, which nothing did
 before, so a marker no longer fails MIRI-PY-029. Our wheel now ships a guide, and six MUSTs that had nothing to
-examine are assessed and pass, so the dogfood pins read 98 of 64 and 99 of 74. The analyze move therefore
-carries `analyzers/` and `integrations/`; the old linter stays where it is until 0.14.0 deletes it. Every
-removal dated 0.13.0 is dated 0.14.0 now.
+examine are assessed and pass, so the dogfood pins read 98 of 64 and 99 of 74. The old linter stays where it
+is until 0.14.0 deletes it. Every removal dated 0.13.0 is dated 0.14.0 now.
+Analyze is in `features/analyze/`: `service/` (the tools and their report), `cli.py`, and `engine/`, holding
+`integrations/` (twine, pyroma, pydistcheck, check-wheel-contents, which `analyze-code` runs itself) and
+`bandit.py` (bandit's output, findings and severities, which were records of the old linter's layer models).
+`linter/analyzers/` stays in `linter/`: only the old linter's layers call it, so it goes with them in 0.14.0,
+and the move carried what `analyze-code` keeps. The command still imports the notes printed under its
+deprecated miri row from the old linter (`CLI_REACHES_ENGINE`), and those go with the row. With analyze, every
+feature is in `features/`, and L7 is done.
 
 ## What the standard does not settle here
 

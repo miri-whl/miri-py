@@ -21,16 +21,14 @@ would have silently counted nothing.
 
 import pytest
 
+from miri_py.features.analyze.engine.bandit import BanditIssue, BanditSeverity
 from miri_py.linter.analyzers import findings as findings_package
 from miri_py.linter.analyzers.findings import documents as findings_documents
 from miri_py.linter.analyzers.security_analyzer import (
     BanditSeverity as AnalyzerSeverity,
 )
-from miri_py.linter.models.layers import (
-    BanditIssue,
-    BanditSeverity,
-    SecurityAssessment,
-)
+from miri_py.linter.models import layers
+from miri_py.linter.models.layers import SecurityAssessment
 
 # Exactly what CI reported, from bandit's own JSON.
 CI_FINDING = {
@@ -50,6 +48,7 @@ class TestOneClass:
         """Two classes of one name is two classes."""
         assert findings_package.BanditIssue is BanditIssue
         assert findings_documents.BanditIssue is BanditIssue
+        assert layers.BanditIssue is BanditIssue
 
     def test_the_severity_enums_are_one(self):
         """`issue.issue_severity == member` across two enums is never true."""

@@ -7,11 +7,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from miri_py.linter.integrations import ExternalToolResult
+from miri_py.features.analyze.engine.bandit import BanditIssue, BanditSeverity
+from miri_py.features.analyze.engine.integrations import ExternalToolResult
 from miri_py.linter.models.layers import (
     APICoverageResult,
-    BanditIssue,
-    BanditSeverity,
     BestPracticesResult,
     CodeQualityMetrics,
     ExternalToolsResult,

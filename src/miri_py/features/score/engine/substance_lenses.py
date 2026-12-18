@@ -457,7 +457,7 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
             continue
         if not _is_teaching_doc(member):
             # An internal note is not a teaching document. miri-py ships
-            # `linter/integrations/README.md`, a maintainer's aside whose
+            # `features/analyze/engine/integrations/README.md`, an aside whose
             # snippets elide their typing imports, and judging the docs
             # row on it graded a file no consumer was ever meant to read.
             continue

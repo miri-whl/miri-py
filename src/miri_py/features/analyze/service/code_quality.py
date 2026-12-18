@@ -20,10 +20,11 @@ from typing import Final, TypeAlias
 
 from pydantic import ValidationError
 
-from ...core.json_types import JsonObject
-from ...core.timestamps import utc_stamp
-from ...linter.analyzers.findings import BanditOutput
-from ...linter.integrations import (
+from ....core.json_types import JsonObject
+from ....core.timestamps import utc_stamp
+from ....service.core import NullProgressSink, ProgressSink
+from ..engine.bandit import BanditOutput, BanditSeverity
+from ..engine.integrations import (
     ToolStatus,
     check_wheel_contents,
     pydistcheck,
@@ -31,8 +32,6 @@ from ...linter.integrations import (
     run_tool,
     twine_check,
 )
-from ...linter.models.layers import BanditSeverity
-from ..core import NullProgressSink, ProgressSink
 from .report import (
     AnalysisReport,
     BanditReport,
@@ -454,7 +453,7 @@ class CodeQualityAnalyzer:
 
     def _run_miri_analysis(self, package_path: Path) -> ToolReport:
         """Run MIRI-specific analysis."""
-        from ...linter.main import MIRILinter
+        from ....linter.main import MIRILinter
 
         # Only the lint run is guarded. Building the report from its
         # result is ours, and a rejected field here is not "the linter

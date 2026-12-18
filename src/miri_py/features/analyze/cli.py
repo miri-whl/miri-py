@@ -1,4 +1,4 @@
-"""MIRI analyze-code command - Comprehensive code quality analysis."""
+"""`miri analyze-code`: run the external quality tools over a package."""
 
 from __future__ import annotations
 
@@ -14,18 +14,17 @@ from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
 
+from ...cli.output import emit_success, json_output_option
+from ...cli.service_bridge import progress_sink, report_service_error
 from ...core.deprecations import deprecation_warning
 from ...core.json_types import JsonObject
 from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
     UNMEASURED_QUALITY_NOTE,
 )
-from ...linter.integrations import ToolStatus
-from ...service.analysis import AnalysisReport, AnalyzePayload, QualityTool
-from ...service.analysis import analyze_code as run_analysis
 from ...service.core import ServiceError
-from ..output import emit_success, json_output_option
-from ..service_bridge import progress_sink, report_service_error
+from .service import AnalysisReport, AnalyzePayload, QualityTool, ToolStatus
+from .service import analyze_code as run_analysis
 
 COMMAND_NAME: Final[str] = "analyze-code"
 OUTPUT_PARAMETER: Final[str] = "output"

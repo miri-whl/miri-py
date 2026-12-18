@@ -20,8 +20,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
-from ...core.json_types import JsonObject
-from ...linter.integrations import ToolOutcome, ToolStatus
+from ....core.json_types import JsonObject
+from ..engine.integrations import ToolOutcome, ToolStatus
 
 # What a failed tool reports when it gave no reason.
 UNKNOWN_ERROR: Final[str] = "Unknown error"

@@ -16,8 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from miri_framework.cli.output import ErrorCode
 
-from ...core.json_types import JsonObject
-from ..core import ProgressSink, ServiceError
+from ....core.json_types import JsonObject
+from ....service.core import ProgressSink, ServiceError
+from ..engine.integrations import ToolStatus
 from .code_quality import (
     DEFAULT_TOOL_TIMEOUT_SECONDS,
     CodeQualityAnalyzer,
@@ -117,4 +118,11 @@ def analyze_code(
     )
 
 
-__all__ = ["AnalysisReport", "AnalyzePayload", "QualityTool", "analyze_code"]
+__all__ = [
+    "DEFAULT_TOOL_TIMEOUT_SECONDS",
+    "AnalysisReport",
+    "AnalyzePayload",
+    "QualityTool",
+    "ToolStatus",
+    "analyze_code",
+]

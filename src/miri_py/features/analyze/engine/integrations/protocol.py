@@ -21,7 +21,7 @@ from typing import Final, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...core.json_types import JsonObject
+from .....core.json_types import JsonObject
 
 # Keys the integrations agree on in the dict `validate` returns. They are
 # a wire format read straight from subprocess output, which is why this

@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Final
 
-from ..constants.integrations import (
+from .constants import (
     DEFAULT_TOOL_TIMEOUT,
     TOOL_TWINE,
     TWINE_CHECK_COMMAND,

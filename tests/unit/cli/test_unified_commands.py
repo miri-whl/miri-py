@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from click.testing import CliRunner
 
 from miri_py.cli.main import miri
-from miri_py.service.analysis.report import AnalysisReport
+from miri_py.features.analyze.service.report import AnalysisReport
 
 
 class TestUnifiedCLICommands:
@@ -161,7 +161,7 @@ class TestUnifiedCLICommands:
         assert result.exit_code != 0
         assert "No such command" in result.output
 
-    @patch("miri_py.service.analysis.CodeQualityAnalyzer")
+    @patch("miri_py.features.analyze.service.CodeQualityAnalyzer")
     def test_analyze_code_with_temp_dir(self, mock_analyzer):
         """Test analyze-code command with temporary directory."""
         # Mock the analyzer

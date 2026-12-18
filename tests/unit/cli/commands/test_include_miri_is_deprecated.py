@@ -23,7 +23,7 @@ from miri_py.core.deprecations import deprecation_for, deprecation_warning
 from miri_py.linter import main as linter_main
 from miri_py.service.core import ServiceError
 
-SERVICE: Final[str] = "miri_py.cli.commands.analyze_cmd.run_analysis"
+SERVICE: Final[str] = "miri_py.features.analyze.cli.run_analysis"
 SURFACE: Final[str] = "analyze-code --include-miri"
 REMOVED_IN: Final[str] = "0.14.0"
 LINTER_NAME: Final[str] = "miri_py.linter.main.MIRILinter"

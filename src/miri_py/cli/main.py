@@ -186,6 +186,7 @@ def show_enhanced_help(console: Console) -> None:
 def register_commands() -> None:
     """Register all MIRI commands with the main CLI group."""
     # Import commands here to avoid circular imports
+    from ..features.analyze import cli as analyze_cmd
     from ..features.consume.cli import consume as consume_cmd
     from ..features.consume.cli import mcp as mcp_cmd
     from ..features.consume.cli import trigger as trigger_cmd
@@ -200,7 +201,7 @@ def register_commands() -> None:
     from ..features.score.cli import score as score_cmd
     from ..features.validate.cli import check as check_cmd
     from ..features.validate.cli import validate as validate_cmd
-    from .commands import analyze_cmd, serve_cmd
+    from .commands import serve_cmd
 
     # Validation commands
     miri.add_command(validate_cmd.validate)

@@ -29,6 +29,12 @@ from miri_framework.cli.doctor import DoctorPayload
 from miri_framework.cli.output import ErrorCode
 
 from ...core.json_types import JsonObject
+from ...features.analyze import (
+    DEFAULT_TOOL_TIMEOUT_SECONDS,
+    AnalyzePayload,
+    QualityTool,
+)
+from ...features.analyze import analyze_code as run_analysis
 from ...features.doctor import diagnose
 from ...features.meta import (
     DrivableFamily,
@@ -50,9 +56,6 @@ from ...features.validate import (
     quick_check,
     validate_project,
 )
-from ...service.analysis import AnalyzePayload, QualityTool
-from ...service.analysis import analyze_code as run_analysis
-from ...service.analysis.code_quality import DEFAULT_TOOL_TIMEOUT_SECONDS
 from ...service.core import ServiceError
 from ..workspace import WORKSPACE_ROOT, Workspace
 

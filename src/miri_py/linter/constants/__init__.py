@@ -6,7 +6,7 @@ used constants directly from this package.
 """
 
 # Import all submodules for qualified access
-from . import files, integrations, measurement, messages, scoring, validation
+from . import files, measurement, messages, scoring, validation
 from .files import (
     METADATA_FILENAME,
     PKG_INFO_FILENAME,

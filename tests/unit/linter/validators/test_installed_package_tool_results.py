@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.linter.integrations import ExternalToolResult
+from miri_py.features.analyze.engine.integrations import ExternalToolResult
 from miri_py.linter.models.layers import StandardWHLResult
 
 TOOL_FIELDS = (

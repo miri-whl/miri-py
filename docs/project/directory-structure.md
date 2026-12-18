@@ -40,10 +40,12 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # the commands not yet moved (analyze_cmd.py) and serve_cmd.py
+│   ├── commands/              # serve_cmd.py, the producer server's entry
 │   ├── service_bridge.py      # draws service progress; reports a ServiceError
 │   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
-├── features/                  # one package per feature, moving in one at a time (layout audit L7)
+├── features/                  # one package per feature (layout audit L7)
+│   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
+│   │                          # engine/ (integrations/, the packaging tools; bandit.py, its records)
 │   ├── consume/               # consume, trigger and mcp: __init__ (public API), service/ (consume,
 │   │                          # trigger), cli/ (the commands, the brief's rendering), and engine/:
 │   │                          # provider/, which finds installed agent-metadata without importing
@@ -69,18 +71,16 @@ src/miri_py/
 │   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
 ├── _aliases.py                # retired module paths, aliased to where they moved (until 0.14.0)
 ├── service/                   # one function per read command, behind the CLI and MCP
-│   ├── core.py                # ServiceError and the ProgressSink protocol
-│   └── analysis/              # `analyze-code`: the external tools and their report
+│   └── core.py                # ServiceError and the ProgressSink protocol
 ├── core/
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
 │   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
 │   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
-├── linter/
+├── linter/                    # the old layered linter: deprecated in 0.12.0, deleted in 0.14.0
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)
 │   ├── analyzers/             # wrappers for style, typing, coverage and security tools
-│   ├── integrations/          # wrappers for twine, pyroma, pydistcheck, check-wheel-contents
 │   ├── models/                # layer results and the layered report
 │   ├── linting/               # package detection for MIRILinter
 │   ├── constants/

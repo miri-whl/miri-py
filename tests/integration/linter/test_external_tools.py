@@ -10,12 +10,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from miri_py.linter.integrations.check_wheel_contents import (
+from miri_py.features.analyze.engine.integrations.check_wheel_contents import (
     CheckWheelContentsIntegration,
 )
-from miri_py.linter.integrations.pydistcheck import PyDistCheckIntegration
-from miri_py.linter.integrations.pyroma import PyromaIntegration
-from miri_py.linter.integrations.twine_check import TwineCheckIntegration
+from miri_py.features.analyze.engine.integrations.pydistcheck import (
+    PyDistCheckIntegration,
+)
+from miri_py.features.analyze.engine.integrations.pyroma import PyromaIntegration
+from miri_py.features.analyze.engine.integrations.twine_check import (
+    TwineCheckIntegration,
+)
 
 
 @pytest.mark.integration

@@ -31,8 +31,8 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/features/score/engine/models.py",
     },
     "ExternalTool": {
-        "miri_py/service/doctor/catalog.py",
-        "miri_py/linter/integrations/protocol.py",
+        "miri_py/features/doctor/engine/catalog.py",
+        "miri_py/features/analyze/engine/integrations/protocol.py",
     },
     "SkipReason": {
         "miri_framework/consume/vocabulary.py",

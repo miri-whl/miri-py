@@ -111,11 +111,12 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.templates": Feature.CORE,
     # score
     f"{PACKAGE}.features.score": Feature.SCORE,
-    # analyze: the analyzers, the tool integrations and the old layered
-    # linter, wheel discovery included (only the old linter reads it).
+    # analyze: the command, its service and the tool integrations, and
+    # the old layered linter its deprecated "miri" row runs, wheel
+    # discovery included (only the old linter reads it). The old linter
+    # stays in linter/ until 0.14.0 deletes it.
+    f"{PACKAGE}.features.analyze": Feature.ANALYZE,
     f"{PACKAGE}.linter": Feature.ANALYZE,
-    f"{PACKAGE}.service.analysis": Feature.ANALYZE,
-    f"{PACKAGE}.cli.commands.analyze_cmd": Feature.ANALYZE,
     # generate
     f"{PACKAGE}.features.generate": Feature.GENERATE,
     # init
@@ -167,7 +168,9 @@ PENDING: Final[dict[tuple[str, str], str]] = {
 #: Rule 3 today: CLI modules that import their own feature's engine,
 #: nearly all for records that become the feature's models.py in L7.
 CLI_REACHES_ENGINE: Final[dict[str, str]] = {
-    f"{PACKAGE}.cli.commands.analyze_cmd": "L7: tool names and measurement records",
+    f"{PACKAGE}.features.analyze.cli": (
+        "0.14.0: the notes under the deprecated miri row go with the old linter"
+    ),
     f"{PACKAGE}.features.score.cli.score": "L7: the report record and the PDF writer",
     f"{PACKAGE}.features.score.cli.render": "L7: the report record and its presentation",
     f"{PACKAGE}.features.consume.cli.mcp": "by design: it starts the consumer server",

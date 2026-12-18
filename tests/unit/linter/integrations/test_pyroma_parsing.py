@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from miri_py.linter.integrations.pyroma import (
+from miri_py.features.analyze.engine.integrations.pyroma import (
     ISSUE_MARKERS,
     PASSING_SCORE,
     TOLERATED_ISSUES,
@@ -148,7 +148,7 @@ class TestThresholds:
         The message is interpolated from the constant now, so the two
         cannot disagree.
         """
-        from miri_py.linter.integrations import pyroma
+        from miri_py.features.analyze.engine.integrations import pyroma
 
         assert TOOL_TIMEOUT_SECONDS == 30
         source = pyroma.__file__

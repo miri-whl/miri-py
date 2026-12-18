@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 # One `BanditIssue`, not two. See the note on the model itself.
 from ....core.json_types import JsonObject
-from ...models.layers import BanditIssue
+from ....features.analyze.engine.bandit import BanditIssue
 
 # What a package scores when its security was never measured. Was a
 # bare 95.0 written twice at the one consumer.
