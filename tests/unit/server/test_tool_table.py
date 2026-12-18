@@ -15,9 +15,9 @@ import pytest
 from click.testing import CliRunner
 
 from miri_py.app.cli import miri
-from miri_py.server import TOOLS, Access, ToolSpec
-from miri_py.server.confirm import GatedTool
-from miri_py.server.tools import ToolEffects
+from miri_py.app.mcp import TOOLS, Access, ToolSpec
+from miri_py.app.mcp.tools import ToolEffects
+from miri_py.core.mcp.confirm import GatedTool
 
 WORKSPACE_PARAMETER: Final[str] = "workspace"
 

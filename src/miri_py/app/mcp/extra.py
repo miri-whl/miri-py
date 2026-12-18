@@ -10,8 +10,8 @@ from __future__ import annotations
 from importlib.util import find_spec
 from typing import Final
 
-from .._version import package_version
-from ..features.meta import SOURCE_REPOSITORY
+from ..._version import package_version
+from ...features.meta import SOURCE_REPOSITORY
 
 # The SDK's import name, which is also the extra's name.
 SDK_MODULE: Final[str] = "mcp"

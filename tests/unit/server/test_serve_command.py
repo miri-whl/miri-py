@@ -11,10 +11,10 @@ from click.testing import CliRunner
 
 from miri_py.app import serve as serve_cmd
 from miri_py.app.cli import miri
-from miri_py.server import TOOLS, ClientConfig
-from miri_py.server.clientconfig import SERVER_NAME
-from miri_py.server.extra import SDK_REQUIREMENT, install_hint
-from miri_py.server.workspace import PROJECT_DIR_VARIABLE
+from miri_py.app.mcp import TOOLS, ClientConfig
+from miri_py.app.mcp.clientconfig import SERVER_NAME
+from miri_py.app.mcp.extra import SDK_REQUIREMENT, install_hint
+from miri_py.core.mcp.workspace import PROJECT_DIR_VARIABLE
 from tests.unit.test_install_hints import FROM_AN_INDEX
 
 USAGE_EXIT = 2

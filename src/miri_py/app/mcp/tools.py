@@ -1,7 +1,7 @@
 """The tools the producer server serves, in one table (phase 0.12.0, M2).
 
 Each row names a tool, the commands it mirrors, and the function that
-answers it. The function takes the workspace and the tool's arguments,
+answers it, which lives in its feature's `mcp` module. The function takes the workspace and the tool's arguments,
 and returns what the command prints with `--json`: a payload model, which
 the server wraps in the same success envelope, or a document that is
 already its own wire form (`score`'s lint-report-v1). Nothing here imports
@@ -31,7 +31,14 @@ from ...constants.effects import (
     MUTATING_FLAGS,
 )
 from ...core.json_types import JsonObject
-from . import gated, reads
+from ...features.analyze import mcp as analyze
+from ...features.build import mcp as build
+from ...features.doctor import mcp as doctor
+from ...features.generate import mcp as generate
+from ...features.init import mcp as init
+from ...features.meta import mcp as meta
+from ...features.score import mcp as score
+from ...features.validate import mcp as validate
 
 __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 
@@ -134,7 +141,7 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="score",
         title="Score a wheel against the MIRI Standard",
-        answer=reads.score,
+        answer=score.score,
         commands=("score",),
         access=Access.READS,
         open_world=True,
@@ -143,20 +150,20 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="check",
         title="Quick check of a project's MIRI structure",
-        answer=reads.check,
+        answer=validate.check,
         commands=("check",),
     ),
     ToolSpec(
         name="validate",
         title="Validate a project's agent-metadata",
-        answer=reads.validate,
+        answer=validate.validate,
         commands=("validate",),
         access=Access.READS,
     ),
     ToolSpec(
         name="analyze_code",
         title="Run the code-quality tools on a project",
-        answer=reads.analyze_code,
+        answer=analyze.analyze_code,
         commands=("analyze-code",),
         access=Access.READS,
     ),
@@ -164,31 +171,31 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="doctor",
         title="Diagnose the miri installation",
-        answer=reads.doctor,
+        answer=doctor.doctor,
         commands=("doctor",),
     ),
     ToolSpec(
         name="conformance",
         title="Run a behavioural check family against miri",
-        answer=reads.conformance,
+        answer=meta.conformance,
         commands=("conformance",),
     ),
     ToolSpec(
         name="version",
         title="The running miri version",
-        answer=reads.version,
+        answer=meta.version,
         commands=("version",),
     ),
     ToolSpec(
         name="changelog",
         title="What changed in each miri release",
-        answer=reads.changelog,
+        answer=meta.changelog,
         commands=("changelog",),
     ),
     ToolSpec(
         name="check_update",
         title="Whether a newer miri release exists",
-        answer=reads.check_update,
+        answer=meta.check_update,
         commands=("check-update",),
         open_world=True,
     ),
@@ -196,28 +203,28 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="plan_init",
         title="Plan setting the project up for MIRI",
-        answer=gated.plan_init,
+        answer=init.plan_init,
         commands=("init",),
         access=Access.READS,
     ),
     ToolSpec(
         name="plan_generate",
         title="Plan regenerating the agent metadata",
-        answer=gated.plan_generate,
+        answer=generate.plan_generate,
         commands=("generate",),
         access=Access.READS,
     ),
     ToolSpec(
         name="plan_build",
         title="Plan a MIRI-enhanced wheel build",
-        answer=gated.plan_build,
+        answer=build.plan_build,
         commands=("build",),
         access=Access.READS,
     ),
     ToolSpec(
         name="plan_score_execute",
         title="Plan scoring a wheel by running its code",
-        answer=gated.plan_score_execute,
+        answer=score.plan_score_execute,
         commands=("score",),
         access=Access.READS,
     ),
@@ -225,27 +232,27 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="init",
         title="Set the project up for MIRI (writes files)",
-        answer=gated.init,
+        answer=init.init,
         commands=("init",),
         flags=("--force",),
     ),
     ToolSpec(
         name="generate",
         title="Regenerate the agent metadata (writes files)",
-        answer=gated.generate,
+        answer=generate.generate,
         commands=("generate",),
     ),
     ToolSpec(
         name="build",
         title="Build the wheel (runs project code, writes files)",
-        answer=gated.build,
+        answer=build.build,
         commands=("build",),
         flags=("--attest",),
     ),
     ToolSpec(
         name="score_execute",
         title="Score a wheel by running its code (runs code)",
-        answer=gated.score_execute,
+        answer=score.score_execute,
         commands=("score",),
         flags=("--execute",),
         open_world=True,

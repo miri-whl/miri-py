@@ -1,0 +1,273 @@
+"""`build` as producer-server tools: `plan_build`, and `build` behind its token.
+
+`plan_build` returns what `miri build --dry-run --json` prints with a
+confirm token; `build` prepares again through the same function and runs
+the project's build backend only when the token holds
+(`core.mcp.confirm`). The build runs in this call; following it in the
+background is M5.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...core.json_types import JsonObject
+from ...core.mcp.arguments import (
+    Confirm,
+    ExpectedVersion,
+    OutputDir,
+    PreviousReleases,
+    Project,
+)
+from ...core.mcp.confirm import GatedTool, confirmable, confirmed
+from ...core.mcp.workspace import WORKSPACE_ROOT, Workspace
+from . import BuildJob, BuildPayload, NoteLevel
+
+
+_LOG = logging.getLogger(__name__)
+
+
+ValidateFirst = Annotated[
+    bool, Field(description="Validate first, and build nothing if it fails.")
+]
+
+
+Verify = Annotated[
+    bool, Field(description="Score the built wheel and fail when a MUST fails.")
+]
+
+
+Attest = Annotated[
+    bool,
+    Field(
+        description="Write a conformance receipt into the built wheel, "
+        "rewriting it in place."
+    ),
+]
+
+
+ApiGraph = Annotated[
+    bool, Field(description="Also generate the withdrawn api-graph.json.")
+]
+
+
+GenerateMetadata = Annotated[
+    bool, Field(description="Regenerate the metadata first, with build-time stamps.")
+]
+
+
+WheelOnly = Annotated[bool, Field(description="Build the wheel only, no sdist.")]
+
+
+class BuildArguments(BaseModel):
+    """What a plan_build token binds.
+
+    Attributes:
+        path: The project folder.
+        output_dir: Where artifacts land.
+        validate_first: Whether a failed validation aborts the build.
+        verify: Whether a failed MUST ends the build.
+        previous_releases: Prior wheels.
+        attest: Whether to write a receipt into the wheel.
+        api_graph: Whether to generate api-graph.json.
+        generate_metadata: Whether to regenerate the metadata first.
+        wheel_only: Whether to skip the sdist.
+        expected_version: The asserted metadata version.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str
+    output_dir: str | None
+    validate_first: bool
+    verify: bool
+    previous_releases: list[str]
+    attest: bool
+    api_graph: bool
+    generate_metadata: bool
+    wheel_only: bool
+    expected_version: str
+
+
+def _build(
+    workspace: Workspace,
+    path: str,
+    output_dir: str | None,
+    validate_first: bool,
+    verify: bool,
+    previous_releases: list[str] | None,
+    attest: bool,
+    api_graph: bool,
+    generate_metadata: bool,
+    wheel_only: bool,
+    expected_version: str,
+) -> tuple[BuildJob, BuildArguments]:
+    """Prepare `build` from a tool's arguments.
+
+    Args:
+        workspace: The project.
+        path: The project folder, relative to it.
+        output_dir: Where artifacts land, relative to it.
+        validate_first: Whether a failed validation aborts the build.
+        verify: Whether a failed MUST ends the build.
+        previous_releases: Prior wheels, relative to it.
+        attest: Whether to write a receipt into the wheel.
+        api_graph: Whether to generate api-graph.json.
+        generate_metadata: Whether to regenerate the metadata first.
+        wheel_only: Whether to skip the sdist.
+        expected_version: The asserted metadata version.
+
+    Returns:
+        The job, and the arguments a token binds.
+    """
+    job = BuildJob.prepare(
+        workspace.path(path, "path"),
+        workspace.path(output_dir, "output_dir", must_exist=False)
+        if output_dir
+        else None,
+        validate_first=validate_first,
+        verify=verify,
+        previous_releases=tuple(
+            workspace.path(release, "previous_releases")
+            for release in previous_releases or ()
+        ),
+        attest=attest,
+        api_graph=api_graph,
+        generate_metadata=generate_metadata,
+        wheel_only=wheel_only,
+        expected_version=expected_version,
+    )
+    arguments = BuildArguments(
+        path=path,
+        output_dir=output_dir,
+        validate_first=validate_first,
+        verify=verify,
+        previous_releases=list(previous_releases or []),
+        attest=attest,
+        api_graph=api_graph,
+        generate_metadata=generate_metadata,
+        wheel_only=wheel_only,
+        expected_version=expected_version,
+    )
+    return job, arguments
+
+
+def plan_build(
+    workspace: Workspace,
+    path: Project = WORKSPACE_ROOT,
+    output_dir: OutputDir = None,
+    validate_first: ValidateFirst = False,
+    verify: Verify = False,
+    previous_releases: PreviousReleases = None,
+    attest: Attest = False,
+    api_graph: ApiGraph = False,
+    generate_metadata: GenerateMetadata = True,
+    wheel_only: WheelOnly = True,
+    expected_version: ExpectedVersion = "",
+) -> JsonObject:
+    """Plan a MIRI-enhanced wheel build: the backend it runs and everything it writes.
+
+    Returns what `miri build --dry-run --json` prints and the `confirm`
+    token `build` needs. The build runs the project's own build backend,
+    which is project code. Writes nothing and runs nothing.
+
+    Args:
+        workspace: The project the server serves.
+        path: The project folder.
+        output_dir: Where artifacts land.
+        validate_first: Whether a failed validation aborts the build.
+        verify: Whether a failed MUST ends the build.
+        previous_releases: Prior wheels.
+        attest: Whether to write a receipt into the wheel.
+        api_graph: Whether to generate api-graph.json.
+        generate_metadata: Whether to regenerate the metadata first.
+        wheel_only: Whether to skip the sdist.
+        expected_version: The asserted metadata version.
+
+    Returns:
+        The plan and its token.
+    """
+    job, arguments = _build(
+        workspace,
+        path,
+        output_dir,
+        validate_first,
+        verify,
+        previous_releases,
+        attest,
+        api_graph,
+        generate_metadata,
+        wheel_only,
+        expected_version,
+    )
+    return confirmable(GatedTool.BUILD, arguments, job.plan())
+
+
+def build(
+    workspace: Workspace,
+    confirm: Confirm,
+    path: Project = WORKSPACE_ROOT,
+    output_dir: OutputDir = None,
+    validate_first: ValidateFirst = False,
+    verify: Verify = False,
+    previous_releases: PreviousReleases = None,
+    attest: Attest = False,
+    api_graph: ApiGraph = False,
+    generate_metadata: GenerateMetadata = True,
+    wheel_only: WheelOnly = True,
+    expected_version: ExpectedVersion = "",
+) -> BuildPayload:
+    """Build the wheel exactly as plan_build described. Runs project code; writes files.
+
+    Needs the token plan_build returned for the same arguments. A failed
+    verification keeps the wheel and reports VERIFICATION_FAILED with the
+    MUST checks that failed.
+
+    Args:
+        workspace: The project the server serves.
+        confirm: The token from plan_build.
+        path: The project folder.
+        output_dir: Where artifacts land.
+        validate_first: Whether a failed validation aborts the build.
+        verify: Whether a failed MUST ends the build.
+        previous_releases: Prior wheels.
+        attest: Whether to write a receipt into the wheel.
+        api_graph: Whether to generate api-graph.json.
+        generate_metadata: Whether to regenerate the metadata first.
+        wheel_only: Whether to skip the sdist.
+        expected_version: The asserted metadata version.
+
+    Returns:
+        What `miri build --json` prints.
+
+    Raises:
+        ServiceError: The build's verdict, when it failed.
+    """
+    job, arguments = _build(
+        workspace,
+        path,
+        output_dir,
+        validate_first,
+        verify,
+        previous_releases,
+        attest,
+        api_graph,
+        generate_metadata,
+        wheel_only,
+        expected_version,
+    )
+    confirmed(confirm, GatedTool.BUILD, arguments, job.plan())
+    run = job.run()
+    for note in run.notes:
+        log: Callable[[str], None] = (
+            _LOG.warning if note.level is NoteLevel.WARNING else _LOG.info
+        )
+        log(note.text)
+    failure = run.failure()
+    if failure is not None:
+        raise failure
+    return run.payload()

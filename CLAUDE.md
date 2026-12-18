@@ -112,8 +112,9 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
 - **One path for the CLI and the MCP server**: a command's work lives in its feature's `service`
   (`features/<name>/service`), which takes typed arguments, returns the `--json` payload model, raises
   `ServiceError` (from `core/service.py`), reports to a `ProgressSink`, and never prints. The command only
-  renders (`core/service_bridge.py` does progress and errors). `tests/unit/test_layers.py` fails if a service
-  imports a front end, or a domain package imports a front end or a service.
+  renders (`core/service_bridge.py` does progress and errors). Its MCP tool, in `features/<name>/mcp.py` and
+  listed in `app/mcp/tools.py`, calls the same service and returns its payload. `tests/unit/test_layers.py`
+  fails if a service imports a front end, or a domain package imports a front end or a service.
 - **Features**: `tests/unit/test_layout.py` tags every module with the feature it serves (`FEATURE_OF`) and
   holds the layout standard's import rules. A new module needs an entry there, and an import from one feature
   into another goes along a listed edge or is listed in `PENDING` with the step that removes it.

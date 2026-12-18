@@ -1,0 +1,329 @@
+"""`score` as producer-server tools: the free read, and `--execute` behind its plan.
+
+`score` reads the wheel without running it. `plan_score_execute` returns
+what `miri score --execute --dry-run --json` prints with a confirm token,
+and `score_execute` runs the wheel's code only with that token
+(`core.mcp.confirm`). Both read their arguments through
+`score_arguments`, so the two cannot read them differently.
+
+Every body takes the workspace first: the server binds it, and the agent
+sees only the arguments after it.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Annotated, Final, TypedDict
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...core.json_types import JsonObject
+from ...core.mcp.arguments import Confirm, PreviousReleases, one_of
+from ...core.mcp.confirm import GatedTool, confirmable, confirmed
+from ...core.mcp.workspace import Workspace
+from . import (
+    DEFAULT_HEALTH_PROFILE,
+    HEALTH_METHOD_WEIGHTED_LINEAR,
+    HEALTH_METHODS,
+    HEALTH_PROFILES,
+    ExecutionConsent,
+    plan_execution,
+    score_wheel,
+)
+
+_LOG = logging.getLogger(__name__)
+
+
+#: How the server's consent is given, named if the gate refuses anyway.
+TOKEN_CONSENT: Final[str] = "a confirm token from plan_score_execute"
+
+
+Wheel = Annotated[
+    str,
+    Field(
+        description="The wheel to score, relative to the project folder, "
+        "such as dist/pkg-1.0.0-py3-none-any.whl."
+    ),
+]
+
+
+Profile = Annotated[
+    str,
+    Field(
+        description="The versioned severity-weight profile for the Health score.",
+        json_schema_extra={"enum": sorted(HEALTH_PROFILES)},
+    ),
+]
+
+
+Method = Annotated[
+    str,
+    Field(
+        description="The Health-score method.",
+        json_schema_extra={"enum": list(HEALTH_METHODS)},
+    ),
+]
+
+
+CompareTo = Annotated[
+    str | None,
+    Field(
+        description="An earlier lint-report-v1 JSON for this package; the report "
+        "then says what moved since it."
+    ),
+]
+
+
+Network = Annotated[
+    bool,
+    Field(
+        description="Let the checks reach live endpoints: attestations, VEX and "
+        "security-policy URLs. Off unless asked for."
+    ),
+]
+
+
+class ScoreArguments(TypedDict):
+    """`score_wheel`'s arguments, resolved from a tool's.
+
+    Attributes:
+        wheel_path: The wheel, inside the project.
+        profile: The Health profile, checked.
+        method: The Health method, checked.
+        previous_releases: Prior wheels, inside the project.
+        compare_to: An earlier report, inside the project.
+        network: Whether checks may reach endpoints.
+    """
+
+    wheel_path: Path
+    profile: str
+    method: str
+    previous_releases: list[Path]
+    compare_to: Path | None
+    network: bool
+
+
+def score_arguments(
+    workspace: Workspace,
+    wheel: str,
+    profile: str,
+    method: str,
+    previous_releases: list[str] | None,
+    compare_to: str | None,
+    network: bool,
+) -> ScoreArguments:
+    """A score tool's arguments, checked and resolved inside the project.
+
+    Shared by `score` and `score_execute`, so the two read their
+    arguments one way.
+
+    Args:
+        workspace: The project.
+        wheel: The wheel, relative to it.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels, relative to it.
+        compare_to: An earlier report, relative to it.
+        network: Whether checks may reach endpoints.
+
+    Returns:
+        The keyword arguments `score_wheel` takes.
+
+    Raises:
+        ServiceError: USAGE_ERROR for a path outside the project or a value
+            outside a closed set; INVALID_PACKAGE_PATH for a missing wheel.
+    """
+    return ScoreArguments(
+        wheel_path=workspace.path(wheel, "wheel"),
+        profile=one_of(profile, HEALTH_PROFILES, "profile"),
+        method=one_of(method, HEALTH_METHODS, "method"),
+        previous_releases=[
+            workspace.path(release, "previous_releases")
+            for release in previous_releases or ()
+        ],
+        compare_to=(
+            workspace.path(compare_to, "compare_to", must_exist=False)
+            if compare_to
+            else None
+        ),
+        network=network,
+    )
+
+
+def score(
+    workspace: Workspace,
+    wheel: Wheel,
+    profile: Profile = DEFAULT_HEALTH_PROFILE,
+    method: Method = HEALTH_METHOD_WEIGHTED_LINEAR,
+    previous_releases: PreviousReleases = None,
+    compare_to: CompareTo = None,
+    network: Network = False,
+) -> JsonObject:
+    """Score a wheel against the MIRI Standard checklist, without running its code.
+
+    Returns the lint-report-v1 document `miri score --json` prints: the
+    Conformance and Health scores, every check's outcome, and the Substance
+    section with its cheapest-first work order. Checks that need to run the
+    wheel's examples are skipped and reported as unassessed, never passed.
+
+    Args:
+        workspace: The project the server serves.
+        wheel: The wheel, relative to the project.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Earlier release wheels, newest first.
+        compare_to: An earlier report to measure movement against.
+        network: Whether checks may reach live endpoints.
+
+    Returns:
+        The lint-report-v1 document.
+
+    Raises:
+        ServiceError: USAGE_ERROR for a path outside the project or a value
+            outside a closed set; INVALID_PACKAGE_PATH for a missing wheel.
+    """
+    run = score_wheel(
+        **score_arguments(
+            workspace, wheel, profile, method, previous_releases, compare_to, network
+        )
+    )
+    # The command prints this one on stderr; the report carries the rest.
+    if run.prior_report_warning:
+        _LOG.warning(run.prior_report_warning)
+    return run.report.as_document()
+
+
+class ScoreExecuteArguments(BaseModel):
+    """What a plan_score_execute token binds.
+
+    Attributes:
+        wheel: The wheel.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels.
+        compare_to: An earlier report.
+        network: Whether checks may reach endpoints.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    wheel: str
+    profile: str
+    method: str
+    previous_releases: list[str]
+    compare_to: str | None
+    network: bool
+
+
+def _score_execute(
+    workspace: Workspace,
+    wheel: str,
+    profile: str,
+    method: str,
+    previous_releases: list[str] | None,
+    compare_to: str | None,
+    network: bool,
+) -> tuple[Path, ScoreExecuteArguments]:
+    """Resolve `score_execute`'s wheel and the arguments a token binds.
+
+    Args:
+        workspace: The project.
+        wheel: The wheel, relative to it.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels.
+        compare_to: An earlier report.
+        network: Whether checks may reach endpoints.
+
+    Returns:
+        The wheel, and the arguments.
+    """
+    resolved = score_arguments(
+        workspace, wheel, profile, method, previous_releases, compare_to, network
+    )
+    arguments = ScoreExecuteArguments(
+        wheel=wheel,
+        profile=profile,
+        method=method,
+        previous_releases=list(previous_releases or []),
+        compare_to=compare_to,
+        network=network,
+    )
+    return resolved["wheel_path"], arguments
+
+
+def plan_score_execute(
+    workspace: Workspace,
+    wheel: Wheel,
+    profile: Profile = DEFAULT_HEALTH_PROFILE,
+    method: Method = HEALTH_METHOD_WEIGHTED_LINEAR,
+    previous_releases: PreviousReleases = None,
+    compare_to: CompareTo = None,
+    network: Network = False,
+) -> JsonObject:
+    """Plan scoring with execution: the package it imports and the examples it runs.
+
+    Returns what `miri score --execute --dry-run --json` prints and the
+    `confirm` token `score_execute` needs. Running a wheel's code uses
+    this machine's privileges; show the person the warning. Runs nothing.
+
+    Args:
+        workspace: The project the server serves.
+        wheel: The wheel.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels.
+        compare_to: An earlier report.
+        network: Whether checks may reach endpoints.
+
+    Returns:
+        The plan and its token.
+    """
+    path, arguments = _score_execute(
+        workspace, wheel, profile, method, previous_releases, compare_to, network
+    )
+    return confirmable(GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
+
+
+def score_execute(
+    workspace: Workspace,
+    confirm: Confirm,
+    wheel: Wheel,
+    profile: Profile = DEFAULT_HEALTH_PROFILE,
+    method: Method = HEALTH_METHOD_WEIGHTED_LINEAR,
+    previous_releases: PreviousReleases = None,
+    compare_to: CompareTo = None,
+    network: Network = False,
+) -> JsonObject:
+    """Score the wheel and run its code, as plan_score_execute described. Runs code.
+
+    Needs the token plan_score_execute returned for the same arguments.
+    Returns the lint-report-v1 document `miri score --execute --json`
+    prints, with the execution checks assessed rather than skipped.
+
+    Args:
+        workspace: The project the server serves.
+        confirm: The token from plan_score_execute.
+        wheel: The wheel.
+        profile: The Health profile.
+        method: The Health method.
+        previous_releases: Prior wheels.
+        compare_to: An earlier report.
+        network: Whether checks may reach endpoints.
+
+    Returns:
+        The lint-report-v1 document.
+    """
+    path, arguments = _score_execute(
+        workspace, wheel, profile, method, previous_releases, compare_to, network
+    )
+    confirmed(confirm, GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
+    run = score_wheel(
+        **score_arguments(
+            workspace, wheel, profile, method, previous_releases, compare_to, network
+        ),
+        execute=True,
+        consent=ExecutionConsent(granted=True, how=TOKEN_CONSENT),
+    )
+    return run.report.as_document()

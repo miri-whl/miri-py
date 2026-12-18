@@ -11,10 +11,10 @@ pytest.importorskip("mcp")
 
 from mcp.types import Tool  # noqa: E402
 
-from miri_py.server import TOOLS  # noqa: E402
-from miri_py.server import app as server_app  # noqa: E402
-from miri_py.server.confirm import GatedTool  # noqa: E402
-from miri_py.server.tools import reads  # noqa: E402
+from miri_py.app.mcp import TOOLS  # noqa: E402
+from miri_py.app.mcp import server as server_app  # noqa: E402
+from miri_py.core.mcp.confirm import GatedTool  # noqa: E402
+from miri_py.features.meta import mcp as meta_tools  # noqa: E402
 from tests.support.mcp_client import document, with_client  # noqa: E402
 
 PRIVATE_DETAIL = "the private detail a trace names"
@@ -126,7 +126,7 @@ class TestAnswering:
             """
             raise RuntimeError(PRIVATE_DETAIL)
 
-        monkeypatch.setattr(reads, "version_info", crash)
+        monkeypatch.setattr(meta_tools, "version_info", crash)
         body = document(tmp_path, "version")
         assert body["error"]["code"] == "INTERNAL_ERROR"
         assert body["error"]["message"] == server_app.MESSAGE_CRASHED

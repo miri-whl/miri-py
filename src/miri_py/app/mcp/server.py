@@ -1,7 +1,7 @@
 """The producer MCP server: the tool table over the Python SDK.
 
 This is the one module that imports the SDK. It turns each row of
-`server.tools.TOOLS` into an MCP tool whose result is the document the
+`app.mcp.tools.TOOLS` into an MCP tool whose result is the document the
 mirrored command prints with `--json`: the same envelope, the same
 fields, the same error codes. A tool never runs `miri` as a subprocess;
 it calls the service function the command calls.
@@ -32,12 +32,12 @@ from miri_framework.cli.output import (
     build_success_envelope,
 )
 
-from .._version import package_version
-from ..core.json_types import JsonObject
-from ..core.service import ServiceError
+from ..._version import package_version
+from ...core.json_types import JsonObject
+from ...core.mcp.workspace import Workspace
+from ...core.service import ServiceError
 from .clientconfig import SERVER_NAME
 from .tools import TOOLS, ToolAnswer, ToolSpec
-from .workspace import Workspace
 
 # The SDK logs each failed call at INFO; a client shows the server's
 # stderr, where that is noise next to the tool's own error result.

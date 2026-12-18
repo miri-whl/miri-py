@@ -37,7 +37,7 @@ under `features/` and uses `rich-click`, and a shared context object carries the
 | Scoring | `score` | `features/score/` (`engine/` holds the checks) |
 | Project checks | `validate`, `check` | `features/validate/` (`engine/validator.py`) |
 | Code quality | `analyze-code` | `features/analyze/`; its deprecated miri row runs `linter/main.py` |
-| Agent surfaces | `serve`, `mcp`, `consume`, `trigger` | `app/serve.py` and `server/` (serve), `features/consume/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
+| Agent surfaces | `serve`, `mcp`, `consume`, `trigger` | `app/serve.py`, `app/mcp/` and each feature's `mcp.py` (serve), `features/consume/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
 | Self-test | `conformance` | `features/meta/cli/conformance.py`, `miri_framework.cli.conformance` |
 | Maintenance | `upgrade-metadata`, `doctor`, `version`, `check-update`, `changelog` | `features/meta/`, `features/doctor/` |
 

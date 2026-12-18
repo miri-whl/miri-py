@@ -273,6 +273,16 @@ The front end came next. The Click group `cli/main.py` is `app/cli.py` and `miri
 nothing, as `cli/__init__.py` came to, so any feature's command module can still be imported first. The test of
 the flags advertised in help read only `cli/`, which held two files once the commands moved; it reads `app/`
 and every feature's `cli` now. The MCP tools stay in `server/` until the last part of L8 splits them by feature.
+That last part is done, and `server/` is gone. Its SDK module, client config and tool table are `app/mcp/`, and
+each tool body is in its feature's `mcp.py`: score, validate, analyze, doctor, meta, init, generate and build.
+What every feature's tools share went to `core/mcp/`, as the progress bridge did, since a feature may not import
+a front end: the workspace, the confirm tokens and the arguments several tools take. Nothing is aliased:
+the server was never released. Rule 3 now counts only an import that names a module: `from . import
+score_wheel` reads a name off the feature's public API, and it had been taken for a module of its engine. In
+`api_index`, nine names left with the front end (`ToolSpec`, `ClientConfig`, `build_server` and others), and the
+tools' names now point into the features. The bare `analyze_code` key now gives the tool, since the first
+definition in file order keeps a colliding name; the library function stays under its module's entry. With
+that, L8 is done; L9 waits for 0.14.0.
 
 ## What the standard does not settle here
 

@@ -14,8 +14,8 @@ import time
 import pytest
 
 from miri_framework.cli.output import ErrorCode
+from miri_py.core.mcp.confirm import TOKEN_TTL, Confirmer, GatedTool, digest
 from miri_py.core.service import ServiceError
-from miri_py.server.confirm import TOKEN_TTL, Confirmer, GatedTool, digest
 
 ARGUMENTS = {"path": ".", "force": False}
 PLAN = {"planned": [{"path": "/p/pyproject.toml", "action": "update"}]}

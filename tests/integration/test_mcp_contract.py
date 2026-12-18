@@ -36,7 +36,7 @@ from tests.support.wheels import build_sample_wheel
 
 pytest.importorskip("mcp")
 
-from miri_py.server import TOOLS  # noqa: E402
+from miri_py.app.mcp import TOOLS  # noqa: E402
 from tests.support.mcp_client import document  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]

@@ -33,9 +33,10 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from miri_framework.cli.output import ErrorCode
+from miri_framework.cli.output import ErrorCode, build_success_envelope
 
-from ..core.service import ServiceError
+from ..json_types import JsonObject
+from ..service import ServiceError
 
 #: How long a plan's token stays good: long enough to read it and ask.
 TOKEN_TTL: Final[timedelta] = timedelta(minutes=10)
@@ -256,3 +257,41 @@ class Confirmer:
 
 #: The server's confirmer: one key for the life of the process.
 CONFIRMER: Final[Confirmer] = Confirmer()
+
+
+def confirmable(
+    tool: GatedTool, arguments: BaseModel, payload: BaseModel
+) -> JsonObject:
+    """The command's dry-run document, with the token for its gated tool.
+
+    Args:
+        tool: The gated tool the token is for.
+        arguments: What the plan was made from.
+        payload: The dry run.
+
+    Returns:
+        The document, with `confirm` and `confirm_expires_utc` beside it.
+    """
+    confirmation = CONFIRMER.issue(
+        tool, arguments.model_dump(mode="json"), payload.model_dump(mode="json")
+    )
+    return {**build_success_envelope(payload), **confirmation.model_dump()}
+
+
+def confirmed(
+    confirm: str, tool: GatedTool, arguments: BaseModel, plan: BaseModel
+) -> None:
+    """Accept the token for this run, or refuse before anything happens.
+
+    Args:
+        confirm: The token.
+        tool: The gated tool being called.
+        arguments: What it was called with.
+        plan: What it would do now.
+    """
+    CONFIRMER.check(
+        confirm,
+        tool,
+        arguments.model_dump(mode="json"),
+        plan.model_dump(mode="json"),
+    )

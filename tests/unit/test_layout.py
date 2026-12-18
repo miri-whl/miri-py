@@ -82,10 +82,9 @@ SKIPPED: Final[tuple[str, ...]] = (f"{PACKAGE}.examples",)
 
 #: Each module's feature, by its longest listed dotted prefix.
 FEATURE_OF: Final[dict[str, Feature]] = {
-    # The front ends and the process entry: app/, with server/ to join it.
+    # The front ends and the process entry: app/ (the CLI group and the server).
     f"{PACKAGE}.__main__": Feature.APP,
     f"{PACKAGE}.app": Feature.APP,
-    f"{PACKAGE}.server": Feature.APP,
     # Shared by every feature: core/, which holds the service contract
     # (`core.service`) and the CLI's half of it (`core.service_bridge`);
     # the envelope kit is the framework's.
@@ -372,11 +371,18 @@ def cli_reaching_engine(root: Path) -> dict[str, list[str]]:
     Args:
         root: The `miri_py` package directory.
 
+    Only a target that is a module counts. `from . import score_wheel`
+    names `features.score.score_wheel`, a name the feature's public API
+    exports, not a module of its engine; `from .engine import x` still
+    names the `engine` module.
+
     Returns:
         Each such CLI module, with the engine modules it imports.
     """
     found: dict[str, list[str]] = {}
-    for module, path in _sources(root):
+    sources = list(_sources(root))
+    modules = {module for module, _ in sources}
+    for module, path in sources:
         feature = feature_of(module)
         if feature in (None, Feature.APP, Feature.CORE):
             continue
@@ -386,7 +392,9 @@ def cli_reaching_engine(root: Path) -> dict[str, list[str]]:
             {
                 target
                 for _, target in _imports(module, path)
-                if feature_of(target) is feature and role_of(target) is Role.ENGINE
+                if target in modules
+                and feature_of(target) is feature
+                and role_of(target) is Role.ENGINE
             }
         )
         if reached:
@@ -576,12 +584,25 @@ class TestTheRules:
             tmp_path: Where the scratch package is written.
         """
         root = tmp_path / PACKAGE
+        _write(root, "features/generate/engine/__init__.py", "")
         _write(root, "features/generate/cli.py", "from .engine import parsers\n")
 
         reaching = cli_reaching_engine(root)
 
         engine = f"{PACKAGE}.features.generate.engine"
         assert engine in reaching[f"{PACKAGE}.features.generate.cli"]
+
+    def test_a_name_from_the_public_api_is_not_the_engine(self, tmp_path: Path) -> None:
+        """`from . import score_wheel` goes through the feature's `__init__.py`.
+
+        Args:
+            tmp_path: Where the scratch package is written.
+        """
+        root = tmp_path / PACKAGE
+        _write(root, "features/score/__init__.py", "")
+        _write(root, "features/score/mcp.py", "from . import score_wheel\n")
+
+        assert cli_reaching_engine(root) == {}
 
     @pytest.mark.parametrize(
         ("target", "allowed"),

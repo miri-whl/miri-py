@@ -1,7 +1,7 @@
 """MIRI serve command: serve one project to an agent over MCP.
 
 The command only picks the project, starts the server and says how to
-reach it; the tools live in `miri_py.server`. This is the one CLI module
+reach it; the server lives in `miri_py.app.mcp`. This is the one CLI module
 allowed to import the server (`tests/unit/test_layers.py`). Over stdio
 the client owns stdout, so from the moment the server starts every line
 of narration goes to stderr.
@@ -22,7 +22,7 @@ from miri_framework.cli.output import ErrorCode, emit_success, json_output_optio
 
 from ..core.service import ServiceError
 from ..core.service_bridge import report_service_error
-from ..server import (
+from .mcp import (
     TOOLS,
     ClientConfig,
     Workspace,
@@ -124,7 +124,7 @@ def serve(ctx: click.Context, project: Path | None, print_config: bool) -> None:
         _print_config(miri_ctx, ClientConfig.of(workspace.root, running_executable()))
         return
 
-    from ..server.app import serve_stdio
+    from .mcp.server import serve_stdio
 
     # The probes and the tools read the process's folder as the project.
     os.chdir(workspace.root)

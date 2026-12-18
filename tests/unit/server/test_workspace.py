@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from miri_framework.cli.output import ErrorCode
+from miri_py.app.mcp import Workspace, WorkspaceSource
+from miri_py.core.mcp.workspace import PROJECT_DIR_VARIABLE
 from miri_py.core.service import ServiceError
-from miri_py.server import Workspace, WorkspaceSource
-from miri_py.server.workspace import PROJECT_DIR_VARIABLE
 
 USAGE_EXIT = 2
 
