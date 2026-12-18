@@ -2,7 +2,7 @@
 
 miri-py is one command-line tool, `miri`, over two pipelines. The generator writes the agent metadata a wheel ships.
 The linter scores a built wheel against the MIRI Standard's checklist. Both live in `src/miri_py/`, and the console
-entry point is `miri_py.cli.main:main`.
+entry point is `miri_py.app.cli:main`.
 
 The engine under the linter is `miri_framework`, a separate package kept in `miri-framework/` in this repository. It
 loads check definitions, runs them, scores the outcomes and renders reports, and it knows nothing about wheels in
@@ -27,9 +27,9 @@ flowchart TB
 
 ## The CLI
 
-`src/miri_py/cli/main.py` defines the `miri` group and registers seventeen commands. Each command lives in its feature
-under `features/` and uses `rich-click`, and a shared context object carries the Rich console; `cli/commands/` holds
-only `serve`, the producer server's entry. `miri --describe` prints a machine-readable description of every command.
+`src/miri_py/app/cli.py` defines the `miri` group and registers seventeen commands. Each command lives in its feature
+under `features/` and uses `rich-click`, and a shared context object carries the Rich console; `app/serve.py` holds
+`serve`, the producer server's entry. `miri --describe` prints a machine-readable description of every command.
 
 | Group | Commands | Code |
 |---|---|---|
@@ -37,7 +37,7 @@ only `serve`, the producer server's entry. `miri --describe` prints a machine-re
 | Scoring | `score` | `features/score/` (`engine/` holds the checks) |
 | Project checks | `validate`, `check` | `features/validate/` (`engine/validator.py`) |
 | Code quality | `analyze-code` | `features/analyze/`; its deprecated miri row runs `linter/main.py` |
-| Agent surfaces | `serve`, `mcp`, `consume`, `trigger` | `cli/commands/serve_cmd.py` and `server/` (serve), `features/consume/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
+| Agent surfaces | `serve`, `mcp`, `consume`, `trigger` | `app/serve.py` and `server/` (serve), `features/consume/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
 | Self-test | `conformance` | `features/meta/cli/conformance.py`, `miri_framework.cli.conformance` |
 | Maintenance | `upgrade-metadata`, `doctor`, `version`, `check-update`, `changelog` | `features/meta/`, `features/doctor/` |
 

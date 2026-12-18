@@ -17,7 +17,7 @@ import pytest
 from click.testing import CliRunner, Result
 
 from miri_framework.cli.output import ErrorCode
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.core.deprecation_scanner import DeprecationScanner
 from miri_py.core.deprecations import deprecation_for, deprecation_warning
 from miri_py.core.service import ServiceError

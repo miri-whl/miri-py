@@ -91,7 +91,7 @@ The strict build fails on any broken internal link.
 ```text
 miri-py/
 ├── src/miri_py/
-│   ├── cli/              # the miri CLI; most commands sit one per file in cli/commands/
+│   ├── app/              # the miri group (cli.py) and miri serve; commands live in features/
 │   ├── core/             # generation, validation and templating
 │   ├── parsers/          # AST analysis of source
 │   ├── builders/         # the agent-metadata documents
@@ -114,9 +114,9 @@ miri-py/
 
 ## Add a CLI command
 
-The CLI has 16 commands. A new one gets its own file in `src/miri_py/cli/commands/`, uses `rich-click` decorators,
-and prints through the Rich console on the shared context object. Register it with `miri.add_command(...)` in
-`register_commands()` in `src/miri_py/cli/main.py`. Put its strings in `src/miri_py/constants/cli.py` as typed
+A new command lives in its feature's `cli` module (`src/miri_py/features/<name>/cli.py`), uses `rich-click`
+decorators, and prints through the Rich console on the shared context object. Register it with
+`miri.add_command(...)` in `register_commands()` in `src/miri_py/app/cli.py`. Put its strings in `src/miri_py/constants/cli.py` as typed
 `Final` constants, and add tests under `tests/unit/cli/`.
 
 To add a conformance check instead, see [Adding a check](adding-a-check.md).

@@ -82,12 +82,9 @@ SKIPPED: Final[tuple[str, ...]] = (f"{PACKAGE}.examples",)
 
 #: Each module's feature, by its longest listed dotted prefix.
 FEATURE_OF: Final[dict[str, Feature]] = {
-    # The front ends and the process entry: app/ in the target.
+    # The front ends and the process entry: app/, with server/ to join it.
     f"{PACKAGE}.__main__": Feature.APP,
-    f"{PACKAGE}.cli": Feature.APP,
-    f"{PACKAGE}.cli.main": Feature.APP,
-    f"{PACKAGE}.cli.commands": Feature.APP,
-    f"{PACKAGE}.cli.commands.serve_cmd": Feature.APP,
+    f"{PACKAGE}.app": Feature.APP,
     f"{PACKAGE}.server": Feature.APP,
     # Shared by every feature: core/, which holds the service contract
     # (`core.service`) and the CLI's half of it (`core.service_bridge`);
@@ -268,18 +265,16 @@ def role_of(module: str) -> Role:
 
     Returns:
         For a moved feature, by its module name (the package itself is
-        its public API, with the service); otherwise CLI under `cli/`,
-        SERVICE under `service/`, and ENGINE elsewhere.
+        its public API, with the service); otherwise CLI under `app/`,
+        and ENGINE elsewhere.
     """
     if module.startswith(f"{FEATURES}."):
         parts = module.split(".")
         if len(parts) == 3:
             return Role.SERVICE
         return FEATURE_ROLES.get(parts[3], Role.ENGINE)
-    if module.startswith(f"{PACKAGE}.cli."):
+    if module.startswith(f"{PACKAGE}.app."):
         return Role.CLI
-    if module.startswith(f"{PACKAGE}.service."):
-        return Role.SERVICE
     return Role.ENGINE
 
 
@@ -520,7 +515,7 @@ class TestTheRules:
                 "features/generate/engine/builders/x.py",
                 "def f():\n    from miri_py.features.consume.engine import server\n",
             ),
-            ("features/score/service/x.py", "from ....cli.main import cli\n"),
+            ("features/score/service/x.py", "from ....app.cli import miri\n"),
         ],
     )
     def test_a_forbidden_crossing_is_caught(
@@ -551,7 +546,7 @@ class TestTheRules:
                 "features/build/service/x.py",
                 "from ....features.score import score_wheel\n",
             ),
-            ("cli/main.py", "from ..features.score.cli.score import score\n"),
+            ("app/cli.py", "from ..features.score.cli.score import score\n"),
             ("features/score/engine/x.py", "from .context import WheelContext\n"),
             (
                 "features/generate/service.py",

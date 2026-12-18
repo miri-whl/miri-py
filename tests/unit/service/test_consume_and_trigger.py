@@ -16,7 +16,7 @@ from click.testing import CliRunner
 
 from miri_framework.cli.output import ErrorCode
 from miri_framework.integration import TriggerResponse
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.core.service import ServiceError
 from miri_py.features.consume.service.consume import consume_package
 from miri_py.features.consume.service.trigger import (

@@ -27,7 +27,7 @@ from typing import Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: A package with no `examples/`, so usage-patterns generation refuses
 #: rather than writing a document the usage-patterns check would fail.

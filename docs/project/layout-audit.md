@@ -268,6 +268,11 @@ front end: `service/core.py` is `core/service.py` and `cli/service_bridge.py` is
 is gone too. The audit's target had the progress bridge in `app/cli.py`, which no feature could have imported.
 The alias loader now sets each child it registers on its parent, as Python does for a real package:
 `import miri_py.service.doctor.catalog as c` had raised.
+The front end came next. The Click group `cli/main.py` is `app/cli.py` and `miri serve` is `app/serve.py`, so
+`cli/` is gone, and the console script and `python -m miri_py` name `miri_py.app.cli`. `app/__init__.py` imports
+nothing, as `cli/__init__.py` came to, so any feature's command module can still be imported first. The test of
+the flags advertised in help read only `cli/`, which held two files once the commands moved; it reads `app/`
+and every feature's `cli` now. The MCP tools stay in `server/` until the last part of L8 splits them by feature.
 
 ## What the standard does not settle here
 

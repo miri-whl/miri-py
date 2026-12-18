@@ -45,9 +45,9 @@ class MIRIContext:
             values the group would have set. Never None, so callers read
             typed attributes rather than guessing.
         """
-        # Presence, not isinstance. `python -m miri_py.cli.main` runs this
+        # Presence, not isinstance. `python -m miri_py.app.cli` runs this
         # module as `__main__`, so `__main__.MIRIContext` and
-        # `miri_py.cli.main.MIRIContext` are two distinct classes — an
+        # `miri_py.app.cli.MIRIContext` are two distinct classes — an
         # isinstance check fails there and silently hands back a default,
         # which dropped `--json` and made machine output emit prose.
         existing = ctx.obj

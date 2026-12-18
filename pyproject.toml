@@ -60,7 +60,7 @@ dependencies = [
 mcp = ["mcp>=2.3,<3"]
 
 [project.scripts]
-miri = "miri_py.cli.main:main"
+miri = "miri_py.app.cli:main"
 
 [project.urls]
 Homepage = "https://miri-whl.github.io"
@@ -262,7 +262,7 @@ omit = [
     "*/tests/*",
     "*/test_*",
     "setup.py",
-    "src/miri_py/cli/__init__.py", # Exclude empty __init__.py files
+    "src/miri_py/app/__init__.py", # Exclude empty __init__.py files
     "archive/*",                   # Not source. See archive/README.md.
 ]
 

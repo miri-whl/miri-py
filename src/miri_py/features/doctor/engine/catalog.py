@@ -51,7 +51,7 @@ class ExternalTool:
 # shuffle between runs. A frozenset is the right container for a
 # membership test; these are all ordered walks.
 CORE_MODULES: Final[tuple[str, ...]] = (
-    "miri_py.cli",
+    "miri_py.app",
     "miri_py.core",
     "miri_py.linter",
     "miri_py.features.generate",

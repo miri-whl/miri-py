@@ -467,8 +467,8 @@ class MetadataGenerator(DocumentGeneration):
 
         The conventional ``cli`` subpackage is always excluded; the
         modules behind ``[project.scripts]`` console-script targets add
-        their first-level subtree (e.g. ``miri = miri_py.cli.main:main``
-        adds ``cli``).
+        their first-level subtree (e.g. ``miri = miri_py.app.cli:main``
+        adds ``app``).
 
         Returns:
             First-level directory/module names to exclude from the

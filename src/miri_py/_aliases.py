@@ -20,12 +20,16 @@ import importlib.machinery
 import importlib.util
 import sys
 from collections.abc import Sequence
-from types import ModuleType
+from types import CodeType, ModuleType
 from typing import Final
 
 #: Old dotted name -> new dotted name. A package that became a module
 #: lists its old submodules too, so they resolve under it.
 ALIASES: Final[dict[str, str]] = {
+    "miri_py.cli": "miri_py.app",
+    "miri_py.cli.main": "miri_py.app.cli",
+    "miri_py.cli.commands": "miri_py.app",
+    "miri_py.cli.commands.serve_cmd": "miri_py.app.serve",
     "miri_py.service": "miri_py.core.service",
     "miri_py.service.core": "miri_py.core.service",
     "miri_py.cli.service_bridge": "miri_py.core.service_bridge",
@@ -191,11 +195,14 @@ class _AliasLoader(importlib.abc.Loader):
         self._own_spec: importlib.machinery.ModuleSpec | None = None
 
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
-        """Import the new module and register the old name's children.
+        """Import the new module, and register the old name's children if it has to.
 
-        The children go into `sys.modules` now because a package that
-        became a module has no `__path__`, and Python looks a submodule up
-        in `sys.modules` before it asks a parent for one.
+        A package that became a module has no `__path__`, and Python looks
+        a submodule up in `sys.modules` before it asks a parent for one, so
+        its children go into `sys.modules` now. A package that is still a
+        package is left to the finder, which answers for each child when
+        it is imported: registered early, `python -m miri_py.cli.main`
+        found the moved module's own spec and `runpy` refused to run it.
 
         Each child is also set on its parent, as Python does when it loads
         a submodule itself: `import a.b.c as d` and `from a.b import c`
@@ -211,6 +218,9 @@ class _AliasLoader(importlib.abc.Loader):
         """
         module = importlib.import_module(self._target)
         self._own_spec = module.__spec__
+        own = self._own_spec
+        if own is not None and own.submodule_search_locations is not None:
+            return module
         prefix = f"{spec.name}."
         children = sorted(old for old in ALIASES if old.startswith(prefix))
         for old in children:
@@ -224,6 +234,24 @@ class _AliasLoader(importlib.abc.Loader):
             if parent is not None and not hasattr(parent, attribute):
                 setattr(parent, attribute, sys.modules[old])
         return module
+
+    def get_code(self, fullname: str) -> CodeType | None:
+        """The moved module's code, so `python -m <old name>` still runs.
+
+        `runpy` asks the loader for code rather than a module: the
+        producer guide told people to run `python -m miri_py.cli.main`.
+
+        Args:
+            fullname: The old dotted name (unused: the code is the target's).
+
+        Returns:
+            The new module's code object, or None when it has none.
+        """
+        spec = importlib.util.find_spec(self._target)
+        loader = spec.loader if spec is not None else None
+        if not isinstance(loader, importlib.abc.InspectLoader):
+            return None
+        return loader.get_code(self._target)
 
     def exec_module(self, module: ModuleType) -> None:
         """Give the module back its own spec; nothing else to run.
@@ -263,7 +291,13 @@ class AliasFinder(importlib.abc.MetaPathFinder):
         moved_to = ALIASES.get(fullname)
         if moved_to is None:
             return None
-        return importlib.util.spec_from_loader(fullname, _AliasLoader(moved_to))
+        # The moved file as the origin, so `runpy` gives `-m <old name>`
+        # the `__file__` the module reads its own resources from.
+        moved_spec = importlib.util.find_spec(moved_to)
+        origin = moved_spec.origin if moved_spec is not None else None
+        return importlib.util.spec_from_loader(
+            fullname, _AliasLoader(moved_to), origin=origin
+        )
 
 
 def install() -> None:

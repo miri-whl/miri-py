@@ -22,7 +22,7 @@ import pytest
 from click.testing import CliRunner
 
 from miri_framework.cli.output import EXIT_CONFLICT
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: These exercise the real product end to end: scoring a built wheel
 #: with every vendored check, or spawning the CLI as a child process.
@@ -82,7 +82,7 @@ def _run(*argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         The completed process.
     """
     return subprocess.run(
-        [sys.executable, "-m", "miri_py.cli.main", *argv],
+        [sys.executable, "-m", "miri_py.app.cli", *argv],
         capture_output=True,
         text=True,
         cwd=cwd,
@@ -256,13 +256,13 @@ class TestDeterministicOrdering:
 
         environment = dict(os.environ)
         first = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", "changelog", "--json"],
+            [sys.executable, "-m", "miri_py.app.cli", "changelog", "--json"],
             capture_output=True,
             text=True,
             env={**environment, "LC_ALL": "C"},
         ).stdout
         second = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", "changelog", "--json"],
+            [sys.executable, "-m", "miri_py.app.cli", "changelog", "--json"],
             capture_output=True,
             text=True,
             env={**environment, "LC_ALL": "en_US.UTF-8"},
@@ -290,7 +290,7 @@ class TestTerminalDiscipline:
         nothing did.
         """
         producer = subprocess.Popen(
-            [sys.executable, "-m", "miri_py.cli.main", "--describe"],
+            [sys.executable, "-m", "miri_py.app.cli", "--describe"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )

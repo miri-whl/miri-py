@@ -9,6 +9,8 @@ and to naming only paths that really moved.
 from __future__ import annotations
 
 import importlib
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -120,3 +122,19 @@ class TestTheAliases:
     def test_a_name_not_in_the_table_is_left_to_the_other_finders(self) -> None:
         """The finder answers for the retired paths and nothing more."""
         assert AliasFinder().find_spec("miri_py.core.http", None) is None
+
+    def test_the_old_entry_module_still_runs(self) -> None:
+        """`python -m miri_py.cli.main`, which the producer guide gave, runs `miri`.
+
+        `runpy` asks the loader for code and reads `__file__` from the
+        spec's origin, so an alias that only imported failed it twice.
+        """
+        result = subprocess.run(
+            [sys.executable, "-m", "miri_py.cli.main", "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert (result.returncode, result.stderr) == (0, "")
+        assert result.stdout.startswith("miri ")

@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.commands import serve_cmd
-from miri_py.cli.main import miri
+from miri_py.app import serve as serve_cmd
+from miri_py.app.cli import miri
 from miri_py.server import TOOLS, ClientConfig
 from miri_py.server.clientconfig import SERVER_NAME
 from miri_py.server.extra import SDK_REQUIREMENT, install_hint

@@ -265,7 +265,7 @@ def answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Recording]:
             for part in case.argv
         ]
         completed = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", "--json", *args],
+            [sys.executable, "-m", "miri_py.app.cli", "--json", *args],
             capture_output=True,
             text=True,
             timeout=COMMAND_TIMEOUT_SECONDS,
@@ -323,7 +323,7 @@ def test_every_command_is_recorded() -> None:
     that no longer exists.
     """
     completed = subprocess.run(
-        [sys.executable, "-m", "miri_py.cli.main", "--describe"],
+        [sys.executable, "-m", "miri_py.app.cli", "--describe"],
         capture_output=True,
         text=True,
         timeout=COMMAND_TIMEOUT_SECONDS,

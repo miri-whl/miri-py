@@ -38,9 +38,9 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 
 ```
 src/miri_py/
-├── cli/
-│   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # serve_cmd.py, the producer server's entry
+├── app/                       # the front ends
+│   ├── cli.py                 # the `miri` group; registers every command
+│   ├── serve.py               # `miri serve`, the producer server's entry
 ├── features/                  # one package per feature (layout audit L7)
 │   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
 │   │                          # engine/ (integrations/, the packaging tools; bandit.py, its records)

@@ -364,14 +364,14 @@ class TestDocumentedCommands:
 
     def test_it_documents_no_command_that_was_removed(self):
         """A removed command in the reference is a broken instruction."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         gone = self._documented() - set(miri.commands)
         assert not gone, f"these are documented but are not commands: {sorted(gone)}"
 
     def test_it_documents_every_command_the_cli_offers(self):
         """An undocumented command is one nobody finds."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         live = {name for name, command in miri.commands.items() if not command.hidden}
         missing = live - self._documented()

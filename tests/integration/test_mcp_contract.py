@@ -193,7 +193,7 @@ def _command_answer(fixture: Fixture, argv: tuple[str, ...]) -> dict[str, Any]:
         [
             sys.executable,
             "-m",
-            "miri_py.cli.main",
+            "miri_py.app.cli",
             "--json",
             *fixture.command_arguments(argv),
         ],

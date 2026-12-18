@@ -14,7 +14,7 @@ from typing import Any, Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.server import TOOLS, Access, ToolSpec
 from miri_py.server.confirm import GatedTool
 from miri_py.server.tools import ToolEffects

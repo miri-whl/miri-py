@@ -14,7 +14,7 @@ import pytest
 from click.testing import CliRunner
 
 from miri_framework.cli.output import ErrorCode
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.core.service import ServiceError
 from miri_py.features.validate.service.validate import (
     ValidationScope,

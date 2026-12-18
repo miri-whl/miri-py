@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
 from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
 from tests.unit.linter.checks.test_implementations import build_wheel

@@ -201,7 +201,7 @@ def register_commands() -> None:
     from ..features.score.cli import score as score_cmd
     from ..features.validate.cli import check as check_cmd
     from ..features.validate.cli import validate as validate_cmd
-    from .commands import serve_cmd
+    from . import serve as serve_cmd
 
     # Validation commands
     miri.add_command(validate_cmd.validate)

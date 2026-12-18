@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.features.analyze.service.report import AnalysisReport
 
 

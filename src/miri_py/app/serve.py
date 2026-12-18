@@ -20,9 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import ErrorCode, emit_success, json_output_option
 
-from ...core.service import ServiceError
-from ...core.service_bridge import report_service_error
-from ...server import (
+from ..core.service import ServiceError
+from ..core.service_bridge import report_service_error
+from ..server import (
     TOOLS,
     ClientConfig,
     Workspace,
@@ -124,7 +124,7 @@ def serve(ctx: click.Context, project: Path | None, print_config: bool) -> None:
         _print_config(miri_ctx, ClientConfig.of(workspace.root, running_executable()))
         return
 
-    from ...server.app import serve_stdio
+    from ..server.app import serve_stdio
 
     # The probes and the tools read the process's folder as the project.
     os.chdir(workspace.root)

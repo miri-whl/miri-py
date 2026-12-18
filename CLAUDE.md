@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `miri-py` is the Python reference implementation of the **MIRI Standard** (upstream:
 [miri-whl/miri-standard](https://github.com/miri-whl/miri-standard)) — tooling that makes Python wheels
 "agent-ready" by generating structured metadata (`agent-metadata/*.json`) and validating wheels against the
-standard. One CLI, `miri` (entry point `miri_py.cli.main:main`), fronts both halves.
+standard. One CLI, `miri` (entry point `miri_py.app.cli:main`), fronts both halves.
 
 ## Commands
 
@@ -106,8 +106,9 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
   See `.claude/skills/engineering-standards/docs/dict-boundaries.mdc`.
 - **Result-object pattern**: operations that can fail return dataclass results (`is_compliant`, `errors`,
   `warnings`, `suggestions`) rather than raising — the CLI layer formats them.
-- **CLI pattern**: one command per file in `cli/commands/`, `rich-click` decorators, shared context object
-  carries the Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
+- **CLI pattern**: one command per file in its feature's `cli` (`features/<name>/cli.py`, or `cli/` when a
+  feature has several), registered in `app/cli.py`, `rich-click` decorators, shared context object carries the
+  Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
 - **One path for the CLI and the MCP server**: a command's work lives in its feature's `service`
   (`features/<name>/service`), which takes typed arguments, returns the `--json` payload model, raises
   `ServiceError` (from `core/service.py`), reports to a `ProgressSink`, and never prints. The command only

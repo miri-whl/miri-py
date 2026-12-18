@@ -26,7 +26,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: Repository root, from this file rather than the working directory.
 ROOT: Final[Path] = Path(__file__).resolve().parents[3]
