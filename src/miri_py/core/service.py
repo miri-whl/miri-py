@@ -1,6 +1,6 @@
 """The contract a service function keeps with whatever front calls it.
 
-A service function sits behind both the CLI and the MCP server: it
+Each feature's service sits behind both the CLI and the MCP server: it
 takes typed arguments and returns the payload model the command's
 `--json` output already publishes. It never prints, prompts or exits,
 because only the front knows whether a person or an agent is reading.

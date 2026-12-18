@@ -8,8 +8,7 @@ import click
 from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.context import MIRIContext
-
-from ....cli.output import emit_success, json_output_option
+from miri_framework.cli.output import emit_success, json_output_option
 
 
 class McpDescriptor(BaseModel):

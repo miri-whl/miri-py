@@ -110,8 +110,9 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
   carries the Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
 - **One path for the CLI and the MCP server**: a command's work lives in its feature's `service`
   (`features/<name>/service`), which takes typed arguments, returns the `--json` payload model, raises
-  `ServiceError` (from `service/core.py`), reports to a `ProgressSink`, and never prints. The command only renders (`cli/service_bridge.py` does progress and errors).
-  `tests/unit/test_layers.py` fails if `service/` imports `cli/`, or a domain package imports either.
+  `ServiceError` (from `core/service.py`), reports to a `ProgressSink`, and never prints. The command only
+  renders (`core/service_bridge.py` does progress and errors). `tests/unit/test_layers.py` fails if a service
+  imports a front end, or a domain package imports a front end or a service.
 - **Features**: `tests/unit/test_layout.py` tags every module with the feature it serves (`FEATURE_OF`) and
   holds the layout standard's import rules. A new module needs an entry there, and an import from one feature
   into another goes along a listed edge or is listed in `PENDING` with the step that removes it.

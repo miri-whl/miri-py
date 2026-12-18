@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.output import ErrorCode
 
-from ...service.core import (
+from ...core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,

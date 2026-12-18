@@ -26,6 +26,10 @@ from typing import Final
 #: Old dotted name -> new dotted name. A package that became a module
 #: lists its old submodules too, so they resolve under it.
 ALIASES: Final[dict[str, str]] = {
+    "miri_py.service": "miri_py.core.service",
+    "miri_py.service.core": "miri_py.core.service",
+    "miri_py.cli.service_bridge": "miri_py.core.service_bridge",
+    "miri_py.cli.output": "miri_framework.cli.output",
     "miri_py.service.doctor": "miri_py.features.doctor.service",
     "miri_py.service.doctor.catalog": "miri_py.features.doctor.engine.catalog",
     "miri_py.service.doctor.probes": "miri_py.features.doctor.engine.probes",
@@ -193,6 +197,12 @@ class _AliasLoader(importlib.abc.Loader):
         became a module has no `__path__`, and Python looks a submodule up
         in `sys.modules` before it asks a parent for one.
 
+        Each child is also set on its parent, as Python does when it loads
+        a submodule itself: `import a.b.c as d` and `from a.b import c`
+        read the attribute, so a child found only in `sys.modules` failed
+        them both (`import miri_py.service.doctor.catalog as c` raised).
+        An attribute the parent already has is left alone.
+
         Args:
             spec: The old name's spec.
 
@@ -202,9 +212,17 @@ class _AliasLoader(importlib.abc.Loader):
         module = importlib.import_module(self._target)
         self._own_spec = module.__spec__
         prefix = f"{spec.name}."
-        for old, new in ALIASES.items():
-            if old.startswith(prefix) and old not in sys.modules:
-                sys.modules[old] = importlib.import_module(new)
+        children = sorted(old for old in ALIASES if old.startswith(prefix))
+        for old in children:
+            if old not in sys.modules:
+                sys.modules[old] = importlib.import_module(ALIASES[old])
+        for old in children:
+            parent_name, _, attribute = old.rpartition(".")
+            parent = (
+                module if parent_name == spec.name else sys.modules.get(parent_name)
+            )
+            if parent is not None and not hasattr(parent, attribute):
+                setattr(parent, attribute, sys.modules[old])
         return module
 
     def exec_module(self, module: ModuleType) -> None:

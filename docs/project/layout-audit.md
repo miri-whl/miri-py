@@ -149,7 +149,7 @@ receipt and build writes it. Moved to the score feature, it lets the edge run on
 ```
 src/miri_py/
   app/
-    cli.py               the Click group, output, progress bridge      (cli/main.py, output.py, service_bridge.py)
+    cli.py               the Click group                               (cli/main.py)
     mcp/                 the producer server: transports, workspace,
                          confirm tokens, the tool table                 (server/)
   features/
@@ -171,6 +171,7 @@ src/miri_py/
   core/
     models.py            shared records: lifecycle identity, support status, JSON types
     service.py           ServiceError, ProgressSink, check_expected_version    (service/core.py)
+    service_bridge.py    the CLI's half of it: progress, a ServiceError's report (cli/service_bridge.py)
     wheel.py             reading a wheel: path, filename, readability          (linter/wheel_*.py)
     source.py            example imports, the deprecation scanner
     http.py              http_fetch                                            (from a check)
@@ -261,6 +262,12 @@ Analyze is in `features/analyze/`: `service/` (the tools and their report), `cli
 and the move carried what `analyze-code` keeps. The command still imports the notes printed under its
 deprecated miri row from the old linter (`CLI_REACHES_ENGINE`), and those go with the row. With analyze, every
 feature is in `features/`, and L7 is done.
+L8 starts with the shared pieces, since every feature's command imports them and a feature may not import a
+front end: `service/core.py` is `core/service.py` and `cli/service_bridge.py` is `core/service_bridge.py`, so
+`service/` is gone, and the commands import the envelope kit from the framework, so the `cli/output.py` shim
+is gone too. The audit's target had the progress bridge in `app/cli.py`, which no feature could have imported.
+The alias loader now sets each child it registers on its parent, as Python does for a real package:
+`import miri_py.service.doctor.catalog as c` had raised.
 
 ## What the standard does not settle here
 

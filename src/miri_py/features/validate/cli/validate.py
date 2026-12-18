@@ -6,8 +6,8 @@ import click
 from rich.panel import Panel
 
 from miri_framework.cli.context import MIRIContext
+from miri_framework.cli.output import json_output_option
 
-from ....cli.output import json_output_option
 from ....core.deprecations import deprecation_warning
 from .run import validate_command as original_validate
 
@@ -82,7 +82,7 @@ def validate(
         if miri_ctx.verbose:
             console.print_exception()
         if json_mode:
-            from ....cli.output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, emit_error
 
             emit_error(ErrorCode.VALIDATION_ERROR, str(e))
         console.print(f"❌ [red]Validation error: {e}[/red]")

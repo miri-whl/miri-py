@@ -20,12 +20,12 @@ import click
 from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
+from miri_framework.cli.output import emit_success, json_output_option
 from miri_framework.consume import TaskId
 from miri_framework.mcp.envelope import Envelope, ListEnvelope
 
-from ....cli.output import emit_success, json_output_option
-from ....cli.service_bridge import report_service_error
-from ....service.core import ServiceError
+from ....core.service import ServiceError
+from ....core.service_bridge import report_service_error
 from ..service.consume import (
     COMMAND_NAME,
     ConsumePayload,

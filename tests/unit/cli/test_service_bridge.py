@@ -14,12 +14,12 @@ from rich.console import Console
 
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import ErrorCode
-from miri_py.cli.service_bridge import (
+from miri_py.core.service import NullProgressSink, ServiceError
+from miri_py.core.service_bridge import (
     RichProgressSink,
     progress_sink,
     report_service_error,
 )
-from miri_py.service.core import NullProgressSink, ServiceError
 
 COMMAND = "check"
 

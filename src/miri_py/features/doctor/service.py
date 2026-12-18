@@ -15,7 +15,7 @@ from typing import Final
 from miri_framework.cli.doctor import DiagnosticResult, DoctorPayload
 from miri_framework.cli.output import ErrorCode
 
-from ...service.core import NullProgressSink, ProgressSink, ServiceError
+from ...core.service import NullProgressSink, ProgressSink, ServiceError
 from .engine.probes import (
     check_configuration,
     check_dependencies,

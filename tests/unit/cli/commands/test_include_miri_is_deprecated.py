@@ -20,8 +20,8 @@ from miri_framework.cli.output import ErrorCode
 from miri_py.cli.main import miri
 from miri_py.core.deprecation_scanner import DeprecationScanner
 from miri_py.core.deprecations import deprecation_for, deprecation_warning
+from miri_py.core.service import ServiceError
 from miri_py.linter import main as linter_main
-from miri_py.service.core import ServiceError
 
 SERVICE: Final[str] = "miri_py.features.analyze.cli.run_analysis"
 SURFACE: Final[str] = "analyze-code --include-miri"

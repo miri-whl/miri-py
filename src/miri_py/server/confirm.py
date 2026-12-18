@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from miri_framework.cli.output import ErrorCode
 
-from ..service.core import ServiceError
+from ..core.service import ServiceError
 
 #: How long a plan's token stays good: long enough to read it and ask.
 TOKEN_TTL: Final[timedelta] = timedelta(minutes=10)

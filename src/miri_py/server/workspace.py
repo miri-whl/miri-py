@@ -22,7 +22,7 @@ from typing import Final
 
 from miri_framework.cli.output import ErrorCode
 
-from ..service.core import ServiceError
+from ..core.service import ServiceError
 
 # The variable Claude Code sets to the project folder for a server it starts.
 PROJECT_DIR_VARIABLE: Final[str] = "CLAUDE_PROJECT_DIR"

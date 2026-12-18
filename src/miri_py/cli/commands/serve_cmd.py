@@ -18,8 +18,10 @@ import click
 from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.context import MIRIContext
-from miri_framework.cli.output import ErrorCode
+from miri_framework.cli.output import ErrorCode, emit_success, json_output_option
 
+from ...core.service import ServiceError
+from ...core.service_bridge import report_service_error
 from ...server import (
     TOOLS,
     ClientConfig,
@@ -28,9 +30,6 @@ from ...server import (
     install_hint,
     running_executable,
 )
-from ...service.core import ServiceError
-from ..output import emit_success, json_output_option
-from ..service_bridge import report_service_error
 
 COMMAND_NAME: Final[str] = "serve"
 TRANSPORT_STDIO: Final[str] = "stdio"

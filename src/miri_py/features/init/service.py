@@ -34,7 +34,7 @@ from ...core.package_layout import (
     has_miri_config,
     locate_named_package,
 )
-from ...service.core import (
+from ...core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,

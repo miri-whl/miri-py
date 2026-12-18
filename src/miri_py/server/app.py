@@ -34,7 +34,7 @@ from miri_framework.cli.output import (
 
 from .._version import package_version
 from ..core.json_types import JsonObject
-from ..service.core import ServiceError
+from ..core.service import ServiceError
 from .clientconfig import SERVER_NAME
 from .tools import TOOLS, ToolAnswer, ToolSpec
 from .workspace import Workspace

@@ -29,6 +29,7 @@ from miri_framework.cli.doctor import DoctorPayload
 from miri_framework.cli.output import ErrorCode
 
 from ...core.json_types import JsonObject
+from ...core.service import ServiceError
 from ...features.analyze import (
     DEFAULT_TOOL_TIMEOUT_SECONDS,
     AnalyzePayload,
@@ -56,7 +57,6 @@ from ...features.validate import (
     quick_check,
     validate_project,
 )
-from ...service.core import ServiceError
 from ..workspace import WORKSPACE_ROOT, Workspace
 
 _LOG = logging.getLogger(__name__)

@@ -315,7 +315,7 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     Args:
         record: The surface's removal record.
     """
-    from .output import ErrorCode, emit_error
+    from miri_framework.cli.output import ErrorCode, emit_error
 
     # Both strings were built here from four of the record's fields,
     # which is the record describing itself.
@@ -369,7 +369,7 @@ def main() -> None:
         # envelope on stdout (MIRI-CLI-013).
         exc.show()
         if "--json" in sys.argv:
-            from .output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, emit_error
 
             # Name the command that actually failed, so the suggestion
             # points at the right --help (MIRI-CLI-014: not boilerplate).
@@ -385,7 +385,7 @@ def main() -> None:
     except click.ClickException as exc:
         exc.show()
         if "--json" in sys.argv:
-            from .output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, emit_error
 
             emit_error(
                 ErrorCode.INTERNAL_ERROR, exc.format_message(), exit_code=exc.exit_code
@@ -404,7 +404,7 @@ def main() -> None:
         else:
             console.print(f"❌ [red]Unexpected error: {e}[/red]")
         if "--json" in sys.argv:
-            from .output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, emit_error
 
             emit_error(ErrorCode.INTERNAL_ERROR, str(e))
         sys.exit(1)

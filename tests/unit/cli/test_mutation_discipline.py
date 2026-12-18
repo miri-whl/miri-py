@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from miri_framework.cli.output import EXIT_CONFLICT
 from miri_py.cli.main import miri
-from miri_py.cli.output import EXIT_CONFLICT
 
 #: These exercise the real product end to end: scoring a built wheel
 #: with every vendored check, or spawning the CLI as a child process.
@@ -126,7 +126,7 @@ class TestStructuredErrors:
     @pytest.mark.conformance("MIRI-CLI-013")
     def test_every_error_code_is_documented(self):
         """A code that appears nowhere in the contract cannot be branched on."""
-        from miri_py.cli.output import ErrorCode
+        from miri_framework.cli.output import ErrorCode
 
         readme = Path("README.md").read_text()
         undocumented = [code.value for code in ErrorCode if code.value not in readme]

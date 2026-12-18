@@ -11,8 +11,8 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from miri_framework.cli.output import SCHEMA_VERSION
 from miri_py.cli.main import miri
-from miri_py.cli.output import SCHEMA_VERSION
 
 
 @pytest.fixture()
@@ -204,7 +204,7 @@ class TestErrorEnvelopeRichness:
     @pytest.mark.conformance("MIRI-CLI-014")
     def test_transient_and_permanent_failures_are_distinguishable(self):
         """Only genuinely transient codes are retryable."""
-        from miri_py.cli.output import ErrorCode
+        from miri_framework.cli.output import ErrorCode
 
         assert ErrorCode.UPDATE_CHECK_UNAVAILABLE.is_retryable() is True
         for code in (

@@ -4,12 +4,13 @@ from pathlib import Path
 
 import click
 
-from ....cli.output import (
+from miri_framework.cli.output import (
     ErrorCode,
     emit_error,
     expected_version_option,
     json_output_option,
 )
+
 from ....core.deprecations import deprecation_warning
 from ...score import get_registry
 

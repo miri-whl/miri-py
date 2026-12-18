@@ -23,7 +23,7 @@ from rich.table import Table
 from ....core.pyproject import PyprojectDocument
 from ....core.wheel_path import names_a_wheel
 from ..service import BuildPayload, BuildPlan
-from ....cli.output import emit_success
+from miri_framework.cli.output import emit_success
 
 #: What `[tool.miri.lifecycle] distribution` says when the artifact is
 #: not published to a public index.

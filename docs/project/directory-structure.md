@@ -41,8 +41,6 @@ src/miri_py/
 ├── cli/
 │   ├── main.py                # the `miri` group; registers every command
 │   ├── commands/              # serve_cmd.py, the producer server's entry
-│   ├── service_bridge.py      # draws service progress; reports a ServiceError
-│   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
 ├── features/                  # one package per feature (layout audit L7)
 │   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
 │   │                          # engine/ (integrations/, the packaging tools; bandit.py, its records)
@@ -77,6 +75,8 @@ src/miri_py/
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
 │   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
 │   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
+│   ├── service.py             # ServiceError and the ProgressSink protocol every feature's service keeps
+│   ├── service_bridge.py      # the CLI's half: draws progress, reports a ServiceError
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
 ├── linter/                    # the old layered linter: deprecated in 0.12.0, deleted in 0.14.0
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)

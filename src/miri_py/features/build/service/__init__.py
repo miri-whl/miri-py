@@ -28,7 +28,7 @@ from miri_framework.cli.output import ErrorCode
 from ....constants.files import ProjectDirectory
 from ...generate import MetadataGenerator, recorded_version
 from ...validate import MiriValidator
-from ....service.core import (
+from ....core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,

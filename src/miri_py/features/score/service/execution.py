@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.output import ErrorCode
 
-from ....service.core import ServiceError
+from ....core.service import ServiceError
 from ..engine import get_registry
 from ..engine.context import WheelContext
 from ..engine.models import Requirement

@@ -24,14 +24,14 @@ from ..service import (
     BuildRun,
     NoteLevel,
 )
-from ....service.core import ServiceError
+from ....core.service import ServiceError
 from .reporting import (
     _report_build_configuration,
     _report_build_plan,
     _report_build_result,
 )
-from ....cli.output import emit_success, expected_version_option, json_output_option
-from ....cli.service_bridge import progress_sink, report_service_error
+from miri_framework.cli.output import emit_success, expected_version_option, json_output_option
+from ....core.service_bridge import progress_sink, report_service_error
 
 COMMAND_NAME: Final[str] = "build"
 # How many validation errors the failure table lists before it

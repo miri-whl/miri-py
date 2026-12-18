@@ -13,16 +13,16 @@ from rich.panel import Panel
 from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
+from miri_framework.cli.output import emit_success, json_output_option
 
-from ...cli.output import emit_success, json_output_option
-from ...cli.service_bridge import progress_sink, report_service_error
 from ...core.deprecations import deprecation_warning
 from ...core.json_types import JsonObject
+from ...core.service import ServiceError
+from ...core.service_bridge import progress_sink, report_service_error
 from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
     UNMEASURED_QUALITY_NOTE,
 )
-from ...service.core import ServiceError
 from .service import AnalysisReport, AnalyzePayload, QualityTool, ToolStatus
 from .service import analyze_code as run_analysis
 

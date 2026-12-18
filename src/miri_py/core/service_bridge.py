@@ -18,7 +18,7 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskID, TextColumn
 
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import emit_error
-from miri_py.service.core import NullProgressSink, ProgressSink, ServiceError
+from miri_py.core.service import NullProgressSink, ProgressSink, ServiceError
 
 
 class RichProgressSink:

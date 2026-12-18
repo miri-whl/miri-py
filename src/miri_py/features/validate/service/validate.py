@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.output import ErrorCode
 
-from ....service.core import NullProgressSink, ProgressSink, ServiceError
+from ....core.service import NullProgressSink, ProgressSink, ServiceError
 from ..engine.validator import MiriValidator, ValidationResult
 
 PROGRESS_RUNNING: Final[str] = "Running validation..."

@@ -89,17 +89,14 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.cli.commands": Feature.APP,
     f"{PACKAGE}.cli.commands.serve_cmd": Feature.APP,
     f"{PACKAGE}.server": Feature.APP,
-    # Shared by every feature: core/ in the target. The CLI kit (the
-    # envelope and the progress bridge) is the standard's core/service.
+    # Shared by every feature: core/, which holds the service contract
+    # (`core.service`) and the CLI's half of it (`core.service_bridge`);
+    # the envelope kit is the framework's.
     f"{PACKAGE}._aliases": Feature.CORE,
     f"{PACKAGE}._framework": Feature.CORE,
     f"{PACKAGE}._miri": Feature.CORE,
     f"{PACKAGE}._version": Feature.CORE,
     f"{PACKAGE}.constants": Feature.CORE,
-    f"{PACKAGE}.service": Feature.CORE,
-    f"{PACKAGE}.service.core": Feature.CORE,
-    f"{PACKAGE}.cli.output": Feature.CORE,
-    f"{PACKAGE}.cli.service_bridge": Feature.CORE,
     f"{PACKAGE}.core": Feature.CORE,
     f"{PACKAGE}.core.models": Feature.CORE,
     f"{PACKAGE}.core.json_types": Feature.CORE,

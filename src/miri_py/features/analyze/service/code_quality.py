@@ -21,8 +21,8 @@ from typing import Final, TypeAlias
 from pydantic import ValidationError
 
 from ....core.json_types import JsonObject
+from ....core.service import NullProgressSink, ProgressSink
 from ....core.timestamps import utc_stamp
-from ....service.core import NullProgressSink, ProgressSink
 from ..engine.bandit import BanditOutput, BanditSeverity
 from ..engine.integrations import (
     ToolStatus,
