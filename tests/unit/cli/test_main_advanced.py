@@ -115,12 +115,15 @@ class TestMainCLIAdvanced:
         assert miri_py.cli.main is not None
 
     def test_miri_constants_usage(self):
-        """Test that CLI constants are properly used."""
-        from miri_py.cli import main as main_module
+        """The console script's target, `miri_py.cli.main:main`, is callable.
 
-        # Module should import successfully (constants used internally)
-        assert main_module is not None
-        assert callable(main_module)
+        It was reached as `from miri_py.cli import main`, which the
+        package no longer re-exports: importing `main` there made any
+        feature's command module fail when imported first.
+        """
+        from miri_py.cli.main import main
+
+        assert callable(main)
 
     def test_context_creation(self):
         """Test context creation and management."""
