@@ -138,6 +138,16 @@ class InitPayload(BaseModel):
     dry_run: bool = Field(default=False)
     planned: list[InitPlan] = Field(default_factory=list)
 
+    def writes(self) -> list[str]:
+        """Every entry the run creates or changes, kept ones aside.
+
+        Returns:
+            Their paths, in plan order.
+        """
+        return [
+            entry.path for entry in self.planned if entry.action is not InitAction.KEEP
+        ]
+
     def kept(self) -> list[str]:
         """The files that were there and the run left alone.
 

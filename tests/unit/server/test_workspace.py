@@ -101,3 +101,72 @@ class TestPathsInside:
         workspace = Workspace(tmp_path.resolve())
         found = workspace.path("old.json", "compare_to", must_exist=False)
         assert found == tmp_path.resolve() / "old.json"
+
+    def test_a_dangling_link_out_is_refused_for_a_new_path(
+        self, tmp_path: Path
+    ) -> None:
+        """An output folder that is a link to nothing yet still leads out."""
+        project = tmp_path / "proj"
+        project.mkdir()
+        (project / "dist").symlink_to(tmp_path / "not-yet")
+        with pytest.raises(ServiceError) as raised:
+            Workspace(project.resolve()).path("dist", "output_dir", must_exist=False)
+        assert raised.value.code is ErrorCode.USAGE_ERROR
+
+
+def _project_with_a_door(tmp_path: Path) -> tuple[Workspace, Path]:
+    """A project whose `agent-metadata` folder is a link out of it.
+
+    Args:
+        tmp_path: pytest's per-test folder.
+
+    Returns:
+        The workspace, and the folder the link leads to.
+    """
+    project, outside = tmp_path / "proj", tmp_path / "elsewhere"
+    project.mkdir()
+    outside.mkdir()
+    (project / "agent-metadata").symlink_to(outside)
+    return Workspace(project.resolve()), outside
+
+
+@pytest.mark.unit
+class TestWritesInside:
+    """A plan may not write where a link leads out of the project."""
+
+    def test_a_file_under_a_folder_link_is_refused(self, tmp_path: Path) -> None:
+        """The run would write through the link; the plan showed a path inside."""
+        workspace, _ = _project_with_a_door(tmp_path)
+        target = workspace.root / "agent-metadata" / "sdk-manifest.json"
+        with pytest.raises(ServiceError) as raised:
+            workspace.refuse_writes_outside([str(target)])
+        assert raised.value.code is ErrorCode.USAGE_ERROR
+        assert raised.value.details == {"outside": [str(target)]}
+        assert "nothing was written" in raised.value.message
+
+    def test_every_path_that_leads_out_is_named(self, tmp_path: Path) -> None:
+        """The details list them all; the message names the first."""
+        workspace, _ = _project_with_a_door(tmp_path)
+        paths = [
+            str(workspace.root / "pyproject.toml"),
+            "agent-metadata/a.json",
+            "agent-metadata/b.json",
+        ]
+        with pytest.raises(ServiceError) as raised:
+            workspace.refuse_writes_outside(paths)
+        assert raised.value.details == {"outside": paths[1:]}
+
+    def test_a_dangling_file_link_is_followed(self, tmp_path: Path) -> None:
+        """A link to a file that does not exist yet is where the write lands."""
+        project = tmp_path / "proj"
+        project.mkdir()
+        (project / "_miri.py").symlink_to(tmp_path / "planted.py")
+        with pytest.raises(ServiceError):
+            Workspace(project.resolve()).refuse_writes_outside(["_miri.py"])
+
+    def test_a_link_that_stays_inside_is_fine(self, tmp_path: Path) -> None:
+        """Only leaving the project is refused, not links as such."""
+        project = tmp_path / "proj"
+        (project / "real").mkdir(parents=True)
+        (project / "alias").symlink_to(project / "real")
+        Workspace(project.resolve()).refuse_writes_outside(["alias/x.json", "y.txt"])

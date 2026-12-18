@@ -7,14 +7,17 @@ wherever the client was launched, so reading the environment is what puts
 it in the project rather than in the client's own folder.
 
 A path an agent names is read against that folder, and anything that
-resolves outside it, through `..` or a symbolic link, is refused. A person
-at a shell can already read any file; an agent on the other end of a pipe
-should reach only the project it was given.
+resolves outside it, through `..` or a symbolic link, is refused. So is a
+plan that writes outside it: `init`, `generate` and `build` write to paths
+they derive, such as `agent-metadata/`, and a link in the project could
+lead one of those out while the plan shows it inside. A person at a shell
+can already read any file; an agent on the other end of a pipe should
+reach only the project it was given.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -34,6 +37,13 @@ ERROR_OUTSIDE: Final[str] = (
     "{given!r} is outside the project folder; a tool reads only inside {root}"
 )
 ERROR_MISSING: Final[str] = "no file or folder {given!r} in the project folder {root}"
+ERROR_WRITES_OUTSIDE: Final[str] = (
+    "the run would write {path}, which a symbolic link leads to {resolved}, "
+    "outside the project folder {root}; nothing was written. Remove the link, "
+    "or run the command at a shell"
+)
+FIELD_ARGUMENT: Final[str] = "field"
+FIELD_OUTSIDE: Final[str] = "outside"
 
 
 class WorkspaceSource(StrEnum):
@@ -133,12 +143,40 @@ class Workspace:
             raise ServiceError(
                 ErrorCode.USAGE_ERROR,
                 ERROR_OUTSIDE.format(given=given, root=self.root),
-                details={"field": field},
+                details={FIELD_ARGUMENT: field},
             )
         if must_exist and not resolved.exists():
             raise ServiceError(
                 ErrorCode.INVALID_PACKAGE_PATH,
                 ERROR_MISSING.format(given=given, root=self.root),
-                details={"field": field},
+                details={FIELD_ARGUMENT: field},
             )
         return resolved
+
+    def refuse_writes_outside(self, paths: Iterable[str]) -> None:
+        """Refuse a plan that writes anywhere a symbolic link leads out of the project.
+
+        Each path is resolved as the run would reach it: through every link
+        on the way, the last one included, even when it points at nothing
+        yet. A link that stays inside the project is fine.
+
+        Args:
+            paths: What the plan writes, absolute or relative to the project.
+
+        Raises:
+            ServiceError: USAGE_ERROR naming the first path that leads out,
+                with every such path in its details.
+        """
+        outside = [
+            (path, resolved)
+            for path in paths
+            if not (resolved := (self.root / path).resolve()).is_relative_to(self.root)
+        ]
+        if not outside:
+            return
+        path, resolved = outside[0]
+        raise ServiceError(
+            ErrorCode.USAGE_ERROR,
+            ERROR_WRITES_OUTSIDE.format(path=path, resolved=resolved, root=self.root),
+            details={FIELD_OUTSIDE: [str(path) for path, _ in outside]},
+        )

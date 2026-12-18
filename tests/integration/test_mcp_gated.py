@@ -1,14 +1,16 @@
-"""The gated tools write only what their plan showed, and only with its token (M4, M5).
+"""The gated tools write only what their plan showed, and only with its token (M4 to M6).
 
 Each case drives the server through the SDK's in-process client on a
 fresh project. A refusal must leave the project byte for byte as it was:
 the point of the token is that nothing happens unless the person saw the
 plan and agreed. `build` and `score_execute` answer with a run that
-`run_status` follows, and one gated run goes at a time.
+`run_status` follows, and one gated run goes at a time. Nothing is
+written where a symbolic link leads out of the project.
 """
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -359,3 +361,75 @@ class TestOneGatedRunAtATime:
         body = document(served, "run_status", {"run": "build-00000000"})
         assert body["error"]["code"] == "USAGE_ERROR"
         assert "did not start run" in body["error"]["message"]
+
+
+@pytest.fixture
+def elsewhere(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder outside the served one, for a link to lead to.
+
+    Args:
+        tmp_path_factory: Makes a folder beside the test's own.
+
+    Returns:
+        The folder, empty.
+    """
+    return tmp_path_factory.mktemp("elsewhere")
+
+
+def _door(served: Path, inside: str, elsewhere: Path) -> None:
+    """Replace a folder in the project with a link out of it.
+
+    Args:
+        served: The served folder.
+        inside: The folder's path in the project.
+        elsewhere: Where the link leads.
+    """
+    folder = served / PROJECT / inside
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+
+
+class TestNothingThroughALinkOut:
+    """A plan that writes where a link leads out of the project is no plan (M6)."""
+
+    @pytest.mark.parametrize(
+        ("tool", "inside"),
+        [
+            ("plan_generate", "src/mypkg/agent-metadata"),
+            ("plan_init", "src/mypkg/docs"),
+        ],
+    )
+    def test_the_plan_is_refused(
+        self, served: Path, elsewhere: Path, tool: str, inside: str
+    ) -> None:
+        """No token is issued for a run that would write outside."""
+        _door(served, inside, elsewhere)
+        body = document(served, tool, {"path": PROJECT})
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert "symbolic link" in body["error"]["message"]
+        assert "confirm" not in body
+        assert list(elsewhere.iterdir()) == []
+
+    def test_a_link_made_after_the_plan_stops_the_run(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """The run prepares again, so the link is seen before anything is written."""
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+        _door(served, "src/mypkg/agent-metadata", elsewhere)
+
+        body = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert list(elsewhere.iterdir()) == []
+
+    def test_an_output_folder_that_leads_out_is_refused(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """The argument is checked through the link, as every path is."""
+        (served / "dist").symlink_to(elsewhere, target_is_directory=True)
+        body = document(served, "plan_build", {"path": PROJECT, "output_dir": "dist"})
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert "outside the project folder" in body["error"]["message"]

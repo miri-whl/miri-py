@@ -46,6 +46,10 @@ def _generate(
 
     Returns:
         The job, and the arguments a token binds.
+
+    Raises:
+        ServiceError: USAGE_ERROR when the plan writes where a symbolic
+            link leads out of the project.
     """
     job = GenerateJob.prepare(
         workspace.path(path, "path"),
@@ -59,6 +63,8 @@ def _generate(
         output_dir=output_dir,
         expected_version=expected_version,
     )
+    # Before any token: a plan that would write out of the project is no plan.
+    workspace.refuse_writes_outside(job.plan().writes())
     return job, arguments
 
 
