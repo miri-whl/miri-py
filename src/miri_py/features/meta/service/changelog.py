@@ -149,11 +149,16 @@ RELEASES: Final[tuple[Release, ...]] = (
             "what to install. make plugin writes the plugin's server list, "
             "version and description from the code, and a test fails when "
             "the committed files differ",
+            'miri --help and bare miri end with a "For an agent" section: '
+            "--describe, --json, changelog --since, consume --json, mcp and "
+            "serve, each a line a test parses as the CLI reads it",
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",
         ],
         changed=[
+            "miri --help lists mcp, serve and trigger under Categories, "
+            "which it had left out",
             "analyze-code refuses --output with --format rich or table, "
             "which print to the terminal; it was accepted and ignored",
             "init --dry-run applies the same checks as a run and lists "

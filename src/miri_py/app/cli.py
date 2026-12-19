@@ -18,12 +18,13 @@ from rich.text import Text
 from miri_framework.cli.context import MIRIContext
 
 from ..core.version_manager import VersionManager
+from .agent_help import AGENT_LINES, TITLE, agent_epilog
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..core.deprecations import RemovedSurface
 
 
-@click.group(invoke_without_command=True)
+@click.group(invoke_without_command=True, epilog=agent_epilog())
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
 @click.option("--quiet", "-q", is_flag=True, help="Suppress non-essential output")
 @click.option("--version", is_flag=True, help="Show version information")
@@ -65,7 +66,7 @@ def miri(
 
     \b
     Categories:
-        📖 Consumption:   consume
+        🤖 Agent surface: consume, mcp, serve, trigger
         🔍 Validation:    score, validate, check, conformance
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
@@ -148,8 +149,8 @@ def show_enhanced_help(console: Console) -> None:
     )
     table.add_row(
         "🤖 Agent surface",
-        "[bold]consume[/bold], mcp, trigger",
-        "Read an installed package's metadata, or serve it to an agent",
+        "[bold]consume[/bold], mcp, serve, trigger",
+        "Read an installed package's metadata, serve it or this project to an agent",
     )
     table.add_row(
         "🔧 Maintenance",
@@ -176,6 +177,11 @@ def show_enhanced_help(console: Console) -> None:
 
     for command, description in examples:
         console.print(f"  [green]${command}[/green]  [dim]# {description}[/dim]")
+
+    # The same list `miri --help` ends with, for an agent reading this one.
+    console.print(f"\n[bold cyan]{TITLE}:[/bold cyan]")
+    for entry in AGENT_LINES:
+        console.print(f"  [green]${entry.command}[/green]  [dim]# {entry.says}[/dim]")
 
     console.print(
         "\n[dim]Use [bold]miri <command> --help[/bold] for detailed command information.[/dim]"

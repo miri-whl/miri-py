@@ -106,9 +106,11 @@
           "serve --http: streamable HTTP on 127.0.0.1:8765 (--host, --port), for a client that cannot start miri itself. Each request's Host (421) and Origin (403) are checked, and, when MCP_TOKEN is set, its bearer token (401); it refuses to listen beyond loopback without one. --allow-host adds a name clients use, and --print-config prints the HTTP client config, naming the token's variable, never its value",
           "the plugin's miri-producer skill: the loop an agent follows with serve's tools (score, first_move, plan, the person's yes, run, run_status, score again); a test holds every name it uses to the tool table, the documents and the error codes",
           "the plugin starts serve as its second MCP server, miri-producer, through the same launcher as miri-context. Where the project's miri lacks the mcp extra, it connects, lists no tools and says what to install. make plugin writes the plugin's server list, version and description from the code, and a test fails when the committed files differ",
+          "miri --help and bare miri end with a \"For an agent\" section: --describe, --json, changelog --since, consume --json, mcp and serve, each a line a test parses as the CLI reads it",
           "score --execute --dry-run lists the code --execute would run (the package it imports, the example files, the checks that need it) and runs nothing"
         ],
         "changed": [
+          "miri --help lists mcp, serve and trigger under Categories, which it had left out",
           "analyze-code refuses --output with --format rich or table, which print to the terminal; it was accepted and ignored",
           "init --dry-run applies the same checks as a run and lists everything a run touches, pyproject.toml and _miri.py included, each with its action (create, overwrite, update, append, keep) under --force as given",
           "generate reports a failed run's written and failed documents from the run itself, not from file modification times",
