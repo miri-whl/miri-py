@@ -150,7 +150,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
         try:
             return _result(as_document(answer(workspace, **arguments)))
         except ServiceError as error:
-            return _result(build_error_envelope(error.machine_error(spec.command())))
+            return _result(build_error_envelope(_machine_error(error, spec)))
         except Exception:
             _LOG.exception("tool %s failed unexpectedly", spec.name)
             crashed = MachineError(
@@ -159,6 +159,29 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
             return _result(build_error_envelope(crashed))
 
     return _carry_parameters(tool, answer)
+
+
+def _machine_error(error: ServiceError, spec: ToolSpec) -> MachineError:
+    """A tool's error, with suggestions that name only real surfaces.
+
+    Suggestions derived from the code name the mirrored command (`run
+    miri score --help`). A tool no command mirrors, such as run_status,
+    would be sent to `miri run_status --help`, which exits 2; it keeps
+    only the suggestions its error states, and its message says the rest.
+
+    Args:
+        error: The service's failure.
+        spec: The tool's row.
+
+    Returns:
+        The envelope's error object.
+    """
+    command = spec.command()
+    if command is not None:
+        return error.machine_error(command)
+    return error.machine_error().model_copy(
+        update={"suggestions": error.suggestions or []}
+    )
 
 
 def _carry_parameters(

@@ -107,7 +107,8 @@
           "the plugin's miri-producer skill: the loop an agent follows with serve's tools (score, first_move, plan, the person's yes, run, run_status, score again); a test holds every name it uses to the tool table, the documents and the error codes",
           "the plugin starts serve as its second MCP server, miri-producer, through the same launcher as miri-context. Where the project's miri lacks the mcp extra, it connects, lists no tools and says what to install. make plugin writes the plugin's server list, version and description from the code, and a test fails when the committed files differ",
           "miri --help and bare miri end with a \"For an agent\" section: --describe, --json, changelog --since, consume --json, mcp and serve, each a line a test parses as the CLI reads it",
-          "score --execute --dry-run lists the code --execute would run (the package it imports, the example files, the checks that need it) and runs nothing"
+          "score --execute --dry-run lists the code --execute would run (the package it imports, the example files, the checks that need it) and runs nothing",
+          "a guide, Drive miri from an agent: the two MCP servers and when to use each, the confirmation step, background runs, and serving over HTTP to an agent in a sandbox"
         ],
         "changed": [
           "miri --help lists mcp, serve and trigger under Categories, which it had left out",
@@ -126,7 +127,8 @@
           "analyze-code accepts --no-include-miri, which its help offered; there was no way to leave out the miri row",
           "the MIRILinter class is deprecated with analyze-code --include-miri, and is removed in 0.14.0; score_wheel runs the standard's checks",
           "generate and build derive migration-guide.json's deprecations from the package's @deprecated markers, and start a guide when there are markers and no guide; a shipped guide keeps the rest of its content. Nothing derived them, so a marked interface was missing from the guide the standard requires to list it",
-          "generate --dry-run plans a shipped migration guide as update; it was refresh-stamp, which no longer describes the run"
+          "generate --dry-run plans a shipped migration guide as update; it was refresh-stamp, which no longer describes the run",
+          "an error from serve's run_status or cancel_run keeps its own suggestions; it told the agent to run miri run_status --help, a command that does not exist"
         ],
         "deprecated": [
           {

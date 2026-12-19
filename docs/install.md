@@ -153,7 +153,7 @@ Confirm what the host registered:
 claude plugin details miri
 ```
 
-You should see one skill, two hook events and one MCP server. Restart Claude Code afterwards, because hooks and MCP
+You should see two skills, two hook events and two MCP servers. Restart Claude Code afterwards, because hooks and MCP
 servers are read when a session starts.
 
 ### What it adds
@@ -162,7 +162,11 @@ servers are read when a session starts.
 patterns, lifecycle and migration guides. An agent reads the author's own description of a package instead of
 inferring one from source.
 
-**A skill** (`miri-wheels`) telling the agent when to reach for it.
+**A second MCP server** (`miri-producer`) serving the project Claude Code was started in. Through it an agent scores
+the project's wheel and, once you confirm each plan, generates the metadata and builds the wheel again.
+[Drive miri from an agent](guides/drive-miri-from-an-agent.md) covers it.
+
+**Two skills** telling the agent when to reach for each server: `miri-wheels` and `miri-producer`.
 
 **Four event bindings** on Claude Code's two hook points:
 

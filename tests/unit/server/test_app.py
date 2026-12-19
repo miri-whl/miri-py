@@ -132,3 +132,22 @@ class TestAnswering:
         assert body["error"]["message"] == server_app.MESSAGE_CRASHED
         assert PRIVATE_DETAIL not in str(body)
         assert PRIVATE_DETAIL in caplog.text
+
+
+@pytest.mark.unit
+class TestSuggestionsNameRealSurfaces:
+    """A tool no command mirrors is never sent to `miri <tool> --help`."""
+
+    def test_run_status_points_at_no_command(self, tmp_path: Path) -> None:
+        """`miri run_status` exits 2; the message says what to do instead."""
+        body = document(tmp_path, "run_status", {"run": "build-00000000"})
+        assert body["error"]["code"] == "USAGE_ERROR"
+        assert "run_status without a run" in body["error"]["message"]
+        assert not any(
+            "miri run_status" in line for line in body["error"]["suggestions"]
+        )
+
+    def test_a_mirroring_tool_still_names_its_command(self, tmp_path: Path) -> None:
+        """`check` has a command, and its help is the right place to look."""
+        body = document(tmp_path, "check", {"path": ".."})
+        assert any("miri check --help" in line for line in body["error"]["suggestions"])

@@ -133,13 +133,15 @@ class ToolSpec:
             or any(flag in DESTRUCTIVE_FLAGS for flag in self.flags),
         )
 
-    def command(self) -> str:
+    def command(self) -> str | None:
         """The command an error's suggestions should name.
 
         Returns:
-            The first mirrored command, or the tool's own name.
+            The first mirrored command, or None for a tool no command
+            mirrors: it has no `--help` to point at, and its own name is
+            not a command.
         """
-        return self.commands[0] if self.commands else self.name
+        return self.commands[0] if self.commands else None
 
 
 TOOLS: tuple[ToolSpec, ...] = (

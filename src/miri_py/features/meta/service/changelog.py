@@ -155,6 +155,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",
+            "a guide, Drive miri from an agent: the two MCP servers and when "
+            "to use each, the confirmation step, background runs, and serving "
+            "over HTTP to an agent in a sandbox",
         ],
         changed=[
             "miri --help lists mcp, serve and trigger under Categories, "
@@ -201,6 +204,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "was missing from the guide the standard requires to list it",
             "generate --dry-run plans a shipped migration guide as update; "
             "it was refresh-stamp, which no longer describes the run",
+            "an error from serve's run_status or cancel_run keeps its own "
+            "suggestions; it told the agent to run miri run_status --help, "
+            "a command that does not exist",
         ],
         deprecated=list(deprecations_in("0.12.0")),
     ),
