@@ -139,6 +139,10 @@ RELEASES: Final[tuple[Release, ...]] = (
             "without one. --allow-host adds a name clients use, and "
             "--print-config prints the HTTP client config, naming the token's "
             "variable, never its value",
+            "the plugin's miri-producer skill: the loop an agent follows with "
+            "serve's tools (score, first_move, plan, the person's yes, run, "
+            "run_status, score again); a test holds every name it uses to the "
+            "tool table, the documents and the error codes",
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",

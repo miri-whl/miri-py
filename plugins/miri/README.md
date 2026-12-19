@@ -27,8 +27,12 @@ MIRI-ready packages: the API surface, usage patterns, lifecycle and
 migration guides. Agents read the author's own description of a package
 instead of inferring one from source.
 
-**A skill** (`miri-wheels`) that tells an agent when and how to reach for
-that metadata.
+**Two skills.** `miri-wheels` tells an agent when and how to reach for
+that metadata. `miri-producer` walks it through making the project's own
+wheel agent-ready with the tools `miri serve` provides: score, fix the
+first root cause behind a plan the person approves, build, and score
+again. Attach that server with the line `miri serve --print-config`
+prints.
 
 **Four event bindings**, each on the hook point its phase demands:
 
