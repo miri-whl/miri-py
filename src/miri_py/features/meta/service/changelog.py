@@ -143,6 +143,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "serve's tools (score, first_move, plan, the person's yes, run, "
             "run_status, score again); a test holds every name it uses to the "
             "tool table, the documents and the error codes",
+            "the plugin starts serve as its second MCP server, miri-producer, "
+            "through the same launcher as miri-context. Where the project's "
+            "miri lacks the mcp extra, it connects, lists no tools and says "
+            "what to install. make plugin writes the plugin's server list, "
+            "version and description from the code, and a test fails when "
+            "the committed files differ",
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",

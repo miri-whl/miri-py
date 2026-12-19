@@ -37,7 +37,9 @@ HANDSHAKE: tuple[str, ...] = (
 )
 
 
-def _spoken(project: Path, path: str = "") -> list[dict[str, object]]:
+def _spoken(
+    project: Path, path: str = "", server: str | None = None
+) -> list[dict[str, object]]:
     """Every JSON-RPC reply the launcher sends for one project.
 
     `PATH` is emptied by default so the resolution cannot fall
@@ -47,6 +49,8 @@ def _spoken(project: Path, path: str = "") -> list[dict[str, object]]:
     Args:
         project: A project directory with no miri in it.
         path: What to put on `PATH`, empty by default.
+        server: The server's name, as `.mcp.json` passes it; None
+            passes none, as the plugin did before there were two.
 
     Returns:
         The parsed replies, in order.
@@ -55,7 +59,7 @@ def _spoken(project: Path, path: str = "") -> list[dict[str, object]]:
     environment["CLAUDE_PROJECT_DIR"] = str(project)
     environment["PATH"] = path
     finished = subprocess.run(  # noqa: S603
-        [sys.executable, str(LAUNCHER)],
+        [sys.executable, str(LAUNCHER), *([server] if server else [])],
         input="\n".join(HANDSHAKE) + "\n",
         capture_output=True,
         text=True,
@@ -184,3 +188,113 @@ class TestAProjectIsServedFromItsOwnEnvironment:
         # so no JSON-RPC reply comes back. That is the fallback being
         # taken rather than refused.
         assert _spoken(tmp_path, path=str(decoy)) == []
+
+
+#: A miri whose `serve --print-config --json` fails as one without the mcp
+#: extra does, and which says nothing when asked to serve.
+NO_EXTRA = """#!/bin/sh
+if [ "$1" = "--json" ]; then
+  echo '{"ok": false, "error": {"code": "USAGE_ERROR", "message": "serve needs the mcp extra"}}'
+  exit 2
+fi
+exit 0
+"""
+#: A miri whose probe succeeds, and which says nothing when asked to serve.
+WITH_EXTRA = """#!/bin/sh
+if [ "$1" = "--json" ]; then
+  echo '{"ok": true}'
+fi
+exit 0
+"""
+
+
+def _miri(project: Path, script: str) -> None:
+    """Put a stand-in miri in the project's virtualenv.
+
+    Args:
+        project: The project.
+        script: The stand-in's shell script.
+    """
+    stand_in = project / ".venv" / "bin" / "miri"
+    stand_in.parent.mkdir(parents=True)
+    stand_in.write_text(script, encoding="utf-8")
+    stand_in.chmod(0o755)
+
+
+@pytest.mark.unit
+class TestTheProducerIsProbedFirst:
+    """`miri-producer` needs the mcp extra; without it the plugin still connects (K2).
+
+    A plugin left on in every project starts this server in every
+    project, and most never install the extra. A server that failed to
+    connect in each of them would be the C6 report again, once per
+    project.
+    """
+
+    def test_no_miri_is_explained(self, tmp_path: Path) -> None:
+        """The producer's own reason, naming the extra.
+
+        Args:
+            tmp_path: An empty project.
+        """
+        result = _spoken(tmp_path, server="miri-producer")[0]["result"]
+        assert isinstance(result, dict)
+        instructions = str(result["instructions"])
+        assert "miri-producer" in instructions
+        assert "mcp extra" in instructions
+
+    def test_a_miri_without_the_extra_is_explained_in_its_own_words(
+        self, tmp_path: Path
+    ) -> None:
+        """What `miri serve` said is what the agent reads.
+
+        Args:
+            tmp_path: A project whose miri lacks the extra.
+        """
+        _miri(tmp_path, NO_EXTRA)
+        replies = _spoken(tmp_path, server="miri-producer")
+        result = replies[0]["result"]
+        assert isinstance(result, dict)
+        assert "serve needs the mcp extra" in str(result["instructions"])
+        assert next(reply for reply in replies if reply["id"] == 2)["result"] == {
+            "tools": []
+        }
+
+    def test_a_miri_with_the_extra_is_started(self, tmp_path: Path) -> None:
+        """The probe passes, and the launcher becomes `miri serve`.
+
+        The stand-in serves nothing, so no reply comes back: the absence
+        was not served.
+
+        Args:
+            tmp_path: A project whose miri has the extra.
+        """
+        _miri(tmp_path, WITH_EXTRA)
+        assert _spoken(tmp_path, server="miri-producer") == []
+
+    def test_the_consumer_is_never_probed(self, tmp_path: Path) -> None:
+        """`miri mcp` needs no extra; its start stays as it was.
+
+        Args:
+            tmp_path: A project whose miri lacks the extra.
+        """
+        _miri(tmp_path, NO_EXTRA)
+        assert _spoken(tmp_path, server="miri-context") == []
+
+    def test_an_unknown_server_is_refused(self, tmp_path: Path) -> None:
+        """A plugin and launcher out of step say so, rather than serve the wrong thing.
+
+        Args:
+            tmp_path: An empty project.
+        """
+        finished = subprocess.run(  # noqa: S603
+            [sys.executable, str(LAUNCHER), "miri-other"],
+            input="",
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp_path)),
+            check=False,
+        )
+        assert finished.returncode == 2
+        assert "miri-producer" in finished.stderr
