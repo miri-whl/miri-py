@@ -22,6 +22,8 @@ from collections.abc import Callable
 from typing import Final
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError
+from mcp.server.mcpserver.prompts.base import Prompt
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import JsonValue
 
@@ -37,6 +39,8 @@ from ...core.mcp.background import MESSAGE_CRASHED, as_document
 from ...core.mcp.workspace import Workspace
 from ...core.service import ServiceError
 from .clientconfig import SERVER_NAME
+from .prompts import PROMPTS, PromptAnswer
+from .resources import RESOURCES, ResourceMissing, ResourceSpec
 from .tools import TOOLS, ToolAnswer, ToolSpec
 
 # The SDK logs each failed call at INFO; a client shows the server's
@@ -83,7 +87,13 @@ background: run_status (with wait_seconds to wait for the end) gives the \
 run's step and, once it ends, the document its command prints or its \
 error, and cancel_run stops it at its next step. The server makes one \
 gated run at a time; a gated call while one is under way is refused with \
-BUSY, which is retryable, and its token stays good."""
+BUSY, which is retryable, and its token stays good.
+
+The server keeps the last score report at miri://project/score/last, and \
+lists the package's agent-metadata documents at \
+miri://project/agent-metadata, each with the URI to read it at. Two \
+prompts, make_agent_ready and fix_first_must_failure, walk the whole loop: \
+score, read first_move, plan the fix, confirm, run and score again."""
 
 
 def _result(document: JsonObject) -> CallToolResult:
@@ -103,11 +113,11 @@ def _result(document: JsonObject) -> CallToolResult:
     )
 
 
-def _description(answer: ToolAnswer) -> str:
-    """A tool's description: its docstring, without the Google sections.
+def _description(answer: ToolAnswer | PromptAnswer) -> str:
+    """A tool's or a prompt's description: its docstring, without the Google sections.
 
     Args:
-        answer: The tool's body.
+        answer: The tool's or the prompt's body.
 
     Returns:
         The summary and the paragraphs after it.
@@ -205,8 +215,65 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
     )
 
 
+def _read(spec: ResourceSpec, workspace: Workspace, *names: str) -> str:
+    """Answer a resource, failing in the protocol's terms.
+
+    Args:
+        spec: The resource's row.
+        workspace: The project the server serves.
+        names: The document's name, for a template.
+
+    Returns:
+        The resource's text.
+
+    Raises:
+        ResourceNotFoundError: When what was asked for is not there.
+        ResourceError: When the body refuses it, such as a path out of
+            the project.
+    """
+    try:
+        return spec.answer(workspace, *names)
+    except ResourceMissing as missing:
+        raise ResourceNotFoundError(str(missing)) from missing
+    except ServiceError as error:
+        raise ResourceError(error.message) from error
+
+
+def _add_resource(server: MCPServer, spec: ResourceSpec, workspace: Workspace) -> None:
+    """Register one resource row, bound to the project.
+
+    The SDK tells a template from a fixed resource by the URI, and binds
+    a template's variable to the parameter of the same name, so each
+    kind gets a reader with exactly the parameters its URI holds.
+
+    Args:
+        server: The server.
+        spec: The resource's row.
+        workspace: The project the server serves.
+    """
+    register = server.resource(
+        spec.uri,
+        name=spec.name,
+        title=spec.title,
+        description=spec.description,
+        mime_type=spec.mime_type,
+    )
+    if spec.templated:
+
+        def read_document(name: str) -> str:
+            return _read(spec, workspace, name)
+
+        register(read_document)
+        return
+
+    def read() -> str:
+        return _read(spec, workspace)
+
+    register(read)
+
+
 def build_server(workspace: Workspace) -> MCPServer:
-    """The server for one project, with every tool in the table.
+    """The server for one project, with every tool, resource and prompt in its table.
 
     Args:
         workspace: The project it serves, named in its instructions.
@@ -227,6 +294,17 @@ def build_server(workspace: Workspace) -> MCPServer:
             title=spec.title,
             description=_description(spec.answer),
             annotations=_annotations(spec),
+        )
+    for resource in RESOURCES:
+        _add_resource(server, resource, workspace)
+    for prompt in PROMPTS:
+        server.add_prompt(
+            Prompt.from_function(
+                prompt.answer,
+                name=prompt.name,
+                title=prompt.title,
+                description=_description(prompt.answer),
+            )
         )
     return server
 

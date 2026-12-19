@@ -23,6 +23,7 @@ from ...core.mcp import background
 from ...core.mcp.arguments import Confirm, PreviousReleases, one_of
 from ...core.mcp.background import LiveRun, RunStatus
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
+from ...core.mcp.reports import LastReport
 from ...core.mcp.workspace import Workspace
 from . import (
     DEFAULT_HEALTH_PROFILE,
@@ -169,6 +170,7 @@ def score(
     Conformance and Health scores, every check's outcome, and the Substance
     section with its cheapest-first work order. Checks that need to run the
     wheel's examples are skipped and reported as unassessed, never passed.
+    The server keeps the report, readable again at miri://project/score/last.
 
     Args:
         workspace: The project the server serves.
@@ -194,7 +196,9 @@ def score(
     # The command prints this one on stderr; the report carries the rest.
     if run.prior_report_warning:
         _LOG.warning(run.prior_report_warning)
-    return run.report.as_document()
+    document = run.report.as_document()
+    workspace.reports.keep(document)
+    return document
 
 
 class ScoreExecuteArguments(BaseModel):
@@ -305,8 +309,9 @@ def score_execute(
     Answers at once with the run's id: follow it with run_status, whose
     result, once the run has finished, is the lint-report-v1 document
     `miri score --execute --json` prints, with the execution checks
-    assessed rather than skipped. Refused with BUSY, the token unused,
-    while another gated run is under way.
+    assessed rather than skipped; the server keeps it as its last report.
+    Refused with BUSY, the token unused, while another gated run is under
+    way.
 
     Args:
         workspace: The project the server serves.
@@ -333,16 +338,19 @@ def score_execute(
         return board.start(
             GatedTool.SCORE_EXECUTE,
             COMMAND_NAME,
-            lambda live: _run_score_execute(resolved, live),
+            lambda live: _run_score_execute(resolved, live, workspace.reports),
         )
 
 
-def _run_score_execute(arguments: ScoreArguments, live: LiveRun) -> JsonObject:
+def _run_score_execute(
+    arguments: ScoreArguments, live: LiveRun, reports: LastReport
+) -> JsonObject:
     """Score a wheel and run its code, on its run's thread.
 
     Args:
         arguments: The resolved arguments `score_wheel` takes.
         live: The run, which takes its progress and its notes.
+        reports: Where the server keeps its last report, once the run ends.
 
     Returns:
         The lint-report-v1 document.
@@ -357,4 +365,6 @@ def _run_score_execute(arguments: ScoreArguments, live: LiveRun) -> JsonObject:
     if run.prior_report_warning:
         _LOG.warning(run.prior_report_warning)
         live.note(run.prior_report_warning)
-    return run.report.as_document()
+    document = run.report.as_document()
+    reports.keep(document)
+    return document

@@ -127,6 +127,11 @@ RELEASES: Final[tuple[Release, ...]] = (
             "where a symbolic link leads out of the project folder: init, "
             "generate and build write to paths they derive, which the path "
             "arguments' own check did not reach",
+            "serve's resources: the last score report at "
+            "miri://project/score/last, and the package's agent-metadata "
+            "documents, listed at miri://project/agent-metadata; and two "
+            "prompts, make_agent_ready and fix_first_must_failure, that walk "
+            "score, first_move, plan, confirm and score again",
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",

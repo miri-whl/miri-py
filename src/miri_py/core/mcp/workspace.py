@@ -18,7 +18,7 @@ reach only the project it was given.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -26,6 +26,7 @@ from typing import Final
 from miri_framework.cli.output import ErrorCode
 
 from ..service import ServiceError
+from .reports import LastReport
 
 # The variable Claude Code sets to the project folder for a server it starts.
 PROJECT_DIR_VARIABLE: Final[str] = "CLAUDE_PROJECT_DIR"
@@ -82,10 +83,12 @@ class Workspace:
     Attributes:
         root: The folder, absolute and resolved.
         source: Where it came from.
+        reports: The last score report the server made for it.
     """
 
     root: Path
     source: WorkspaceSource = WorkspaceSource.CURRENT
+    reports: LastReport = field(default_factory=LastReport, compare=False, repr=False)
 
     @classmethod
     def choose(
