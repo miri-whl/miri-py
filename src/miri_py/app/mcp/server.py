@@ -1,4 +1,4 @@
-"""The producer MCP server: the tool table over the Python SDK.
+"""The producer MCP server: the tool table over the Python SDK, on stdio or HTTP.
 
 This is the one module that imports the SDK. It turns each row of
 `app.mcp.tools.TOOLS` into an MCP tool whose result is the document the
@@ -24,6 +24,7 @@ from typing import Final
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError
 from mcp.server.mcpserver.prompts.base import Prompt
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import JsonValue
 
@@ -39,6 +40,7 @@ from ...core.mcp.background import MESSAGE_CRASHED, as_document
 from ...core.mcp.workspace import Workspace
 from ...core.service import ServiceError
 from .clientconfig import SERVER_NAME
+from .http import ENDPOINT_PATH, HttpGuard, HttpSettings
 from .prompts import PROMPTS, PromptAnswer
 from .resources import RESOURCES, ResourceMissing, ResourceSpec
 from .tools import TOOLS, ToolAnswer, ToolSpec
@@ -316,3 +318,44 @@ def serve_stdio(workspace: Workspace) -> None:
         workspace: The project it serves.
     """
     build_server(workspace).run("stdio")
+
+
+def http_app(workspace: Workspace, settings: HttpSettings) -> HttpGuard:
+    """The server as an ASGI application, behind its guard.
+
+    The SDK's own Host and Origin check is turned off: it would accept
+    any port on localhost, a page on another local port included, and two
+    checks with two lists would disagree. The guard is the one check.
+
+    Args:
+        workspace: The project it serves.
+        settings: Where it listens, the names it answers to, its token.
+
+    Returns:
+        The guarded application.
+    """
+    app = build_server(workspace).streamable_http_app(
+        streamable_http_path=ENDPOINT_PATH,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=False
+        ),
+        host=settings.host,
+    )
+    return HttpGuard(app, settings)
+
+
+def serve_http(workspace: Workspace, settings: HttpSettings) -> None:
+    """Serve one project over streamable HTTP until interrupted.
+
+    Args:
+        workspace: The project it serves.
+        settings: Where it listens, the names it answers to, its token.
+    """
+    import uvicorn
+
+    uvicorn.run(
+        http_app(workspace, settings),
+        host=settings.host,
+        port=settings.port,
+        log_level=LOG_LEVEL.lower(),
+    )

@@ -132,6 +132,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "documents, listed at miri://project/agent-metadata; and two "
             "prompts, make_agent_ready and fix_first_must_failure, that walk "
             "score, first_move, plan, confirm and score again",
+            "serve --http: streamable HTTP on 127.0.0.1:8765 (--host, --port), "
+            "for a client that cannot start miri itself. Each request's Host "
+            "(421) and Origin (403) are checked, and, when MCP_TOKEN is set, "
+            "its bearer token (401); it refuses to listen beyond loopback "
+            "without one. --allow-host adds a name clients use, and "
+            "--print-config prints the HTTP client config, naming the token's "
+            "variable, never its value",
             "score --execute --dry-run lists the code --execute would run "
             "(the package it imports, the example files, the checks that "
             "need it) and runs nothing",

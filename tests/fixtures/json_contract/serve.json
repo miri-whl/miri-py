@@ -10,6 +10,7 @@
     "command": "serve",
     "transport": "stdio",
     "protocol": "mcp",
+    "url": null,
     "tools": [
       "analyze_code",
       "build",
