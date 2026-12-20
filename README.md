@@ -15,6 +15,7 @@ The MIRI Standard defines machine-readable metadata that Python packages can shi
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
 - **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
 - **`miri mcp`** — the Discovery Contract surface over MCP, so an agent can query installed packages' metadata without importing them.
+- **`miri serve`**: one project served to an agent over MCP. The agent scores the project's wheel, and once you approve each plan it generates the metadata and builds the wheel again.
 
 ## Where miri-py stands against the standard
 
@@ -134,9 +135,10 @@ claude plugin install miri@miri
 Once the plugin reaches the default branch the same two lines work
 straight from GitHub, with `miri-whl/miri-py` in place of the path.
 
-That adds an MCP server exposing installed packages' metadata, a skill
-telling an agent when to reach for it, and four event bindings that
-speak up when a dependency change is one the package's author flagged.
+That adds two MCP servers and a skill for each. One server exposes
+installed packages' metadata. The other, `miri serve`, works on the
+project Claude Code was started in. Four event bindings also speak up
+when a dependency change is one the package's author flagged.
 It stays silent in projects without miri, so it is safe to leave on
 everywhere. See [plugins/miri/README.md](plugins/miri/README.md).
 
@@ -238,6 +240,8 @@ Task walkthroughs with real output, for when the reference is not the question:
   you do not control, and decide
 - [Read an installed package](docs/guides/read-an-installed-package.md) — what an
   agent gets from a package that ships metadata, and what each answer establishes
+- [Drive miri from an agent](docs/guides/drive-miri-from-an-agent.md): the two
+  MCP servers, the confirmation step, and serving over HTTP to a sandbox
 - [Read the report](docs/guides/read-the-report.md) — what each section is for
 
 ## Command reference
@@ -255,7 +259,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.14.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
-| `miri serve` | Serve one project to an agent as MCP tools on stdio, each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build` and `score_execute` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
+| `miri serve` | Serve one project to an agent as MCP tools on stdio, or with `--http` over streamable HTTP behind a bearer token (`MCP_TOKEN`), each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build` and `score_execute` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
