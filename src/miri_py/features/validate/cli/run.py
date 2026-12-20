@@ -14,11 +14,12 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from ....cli.output import OutputFormat
-from ....cli.service_bridge import RichProgressSink
+from miri_framework.cli.output import OutputFormat
+
 from ....constants.files import ProjectDirectory
 from ....core.models import MessageSeverity, ValidationResult
 from ....core.package_layout import detect_package_name, locate_named_package
+from ....core.service_bridge import RichProgressSink
 from ...init import ProjectTemplates
 from ..service.validate import (
     ValidationPayload,
@@ -256,7 +257,7 @@ def _output_json(result: ValidationResult, scope: str) -> None:
         result: The validation result to serialize.
         scope: Human-readable description of what was validated.
     """
-    from ....cli.output import emit_success
+    from miri_framework.cli.output import emit_success
 
     emit_success(ValidationPayload.of(result, scope))
 

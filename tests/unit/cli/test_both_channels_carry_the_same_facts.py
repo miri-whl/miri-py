@@ -31,7 +31,7 @@ from rich.console import Console
 
 from miri_framework.consume.models import ConsumptionBrief, LifecycleFacts
 from miri_framework.consume.urls import GuardedUrl
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 from miri_py.features.consume.cli.render import render_brief
 from miri_py.features.consume.service.consume import ConsumePayload
 
@@ -329,7 +329,7 @@ class TestTheFlagAgreesWithTheObjectBesideIt:
         """3.1 has no lifecycle read-step and still carries the status."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["--json", "consume", "greet_miri", "--task", "3.1"]
@@ -349,7 +349,7 @@ class TestTheFlagAgreesWithTheObjectBesideIt:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         runner = CliRunner(mix_stderr=False)
         text = runner.invoke(miri, ["consume", "greet_miri", "--task", "3.1"])
@@ -477,7 +477,7 @@ class TestTheBriefAttributesAClaimToWhoeverMadeIt:
         """The reported case."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "greet_miri", "--task", "3.4", "--query", "NoSuchThing"]
@@ -499,7 +499,7 @@ class TestTheBriefCarriesWhatResolveLearned:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "miri_py", "--task", "3.4", "--query", "ExternalTool"]
@@ -511,7 +511,7 @@ class TestTheBriefCarriesWhatResolveLearned:
         """Without it, an inherited member reads exactly like a typo."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         arguments = [
             "consume",

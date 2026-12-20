@@ -16,6 +16,7 @@ from typing import Final
 import pytest
 
 from miri_framework.cli.output import EXIT_CONFLICT, ErrorCode
+from miri_py.core.service import ServiceError
 from miri_py.features.generate.engine.generation.templates import discovery_marker
 from miri_py.features.init.service import (
     DISCOVERY_MODULE,
@@ -24,7 +25,6 @@ from miri_py.features.init.service import (
     InitEntryKind,
     InitJob,
 )
-from miri_py.service.core import ServiceError
 
 PACKAGE: Final[str] = "mypkg"
 AUTHORED: Final[str] = "# authored by the user\n"

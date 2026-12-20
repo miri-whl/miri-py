@@ -26,14 +26,14 @@ from typing import Final
 from miri_framework.cli.output import ErrorCode
 
 from ....constants.files import ProjectDirectory
-from ...generate import MetadataGenerator, recorded_version
-from ...validate import MiriValidator
-from ....service.core import (
+from ....core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,
     check_expected_version,
 )
+from ...generate import MetadataGenerator, recorded_version
+from ...validate import MiriValidator
 from .models import BuildNote, BuildPayload, BuildPlan, NoteLevel
 from .steps import StepNotes, attest_wheels, enhance_dist_info
 

@@ -58,6 +58,18 @@ class BuildPlan(BaseModel):
         """
         return self.verify or self.attest
 
+    def writes(self) -> list[str]:
+        """Where miri itself writes: the output folder and the metadata.
+
+        The backend writes where the project's own build says, which is
+        project code; a person agreeing to the build agrees to that.
+
+        Returns:
+            The output folder, then each metadata document.
+        """
+        folder = [self.output_dir] if self.output_dir else []
+        return [*folder, *(document.path for document in self.metadata_documents)]
+
     def steps(self) -> list[str]:
         """The run's steps in order, for a human reading a dry run.
 

@@ -146,7 +146,7 @@ class TestTheHelpCountsItsOwnOperations:
         """Derived from the surface, not from the sentence."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         described = CliRunner(mix_stderr=False).invoke(miri, ["mcp", "--json"])
         import json
@@ -329,7 +329,7 @@ class TestTheBriefReportsTheCutItMade:
         """17 matches, 12 shown: truncated, at the cap that bit."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "miri_py", "--query", "pattern", "--json"]
@@ -350,7 +350,7 @@ class TestTheBriefReportsTheCutItMade:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "miri_py", "--query", "attest_wheels", "--json"]
@@ -415,7 +415,7 @@ class TestTheResolveStepKeepsWhatCameBefore:
         """Step 3 said "12 settled" while one survived to output."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri,
@@ -445,7 +445,7 @@ class TestTheBriefCarriesACallSignature:
         """From the installed source, not from the index's claim."""
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri,
@@ -572,7 +572,7 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "miri_py", "--query", "ExternalTool", "--json"]
@@ -638,7 +638,7 @@ class TestVerifiedDoesNotVouchForMoreThanWasChecked:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "greet_adversarial", "--json"]
@@ -899,7 +899,7 @@ class TestTheSignatureSaysWhereItCameFrom:
         """
         from click.testing import CliRunner
 
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         result = CliRunner(mix_stderr=False).invoke(
             miri, ["consume", "miri_py", "--query", "ValidationResult"]

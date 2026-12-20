@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `miri-py` is the Python reference implementation of the **MIRI Standard** (upstream:
 [miri-whl/miri-standard](https://github.com/miri-whl/miri-standard)) — tooling that makes Python wheels
 "agent-ready" by generating structured metadata (`agent-metadata/*.json`) and validating wheels against the
-standard. One CLI, `miri` (entry point `miri_py.cli.main:main`), fronts both halves.
+standard. One CLI, `miri` (entry point `miri_py.app.cli:main`), fronts both halves.
 
 ## Commands
 
@@ -33,9 +33,9 @@ Build artifacts and coverage go to `.tmp/`, not the repo root. Commits use conve
 ## Architecture
 
 Each command lives in its feature package, `src/miri_py/features/<name>/` (`__init__.py` is its public API,
-then `service`, `cli` and `engine`), and `core/` holds what every feature shares. The layout move is under
-way (`docs/project/layout-audit.md`, step L7): `analyze` is still in the old folders, and the
-old module paths stay aliased in `_aliases.py` until 0.13.0. Two pipelines share the package:
+then `service`, `cli` and `engine`), and `core/` holds what every feature shares. Every feature has moved
+(`docs/project/layout-audit.md`, step L7), and the old module paths stay aliased in `_aliases.py` until
+0.14.0. Two pipelines share the package:
 
 **Generator side** (`miri init/generate/build`): in `features/generate/engine/`, `parsers/` AST-analyze
 source → `builders/` (manifest/patterns/migration) produce the agent-metadata JSON → `generator.py`
@@ -48,10 +48,11 @@ declarative operator or `native` with a dotted path to an implementation in `imp
 `context.py` is the single reader of the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
 "is this inside the import package?" is how the same reachability bug shipped four times.
 
-**`linter/validators/`** is the older layered pipeline, behind `analyze-code` (step L1 decides its future) — StandardWHL → ExternalTools → MIRICompliance →
+**`linter/validators/`** is the older layered pipeline, behind `analyze-code --include-miri`, deprecated in 0.12.0 and deleted in 0.14.0 — StandardWHL → ExternalTools → MIRICompliance →
 QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
-delegate to `analyzers/` + `integrations/`, which wrap external tools (flake8, mypy, coverage.py, radon,
-bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one is missing.
+delegate to `linter/analyzers/` and to analyze's `features/analyze/engine/integrations/`, which wrap external
+tools (flake8, mypy, coverage.py, radon, bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one
+is missing. `analyze-code` keeps the integrations when 0.14.0 deletes the rest of `linter/`.
 
 The `rules/` engine described here until 0.7.4 is **gone**, and so is the `miri lint` command it backed
 (removed in 0.7.0). Nothing imports either; if you find a reference, it is stale.
@@ -105,12 +106,15 @@ the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece ag
   See `.claude/skills/engineering-standards/docs/dict-boundaries.mdc`.
 - **Result-object pattern**: operations that can fail return dataclass results (`is_compliant`, `errors`,
   `warnings`, `suggestions`) rather than raising — the CLI layer formats them.
-- **CLI pattern**: one command per file in `cli/commands/`, `rich-click` decorators, shared context object
-  carries the Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
-- **One path for the CLI and the MCP server**: a command's work lives in `src/miri_py/service/`, which takes
-  typed arguments, returns the `--json` payload model, raises `ServiceError`, reports to a `ProgressSink`, and
-  never prints. The command only renders (`cli/service_bridge.py` does progress and errors).
-  `tests/unit/test_layers.py` fails if `service/` imports `cli/`, or a domain package imports either.
+- **CLI pattern**: one command per file in its feature's `cli` (`features/<name>/cli.py`, or `cli/` when a
+  feature has several), registered in `app/cli.py`, `rich-click` decorators, shared context object carries the
+  Rich console; all user output goes through Rich (the project treats CLI polish as a feature).
+- **One path for the CLI and the MCP server**: a command's work lives in its feature's `service`
+  (`features/<name>/service`), which takes typed arguments, returns the `--json` payload model, raises
+  `ServiceError` (from `core/service.py`), reports to a `ProgressSink`, and never prints. The command only
+  renders (`core/service_bridge.py` does progress and errors). Its MCP tool, in `features/<name>/mcp.py` and
+  listed in `app/mcp/tools.py`, calls the same service and returns its payload. `tests/unit/test_layers.py`
+  fails if a service imports a front end, or a domain package imports a front end or a service.
 - **Features**: `tests/unit/test_layout.py` tags every module with the feature it serves (`FEATURE_OF`) and
   holds the layout standard's import rules. A new module needs an entry there, and an import from one feature
   into another goes along a listed edge or is listed in `PENDING` with the step that removes it.

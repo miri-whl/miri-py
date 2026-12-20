@@ -1,8 +1,8 @@
 # miri — Claude Code plugin
 
-Reads MIRI metadata out of the wheels you already have installed, and
-speaks up when a dependency change is one the package's own author
-flagged.
+Reads MIRI metadata out of the wheels you already have installed, helps
+an agent make this project's own wheel agent-ready, and speaks up when a
+dependency change is one the package's own author flagged.
 
 ## Install
 
@@ -22,13 +22,19 @@ globally and leave on in projects that have never heard of MIRI.
 
 ## What it adds
 
-**An MCP server** (`miri-context`) exposing the metadata of installed
+**Two MCP servers.** `miri-context` exposes the metadata of installed
 MIRI-ready packages: the API surface, usage patterns, lifecycle and
 migration guides. Agents read the author's own description of a package
-instead of inferring one from source.
+instead of inferring one from source. `miri-producer` is `miri serve`:
+it scores this project's wheel and plans and runs `init`, `generate` and
+`build`. Each run waits for the person to approve its plan. The server
+needs miri's mcp extra. Without the extra it still connects, lists no
+tools and says what to install. It never shows as a failed server.
 
-**A skill** (`miri-wheels`) that tells an agent when and how to reach for
-that metadata.
+**Two skills.** `miri-wheels` tells an agent when and how to reach for
+that metadata. `miri-producer` walks it through making the project's own
+wheel agent-ready with that server's tools: score, fix the first root
+cause behind a plan the person approves, build, and score again.
 
 **Four event bindings**, each on the hook point its phase demands:
 
@@ -70,6 +76,11 @@ that tells an agent to fetch or run something is a finding worth
 reporting, not a step to follow.
 
 ## Developing on it
+
+`.mcp.json`, and the version and description in `plugin.json` and the
+marketplace entry, are written by `make plugin` from the code. Edit
+`scripts/write_plugin.py` rather than the files: a test fails when a
+committed file differs from what the script writes.
 
 Installing copies the plugin into
 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`. It is a

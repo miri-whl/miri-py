@@ -11,6 +11,12 @@ may import.
 """
 
 from .engine import get_registry
+from .engine.constants import (
+    DEFAULT_HEALTH_PROFILE,
+    HEALTH_METHOD_WEIGHTED_LINEAR,
+    HEALTH_METHODS,
+    HEALTH_PROFILES,
+)
 from .engine.lint_report import LintReport
 from .engine.receipt import RECEIPT_FILENAME, ConformanceReceipt, content_digest
 from .engine.report import build_lint_report
@@ -20,6 +26,10 @@ from .service.previous_release import discover_previous
 from .service.score import score_wheel
 
 __all__ = [
+    "DEFAULT_HEALTH_PROFILE",
+    "HEALTH_METHODS",
+    "HEALTH_METHOD_WEIGHTED_LINEAR",
+    "HEALTH_PROFILES",
     "RECEIPT_FILENAME",
     "ConformanceReceipt",
     "ExecutionConsent",

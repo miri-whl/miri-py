@@ -11,12 +11,12 @@ import pytest
 
 from miri_framework.cli.doctor import DiagnosticResult, DoctorPayload
 from miri_py.core.validation_models import ValidationResult
+from miri_py.features.analyze.service import QualityTool
 from miri_py.features.validate.service.check import CheckPayload, CheckSeverity
 from miri_py.features.validate.service.validate import (
     ValidationPayload,
     ValidationScope,
 )
-from miri_py.service.analysis import QualityTool
 
 ERRORS = ["manifest.json is missing", "patterns.json is invalid"]
 WARNINGS = ["examples/ is empty"]

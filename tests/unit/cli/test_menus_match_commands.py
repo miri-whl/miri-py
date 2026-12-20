@@ -22,7 +22,7 @@ from typing import Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: Words that appear in menu prose and are not commands. Kept small on
 #: purpose: a long list here would start hiding real mistakes.

@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from miri_py.linter.integrations import (
+from miri_py.features.analyze.engine.integrations import (
     CheckWheelContentsIntegration,
     ExternalTool,
     PyDistCheckIntegration,
@@ -30,7 +30,7 @@ from miri_py.linter.integrations import (
     TwineCheckIntegration,
     run_tool,
 )
-from miri_py.linter.integrations.protocol import ExternalToolResult
+from miri_py.features.analyze.engine.integrations.protocol import ExternalToolResult
 
 REAL_INTEGRATIONS = [
     CheckWheelContentsIntegration,
@@ -98,7 +98,7 @@ def test_every_shipped_integration_satisfies_the_protocol(integration: type) -> 
 def test_no_integration_offers_the_method_the_caller_used(integration: type) -> None:
     """`run_analysis` never existed; the regression is calling it again."""
     assert not hasattr(integration(), "run_analysis"), (
-        "if this method now exists, check that analyze_cmd still calls "
+        "if this method now exists, check that analyze-code still calls "
         "validate() through run_tool rather than reverting"
     )
 

@@ -9,12 +9,13 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.commands import serve_cmd
-from miri_py.cli.main import miri
-from miri_py.server import TOOLS, ClientConfig
-from miri_py.server.clientconfig import SERVER_NAME
-from miri_py.server.extra import SDK_REQUIREMENT, install_hint
-from miri_py.server.workspace import PROJECT_DIR_VARIABLE
+from miri_py.app import serve as serve_cmd
+from miri_py.app.cli import miri
+from miri_py.app.mcp import TOOLS, ClientConfig
+from miri_py.app.mcp.clientconfig import SERVER_NAME, ClientEntry
+from miri_py.app.mcp.extra import SDK_REQUIREMENT, install_hint
+from miri_py.app.mcp.http import MIN_TOKEN_LENGTH, TOKEN_VARIABLE
+from miri_py.core.mcp.workspace import PROJECT_DIR_VARIABLE
 from tests.unit.test_install_hints import FROM_AN_INDEX
 
 USAGE_EXIT = 2
@@ -89,6 +90,7 @@ class TestTheClientConfig:
         """The `claude mcp add` line and the JSON block start one process."""
         config = ClientConfig.of(tmp_path, EXECUTABLE)
         entry = config.mcp_servers[SERVER_NAME]
+        assert isinstance(entry, ClientEntry)
         words = shlex.split(config.claude_code)
         assert words[: words.index("--")] == ["claude", "mcp", "add", SERVER_NAME]
         assert words[words.index("--") + 1 :] == [entry.command, *entry.args]
@@ -123,3 +125,86 @@ class TestWithoutTheSdk:
         """miri is on no index; the hint installs from a release tag."""
         assert not FROM_AN_INDEX.search(install_hint())
         assert "git+" in install_hint()
+
+
+TOKEN = "s" * MIN_TOKEN_LENGTH
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestOverHttp:
+    """`--http` and its options: where it listens, and when it refuses to (M8)."""
+
+    def test_the_description_names_the_url(self) -> None:
+        """`--json` says what it would listen on, and starts nothing."""
+        answer = _json(["serve", "--http", "--port", "9100"], env={TOKEN_VARIABLE: ""})
+        assert answer["transport"] == "streamable-http"
+        assert answer["url"] == "http://127.0.0.1:9100/mcp"
+
+    def test_stdio_has_no_url(self) -> None:
+        """The description over stdio is the one it always was, plus a null URL."""
+        assert _json(["serve"])["url"] is None
+
+    @pytest.mark.parametrize(
+        "args", [["--host", "0.0.0.0"], ["--port", "9000"], ["--allow-host", "x"]]
+    )
+    def test_http_options_need_http(self, args: list[str]) -> None:
+        """An option that would be ignored is refused instead."""
+        result = CliRunner().invoke(miri, ["--json", "serve", *args])
+        assert result.exit_code == USAGE_EXIT
+        assert "only apply with --http" in json.loads(result.stdout)["error"]["message"]
+
+    def test_beyond_loopback_without_a_token_is_refused(self) -> None:
+        """Refused before anything binds, naming the variable to set."""
+        result = CliRunner().invoke(
+            miri,
+            ["--json", "serve", "--http", "--host", "0.0.0.0"],
+            env={TOKEN_VARIABLE: ""},
+        )
+        assert result.exit_code == USAGE_EXIT
+        assert TOKEN_VARIABLE in json.loads(result.stdout)["error"]["message"]
+
+    def test_the_http_config_names_the_token_never_its_value(
+        self, tmp_path: Path
+    ) -> None:
+        """Both forms carry the variable; neither carries the token."""
+        result = CliRunner().invoke(
+            miri,
+            ["--json", "serve", "--http", "--print-config", "-C", str(tmp_path)],
+            env={TOKEN_VARIABLE: TOKEN},
+        )
+        assert TOKEN not in result.stdout
+        answer = json.loads(result.stdout)
+        entry = answer["mcpServers"][SERVER_NAME]
+        assert entry == {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/mcp",
+            "headers": {"Authorization": "Bearer ${MCP_TOKEN}"},
+        }
+        assert '--header "Authorization: Bearer $MCP_TOKEN"' in answer["claude_code"]
+
+
+@pytest.mark.unit
+class TestTheHttpClientConfig:
+    """The line a person runs to attach Claude Code to a listening server."""
+
+    def test_the_line_adds_an_http_server(self, tmp_path: Path) -> None:
+        """The shell expands the token when the person runs the line."""
+        config = ClientConfig.over_http(tmp_path, "http://127.0.0.1:8765/mcp", True)
+        words = shlex.split(config.claude_code)
+        assert words[:7] == [
+            "claude",
+            "mcp",
+            "add",
+            "--transport",
+            "http",
+            SERVER_NAME,
+            "http://127.0.0.1:8765/mcp",
+        ]
+        assert words[-2:] == ["--header", "Authorization: Bearer $MCP_TOKEN"]
+
+    def test_without_a_token_there_is_no_header(self, tmp_path: Path) -> None:
+        """A loopback server with no token takes none."""
+        config = ClientConfig.over_http(tmp_path, "http://127.0.0.1:8765/mcp", False)
+        assert "--header" not in config.claude_code
+        assert config.mcp_servers[SERVER_NAME].model_dump()["headers"] == {}

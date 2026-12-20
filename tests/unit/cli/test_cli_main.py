@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import main, miri
+from miri_py.app.cli import main, miri
 
 
 class TestCLIMain:
@@ -30,7 +30,7 @@ class TestCLIMain:
 
     def test_main_function(self):
         """Test main entry point function (exits 0 on success)."""
-        with patch("miri_py.cli.main.miri") as mock_miri:
+        with patch("miri_py.app.cli.miri") as mock_miri:
             with pytest.raises(SystemExit) as excinfo:
                 main()
             mock_miri.assert_called_once()
@@ -38,7 +38,7 @@ class TestCLIMain:
 
     def test_main_function_with_exception(self):
         """Test main function with exception handling."""
-        with patch("miri_py.cli.main.miri", side_effect=Exception("Test error")):
+        with patch("miri_py.app.cli.miri", side_effect=Exception("Test error")):
             with patch("sys.exit") as mock_exit:
                 main()
                 mock_exit.assert_called_once_with(1)
@@ -172,7 +172,7 @@ class TestCLIHelperFunctions:
 
     def test_miri_constants_import(self):
         """Test that CLI main module can be imported."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         # Main CLI group should be importable
         assert miri is not None
@@ -190,7 +190,7 @@ class TestCLIHelperFunctions:
 
     def test_command_imports(self):
         """Test that command functions can be imported."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         # CLI group should have commands
         assert hasattr(miri, "commands")
@@ -214,7 +214,7 @@ class TestCLIHelperFunctions:
 
     def test_miri_group_configuration(self):
         """Test CLI group configuration and metadata."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         # CLI group should be properly configured
         assert miri.name == "miri"

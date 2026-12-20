@@ -10,6 +10,12 @@ from miri_py.linter.main import MIRILinter
 from miri_py.linter.models.report import LinterReport
 from miri_py.linter.validators.changelog_validator import ChangelogValidationResult
 
+# MIRILinter is deprecated in 0.12.0 and removed in 0.14.0, with these
+# tests. Until then they exercise it on purpose, so its warning is noise.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:MIRILinter is deprecated:DeprecationWarning"
+)
+
 
 class TestChangelogLinterIntegration:
     """Integration tests for changelog validation in the MIRI linter."""

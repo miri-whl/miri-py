@@ -30,7 +30,7 @@ from typing import Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: The withdrawn document and the flag that writes it.
 DOCUMENT: Final[str] = "api-graph.json"

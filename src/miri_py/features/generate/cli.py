@@ -13,10 +13,14 @@ from rich.panel import Panel
 from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
+from miri_framework.cli.output import (
+    emit_success,
+    expected_version_option,
+    json_output_option,
+)
 
-from ...cli.output import emit_success, expected_version_option, json_output_option
-from ...cli.service_bridge import progress_sink, report_service_error
-from ...service.core import ServiceError
+from ...core.service import ServiceError
+from ...core.service_bridge import progress_sink, report_service_error
 from .service import (
     COMMAND_NAME,
     DocumentsOnDisk,

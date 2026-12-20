@@ -1,0 +1,231 @@
+# Drive miri from an agent
+
+An agent can run miri for you through either of two MCP servers that miri ships. One server reads the packages
+you have installed. The other server works on the project in front of you. It scores the project's wheel, then
+generates the metadata and builds the wheel again. This page covers both servers and the confirmation step that
+stops an agent from writing into your project on its own. It ends with how to reach the second server from inside
+a sandbox.
+
+Both servers need the `mcp` extra. In a clone of miri-py, `make install-server` adds it. With the release wheel,
+name the extra when you install it:
+
+```bash
+pip install 'miri_py-0.11.2-py3-none-any.whl[mcp]'
+```
+
+## Which server to use
+
+| You want the agent to | Server | Command |
+|---|---|---|
+| Read the API, patterns or migration guide of a package you depend on | `miri-context` | `miri mcp` |
+| Score this project's wheel and make it agent-ready | `miri-producer` | `miri serve` |
+
+`miri-context` is read-only. It serves the agent-metadata that installed wheels ship, and it never imports or runs
+them. [Read an installed package](read-an-installed-package.md) covers that server in full.
+
+The other server, `miri-producer`, serves one project, the one it was started in. Each of its tools mirrors a
+command you would run yourself. A tool takes that command's arguments and returns what the command prints with
+`--json`. Most of these tools only read. Four of the tools write into the project or run its code, and those four
+wait for your consent.
+
+## Set it up
+
+The Claude Code plugin starts both servers, and [Installation](../install.md#the-claude-code-plugin) shows how to
+add it. Its `miri-producer` serves the folder you started Claude Code in.
+
+For any other client, or to register the server by hand, ask miri for the configuration. Run this in the project:
+
+```console
+$ miri serve --print-config
+Serves the project at /home/you/greet.
+
+Claude Code:
+  claude mcp add miri-producer -- /home/you/.venv/bin/miri serve -C /home/you/greet
+
+Another client, in its MCP settings file:
+{
+  "mcpServers": {
+    "miri-producer": {
+      "command": "/home/you/.venv/bin/miri",
+      "args": [
+        "serve",
+        "-C",
+        "/home/you/greet"
+      ]
+    }
+  }
+}
+```
+
+The configuration names the full path to `miri` and to the project. With those two paths your client can start
+the server from any folder.
+
+## What the producer serves
+
+The tools fall into four groups.
+
+| Group | Tools |
+|---|---|
+| Read the project | `score`, `check`, `validate`, `analyze_code`, `doctor`, `conformance`, `version`, `changelog`, `check_update` |
+| Plan a change | `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute` |
+| Make the change | `init`, `generate`, `build`, `score_execute` |
+| Follow a run | `run_status`, `cancel_run` |
+
+Beside the tools, the server keeps two resources. The first, `miri://project/score/last`, holds the last score
+report the server produced. With it, the agent reads the report back without knowing where it was written. The second,
+`miri://project/agent-metadata`, lists the package's agent-metadata documents. Each entry carries the URI to read
+the document at, such as `miri://project/agent-metadata/sdk-manifest.json`.
+
+The server also offers two prompts that walk the whole loop. `make_agent_ready` takes a project from its first
+score to a wheel that passes. The second prompt, `fix_first_must_failure`, fixes the first entry in the report's
+`first_move`. That field groups the MUST failures by root cause.
+
+## The confirmation step
+
+`init`, `generate`, `build` and `score_execute` each need a `confirm` token. Their plan tools hand the tokens out,
+one with each plan. A plan is the command's dry run. It lists every file the run would write, or every example it
+would execute. Here is `plan_build` on a small project called greet, trimmed to its first document:
+
+```json
+{
+  "ok": true,
+  "command": "build",
+  "dry_run": true,
+  "plan": {
+    "output_dir": "/home/you/greet/dist",
+    "generate_metadata": true,
+    "metadata_documents": [
+      {
+        "name": "sdk-manifest.json",
+        "path": "/home/you/greet/src/greet/agent-metadata/sdk-manifest.json",
+        "action": "write",
+        "reason": "always regenerated",
+        "exists": false
+      }
+    ],
+    "build_command": ["/home/you/.venv/bin/python", "-m", "build", "--wheel", "--outdir", "/home/you/greet/dist"]
+  },
+  "confirm": "eyJhcmd1bWVudHMiOiAi…",
+  "confirm_expires_utc": "2026-12-19T23:28:58+00:00"
+}
+```
+
+The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the
+tool, to the arguments the plan was made with, and to the plan itself. It lasts ten minutes and starts one run.
+`build` refuses the token for other arguments, or once the project's files have changed since the plan. When the
+server restarts, every token it handed out lapses.
+
+A call without a valid token writes nothing. Its answer is an error that names the way forward:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "CONFIRMATION_REQUIRED",
+    "message": "init needs the confirm token plan_init returns; call plan_init with the same arguments for a fresh one",
+    "retryable": false,
+    "suggestions": [
+      "call the plan tool the message names, with the same arguments",
+      "show the person its plan, and pass its `confirm` token only once they agree"
+    ]
+  }
+}
+```
+
+## Background runs
+
+`init` and `generate` finish before they answer. The other two gated tools can take a while. So `build` and
+`score_execute` answer at once with a run id and go on in the background:
+
+```json
+{
+  "ok": true,
+  "run": "build-9510098d",
+  "tool": "build",
+  "state": "running",
+  "step": "📋 Generating MIRI metadata...",
+  "result": null
+}
+```
+
+`run_status` reports on that run. Pass the run id as `run`, and `wait_seconds` (up to 60) to wait for its end.
+The answer is always a `runs` list, even for one run. A finished run carries the document its command prints with
+`--json` in `result`, or its error:
+
+```json
+{
+  "ok": true,
+  "runs": [
+    {
+      "run": "build-9510098d",
+      "tool": "build",
+      "state": "finished",
+      "started_utc": "2026-12-19T23:18:58+00:00",
+      "ended_utc": "2026-12-19T23:18:59+00:00",
+      "result": { "ok": true, "command": "build", "dry_run": false, "…": "…" }
+    }
+  ]
+}
+```
+
+`cancel_run` stops a run at its next step. The server makes one gated run at a time. While a run is under way,
+it refuses another gated call with `BUSY`. That error is retryable, and the call's token stays good for the next
+try.
+
+Scoring the wheel that build made gave greet 43 of 48 points. That is a conformance score of 90. Its health score
+was 98.8, and no MUST check failed. [Read the report](read-the-report.md) explains those numbers.
+
+## From inside a sandbox
+
+A sandboxed agent, such as one in a container, cannot start a process on your machine. Serve the project over HTTP
+instead, and let the agent connect to it:
+
+```bash
+export MCP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+miri serve --http
+```
+
+The server listens on `http://127.0.0.1:8765/mcp` by default. `--host` and `--port` change that. Every request
+passes three checks before it reaches a tool:
+
+| Check | Refused with | Passes when |
+|---|---|---|
+| Host | 421 | the `Host` header names this server: a loopback name, the bound host, or one given with `--allow-host` |
+| Origin | 403 | there is no `Origin` header, or it names this server's own address |
+| Token | 401 | the request carries `Authorization: Bearer` and the value of `MCP_TOKEN` |
+
+A container usually reaches your machine under a name such as `host.docker.internal`. Allow that name, and bind
+the narrowest address the container can reach:
+
+```bash
+miri serve --http --host 0.0.0.0 --allow-host host.docker.internal
+```
+
+miri refuses to serve beyond this machine without a token:
+
+```console
+$ miri serve --http --host 0.0.0.0
+✗ --host 0.0.0.0 reaches beyond this machine, and anything that can reach the
+port could write into the project; set MCP_TOKEN to a token of at least 32
+characters, or serve on 127.0.0.1
+```
+
+It also refuses a token shorter than 32 characters. Add `--print-config` to see the client configuration for the
+address you chose. The configuration names the variable `MCP_TOKEN` and never its value:
+
+```console
+$ miri serve --http --host 0.0.0.0 --allow-host host.docker.internal --print-config
+Serves the project at /home/you/greet.
+
+Claude Code:
+  claude mcp add --transport http miri-producer http://0.0.0.0:8765/mcp --header "Authorization: Bearer $MCP_TOKEN"
+```
+
+Replace `0.0.0.0` in that URL with the name the client uses, such as `host.docker.internal`, and give the client
+the same `MCP_TOKEN`.
+
+## Without MCP
+
+Every command the producer mirrors also runs from the shell with `--json`, and prints the same document the tool
+returns. `miri --describe` prints every command and option as JSON. `miri --help` ends with a section
+titled "For an agent" that lists the commands an agent reaches for first.

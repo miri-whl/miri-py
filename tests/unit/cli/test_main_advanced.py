@@ -7,7 +7,7 @@ beyond the basic tests already in test_miri_main.py.
 
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 
 class TestMainCLIAdvanced:
@@ -109,18 +109,21 @@ class TestMainCLIAdvanced:
 
     def test_miri_imports_and_dependencies(self):
         """Test that CLI imports work correctly."""
-        import miri_py.cli.main
+        import miri_py.app.cli
 
         # Should import successfully
-        assert miri_py.cli.main is not None
+        assert miri_py.app.cli is not None
 
     def test_miri_constants_usage(self):
-        """Test that CLI constants are properly used."""
-        from miri_py.cli import main as main_module
+        """The console script's target, `miri_py.app.cli:main`, is callable.
 
-        # Module should import successfully (constants used internally)
-        assert main_module is not None
-        assert callable(main_module)
+        It was reached as `from miri_py.cli import main`, which the
+        package no longer re-exports: importing `main` there made any
+        feature's command module fail when imported first.
+        """
+        from miri_py.app.cli import main
+
+        assert callable(main)
 
     def test_context_creation(self):
         """Test context creation and management."""
@@ -160,7 +163,7 @@ class TestMainCLIAdvanced:
 
     def test_miri_module_structure(self):
         """Test CLI module structure and exports."""
-        from miri_py.cli.main import main, miri
+        from miri_py.app.cli import main, miri
 
         # Should have main CLI function and miri group
         assert callable(main)
@@ -176,7 +179,7 @@ class TestMainCLIHelpers:
 
     def test_main_module_imports(self):
         """Test main module imports are working."""
-        from miri_py.cli.main import main, miri
+        from miri_py.app.cli import main, miri
 
         # Module should import successfully
         assert main is not None
@@ -185,7 +188,7 @@ class TestMainCLIHelpers:
 
     def test_constants_imports(self):
         """Test constants imports in main module."""
-        from miri_py.cli.main import main, miri, register_commands
+        from miri_py.app.cli import main, miri, register_commands
 
         # Should import successfully
         assert main is not None
@@ -195,7 +198,7 @@ class TestMainCLIHelpers:
 
     def test_command_imports(self):
         """Test command imports in main module."""
-        from miri_py.cli.main import main, miri, register_commands
+        from miri_py.app.cli import main, miri, register_commands
 
         # Should have some command structure
         assert callable(main)
@@ -205,7 +208,7 @@ class TestMainCLIHelpers:
 
     def test_miri_group_configuration(self):
         """Test CLI group configuration."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         # Should be properly configured
         assert miri.name == "miri"
@@ -213,14 +216,14 @@ class TestMainCLIHelpers:
 
     def test_miri_context_settings(self):
         """Test CLI context settings."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         # Should have context settings
         assert hasattr(miri, "context_settings")
 
     def test_module_level_configuration(self):
         """Test module-level configuration."""
-        from miri_py.cli.main import main, miri
+        from miri_py.app.cli import main, miri
 
         # Should be properly configured at module level
         assert main is not None
@@ -238,7 +241,7 @@ class TestMainCLIIntegration:
 
     def test_miri_command_discovery(self):
         """Test CLI command discovery and registration."""
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         commands = miri.commands
         assert isinstance(commands, dict)
@@ -305,7 +308,7 @@ class TestMainCLIEdgeCases:
     def test_miri_interrupt_handling(self):
         """Test CLI interrupt handling."""
         # Test that CLI can be created and used
-        from miri_py.cli.main import miri
+        from miri_py.app.cli import miri
 
         assert miri is not None
 

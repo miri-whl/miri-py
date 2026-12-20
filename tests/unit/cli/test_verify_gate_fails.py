@@ -35,7 +35,7 @@ from typing import Final
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: A package with no `agent-metadata/`, so MIRI-PY-006 — a MUST — fails.
 #: The point of the fixture is that `--verify` must notice.

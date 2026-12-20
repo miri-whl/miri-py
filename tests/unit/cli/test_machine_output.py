@@ -11,8 +11,8 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from miri_py.cli.main import miri
-from miri_py.cli.output import SCHEMA_VERSION
+from miri_framework.cli.output import SCHEMA_VERSION
+from miri_py.app.cli import miri
 
 
 @pytest.fixture()
@@ -119,7 +119,7 @@ class TestParseErrorEnvelope:
         """Invoke the real entry point with a patched argv."""
         import sys as sys_module
 
-        from miri_py.cli.main import main
+        from miri_py.app.cli import main
 
         monkeypatch.setattr(sys_module, "argv", ["miri", *argv])
         with pytest.raises(SystemExit) as excinfo:
@@ -166,7 +166,7 @@ class TestErrorEnvelopeRichness:
         """Invoke the real entry point and return the error object."""
         import sys as sys_module
 
-        from miri_py.cli.main import main
+        from miri_py.app.cli import main
 
         monkeypatch.setattr(sys_module, "argv", ["miri", *argv])
         with pytest.raises(SystemExit):
@@ -204,9 +204,11 @@ class TestErrorEnvelopeRichness:
     @pytest.mark.conformance("MIRI-CLI-014")
     def test_transient_and_permanent_failures_are_distinguishable(self):
         """Only genuinely transient codes are retryable."""
-        from miri_py.cli.output import ErrorCode
+        from miri_framework.cli.output import ErrorCode
 
         assert ErrorCode.UPDATE_CHECK_UNAVAILABLE.is_retryable() is True
+        # A gated run refused because another is under way succeeds later.
+        assert ErrorCode.BUSY.is_retryable() is True
         for code in (
             ErrorCode.USAGE_ERROR,
             ErrorCode.INVALID_PACKAGE_PATH,
@@ -248,7 +250,7 @@ class TestEveryCommandSpeaksJson:
         recorded here so a future reader knows it was weighed. Retiring
         it needs a release to announce the deprecation in.
         """
-        from miri_py.cli.main import miri as root
+        from miri_py.app.cli import miri as root
 
         aliased: list[str] = []
         for name, command in sorted(root.commands.items()):

@@ -16,13 +16,13 @@ from click.testing import CliRunner
 
 from miri_framework.cli.output import ErrorCode
 from miri_framework.integration import TriggerResponse
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
+from miri_py.core.service import ServiceError
 from miri_py.features.consume.service.consume import consume_package
 from miri_py.features.consume.service.trigger import (
     MAX_REPORTED_PROBLEMS,
     respond_to_event,
 )
-from miri_py.service.core import ServiceError
 
 MISSING_PACKAGE: Final[str] = "no_such_package_for_miri_tests"
 EVENT: Final[str] = json.dumps(

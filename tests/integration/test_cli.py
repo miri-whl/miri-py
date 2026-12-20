@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from miri_py import __version__
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 
 class TestCLIIntegration:

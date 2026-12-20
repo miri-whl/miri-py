@@ -21,7 +21,7 @@ from click.testing import CliRunner
 from packaging.version import InvalidVersion, Version
 
 from miri_py._version import package_version
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: These exercise the real product end to end: scoring a built wheel
 #: with every vendored check, or spawning the CLI as a child process.
@@ -52,7 +52,7 @@ def _run(*argv: str, stdin: str = "") -> subprocess.CompletedProcess:
         The completed process.
     """
     return subprocess.run(
-        [sys.executable, "-m", "miri_py.cli.main", *argv],
+        [sys.executable, "-m", "miri_py.app.cli", *argv],
         capture_output=True,
         text=True,
         input=stdin,
@@ -142,12 +142,17 @@ class TestDeprecationChannel:
 
     # Each deprecated surface, invoked the way a caller would, with the
     # replacement its warning must name. `lint` was the subject until
-    # 0.7.0 removed it; 0.12.0 deprecated these two.
+    # 0.7.0 removed it; 0.12.0 deprecated these four.
     INVOCATIONS = (
         pytest.param(("upgrade-metadata", "{tmp}"), "generate", id="upgrade-metadata"),
         pytest.param(("doctor", "--fix"), "doctor", id="doctor --fix"),
         pytest.param(
             ("validate", "{tmp}", "--fix-auto"), "init", id="validate --fix-auto"
+        ),
+        pytest.param(
+            ("analyze-code", "{tmp}", "--include-miri"),
+            "score",
+            id="analyze-code --include-miri",
         ),
     )
 

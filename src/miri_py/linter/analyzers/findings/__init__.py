@@ -31,6 +31,7 @@ One module per analyzer; the names are re-exported here so the analyzers
 import from one place.
 """
 
+from ....features.analyze.engine.bandit import BanditIssue, BanditOutput
 from .common import UNMEASURED, percentage
 from .documentation import NOTE_DOCS_NEED_SOURCE, DocstringCoverage
 from .security import (
@@ -46,8 +47,6 @@ from .security import (
     TOOL_UNAVAILABLE_SCORE,
     WHEEL_ASSUMED_SECURITY_SCORE,
     BanditFindings,
-    BanditIssue,
-    BanditOutput,
     ComplexityMeasurement,
     RadonFunction,
 )

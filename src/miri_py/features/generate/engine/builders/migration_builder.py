@@ -32,6 +32,16 @@ MIGRATION_GUIDE_SCHEMA_URL: Final[str] = (
 # linter reading the document back later — if one ever does.
 CHANGE_ID_PATTERN: Final[str] = r"^[a-z_][a-z0-9_]*$"
 
+# The guide fields generation owns in a guide it did not write: the
+# stamp, the deprecations derived from the markers, and the summary
+# count of them. `deprecations` names both the list and its count.
+FIELD_GENERATED_AT: Final[str] = "generated_at"
+FIELD_SUMMARY: Final[str] = "summary"
+FIELD_DEPRECATIONS: Final[str] = "deprecations"
+
+# The last segment of a `from_version` that names a whole release line.
+RELEASE_LINE_WILDCARD: Final[str] = "x"
+
 
 class MigrationType(StrEnum):
     """The schema's closed set of version-change categories."""
@@ -284,6 +294,64 @@ class ChangeSets(BaseModel):
     new_features: list[NewFeature] = Field(default_factory=list)
     deprecations: list[Deprecation] = Field(default_factory=list)
     compatibility: CompatibilityInfo = Field(default_factory=CompatibilityInfo)
+
+
+def previous_release_line(version: str) -> str:
+    """The release line a first migration guide migrates from.
+
+    A patch release migrates from its own line (`0.11.2` from `0.11.x`)
+    and a minor release from the line before it (`0.12.0` from
+    `0.11.x`). The first release of a major has no earlier line this can
+    name without the index, so it gets its own; the producer corrects it
+    once, and generation keeps what they wrote.
+
+    Args:
+        version: The release the guide migrates to.
+
+    Returns:
+        A `from_version` that migration-guide-v1's pattern accepts.
+
+    Raises:
+        ValueError: When the version is not PEP 440.
+    """
+    try:
+        release = Version(version).release
+    except InvalidVersion as error:
+        raise ValueError(f"version {version!r} is not PEP 440") from error
+    major, minor, micro = (*release, 0, 0)[:3]
+    if micro == 0 and minor > 0:
+        minor -= 1
+    return f"{major}.{minor}.{RELEASE_LINE_WILDCARD}"
+
+
+def with_derived_deprecations(
+    document: JsonObject, deprecations: list[JsonObject]
+) -> JsonObject:
+    """A shipped guide with its deprecations re-derived and its stamp moved.
+
+    Lifecycle and Security Metadata §6 makes the PEP 702 markers the
+    source of truth and the guide's `deprecations` a list derived from
+    them, so the list and its summary count are replaced. Everything
+    else in the guide is the producer's and is kept, in its own key
+    order. A guide that carries no list and has nothing to derive keeps
+    having none.
+
+    Args:
+        document: The guide as it is on disk.
+        deprecations: The entries the markers derive.
+
+    Returns:
+        The guide to write.
+    """
+    updated = dict(document)
+    updated[FIELD_GENERATED_AT] = utc_stamp()
+    if not deprecations and FIELD_DEPRECATIONS not in document:
+        return updated
+    updated[FIELD_DEPRECATIONS] = list(deprecations)
+    summary = document.get(FIELD_SUMMARY)
+    if isinstance(summary, dict):
+        updated[FIELD_SUMMARY] = {**summary, FIELD_DEPRECATIONS: len(deprecations)}
+    return updated
 
 
 class MigrationBuilder:

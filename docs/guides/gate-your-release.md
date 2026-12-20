@@ -188,5 +188,6 @@ the full report and the fix for each failure.
 Run `miri score` on the kept wheel with the same previous release. The report names each symbol that changed and went
 unmentioned, in this case `public interface 'Client.from_env' removed without prior deprecation` (030) and `api_index
 lost 'Client.from_env' and no changelog entry names it` (043). Add those names to `changelog.json`. A removal that no
-earlier release deprecated fails 030 whatever the changelog says. To clear it, restore the interface, list it under
-`deprecations` in this release's `migration-guide.json`, and remove it in a later release.
+earlier release deprecated fails 030 whatever the changelog says. To clear it, restore the interface and mark it
+`@deprecated` with a message that names its replacement and the release that removes it. `miri build` lists it under
+`deprecations` in this release's `migration-guide.json`, and you remove it in a later release.

@@ -16,11 +16,11 @@ import pytest
 from click.testing import CliRunner
 
 from miri_framework.cli.output import ErrorCode
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
+from miri_py.core.service import ServiceError
 from miri_py.features.score.service import score as score_service
 from miri_py.features.score.service.execution import ExecutionConsent, plan_execution
 from miri_py.features.score.service.score import score_wheel
-from miri_py.service.core import ServiceError
 from tests.unit.cli.test_score import silver_wheel
 
 HOW = "pass the token"

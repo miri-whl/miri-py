@@ -82,24 +82,17 @@ SKIPPED: Final[tuple[str, ...]] = (f"{PACKAGE}.examples",)
 
 #: Each module's feature, by its longest listed dotted prefix.
 FEATURE_OF: Final[dict[str, Feature]] = {
-    # The front ends and the process entry: app/ in the target.
+    # The front ends and the process entry: app/ (the CLI group and the server).
     f"{PACKAGE}.__main__": Feature.APP,
-    f"{PACKAGE}.cli": Feature.APP,
-    f"{PACKAGE}.cli.main": Feature.APP,
-    f"{PACKAGE}.cli.commands": Feature.APP,
-    f"{PACKAGE}.cli.commands.serve_cmd": Feature.APP,
-    f"{PACKAGE}.server": Feature.APP,
-    # Shared by every feature: core/ in the target. The CLI kit (the
-    # envelope and the progress bridge) is the standard's core/service.
+    f"{PACKAGE}.app": Feature.APP,
+    # Shared by every feature: core/, which holds the service contract
+    # (`core.service`) and the CLI's half of it (`core.service_bridge`);
+    # the envelope kit is the framework's.
     f"{PACKAGE}._aliases": Feature.CORE,
     f"{PACKAGE}._framework": Feature.CORE,
     f"{PACKAGE}._miri": Feature.CORE,
     f"{PACKAGE}._version": Feature.CORE,
     f"{PACKAGE}.constants": Feature.CORE,
-    f"{PACKAGE}.service": Feature.CORE,
-    f"{PACKAGE}.service.core": Feature.CORE,
-    f"{PACKAGE}.cli.output": Feature.CORE,
-    f"{PACKAGE}.cli.service_bridge": Feature.CORE,
     f"{PACKAGE}.core": Feature.CORE,
     f"{PACKAGE}.core.models": Feature.CORE,
     f"{PACKAGE}.core.json_types": Feature.CORE,
@@ -111,11 +104,12 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.templates": Feature.CORE,
     # score
     f"{PACKAGE}.features.score": Feature.SCORE,
-    # analyze: the analyzers, the tool integrations and the old layered
-    # linter, wheel discovery included (only the old linter reads it).
+    # analyze: the command, its service and the tool integrations, and
+    # the old layered linter its deprecated "miri" row runs, wheel
+    # discovery included (only the old linter reads it). The old linter
+    # stays in linter/ until 0.14.0 deletes it.
+    f"{PACKAGE}.features.analyze": Feature.ANALYZE,
     f"{PACKAGE}.linter": Feature.ANALYZE,
-    f"{PACKAGE}.service.analysis": Feature.ANALYZE,
-    f"{PACKAGE}.cli.commands.analyze_cmd": Feature.ANALYZE,
     # generate
     f"{PACKAGE}.features.generate": Feature.GENERATE,
     # init
@@ -161,13 +155,15 @@ PENDING: Final[dict[tuple[str, str], str]] = {
     (
         f"{PACKAGE}.features.validate.cli.run",
         f"{PACKAGE}.features.init",
-    ): "0.13.0: the --fix-auto fixers are removed",
+    ): "0.14.0: the --fix-auto fixers are removed",
 }
 
 #: Rule 3 today: CLI modules that import their own feature's engine,
 #: nearly all for records that become the feature's models.py in L7.
 CLI_REACHES_ENGINE: Final[dict[str, str]] = {
-    f"{PACKAGE}.cli.commands.analyze_cmd": "L7: tool names and measurement records",
+    f"{PACKAGE}.features.analyze.cli": (
+        "0.14.0: the notes under the deprecated miri row go with the old linter"
+    ),
     f"{PACKAGE}.features.score.cli.score": "L7: the report record and the PDF writer",
     f"{PACKAGE}.features.score.cli.render": "L7: the report record and its presentation",
     f"{PACKAGE}.features.consume.cli.mcp": "by design: it starts the consumer server",
@@ -268,18 +264,16 @@ def role_of(module: str) -> Role:
 
     Returns:
         For a moved feature, by its module name (the package itself is
-        its public API, with the service); otherwise CLI under `cli/`,
-        SERVICE under `service/`, and ENGINE elsewhere.
+        its public API, with the service); otherwise CLI under `app/`,
+        and ENGINE elsewhere.
     """
     if module.startswith(f"{FEATURES}."):
         parts = module.split(".")
         if len(parts) == 3:
             return Role.SERVICE
         return FEATURE_ROLES.get(parts[3], Role.ENGINE)
-    if module.startswith(f"{PACKAGE}.cli."):
+    if module.startswith(f"{PACKAGE}.app."):
         return Role.CLI
-    if module.startswith(f"{PACKAGE}.service."):
-        return Role.SERVICE
     return Role.ENGINE
 
 
@@ -377,11 +371,18 @@ def cli_reaching_engine(root: Path) -> dict[str, list[str]]:
     Args:
         root: The `miri_py` package directory.
 
+    Only a target that is a module counts. `from . import score_wheel`
+    names `features.score.score_wheel`, a name the feature's public API
+    exports, not a module of its engine; `from .engine import x` still
+    names the `engine` module.
+
     Returns:
         Each such CLI module, with the engine modules it imports.
     """
     found: dict[str, list[str]] = {}
-    for module, path in _sources(root):
+    sources = list(_sources(root))
+    modules = {module for module, _ in sources}
+    for module, path in sources:
         feature = feature_of(module)
         if feature in (None, Feature.APP, Feature.CORE):
             continue
@@ -391,7 +392,9 @@ def cli_reaching_engine(root: Path) -> dict[str, list[str]]:
             {
                 target
                 for _, target in _imports(module, path)
-                if feature_of(target) is feature and role_of(target) is Role.ENGINE
+                if target in modules
+                and feature_of(target) is feature
+                and role_of(target) is Role.ENGINE
             }
         )
         if reached:
@@ -520,7 +523,7 @@ class TestTheRules:
                 "features/generate/engine/builders/x.py",
                 "def f():\n    from miri_py.features.consume.engine import server\n",
             ),
-            ("features/score/service/x.py", "from ....cli.main import cli\n"),
+            ("features/score/service/x.py", "from ....app.cli import miri\n"),
         ],
     )
     def test_a_forbidden_crossing_is_caught(
@@ -551,7 +554,7 @@ class TestTheRules:
                 "features/build/service/x.py",
                 "from ....features.score import score_wheel\n",
             ),
-            ("cli/main.py", "from ..features.score.cli.score import score\n"),
+            ("app/cli.py", "from ..features.score.cli.score import score\n"),
             ("features/score/engine/x.py", "from .context import WheelContext\n"),
             (
                 "features/generate/service.py",
@@ -581,12 +584,25 @@ class TestTheRules:
             tmp_path: Where the scratch package is written.
         """
         root = tmp_path / PACKAGE
+        _write(root, "features/generate/engine/__init__.py", "")
         _write(root, "features/generate/cli.py", "from .engine import parsers\n")
 
         reaching = cli_reaching_engine(root)
 
         engine = f"{PACKAGE}.features.generate.engine"
         assert engine in reaching[f"{PACKAGE}.features.generate.cli"]
+
+    def test_a_name_from_the_public_api_is_not_the_engine(self, tmp_path: Path) -> None:
+        """`from . import score_wheel` goes through the feature's `__init__.py`.
+
+        Args:
+            tmp_path: Where the scratch package is written.
+        """
+        root = tmp_path / PACKAGE
+        _write(root, "features/score/__init__.py", "")
+        _write(root, "features/score/mcp.py", "from . import score_wheel\n")
+
+        assert cli_reaching_engine(root) == {}
 
     @pytest.mark.parametrize(
         ("target", "allowed"),

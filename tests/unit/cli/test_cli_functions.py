@@ -108,7 +108,7 @@ class TestContextNarrowing:
         """
         import click
 
-        from miri_py.cli.main import MIRIContext
+        from miri_py.app.cli import MIRIContext
 
         settings = MIRIContext.of(click.Context(click.Command("x")))
 
@@ -120,7 +120,7 @@ class TestContextNarrowing:
         """A real context must not be replaced by a default one."""
         import click
 
-        from miri_py.cli.main import MIRIContext
+        from miri_py.app.cli import MIRIContext
 
         ctx = click.Context(click.Command("x"))
         ctx.obj = MIRIContext()
@@ -129,9 +129,9 @@ class TestContextNarrowing:
         assert MIRIContext.of(ctx).json_output is True
 
     def test_narrowing_survives_the_dash_m_double_import(self):
-        """`python -m miri_py.cli.main` makes this module `__main__`.
+        """`python -m miri_py.app.cli` makes this module `__main__`.
 
-        `__main__.MIRIContext` and `miri_py.cli.main.MIRIContext` are then
+        `__main__.MIRIContext` and `miri_py.app.cli.MIRIContext` are then
         two distinct classes. An `isinstance` narrowing fails there and
         hands back a default — which dropped `--json` and made the
         machine channel emit prose. Simulated with a stand-in carrying
@@ -139,7 +139,7 @@ class TestContextNarrowing:
         """
         import click
 
-        from miri_py.cli.main import MIRIContext
+        from miri_py.app.cli import MIRIContext
 
         class Impostor:
             """A MIRIContext from a differently-imported module."""

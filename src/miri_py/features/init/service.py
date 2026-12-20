@@ -34,7 +34,7 @@ from ...core.package_layout import (
     has_miri_config,
     locate_named_package,
 )
-from ...service.core import (
+from ...core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,
@@ -137,6 +137,16 @@ class InitPayload(BaseModel):
     template: str = Field(default=InitTemplate.BASIC.value)
     dry_run: bool = Field(default=False)
     planned: list[InitPlan] = Field(default_factory=list)
+
+    def writes(self) -> list[str]:
+        """Every entry the run creates or changes, kept ones aside.
+
+        Returns:
+            Their paths, in plan order.
+        """
+        return [
+            entry.path for entry in self.planned if entry.action is not InitAction.KEEP
+        ]
 
     def kept(self) -> list[str]:
         """The files that were there and the run left alone.

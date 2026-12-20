@@ -11,10 +11,10 @@ pytest.importorskip("mcp")
 
 from mcp.types import Tool  # noqa: E402
 
-from miri_py.server import TOOLS  # noqa: E402
-from miri_py.server import app as server_app  # noqa: E402
-from miri_py.server.confirm import GatedTool  # noqa: E402
-from miri_py.server.tools import reads  # noqa: E402
+from miri_py.app.mcp import TOOLS  # noqa: E402
+from miri_py.app.mcp import server as server_app  # noqa: E402
+from miri_py.core.mcp.confirm import GatedTool  # noqa: E402
+from miri_py.features.meta import mcp as meta_tools  # noqa: E402
 from tests.support.mcp_client import document, with_client  # noqa: E402
 
 PRIVATE_DETAIL = "the private detail a trace names"
@@ -59,14 +59,14 @@ class TestListing:
             assert "Args:" not in tool.description
 
     def test_only_the_gated_tools_are_not_read_only(self, tmp_path: Path) -> None:
-        """A client asks before calling these four; the rest it may call freely."""
+        """A client asks before calling these four and cancel_run; the rest it may call freely."""
         listed = _listed(tmp_path)
         writers = {
             name
             for name, tool in listed.items()
             if tool.annotations is not None and not tool.annotations.read_only_hint
         }
-        assert writers == {tool.value for tool in GatedTool}
+        assert writers == {tool.value for tool in GatedTool} | {"cancel_run"}
 
     def test_running_code_is_advertised_as_destructive(self, tmp_path: Path) -> None:
         """build runs the backend and score_execute the examples; init can --force."""
@@ -126,9 +126,28 @@ class TestAnswering:
             """
             raise RuntimeError(PRIVATE_DETAIL)
 
-        monkeypatch.setattr(reads, "version_info", crash)
+        monkeypatch.setattr(meta_tools, "version_info", crash)
         body = document(tmp_path, "version")
         assert body["error"]["code"] == "INTERNAL_ERROR"
         assert body["error"]["message"] == server_app.MESSAGE_CRASHED
         assert PRIVATE_DETAIL not in str(body)
         assert PRIVATE_DETAIL in caplog.text
+
+
+@pytest.mark.unit
+class TestSuggestionsNameRealSurfaces:
+    """A tool no command mirrors is never sent to `miri <tool> --help`."""
+
+    def test_run_status_points_at_no_command(self, tmp_path: Path) -> None:
+        """`miri run_status` exits 2; the message says what to do instead."""
+        body = document(tmp_path, "run_status", {"run": "build-00000000"})
+        assert body["error"]["code"] == "USAGE_ERROR"
+        assert "run_status without a run" in body["error"]["message"]
+        assert not any(
+            "miri run_status" in line for line in body["error"]["suggestions"]
+        )
+
+    def test_a_mirroring_tool_still_names_its_command(self, tmp_path: Path) -> None:
+        """`check` has a command, and its help is the right place to look."""
+        body = document(tmp_path, "check", {"path": ".."})
+        assert any("miri check --help" in line for line in body["error"]["suggestions"])

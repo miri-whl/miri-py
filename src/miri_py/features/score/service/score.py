@@ -23,7 +23,7 @@ from miri_framework.cli.output import ErrorCode
 from miri_framework.engine.models import Level
 from miri_framework.engine.policy import get_policy
 
-from ....service.core import NullProgressSink, ProgressSink, ServiceError
+from ....core.service import NullProgressSink, ProgressSink, ServiceError
 from ..engine import (
     CheckOutcome,
     CheckRegistry,

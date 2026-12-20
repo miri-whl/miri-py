@@ -233,3 +233,7 @@ sync-checks: ## 🔄 Sync vendored MIRI Standard check definitions (from the rel
 	@echo "Syncing from the released checks wheel. Override with WHEEL=<path|url> SHA256=<digest>."
 	poetry run python scripts/sync_checks.py \
 		--wheel $(CHECKS_WHEEL_URL) --sha256 $(CHECKS_WHEEL_SHA256)
+
+.PHONY: plugin
+plugin: ## 🔌 Write the plugin's server list, version and description from the code
+	poetry run python scripts/write_plugin.py

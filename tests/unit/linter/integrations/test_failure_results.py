@@ -21,14 +21,14 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.integrations import (
+from miri_py.features.analyze.engine.integrations import (
     CheckWheelContentsIntegration,
     ExternalToolResult,
     PyDistCheckIntegration,
     PyromaIntegration,
     TwineCheckIntegration,
 )
-from miri_py.linter.integrations.protocol import REASON_TIMED_OUT
+from miri_py.features.analyze.engine.integrations.protocol import REASON_TIMED_OUT
 
 pytestmark = pytest.mark.unit
 
@@ -43,20 +43,25 @@ INTEGRATIONS = [
     (
         "pydistcheck",
         PyDistCheckIntegration,
-        "miri_py.linter.integrations.pydistcheck",
+        "miri_py.features.analyze.engine.integrations.pydistcheck",
         WHEEL,
     ),
-    ("pyroma", PyromaIntegration, "miri_py.linter.integrations.pyroma", SOURCE_DIR),
+    (
+        "pyroma",
+        PyromaIntegration,
+        "miri_py.features.analyze.engine.integrations.pyroma",
+        SOURCE_DIR,
+    ),
     (
         "check_wheel_contents",
         CheckWheelContentsIntegration,
-        "miri_py.linter.integrations.check_wheel_contents",
+        "miri_py.features.analyze.engine.integrations.check_wheel_contents",
         WHEEL,
     ),
     (
         "twine_check",
         TwineCheckIntegration,
-        "miri_py.linter.integrations.twine_check",
+        "miri_py.features.analyze.engine.integrations.twine_check",
         WHEEL,
     ),
 ]
@@ -179,7 +184,7 @@ class TestEveryIntegrationAgrees:
         result = _run_with(
             monkeypatch,
             PyromaIntegration,
-            "miri_py.linter.integrations.pyroma",
+            "miri_py.features.analyze.engine.integrations.pyroma",
             SOURCE_DIR,
             OSError("boom"),
         )

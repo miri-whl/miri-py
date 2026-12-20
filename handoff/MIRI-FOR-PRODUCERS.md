@@ -271,7 +271,7 @@ when you want the points.
 | `no agent-metadata/ directory` while the files exist | the build backend is not shipping them; see step 2 |
 | Verdict is `UNDETERMINED` and you expected a grade | a default run assesses neither execution nor the previous release |
 | A check fails on a file you can see in the repo | it installs outside the import package, so the installed package cannot open it |
-| `miri: command not found` after installing | the install went to a different interpreter; try `python -m miri_py.cli.main --version` |
+| `miri: command not found` after installing | the install went to a different interpreter; try `python -m miri_py --version` |
 
 `miri score` names the fix for every check it fails. When the name is not enough, the full checklist and the
 reasoning behind each check live with [the standard](https://miri-whl.github.io/).

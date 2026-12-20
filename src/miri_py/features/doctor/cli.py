@@ -15,11 +15,11 @@ from rich.panel import Panel
 
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.doctor import DoctorPayload, display_results
+from miri_framework.cli.output import emit_success, json_output_option
 
-from ...cli.output import emit_success, json_output_option
-from ...cli.service_bridge import progress_sink, report_service_error
 from ...core.deprecations import deprecation_warning
-from ...service.core import ServiceError
+from ...core.service import ServiceError
+from ...core.service_bridge import progress_sink, report_service_error
 from .service import run_diagnostics
 
 COMMAND_NAME: Final[str] = "doctor"

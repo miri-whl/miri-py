@@ -115,10 +115,10 @@ class TestToolTables:
     def test_console_scripts(self, tmp_path: Path):
         """[project.scripts] carries the entry points."""
         document = PyprojectDocument.read(
-            write(tmp_path, '[project.scripts]\nmiri = "miri_py.cli.main:main"\n')
+            write(tmp_path, '[project.scripts]\nmiri = "miri_py.app.cli:main"\n')
         )
         assert document is not None
-        assert dict(document.console_scripts()) == {"miri": "miri_py.cli.main:main"}
+        assert dict(document.console_scripts()) == {"miri": "miri_py.app.cli:main"}
 
     def test_package_data_drops_entries_that_are_not_pattern_lists(
         self, tmp_path: Path

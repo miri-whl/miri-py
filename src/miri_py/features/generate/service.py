@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.output import ErrorCode
 
-from ...service.core import (
+from ...core.service import (
     NullProgressSink,
     ProgressSink,
     ServiceError,
@@ -79,6 +79,15 @@ class GeneratePayload(BaseModel):
     planned: list[PlannedDocument] = Field(default_factory=list)
     written: list[str] = Field(default_factory=list)
     failed: list[str] = Field(default_factory=list)
+
+    def writes(self) -> list[str]:
+        """The folder the metadata lands in, and every document the run touches.
+
+        Returns:
+            Their paths: the folder first, then the documents in plan order.
+        """
+        folder = [self.output_dir] if self.output_dir else []
+        return [*folder, *(document.path for document in self.planned)]
 
 
 def recorded_version(project: Path) -> str:

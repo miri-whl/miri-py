@@ -13,8 +13,15 @@ from rich.console import Console
 from rich.table import Table
 
 from miri_framework.cli.context import MIRIContext
-from miri_framework.cli.output import ErrorCode
+from miri_framework.cli.output import (
+    ErrorCode,
+    emit_success,
+    expected_version_option,
+    json_output_option,
+)
 
+from ....core.service import ServiceError
+from ....core.service_bridge import progress_sink, report_service_error
 from ..service import (
     DETAIL_ERRORS,
     DETAIL_MUST_FAILURES,
@@ -24,14 +31,11 @@ from ..service import (
     BuildRun,
     NoteLevel,
 )
-from ....service.core import ServiceError
 from .reporting import (
     _report_build_configuration,
     _report_build_plan,
     _report_build_result,
 )
-from ....cli.output import emit_success, expected_version_option, json_output_option
-from ....cli.service_bridge import progress_sink, report_service_error
 
 COMMAND_NAME: Final[str] = "build"
 # How many validation errors the failure table lists before it

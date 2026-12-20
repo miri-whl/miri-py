@@ -19,14 +19,14 @@ from __future__ import annotations
 import pytest
 from rich.console import Console
 
-from miri_py.cli.commands.analyze_cmd import (
+from miri_py.features.analyze.cli import (
     SCORE_NOT_RUN,
     _reported_score,
     display_rich_analysis,
     display_table_analysis,
 )
-from miri_py.linter.integrations import ToolOutcome, ToolStatus
-from miri_py.service.analysis.report import (
+from miri_py.features.analyze.engine.integrations import ToolOutcome, ToolStatus
+from miri_py.features.analyze.service.report import (
     AnalysisReport,
     AnalysisSummary,
     BanditReport,

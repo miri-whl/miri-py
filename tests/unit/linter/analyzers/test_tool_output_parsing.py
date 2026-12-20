@@ -25,13 +25,13 @@ import logging
 
 import pytest
 
+from miri_py.features.analyze.engine.bandit import BanditSeverity
 from miri_py.linter.analyzers.base import MAX_REPORTED_ISSUES, TOOL_TIMEOUT_SECONDS
 from miri_py.linter.analyzers.security_analyzer import (
     DOCUMENTED_CLASSES,
     DOCUMENTED_FUNCTIONS,
     TOTAL_CLASSES,
     TOTAL_FUNCTIONS,
-    BanditSeverity,
     _bandit_findings,
     _docstring_counts,
 )

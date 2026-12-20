@@ -12,8 +12,7 @@ import click
 from rich.console import Console
 
 from miri_framework.cli.context import MIRIContext
-
-from ....cli.output import (
+from miri_framework.cli.output import (
     ErrorCode,
     OutputFormat,
     emit_error,
@@ -21,8 +20,9 @@ from ....cli.output import (
     json_output_option,
     resolve_output_format,
 )
+
 from ....constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
-from ....service.core import ServiceError
+from ....core.service import ServiceError
 from ..engine import (
     CheckRegistry,
 )

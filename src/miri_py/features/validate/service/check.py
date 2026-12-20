@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.output import ErrorCode
 
-from ....service.core import ServiceError
+from ....core.service import ServiceError
 from ..engine.validator import MiriValidator, ValidationResult
 
 ERROR_NO_SUCH_PATH: Final[str] = "no such path: {path}"

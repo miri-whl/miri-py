@@ -36,8 +36,9 @@ from tests.support.wheels import build_sample_wheel
 
 pytest.importorskip("mcp")
 
-from miri_py.server import TOOLS  # noqa: E402
-from tests.support.mcp_client import document  # noqa: E402
+from miri_py.app.mcp import TOOLS  # noqa: E402
+from miri_py.app.mcp.resources import URI_LAST_SCORE  # noqa: E402
+from tests.support.mcp_client import document, with_client  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
@@ -99,8 +100,14 @@ CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc")
 
 #: Tools with no case here, and why.
 NOT_COMPARED: Final[dict[str, str]] = {
-    tool: "writes or runs code; held to its plan in test_mcp_gated.py"
-    for tool in ("init", "generate", "build", "score_execute")
+    **{
+        tool: "writes or runs code; held to its plan in test_mcp_gated.py"
+        for tool in ("init", "generate", "build", "score_execute")
+    },
+    **{
+        tool: "mirrors no command: follows a gated run; held in test_mcp_gated.py"
+        for tool in ("run_status", "cancel_run")
+    },
 }
 
 
@@ -193,7 +200,7 @@ def _command_answer(fixture: Fixture, argv: tuple[str, ...]) -> dict[str, Any]:
         [
             sys.executable,
             "-m",
-            "miri_py.cli.main",
+            "miri_py.app.cli",
             "--json",
             *fixture.command_arguments(argv),
         ],
@@ -239,3 +246,20 @@ def test_every_tool_has_a_case() -> None:
     """A tool added to the table cannot slip past this contract."""
     covered = {case.tool for case in TOOL_CASES} | set(NOT_COMPARED)
     assert {spec.name for spec in TOOLS} == covered
+
+
+def test_the_score_report_is_read_back_without_a_path(fixture: Fixture) -> None:
+    """After score, the last-report resource serves the same document (M7).
+
+    Args:
+        fixture: The served folder.
+    """
+
+    async def act(client: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        returned = await client.call_tool("score", {"wheel": fixture.wheel})
+        kept = await client.read_resource(URI_LAST_SCORE)
+        return returned.structured_content, json.loads(kept.contents[0].text)
+
+    returned, kept = with_client(fixture.root, act)
+    assert returned["schema_version"] == kept["schema_version"]
+    assert kept == returned

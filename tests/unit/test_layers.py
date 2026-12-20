@@ -1,9 +1,10 @@
 """The one-path layering: two thin fronts over one service layer.
 
-The CLI (`miri_py.cli`) and the MCP server (`miri_py.server`) are fronts.
-Both call `miri_py.service`, which calls the domain packages (parsers,
-builders, linter, core, ...). An edge the other way is how the two fronts
-drift apart: a server that imports a CLI helper inherits its prints and
+The CLI (`miri_py.app.cli`, `app.serve` and each feature's `cli`) and the
+MCP server (`miri_py.app.mcp` and each feature's `mcp`) are fronts. Both
+call a feature's `service`, which calls the domain: each feature's
+`engine`, `core`, and the rest. An edge the other way is how the two
+fronts drift apart: a server that imports a CLI helper inherits its prints and
 exits, and a domain module that imports the CLI cannot run without it.
 
 The rules, read off each module's imports with `ast` so nothing is
@@ -57,13 +58,17 @@ FORBIDDEN: Final[dict[Layer, frozenset[Layer]]] = {
 # The one module allowed across a front, and the layer it may reach: the
 # command that starts the server has to import it.
 CROSSINGS: Final[dict[str, Layer]] = {
-    f"{PACKAGE}.cli.commands.serve_cmd": Layer.SERVER,
+    f"{PACKAGE}.app.serve": Layer.SERVER,
 }
 
-LAYER_PACKAGES: Final[dict[str, Layer]] = {
+#: `app/` holds the front ends by module: the Click group (`cli`) and the
+#: command that starts the server (`serve`) are the CLI, and the server
+#: (`mcp`) is the other front. The package itself imports nothing.
+APP_PACKAGE: Final[str] = "app"
+APP_MODULES: Final[dict[str, Layer]] = {
     "cli": Layer.CLI,
-    "server": Layer.SERVER,
-    "service": Layer.SERVICE,
+    "serve": Layer.CLI,
+    "mcp": Layer.SERVER,
 }
 
 #: A feature moved into `features/<name>/` names its layers by module: its
@@ -121,8 +126,10 @@ def layer_of(module: str) -> Layer | None:
         return None
     if module == ENTRY_MODULE:
         return Layer.ENTRY
-    if len(parts) > 1 and parts[1] in LAYER_PACKAGES:
-        return LAYER_PACKAGES[parts[1]]
+    if len(parts) > 1 and parts[1] == APP_PACKAGE:
+        if len(parts) == 2:
+            return Layer.CLI
+        return APP_MODULES.get(parts[2], Layer.CLI)
     if len(parts) > 2 and parts[1] == FEATURES_PACKAGE:
         if len(parts) == 3:
             return Layer.API
@@ -172,7 +179,7 @@ def imported_names(
     """Every module a source file imports, with the line it does so.
 
     A `from pkg import name` yields `pkg.name` as well as `pkg`, so
-    `from miri_py import cli` is seen as importing the CLI.
+    `from miri_py.app import cli` is seen as importing the CLI.
 
     Args:
         module: The file's dotted name.
@@ -213,8 +220,8 @@ def layer_violations(root: Path) -> list[Violation]:
         forbidden = FORBIDDEN[source_layer]
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         is_package = path.name == "__init__.py"
-        # One report per statement and layer: `from ..cli.output import a`
-        # names both `cli.output` and `cli.output.a`.
+        # One report per statement and layer: `from ..app.cli import a`
+        # names both `app.cli` and `app.cli.a`.
         seen: set[tuple[int, Layer]] = set()
         for line, target in imported_names(module, is_package, tree):
             target_layer = layer_of(target)
@@ -279,26 +286,51 @@ class TestTheRules:
     @pytest.mark.parametrize(
         ("relative", "source", "target_layer"),
         [
-            ("service/run.py", "from miri_py.cli import output\n", Layer.CLI),
-            ("service/run.py", "from ..cli.output import emit\n", Layer.CLI),
-            ("service/run.py", "import miri_py.server.app\n", Layer.SERVER),
-            ("cli/cmd.py", "from ..server import app\n", Layer.SERVER),
             (
-                "cli/commands/score_cmd.py",
-                "from ...server import TOOLS\n",
+                "features/score/service/run.py",
+                "from miri_py.app import cli\n",
+                Layer.CLI,
+            ),
+            (
+                "features/score/service/run.py",
+                "from ....app.cli import miri\n",
+                Layer.CLI,
+            ),
+            (
+                "features/score/service/run.py",
+                "import miri_py.app.mcp.server\n",
                 Layer.SERVER,
             ),
-            ("server/app.py", "from miri_py import cli\n", Layer.CLI),
-            ("linter/x.py", "from ..service import core\n", Layer.SERVICE),
-            ("core/deep/y.py", "from ...cli.main import cli\n", Layer.CLI),
-            ("parsers/__init__.py", "from ..cli import main\n", Layer.CLI),
-            ("core/z.py", "def f():\n    from miri_py.cli import x\n", Layer.CLI),
+            ("app/cli.py", "from .mcp import server\n", Layer.SERVER),
+            (
+                "features/score/cli/score.py",
+                "from ....app.mcp import TOOLS\n",
+                Layer.SERVER,
+            ),
+            ("features/score/cli/score.py", "from ..mcp import score\n", Layer.SERVER),
+            ("app/mcp/server.py", "from miri_py.app import cli\n", Layer.CLI),
+            ("app/mcp/server.py", "from ... import app\n", Layer.CLI),
+            ("features/build/mcp.py", "from .cli import build\n", Layer.CLI),
+            (
+                "linter/x.py",
+                "from ..features.score.service import score\n",
+                Layer.SERVICE,
+            ),
+            ("core/deep/y.py", "from ...app.cli import miri\n", Layer.CLI),
+            ("core/mcp/x.py", "from ...app.mcp import TOOLS\n", Layer.SERVER),
+            ("linter/__init__.py", "from ..app import cli\n", Layer.CLI),
+            ("core/z.py", "def f():\n    from miri_py.app import x\n", Layer.CLI),
             (
                 "features/doctor/engine/probes.py",
                 "from ..service import run\n",
                 Layer.SERVICE,
             ),
             ("features/doctor/service.py", "from .cli import doctor\n", Layer.CLI),
+            (
+                "features/doctor/engine/probes.py",
+                "from ..mcp import doctor\n",
+                Layer.SERVER,
+            ),
         ],
     )
     def test_a_forbidden_import_is_caught(
@@ -322,11 +354,19 @@ class TestTheRules:
     @pytest.mark.parametrize(
         ("relative", "source"),
         [
-            ("__main__.py", "from .cli.main import main\n"),
-            ("cli/cmd.py", "from ..service import core\nfrom ..linter import x\n"),
-            ("server/app.py", "from ..service.core import ServiceError\n"),
-            ("cli/commands/serve_cmd.py", "from ...server import app\n"),
-            ("service/run.py", "from ..parsers import ast_parser\n"),
+            ("__main__.py", "from .app.cli import main\n"),
+            (
+                "app/cli.py",
+                "from ..features.score.service import score\nfrom ..linter import x\n",
+            ),
+            ("app/mcp/server.py", "from ...core.service import ServiceError\n"),
+            ("app/mcp/tools.py", "from ...features.score import mcp as score\n"),
+            ("app/serve.py", "from .mcp import server\n"),
+            (
+                "features/score/mcp.py",
+                "from . import score_wheel\nfrom ...core.mcp.confirm import CONFIRMER\n",
+            ),
+            ("features/score/service/run.py", "from ..engine import runner\n"),
             ("linter/x.py", "from miri_framework.cli.output import ErrorCode\n"),
             ("linter/x.py", "from ..features.validate import SchemaLoader\n"),
             ("features/validate/__init__.py", "from .service import validate\n"),

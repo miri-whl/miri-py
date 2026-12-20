@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 #: These exercise the real product end to end: scoring a built wheel
 #: with every vendored check, or spawning the CLI as a child process.
@@ -25,21 +25,41 @@ pytestmark = [pytest.mark.slow]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-CLI_DIR = PROJECT_ROOT / "src/miri_py/cli"
+PACKAGE_DIR = PROJECT_ROOT / "src/miri_py"
 
 # `miri <command> --flag [value] ...` inside a docstring or help string.
 EXAMPLE = re.compile(r"`miri ([a-z-]+)((?: --[a-z-]+(?:[ =][^\s`]+)?)*)`")
 
 
+def command_modules() -> list[Path]:
+    """The group in `app/` and every feature's command modules.
+
+    Returns:
+        The files, sorted: `app/*.py`, each `features/<x>/cli.py` and
+        everything under each `features/<x>/cli/`.
+    """
+    paths = [
+        *PACKAGE_DIR.glob("app/*.py"),
+        *PACKAGE_DIR.glob("features/*/cli.py"),
+        *PACKAGE_DIR.glob("features/*/cli/**/*.py"),
+    ]
+    return sorted(paths)
+
+
 def advertised_examples() -> list[tuple[str, str, tuple[str, ...]]]:
-    """Every advertised example that names at least one flag."""
+    """Every advertised example that names at least one flag.
+
+    Returns:
+        (file under the package, command, flags) for each example.
+    """
     found = []
-    for path in sorted(CLI_DIR.rglob("*.py")):
+    for path in command_modules():
         text = path.read_text(encoding="utf-8")
+        source = path.relative_to(PACKAGE_DIR).as_posix()
         for command, args in EXAMPLE.findall(text):
             flags = tuple(a for a in args.split() if a.startswith("--"))
             if flags:
-                found.append((path.name, command, flags))
+                found.append((source, command, flags))
     return found
 
 
@@ -62,7 +82,7 @@ class TestAdvertisedExamples:
         """The command's own --help must name it."""
         assert command in miri.commands, (source, command)
         result = subprocess.run(
-            [sys.executable, "-m", "miri_py.cli.main", command, "--help"],
+            [sys.executable, "-m", "miri_py.app.cli", command, "--help"],
             capture_output=True,
             text=True,
             cwd=PROJECT_ROOT,

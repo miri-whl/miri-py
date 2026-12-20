@@ -15,9 +15,9 @@ from typing import Final
 import pytest
 
 from miri_framework.cli.output import ErrorCode
+from miri_py.core.service import ServiceError
 from miri_py.features.generate.engine.generator import MetadataGenerator, PlannedAction
 from miri_py.features.generate.service import GenerateJob
-from miri_py.service.core import ServiceError
 
 PACKAGE: Final[str] = "mypkg"
 SOURCE: Final[str] = '''"""A package with one documented callable."""

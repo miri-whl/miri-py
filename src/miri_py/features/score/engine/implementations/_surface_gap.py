@@ -133,8 +133,8 @@ def console_script_targets(context: WheelContext) -> frozenset[tuple[str, str]]:
 
     Returns:
         One pair per declared target, with the module dotted relative
-        to the import package — `("cli.main", "main")` for
-        `miri_py.cli.main:main`.
+        to the import package — `("app.cli", "main")` for
+        `miri_py.app.cli:main`.
     """
     text = context.dist_info_text(_ENTRY_POINTS_FILE)
     root = context.described_package_root.rstrip("/")

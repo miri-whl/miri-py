@@ -20,7 +20,11 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.linter.integrations import ExternalToolResult, ToolOutcome, ToolStatus
+from miri_py.features.analyze.engine.integrations import (
+    ExternalToolResult,
+    ToolOutcome,
+    ToolStatus,
+)
 from miri_py.linter.models.layers import ExternalToolsResult
 from miri_py.linter.models.report import (
     LAYER_WEIGHT_BEST_PRACTICES,

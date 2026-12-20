@@ -21,8 +21,9 @@ from typing import Final
 
 import click
 
-from ....cli.output import emit_error, json_output_option
-from ....service.core import ServiceError
+from miri_framework.cli.output import emit_error, json_output_option
+
+from ....core.service import ServiceError
 from ..service.trigger import respond_to_event
 
 COMMAND_NAME: Final[str] = "trigger"

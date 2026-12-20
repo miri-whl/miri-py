@@ -38,12 +38,16 @@ Build output lands in `.tmp/`, `dist/`, `site/` and `htmlcov/`, all of which are
 
 ```
 src/miri_py/
-├── cli/
-│   ├── main.py                # the `miri` group; registers every command
-│   ├── commands/              # the commands not yet moved (analyze_cmd.py) and serve_cmd.py
-│   ├── service_bridge.py      # draws service progress; reports a ServiceError
-│   └── output.py              # shim: the --json envelope kit, now in miri_framework.cli.output
-├── features/                  # one package per feature, moving in one at a time (layout audit L7)
+├── app/                       # the front ends
+│   ├── cli.py                 # the `miri` group; registers every command
+│   ├── serve.py               # `miri serve`, the producer server's entry
+│   └── mcp/                   # the producer server: server.py (the one module importing the MCP SDK),
+│                              # tools.py (the table of every tool), runs.py (run_status and
+│                              # cancel_run), clientconfig.py, extra.py
+├── features/                  # one package per feature (layout audit L7); each feature with
+│                              # producer-server tools keeps them in its mcp.py
+│   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
+│   │                          # engine/ (integrations/, the packaging tools; bandit.py, its records)
 │   ├── consume/               # consume, trigger and mcp: __init__ (public API), service/ (consume,
 │   │                          # trigger), cli/ (the commands, the brief's rendering), and engine/:
 │   │                          # provider/, which finds installed agent-metadata without importing
@@ -67,25 +71,26 @@ src/miri_py/
 │   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
 │   ├── validate/              # validate and check: engine/ (validator, schema loader, report), service/, cli/
 │   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
-├── _aliases.py                # retired module paths, aliased to where they moved (until 0.13.0)
-├── service/                   # one function per read command, behind the CLI and MCP
-│   ├── core.py                # ServiceError and the ProgressSink protocol
-│   └── analysis/              # `analyze-code`: the external tools and their report
+├── _aliases.py                # retired module paths, aliased to where they moved (until 0.14.0)
 ├── core/
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command
 │   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
 │   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
+│   ├── mcp/                   # what every feature's tools share: the workspace, the confirm
+│   │                          # tokens a gated tool needs, the shared tool arguments, and the
+│   │                          # board of background runs (build and score_execute)
+│   ├── service.py             # ServiceError and the ProgressSink protocol every feature's service keeps
+│   ├── service_bridge.py      # the CLI's half: draws progress, reports a ServiceError
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
-├── linter/
+├── linter/                    # the old layered linter: deprecated in 0.12.0, deleted in 0.14.0
 │   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)
 │   ├── analyzers/             # wrappers for style, typing, coverage and security tools
-│   ├── integrations/          # wrappers for twine, pyroma, pydistcheck, check-wheel-contents
 │   ├── models/                # layer results and the layered report
 │   ├── linting/               # package detection for MIRILinter
 │   ├── constants/
 │   ├── scoring/               # re-export of miri_framework.scoring
-│   └── main.py                # MIRILinter, used by `miri analyze-code`
+│   └── main.py                # MIRILinter, used by `analyze-code --include-miri` (deprecated, gone in 0.14.0)
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`

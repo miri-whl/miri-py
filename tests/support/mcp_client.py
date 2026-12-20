@@ -17,8 +17,8 @@ import anyio
 from mcp import Client
 from mcp.types import CallToolResult
 
-from miri_py.server import Workspace, WorkspaceSource
-from miri_py.server.app import build_server
+from miri_py.app.mcp import Workspace, WorkspaceSource
+from miri_py.app.mcp.server import build_server
 
 T = TypeVar("T")
 

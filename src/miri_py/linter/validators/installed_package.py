@@ -36,8 +36,8 @@ from ...constants.metadata import (
     VERSION_SEPARATOR,
 )
 from ...core.naming import same_distribution
+from ...features.analyze.engine.integrations import ExternalToolResult
 from ..constants.files import METADATA_FILENAME, PKG_INFO_FILENAME
-from ..integrations import ExternalToolResult
 from ..models.layers import StandardWHLResult
 from ..models.results import PackageInfo
 

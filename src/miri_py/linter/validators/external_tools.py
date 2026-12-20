@@ -14,11 +14,13 @@ from typing import Final
 # has, while annotating the other; it worked because the caller passes
 # the right one, and the annotation simply said otherwise.
 from ...core.models import AppConfig
-from ..integrations import ExternalTool, ExternalToolResult
-from ..integrations.check_wheel_contents import CheckWheelContentsIntegration
-from ..integrations.pydistcheck import PyDistCheckIntegration
-from ..integrations.pyroma import PyromaIntegration
-from ..integrations.twine_check import TwineCheckIntegration
+from ...features.analyze.engine.integrations import ExternalTool, ExternalToolResult
+from ...features.analyze.engine.integrations.check_wheel_contents import (
+    CheckWheelContentsIntegration,
+)
+from ...features.analyze.engine.integrations.pydistcheck import PyDistCheckIntegration
+from ...features.analyze.engine.integrations.pyroma import PyromaIntegration
+from ...features.analyze.engine.integrations.twine_check import TwineCheckIntegration
 from ..layers import ValidationLayer
 from ..models.layers import ExternalToolsResult
 from ..models.results import PackageInfo

@@ -10,7 +10,7 @@
     {
       "name": "miri",
       "source": "./plugins/miri",
-      "description": "Reads MIRI metadata out of installed wheels and warns on dependency changes.",
+      "description": "Reads MIRI metadata out of installed wheels, makes this project's own wheel agent-ready through miri serve, and warns on dependency changes.",
       "category": "development",
       "homepage": "https://github.com/miri-whl/miri-py",
       "author": {

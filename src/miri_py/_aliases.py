@@ -7,7 +7,7 @@ copy of its names, so patching `miri_py.service.doctor.run_diagnostics`
 patches the function the doctor command calls. Copied names would patch
 nothing, which is how arghos's trial moves broke nine tests.
 
-`ALIASES` is the whole surface. It is removed in 0.13.0 (step L9) with the
+`ALIASES` is the whole surface. It is removed in 0.14.0 (step L9) with the
 other deprecated surfaces, and `tests/unit/test_aliases.py` holds every
 entry to a real target and an absent old file.
 """
@@ -20,12 +20,20 @@ import importlib.machinery
 import importlib.util
 import sys
 from collections.abc import Sequence
-from types import ModuleType
+from types import CodeType, ModuleType
 from typing import Final
 
 #: Old dotted name -> new dotted name. A package that became a module
 #: lists its old submodules too, so they resolve under it.
 ALIASES: Final[dict[str, str]] = {
+    "miri_py.cli": "miri_py.app",
+    "miri_py.cli.main": "miri_py.app.cli",
+    "miri_py.cli.commands": "miri_py.app",
+    "miri_py.cli.commands.serve_cmd": "miri_py.app.serve",
+    "miri_py.service": "miri_py.core.service",
+    "miri_py.service.core": "miri_py.core.service",
+    "miri_py.cli.service_bridge": "miri_py.core.service_bridge",
+    "miri_py.cli.output": "miri_framework.cli.output",
     "miri_py.service.doctor": "miri_py.features.doctor.service",
     "miri_py.service.doctor.catalog": "miri_py.features.doctor.engine.catalog",
     "miri_py.service.doctor.probes": "miri_py.features.doctor.engine.probes",
@@ -142,6 +150,17 @@ ALIASES: Final[dict[str, str]] = {
     "miri_py.service.execution": "miri_py.features.score.service.execution",
     "miri_py.service.previous_release": "miri_py.features.score.service.previous_release",
     "miri_py.service.score": "miri_py.features.score.service.score",
+    "miri_py.service.analysis": "miri_py.features.analyze.service",
+    "miri_py.service.analysis.code_quality": "miri_py.features.analyze.service.code_quality",
+    "miri_py.service.analysis.report": "miri_py.features.analyze.service.report",
+    "miri_py.cli.commands.analyze_cmd": "miri_py.features.analyze.cli",
+    "miri_py.linter.integrations": "miri_py.features.analyze.engine.integrations",
+    "miri_py.linter.integrations.check_wheel_contents": "miri_py.features.analyze.engine.integrations.check_wheel_contents",
+    "miri_py.linter.integrations.protocol": "miri_py.features.analyze.engine.integrations.protocol",
+    "miri_py.linter.integrations.pydistcheck": "miri_py.features.analyze.engine.integrations.pydistcheck",
+    "miri_py.linter.integrations.pyroma": "miri_py.features.analyze.engine.integrations.pyroma",
+    "miri_py.linter.integrations.twine_check": "miri_py.features.analyze.engine.integrations.twine_check",
+    "miri_py.linter.constants.integrations": "miri_py.features.analyze.engine.integrations.constants",
     "miri_py.mcp": "miri_py.features.consume.engine",
     "miri_py.mcp.envelope": "miri_py.features.consume.engine.envelope",
     "miri_py.mcp.server": "miri_py.features.consume.engine.server",
@@ -176,11 +195,20 @@ class _AliasLoader(importlib.abc.Loader):
         self._own_spec: importlib.machinery.ModuleSpec | None = None
 
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
-        """Import the new module and register the old name's children.
+        """Import the new module, and register the old name's children if it has to.
 
-        The children go into `sys.modules` now because a package that
-        became a module has no `__path__`, and Python looks a submodule up
-        in `sys.modules` before it asks a parent for one.
+        A package that became a module has no `__path__`, and Python looks
+        a submodule up in `sys.modules` before it asks a parent for one, so
+        its children go into `sys.modules` now. A package that is still a
+        package is left to the finder, which answers for each child when
+        it is imported: registered early, `python -m miri_py.cli.main`
+        found the moved module's own spec and `runpy` refused to run it.
+
+        Each child is also set on its parent, as Python does when it loads
+        a submodule itself: `import a.b.c as d` and `from a.b import c`
+        read the attribute, so a child found only in `sys.modules` failed
+        them both (`import miri_py.service.doctor.catalog as c` raised).
+        An attribute the parent already has is left alone.
 
         Args:
             spec: The old name's spec.
@@ -190,11 +218,40 @@ class _AliasLoader(importlib.abc.Loader):
         """
         module = importlib.import_module(self._target)
         self._own_spec = module.__spec__
+        own = self._own_spec
+        if own is not None and own.submodule_search_locations is not None:
+            return module
         prefix = f"{spec.name}."
-        for old, new in ALIASES.items():
-            if old.startswith(prefix) and old not in sys.modules:
-                sys.modules[old] = importlib.import_module(new)
+        children = sorted(old for old in ALIASES if old.startswith(prefix))
+        for old in children:
+            if old not in sys.modules:
+                sys.modules[old] = importlib.import_module(ALIASES[old])
+        for old in children:
+            parent_name, _, attribute = old.rpartition(".")
+            parent = (
+                module if parent_name == spec.name else sys.modules.get(parent_name)
+            )
+            if parent is not None and not hasattr(parent, attribute):
+                setattr(parent, attribute, sys.modules[old])
         return module
+
+    def get_code(self, fullname: str) -> CodeType | None:
+        """The moved module's code, so `python -m <old name>` still runs.
+
+        `runpy` asks the loader for code rather than a module: the
+        producer guide told people to run `python -m miri_py.cli.main`.
+
+        Args:
+            fullname: The old dotted name (unused: the code is the target's).
+
+        Returns:
+            The new module's code object, or None when it has none.
+        """
+        spec = importlib.util.find_spec(self._target)
+        loader = spec.loader if spec is not None else None
+        if not isinstance(loader, importlib.abc.InspectLoader):
+            return None
+        return loader.get_code(self._target)
 
     def exec_module(self, module: ModuleType) -> None:
         """Give the module back its own spec; nothing else to run.
@@ -234,7 +291,13 @@ class AliasFinder(importlib.abc.MetaPathFinder):
         moved_to = ALIASES.get(fullname)
         if moved_to is None:
             return None
-        return importlib.util.spec_from_loader(fullname, _AliasLoader(moved_to))
+        # The moved file as the origin, so `runpy` gives `-m <old name>`
+        # the `__file__` the module reads its own resources from.
+        moved_spec = importlib.util.find_spec(moved_to)
+        origin = moved_spec.origin if moved_spec is not None else None
+        return importlib.util.spec_from_loader(
+            fullname, _AliasLoader(moved_to), origin=origin
+        )
 
 
 def install() -> None:

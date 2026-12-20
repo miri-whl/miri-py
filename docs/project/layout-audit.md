@@ -79,7 +79,7 @@ all.
 |---|---|---|
 | `score`, `check`, `analyze-code`, `generate`, `init`, `doctor`, `version`, `check-update`, `changelog`, `conformance` | wholly | nothing; it imports records and constants to render |
 | `build` | mostly | `build_reporting` reads `pyproject.toml` to tell a private project from a public one |
-| `validate` | mostly | the deprecated `--fix-auto` fixers still live in `cli/validate.py` until 0.13.0 |
+| `validate` | mostly | the deprecated `--fix-auto` fixers still live in `cli/validate.py` until 0.14.0 |
 | `consume` | no | builds the brief with the framework's `BriefBuilder` and renders it; four CLI modules, 1,900 lines |
 | `trigger` | no | drives `TriggerEngine` and `BriefBuilder` directly |
 | `mcp`, `serve` | by design | start a server |
@@ -97,7 +97,7 @@ it and the CLI.
 | | `core/protocols.py` | 169 |
 | | `linter/constants/metrics.py` | 83 |
 | Re-export shims nothing imports | `linter/checks/chrome_pdf.py`, `policy.py`, `rules.py`, `families.py` (a script uses this one), `mcp/handshake.py` | 81 |
-| Deprecated, removed in 0.13.0 | `upgrade-metadata`, `doctor --fix`, `validate --fix-auto` and its fixers | |
+| Deprecated, removed in 0.14.0 | `upgrade-metadata`, `doctor --fix`, `validate --fix-auto` and its fixers | |
 | Accepted and ignored | `validate --output` (marked mutating in `--describe`), `generate --template` | |
 | Compiled files with no source | 13 of 366 `.pyc` files | |
 
@@ -124,7 +124,7 @@ feature by design and are left out. 65 module-to-module imports remain.
 | build | generate, validate | regenerate the metadata; `--validate-first` | edges |
 | doctor, validate | meta | `deprecation_warning`; `VersionManager` | `core/`: every command reads the deprecation record |
 | consume | generate | `DocumentIdentity` | `core/`: a shared record |
-| validate | init | `ProjectTemplates`, for the deprecated fixers | gone with `--fix-auto` in 0.13.0 |
+| validate | init | `ProjectTemplates`, for the deprecated fixers | gone with `--fix-auto` in 0.14.0 |
 | analyze | validate, generate | the old linter's compliance layer reads the schema loader and the AST parser | gone if the old linter goes |
 
 After the shared pieces move to `core/`, five edges remain, each a feature really using another:
@@ -149,7 +149,7 @@ receipt and build writes it. Moved to the score feature, it lets the edge run on
 ```
 src/miri_py/
   app/
-    cli.py               the Click group, output, progress bridge      (cli/main.py, output.py, service_bridge.py)
+    cli.py               the Click group                               (cli/main.py)
     mcp/                 the producer server: transports, workspace,
                          confirm tokens, the tool table                 (server/)
   features/
@@ -161,8 +161,8 @@ src/miri_py/
     build/               engine (wheel_enhancer), service (build_job), cli (build, build_reporting), mcp
     validate/            engine (core/validator, validation_*, schema_loader), service (validate,
                          check), cli, mcp
-    analyze/             engine (linter/analyzers/, linter/integrations/), service, cli, mcp;
-                         and the old linter, until it is decided (see the steps)
+    analyze/             engine (the packaging tools' integrations, bandit's records), service, cli,
+                         mcp; the old linter stays in linter/ until 0.14.0 deletes it (L1)
     consume/             service (consume, trigger), cli (consume, trigger, mcp), engine (mcp/provider/;
                          the rest is the framework's)
     doctor/              service, cli, mcp
@@ -171,6 +171,7 @@ src/miri_py/
   core/
     models.py            shared records: lifecycle identity, support status, JSON types
     service.py           ServiceError, ProgressSink, check_expected_version    (service/core.py)
+    service_bridge.py    the CLI's half of it: progress, a ServiceError's report (cli/service_bridge.py)
     wheel.py             reading a wheel: path, filename, readability          (linter/wheel_*.py)
     source.py            example imports, the deprecation scanner
     http.py              http_fetch                                            (from a check)
@@ -192,7 +193,7 @@ output. The JSON contract and the MCP contract already record every command and 
 
 | # | Step | Kind |
 |---|---|---|
-| L1 | Decide the old linter. It is 6,936 lines reached only by `analyze-code`'s "miri" row, which the command itself labels a vendor metric. Either deprecate that row (`--include-miri` is a released flag, so MIRI-CLI-037 needs a cycle) and delete the old linter in 0.13.0, or keep it and stop `linter/__init__.py` importing it eagerly | Decision |
+| L1 | Decide the old linter. It is 6,936 lines reached only by `analyze-code`'s "miri" row, which the command itself labels a vendor metric. Either deprecate that row (`--include-miri` is a released flag, so MIRI-CLI-037 needs a cycle) and delete the old linter in 0.14.0, or keep it and stop `linter/__init__.py` importing it eagerly | Decision |
 | L2 | Fix the two defects: `build` scores through `score_wheel`; the receipt moves to score | Fix |
 | L3 | Delete the test-only modules (`finding_source`, `core/protocols`, `linter/constants/metrics`) and the four shims nothing imports | Removal |
 | L4 | Extend `test_layers.py` with the standard's rules 1 to 3, written against the target, with today's crossings listed as exceptions by name so it passes now | Test |
@@ -200,7 +201,7 @@ output. The JSON contract and the MCP contract already record every command and 
 | L6 | Give `consume` and `trigger` a service function each | Rewrite |
 | L7 | Move one feature at a time into `features/<name>/`, fewest dependants first: doctor, meta, init, validate, generate, analyze, build, score, consume. Alias each old module in `sys.modules` for one release, as the standard requires: tests patch names in modules such as `miri_py.service.score` | Move, 9 commits |
 | L8 | Assemble `app/cli.py` and `app/mcp/`; empty `cli/`, `server/` and `service/` | Move |
-| L9 | In 0.13.0, remove the aliases with the deprecated surfaces | Removal |
+| L9 | In 0.14.0, remove the aliases with the deprecated surfaces | Removal |
 
 Status: L2 is done. The receipt lives in `linter/checks/receipt.py`, and `build --verify` and `--attest`
 score through `score_wheel` (`tests/unit/service/test_build_scores_as_score_does.py`).
@@ -247,6 +248,41 @@ Consume is in `features/consume/`: `service/` (consume and trigger), `cli/` (the
 rendering) and `engine/`, which is what was `mcp/`: the local provider and the entry that serves it. `miri mcp`
 still imports that engine to start the server, as it did before the move. The framework's consume tests name the
 envelope module the recorded surface may import, so they name its new place.
+L1 is decided: the old linter is deprecated in 0.12.0 and deleted in 0.14.0, the next minor release, since no
+0.13.0 is planned. `analyze-code --include-miri` prints the record's warning when the row runs, and
+`--no-include-miri`, which the help had always offered, now exists. `MIRILinter` carries a PEP 702 marker
+with the same dates. `generate` derives the migration guide's deprecations from the markers, which nothing did
+before, so a marker no longer fails MIRI-PY-029. Our wheel now ships a guide, and six MUSTs that had nothing to
+examine are assessed and pass, so the dogfood pins read 98 of 64 and 99 of 74. The old linter stays where it
+is until 0.14.0 deletes it. Every removal dated 0.13.0 is dated 0.14.0 now.
+Analyze is in `features/analyze/`: `service/` (the tools and their report), `cli.py`, and `engine/`, holding
+`integrations/` (twine, pyroma, pydistcheck, check-wheel-contents, which `analyze-code` runs itself) and
+`bandit.py` (bandit's output, findings and severities, which were records of the old linter's layer models).
+`linter/analyzers/` stays in `linter/`: only the old linter's layers call it, so it goes with them in 0.14.0,
+and the move carried what `analyze-code` keeps. The command still imports the notes printed under its
+deprecated miri row from the old linter (`CLI_REACHES_ENGINE`), and those go with the row. With analyze, every
+feature is in `features/`, and L7 is done.
+L8 starts with the shared pieces, since every feature's command imports them and a feature may not import a
+front end: `service/core.py` is `core/service.py` and `cli/service_bridge.py` is `core/service_bridge.py`, so
+`service/` is gone, and the commands import the envelope kit from the framework, so the `cli/output.py` shim
+is gone too. The audit's target had the progress bridge in `app/cli.py`, which no feature could have imported.
+The alias loader now sets each child it registers on its parent, as Python does for a real package:
+`import miri_py.service.doctor.catalog as c` had raised.
+The front end came next. The Click group `cli/main.py` is `app/cli.py` and `miri serve` is `app/serve.py`, so
+`cli/` is gone, and the console script and `python -m miri_py` name `miri_py.app.cli`. `app/__init__.py` imports
+nothing, as `cli/__init__.py` came to, so any feature's command module can still be imported first. The test of
+the flags advertised in help read only `cli/`, which held two files once the commands moved; it reads `app/`
+and every feature's `cli` now. The MCP tools stay in `server/` until the last part of L8 splits them by feature.
+That last part is done, and `server/` is gone. Its SDK module, client config and tool table are `app/mcp/`, and
+each tool body is in its feature's `mcp.py`: score, validate, analyze, doctor, meta, init, generate and build.
+What every feature's tools share went to `core/mcp/`, as the progress bridge did, since a feature may not import
+a front end: the workspace, the confirm tokens and the arguments several tools take. Nothing is aliased:
+the server was never released. Rule 3 now counts only an import that names a module: `from . import
+score_wheel` reads a name off the feature's public API, and it had been taken for a module of its engine. In
+`api_index`, nine names left with the front end (`ToolSpec`, `ClientConfig`, `build_server` and others), and the
+tools' names now point into the features. The bare `analyze_code` key now gives the tool, since the first
+definition in file order keeps a colliding name; the library function stays under its module's entry. With
+that, L8 is done; L9 waits for 0.14.0.
 
 ## What the standard does not settle here
 

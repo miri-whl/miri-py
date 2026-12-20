@@ -13,7 +13,7 @@ import pytest
 from click.testing import CliRunner
 from packaging.version import Version
 
-from miri_py.cli.main import miri
+from miri_py.app.cli import miri
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DESCRIBE_SCHEMA = json.loads(
@@ -209,7 +209,7 @@ class TestDescribeSafetyFields:
 
     def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
         """With a declaring schema, score --execute is flagged destructive."""
-        from miri_py.cli.main import miri as group
+        from miri_py.app.cli import miri as group
         from miri_py.features.meta.cli import describe
 
         monkeypatch.setattr(describe, "_schema_declares_safety_fields", lambda: True)

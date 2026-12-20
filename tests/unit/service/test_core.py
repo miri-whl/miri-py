@@ -17,7 +17,7 @@ from miri_framework.cli.output import (
     build_error_envelope,
     emit_error,
 )
-from miri_py.service.core import (
+from miri_py.core.service import (
     DEFAULT_SERVICE_EXIT_CODE,
     NullProgressSink,
     ProgressSink,

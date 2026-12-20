@@ -18,12 +18,15 @@ import pytest
 
 from miri_framework.engine.runner import LinterCapabilities
 from miri_py.core.models import LabelledMessages
+from miri_py.features.analyze.engine.integrations import PyromaIntegration
+from miri_py.features.analyze.engine.integrations.protocol import (
+    ToolOutcome,
+    ToolStatus,
+)
 from miri_py.features.score.engine.substance_scan import (
     COMPLEXITY_NOT_MEASURED,
     _misplaced_python_stats,
 )
-from miri_py.linter.integrations import PyromaIntegration
-from miri_py.linter.integrations.protocol import ToolOutcome, ToolStatus
 
 EXAMPLE_MEMBER: Final[str] = "pkg/docs/example.py"
 EXAMPLE_SOURCE: Final[str] = (
@@ -69,7 +72,9 @@ def _pyroma_printing(monkeypatch: pytest.MonkeyPatch, stdout: str) -> PyromaInte
             args=["pyroma"], returncode=0, stdout=stdout, stderr=""
         )
 
-    monkeypatch.setattr("miri_py.linter.integrations.pyroma.subprocess.run", _run)
+    monkeypatch.setattr(
+        "miri_py.features.analyze.engine.integrations.pyroma.subprocess.run", _run
+    )
     integration = PyromaIntegration()
     monkeypatch.setattr(integration, "is_available", lambda: True)
     return integration

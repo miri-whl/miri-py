@@ -15,6 +15,7 @@ The MIRI Standard defines machine-readable metadata that Python packages can shi
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
 - **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
 - **`miri mcp`** — the Discovery Contract surface over MCP, so an agent can query installed packages' metadata without importing them.
+- **`miri serve`**: one project served to an agent over MCP. The agent scores the project's wheel, and once you approve each plan it generates the metadata and builds the wheel again.
 
 ## Where miri-py stands against the standard
 
@@ -24,7 +25,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **100% of 48** by default, grade **undetermined** (health 100, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -63,9 +64,9 @@ Three further honesties:
   Where a tier drops, `outcomes[].tiers_unassessable` names it, because
   otherwise `tier_earned: T1` at full weight is indistinguishable from T1 on a
   ladder that genuinely ended there. Our own wheel is the worked example:
-  `--execute` reads `100% of 58` rather than `98% of 58` because
-  `MIRI-PY-015` earns T1 with T3 unassessable, and the missing capability is
-  ours rather than the publisher's.
+  under `--execute`, `MIRI-PY-015` earns T1 with T3 unassessable and keeps its
+  full weight, because the missing capability is ours rather than the
+  publisher's.
 
 - **There is no band, and that is the correct answer.** Standard 0.5.0 scores
   a percentage of the weight that was *assessed*, and withholds a grade where
@@ -134,9 +135,10 @@ claude plugin install miri@miri
 Once the plugin reaches the default branch the same two lines work
 straight from GitHub, with `miri-whl/miri-py` in place of the path.
 
-That adds an MCP server exposing installed packages' metadata, a skill
-telling an agent when to reach for it, and four event bindings that
-speak up when a dependency change is one the package's author flagged.
+That adds two MCP servers and a skill for each. One server exposes
+installed packages' metadata. The other, `miri serve`, works on the
+project Claude Code was started in. Four event bindings also speak up
+when a dependency change is one the package's author flagged.
 It stays silent in projects without miri, so it is safe to leave on
 everywhere. See [plugins/miri/README.md](plugins/miri/README.md).
 
@@ -238,6 +240,8 @@ Task walkthroughs with real output, for when the reference is not the question:
   you do not control, and decide
 - [Read an installed package](docs/guides/read-an-installed-package.md) — what an
   agent gets from a package that ships metadata, and what each answer establishes
+- [Drive miri from an agent](docs/guides/drive-miri-from-an-agent.md): the two
+  MCP servers, the confirmation step, and serving over HTTP to a sandbox
 - [Read the report](docs/guides/read-the-report.md) — what each section is for
 
 ## Command reference
@@ -248,18 +252,18 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri generate` | Generate `agent-metadata/` documents from source |
 | `miri build` | Build a MIRI-enhanced wheel |
 | `miri init` | Initialize MIRI structure in a project |
-| `miri validate PATH` | Validate project structure and metadata. `--fix-auto` is deprecated in 0.12.0 and removed in 0.13.0: it fixed nothing; `miri init` creates the missing scaffold files |
+| `miri validate PATH` | Validate project structure and metadata. `--fix-auto` is deprecated in 0.12.0 and removed in 0.14.0: it fixed nothing; `miri init` creates the missing scaffold files |
 | `miri check PATH` | Quick compliance check |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.13.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
+| `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.14.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
-| `miri serve` | Serve one project to an agent as MCP tools on stdio, each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build` and `score_execute` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
+| `miri serve` | Serve one project to an agent as MCP tools on stdio, or with `--http` over streamable HTTP behind a bearer token (`MCP_TOKEN`), each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build` and `score_execute` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
-| `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed |
+| `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed. `--include-miri`, on by default, adds a row from the old layered linter; it is deprecated in 0.12.0 and removed in 0.14.0, and `--no-include-miri` leaves it out. `miri score` runs the standard's checks |
 | `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against this CLI itself |
 | `miri trigger` | Answer one Agent Integration Contract event; reads `agent-event-v1`, always JSON |
 
@@ -329,6 +333,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 | `CONFIRMATION_REQUIRED` | An MCP tool of `miri serve` that writes into the project or runs its code was called without a valid `confirm` token from its plan tool; nothing was written or run |
+| `BUSY` | A gated MCP tool of `miri serve` was called while another gated run was under way. Retryable: the token was not checked, so the same call succeeds once that run ends (`run_status` follows it, `cancel_run` stops it) |
 
 ### 🚦 **Exit Codes**
 
@@ -415,7 +420,7 @@ your_package/
     ├── sdk-manifest.json    # generated: API index
     ├── usage-patterns.json  # generated: code patterns
     ├── lifecycle.json       # generated: identity, advisories, update check
-    ├── migration-guide.json # generated when a prior release line applies
+    ├── migration-guide.json # deprecations derived from @deprecated; the rest is yours
     └── changelog.json       # YOURS to write; `miri generate` does not
 ```
 

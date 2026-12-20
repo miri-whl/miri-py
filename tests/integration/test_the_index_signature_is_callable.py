@@ -59,10 +59,29 @@ CLASS_TYPE: Final[str] = "class"
 #: The binding parameter a constructor declares and a caller omits.
 BOUND: Final[str] = "self"
 
+#: What PEP 702's `@deprecated` sets on the object it marks.
+DEPRECATED_ATTRIBUTE: Final[str] = "__deprecated__"
+
+#: The constructor a deprecated class's signature is read from.
+INIT: Final[str] = "__init__"
+
 #: Keys read off an index entry.
 TYPE_KEY: Final[str] = "type"
 SIGNATURE_KEY: Final[str] = "signature"
 FILE_KEY: Final[str] = "file"
+
+
+def _constructor_signature(target: type) -> inspect.Signature:
+    """The signature of the `__init__` a call to the class reaches.
+
+    Args:
+        target: The class.
+
+    Returns:
+        The signature of the nearest `__init__` along the class's MRO.
+    """
+    init = next(vars(base)[INIT] for base in target.__mro__ if INIT in vars(base))
+    return inspect.signature(init)
 
 
 def _live_parameters(target: type) -> list[tuple[str, str, bool]]:
@@ -95,8 +114,16 @@ def _live_parameters(target: type) -> list[tuple[str, str, bool]]:
         if getattr(target, "model_config", {}).get("extra") == "allow":
             taken.append(("extra_data", "**kwargs", False))
         return taken
+    # A PEP 702 `@deprecated` class: before 3.13 the decorator is
+    # typing_extensions', which replaces `__new__` with a `(*args,
+    # **kwargs)` pass-through, and `inspect.signature` reports that
+    # instead of the constructor the call reaches. The call still takes
+    # what `__init__` declares, so `__init__` is the oracle.
+    deprecated = getattr(target, DEPRECATED_ATTRIBUTE, None) is not None
     try:
-        signature = inspect.signature(target)
+        signature = (
+            _constructor_signature(target) if deprecated else inspect.signature(target)
+        )
     except (TypeError, ValueError):
         return []
     return [
