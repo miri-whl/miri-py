@@ -208,13 +208,16 @@ class ErrorCode(StrEnum):
                 "once they agree",
             ]
         if self is ErrorCode.BUSY:
-            # The message names the run under way; the caller needs to
-            # know its token survived, or it would plan again for nothing.
+            # The message names the run under way. The token is not spent,
+            # but the retry still checks it, and a run that wrote into the
+            # project (a build does) changes what it confirmed.
             return [
                 f"follow the run the message names with run_status, or stop "
                 f"it with cancel_run: {message}",
                 "then call again with the same arguments and token; the "
                 "token was not used",
+                "if the retry is refused with CONFIRMATION_REQUIRED, that run "
+                "changed what the token confirmed: plan again",
             ]
         return []
 

@@ -73,7 +73,9 @@ is the person's consent, not yours:
   new plan.
 - The server makes one gated run at a time. A gated call while another is
   under way is refused with `BUSY`. That code is retryable and the token
-  stays good: wait on `run_status`, then call again.
+  is not spent: wait on `run_status`, then call again. The retry still
+  checks the token, so after a run that changed the project (a build
+  does) it is refused with `CONFIRMATION_REQUIRED`. Plan again then.
 - A plan that would write through a symbolic link out of the project is
   refused with `USAGE_ERROR`, before any token is issued.
 

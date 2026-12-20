@@ -171,8 +171,9 @@ The answer is always a `runs` list, even for one run. A finished run carries the
 ```
 
 `cancel_run` stops a run at its next step. The server makes one gated run at a time. While a run is under way,
-it refuses another gated call with `BUSY`. That error is retryable, and the call's token stays good for the next
-try.
+it refuses another gated call with `BUSY`. That error is retryable, because the refused call does not spend its
+token. That token is still checked on the retry, though, and a build changes what it confirmed: the build
+regenerates the agent-metadata and writes `dist/`. After a build, the agent plans again.
 
 Scoring the wheel that build made gave greet 43 of 48 points. That is a conformance score of 90. Its health score
 was 98.8, and no MUST check failed. [Read the report](read-the-report.md) explains those numbers.

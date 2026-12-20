@@ -91,7 +91,9 @@ background: run_status (with wait_seconds to wait for the end) gives the \
 run's step and, once it ends, the document its command prints or its \
 error, and cancel_run stops it at its next step. The server makes one \
 gated run at a time; a gated call while one is under way is refused with \
-BUSY, which is retryable, and its token stays good.
+BUSY, which is retryable. The token is not spent, but the retry still \
+checks it: after a run that changed the project (a build does) it is \
+refused, and you plan again.
 
 The server keeps the last score report at miri://project/score/last, and \
 lists the package's agent-metadata documents at \

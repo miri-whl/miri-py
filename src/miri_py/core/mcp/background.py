@@ -9,9 +9,12 @@ document its command prints with `--json`, or the error it reports.
 
 The server makes one gated run at a time, since two builds into one
 `dist/` would race. A gated call that comes while one is under way is
-refused with `BUSY` before its token is checked, so the token stays
-good: the caller follows the run, or cancels it, and calls again. `init`
-and `generate` hold the slot only for their own call.
+refused with `BUSY` before its token is checked, so the token is not
+spent: the caller follows the run, or cancels it, and calls again. The
+retry still checks the token, so a run that changed the project or the
+wheel (a build regenerates the agent-metadata and writes `dist/`) makes
+it refuse, and the caller plans again. `init` and `generate` hold the
+slot only for their own call.
 
 `cancel_run` stops a run at its next step. A step under way finishes
 first: the build backend, the checks that run a wheel's examples. What
@@ -61,8 +64,9 @@ RUN_ID_BYTES: Final[int] = 4
 
 ERROR_BUSY: Final[str] = (
     "this server makes one gated run at a time, and {which} is under way; "
-    "follow it with run_status or stop it with cancel_run, then call again: "
-    "the confirm token was not used"
+    "follow it with run_status or stop it with cancel_run, then call again. "
+    "The confirm token was not used, but the retry still checks it: if that "
+    "run changed the project or the wheel, plan again for a new one"
 )
 BUSY_RUN: Final[str] = "run {run}"
 BUSY_CALL: Final[str] = "another gated call"

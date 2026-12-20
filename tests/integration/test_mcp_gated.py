@@ -42,6 +42,8 @@ ENDED: Final[frozenset[str]] = frozenset({"finished", "failed", "cancelled"})
 PROJECT: Final[str] = "proj"
 #: What the refusal says when the files changed under an unchanged plan.
 CONTENTS_CHANGED: Final[str] = "contents are not the ones that were confirmed"
+#: What BUSY says a caller does when the run under way changed the project.
+PLAN_AGAIN: Final[str] = "plan again"
 #: Code added after the plan, as if a rebuild or an edit landed in between.
 SWAPPED_CODE: Final[bytes] = b"\nRAN_SOMETHING_ELSE = True\n"
 EXAMPLE: Final[str] = '''"""Say hi once."""
@@ -407,12 +409,12 @@ class TestABuildRunsInTheBackground:
 
 
 class TestOneGatedRunAtATime:
-    """A gated call while a run is under way is refused, and keeps its token."""
+    """A gated call while a run is under way is refused without spending its token."""
 
     def test_a_refused_call_keeps_its_token(
         self, served: Path, board: RunBoard
     ) -> None:
-        """BUSY comes before the token is read, so the same call works later."""
+        """BUSY comes before the token is read, so it works after a run that wrote nothing."""
         planned = _plan(served, "plan_init", {"path": PROJECT})
         arguments = {"path": PROJECT, "confirm": planned["confirm"]}
         release = threading.Event()
@@ -429,6 +431,33 @@ class TestOneGatedRunAtATime:
         assert _ended(served, going.run)["state"] == "finished"
         ran = document(served, "init", arguments)
         assert ran["ok"] is True, ran
+
+    def test_a_token_held_through_a_build_is_refused(
+        self, served: Path, backend: Backend
+    ) -> None:
+        """BUSY leaves the token unused, but a build changes what it confirmed.
+
+        The retry still checks the token, and a build regenerates the
+        agent-metadata and writes its wheel into the project's `dist/`.
+        """
+        held = _plan(served, "plan_init", {"path": PROJECT})
+        arguments = {"path": PROJECT, "confirm": held["confirm"]}
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        started = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert backend.started.wait(RUN_SECONDS)
+
+        refused = document(served, "init", arguments)
+        backend.release.set()
+        assert _ended(served, started["run"])["state"] == "finished"
+        before = _snapshot(served)
+        retried = document(served, "init", arguments)
+
+        assert refused["error"]["code"] == BUSY
+        assert PLAN_AGAIN in refused["error"]["message"]
+        assert retried["error"]["code"] == REFUSED
+        assert _snapshot(served) == before
 
     def test_a_run_this_server_did_not_start_is_named(self, served: Path) -> None:
         """An unknown id is a usage error, not an empty answer."""

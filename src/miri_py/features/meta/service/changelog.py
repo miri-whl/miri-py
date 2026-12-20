@@ -124,7 +124,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "its command prints or its error, and cancel_run stops it at its "
             "next step; one gated run goes at a time",
             "error code BUSY, retryable, for a gated tool called while "
-            "another gated run is under way; its token is not used",
+            "another gated run is under way; its token is not spent, and "
+            "the retry still checks it, so it is refused if that run "
+            "changed the project or the wheel",
             "serve refuses a plan, and the run behind it, that would write "
             "where a symbolic link leads out of the project folder: init, "
             "generate and build write to paths they derive, which the path "

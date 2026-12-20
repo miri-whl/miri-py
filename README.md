@@ -333,7 +333,7 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
 | `CONFIRMATION_REQUIRED` | An MCP tool of `miri serve` that writes into the project or runs its code was called without a valid `confirm` token from its plan tool; nothing was written or run |
-| `BUSY` | A gated MCP tool of `miri serve` was called while another gated run was under way. Retryable: the token was not checked, so the same call succeeds once that run ends (`run_status` follows it, `cancel_run` stops it) |
+| `BUSY` | A gated MCP tool of `miri serve` was called while another gated run was under way. Retryable: the token was not spent, so call again once that run ends (`run_status` follows it, `cancel_run` stops it). The retry still checks the token, and after a run that changed the project, such as a build, it is refused with `CONFIRMATION_REQUIRED`; plan again |
 
 ### 🚦 **Exit Codes**
 
