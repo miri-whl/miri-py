@@ -528,6 +528,44 @@ class TestNothingThroughALinkOut:
         assert body["error"]["code"] == "USAGE_ERROR", body
         assert list(elsewhere.iterdir()) == []
 
+    def test_a_linked_file_is_replaced_not_written_through(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """generate rewrites `__init__.py` by renaming a new file over the link.
+
+        The link's target, outside the project, keeps its bytes.
+        """
+        init = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        target = elsewhere / "__init__.py"
+        target.write_bytes(init.read_bytes())
+        before = target.read_bytes()
+        init.unlink()
+        init.symlink_to(target)
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+
+        body = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+
+        assert body["ok"] is True, body
+        assert target.read_bytes() == before
+        assert not init.is_symlink()
+
+    def test_a_linked_package_folder_is_refused(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """The package folder holds `_miri.py`, which the plan lists."""
+        package = served / PROJECT / "src" / "mypkg"
+        shutil.move(package, elsewhere / "mypkg")
+        package.symlink_to(elsewhere / "mypkg", target_is_directory=True)
+        before = _snapshot(elsewhere)
+
+        body = document(served, "plan_generate", {"path": PROJECT})
+
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert "confirm" not in body
+        assert _snapshot(elsewhere) == before
+
     def test_an_output_folder_that_leads_out_is_refused(
         self, served: Path, elsewhere: Path
     ) -> None:

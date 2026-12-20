@@ -117,6 +117,10 @@ lasts ten minutes and starts one run. `build` refuses the token for other argume
 has been edited since the plan, even when the plan still lists the same files. When the server restarts, every
 token it handed out lapses.
 
+miri itself writes only inside the project. If a symbolic link would carry one of its writes out, the plan is
+refused, and the run checks again when it starts. The build backend is the project's own code, though, and so are
+the examples `score_execute` runs. That code writes wherever it says, and that is why both wait for your word.
+
 A call without a valid token writes nothing. Its answer is an error that names the way forward:
 
 ```json

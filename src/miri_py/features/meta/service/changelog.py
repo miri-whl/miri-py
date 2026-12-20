@@ -127,10 +127,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "another gated run is under way; its token is not spent, and "
             "the retry still checks it, so it is refused if that run "
             "changed the project or the wheel",
-            "serve refuses a plan, and the run behind it, that would write "
-            "where a symbolic link leads out of the project folder: init, "
-            "generate and build write to paths they derive, which the path "
-            "arguments' own check did not reach",
+            "serve refuses a plan that would have miri write where a "
+            "symbolic link leads out of the project folder, and checks again "
+            "when the run starts: init, generate and build write to paths "
+            "they derive, which the path arguments' own check did not reach. "
+            "The build backend and the examples score_execute runs are the "
+            "project's own code, and write where that code says",
             "serve's resources: the last score report at "
             "miri://project/score/last, and the package's agent-metadata "
             "documents, listed at miri://project/agent-metadata; and two "

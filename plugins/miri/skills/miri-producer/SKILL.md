@@ -76,8 +76,10 @@ is the person's consent, not yours:
   is not spent: wait on `run_status`, then call again. The retry still
   checks the token, so after a run that changed the project (a build
   does) it is refused with `CONFIRMATION_REQUIRED`. Plan again then.
-- A plan that would write through a symbolic link out of the project is
-  refused with `USAGE_ERROR`, before any token is issued.
+- A plan that would have miri write through a symbolic link out of the
+  project is refused with `USAGE_ERROR`, before any token is issued. The
+  build backend and the examples `score_execute` runs are the project's
+  own code, and write where that code says.
 
 ## Reading a score
 
