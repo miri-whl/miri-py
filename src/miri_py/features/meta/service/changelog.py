@@ -143,8 +143,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "(421) and Origin (403) are checked, and, when MCP_TOKEN is set, "
             "its bearer token (401); it refuses to listen beyond loopback "
             "without one. --allow-host adds a name clients use, and "
-            "--print-config prints the HTTP client config, naming the token's "
-            "variable, never its value",
+            "--print-config prints the HTTP client config at a name the Host "
+            "check accepts (bound to 0.0.0.0 or ::, the first --allow-host, "
+            "else 127.0.0.1), naming the token's variable, never its value",
             "the plugin's miri-producer skill: the loop an agent follows with "
             "serve's tools (score, first_move, plan, the person's yes, run, "
             "run_status, score again); a test holds every name it uses to the "
@@ -176,6 +177,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "append, keep) under --force as given",
             "generate reports a failed run's written and failed documents "
             "from the run itself, not from file modification times",
+            "generate --dry-run, and build --dry-run with it, lists the "
+            "package __init__.py when the run would add the discovery "
+            "imports to it; the run changed it unlisted",
             "build --dry-run plans --api-graph, --verify and --attest, and "
             "refuses a project it cannot plan metadata for, as the run does",
             "build --validate-first under --json publishes an error envelope "

@@ -148,6 +148,7 @@ class HttpSettings(BaseModel):
         host: The address it binds.
         port: The port it binds.
         hosts: The Host header values it answers to, each `name:port`.
+        address: The `name:port` a client is told to use, one of `hosts`.
         token: The bearer token every request must carry, or None.
     """
 
@@ -156,6 +157,7 @@ class HttpSettings(BaseModel):
     host: str
     port: int
     hosts: frozenset[str]
+    address: str
     token: SecretStr | None
 
     @classmethod
@@ -203,29 +205,39 @@ class HttpSettings(BaseModel):
                 ERROR_NO_TOKEN.format(host=host, length=MIN_TOKEN_LENGTH),
                 exit_code=USAGE_EXIT,
             )
-        names = [*LOOPBACK_NAMES, *([] if _is_unspecified(host) else [host])]
+        unspecified = _is_unspecified(host)
+        names = [*LOOPBACK_NAMES, *([] if unspecified else [host])]
         hosts = {f"{_bracketed(name)}:{port}" for name in names}
-        for name in allow_hosts:
-            hosts.add(
-                name.lower()
-                if NAME_WITH_PORT.match(name)
-                else f"{_bracketed(name)}:{port}"
-            )
+        allowed = [
+            name.lower() if NAME_WITH_PORT.match(name) else f"{_bracketed(name)}:{port}"
+            for name in allow_hosts
+        ]
+        hosts.update(allowed)
+        # A client cannot name 0.0.0.0 or ::, and the Host check refuses
+        # it, so the address it is told is a name it can use: the first
+        # --allow-host, which is why one was given, else this machine.
+        if not unspecified:
+            address = f"{_bracketed(host)}:{port}"
+        elif allowed:
+            address = allowed[0]
+        else:
+            address = f"{DEFAULT_HOST}:{port}"
         return cls(
             host=host,
             port=port,
             hosts=frozenset(hosts),
+            address=address,
             token=SecretStr(given) if given else None,
         )
 
     @property
     def url(self) -> str:
-        """Where a client on this machine reaches the server.
+        """Where a client reaches the server, at a name the Host check accepts.
 
         Returns:
             The endpoint's URL.
         """
-        return f"http://{_bracketed(self.host)}:{self.port}{ENDPOINT_PATH}"
+        return f"http://{self.address}{ENDPOINT_PATH}"
 
     def origins(self) -> frozenset[str]:
         """The page origins a browser may send: this server's own.

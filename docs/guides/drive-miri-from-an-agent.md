@@ -197,7 +197,7 @@ passes three checks before it reaches a tool:
 
 | Check | Refused with | Passes when |
 |---|---|---|
-| Host | 421 | the `Host` header names this server: a loopback name, the bound host, or one given with `--allow-host` |
+| Host | 421 | the `Host` header names this server: a loopback name, the `--host` address unless it is `0.0.0.0` or `::`, or a name given with `--allow-host` |
 | Origin | 403 | there is no `Origin` header, or it names this server's own address |
 | Token | 401 | the request carries `Authorization: Bearer` and the value of `MCP_TOKEN` |
 
@@ -225,11 +225,11 @@ $ miri serve --http --host 0.0.0.0 --allow-host host.docker.internal --print-con
 Serves the project at /home/you/greet.
 
 Claude Code:
-  claude mcp add --transport http miri-producer http://0.0.0.0:8765/mcp --header "Authorization: Bearer $MCP_TOKEN"
+  claude mcp add --transport http miri-producer http://host.docker.internal:8765/mcp --header "Authorization: Bearer $MCP_TOKEN"
 ```
 
-Replace `0.0.0.0` in that URL with the name the client uses, such as `host.docker.internal`, and give the client
-the same `MCP_TOKEN`.
+No client can send `0.0.0.0` as a host name, so the URL names the first `--allow-host` instead, or `127.0.0.1` when
+there is none. Give the client the same `MCP_TOKEN`.
 
 ## Without MCP
 

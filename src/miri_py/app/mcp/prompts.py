@@ -55,8 +55,8 @@ one root cause at a time.
 
 1. Find the wheel. {find_the_wheel}
 2. Call {score} on the wheel. It writes nothing and runs no project code. \
-Read `first_move`: the failing MUST checks grouped by root cause, cheapest \
-first, each with its `suggested_fix`, its `steps` and the checks it \
+Read `first_move`: the failing MUST checks grouped by root cause, the root \
+that clears the most other checks first, each with its `suggested_fix`, its `steps` and the checks it \
 `clears`. When `first_move` is null, no MUST check fails: report the \
 Conformance and Health scores and stop.
 3. Plan the fix for the first root cause only. When the fix is agent \

@@ -331,6 +331,28 @@ class TestFirstMoveTriage:
         }
         assert block.command
 
+    def test_the_root_that_clears_the_most_comes_first(self, registry: CheckRegistry):
+        """006 clears three checks and 016 none, so 006 leads whatever the input order.
+
+        The server's instructions, its prompts and the producer skill tell
+        an agent to take the first group, on the strength of this order.
+        """
+        from miri_framework.reporting.pdf_report import _first_move
+
+        report = self._report()
+        others = [check for check in report.must_failures if check != "MIRI-PY-016"]
+        reordered = report.model_copy(
+            update={"must_failures": ["MIRI-PY-016", *others]}
+        )
+        failed = {entry.check_id for entry in report.outcomes}
+        block = _first_move(reordered, registry, failed)
+
+        assert block is not None
+        assert [group.root for group in block.groups] == [
+            "MIRI-PY-006",
+            "MIRI-PY-016",
+        ]
+
     def test_no_must_failures_means_no_block(self, registry: CheckRegistry):
         """A conforming wheel renders no first-move banner."""
         from miri_framework.reporting.pdf_report import _first_move

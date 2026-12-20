@@ -133,20 +133,42 @@ class DocumentGeneration:
     def generate_discovery_module(self) -> None:
         """Generate the package's MIRI discovery APIs (spec §6.1).
 
-        Writes ``_miri.py`` with the seven required functions (all graceful
-        under stripped metadata, per MIRI-PY-040) and idempotently appends a
-        marked import block to the package ``__init__.py`` so they are
-        available at package level (MIRI-PY-036).
+        Writes ``_miri.py`` with the seven required functions, all graceful
+        under stripped metadata (MIRI-PY-040). The package ``__init__.py``
+        imports them through :meth:`add_discovery_import`, its own entry in
+        the plan, so a plan lists that file whenever a run would change it.
         """
         if not self.package_dir:
             raise ValueError("Package directory not found")
         module_path = self.package_dir / "_miri.py"
         atomic_write_text(module_path, ArtifactTemplate.DISCOVERY_MODULE.read())
+
+    def needs_discovery_import(self) -> bool:
+        """Whether the package ``__init__.py`` lacks the discovery imports.
+
+        Returns:
+            True when :meth:`add_discovery_import` would change the file.
+        """
+        if not self.package_dir:
+            return False
+        init_path = self.package_dir / "__init__.py"
+        init_text = init_path.read_text() if init_path.exists() else ""
+        return discovery_marker() not in init_text
+
+    def add_discovery_import(self) -> None:
+        """Import the discovery APIs at package level (MIRI-PY-036).
+
+        Inserts the marked import block into the package ``__init__.py``,
+        once: a file that has the marker is left as it is.
+        """
+        if not self.package_dir:
+            raise ValueError("Package directory not found")
+        if not self.needs_discovery_import():
+            return
         init_path = self.package_dir / "__init__.py"
         init_text = init_path.read_text() if init_path.exists() else ""
         import_block = ArtifactTemplate.DISCOVERY_IMPORT_BLOCK.read()
-        if discovery_marker() not in init_text:
-            atomic_write_text(init_path, _with_import_block(init_text, import_block))
+        atomic_write_text(init_path, _with_import_block(init_text, import_block))
 
     def generate_lifecycle(self) -> None:
         """Generate agent-metadata/lifecycle.json (lifecycle-v1).

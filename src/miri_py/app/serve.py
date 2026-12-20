@@ -114,7 +114,8 @@ class ServeDescriptor(BaseModel):
     "allow_hosts",
     multiple=True,
     help="Another name clients reach the server by with --http, such as "
-    "host.docker.internal; its Host header is refused otherwise. Repeatable.",
+    "host.docker.internal; its Host header is refused otherwise. Repeatable; "
+    "with --host 0.0.0.0 the first is the one --print-config gives.",
 )
 @json_output_option
 @click.pass_context

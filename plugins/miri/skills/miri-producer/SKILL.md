@@ -20,10 +20,10 @@ is refused, through `..` or a symbolic link alike.
    `dist/mypkg-1.0.0-py3-none-any.whl`. It writes nothing and runs no
    project code. With no wheel yet, build one first (step 4).
 2. **Read the first move.** `first_move` lists the failing MUST checks by
-   root cause, cheapest first. Each group has a `root`, the `name` of what
-   the check requires, a `suggested_fix`, its `steps`, and the checks it
-   `clears`. Those fail only because the root does: fix the root, not
-   each of them. When `first_move` is null, no MUST check fails.
+   root cause, the root that clears the most other checks first. Each
+   group has a `root`, the `name` of what the check requires, a
+   `suggested_fix`, its `steps`, and the checks it `clears`. Those fail
+   only because the root does: fix the root, not each of them. When `first_move` is null, no MUST check fails.
 3. **Fix one root cause.** Agent metadata is fixed with `plan_init` on a
    project never set up for MIRI, else `plan_generate`. Anything else,
    such as an example, a README section or the packaging configuration, is
@@ -62,9 +62,12 @@ run its code. Each needs the token its plan tool returned, and the token
 is the person's consent, not yours:
 
 - Show the plan first. For `init` and `generate` it is the `planned`
-  list of files and what happens to each; for `build`, the `plan` and the
-  `artifacts` it would produce; for `score_execute`, the code it would
-  run. Call the gated tool only after the person says yes to that plan.
+  list of files and what happens to each. For `build` it is the `plan`:
+  the `build_command` it runs, the `output_dir`, the `metadata_documents`
+  it regenerates and the `existing_artifacts` there. Its `artifacts` stays
+  empty until the run names the files it built. For `score_execute` it is
+  the code it would run. Call the gated tool only after the person says
+  yes to that plan.
 - A token starts one run. It lapses at `confirm_expires_utc`, ten minutes
   after the plan, and binds the arguments, the plan and the contents of
   the files the run reads. A different argument, or a project or wheel

@@ -171,8 +171,10 @@ def score(
     """Score a wheel against the MIRI Standard checklist, without running its code.
 
     Returns the lint-report-v1 document `miri score --json` prints: the
-    Conformance and Health scores, every check's outcome, and the Substance
-    section with its cheapest-first work order. Checks that need to run the
+    Conformance and Health scores, every check's outcome, `first_move` (the
+    failing MUST checks by root cause, the root that clears the most others
+    first), and the Substance section, whose rows each carry their fix's
+    effort and whether it blocks the rest. Checks that need to run the
     wheel's examples are skipped and reported as unassessed, never passed.
     The server keeps the report, readable again at miri://project/score/last.
 

@@ -93,10 +93,15 @@ class TestPlanAndRun:
         assert not (project / "src" / PACKAGE / "agent-metadata").exists()
 
     def test_the_run_writes_every_planned_document(self, tmp_path: Path) -> None:
-        """Each planned document is named as written, and is on disk."""
+        """Each planned document is named as written, and is on disk.
+
+        An update counts: the package `__init__.py` is planned as one.
+        """
         job = GenerateJob.prepare(_project(tmp_path))
         payload = job.run()
-        planned = {e.name for e in job.plan_entries if e.action is PlannedAction.WRITE}
+        planned = {
+            e.name for e in job.plan_entries if e.action is not PlannedAction.REMOVE
+        }
         assert set(payload.written) == planned
         for entry in job.plan_entries:
             assert Path(entry.path).is_file()

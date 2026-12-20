@@ -180,6 +180,29 @@ class TestPlanThenRun:
         assert ran["planned"] == planned["planned"]
         assert (served / PROJECT / "src" / "mypkg" / "_miri.py").is_file()
 
+    def test_generate_changes_only_what_its_plan_listed(self, served: Path) -> None:
+        """Every file the run creates or changes is in the plan the person saw.
+
+        The package `__init__.py` it adds the discovery imports to was
+        once left out.
+        """
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+        before = _snapshot(served)
+
+        ran = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+
+        after = _snapshot(served)
+        changed = {name for name in after if before.get(name) != after[name]}
+        listed = {
+            str(Path(entry["path"]).relative_to(served.resolve()))
+            for entry in planned["planned"]
+        }
+        assert ran["ok"] is True, ran
+        assert changed
+        assert changed <= listed
+
     def test_a_token_starts_one_run(self, served: Path) -> None:
         """A client that retries the call does not write twice."""
         planned = _plan(served, "plan_generate", {"path": PROJECT})
@@ -528,12 +551,13 @@ class TestNothingThroughALinkOut:
         assert body["error"]["code"] == "USAGE_ERROR", body
         assert list(elsewhere.iterdir()) == []
 
-    def test_a_linked_file_is_replaced_not_written_through(
+    def test_a_linked_package_init_is_refused(
         self, served: Path, elsewhere: Path
     ) -> None:
-        """generate rewrites `__init__.py` by renaming a new file over the link.
+        """generate's plan lists the `__init__.py` it adds the imports to.
 
-        The link's target, outside the project, keeps its bytes.
+        So a link there that leads out of the project refuses the plan,
+        and the file it leads to keeps its bytes.
         """
         init = served / PROJECT / "src" / "mypkg" / "__init__.py"
         target = elsewhere / "__init__.py"
@@ -541,15 +565,13 @@ class TestNothingThroughALinkOut:
         before = target.read_bytes()
         init.unlink()
         init.symlink_to(target)
-        planned = _plan(served, "plan_generate", {"path": PROJECT})
 
-        body = document(
-            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
-        )
+        body = document(served, "plan_generate", {"path": PROJECT})
 
-        assert body["ok"] is True, body
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert str(init) in body["error"]["details"]["outside"]
+        assert "confirm" not in body
         assert target.read_bytes() == before
-        assert not init.is_symlink()
 
     def test_a_linked_package_folder_is_refused(
         self, served: Path, elsewhere: Path

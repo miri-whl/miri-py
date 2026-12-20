@@ -65,6 +65,14 @@ CLI_SURFACE_DIR_NAME = "cli"
 PURL_VERSION_SEPARATOR: Final[str] = "@"
 
 
+#: The discovery module generation writes into the package (§6.1).
+DISCOVERY_MODULE: Final[str] = "_miri.py"
+#: The package's own module, which generation adds the discovery imports to.
+PACKAGE_INIT: Final[str] = "__init__.py"
+#: The planned files that land in the package, not the metadata folder.
+PACKAGE_FILES: Final[frozenset[str]] = frozenset({DISCOVERY_MODULE, PACKAGE_INIT})
+
+
 class PlannedAction(StrEnum):
     """What a generation run would do to one document."""
 
@@ -239,7 +247,13 @@ class MetadataGenerator(DocumentGeneration):
                 )
             )
 
-        add("_miri.py", PlannedAction.WRITE, "package discovery APIs (§6.1)")
+        add(DISCOVERY_MODULE, PlannedAction.WRITE, "package discovery APIs (§6.1)")
+        if self.needs_discovery_import():
+            add(
+                PACKAGE_INIT,
+                PlannedAction.UPDATE,
+                "imports the discovery APIs at package level",
+            )
         add("sdk-manifest.json", PlannedAction.WRITE, "always regenerated")
         add("usage-patterns.json", PlannedAction.WRITE, "always regenerated")
 
@@ -297,12 +311,12 @@ class MetadataGenerator(DocumentGeneration):
             name: The file name from the plan.
 
         Returns:
-            Its absolute path. `_miri.py` is the exception: it goes into
-            the package directory itself, not the metadata directory —
-            which is exactly the kind of detail a dry run has to get
-            right to be worth reading.
+            Its absolute path. `_miri.py` and `__init__.py` are the
+            exceptions: they are in the package directory itself, not the
+            metadata directory — which is exactly the kind of detail a dry
+            run has to get right to be worth reading.
         """
-        if name == "_miri.py":
+        if name in PACKAGE_FILES:
             base = self.package_dir or self.project_path
             return base / name
         return self.output_dir / name
@@ -375,7 +389,8 @@ class MetadataGenerator(DocumentGeneration):
             "api-graph.json": self.generate_api_graph,
             "lifecycle.json": self.generate_lifecycle,
             "migration-guide.json": self.generate_migration_guide,
-            "_miri.py": self.generate_discovery_module,
+            DISCOVERY_MODULE: self.generate_discovery_module,
+            PACKAGE_INIT: self.add_discovery_import,
             "README.md": self.generate_agent_readme,
         }
 

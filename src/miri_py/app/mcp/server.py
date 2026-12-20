@@ -71,8 +71,11 @@ an error with a machine code (USAGE_ERROR, INVALID_PACKAGE_PATH, ...) and \
 suggestions. A non-compliant project or a failing check is a result, not an \
 error.
 
-Start with score on the built wheel: its substance section orders the work \
-cheapest first. check and validate read the project's source and its \
+Start with score on the built wheel. Its first_move groups the failing MUST \
+checks by root cause, the root that clears the most other checks first; its \
+scores.substance.documents rows each carry the effort their fix takes and \
+whether it blocks the rest, so take the blockers, then the least effort. \
+check and validate read the project's source and its \
 agent-metadata. These tools write nothing and run no project code; score \
 skips the checks that would and reports them as unassessed.
 
