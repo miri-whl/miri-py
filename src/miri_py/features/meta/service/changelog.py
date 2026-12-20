@@ -112,8 +112,10 @@ RELEASES: Final[tuple[Release, ...]] = (
             "the mcp extra (the MCP SDK, for serve)",
             "serve's gated tools: init, generate, build and score_execute, "
             "each behind a plan tool (plan_init, plan_generate, plan_build, "
-            "plan_score_execute) whose confirm token binds the arguments and "
-            "the plan, lapses after ten minutes, and starts one run",
+            "plan_score_execute) whose confirm token binds the arguments, "
+            "the plan, and the contents of every file the run reads (the "
+            "project's files, or the wheel and what it is compared with), "
+            "lapses after ten minutes, and starts one run",
             "error code CONFIRMATION_REQUIRED, for a gated tool called "
             "without a good token; nothing is written or run",
             "serve's build and score_execute run in the background: each "

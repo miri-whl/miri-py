@@ -41,6 +41,10 @@ _LOG = logging.getLogger(__name__)
 
 #: How the server's consent is given, named if the gate refuses anyway.
 TOKEN_CONSENT: Final[str] = "a confirm token from plan_score_execute"
+#: The `ScoreArguments` keys a token's inputs are read from.
+KEY_WHEEL_PATH: Final = "wheel_path"
+KEY_PREVIOUS_RELEASES: Final = "previous_releases"
+KEY_COMPARE_TO: Final = "compare_to"
 
 
 Wheel = Annotated[
@@ -231,8 +235,8 @@ def _score_execute(
     previous_releases: list[str] | None,
     compare_to: str | None,
     network: bool,
-) -> tuple[Path, ScoreExecuteArguments]:
-    """Resolve `score_execute`'s wheel and the arguments a token binds.
+) -> tuple[Path, ScoreExecuteArguments, tuple[Path, ...]]:
+    """Resolve `score_execute`'s wheel, the arguments a token binds, and its inputs.
 
     Args:
         workspace: The project.
@@ -244,7 +248,8 @@ def _score_execute(
         network: Whether checks may reach endpoints.
 
     Returns:
-        The wheel, and the arguments.
+        The wheel, the arguments, and every file the run reads: the wheel,
+        the releases it is compared with, and the earlier report.
     """
     resolved = score_arguments(
         workspace, wheel, profile, method, previous_releases, compare_to, network
@@ -257,7 +262,14 @@ def _score_execute(
         compare_to=compare_to,
         network=network,
     )
-    return resolved["wheel_path"], arguments
+    wheel_path = resolved[KEY_WHEEL_PATH]
+    compare = resolved[KEY_COMPARE_TO]
+    inputs = (
+        wheel_path,
+        *resolved[KEY_PREVIOUS_RELEASES],
+        *((compare,) if compare else ()),
+    )
+    return wheel_path, arguments, inputs
 
 
 def plan_score_execute(
@@ -287,10 +299,10 @@ def plan_score_execute(
     Returns:
         The plan and its token.
     """
-    path, arguments = _score_execute(
+    path, arguments, inputs = _score_execute(
         workspace, wheel, profile, method, previous_releases, compare_to, network
     )
-    return confirmable(GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
+    return confirmable(GatedTool.SCORE_EXECUTE, arguments, plan_execution(path), inputs)
 
 
 def score_execute(
@@ -305,8 +317,8 @@ def score_execute(
 ) -> RunStatus:
     """Start scoring the wheel and running its code, as plan_score_execute described.
 
-    Needs the token plan_score_execute returned for the same arguments.
-    Answers at once with the run's id: follow it with run_status, whose
+    Needs the token plan_score_execute returned for the same arguments,
+    and is refused when the wheel's bytes changed since the plan. Answers at once with the run's id: follow it with run_status, whose
     result, once the run has finished, is the lint-report-v1 document
     `miri score --execute --json` prints, with the execution checks
     assessed rather than skipped; the server keeps it as its last report.
@@ -328,10 +340,12 @@ def score_execute(
     """
     board = background.BOARD
     with board.claim():
-        path, arguments = _score_execute(
+        path, arguments, inputs = _score_execute(
             workspace, wheel, profile, method, previous_releases, compare_to, network
         )
-        confirmed(confirm, GatedTool.SCORE_EXECUTE, arguments, plan_execution(path))
+        confirmed(
+            confirm, GatedTool.SCORE_EXECUTE, arguments, plan_execution(path), inputs
+        )
         resolved = score_arguments(
             workspace, wheel, profile, method, previous_releases, compare_to, network
         )

@@ -111,9 +111,11 @@ would execute. Here is `plan_build` on a small project called greet, trimmed to 
 ```
 
 The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the
-tool, to the arguments the plan was made with, and to the plan itself. It lasts ten minutes and starts one run.
-`build` refuses the token for other arguments, or once the project's files have changed since the plan. When the
-server restarts, every token it handed out lapses.
+tool, to the arguments the plan was made with, and to the plan itself. It is also bound to the contents of every
+file the run reads: the project's files for `init`, `generate` and `build`, and the wheel for `score_execute`. It
+lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the project
+has been edited since the plan, even when the plan still lists the same files. When the server restarts, every
+token it handed out lapses.
 
 A call without a valid token writes nothing. Its answer is an error that names the way forward:
 

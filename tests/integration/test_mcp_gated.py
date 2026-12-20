@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,6 +40,10 @@ BUSY: Final[str] = "BUSY"
 RUN_SECONDS: Final[float] = 60.0
 ENDED: Final[frozenset[str]] = frozenset({"finished", "failed", "cancelled"})
 PROJECT: Final[str] = "proj"
+#: What the refusal says when the files changed under an unchanged plan.
+CONTENTS_CHANGED: Final[str] = "contents are not the ones that were confirmed"
+#: Code added after the plan, as if a rebuild or an edit landed in between.
+SWAPPED_CODE: Final[bytes] = b"\nRAN_SOMETHING_ELSE = True\n"
 EXAMPLE: Final[str] = '''"""Say hi once."""
 
 from mypkg import hi
@@ -209,6 +214,75 @@ class TestPlanThenRun:
             served, "init", {"path": PROJECT, "confirm": planned["confirm"]}
         )
         assert "changed since the plan" in body["error"]["message"]
+        assert _snapshot(served) == before
+
+
+def _swap_code(wheel: Path) -> None:
+    """Rewrite a wheel with the same files and other code in its first module.
+
+    Args:
+        wheel: The wheel, rewritten in place.
+    """
+    with zipfile.ZipFile(wheel) as source:
+        entries = [(info, source.read(info)) for info in source.infolist()]
+    target = next(info.filename for info, _ in entries if info.filename.endswith(".py"))
+    with zipfile.ZipFile(wheel, "w") as rewritten:
+        for info, content in entries:
+            if info.filename == target:
+                content += SWAPPED_CODE
+            rewritten.writestr(info, content)
+
+
+class TestTheTokenBindsWhatTheRunReads:
+    """The same plan over other contents is refused: the person saw other code."""
+
+    def test_a_swapped_wheel_is_not_executed(self, served: Path) -> None:
+        """Same file list, other code: the run would execute what nobody saw."""
+        wheel = build_sample_wheel(served)
+        planned = _plan(served, "plan_score_execute", {"wheel": wheel.name})
+        _swap_code(wheel)
+        assert (
+            document(served, "plan_score_execute", {"wheel": wheel.name})["package"]
+            == planned["package"]
+        ), "the swap must leave the plan as it was"
+
+        body = document(
+            served,
+            "score_execute",
+            {"wheel": wheel.name, "confirm": planned["confirm"]},
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
+
+    def test_an_edited_source_is_not_built(
+        self, served: Path, backend: Backend
+    ) -> None:
+        """A source edit after the plan changes what the backend would package."""
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        module = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        module.write_text(module.read_text() + SWAPPED_CODE.decode())
+        before = _snapshot(served)
+
+        body = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
+        assert not backend.started.is_set()
+        assert _snapshot(served) == before
+
+    def test_an_edited_source_is_not_generated_from(self, served: Path) -> None:
+        """generate documents the source the person planned it against."""
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+        module = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        module.write_text(module.read_text() + SWAPPED_CODE.decode())
+        before = _snapshot(served)
+
+        body = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
         assert _snapshot(served) == before
 
 

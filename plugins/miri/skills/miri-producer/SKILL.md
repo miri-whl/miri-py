@@ -66,8 +66,9 @@ is the person's consent, not yours:
   `artifacts` it would produce; for `score_execute`, the code it would
   run. Call the gated tool only after the person says yes to that plan.
 - A token starts one run. It lapses at `confirm_expires_utc`, ten minutes
-  after the plan, and binds the arguments and the plan. A different
-  argument, or a project changed since the plan, is refused with
+  after the plan, and binds the arguments, the plan and the contents of
+  the files the run reads. A different argument, or a project or wheel
+  edited since the plan, is refused with
   `CONFIRMATION_REQUIRED` and nothing is written. Plan again and show the
   new plan.
 - The server makes one gated run at a time. A gated call while another is

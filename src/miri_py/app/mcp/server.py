@@ -81,8 +81,10 @@ score_execute. Each needs the confirm token its plan tool (plan_init, \
 plan_generate, plan_build, plan_score_execute) returns for the same \
 arguments. A plan lists every file the run would touch, or every example it \
 would run. Show the person the plan, and call the tool only when they say \
-to. A token lasts ten minutes and starts one run, and is refused if the \
-project changed since the plan.
+to. A token lasts ten minutes and starts one run. It is refused if the \
+plan changed, or if the contents of a file the run reads (the project's \
+files, or the wheel) changed since the plan, even when the plan still \
+lists the same files.
 
 build and score_execute answer at once with a run id and go on in the \
 background: run_status (with wait_seconds to wait for the end) gives the \

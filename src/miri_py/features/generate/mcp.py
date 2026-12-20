@@ -7,6 +7,8 @@ writes only when the token holds (`core.mcp.confirm`).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict
 
 from ...core.json_types import JsonObject
@@ -35,7 +37,7 @@ class GenerateArguments(BaseModel):
 
 def _generate(
     workspace: Workspace, path: str, output_dir: str | None, expected_version: str
-) -> tuple[GenerateJob, GenerateArguments]:
+) -> tuple[GenerateJob, GenerateArguments, tuple[Path, ...]]:
     """Prepare `generate` from a tool's arguments.
 
     Args:
@@ -45,14 +47,15 @@ def _generate(
         expected_version: The asserted metadata version.
 
     Returns:
-        The job, and the arguments a token binds.
+        The job, the arguments a token binds, and what the run reads.
 
     Raises:
         ServiceError: USAGE_ERROR when the plan writes where a symbolic
             link leads out of the project.
     """
+    project = workspace.path(path, "path")
     job = GenerateJob.prepare(
-        workspace.path(path, "path"),
+        project,
         workspace.path(output_dir, "output_dir", must_exist=False)
         if output_dir
         else None,
@@ -65,7 +68,7 @@ def _generate(
     )
     # Before any token: a plan that would write out of the project is no plan.
     workspace.refuse_writes_outside(job.plan().writes())
-    return job, arguments
+    return job, arguments, (project,)
 
 
 def plan_generate(
@@ -88,8 +91,8 @@ def plan_generate(
     Returns:
         The plan and its token.
     """
-    job, arguments = _generate(workspace, path, output_dir, expected_version)
-    return confirmable(GatedTool.GENERATE, arguments, job.plan())
+    job, arguments, inputs = _generate(workspace, path, output_dir, expected_version)
+    return confirmable(GatedTool.GENERATE, arguments, job.plan(), inputs)
 
 
 def generate(
@@ -101,7 +104,8 @@ def generate(
 ) -> GeneratePayload:
     """Regenerate the agent metadata, exactly as plan_generate described. Writes files.
 
-    Needs the token plan_generate returned for the same arguments. A
+    Needs the token plan_generate returned for the same arguments, and is
+    refused when a file in the project changed since the plan. A
     failed document is reported with GENERATION_FAILED, naming what was
     written and what failed. Refused with BUSY, the token unused, while a
     gated run is under way.
@@ -117,6 +121,8 @@ def generate(
         What `miri generate --json` prints.
     """
     with background.BOARD.claim():
-        job, arguments = _generate(workspace, path, output_dir, expected_version)
-        confirmed(confirm, GatedTool.GENERATE, arguments, job.plan())
+        job, arguments, inputs = _generate(
+            workspace, path, output_dir, expected_version
+        )
+        confirmed(confirm, GatedTool.GENERATE, arguments, job.plan(), inputs)
         return job.run()
